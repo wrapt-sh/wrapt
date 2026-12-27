@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -32,6 +33,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
+      if (what === page) await liveDot(page);
       await page.mouse.move(0, 0);
       await expect(what).toHaveScreenshot(`${name}-${theme}.png`);
     }

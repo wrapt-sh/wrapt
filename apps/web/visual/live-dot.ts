@@ -11,3 +11,11 @@ export async function liveDot(page: Page): Promise<void> {
     page.locator('[aria-label="Agent threads running"]').filter({ visible: true }).first(),
   ).toBeVisible();
 }
+
+/**
+ * The same wait for a file whose pictures show the navigation only sometimes: a sign-in page, a
+ * page of its own and a picture of one part have none. Call it once the page has settled.
+ */
+export async function liveDotIfShown(page: Page): Promise<void> {
+  if (await page.locator('nav[aria-label="Modules"]').first().isVisible()) await liveDot(page);
+}
