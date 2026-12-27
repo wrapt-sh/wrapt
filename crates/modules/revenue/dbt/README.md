@@ -19,7 +19,7 @@ src/             the crate's legacy-name guard test
 
 - **Image.** `images/dbt/` builds `wrapt-dbt:<git sha>` with dbt Core and the ClickHouse adapter pinned, and this project baked in. The profile `harness_revenue` is rendered from the environment (`images/dbt/README.md`).
 - **Locally.** `WRAPT_DBT_CH_PASSWORD=<any local password> images/dbt/run.sh all` starts a disposable ClickHouse, applies the schema of `wrapt-revenue-clickhouse`, loads the synthetic seed, runs `dbt build --exclude tag:real_data` and the scenario checks (`docs/dev-setup.md`, "Revenue dbt (DT7b)").
-- **CI.** `.github/workflows/revenue-dbt.yml` runs the identifier guard, builds the image, then `dbt parse`, `dbt compile`, `dbt build --exclude tag:real_data` on the seed with the DT7c scenarios, the scenario checks, the frozen-input check (`run.sh cutoff`) and the equality check against DT7b (`run.sh equality`), on every pull request.
+- **CI.** `.github/workflows/revenue-dbt.yml` runs the identifier guard, builds the image, then `dbt parse`, `dbt compile`, `dbt build --exclude tag:real_data` on the seed with the DT7c scenarios, the scenario checks, the frozen-input check (`run.sh cutoff`) and the equality check against an earlier commit (`run.sh equality`), on every pull request.
 - **Production.** The `wrapt_revenue::build` job of DT7c runs the same image as a one-off task with `DBT_BUILD_SCHEMA=revenue_b<build id>` (ADR-0073 section 4).
 
 ## Variables and settings

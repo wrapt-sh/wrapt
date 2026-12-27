@@ -15,18 +15,18 @@
 #             revenue_dict, then reload both dictionaries. Refuses when source "demo" already has rows,
 #             unless --reset (truncates the raw and dict tables first). --scenarios also loads
 #             synthetic/scenarios/ (tombstones, a late-fetched customer, a second source "demo2",
-#             exclusion rows and MRR overrides; DT7c); without it the seed is DT7b's, which the
-#             equality check needs
+#             exclusion rows and MRR overrides; DT7c); without it the seed is the base seed, which
+#             the equality check needs
 #   check [F] run synthetic/F (default checks.sql) against ${DBT_BUILD_SCHEMA}; non-zero exit when a
 #             check fails. checks.sql holds the base facts, scenario-checks.sql the DT7c scenarios
 #             (needs seed --scenarios), cutoff-checks.sql the frozen-input facts (see `cutoff`)
 #   cutoff    build into ${DBT_BUILD_SCHEMA}_cut with raw_cutoff 2026-01-01 (the scenarios fetch one
 #             customer later) and run cutoff-checks.sql against it
-#   equality  prove the DT7c edits change nothing without scenario rows: seed --reset (base seed only),
-#             build the DT7b project (git commit ${WRAPT_DBT_REF:-9436e8f6}) into ${DBT_BUILD_SCHEMA}_ref
-#             and this project into ${DBT_BUILD_SCHEMA}_eq, compare row count and a row hash per table
-#             (subscription_mrr_events without its new origin column, which must be empty); then
-#             runs checks.sql against the base seed build (${DBT_BUILD_SCHEMA}_eq)
+#   equality  prove that the numbers have not moved: seed --reset (base seed only), build the project
+#             of the reference commit (WRAPT_DBT_REF, default REFERENCE below) into
+#             ${DBT_BUILD_SCHEMA}_ref and this project into ${DBT_BUILD_SCHEMA}_eq, compare row count
+#             and a row hash per table; then runs checks.sql against the base seed build
+#             (${DBT_BUILD_SCHEMA}_eq). A change that moves numbers on purpose moves REFERENCE too
 #   all       up (only if the container is not running), image, schema, seed --reset --scenarios,
 #             dbt build --exclude tag:real_data, check scenario-checks.sql, cutoff, equality (which
 #             also runs checks.sql on the base seed build). Tests tagged
@@ -53,6 +53,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CH_IMAGE="clickhouse/clickhouse-server:26.8.36.3-alpine"
+# The commit whose tables the equality check compares with. It has to be in the history of main.
+REFERENCE="20bd210c227a4d05b6e12f223f155174b7c25e59"
 CONTAINER="${WRAPT_DBT_CH_CONTAINER:-wrapt-revenue-dbt-ch}"
 PORT="${WRAPT_DBT_CH_PORT:-18123}"
 CH_USER="${WRAPT_DBT_CH_USER:-harness}"
@@ -223,8 +225,7 @@ cmd_cutoff() {
   SCHEMA="$main"
 }
 
-# Rows and a row hash per table of a schema (views excluded). subscription_mrr_events is hashed
-# without its origin column (added by DT7c, empty without overrides).
+# Rows and a row hash per table of a schema (views excluded).
 # mrr_daily gets one row per day up to today(), so a run that crosses midnight would hash a
 # different row count on each side. It is therefore hashed only for dates before $2 (the day
 # before the date captured when the equality run started, which also covers the offset between
@@ -236,32 +237,29 @@ cmd_cutoff() {
 # on the side built later. They are hashed only for snapshot periods that start before the
 # period containing $2, which are closed on both sides.
 table_hashes() {
-  local schema="$1" asof="$2" t cols where=""
+  local schema="$1" asof="$2" t where
   for t in $(ch --query "SELECT name FROM system.tables WHERE database = '$schema' AND engine NOT LIKE '%View%' ORDER BY name"); do
-    cols="*" where=""
-    [ "$t" = subscription_mrr_events ] && cols="* EXCEPT origin"
-    # total_quantity was 0 in the baseline and is the paid seats now (A2-4); the seats are
-    # checked by tests/mrr_daily_seats_not_zero.sql.
-    [ "$t" = mrr_daily ] && cols="* EXCEPT total_quantity" && where="WHERE date < toDate('$asof')"
+    where=""
     case "$t" in
+      mrr_daily) where="WHERE date < toDate('$asof')" ;;
       cohort_matrix) where="WHERE addMonths(cohort_month, period_offset) < toStartOfMonth(toDate('$asof'))" ;;
       cohort_matrix_weekly) where="WHERE addWeeks(cohort_month, period_offset) < toMonday(toDate('$asof'))" ;;
       cohort_matrix_quarterly) where="WHERE addQuarters(cohort_month, period_offset) < toStartOfQuarter(toDate('$asof'))" ;;
       cohort_matrix_yearly) where="WHERE addYears(cohort_month, period_offset) < toStartOfYear(toDate('$asof'))" ;;
       customer_mrr_monthly) where="WHERE snapshot_month < toStartOfMonth(toDate('$asof'))" ;;
     esac
-    printf '%s\t%s\n' "$t" "$(ch --session_timezone "$TZ_NAME" --query "SELECT count(), sum(cityHash64(toString(tuple($cols)))) FROM $schema.$t $where")"
+    printf '%s\t%s\n' "$t" "$(ch --session_timezone "$TZ_NAME" --query "SELECT count(), sum(cityHash64(toString(tuple(*)))) FROM $schema.$t $where")"
   done
 }
 
 cmd_equality() {
   need_name
-  local ref="${WRAPT_DBT_REF:-9436e8f6}" tmp main="$SCHEMA" a b asof
+  local ref="${WRAPT_DBT_REF:-$REFERENCE}" tmp main="$SCHEMA" a b asof
   # Captured once, before either build starts: the open days are left out of mrr_daily's hash.
   asof="$(ch --query "SELECT toString(addDays(toDate(now(), 'UTC'), -1))")"
   tmp="$(mktemp -d)"
   git -C "$ROOT" archive "$ref" crates/modules/revenue/dbt images/dbt | tar -x -C "$tmp"
-  # DT7b's project is baked into its own image; its raw reads still go to revenue_raw.
+  # The reference project is baked into its own image; its raw reads still go to revenue_raw.
   docker build -q -f "$tmp/images/dbt/Dockerfile" --build-arg "GIT_SHA=$ref" -t "wrapt-dbt:ref-$ref" "$tmp" >/dev/null
   rm -rf "$tmp"
   cmd_seed --reset
@@ -271,10 +269,10 @@ cmd_equality() {
   a="$(table_hashes "$(variant ref)" "$asof")"; b="$(table_hashes "$(variant eq)" "$asof")"
   [ "$(ch --query "SELECT count() FROM $(variant eq).subscription_mrr_events WHERE origin != ''")" = 0 ] || die "equality: origin is not empty without overrides"
   if [ "$a" = "$b" ]; then
-    echo "equality: $(printf '%s\n' "$a" | wc -l | tr -d ' ') tables identical to DT7b ($ref)"
+    echo "equality: $(printf '%s\n' "$a" | wc -l | tr -d ' ') tables identical to $ref"
   else
     diff <(printf '%s\n' "$a") <(printf '%s\n' "$b") || true
-    die "equality: the tables above differ from DT7b ($ref)"
+    die "equality: the tables above differ from $ref"
   fi
   SCHEMA="$(variant eq)"; cmd_check; SCHEMA="$main"
 }

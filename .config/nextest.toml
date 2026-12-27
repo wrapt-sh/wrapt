@@ -1,15 +1,16 @@
 # The move's end-to-end tests (OV4f) each run a whole move, whose `pg_restore` takes every object
 # of the dumped schemas as one transaction (about half of Postgres' default lock table); two at a
-# time fit, three do not ("out of shared memory", `max_locks_per_transaction`).
+# time fit, three do not ("out of shared memory", `max_locks_per_transaction`). A file whose tests
+# move a server or restore a snapshot belongs in both filters.
 [test-groups]
 move-end-to-end = { max-threads = 2 }
 
 [[profile.default.overrides]]
-filter = 'binary(relocation) & test(/^(source|lifecycle|switch|fallback|reopen|moved|matrix|secrets|gaps)::/)'
+filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
 test-group = 'move-end-to-end'
 
 [[profile.ci.overrides]]
-filter = 'binary(relocation) & test(/^(source|lifecycle|switch|fallback|reopen|moved|matrix|secrets|gaps)::/)'
+filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
 test-group = 'move-end-to-end'
 
 [profile.ci]

@@ -20,7 +20,8 @@ export const inboxUser = required(MOCK_USERS[0]).user;
 let layers: DataLayer[] = [];
 export function setupInboxTests() {
   // Cold links can walk five real MSW pages, rendering the initial 200 rows along the way.
-  configure({ asyncUtilTimeout: 5000 });
+  // Never shorter than what the project's setup file asks for (setup.browser.ts).
+  configure((current) => ({ asyncUtilTimeout: Math.max(current.asyncUtilTimeout, 5000) }));
   beforeAll(() => {
     inboxServer.listen({ onUnhandledFrame: 'error' });
   });
