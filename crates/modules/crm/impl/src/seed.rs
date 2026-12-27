@@ -335,7 +335,7 @@ async fn has_next_action(deps: &CrmDeps, cx: &Ctx, deal: &str) -> Result<bool, C
     Ok(set)
 }
 
-/// The choice of the demo company: typed values, with deals counted in seats. A fresh pipeline
+/// The demo company's choice: typed values, with deals counted in seats. A fresh pipeline
 /// counts nothing; one that somebody has already changed keeps its rule.
 async fn count_seats(crm: &dyn wrapt_crm_api::CrmService, cx: &Ctx) -> Result<(), CrmError> {
     let sales = crm.pipeline(cx, "sales").await?;
