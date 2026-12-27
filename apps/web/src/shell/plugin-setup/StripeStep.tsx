@@ -10,10 +10,12 @@ import { CopyButton, Field, OutLink, Problem, Soft } from '../setup/look/parts';
 import { SetupPanel, SetupRow, SetupState } from './parts';
 import {
   adoptStripeAccount,
+  checkOwner,
   checkStripeKey,
   connectKey,
   grantRevenue,
   isAccessMissing,
+  stripeOwnersQuery,
   stripeProblem,
   stripeSourcesQuery,
   stripeStateQuery,
@@ -70,8 +72,10 @@ function Connect({ project }: { project: string }) {
   const { api, user } = useShellServices();
   const sources = useQuery(stripeSourcesQuery(api));
   const connections = useQuery(connectionsQuery(api));
+  const owners = useQuery(stripeOwnersQuery(api));
   const refresh = () =>
     Promise.all([
+      invalidateQueries({ queryKey: stripeOwnersQuery(api).queryKey }),
       invalidateQueries({ queryKey: stripeStateQuery(api).queryKey }),
       invalidateQueries({ queryKey: stripeSourcesQuery(api).queryKey }),
       invalidateQueries({ queryKey: connectionsQuery(api).queryKey }),
@@ -81,7 +85,8 @@ function Connect({ project }: { project: string }) {
     onSuccess: () => sources.refetch(),
     retry: false,
   });
-  if (sources.isPending || connections.isPending) return <SetupPanel>{null}</SetupPanel>;
+  if (sources.isPending || connections.isPending || owners.isPending)
+    return <SetupPanel>{null}</SetupPanel>;
   if (isAccessMissing(sources.error)) {
     return (
       <SetupPanel>
@@ -111,12 +116,17 @@ function Connect({ project }: { project: string }) {
   }
   // A connection that no project uses yet: one made in the settings, or a run that broke off.
   const used = new Set((sources.data?.items ?? []).map((s) => s.stripe_account_id));
+  const isElsewhere = (account: string) => {
+    const owner = owners.data?.get(account);
+    return owner !== undefined && owner.slug !== project;
+  };
   const spare = (connections.data ?? []).filter(
     (c) =>
       c.provider === 'stripe' &&
       c.scope_kind === 'org' &&
       c.status === 'active' &&
-      !used.has(c.external_account_id),
+      !used.has(c.external_account_id) &&
+      !isElsewhere(c.external_account_id),
   );
   return <KeyForm project={project} spare={spare} onChanged={refresh} />;
 }
@@ -138,8 +148,14 @@ function KeyForm({
   const [key, setKey] = useState('');
   const [invalid, setInvalid] = useState<{ accountId?: string; key?: string }>({});
   const [help, setHelp] = useState(false);
+  const [another, setAnother] = useState(false);
   const connect = useMutation({
     mutationFn: async (attempt: Attempt) => {
+      await checkOwner(
+        api,
+        project,
+        'connection' in attempt ? attempt.connection.external_account_id : attempt.accountId,
+      );
       const connection =
         'connection' in attempt
           ? attempt.connection
@@ -173,24 +189,52 @@ function KeyForm({
     <Problem>{stripeProblem(connect.error, 'That did not work. Try again.')}</Problem>
   ) : null;
 
-  const [first] = spare;
-  if (first !== undefined) {
+  const change = (to: boolean) => {
+    connect.reset();
+    setAnother(to);
+  };
+  if (spare.length > 0 && !another) {
     return (
       <SetupPanel>
-        <SetupState done title={first.display_name}>
-          Connected to Wrapt, not used by a project yet.
+        <SetupState
+          done
+          title={
+            spare.length === 1
+              ? 'An account is connected already'
+              : 'Accounts are connected already'
+          }
+        >
+          No project uses {spare.length === 1 ? 'it' : 'them'} yet.
         </SetupState>
+        <ul className="ps-accounts" aria-label="Connected accounts">
+          {spare.map((account) => (
+            <li key={account.id} className="ps-line">
+              <span>
+                <b>{account.display_name}</b>
+                <span className="mono">{account.external_account_id}</span>
+              </span>
+              <Soft
+                strong
+                disabled={connect.isPending}
+                aria-label={`Use it here: ${account.display_name}`}
+                onClick={() => {
+                  connect.mutate({ connection: account });
+                }}
+              >
+                Use it here
+              </Soft>
+            </li>
+          ))}
+        </ul>
         {failure}
         <SetupRow>
-          <span className="mono">{first.external_account_id}</span>
           <Soft
-            strong
             disabled={connect.isPending}
             onClick={() => {
-              connect.mutate({ connection: first });
+              change(true);
             }}
           >
-            {connect.isPending ? 'Connecting…' : 'Use it here'}
+            Connect another account
           </Soft>
         </SetupRow>
       </SetupPanel>
@@ -236,6 +280,18 @@ function KeyForm({
         </Soft>
       </SetupRow>
       {help ? <Help /> : null}
+      {spare.length > 0 ? (
+        <SetupRow>
+          <Soft
+            disabled={connect.isPending}
+            onClick={() => {
+              change(false);
+            }}
+          >
+            Use a connected account
+          </Soft>
+        </SetupRow>
+      ) : null}
     </SetupPanel>
   );
 }

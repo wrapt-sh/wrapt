@@ -331,6 +331,34 @@ const STRIPE: Catalog[number] = {
   configured: true,
 };
 
+/** For tests: a Stripe account somebody connected before, in the settings or in another project. */
+export function addMockStripeConnection(account: string, name: string): Connection {
+  addMockStripeProvider();
+  created += 1;
+  const at = daysAgo(3);
+  const connection: Connection = {
+    id: NEW_ID(created),
+    provider: 'stripe',
+    provider_name: 'Stripe',
+    scope_kind: 'org',
+    display_name: `Stripe · ${name}`,
+    external_account_id: account,
+    config: { account_id: account, label: name },
+    configured_by_environment: false,
+    granted_scopes: [],
+    status: 'active',
+    status_detail: null,
+    last_error: null,
+    owner: null,
+    streams: streamsOf(STRIPE),
+    webhook_path: null,
+    created_at: at,
+    updated_at: at,
+  };
+  connections = [...connections, connection];
+  return connection;
+}
+
 /** The setup's scenarios: the workspace can connect Stripe. Off by default, for the other captures. */
 export function addMockStripeProvider(): void {
   if (!CATALOG.some((c) => c.id === STRIPE.id)) CATALOG.push(STRIPE);

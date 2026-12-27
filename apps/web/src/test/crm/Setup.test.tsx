@@ -6,7 +6,12 @@ import { mockCrm, resetMockCrm } from '@/mocks/crm';
 import { mockPricing } from '@/mocks/crm-pricing';
 import { MOCK_USERS } from '@/mocks/fixtures';
 import { problem } from '@/mocks/http';
-import { MOCK_BAD_STRIPE_KEY, resetMockIntegrations } from '@/mocks/integrations';
+import {
+  addMockStripeConnection,
+  currentMockConnections,
+  MOCK_BAD_STRIPE_KEY,
+  resetMockIntegrations,
+} from '@/mocks/integrations';
 import { startMockCrmSetup, type MockSetupScenario } from '@/mocks/plugin-setup';
 import {
   mockModuleSetup,
@@ -16,8 +21,9 @@ import {
   seedProjects,
   setIsolation,
 } from '@/mocks/projects';
-import { resetMockRevenue } from '@/mocks/revenue';
+import { mockRevenue, resetMockRevenue } from '@/mocks/revenue';
 import { mockState } from '@/mocks/state';
+import { invalidateCrm } from '@/modules/crm/api';
 import { mockBootstrap } from '@/shell/mocks/user';
 import { resetPassedSetups } from '@/shell/plugin-setup/use-pending-setup';
 import { initProjects } from '@/shell/projects/store';
@@ -163,6 +169,32 @@ describe('when the CRM asks', () => {
   });
 });
 
+describe('the end', () => {
+  it.each([
+    ['Open the CRM', undefined],
+    ['Add a company', /New company/],
+  ])('opens the CRM with "%s" also when that cannot be saved', async (name, dialog) => {
+    const { user, router } = await first('crm-off');
+    server.use(
+      http.post('/api/v1/projects/:slug/modules/:module\\:finishSetup', () =>
+        problem(500, 'internal', 'No'),
+      ),
+    );
+    await heading('Where do deal values come from?');
+    await user.click(button('Continue'));
+    await user.click(await screen.findByRole('button', { name }));
+    // The dialog hides the page behind it from a screen reader.
+    if (dialog === undefined) expect(await crmIsOpen()).toBeVisible();
+    else expect(await screen.findByRole('dialog', { name: dialog })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/crm');
+    // Nothing was recorded, so it is offered again another time, and the person knows.
+    expect(setup()).toBeUndefined();
+    expect(
+      await screen.findByText('Not saved, so the questions come back next time'),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('typed values', () => {
   it('end the setup without a change to the pipeline', async () => {
     const { user } = await first('crm');
@@ -281,6 +313,38 @@ describe('Stripe prices', () => {
     expect(await screen.findByRole('alert')).toBeVisible();
     expect(await heading('What do you sell?')).toBeVisible();
   });
+
+  it('never write over what somebody else saved, also after the page read it', async () => {
+    const { user } = await first('crm-stripe');
+    await toStripe(user);
+    const group = await screen.findByRole('group', { name: 'Products a deal can use' });
+    const [mine, ...others] = within(group).getAllByRole('checkbox');
+    if (mine === undefined) throw new Error('no products');
+    await user.click(mine);
+    // Another administrator chooses one product, and the page hears of it.
+    const theirs = {
+      ...mockPricing.rule,
+      mode: 'stripe' as const,
+      offer: [{ product_id: 'prod_seats' }],
+    };
+    mockPricing.rule = theirs;
+    mockCrm.pipelineVersion += 1;
+    await invalidateCrm();
+    await user.click(button('Continue'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Somebody else changed this in the meantime. These are their choices now.',
+    );
+    expect(mockPricing.rule).toEqual(theirs);
+    expect(others.length).toBeGreaterThan(0);
+    expect(within(group).getAllByRole('checkbox', { checked: true })).toHaveLength(1);
+    // Their choices can be kept or changed from here.
+    await user.click(button('Continue'));
+    expect(await heading('The CRM is ready')).toBeVisible();
+    expect(mockPricing.rule).toMatchObject({
+      mode: 'stripe',
+      offer: [{ product_id: 'prod_seats' }],
+    });
+  });
 });
 
 describe('connecting Stripe', () => {
@@ -315,7 +379,7 @@ describe('connecting Stripe', () => {
     await fillKey(user);
     expect(await screen.findByText('Stripe · Default')).toBeVisible();
     expect(screen.queryByLabelText('Restricted key')).toBeNull();
-    await user.click(button('Use it here'));
+    await user.click(button('Use it here: Stripe · Default'));
     expect(await heading('What do you sell?')).toBeVisible();
   });
 
@@ -337,6 +401,77 @@ describe('connecting Stripe', () => {
         'Halcyon uses this Stripe account. An account belongs to one project.',
       ),
     ).toBeVisible();
+  });
+
+  it("does not touch another project's connection when it refuses the account", async () => {
+    seedProjects([
+      { slug: 'default', name: 'Default' },
+      {
+        slug: 'halcyon',
+        name: 'Halcyon',
+        resources: [['stripe_account', 'acct_1Example', 'Halcyon']],
+      },
+    ]);
+    setIsolation(true);
+    const { user } = await first('crm', '/default/crm');
+    addMockStripeConnection('acct_1Example', 'Halcyon');
+    const before = structuredClone(currentMockConnections());
+    const writes = watch();
+    await toStripe(user);
+    await fillKey(user);
+    expect(await screen.findByText(/^Halcyon uses this Stripe account/)).toBeVisible();
+    expect(writes).toEqual([]);
+    expect(currentMockConnections()).toEqual(before);
+  });
+
+  it('refuses the account of an archived project before it writes anything', async () => {
+    seedProjects([
+      { slug: 'default', name: 'Default' },
+      {
+        slug: 'old',
+        name: 'Old shop',
+        status: 'archived',
+        resources: [['stripe_account', 'acct_1Example', 'Old shop']],
+      },
+    ]);
+    setIsolation(true);
+    const { user } = await first('crm', '/default/crm');
+    const writes = watch();
+    await toStripe(user);
+    await fillKey(user);
+    expect(await screen.findByText(/^Old shop uses this Stripe account/)).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  it('is not held up by another project whose own setup broke off', async () => {
+    seedProjects([
+      { slug: 'default', name: 'Default' },
+      {
+        slug: 'halcyon',
+        name: 'Halcyon',
+        // Bound, but the last write, its Revenue source, never happened.
+        resources: [['stripe_account', 'acct_9Halcyon', 'Halcyon']],
+      },
+    ]);
+    setIsolation(true);
+    const { user } = await first('crm', '/default/crm');
+    addMockStripeConnection('acct_9Halcyon', 'Halcyon');
+    await toStripe(user);
+    await fillKey(user);
+    expect(await heading('What do you sell?')).toBeVisible();
+  });
+
+  it('offers every account that no project uses, and a new one', async () => {
+    const { user } = await first('crm-accounts');
+    await toStripe(user);
+    const list = await screen.findByRole('list', { name: 'Connected accounts' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    await user.click(button('Connect another account'));
+    expect(await screen.findByLabelText('Restricted key')).toBeVisible();
+    await user.click(button('Use a connected account'));
+    await user.click(await screen.findByRole('button', { name: 'Use it here: Stripe · Acme South' }));
+    expect(await heading('What do you sell?')).toBeVisible();
+    expect(mockRevenue.status.sources.map((s) => s.stripe_account_id)).toEqual(['acct_2South']);
   });
 
   it('gives an administrator access to revenue first', async () => {
@@ -408,6 +543,32 @@ describe('setting it up again', () => {
     expect(await crmIsOpen()).toBeVisible();
     expect(router.state.location.search).not.toHaveProperty('setup');
     expect(saved()).toEqual([]);
+  });
+
+  it.each([
+    ['fail', () => problem(500, 'internal', 'No')],
+    ['are slow', () => new Promise<never>(() => undefined)],
+  ])('keeps the counted field when the fields %s', async (_, answer) => {
+    startMockCrmSetup('crm-stripe');
+    boot();
+    server.use(http.get('/api/v1/crm/fields', answer));
+    mockPricing.rule = {
+      ...mockPricing.rule,
+      mode: 'stripe',
+      offer: [{ product_id: 'prod_seats' }],
+      counted_field: { entity: 'company', key: 'seats' },
+    };
+    await open('/crm?setup=1');
+    const user = userEvent.setup();
+    await heading('Where do deal values come from?');
+    await user.click(button('Continue'));
+    await screen.findByRole('group', { name: 'Products a deal can use' });
+    expect(screen.getByLabelText('What does a quantity count?')).toHaveValue('company:seats');
+    await user.click(button('Continue'));
+    expect(await heading('The CRM is ready')).toBeVisible();
+    expect(saved()[0]?.pricing).toMatchObject({
+      counted_field: { entity: 'company', key: 'seats' },
+    });
   });
 
   it('goes back to typed values', async () => {

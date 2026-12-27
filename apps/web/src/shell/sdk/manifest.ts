@@ -521,8 +521,8 @@ export interface ModuleSetupProps {
   /** The slug of the project that is being set up. */
   project: string;
   /**
-   * The person finished or skipped it. The shell records it and opens the module. Rejects when a
-   * finished setup could not be recorded, so the last step can say so.
+   * The person finished or skipped it. The shell records it and opens the module, also when it
+   * could not be recorded: the setup is then offered again next time.
    */
   onEnd: (outcome: ModuleSetupOutcome) => Promise<void>;
   /**

@@ -53,6 +53,13 @@ for (const theme of ['light', 'dark'] as const) {
       await shot(page, 'end');
     });
 
+    test('crm: accounts that no project uses yet', async ({ page }) => {
+      await open(page, 'crm-accounts');
+      await next(page);
+      await expect(page.getByRole('list', { name: 'Connected accounts' })).toBeVisible();
+      await shot(page, 'accounts');
+    });
+
     test('crm: without analytics', async ({ page }) => {
       await open(page, 'crm-off');
       await shot(page, 'off');

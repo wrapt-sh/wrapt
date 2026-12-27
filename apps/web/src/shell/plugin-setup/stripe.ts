@@ -7,8 +7,7 @@ import { connect, problemReason, type Connection } from '../integrations/api';
 import { reasonMessage } from '../integrations/format';
 import { bindResource, hasProblem } from '../projects/admin/requests';
 import { currentProjectSlug } from '../projects/selectors';
-import { getProjectsState } from '../projects/store';
-import type { ProjectResourceList } from '../projects/api';
+import type { ProjectList, ProjectResourceList } from '../projects/api';
 
 /** The Stripe side of a setup (PRD-15 section 5.5), shared by the CRM and Revenue. */
 
@@ -76,24 +75,60 @@ export class StripeInUseError extends Error {
   }
 }
 
-/** The name of the project that uses `account`, among those of the person. */
-async function projectUsing(api: PlatformApi, account: string): Promise<string | undefined> {
-  const found = await Promise.all(
-    getProjectsState().projects.map(async (project) => {
-      try {
-        const list = unwrap(
-          await api.request<ProjectResourceList>('GET', '/api/v1/projects/{slug}/resources', {
-            pathParams: { slug: project.slug },
-            query: { kind: 'stripe_account' },
-          }),
-        );
-        return list.items.some((r) => r.external_id === account) ? project.name : undefined;
-      } catch {
-        return undefined;
-      }
+/** The project each Stripe account belongs to, by account. */
+export type StripeOwners = ReadonlyMap<string, { slug: string; name: string }>;
+
+/**
+ * Which project each Stripe account belongs to, archived projects included: they keep their
+ * accounts. Only a workspace administrator may ask, and only one can connect an account.
+ */
+async function readOwners(api: PlatformApi, signal?: AbortSignal): Promise<StripeOwners> {
+  const options = signal === undefined ? {} : { signal };
+  const { items } = unwrap(
+    await api.request<ProjectList>('GET', '/api/v1/projects', {
+      ...options,
+      query: { scope: 'all' },
     }),
   );
-  return found.find((name) => name !== undefined);
+  const owned = await Promise.all(
+    items.map(async ({ project: { slug, name } }) => {
+      const resources = unwrap(
+        await api.request<ProjectResourceList>('GET', '/api/v1/projects/{slug}/resources', {
+          ...options,
+          pathParams: { slug },
+          query: { kind: 'stripe_account' },
+        }),
+      );
+      return resources.items.map((r) => [r.external_id, { slug, name }] as const);
+    }),
+  );
+  return new Map(owned.flat());
+}
+
+/** The projects the accounts belong to, for the list of accounts that can be used here. */
+export const stripeOwnersQuery = (api: PlatformApi) => ({
+  ...auxQueryOptions<StripeOwners>({
+    module: 'shell',
+    name: 'stripe-owners',
+    fetch: async (signal) => ({
+      data: await readOwners(api, signal),
+      response: new Response(null, { status: 200 }),
+    }),
+  }),
+  retry: false,
+});
+
+/**
+ * Refuses an account of another project. Asked right before anything is written: connecting a key
+ * replaces the one the account has, and that would be the other project's.
+ */
+export async function checkOwner(
+  api: PlatformApi,
+  project: string,
+  account: string,
+): Promise<void> {
+  const owner = (await readOwners(api)).get(account);
+  if (owner !== undefined && owner.slug !== project) throw new StripeInUseError(owner.name);
 }
 
 export interface StripeKey {
@@ -144,7 +179,9 @@ export async function adoptStripeAccount(
     });
   } catch (error) {
     if (hasProblem(error, 'project.resource_in_use')) {
-      throw new StripeInUseError(await projectUsing(api, account));
+      // Another project took it a moment ago.
+      const owners = await readOwners(api).catch(() => undefined);
+      throw new StripeInUseError(owners?.get(account)?.name);
     }
     if (!hasProblem(error, 'projects.resource_exists')) throw error;
   }

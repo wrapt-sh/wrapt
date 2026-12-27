@@ -31,7 +31,7 @@ class StepsBoundary extends Component<
 /**
  * Runs a module's setup in place of its screen: loads the module's own steps, records how they
  * ended and opens the module. Nobody is kept out of a module by its setup: when the record cannot
- * be written, a skipped or unneeded setup still opens it, and it is offered again next time.
+ * be written, the module opens all the same, and the setup is offered again next time.
  */
 export function PluginSetup({ pending }: { pending: PendingSetup }) {
   const { api } = useShellServices();
@@ -72,11 +72,7 @@ export function PluginSetup({ pending }: { pending: PendingSetup }) {
       if (!(outcome === 'skipped' && recorded !== undefined)) {
         try {
           await record(outcome);
-        } catch (error) {
-          if (outcome === 'done') {
-            ended.current = false;
-            throw error;
-          }
+        } catch {
           notify({ title: 'Not saved, so the questions come back next time' });
         }
       }

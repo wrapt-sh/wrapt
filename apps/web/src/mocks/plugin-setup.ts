@@ -3,18 +3,19 @@ import type { Paths } from '@wrapt/api-client/client';
 import { mockCrm } from './crm';
 import { mockPricing } from './crm-pricing';
 import { authenticate } from './http';
-import { addMockStripeProvider } from './integrations';
+import { addMockStripeConnection, addMockStripeProvider } from './integrations';
 import { openMockModuleSetup } from './projects';
 import { mockRevenue, mockSource } from './revenue';
 
 /**
  * The setups on first launch (PRD-15 section 5.5) for `pnpm dev:mock`, the tests and the visual
  * specs: a project in which nobody has opened the CRM yet. `localStorage['wrapt.mock.setup']`
- * picks what the server has: `crm` no Stripe account, `crm-stripe` one with products,
- * `crm-reading` one whose products are still being read, `crm-off` no analytics.
+ * picks what the server has: `crm` no Stripe account, `crm-accounts` two that no project uses,
+ * `crm-stripe` one with products, `crm-reading` one whose products are still being read, `crm-off`
+ * no analytics.
  */
 
-export type MockSetupScenario = 'crm' | 'crm-stripe' | 'crm-reading' | 'crm-off';
+export type MockSetupScenario = 'crm' | 'crm-accounts' | 'crm-stripe' | 'crm-reading' | 'crm-off';
 
 type CatalogState =
   Paths['/api/v1/revenue/catalog']['get']['responses'][200]['content']['application/json'];
@@ -22,6 +23,10 @@ type CatalogState =
 export function startMockCrmSetup(scenario: MockSetupScenario): void {
   openMockModuleSetup('crm');
   addMockStripeProvider();
+  if (scenario === 'crm-accounts') {
+    addMockStripeConnection('acct_1North', 'Acme North');
+    addMockStripeConnection('acct_2South', 'Acme South');
+  }
   Object.assign(mockCrm, {
     companies: [],
     deals: [],

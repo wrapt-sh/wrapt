@@ -52,6 +52,18 @@
   color: var(--fg-2);
   font-size: 13.5px;
 }
+/* Accounts that are connected already, one per line. */
+.ob3-ps .ps-accounts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ob3-ps .ps-accounts b {
+  display: block;
+  color: var(--fg);
+}
 /* The arrow is drawn: the native one ignores the field's padding. */
 .ob3-ps select.input {
   appearance: none;

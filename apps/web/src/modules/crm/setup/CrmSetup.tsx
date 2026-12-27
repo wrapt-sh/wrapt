@@ -29,7 +29,13 @@ import {
   productsOf,
   type OfferedProduct,
 } from '../model/pricing-rule';
-import { catalogPricesQuery, pricingProblem, savePricing, type PricingRule } from '../pricing-api';
+import {
+  catalogPricesQuery,
+  pricingProblem,
+  savePricing,
+  type CountedField,
+  type PricingRule,
+} from '../pricing-api';
 import type { Pipeline } from '../types';
 import { useProjectCurrency } from '../use-project-currency';
 
@@ -79,15 +85,40 @@ function useStripeChoice() {
   };
 }
 
+/** The rule the questions start from, with the version it had: they are saved together. */
+interface Base {
+  rule: PricingRule;
+  version: number;
+}
+const baseOf = (pipeline: Pipeline): Base => ({
+  rule: pipeline.pricing ?? NO_RULE,
+  version: pipeline.version,
+});
+
+const keyOfField = (field: CountedField) => `${field.entity}:${field.key}`;
+
 function Questions({ again, project, onEnd, pipeline }: ModuleSetupProps & { pipeline: Pipeline }) {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const stripe = useStripeChoice();
   const currency = useProjectCurrency();
-  const saved = pipeline.pricing ?? NO_RULE;
+  // Kept while the page refreshes: an answer is only saved over the rule it was given for.
+  const [base, setBase] = useState(() => baseOf(pipeline));
+  const [outdated, setOutdated] = useState(false);
+  const saved = base.rule;
   const [picked, setPicked] = useState<Source | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
-  const [counted, setCounted] = useState<string | null>(null);
+  /** The chosen field; `undefined` while nobody touched the question. */
+  const [counted, setCounted] = useState<CountedField | null | undefined>(undefined);
+  const startFrom = (next: Base) => {
+    setBase(next);
+    setChosen(null);
+    setCounted(undefined);
+  };
+  if (outdated && pipeline.version !== base.version) {
+    setOutdated(false);
+    startFrom(baseOf(pipeline));
+  }
   const connected = stripe.connected;
   const source: Source =
     stripe.why !== null ? 'manual' : (picked ?? (again ? saved.mode : 'stripe'));
@@ -112,13 +143,23 @@ function Questions({ again, project, onEnd, pipeline }: ModuleSetupProps & { pip
   );
   const listed = products.filter((p) => offered.has(p.id));
   const countable = countableFields(fields.data ?? []);
-  const countedValue =
-    counted ??
-    (saved.counted_field ? `${saved.counted_field.entity}:${saved.counted_field.key}` : '');
-  const countedField = countable.find((f) => `${f.entity}:${f.key}` === countedValue) ?? null;
+  // Untouched, the saved field stays, also when the list of fields cannot be read.
+  const countedField = counted === undefined ? (saved.counted_field ?? null) : counted;
 
-  const save = (rule: PricingRule) => savePricing(rule, pipeline.version, pipeline.slug);
-  const describe = (error: unknown) => pricingProblem(error).messages[0];
+  const save = async (rule: PricingRule) => {
+    try {
+      startFrom(baseOf(await savePricing(rule, base.version, pipeline.slug)));
+    } catch (error) {
+      if (pricingProblem(error).kind === 'conflict') setOutdated(true);
+      throw error;
+    }
+  };
+  const describe = (error: unknown) => {
+    const { kind, messages } = pricingProblem(error);
+    return kind === 'conflict'
+      ? 'Somebody else changed this in the meantime. These are their choices now.'
+      : messages[0];
+  };
 
   const steps: SetupStep[] = [
     {
@@ -185,7 +226,7 @@ function Questions({ again, project, onEnd, pipeline }: ModuleSetupProps & { pip
                 offered={offered}
                 onChange={setChosen}
                 countable={countable}
-                counted={countedField === null ? '' : countedValue}
+                counted={countedField}
                 onCounted={setCounted}
               />
             )}
@@ -195,15 +236,7 @@ function Questions({ again, project, onEnd, pipeline }: ModuleSetupProps & { pip
       ...(products.length === 0 ? { later: 'Choose later' } : {}),
       waiting: listed.length === 0,
       describe,
-      onNext: () =>
-        save(
-          offerProducts(
-            saved,
-            products,
-            offered,
-            countedField === null ? null : { entity: countedField.entity, key: countedField.key },
-          ),
-        ),
+      onNext: () => save(offerProducts(saved, products, offered, countedField)),
     });
   } else if (source === 'stripe') {
     const mayConnect = user.role === 'admin';
@@ -274,9 +307,12 @@ function Products({
   offered: ReadonlySet<string>;
   onChange: (offered: ReadonlySet<string>) => void;
   countable: ReturnType<typeof countableFields>;
-  counted: string;
-  onCounted: (value: string) => void;
+  counted: CountedField | null;
+  onCounted: (field: CountedField | null) => void;
 }) {
+  // The saved field is a choice also while the list does not have it.
+  const listed = counted === null || countable.some((f) => keyOfField(f) === keyOfField(counted));
+  const fields = listed ? countable : [...countable, { ...counted, label: counted.key }];
   return (
     <>
       <Label>Products a deal can use</Label>
@@ -301,11 +337,14 @@ function Products({
         id="crm-setup-count"
         label="What does a quantity count?"
         hint="Used as the default quantity of a deal."
-        value={counted}
-        onChange={onCounted}
+        value={counted === null ? '' : keyOfField(counted)}
+        onChange={(value) => {
+          const field = fields.find((f) => keyOfField(f) === value);
+          onCounted(field === undefined ? null : { entity: field.entity, key: field.key });
+        }}
         options={[
-          ...countable.map((f) => ({
-            value: `${f.entity}:${f.key}`,
+          ...fields.map((f) => ({
+            value: keyOfField(f),
             label: `${f.label} (${f.entity} field)`,
           })),
           { value: '', label: 'Nothing: type it on each deal' },
