@@ -469,7 +469,9 @@ describe('connecting Stripe', () => {
     await user.click(button('Connect another account'));
     expect(await screen.findByLabelText('Restricted key')).toBeVisible();
     await user.click(button('Use a connected account'));
-    await user.click(await screen.findByRole('button', { name: 'Use it here: Stripe · Acme South' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Use it here: Stripe · Acme South' }),
+    );
     expect(await heading('What do you sell?')).toBeVisible();
     expect(mockRevenue.status.sources.map((s) => s.stripe_account_id)).toEqual(['acct_2South']);
   });
