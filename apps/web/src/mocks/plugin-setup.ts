@@ -5,7 +5,7 @@ import { mockPricing } from './crm-pricing';
 import { authenticate, problem, roleOf } from './http';
 import { addMockStripeConnection, addMockStripeProvider } from './integrations';
 import { openMockModuleSetup } from './projects';
-import { initialStatus, mockRevenue, mockSource } from './revenue';
+import { initialStatus, mockImportProgress, mockRevenue, mockSource } from './revenue';
 
 /**
  * The setups on first launch (PRD-15 section 5.5) for `pnpm dev:mock`, the tests and the visual
@@ -45,18 +45,7 @@ export function mockImport(step: 'reading' | 'calculating' | 'ready'): void {
   mockRevenue.status = {
     runner_configured: true,
     sources: [source],
-    imports:
-      step === 'reading'
-        ? [
-            {
-              source_id: source.id,
-              first: true,
-              planned: true,
-              customers: { read: 1284, months_done: 96, months: 96 },
-              payments: { read: 18400, months_done: 90, months: 144 },
-            },
-          ]
-        : [],
+    imports: step === 'reading' ? [mockImportProgress(source.id)] : [],
     ...(step === 'ready' && published.current_build
       ? { current_build: { ...published.current_build, data_through: at }, data_through: at }
       : {}),

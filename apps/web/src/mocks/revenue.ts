@@ -79,6 +79,17 @@ export const mockSource = (key: string, label: string): RevenueSourceSummary => 
   stripe_account_id: `acct_DT7c${key}`,
 });
 
+/** A first import that has the customers and part of the payments. */
+export const mockImportProgress = (
+  source: string,
+): NonNullable<RevenueStatus['imports']>[number] => ({
+  source_id: source,
+  first: true,
+  planned: true,
+  customers: { read: 1284, months_done: 96, months: 96 },
+  payments: { read: 18400, months_done: 90, months: 144 },
+});
+
 /** One published build, data ten minutes old, checks passing, two sources. */
 export function initialStatus(): RevenueStatus {
   return {

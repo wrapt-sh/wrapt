@@ -121,15 +121,25 @@
   border-radius: 12px;
   background: var(--look-sunk);
 }
+/* One line of text stands level with the button beside it. */
 .ob3-ps .ps-code pre {
   flex: 1;
   min-width: 0;
   margin: 0;
+  padding-block: 6px;
   overflow-x: auto;
   font: 12.5px/1.55 var(--mono);
 }
 .ob3-ps .ps-code code {
   font: inherit;
+}
+.ob3-ps .ob3-line a {
+  color: var(--fg-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ob3-ps .ob3-line a:hover {
+  color: var(--fg);
 }
 .ob3-ps .ps-hint {
   margin: -6px 0 0;

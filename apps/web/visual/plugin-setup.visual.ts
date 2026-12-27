@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { liveDot } from './live-dot.ts';
 import { signInAs } from './mock-sign-in.ts';
 
-/** The setups on first launch (PRD-15 section 5.5): every question of the CRM's, light and dark. */
+/** The setups on first launch (PRD-15 section 5.5): every question, light and dark. */
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
 
@@ -10,7 +10,11 @@ for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
     test.use({ colorScheme: theme });
 
-    async function open(page: Page, scenario: string) {
+    async function open(
+      page: Page,
+      scenario: string,
+      { url = '/crm', question = 'Where do deal values come from?' } = {},
+    ) {
       await page.clock.setFixedTime(new Date('2026-10-20T10:00:00+02:00'));
       await page.addInitScript(
         ([look, setup]) => {
@@ -19,19 +23,19 @@ for (const theme of ['light', 'dark'] as const) {
         },
         [theme, scenario],
       );
-      await page.goto('/crm');
+      await page.goto(url);
       await signInAs(page, 'Maya Lind');
-      await expect(heading(page, 'Where do deal values come from?')).toBeVisible();
+      await expect(heading(page, question)).toBeVisible();
     }
 
-    async function shot(page: Page, name: string) {
+    async function shot(page: Page, name: string, plugin = 'crm') {
       await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
       await liveDot(page);
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
       await page.mouse.move(0, 0);
-      await expect(page).toHaveScreenshot(`crm-${name}-${theme}.png`);
+      await expect(page).toHaveScreenshot(`${plugin}-${name}-${theme}.png`);
     }
 
     const next = (page: Page) => page.getByRole('button', { name: 'Continue' }).click();
@@ -70,6 +74,39 @@ for (const theme of ['light', 'dark'] as const) {
       await next(page);
       await expect(page.getByText('Reading your products')).toBeVisible();
       await shot(page, 'reading');
+    });
+
+    test('revenue: who may see it, and the import', async ({ page }) => {
+      await open(page, 'revenue', { url: '/revenue', question: 'Who may see revenue?' });
+      await page.getByRole('radio', { name: /^Me and chosen people/ }).click();
+      await page
+        .getByRole('group', { name: 'Chosen people' })
+        .getByRole('checkbox')
+        .first()
+        .click();
+      await shot(page, 'access', 'revenue');
+      await next(page);
+      await page.getByLabel('Account ID').fill('acct_1Example');
+      await page.getByLabel('Restricted key').fill('rk_test_example');
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expect(page.getByText('Stripe is connected')).toBeVisible();
+      await next(page);
+      await expect(page.getByText('1,284 read')).toBeVisible();
+      await shot(page, 'import', 'revenue');
+    });
+
+    test('revenue: without the analytics parts', async ({ page }) => {
+      await open(page, 'revenue-off', {
+        url: '/revenue',
+        question: 'Revenue needs one more part',
+      });
+      await shot(page, 'off', 'revenue');
+    });
+
+    test('revenue: on a phone', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, 'revenue', { url: '/revenue', question: 'Who may see revenue?' });
+      await shot(page, 'phone', 'revenue');
     });
   });
 }
