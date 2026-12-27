@@ -409,6 +409,18 @@ describe('the import', () => {
     expect(setup()).toBe('done');
   });
 
+  it('opens the page also when the numbers are there before the last screen', async () => {
+    const { user } = await first();
+    await heading('Who may see revenue?');
+    await user.click(button('Continue'));
+    await connect(user);
+    expect(await screen.findByText('Stripe is connected')).toBeVisible();
+    mockImport('ready');
+    await user.click(button('Continue'));
+    expect(await screen.findByRole('navigation', { name: 'Revenue sections' })).toBeVisible();
+    expect(setup()).toBe('done');
+  });
+
   it('can be left, and the page says how far it is', async () => {
     const { user } = await first();
     await toImport(user);
@@ -439,6 +451,9 @@ describe('the import', () => {
     await user.click(button('Continue'));
     expect(await screen.findByText('Stripe is connected')).toBeVisible();
     await user.click(button('Continue'));
+    expect(await heading('Revenue is ready')).toBeVisible();
+    // Neither does a later look at the same numbers close it.
+    await refresh();
     expect(await heading('Revenue is ready')).toBeVisible();
     await user.click(button('Open Revenue'));
     expect(await screen.findByRole('navigation', { name: 'Revenue sections' })).toBeVisible();

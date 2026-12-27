@@ -77,6 +77,7 @@ function Questions({ again, project, onEnd }: ModuleSetupProps) {
       next: 'Open Revenue',
       content: (
         <Importing
+          again={again}
           onReady={() => {
             void onEnd('done');
           }}
@@ -87,12 +88,15 @@ function Questions({ again, project, onEnd }: ModuleSetupProps) {
   return <SetupFrame title="Revenue" steps={steps} again={again} onEnd={onEnd} />;
 }
 
-/** The import until the first numbers are published; the page then opens by itself. */
-function Importing({ onReady }: { onReady: () => void }) {
+/**
+ * The import until the first numbers are published; the page then opens by itself, on the first
+ * setup also when they are there already.
+ */
+function Importing({ again, onReady }: { again: boolean; onReady: () => void }) {
   const status = useQuery({ ...statusQuery(), refetchInterval: PROGRESS_REFRESH_MS });
   const ready = numbersReady(status.data);
-  // Opened again from the settings the numbers are there already: nothing opens by itself then.
-  const waited = useRef(false);
+  // Opened again from the settings, old numbers close nothing: only an import it waited for does.
+  const waited = useRef(!again);
   useEffect(() => {
     if (status.data === undefined) return;
     if (!ready) waited.current = true;
