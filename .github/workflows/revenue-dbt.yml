@@ -6,8 +6,9 @@ name: revenue-dbt
 #        `dbt build` (every model and every ported test except tag:real_data) on the fictional
 #        synthetic seed with the DT7c scenarios (tombstones, a second source, exclusion rows, MRR
 #        overrides), the scenario checks, the frozen-input check (a second build with an earlier
-#        raw_cutoff) and the equality check (DT7b's project at its commit and this project, both
-#        on the base seed without scenarios, must give identical tables; then the base checks).
+#        raw_cutoff) and the equality check (the project at the reference commit in run.sh and this
+#        project, both on the base seed without scenarios, must give identical tables; then the
+#        base checks).
 #        The publish SQL (crates/modules/revenue/impl/sql/publish) is rendered for the built database
 #        and run, its views are asserted (non-empty, every movement kind, types equal to the
 #        placeholder views) and the marts' DDL is diffed against the snapshot the Rust tests use.
@@ -57,7 +58,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The equality check builds DT7b's project from its commit (run.sh equality).
+          # The equality check builds the project of an earlier commit (run.sh equality).
           fetch-depth: 0
       # run.sh reaches ClickHouse through its container (`docker exec`, `--network container:`);
       # job-level env cannot read job.services, so the service container's id is exported here.
@@ -93,7 +94,7 @@ jobs:
         run: images/dbt/run.sh check scenario-checks.sql
       - name: Frozen inputs (build with an earlier raw_cutoff)
         run: images/dbt/run.sh cutoff
-      - name: Equality with DT7b on the base seed, then the base checks
+      - name: Equality with the reference commit on the base seed, then the base checks
         run: images/dbt/run.sh equality
       - name: Keep the dbt run artefacts
         if: always()
