@@ -17,6 +17,34 @@ export const usersQuery = (api: PlatformApi) =>
     fetch: (signal) => api.request<Page<AdminUser>>('GET', '/api/v1/admin/users', { signal }),
   });
 
+/**
+ * `['shell','list','users',{every:true}]`: everybody, every page of `GET /api/v1/admin/users` in
+ * one list. For a decision about all people: a page that fails fails the read, so a part of the
+ * people is never taken for everybody. What refreshes `usersQuery` refreshes this list too.
+ */
+export const everyUserQuery = (api: PlatformApi) =>
+  listQueryOptions<Page<AdminUser>>({
+    module: 'shell',
+    collection: 'users',
+    params: { every: true },
+    fetch: async (signal) => {
+      const items: AdminUser[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const result = await api.request<Page<AdminUser>>('GET', '/api/v1/admin/users', {
+          signal,
+          query: { limit: 200, cursor },
+        });
+        if (result.error !== undefined || !result.response.ok || result.data === undefined)
+          return { error: result.error, response: result.response };
+        items.push(...result.data.items);
+        cursor = result.data.next_cursor ?? undefined;
+        if (cursor === undefined)
+          return { data: { items, next_cursor: null }, response: result.response };
+      }
+    },
+  });
+
 /** `['shell','list','grants']`: the active data-class grants to people (`GET /api/v1/admin/grants`). */
 export const grantsQuery = (api: PlatformApi) =>
   listQueryOptions<AdminGrantList>({

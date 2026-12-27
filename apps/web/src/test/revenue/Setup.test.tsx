@@ -1,6 +1,6 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
+import { delay, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOCK_USERS } from '@/mocks/fixtures';
 import { problem } from '@/mocks/http';
@@ -87,6 +87,32 @@ const without = (...users: number[]) => {
   mockState.grants = mockState.grants.filter(
     (g) => g.data_class !== 'revenue' || !users.map(idOf).includes(g.user_id),
   );
+};
+const give = (id: string) => {
+  const [grant] = mockState.grants;
+  if (grant === undefined) throw new Error('no grant to copy');
+  mockState.grants = [
+    ...mockState.grants,
+    { ...grant, id: `grant-${id}`, user_id: id, data_class: 'revenue', revoked_at: null },
+  ];
+};
+/**
+ * A workspace whose first page of people, also of the longest the server gives, holds nobody but
+ * the administrator who still works there. `late` come after them.
+ */
+const manyPeople = (...late: string[]) => {
+  const [maya, ...others] = mockState.users;
+  if (maya === undefined) throw new Error('no such person');
+  const left = Array.from({ length: 200 }, (_, i) => ({
+    ...maya,
+    id: `left-${String(i)}`,
+    display_name: `Former Colleague ${String(i)}`,
+  }));
+  mockState.users = [
+    maya,
+    ...[...others, ...left].map((p) => ({ ...p, status: 'deactivated' as const })),
+    ...late.map((name) => ({ ...maya, id: name, display_name: name, role: 'member' as const })),
+  ];
 };
 /** What the last screen shows next to one of its lines. */
 const line = (title: string) => screen.getByText(title).closest('[role="status"]') as HTMLElement;
@@ -257,6 +283,76 @@ describe('who may see revenue', () => {
     await user.click(button('Continue'));
     await heading('Connect Stripe');
     expect(mayRead(TOM)).toBe(true);
+  });
+
+  it('offers the people of every page, and names those who have access', async () => {
+    manyPeople('Nora Vance', 'Ola Berg');
+    give('Nora Vance');
+    const { user } = await first();
+    await heading('Who may see revenue?');
+    expect(screen.getByText(/^Has access already: Nora Vance\. /)).toBeVisible();
+    await user.click(card('Me and chosen people'));
+    const people = screen.getByRole('group', { name: 'Chosen people' });
+    expect(within(people).getAllByRole('checkbox')).toHaveLength(1);
+    await user.click(within(people).getByRole('checkbox', { name: 'Ola Berg' }));
+    await user.click(button('Continue'));
+    await heading('Connect Stripe');
+    expect(mockState.grants.filter((g) => g.user_id === 'Ola Berg')).toHaveLength(1);
+  });
+
+  it('asks while somebody on a later page has no access', async () => {
+    manyPeople('Ola Berg');
+    await first();
+    expect(await heading('Who may see revenue?')).toBeVisible();
+    expect(card('Me and chosen people')).toBeEnabled();
+  });
+
+  it('is not asked when the people of every page have access', async () => {
+    manyPeople('Nora Vance');
+    give('Nora Vance');
+    await first();
+    expect(await heading('Connect Stripe')).toBeVisible();
+  });
+
+  it('decides nothing before the last page is there', async () => {
+    manyPeople('Ola Berg');
+    let asked = false;
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get('/api/v1/admin/users', async ({ request }) => {
+        if (!new URL(request.url).searchParams.has('cursor')) return;
+        asked = true;
+        await held;
+      }),
+    );
+    await first();
+    await waitFor(() => {
+      expect(asked).toBe(true);
+    });
+    await delay(50);
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+    answer();
+    expect(await heading('Who may see revenue?')).toBeVisible();
+  });
+
+  it('does not take the first page for everybody when a later one fails', async () => {
+    manyPeople('Ola Berg');
+    server.use(
+      http.get('/api/v1/admin/users', ({ request }) =>
+        new URL(request.url).searchParams.has('cursor')
+          ? problem(500, 'internal', 'No')
+          : undefined,
+      ),
+    );
+    const { user } = await first();
+    expect(await heading('Who may see revenue?')).toBeVisible();
+    expect(screen.getByText(/^The other people cannot be read right now\./)).toBeVisible();
+    expect(card('Me and chosen people')).toBeDisabled();
+    await user.click(button('Continue'));
+    expect(await heading('Connect Stripe')).toBeVisible();
   });
 
   it('stays with the reason when the server wants a fresh sign-in', async () => {

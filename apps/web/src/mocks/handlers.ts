@@ -34,6 +34,8 @@ import { visitHandlers } from './visits';
 import {
   authenticate,
   authenticateUnsafe,
+  decodeCursor,
+  encodeCursor,
   etag,
   expectedVersion,
   object,
@@ -110,8 +112,27 @@ function sessionsOf(auth: Authed): SessionSummary[] {
 
 const noStore = { 'Cache-Control': 'no-store' };
 
-function page<T>(items: T[]): Page<T> {
-  return { items, next_cursor: null };
+/** Oldest first, `limit` (1 to 200, default 50) at a time after the person the cursor names. */
+function usersPage(url: string): Page<AdminUser> | Response {
+  const params = new URL(url).searchParams;
+  const invalid = (name: string) =>
+    problem(400, 'invalid_query', 'Invalid query parameter', {
+      errors: [{ pointer: `/${name}`, code: 'invalid_parameter' }],
+    });
+  for (const name of params.keys())
+    if (!['cursor', 'limit'].includes(name) || params.getAll(name).length > 1) return invalid(name);
+  const limit = Number(params.get('limit') ?? 50);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) return invalid('limit');
+  const cursor = params.get('cursor');
+  const after = cursor === null ? undefined : decodeCursor(cursor);
+  const start = after === undefined ? 0 : mockState.users.findIndex((u) => u.id === after) + 1;
+  if (cursor !== null && start === 0) return invalid('cursor');
+  const items = mockState.users.slice(start, start + limit);
+  const more = start + limit < mockState.users.length;
+  return {
+    items: items.map(withOnboarding),
+    next_cursor: more ? encodeCursor(items.at(-1)?.id) : null,
+  };
 }
 
 /** The person as the server answers: the local owner's saved name and zone win (`PATCH /me`). */
@@ -442,12 +463,16 @@ const apiHandlers: HttpHandler[] = [
     },
   ),
 
-  http.get<never, never, Page<AdminUser> | ProblemDocument>('/api/v1/admin/users', () => {
-    const auth = authenticate();
-    if (auth instanceof Response) return auth;
-    if (currentRole(auth) !== 'admin') return forbidden();
-    return HttpResponse.json(page(mockState.users.map(withOnboarding)));
-  }),
+  http.get<never, never, Page<AdminUser> | ProblemDocument>(
+    '/api/v1/admin/users',
+    ({ request }) => {
+      const auth = authenticate();
+      if (auth instanceof Response) return auth;
+      if (currentRole(auth) !== 'admin') return forbidden();
+      const page = usersPage(request.url);
+      return page instanceof Response ? page : HttpResponse.json(page);
+    },
+  ),
 
   http.patch<{ id: string }, AdminUserPatch, AdminUser | ProblemDocument>(
     '/api/v1/admin/users/:id',

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { invalidateQueries } from '@/data/bound-queries';
 import { StepUpPrompt, isStepUpRequired } from '../auth/StepUp';
-import { grantsQuery, usersQuery } from '../admin/queries';
+import { everyUserQuery, grantsQuery } from '../admin/queries';
 import { useShellServices } from '../services';
 import { CardChoices } from '../setup/look/choices';
 import { IconBox, Line } from '../setup/look/parts';
@@ -31,15 +31,15 @@ export interface AccessStepProps {
 /**
  * "Who may see it?" for the numbers of a data class (mockup `PS.revenue`, ADR-0009): the
  * administrator gives access to themselves and to people they pick. It never takes access away.
- * `step` is null while the people are read (`pending`), and when there is nothing to decide:
- * nobody else is here and the person has access already.
+ * `step` is null while the people are read, all of them (`pending`), and when there is nothing to
+ * decide: the person has access already, and so has everybody else who can get it.
  */
 export function useAccessStep({ dataClass, title, line, reason }: AccessStepProps): {
   pending: boolean;
   step: SetupStep | null;
 } {
   const { api, user } = useShellServices();
-  const users = useQuery({ ...usersQuery(api), retry: false });
+  const users = useQuery({ ...everyUserQuery(api), retry: false });
   const grants = useQuery({ ...grantsQuery(api), retry: false });
   const [who, setWho] = useState<Who>('me');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
