@@ -333,6 +333,9 @@ pub struct BootstrapProjectModule {
     pub id: String,
     /// Whether the module is on in the project.
     pub enabled: bool,
+    /// How its setup ended in the project; absent while nobody finished or skipped it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<wrapt_projects_api::ModuleSetup>,
 }
 
 /// The `onboarding` block of `bootstrap` and `me`.

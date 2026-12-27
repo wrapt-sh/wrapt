@@ -526,6 +526,15 @@ async fn the_catalog_resolves_the_only_source_per_project_and_reports_ambiguity_
         let (status, body) = get(&api, &api.maya, &prices(&format!("?project={project}"))).await;
         assert_eq!(status, 503, "{project}: {body}");
     }
+    // The state names each project's own source and says that this server has no store.
+    for (project, key) in [("default", "alpha"), ("halcyon", "beta")] {
+        let path = format!("/api/v1/revenue/catalog?project={project}");
+        let (status, body) = get(&api, &api.maya, &path).await;
+        assert_eq!(status, 200, "{project}: {body}");
+        assert_eq!(body["available"], false);
+        assert_eq!(body["sources"].as_array().unwrap().len(), 1, "{body}");
+        assert_eq!(body["sources"][0]["key"], key);
+    }
     // Across both projects (no project named, an admin reaches both) the source is ambiguous.
     let (status, body) = get(&api, &api.maya, &prices("?project=all")).await;
     assert_eq!(

@@ -16,6 +16,14 @@ export const refParam = z
   .optional()
   .catch(undefined);
 
+/** `setup=1` opens a module's setup again from its settings (PRD-15 section 5.5). */
+export const setupParam = z
+  .preprocess(
+    (value) => (value === 1 || value === '1' || value === true ? 1 : undefined),
+    z.literal(1).optional(),
+  )
+  .catch(undefined);
+
 /** Inbox links can address either an item UUID or a shell ref such as PC-88. */
 export const inboxItemParam = z.union([z.uuid(), refParam.unwrap()]).optional().catch(undefined);
 

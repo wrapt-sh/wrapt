@@ -7,8 +7,8 @@ use wrapt_core::Timestamp;
 use wrapt_core::id::UserId;
 use wrapt_db::Tx;
 use wrapt_projects_api::{
-    Member, ModuleState, Project, ProjectId, ProjectRole, ProjectStatus, ResourceBinding,
-    ResourceId,
+    Member, ModuleSetup, ModuleState, Project, ProjectId, ProjectRole, ProjectStatus,
+    ResourceBinding, ResourceId,
 };
 
 use wrapt_core::Version;
@@ -101,7 +101,22 @@ impl ModuleRow {
             enabled: self.enabled,
             changed_by: self.changed_by.map(UserId::from_uuid),
             changed_at: self.changed_at,
+            setup: None,
         }
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub(crate) struct ModuleSetupRow {
+    pub project_id: Uuid,
+    pub module: String,
+    pub outcome: String,
+}
+
+impl ModuleSetupRow {
+    /// The outcome; `None` for a value this release does not know.
+    pub(crate) fn outcome(&self) -> Option<ModuleSetup> {
+        ModuleSetup::parse(&self.outcome)
     }
 }
 
@@ -536,6 +551,47 @@ pub(crate) async fn upsert_module(
     .bind(now)
     .fetch_one(&mut **tx)
     .await
+}
+
+/// The setups finished or skipped in the given projects.
+pub(crate) async fn module_setups(
+    tx: &mut Tx,
+    projects: &[Uuid],
+) -> Result<Vec<ModuleSetupRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT project_id, module, outcome FROM projects.module_setup \
+         WHERE project_id = ANY($1) ORDER BY project_id, module",
+    )
+    .bind(projects)
+    .fetch_all(&mut **tx)
+    .await
+}
+
+/// Records how a setup ended; `false` when nothing changed (the same outcome again, or a skip
+/// after it was finished).
+pub(crate) async fn upsert_module_setup(
+    tx: &mut Tx,
+    project: Uuid,
+    module: &str,
+    outcome: ModuleSetup,
+    by: Option<Uuid>,
+    now: Timestamp,
+) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "INSERT INTO projects.module_setup AS s (project_id, module, outcome, changed_by, changed_at) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (project_id, module) DO UPDATE SET outcome = EXCLUDED.outcome, \
+         changed_by = EXCLUDED.changed_by, changed_at = EXCLUDED.changed_at \
+         WHERE s.outcome <> 'done' AND s.outcome <> EXCLUDED.outcome",
+    )
+    .bind(project)
+    .bind(module)
+    .bind(outcome.as_str())
+    .bind(by)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+    Ok(done.rows_affected() > 0)
 }
 
 /// Every `(module, project)` that is switched off.

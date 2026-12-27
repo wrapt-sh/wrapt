@@ -160,6 +160,25 @@ pub struct CatalogProductList {
     pub items: Vec<CatalogProduct>,
 }
 
+/// A Stripe source the catalog can be read from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CatalogSource {
+    /// Short key of the source.
+    pub key: String,
+    /// Its name.
+    pub label: String,
+}
+
+/// `GET /api/v1/revenue/catalog`: whether prices can be read here, and from which accounts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CatalogState {
+    /// Whether this server has the analytics store the prices are kept in. Without it no source
+    /// can offer a price.
+    pub available: bool,
+    /// The connected Stripe sources of the project, ordered by key.
+    pub sources: Vec<CatalogSource>,
+}
+
 /// The price catalog. Every method needs `revenue:read` and no data class (s9); `Disabled` while
 /// the module gate is off.
 #[async_trait]

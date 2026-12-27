@@ -18,8 +18,9 @@ use wrapt_core::{Ctx, FieldError, Timestamp};
 use wrapt_db::Tx;
 use wrapt_events::Events;
 use wrapt_revenue_api::{
-    CatalogPage, CatalogPrice, CatalogProduct, CatalogQuery, CatalogTier, NotOffered, PriceChange,
-    PriceChangedV1, RevenueCatalog, RevenueError, TransformQuantity,
+    CatalogPage, CatalogPrice, CatalogProduct, CatalogQuery, CatalogSource, CatalogState,
+    CatalogTier, NotOffered, PriceChange, PriceChangedV1, RevenueCatalog, RevenueError,
+    TransformQuantity,
 };
 
 use crate::access::Need;
@@ -308,6 +309,30 @@ impl Service {
                 _ => Err(RevenueError::SourceAmbiguous),
             },
         }
+    }
+
+    /// Whether the catalog can be read on this server, and the project's sources. It answers
+    /// without the analytics store, so a screen can tell "not installed" from "not connected".
+    ///
+    /// # Errors
+    /// `Forbidden`, `NotFound` (guests), `Disabled`, `Unavailable`, and the project errors.
+    pub async fn catalog_state(
+        &self,
+        cx: &Ctx,
+        project: Option<&str>,
+    ) -> Result<CatalogState, RevenueError> {
+        self.check(cx, Need::Catalog)?;
+        let sources = self.visible_sources(cx, project, false).await?.list;
+        Ok(CatalogState {
+            available: self.deps.clickhouse.is_some(),
+            sources: sources
+                .into_iter()
+                .map(|s| CatalogSource {
+                    key: s.key,
+                    label: s.label,
+                })
+                .collect(),
+        })
     }
 
     fn catalog_client(&self) -> Result<clickhouse::Client, RevenueError> {

@@ -1,5 +1,6 @@
 import { Icon } from '@wrapt/ui';
 import type { NavTab } from '@/shell/nav/model';
+import { usePendingSetup } from '@/shell/plugin-setup/use-pending-setup';
 import { iconFor } from './icons';
 import { ModelLink } from './ModelLink';
 import { SlotBoundary } from './SlotBoundary';
@@ -84,10 +85,16 @@ export function ViewBar({ title, icon, tabs = [], activeTab }: ViewBarProps) {
   );
 }
 
-/** The view bar for the current location. */
+/** The view bar for the current location. A module that is being set up has no tabs to go to yet. */
 export function FrameViewBar() {
   const view = useViewInfo();
+  const settingUp = usePendingSetup() !== null;
   return (
-    <ViewBar title={view.title} icon={view.icon} tabs={view.tabs} activeTab={view.activeTab} />
+    <ViewBar
+      title={view.title}
+      icon={view.icon}
+      tabs={settingUp ? [] : view.tabs}
+      activeTab={view.activeTab}
+    />
   );
 }

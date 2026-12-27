@@ -63,7 +63,7 @@ export interface MockRevenue {
 const MINUTE = 60_000;
 const ago = (minutes: number): string => new Date(Date.now() - minutes * MINUTE).toISOString();
 
-const source = (key: string, label: string): RevenueSourceSummary => ({
+export const mockSource = (key: string, label: string): RevenueSourceSummary => ({
   consecutive_failures: 0,
   currency: 'usd',
   id: `00000000-0000-7000-8000-0000000000${key === 'main' ? '01' : '02'}`,
@@ -94,7 +94,7 @@ export function initialStatus(): RevenueStatus {
     },
     data_through: ago(10),
     runner_configured: true,
-    sources: [source('main', 'Main account'), source('eu', 'EU account')],
+    sources: [mockSource('main', 'Main account'), mockSource('eu', 'EU account')],
   };
 }
 
@@ -803,7 +803,7 @@ export function revenueUser(): Response | undefined {
   if (auth instanceof Response) return auth;
   return mockRevenue.anyone || auth.user.dataClasses.includes('revenue')
     ? undefined
-    : problem(403, 'forbidden', 'This request was refused');
+    : problem(403, 'forbidden', 'This request was refused', { reason: 'data_class_required' });
 }
 
 export const revenueHandlers: HttpHandler[] = [

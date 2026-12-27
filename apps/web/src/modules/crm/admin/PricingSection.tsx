@@ -1,5 +1,6 @@
 import { Button } from '@wrapt/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { notify, useCurrentProject, usePluginEnabled } from '@/shell/sdk';
 import { fieldsQuery, pipelineQuery, pipelinesQuery } from '../api';
@@ -13,6 +14,7 @@ import {
   type PricingProblem,
   type PricingRule,
 } from '../pricing-api';
+import { countableFields, NO_RULE } from '../model/pricing-rule';
 import { CurrencyPanel } from './CurrencyPanel';
 import { LinkDeals } from './LinkDeals';
 import { OfferTable } from './OfferTable';
@@ -20,16 +22,6 @@ import { SavePreview, usePreview } from './SavePreview';
 import { SettingsPanel, type FieldOption } from './SettingsPanel';
 import { StageProbabilities } from './StageProbabilities';
 import { revenueSourcesQuery } from './sources';
-
-/** The rule of a pipeline that has none yet: manual, so nothing is priced from Stripe. */
-const NO_RULE: PricingRule = { mode: 'manual', unit_label: 'unit', unit_label_plural: 'units' };
-
-/** A number field whose options say it holds whole numbers (the backend refuses any other counted field). */
-const isIntegerField = (f: { type: string; options: unknown }): boolean =>
-  f.type === 'number' &&
-  typeof f.options === 'object' &&
-  f.options !== null &&
-  (f.options as { integer?: unknown }).integer === true;
 
 /** The edited rule and the version it was started from, captured together (plan D4). */
 interface Draft {
@@ -148,16 +140,10 @@ export function PricingSection() {
   const blank = rule.unit_label.trim() === '' || rule.unit_label_plural.trim() === '';
   const errors = blank ? ['Give the counted unit a name.'] : [];
 
-  const options: FieldOption[] = (fields.data ?? [])
-    .filter(
-      (f): f is typeof f & { entity: 'company' | 'deal' } =>
-        (f.entity === 'company' || f.entity === 'deal') && isIntegerField(f),
-    )
-    .map((f) => ({
-      entity: f.entity,
-      key: f.key,
-      label: f.entity === 'deal' ? `${f.label} (deal)` : f.label,
-    }));
+  const options: FieldOption[] = countableFields(fields.data ?? []).map((f) => ({
+    ...f,
+    label: f.entity === 'deal' ? `${f.label} (deal)` : f.label,
+  }));
   const counted = rule.counted_field;
   if (counted && !options.some((o) => o.entity === counted.entity && o.key === counted.key))
     options.push({ entity: counted.entity, key: counted.key, label: counted.key });
@@ -194,7 +180,11 @@ export function PricingSection() {
               Save pricing
             </Button>
           </div>
-        ) : null}
+        ) : (
+          <Button size="sm" nativeButton={false} render={<Link to="/crm" search={{ setup: 1 }} />}>
+            Set up again
+          </Button>
+        )}
       </div>
 
       <CurrencyPanel />

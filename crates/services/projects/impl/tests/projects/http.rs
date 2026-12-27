@@ -457,6 +457,38 @@ async fn modules_switch_with_custom_methods() {
 }
 
 #[tokio::test]
+async fn a_module_setup_is_finished_over_http() {
+    let (_w, api) = isolated_world().await;
+    let path = "/api/v1/projects/default/modules/crm:finishSetup";
+    let r = api
+        .post(&tom(), path, Some(json!({"outcome": "done"})))
+        .await;
+    assert_eq!(r.status, 403, "members cannot finish it");
+    let r = api
+        .post(&maya(), path, Some(json!({"outcome": "later"})))
+        .await;
+    assert_eq!(r.status, 400, "{}", r.body);
+    let list = api.get(&tom(), "/api/v1/projects/default/modules").await;
+    let crm = |body: &serde_json::Value| {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["module"] == "crm")
+            .unwrap()
+            .clone()
+    };
+    assert!(crm(&list.body).get("setup").is_none());
+    let r = api
+        .post(&maya(), path, Some(json!({"outcome": "skipped"})))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(r.body["setup"], "skipped");
+    let list = api.get(&tom(), "/api/v1/projects/default/modules").await;
+    assert_eq!(crm(&list.body)["setup"], "skipped");
+}
+
+#[tokio::test]
 async fn resources_bind_list_and_unbind() {
     let (_w, api) = ready_world().await;
     let r = api

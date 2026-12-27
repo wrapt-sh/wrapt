@@ -47,6 +47,7 @@ import { campaignV1Handlers } from './campaigns-v1';
 import { measureHandlers } from './campaigns-measure';
 import { crmHandlers } from './crm';
 import { crmPricingHandlers } from './crm-pricing';
+import { pluginSetupHandlers } from './plugin-setup';
 import { fileHandlers } from './files';
 import { integrationsHandlers } from './integrations';
 import { mockProjectsBootstrap, projectHandlers } from './projects';
@@ -535,6 +536,7 @@ export const handlers: HttpHandler[] = [
   ...meetingHandlers,
   ...crmHandlers,
   ...crmPricingHandlers,
+  ...pluginSetupHandlers,
   // Before `campaignHandlers`: `/campaigns/currency`, `/campaigns/import/...` and the like would read
   // as a campaign key.
   ...campaignImportHandlers,

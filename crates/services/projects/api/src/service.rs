@@ -6,8 +6,9 @@ use wrapt_core::{Ctx, Version};
 
 use crate::adoption::ActivationReport;
 use crate::dto::{
-    ChangeCurrency, Member, ModuleState, NewProject, NewResource, Project, ProjectId, ProjectPatch,
-    ProjectRole, ProjectView, ResolvedProject, ResourceBinding, ResourceId, ResourcePatch,
+    ChangeCurrency, Member, ModuleSetup, ModuleState, NewProject, NewResource, Project, ProjectId,
+    ProjectPatch, ProjectRole, ProjectView, ResolvedProject, ResourceBinding, ResourceId,
+    ResourcePatch,
 };
 use crate::error::ProjectsError;
 
@@ -124,6 +125,20 @@ pub trait ProjectsService: Send + Sync {
         project: ProjectId,
         module: &str,
         enabled: bool,
+    ) -> Result<ModuleState, ProjectsError>;
+
+    /// Records how the setup of a module ended, so that it is not offered by itself again. A
+    /// finished setup stays finished: skipping it later changes nothing.
+    ///
+    /// # Errors
+    /// `AgentUnsupported`, `NotFound` (project or unknown module), `Forbidden`, `Archived`,
+    /// `ModuleNotSwitchable`.
+    async fn finish_module_setup(
+        &self,
+        cx: &Ctx,
+        project: ProjectId,
+        module: &str,
+        outcome: ModuleSetup,
     ) -> Result<ModuleState, ProjectsError>;
 
     /// The project's resource bindings.

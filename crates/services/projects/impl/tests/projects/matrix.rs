@@ -17,8 +17,8 @@ use wrapt_core::Ctx;
 use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
 use wrapt_projects_api::{
-    ChangeCurrency, NewProject, NewResource, ProjectId, ProjectPatch, ProjectRole, ProjectsError,
-    ProjectsService,
+    ChangeCurrency, ModuleSetup, NewProject, NewResource, ProjectId, ProjectPatch, ProjectRole,
+    ProjectsError, ProjectsService,
 };
 use wrapt_testkit::ctx_for;
 
@@ -204,6 +204,11 @@ async fn the_registry_matches_authz_matrix_yaml() {
                     outcome(&r)
                 }
                 "module_switch" => outcome(&w.projects.set_module(&cx, hid, "crm", true).await),
+                "module_setup" => outcome(
+                    &w.projects
+                        .finish_module_setup(&cx, hid, "crm", ModuleSetup::Skipped)
+                        .await,
+                ),
                 "bind_resource" => outcome(
                     &w.projects
                         .bind_resource(

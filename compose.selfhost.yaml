@@ -123,6 +123,8 @@ services:
       # feature that needs it stays off or refuses to store data) until `wrapt server up` or
       # `wrapt server upgrade` adds it.
       WRAPT__REVENUE__ARCHIVE__MASTER_KEY: ${WRAPT__REVENUE__ARCHIVE__MASTER_KEY:-${WORKPLACE__REVENUE__ARCHIVE__MASTER_KEY:-}}
+      # An installation is the real thing, so it takes live Stripe keys; development does not.
+      WRAPT__INTEGRATIONS__STRIPE__ALLOW_LIVE: "true"
       WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY: ${WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY:-${WORKPLACE__INTEGRATIONS__LOCAL_MASTER_KEY:-}}
       WRAPT__THREADS__SEAT_KEY: ${WRAPT__THREADS__SEAT_KEY:-${WORKPLACE__THREADS__SEAT_KEY:-}}
       WRAPT__FILES__MEDIA__GRANT_KEY: ${WRAPT__FILES__MEDIA__GRANT_KEY:-${WORKPLACE__FILES__MEDIA__GRANT_KEY:-}}

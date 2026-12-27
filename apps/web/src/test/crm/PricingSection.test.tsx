@@ -687,6 +687,44 @@ describe('Admin pricing: project and pipeline (PJ6, M8)', { timeout: 30_000 }, (
     expect(screen.queryByRole('combobox', { name: 'Pipeline' })).toBeNull();
   });
 
+  it('reads the Stripe prices of the current project, and those of another one afterwards', async () => {
+    const reads = (sent: Sent[]) =>
+      sent
+        .filter((s) => s.path === '/api/v1/revenue/catalog/prices')
+        .map((s) => s.query.get('project'));
+    bootProject('default', true);
+    setCommittedSlug('default');
+    const sent = watch();
+    await open(URL_OF_SECTION);
+    expect(await field('Unit, singular')).toBeVisible();
+    await waitFor(() => {
+      expect(new Set(reads(sent))).toEqual(new Set(['default']));
+    });
+    act(() => {
+      bootProject('halcyon', true);
+      setCommittedSlug('halcyon');
+    });
+    await waitFor(() => {
+      expect(reads(sent)).toContain('halcyon');
+    });
+  });
+
+  it('opens the setup again, but not while a change is unsaved', async () => {
+    bootProject('default');
+    const { router } = await open(URL_OF_SECTION);
+    const user = userEvent.setup();
+    const again = await screen.findByRole('link', { name: 'Set up again' });
+    await setUnit('licence');
+    expect(screen.queryByRole('link', { name: 'Set up again' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(again).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('link', { name: 'Set up again' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Where do deal values come from?' }),
+    ).toBeVisible();
+    expect(router.state.location.href).toBe('/crm?setup=1');
+  });
+
   it('sends no project while isolation is off, so the server answers as before', async () => {
     bootProject('default');
     const sent = watch();
