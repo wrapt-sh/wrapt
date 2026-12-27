@@ -16,6 +16,8 @@ async function openBoard(page: Page, path = RETRO) {
   await page.goto(path);
   await expect(page.locator('[data-slot="board-canvas"]')).toBeVisible();
   await expect(page.locator(stickies).first()).toBeVisible();
+  // The dot on Threads in the rail comes with its own request.
+  await expect(page.getByLabel('Agent threads running', { exact: true })).toBeVisible();
   await ready(page);
 }
 
@@ -41,11 +43,14 @@ async function labelConnector(page: Page, label: string) {
   await expect(page.locator('[data-slot="save-indicator"]')).toHaveAttribute('data-state', 'saved');
 }
 
-/** Waits until every person in the dialog is named, so "Loading person" is never captured. */
+/**
+ * Waits until every person in the dialog is named, so a placeholder is never captured. The list
+ * comes first: before it is there, nothing is loading either.
+ */
 async function namesResolved(scope: Locator) {
-  await expect(scope.getByLabel('Loading person')).toHaveCount(0);
   await expect(scope.locator('[data-slot="share-member"]').first()).toBeVisible();
-  await expect(scope).not.toContainText(/Loading person|this person/);
+  await expect(scope.locator('[data-person-avatar="loading"]')).toHaveCount(0);
+  await expect(scope).not.toContainText('this person');
 }
 
 /** Opens the export dialog of the open board from the board menu. */
@@ -190,8 +195,8 @@ for (const theme of ['light', 'dark'] as const) {
         panel.getByRole('list', { name: 'Versions' }).getByText('Before the review'),
       ).toBeVisible();
       await expect(panel.getByText('Loading versions…')).toHaveCount(0);
-      await expect(panel.getByLabel('Loading person')).toHaveCount(0);
       await expect(panel.getByText('Maya Lind').first()).toBeVisible();
+      await expect(panel.locator('[data-person-avatar="loading"]')).toHaveCount(0);
       await ready(page);
       await expect(page).toHaveScreenshot(`versions-${theme}.png`);
     });
