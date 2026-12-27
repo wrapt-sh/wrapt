@@ -66,6 +66,7 @@ describe('shell/sdk public surface (plan 4.9)', () => {
         'PersonAvatar',
         'searchPeople',
         'useAllPeople',
+        'useAwaitsAdminSetup',
         'usePluginEnabled',
         'useEnabledPlugins',
         'auxQueryOptions',
