@@ -74,8 +74,13 @@ class ServiceTest(unittest.TestCase):
 
     @staticmethod
     def close(process):
-        process.kill()
-        process.wait()
+        # Asked to stop it ends its runs too. A run left over writes while the directory is removed.
+        process.terminate()
+        try:
+            process.wait(20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
         process.stdout.close()
         process.stderr.close()
 
