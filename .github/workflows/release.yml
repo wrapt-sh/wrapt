@@ -483,6 +483,7 @@ jobs:
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "server=ghcr.io/$owner/wrapt" >> "$GITHUB_OUTPUT"
           echo "web=ghcr.io/$owner/wrapt-web" >> "$GITHUB_OUTPUT"
+          echo "dbt=ghcr.io/$owner/wrapt-dbt" >> "$GITHUB_OUTPUT"
       - name: Push the server image by digest
         id: server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -495,6 +496,19 @@ jobs:
             HARNESS_RELEASE=${{ needs.plan.outputs.version }}
             RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           outputs: type=image,name=${{ steps.names.outputs.server }},push-by-digest=true,name-canonical=true,push=true
+      # The service that calculates revenue (`wrapt server up --with-analytics`).
+      - name: Push the revenue image by digest
+        id: dbt
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/dbt/Dockerfile
+          target: image
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            GIT_SHA=${{ needs.plan.outputs.sha }}
+            RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
+          outputs: type=image,name=${{ steps.names.outputs.dbt }},push-by-digest=true,name-canonical=true,push=true
       # The web image is only files, so one platform is enough.
       - name: Push the web image
         if: matrix.suffix == 'amd64'
@@ -507,20 +521,22 @@ jobs:
           build-args: HARNESS_RELEASE=${{ needs.plan.outputs.version }}
           tags: ${{ steps.names.outputs.web }}:${{ needs.plan.outputs.version }}
           push: true
-      - name: Keep the digest
+      # One folder per image, named as the image is on GHCR.
+      - name: Keep the digests
         env:
-          DIGEST: ${{ steps.server.outputs.digest }}
+          SERVER: ${{ steps.server.outputs.digest }}
+          DBT: ${{ steps.dbt.outputs.digest }}
         run: |
-          mkdir -p digests
-          touch "digests/${DIGEST#sha256:}"
+          mkdir -p digests/wrapt digests/wrapt-dbt
+          touch "digests/wrapt/${SERVER#sha256:}" "digests/wrapt-dbt/${DBT#sha256:}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: digests-${{ matrix.suffix }}
-          path: digests/*
+          path: digests
           retention-days: 1
           if-no-files-found: error
 
-  # Corresponding source of the copyleft packages of the server image (OS1c-3, ADR-0114): per
+  # Corresponding source of the copyleft packages of the two Debian images (OS1c-3, ADR-0114): per
   # platform, from the exact digest the images job pushed (it has no version tag yet), attached to the
   # GitHub Release. images-manifest, which makes the version tag public, waits for it, so a missing
   # source package or a failed upload stops the tag.
@@ -536,8 +552,10 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { runner: ubuntu-24.04, suffix: amd64 }
-          - { runner: ubuntu-24.04-arm, suffix: arm64 }
+          - { runner: ubuntu-24.04, suffix: amd64, image: harness, repo: wrapt, docs: workplace, file: wrapt-server }
+          - { runner: ubuntu-24.04-arm, suffix: arm64, image: harness, repo: wrapt, docs: workplace, file: wrapt-server }
+          - { runner: ubuntu-24.04, suffix: amd64, image: wrapt-dbt, repo: wrapt-dbt, docs: wrapt, file: wrapt-dbt }
+          - { runner: ubuntu-24.04-arm, suffix: arm64, image: wrapt-dbt, repo: wrapt-dbt, docs: wrapt, file: wrapt-dbt }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -559,17 +577,19 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
           ARCH: ${{ matrix.suffix }}
+          ID: ${{ matrix.image }}
+          REPO: ${{ matrix.repo }}
+          DOCS: ${{ matrix.docs }}
         run: |
           set -euo pipefail
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          digest=$(basename "$(ls digests/* | head -n 1)")
-          echo "IMAGE=ghcr.io/$owner/wrapt@sha256:$digest" >> "$GITHUB_ENV"
-          docker pull "ghcr.io/$owner/wrapt@sha256:$digest"
+          image="ghcr.io/$owner/$REPO@sha256:$(ls "digests/$REPO")"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker pull "$image"
           mkdir -p work
-          docker run --rm --user 0 --entrypoint cat "ghcr.io/$owner/wrapt@sha256:$digest" \
-            /usr/share/doc/workplace/image-inventory.tsv > work/inventory.tsv
-          node dev/licences/image-sources.mjs check-inventory --image harness --inventory work/inventory.tsv
-          node dev/licences/image-sources.mjs plan-sources --image harness --inventory "$ARCH=work/inventory.tsv" > work/plan.json
+          docker run --rm --user 0 --entrypoint cat "$image" "/usr/share/doc/$DOCS/image-inventory.tsv" > work/inventory.tsv
+          node dev/licences/image-sources.mjs check-inventory --image "$ID" --inventory work/inventory.tsv
+          node dev/licences/image-sources.mjs plan-sources --image "$ID" --inventory "$ARCH=work/inventory.tsv" > work/plan.json
       # The container runs as root with the apt sources switched to list sources; the images are
       # unmodified Debian packages, so `apt-get source <package>=<version>` is their source.
       - name: Collect the source of the flagged packages
@@ -586,9 +606,10 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.plan.outputs.version }}
           ARCH: ${{ matrix.suffix }}
+          FILE: ${{ matrix.file }}
         run: |
           set -euo pipefail
-          name="wrapt-server-$VERSION-$ARCH-source.tar"
+          name="$FILE-$VERSION-$ARCH-source.tar"
           tar -C work/out -cf "$name" .
           sha256sum "$name" > "$name.sha256"
           cat "$name.sha256"
@@ -614,15 +635,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-      - name: Publish the multi-platform tag
+      - name: Publish the multi-platform tags
         env:
           OWNER: ${{ github.repository_owner }}
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          image="ghcr.io/$owner/wrapt"
-          refs=()
-          for d in digests/*; do refs+=("$image@sha256:$(basename "$d")"); done
-          docker buildx imagetools create -t "$image:$VERSION" "${refs[@]}"
-          docker buildx imagetools inspect "$image:$VERSION"
+          for repo in wrapt-dbt wrapt; do
+            image="ghcr.io/$owner/$repo"
+            refs=()
+            for d in "digests/$repo"/*; do refs+=("$image@sha256:$(basename "$d")"); done
+            docker buildx imagetools create -t "$image:$VERSION" "${refs[@]}"
+            docker buildx imagetools inspect "$image:$VERSION"
+          done

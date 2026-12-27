@@ -309,7 +309,7 @@ test('check-config: a workflow that pushes no package-based image may have no so
 test('check-config: a package-based public-candidate image pushed without a sources job fails', () => {
   const r = releaseCheck('release-no-sources.yml');
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /image harness is package-based and public-candidate.*no sources job/);
+  assert.match(r.stderr, /image harness, wrapt-dbt is package-based and public-candidate.*no sources job/);
 });
 
 test('check-config: sources needs plan, images and publish; images-manifest needs sources', () => {
@@ -333,7 +333,8 @@ test('repository: images.json describes the five images and the repository is co
   // OS1c-2 and OS1c-4 are done (2026-12-01): no work package blocks it; publishing stays off.
   assert.deepEqual(cfg.images['wrapt-thread'].blockedBy, []);
   assert.equal(cfg.images['wrapt-media'].published, 'none');
-  assert.equal(cfg.images['wrapt-dbt'].published, 'none');
+  // Released with the server since `wrapt server up --with-analytics` starts it (ADR-0133).
+  assert.equal(cfg.images['wrapt-dbt'].published, 'public-candidate');
   const r = cli(['check-config', '--root', repoRoot]);
   assert.equal(r.code, 0, r.stderr);
 });
@@ -503,7 +504,7 @@ test('check-inventory and plan-sources reject a header-only inventory of a packa
   assert.equal(cli(['check-inventory', '--config', cfg, '--image', 'plain', '--inventory', inv]).code, 0);
 });
 
-test('repository: images.json marks harness and wrapt-thread package-based', () => {
+test('repository: images.json marks the Debian and Ubuntu images package-based', () => {
   const cfg = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8'));
-  for (const [id, img] of Object.entries(cfg.images)) assert.equal(img.packageBased === true, id === 'harness' || id === 'wrapt-thread', id);
+  for (const [id, img] of Object.entries(cfg.images)) assert.equal(img.packageBased === true, ['harness', 'wrapt-dbt', 'wrapt-thread'].includes(id), id);
 });
