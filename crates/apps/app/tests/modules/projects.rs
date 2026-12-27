@@ -74,6 +74,38 @@ async fn bootstrap_lists_default_for_everyone_while_isolation_is_off() {
 }
 
 #[tokio::test]
+async fn bootstrap_says_how_the_setup_of_a_module_ended() {
+    let api = SettingsApi::new().await;
+    let crm = |body: &Value| {
+        body["projects"][0]["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == "crm")
+            .unwrap()
+            .clone()
+    };
+    let (before, _) = api
+        .check(api.maya.request("GET", BOOTSTRAP, None), 200)
+        .await;
+    assert!(crm(&before).get("setup").is_none(), "{before}");
+    let path = "/api/v1/projects/default/modules/crm:finishSetup";
+    let template = "/api/v1/projects/{slug}/modules/{module}:finishSetup";
+    let body = json!({"outcome": "done"});
+    for (browser, status) in [(&api.tom, 403), (&api.maya, 200)] {
+        let request = browser.request("POST", path, Some(body.clone()));
+        support::admin::check(&api, request, template, status).await;
+    }
+    for browser in [&api.maya, &api.tom] {
+        let (after, _) = api
+            .check(browser.request("GET", BOOTSTRAP, None), 200)
+            .await;
+        assert_eq!(crm(&after)["setup"], "done");
+        assert_eq!(crm(&after)["enabled"], true);
+    }
+}
+
+#[tokio::test]
 async fn bootstrap_with_isolation_on_shows_the_callers_projects_and_the_flag() {
     let api = SettingsApi::new().await;
     force_isolation(&api).await;

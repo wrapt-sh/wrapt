@@ -305,11 +305,44 @@ export function seedMockGoogleConnections(): void {
   }
 }
 
+/** A Stripe key the mock refuses (fictional); any other is accepted. */
+export const MOCK_BAD_STRIPE_KEY = 'rk_test_refused_example';
+
+const STRIPE: Catalog[number] = {
+  id: 'stripe',
+  name: 'Stripe',
+  mark: 'St',
+  auth_mode: 'api_key',
+  config_schema: {
+    type: 'object',
+    properties: {
+      account_id: { type: 'string', pattern: '^acct_[A-Za-z0-9]{1,60}$' },
+      label: { type: 'string', minLength: 1, maxLength: 100, default: 'Default' },
+      currency: { type: 'string', pattern: '^[a-z]{3}$' },
+    },
+    required: ['account_id'],
+    additionalProperties: false,
+  },
+  max_body_bytes: 262_144,
+  required_secrets: ['api_key'],
+  scope_kinds: ['org'],
+  secret_names: ['api_key', 'webhook_secret'],
+  streams: ['stripe_event'],
+  configured: true,
+};
+
+/** The setup's scenarios: the workspace can connect Stripe. Off by default, for the other captures. */
+export function addMockStripeProvider(): void {
+  if (!CATALOG.some((c) => c.id === STRIPE.id)) CATALOG.push(STRIPE);
+}
+
 /** Restores the fixture connections and forgets the ones made since. */
 export function resetMockIntegrations(): void {
   connections = initialConnections();
   created = 4;
   emailGrants = initialEmailGrants();
+  const stripe = CATALOG.indexOf(STRIPE);
+  if (stripe >= 0) CATALOG.splice(stripe, 1);
   for (const entry of CATALOG) entry.configured = true;
 }
 
@@ -405,6 +438,8 @@ function accountOf(
       };
     case 'github':
       return { external: text(config['installation_id']), display: 'acme-labs' };
+    case 'stripe':
+      return { external: text(config['account_id']), display: `Stripe · ${text(config['label'])}` };
     case 'granola':
       return { external: 'workspace', display: 'Granola · Customer calls' };
     case 'acme':
@@ -489,6 +524,8 @@ export const integrationsHandlers: HttpHandler[] = [
       validateConfig(entry, body['config'], scope) ?? validateSecrets(entry, body['secrets']);
     if (invalid) return invalid;
     const given = object(body['secrets']) ? body['secrets'] : {};
+    if (entry.id === 'stripe' && text(given['api_key']) === MOCK_BAD_STRIPE_KEY)
+      return reasoned(422, 'provider_rejected', 'The provider refused the connection');
     if (entry.id === 'acme' && text(given['token']) === MOCK_BAD_ACME_KEY)
       return reasoned(422, 'provider_rejected', 'The provider refused the connection');
     const config = object(body['config']) ? body['config'] : {};

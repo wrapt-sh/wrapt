@@ -24,6 +24,8 @@ export {
   type NotesSkinChromeProps,
 } from './extension-points';
 export { usePluginEnabled } from '../plugins/use-plugin-enabled';
+/** An empty screen's hint for people who cannot set the module up (PRD-15 section 5.5). */
+export { useAwaitsAdminSetup } from '../plugin-setup/use-awaits-admin-setup';
 /** The plugins that are enabled now, with the names their modules go by (the composer's Plugins panel). */
 export { useEnabledPlugins, type EnabledPlugin } from '../plugins/use-enabled-plugins';
 export { EntityChip, type EntityChipProps } from '../entity/EntityChip';
@@ -201,6 +203,9 @@ export type {
   ModuleGate,
   ModuleId,
   ModuleManifest,
+  ModuleSetupOutcome,
+  ModuleSetupProps,
+  ModuleSetupSpec,
   ModuleNav,
   ModuleTab,
   PersistKey,

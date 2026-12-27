@@ -32,9 +32,9 @@ pub use adoption::{
 };
 pub use currency::FirstProjectCurrencySource;
 pub use dto::{
-    ChangeCurrency, Member, ModuleState, NewProject, NewResource, Project, ProjectId, ProjectPatch,
-    ProjectRole, ProjectStatus, ProjectView, ResolvedProject, ResourceBinding, ResourceId,
-    ResourcePatch,
+    ChangeCurrency, Member, ModuleSetup, ModuleState, NewProject, NewResource, Project, ProjectId,
+    ProjectPatch, ProjectRole, ProjectStatus, ProjectView, ResolvedProject, ResourceBinding,
+    ResourceId, ResourcePatch,
 };
 pub use error::ProjectsError;
 pub use events::{

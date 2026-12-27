@@ -511,6 +511,38 @@ export interface TaskExtrasSpec {
   Chip?: SlotComponent<TaskExtraProps>;
 }
 
+/** How a module's setup in a project ended. */
+export type ModuleSetupOutcome = 'done' | 'skipped';
+
+/** Props of a module's setup (`ModuleManifest.setup`). */
+export interface ModuleSetupProps {
+  /** Opened again from the settings: the current answers are shown, whatever is configured. */
+  again: boolean;
+  /** The slug of the project that is being set up. */
+  project: string;
+  /**
+   * The person finished or skipped it. The shell records it and opens the module. Rejects when a
+   * finished setup could not be recorded, so the last step can say so.
+   */
+  onEnd: (outcome: ModuleSetupOutcome) => Promise<void>;
+  /**
+   * Nothing has to be asked: the module is in use in the project already (`in_use`, recorded as
+   * done), or that could not be read (`unknown`, not recorded). The shell opens the module.
+   */
+  onNotNeeded: (reason: 'in_use' | 'unknown') => void;
+}
+
+/**
+ * The questions a module asks when somebody who may answer them first opens it in a project
+ * (PRD-15 section 5.5). `Setup` is drawn in place of the module's screen, with the parts of
+ * `@/shell/sdk/setup`; it first checks whether the project uses the module already.
+ */
+export interface ModuleSetupSpec {
+  /** Who is asked. Everybody else always gets the module's own screen. */
+  asks: 'project_admin' | 'workspace_admin';
+  Setup: SlotComponent<ModuleSetupProps>;
+}
+
 /** An item in the status bar (rendered with SHL-FR-04). */
 export interface StatusItemSpec {
   /** `^[a-z][a-z0-9-]*$`, unique per module. */
@@ -621,6 +653,8 @@ export interface ModuleManifest {
    * AG6b), e.g. Threads' "agents running" dot. Eager or `lazy()`; it may render nothing.
    */
   navIndicator?: SlotComponent;
+  /** The questions for an administrator on the module's first launch in a project. */
+  setup?: ModuleSetupSpec;
   /** Boot prefetch queries (ADR-0021). */
   prefetch?: readonly ManifestQueryOptions[];
   /** Query families that may be persisted; each must name this module (ADR-0021). */

@@ -854,6 +854,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/projects/{slug}/modules",
         "/api/v1/projects/{slug}/modules/{module}:enable",
         "/api/v1/projects/{slug}/modules/{module}:disable",
+        "/api/v1/projects/{slug}/modules/{module}:finishSetup",
         "/api/v1/projects/{slug}/resources",
         "/api/v1/projects/{slug}/resources/{id}",
         // Loops (AG7): the loop, its versions, lifecycle, runs and templates
@@ -971,6 +972,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/outreach/messages/{id}",
         "/api/v1/revenue/builds",
         "/api/v1/revenue/cashflow",
+        "/api/v1/revenue/catalog",
         "/api/v1/revenue/catalog/prices",
         "/api/v1/revenue/catalog/prices/{price_id}",
         "/api/v1/revenue/catalog/products",

@@ -50,7 +50,15 @@ export interface NavProps {
   /** Why the button waits. */
   wait?: string | null;
   skip?: { label?: string; onSkip: () => void } | null;
-  dots?: { items: readonly Dot[]; current: string; onGo: (id: string) => void } | undefined;
+  dots?:
+    | {
+        items: readonly Dot[];
+        current: string;
+        onGo: (id: string) => void;
+        /** Also for two screens: a module's setup may be that short. */
+        always?: boolean;
+      }
+    | undefined;
 }
 
 /** Back and the main button, "Skip for now" where skipping is allowed, then the dots. */
@@ -91,7 +99,7 @@ export function Nav({
           {skip.label ?? 'Skip for now'}
         </button>
       )}
-      {dots === undefined || dots.items.length < 3 ? null : (
+      {dots === undefined || (dots.items.length < 3 && dots.always !== true) ? null : (
         <nav className="ob3-dots" aria-label="Progress">
           {dots.items.map((dot) => {
             const current = dot.id === dots.current;

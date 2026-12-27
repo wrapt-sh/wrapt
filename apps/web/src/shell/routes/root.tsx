@@ -9,7 +9,7 @@ import { isSetupPath, SETUP_PATH } from '@/shell/setup/state';
 import { ShellServicesContext, type ShellServices } from '@/shell/services';
 import { projectGuard, type ProjectGuardLocation } from '@/shell/projects/guard';
 import { throwReplaceRedirect } from './control-flow';
-import { refParam } from './search-params';
+import { refParam, setupParam } from './search-params';
 
 /** The root route's context: everything loaders, `beforeLoad` and components need (plan 4.4). */
 export interface RouterContext {
@@ -17,8 +17,11 @@ export interface RouterContext {
   shell: ShellServices;
 }
 
-/** Global search params, accepted on every route: `peek=<ref>` opens the peek drawer. */
-export const rootSearchSchema = z.object({ peek: refParam });
+/**
+ * Global search params, accepted on every route: `peek=<ref>` opens the peek drawer, `setup=1` a
+ * module's setup.
+ */
+export const rootSearchSchema = z.object({ peek: refParam, setup: setupParam.optional() });
 
 function RootLayout() {
   const { shell } = useRouteContext({ from: '__root__' });

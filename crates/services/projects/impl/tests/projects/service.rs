@@ -8,10 +8,10 @@ use crate::support;
 use std::sync::atomic::Ordering;
 
 use support::{IVY, MAYA, TOM, World, ZOE};
-use wrapt_core::HasErrorCode;
 use wrapt_core::principal::Role;
+use wrapt_core::{Ctx, HasErrorCode};
 use wrapt_projects_api::{
-    DEFAULT_PROJECT_ID, NewProject, NewResource, ProjectId, ProjectPatch, ProjectRole,
+    DEFAULT_PROJECT_ID, ModuleSetup, NewProject, NewResource, ProjectId, ProjectPatch, ProjectRole,
     ProjectsError, ProjectsService,
 };
 
@@ -566,6 +566,106 @@ async fn module_switches_wait_for_isolation_and_follow_the_switchable_list() {
     let audit = w.audit_actions().await;
     assert!(audit.contains(&"projects.module.disable".to_owned()));
     assert!(audit.contains(&"projects.module.enable".to_owned()));
+}
+
+#[tokio::test]
+async fn a_module_setup_is_recorded_once_per_project() {
+    let w = World::new().await;
+    init_members(&w).await;
+    w.force_isolation().await;
+    let other = w
+        .projects
+        .create(&w.admin(), new_project("halcyon", "Halcyon"))
+        .await
+        .unwrap();
+    let setup_of = async |project, module: &str| {
+        w.projects
+            .modules(&w.admin(), project)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|m| m.module == module)
+            .unwrap()
+            .setup
+    };
+    let finish = async |cx: Ctx, module: &str, outcome| {
+        w.projects
+            .finish_module_setup(&cx, default_id(), module, outcome)
+            .await
+    };
+    assert_eq!(setup_of(default_id(), "crm").await, None);
+
+    let skipped = finish(w.admin(), "crm", ModuleSetup::Skipped)
+        .await
+        .unwrap();
+    assert_eq!(skipped.setup, Some(ModuleSetup::Skipped));
+    assert!(skipped.enabled, "the switch is not touched");
+    // Only this module of this project.
+    assert_eq!(setup_of(default_id(), "tasks").await, None);
+    assert_eq!(setup_of(other.id, "crm").await, None);
+
+    let done = finish(w.admin(), "crm", ModuleSetup::Done).await.unwrap();
+    assert_eq!(done.setup, Some(ModuleSetup::Done));
+    // A finished setup stays finished, and repeating it writes nothing.
+    let again = finish(w.admin(), "crm", ModuleSetup::Skipped)
+        .await
+        .unwrap();
+    assert_eq!(again.setup, Some(ModuleSetup::Done));
+    finish(w.admin(), "crm", ModuleSetup::Done).await.unwrap();
+    assert_eq!(setup_of(default_id(), "crm").await, Some(ModuleSetup::Done));
+    let audit = w.audit_actions().await;
+    assert_eq!(
+        audit
+            .iter()
+            .filter(|a| *a == "projects.module.setup")
+            .count(),
+        2
+    );
+
+    // Registered but without a switch, and unknown.
+    assert_eq!(
+        finish(w.admin(), "shell", ModuleSetup::Done)
+            .await
+            .unwrap_err(),
+        ProjectsError::ModuleNotSwitchable
+    );
+    assert_eq!(
+        finish(w.admin(), "bogus", ModuleSetup::Done)
+            .await
+            .unwrap_err(),
+        ProjectsError::NotFound
+    );
+    assert_eq!(
+        finish(w.member(), "crm", ModuleSetup::Done)
+            .await
+            .unwrap_err(),
+        ProjectsError::Forbidden
+    );
+
+    // Switching the module off and on keeps the record.
+    for enabled in [false, true] {
+        let state = w
+            .projects
+            .set_module(&w.admin(), default_id(), "crm", enabled)
+            .await
+            .unwrap();
+        assert_eq!(state.setup, Some(ModuleSetup::Done));
+    }
+    // What the start-up answer of the app reads.
+    assert_eq!(
+        w.projects
+            .module_setups(&w.member(), &[default_id(), other.id])
+            .await
+            .unwrap(),
+        vec![(default_id(), "crm".to_owned(), ModuleSetup::Done)]
+    );
+    assert_eq!(
+        w.projects
+            .module_setups(&w.member(), &[other.id])
+            .await
+            .unwrap(),
+        vec![]
+    );
 }
 
 #[tokio::test]

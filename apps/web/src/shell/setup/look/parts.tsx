@@ -14,9 +14,12 @@ export interface HeadProps {
   mark?: 'logo' | 'check' | 'warn';
   /** Less space below, for a full screen. */
   dense?: boolean;
+  /** 2 where the page has its own title already: a module's setup inside the app. */
+  level?: 1 | 2;
 }
 
-export function Head({ title, children, mark, dense = false }: HeadProps) {
+export function Head({ title, children, mark, dense = false, level = 1 }: HeadProps) {
+  const Title = level === 1 ? 'h1' : 'h2';
   return (
     <header className={join('ob3-head', dense && 'dense')}>
       {mark === undefined ? null : mark === 'logo' ? (
@@ -28,7 +31,7 @@ export function Head({ title, children, mark, dense = false }: HeadProps) {
           <Glyph name={mark} />
         </span>
       )}
-      <h1>{title}</h1>
+      <Title>{title}</Title>
       {children === undefined ? null : <p className="ob3-sub">{children}</p>}
     </header>
   );

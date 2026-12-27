@@ -37215,6 +37215,72 @@
         }
       }
     },
+    "/api/v1/projects/{slug}/modules/{module}:finishSetup": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Records that the module's setup was finished or skipped in the project, so the app does not\noffer it by itself again. A finished setup stays finished.",
+        "operationId": "projects_modules_finish_setup",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "The slug or id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "module",
+            "in": "path",
+            "description": "The module id of the manifest.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A client-chosen key (1 to 64 visible ASCII characters); a retry with the same key returns the first outcome.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectModuleSetupBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The module's state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectModuleState"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/projects/{slug}/resources": {
       "get": {
         "tags": [
@@ -38024,6 +38090,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CashflowReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/revenue/catalog": {
+      "get": {
+        "tags": [
+          "revenue"
+        ],
+        "summary": "Whether Stripe prices can be read on this server, and the project's connected sources\n(`revenue:read`, no data class).",
+        "operationId": "revenue_catalog_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "description": "The project (slug or id; ADR-0112) whose sources are listed; `all` covers every project\nthe caller reaches. Ignored while project isolation is off.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The state of the catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogState"
                 }
               }
             }
@@ -54778,6 +54879,17 @@
           "id": {
             "type": "string",
             "description": "The module id of the manifest."
+          },
+          "setup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectModuleSetup",
+                "description": "How its setup ended in the project; absent while nobody finished or skipped it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -58976,6 +59088,45 @@
               "$ref": "#/components/schemas/CatalogProduct"
             },
             "description": "The products."
+          }
+        }
+      },
+      "CatalogSource": {
+        "type": "object",
+        "description": "A Stripe source the catalog can be read from.",
+        "required": [
+          "key",
+          "label"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Short key of the source."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name."
+          }
+        }
+      },
+      "CatalogState": {
+        "type": "object",
+        "description": "`GET /api/v1/revenue/catalog`: whether prices can be read here, and from which accounts.",
+        "required": [
+          "available",
+          "sources"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether this server has the analytics store the prices are kept in. Without it no source\ncan offer a price."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSource"
+            },
+            "description": "The connected Stripe sources of the project, ordered by key."
           }
         }
       },
@@ -95840,6 +95991,28 @@
           }
         }
       },
+      "ProjectModuleSetup": {
+        "type": "string",
+        "description": "How the setup of a module in a project ended. A module that needs choices asks an administrator\nwhen they first open it in the project, and once only.",
+        "enum": [
+          "done",
+          "skipped"
+        ]
+      },
+      "ProjectModuleSetupBody": {
+        "type": "object",
+        "description": "`POST /projects/{slug}/modules/{module}:finishSetup`.",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/ProjectModuleSetup",
+            "description": "How the setup ended."
+          }
+        },
+        "additionalProperties": false
+      },
       "ProjectModuleState": {
         "type": "object",
         "description": "The switch of one module in one project. A module with no row is on.",
@@ -95858,7 +96031,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/UserId",
-                "description": "Who last changed it."
+                "description": "Who last switched it."
               },
               {
                 "type": "null"
@@ -95876,6 +96049,17 @@
           "project_id": {
             "$ref": "#/components/schemas/ProjectId",
             "description": "The project."
+          },
+          "setup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectModuleSetup",
+                "description": "How its setup ended; absent while nobody finished or skipped it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
