@@ -136,6 +136,8 @@ export default mergeConfig(
             include: ['src/**/*.browser.test.tsx'],
             browser: browser(),
             setupFiles: ['src/test/setup.browser.ts'],
+            // Longer than a few of the setup file's waits, so a miss names what was missing.
+            testTimeout: 60_000,
             // The journeys run after the story projects, not beside them. Each browser project
             // runs one file per spare core, so on a 2-core CI runner a journey shared it with a
             // light and a dark story file, ran two to three times slower and missed its waits

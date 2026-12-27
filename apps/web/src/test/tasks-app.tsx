@@ -26,7 +26,8 @@ import type { Task, TaskQueryRequest } from '@wrapt/api-client/platform';
 import type { Role } from '@/shell/sdk';
 import { newQueryClient } from './data-layer';
 
-configure({ asyncUtilTimeout: 5000 });
+// Never shorter than what the project's setup file asks for (setup.browser.ts).
+configure((current) => ({ asyncUtilTimeout: Math.max(current.asyncUtilTimeout, 5000) }));
 export { handlers, mockTasks };
 
 let activeLayer: ReturnType<typeof createDataLayer> | undefined;
