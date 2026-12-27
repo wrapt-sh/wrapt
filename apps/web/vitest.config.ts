@@ -96,6 +96,8 @@ function storyProject(theme: 'light' | 'dark') {
       name: `stories-${theme}`,
       browser: browser(),
       setupFiles: ['.storybook/vitest.setup.ts'],
+      // Longer than the setup file's wait, so a miss names what was missing.
+      testTimeout: 30_000,
     },
   };
 }

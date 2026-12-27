@@ -18,6 +18,7 @@
     "e2e/**/*.ts",
     "e2e-setup/**/*.ts",
     "visual/**/*.visual.ts",
+    "visual/live-dot.ts",
     "visual/mock-sign-in.ts"
   ]
 }

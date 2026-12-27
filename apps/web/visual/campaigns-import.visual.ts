@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /** The ad-spend import screens (CM6d), against `mockup/campaigns.js` (the CM6d block). */
 
 async function settled(page: Page) {
+  await liveDot(page);
   await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0);
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await page.evaluate(async () => {

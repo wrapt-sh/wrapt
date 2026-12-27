@@ -21,11 +21,12 @@ const BoundAvatar = /* @__PURE__ */ lazy(() =>
   import('./PersonAvatar').then((m) => ({ default: m.PersonAvatar })),
 );
 
+/** The same box as the loading state of `PersonName`, so the line keeps its height. */
 function LoadingName() {
   return (
     <span
       role="status"
-      className="inline-block h-4 w-24 animate-pulse rounded-sm bg-sunken motion-reduce:animate-none"
+      className="inline-block h-4 w-24 animate-pulse rounded-sm bg-sunken align-middle motion-reduce:animate-none"
     >
       <span className="sr-only">Loading name</span>
     </span>

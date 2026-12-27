@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -74,6 +75,7 @@ async function signIn(page: Page, path: string, theme: 'light' | 'dark', person 
 }
 
 const settle = async (page: Page) => {
+  await liveDot(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -83,6 +85,10 @@ const settle = async (page: Page) => {
 const chatReady = async (page: Page) => {
   await expect(page.getByText('Loading the conversation', { exact: false })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Message Claude Code' })).toBeVisible();
+  // The code that shows names and avatars loads on its own; a test may scroll only after it.
+  const chat = page.getByRole('region', { name: 'Conversation' });
+  await expect(chat.locator('[data-person-avatar="loading"]')).toHaveCount(0);
+  await expect(chat.getByText('Loading name')).toHaveCount(0);
 };
 
 /**

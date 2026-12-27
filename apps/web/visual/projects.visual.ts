@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -44,7 +45,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(menu).toBeVisible();
       // The Threads nav item's live dot arrives with the mock threads read; the baselines show it,
       // and without this wait the bar was captured before it (and every later nav item shifted).
-      await expect(page.getByRole('img', { name: 'Agent threads running' })).toBeVisible();
+      await liveDot(page);
       await settle(page);
       await expect(page.locator('header').first()).toHaveScreenshot(`switcher-bar-${theme}.png`);
       await expect(menu).toHaveScreenshot(`switcher-menu-${theme}.png`);
@@ -129,6 +130,7 @@ for (const theme of ['light', 'dark'] as const) {
       const menu = page.getByRole('dialog', { name: 'Repos' });
       await menu.getByRole('switch', { name: 'acme-example/billing' }).click();
       await expect(dialog.getByRole('button', { name: 'Repos: billing' })).toBeVisible();
+      await liveDot(page);
       await settle(page);
       await expect(page).toHaveScreenshot(`new-project-repos-${theme}.png`);
     });
