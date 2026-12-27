@@ -327,6 +327,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/analytics/health",
         "/api/v1/analytics/impact:query",
         "/api/v1/analytics/metrics/{key}:query",
+        "/api/v1/analytics/parts",
         "/api/v1/analytics/properties",
         "/api/v1/analytics/properties/{slug}",
         "/api/v1/analytics/properties/{slug}/consent-policies",

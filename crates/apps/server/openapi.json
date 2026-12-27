@@ -15021,6 +15021,50 @@
         }
       }
     },
+    "/api/v1/analytics/parts": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Which server parts the analytics plugins have here. Administrators only.",
+        "operationId": "analytics_parts",
+        "responses": {
+          "200": {
+            "description": "The parts and their state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsParts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin access required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/analytics/properties": {
       "get": {
         "tags": [
@@ -51809,6 +51853,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "AnalyticsParts": {
+        "type": "object",
+        "description": "The server parts of the analytics plugins.",
+        "required": [
+          "store",
+          "revenue"
+        ],
+        "properties": {
+          "revenue": {
+            "$ref": "#/components/schemas/PartState",
+            "description": "The service that calculates revenue."
+          },
+          "store": {
+            "$ref": "#/components/schemas/PartState",
+            "description": "The analytics store (ClickHouse)."
+          }
+        }
       },
       "AnalyticsProjectRef": {
         "type": "object",
@@ -91316,6 +91378,15 @@
             "description": "The absolute iframe source: the approved `service.endpoint` joined with the panel path,\nwith no query and no fragment."
           }
         }
+      },
+      "PartState": {
+        "type": "string",
+        "description": "One part of the installation.",
+        "enum": [
+          "ready",
+          "missing",
+          "unreachable"
+        ]
       },
       "PartUrl": {
         "type": "object",

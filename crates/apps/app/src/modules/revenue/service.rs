@@ -193,6 +193,16 @@ impl DbtRunner for ServiceRunner {
         true
     }
 
+    /// Asks for a run that never was: only an answer to the right token calls it unknown, so this
+    /// checks the address and the token at once.
+    async fn check(&self) -> Result<(), RunnerError> {
+        match self.poll(&RunnerHandle("none".to_owned())).await {
+            Err(RunnerError::Lost) => Ok(()),
+            Ok(_) => Err(failed("the service knows a run that never was")),
+            Err(error) => Err(error),
+        }
+    }
+
     async fn start(&self, invocation: DbtInvocation) -> Result<RunnerHandle, RunnerError> {
         let request = self.json(
             "/runs",

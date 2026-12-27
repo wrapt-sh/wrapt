@@ -192,7 +192,7 @@ fn key_wrapper(p: &Platform) -> Arc<dyn KeyWrapper> {
 /// The dbt runner of `[revenue.dbt]`: the configured one when it has everything it needs, otherwise
 /// none (a build then fails at once with `runner_unavailable`, and the status says builds are not
 /// configured).
-fn dbt_runner(p: &Platform) -> Arc<dyn DbtRunner> {
+pub(crate) fn dbt_runner(p: &Platform) -> Arc<dyn DbtRunner> {
     use crate::config::DbtRunnerKind::{Docker, None, Service};
     static WARNED: OnceLock<()> = OnceLock::new();
     let config = &p.revenue.dbt;

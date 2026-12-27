@@ -1,5 +1,6 @@
 //! Platform administration routes (PH1).
 
+mod analytics_parts;
 mod audit;
 mod csv;
 mod demo;
@@ -21,6 +22,7 @@ pub(crate) use move_checks::callback_router as move_callback_router;
 pub(crate) fn routes(platform: &crate::Platform) -> ApiRouter {
     audit::routes(platform.db.clone(), platform.events.clone())
         .merge(events::routes(platform.db.clone(), platform.events.clone()))
+        .merge(analytics_parts::routes(platform))
         .merge(demo::routes(platform.clone()))
         .merge(jobs::routes(
             platform.db.clone(),

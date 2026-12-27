@@ -63,7 +63,11 @@ pub struct SettingsApi {
 
 impl SettingsApi {
     pub async fn new() -> Self {
-        let t = app_with(vec![]).await;
+        Self::on(app_with(vec![]).await).await
+    }
+
+    /// The same people on an app the test built itself.
+    pub async fn on(t: TestApp) -> Self {
         load_fixture_people(&t).await;
         let app = http_app(&t);
         let spec = Spec::new(&wrapt_app::http::document(&t.app).unwrap());

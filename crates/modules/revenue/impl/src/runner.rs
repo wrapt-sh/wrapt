@@ -113,6 +113,20 @@ pub trait DbtRunner: Send + Sync {
     /// Whether builds can run at all (the status shows it; the tick and `POST /builds` need it).
     fn configured(&self) -> bool;
 
+    /// Whether the runner would take an invocation now. A runner that cannot be asked cheaply is
+    /// taken at its configuration's word.
+    ///
+    /// # Errors
+    /// [`RunnerError::Unavailable`] without a runner, [`RunnerError::Failed`] when it does not
+    /// answer or refuses this server.
+    async fn check(&self) -> Result<(), RunnerError> {
+        if self.configured() {
+            Ok(())
+        } else {
+            Err(RunnerError::Unavailable)
+        }
+    }
+
     /// Starts the invocation.
     ///
     /// # Errors
