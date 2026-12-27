@@ -23,12 +23,11 @@ import {
 } from '@/mocks/projects';
 import { mockRevenue, resetMockRevenue } from '@/mocks/revenue';
 import { mockState } from '@/mocks/state';
-import { invalidateCrm } from '@/modules/crm/api';
 import { mockBootstrap } from '@/shell/mocks/user';
 import { resetPassedSetups } from '@/shell/plugin-setup/use-pending-setup';
 import { initProjects } from '@/shell/projects/store';
 import { runAxe } from '../axe';
-import { open, server, setupCrmWorld, writesTo } from './harness';
+import { open, queryClient, server, setupCrmWorld, writesTo } from './harness';
 
 /** The CRM's setup on first launch (PRD-15 section 5.5), over the real routes and the mock server. */
 setupCrmWorld();
@@ -329,7 +328,7 @@ describe('Stripe prices', () => {
     };
     mockPricing.rule = theirs;
     mockCrm.pipelineVersion += 1;
-    await invalidateCrm();
+    await queryClient.invalidateQueries();
     await user.click(button('Continue'));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Somebody else changed this in the meantime. These are their choices now.',
