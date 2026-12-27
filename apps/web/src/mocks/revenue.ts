@@ -58,6 +58,8 @@ export interface MockRevenue {
   customerPageSize: number | undefined;
   /** Serve users without the revenue data class too (a test of the SPA's own check). */
   anyone: boolean;
+  /** An account that is connected now has not been read yet. */
+  importsFirst: boolean;
 }
 
 const MINUTE = 60_000;
@@ -732,6 +734,7 @@ export const mockRevenue: MockRevenue = {
   failing: [],
   customerPageSize: undefined,
   anyone: false,
+  importsFirst: false,
 };
 
 export function resetMockRevenue(): void {
@@ -751,6 +754,7 @@ export function resetMockRevenue(): void {
   mockRevenue.failing = [];
   mockRevenue.customerPageSize = undefined;
   mockRevenue.anyone = false;
+  mockRevenue.importsFirst = false;
   resetMockSettings();
 }
 

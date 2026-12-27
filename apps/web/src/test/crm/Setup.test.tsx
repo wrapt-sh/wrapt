@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockCrm, resetMockCrm } from '@/mocks/crm';
 import { mockPricing } from '@/mocks/crm-pricing';
 import { MOCK_USERS } from '@/mocks/fixtures';
@@ -24,10 +24,14 @@ import {
 import { mockRevenue, resetMockRevenue } from '@/mocks/revenue';
 import { mockState } from '@/mocks/state';
 import { mockBootstrap } from '@/shell/mocks/user';
+import { reloadPage } from '@/shell/plugin-setup/reload';
 import { resetPassedSetups } from '@/shell/plugin-setup/use-pending-setup';
 import { initProjects } from '@/shell/projects/store';
 import { runAxe } from '../axe';
+import { unmountAsReload } from '../setup-reload';
 import { open, queryClient, server, setupCrmWorld, writesTo } from './harness';
+
+vi.mock('@/shell/plugin-setup/reload', () => ({ reloadPage: vi.fn(() => Promise.resolve()) }));
 
 /** The CRM's setup on first launch (PRD-15 section 5.5), over the real routes and the mock server. */
 setupCrmWorld();
@@ -482,6 +486,14 @@ describe('connecting Stripe', () => {
     expect(await screen.findByText('You need access to revenue first')).toBeVisible();
     expect(screen.queryByLabelText('Restricted key')).toBeNull();
     await user.click(button('Give me access'));
+    // The page loads again, because access counts from its start, and goes on at this question.
+    await waitFor(() => {
+      expect(reloadPage).toHaveBeenCalledOnce();
+    });
+    unmountAsReload(cleanup);
+    boot();
+    await open('/crm');
+    expect(await heading('Connect Stripe')).toBeVisible();
     expect(await screen.findByLabelText('Restricted key')).toBeVisible();
   });
 

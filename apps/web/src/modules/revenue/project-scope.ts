@@ -23,6 +23,7 @@ import {
 /** The `METHOD path` pairs of this module's calls that take a `project` query parameter. */
 const TAKES_PROJECT: ReadonlySet<string> = new Set([
   'GET /api/v1/revenue/cashflow',
+  'GET /api/v1/revenue/catalog',
   'GET /api/v1/revenue/catalog/prices',
   'GET /api/v1/revenue/churn',
   'GET /api/v1/revenue/cohorts',

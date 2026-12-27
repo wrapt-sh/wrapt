@@ -1,3 +1,13 @@
+import type { Paths } from '@wrapt/api-client/client';
+import type { RevenueStatus } from '@wrapt/api-client/platform';
+
+/** Whether Stripe can be read here and the project's accounts, for people without the data class. */
+export type StripeCatalog =
+  Paths['/api/v1/revenue/catalog']['get']['responses'][200]['content']['application/json'];
+
+/** A running import of an account's Stripe history. */
+export type ImportProgress = NonNullable<RevenueStatus['imports']>[number];
+
 /** The Revenue DTOs the screens use: the generated OpenAPI types (`@wrapt/api-client/platform`). */
 export type {
   BuildFailure,

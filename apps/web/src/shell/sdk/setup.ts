@@ -15,6 +15,12 @@ export {
   SetupSelect,
   SetupState,
 } from '../plugin-setup/parts';
+export {
+  AnalyticsGate,
+  type AnalyticsGateProps,
+  type AnalyticsPart,
+} from '../plugin-setup/AnalyticsGate';
+export { useAccessStep, type AccessStepProps } from '../plugin-setup/use-access-step';
 export { StripeStep, useStripeState, type StripeStepProps } from '../plugin-setup/StripeStep';
 export { CardChoices, type CardChoice } from '../setup/look/choices';
 export {

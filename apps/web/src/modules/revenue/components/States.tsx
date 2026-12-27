@@ -1,6 +1,17 @@
 import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@wrapt/ui';
-import type { RevenueSourceSummary } from '../types';
+import { importOf, importShare } from '../import-progress';
+import type { RevenueSourceSummary, RevenueStatus } from '../types';
+
+/** Nobody has set Revenue up in this project, and this person cannot (PRD-15 section 5.5). */
+export function AwaitsSetup() {
+  return (
+    <div className="px-6 pt-5" role="status">
+      <p className="text-md font-medium">No data yet</p>
+      <p className="mt-1 max-w-[60ch] text-fg-2">An administrator can set up Revenue.</p>
+    </div>
+  );
+}
 
 /** `dc:revenue` is missing (D24): the page says so and shows nothing else. An admin can grant it. */
 export function RevenueHidden({ admin }: { admin: boolean }) {
@@ -40,12 +51,8 @@ export function ConnectStripe({ admin }: { admin: boolean }) {
             one and the first import starts at once.
           </p>
           <p className="mt-2">
-            <Link
-              to="/revenue/settings/$section"
-              params={{ section: 'sources' }}
-              className="text-accent-ink hover:underline"
-            >
-              Connect Stripe
+            <Link to="/revenue" search={{ setup: 1 }} className={buttonVariants({ size: 'sm' })}>
+              Set up Revenue
             </Link>
           </p>
         </>
@@ -59,13 +66,13 @@ export function ConnectStripe({ admin }: { admin: boolean }) {
 }
 
 /** The first import has not produced a published build yet (D24): progress is the empty state. */
-export function BackfillProgress({
-  sources,
-  inFlight,
-}: {
-  sources: readonly RevenueSourceSummary[];
-  inFlight: string | undefined;
-}) {
+export function BackfillProgress({ status }: { status: RevenueStatus }) {
+  const { sources } = status;
+  const inFlight = status.in_flight_build?.status;
+  const importing = (source: RevenueSourceSummary) => {
+    const share = importShare(importOf(status, source));
+    return share === undefined ? 'Importing' : `Importing, ${String(share)}%`;
+  };
   return (
     <div className="px-6 pt-5" role="status">
       <p className="text-md font-medium">Importing your Stripe history</p>
@@ -84,7 +91,7 @@ export function BackfillProgress({
                   ? 'Credentials need attention'
                   : source.last_backfill_at
                     ? 'Imported'
-                    : 'Importing'}
+                    : importing(source)}
             </span>
           </li>
         ))}

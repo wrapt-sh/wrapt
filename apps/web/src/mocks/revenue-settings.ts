@@ -327,6 +327,7 @@ export const settingsHandlers: HttpHandler[] = [
     const key = `source_${String(mockRevenue.status.sources.length + 1)}`;
     const row = mockSource(key, connection.display_name.replace('Stripe · ', ''));
     row.stripe_account_id = connection.external_account_id;
+    if (mockRevenue.importsFirst) row.last_backfill_at = null;
     mockRevenue.status.sources.push(row);
     return HttpResponse.json(row, { status: 201 });
   }),

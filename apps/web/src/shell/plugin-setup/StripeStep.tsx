@@ -8,6 +8,7 @@ import { useCurrentProject } from '../projects/selectors';
 import { useShellServices } from '../services';
 import { CopyButton, Field, OutLink, Problem, Soft } from '../setup/look/parts';
 import { SetupPanel, SetupRow, SetupState } from './parts';
+import { reloadPage } from './reload';
 import {
   adoptStripeAccount,
   checkOwner,
@@ -82,7 +83,7 @@ function Connect({ project }: { project: string }) {
     ]);
   const access = useMutation({
     mutationFn: () => grantRevenue(api, user.id),
-    onSuccess: () => sources.refetch(),
+    onSuccess: reloadPage,
     retry: false,
   });
   if (sources.isPending || connections.isPending || owners.isPending)
@@ -103,7 +104,7 @@ function Connect({ project }: { project: string }) {
           <span />
           <Soft
             strong
-            disabled={access.isPending}
+            disabled={access.isPending || access.isSuccess}
             onClick={() => {
               access.mutate();
             }}

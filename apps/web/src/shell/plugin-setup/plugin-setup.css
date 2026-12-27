@@ -131,6 +131,11 @@
 .ob3-ps .ps-code code {
   font: inherit;
 }
+.ob3-ps .ps-hint {
+  margin: -6px 0 0;
+  color: var(--fg-3);
+  font-size: 13px;
+}
 .ob3-ps .ob3-how {
   display: flex;
   flex-direction: column;
