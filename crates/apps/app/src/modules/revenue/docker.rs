@@ -158,11 +158,15 @@ impl DockerRunner {
 
     /// Runs the docker CLI; `password` is placed in the child's environment only.
     async fn docker(&self, args: &[String], password: Option<&str>) -> Result<String, RunnerError> {
-        self.docker_raw(args, password).await.map_err(|e| match e {
-            DockerFailure::Launch(why) => {
-                RunnerError::Failed(format!("cannot run {}: {why}", self.program))
-            }
-            DockerFailure::Exit(detail) => RunnerError::Failed(format!("docker failed: {detail}")),
+        self.docker_raw(args, password)
+            .await
+            .map_err(|e| self.failed(e))
+    }
+
+    fn failed(&self, failure: DockerFailure) -> RunnerError {
+        RunnerError::Failed(match failure {
+            DockerFailure::Launch(why) => format!("cannot run {}: {why}", self.program),
+            DockerFailure::Exit(detail) => format!("docker failed: {detail}"),
         })
     }
 
@@ -231,8 +235,8 @@ impl DbtRunner for DockerRunner {
     }
 
     async fn poll(&self, handle: &RunnerHandle) -> Result<RunnerState, RunnerError> {
-        let text = self
-            .docker(
+        let state = self
+            .docker_raw(
                 &[
                     "inspect".into(),
                     "-f".into(),
@@ -241,8 +245,14 @@ impl DbtRunner for DockerRunner {
                 ],
                 None,
             )
-            .await?;
-        parse_state(&text)
+            .await;
+        match state {
+            Ok(text) => parse_state(&text),
+            Err(DockerFailure::Exit(detail)) if container_is_gone(&detail) => {
+                Err(RunnerError::Lost)
+            }
+            Err(failure) => Err(self.failed(failure)),
+        }
     }
 
     async fn artefacts(&self, handle: &RunnerHandle) -> Result<Artefacts, RunnerError> {
@@ -503,6 +513,20 @@ mod tests {
         assert!(runner.stop("revenue_b7").await.is_err());
         let (_dir, runner) = stub_runner("case \"$1\" in inspect) echo '' ;; *) exit 0 ;; esac");
         assert!(runner.stop("revenue_b7").await.is_err());
+    }
+
+    /// `poll` says "lost" only when the daemon itself does not know the container. A daemon that
+    /// does not answer may still run it.
+    #[tokio::test]
+    async fn poll_tells_a_container_that_is_gone_from_a_docker_that_does_not_answer() {
+        let handle = RunnerHandle("wrapt-dbt-revenue_b7".into());
+        let (_dir, runner) = stub_runner("echo 'Error: No such object: x' >&2; exit 1");
+        assert_eq!(runner.poll(&handle).await, Err(RunnerError::Lost));
+        let (_dir, runner) = stub_runner("echo 'Cannot connect to the Docker daemon' >&2; exit 1");
+        assert!(matches!(
+            runner.poll(&handle).await,
+            Err(RunnerError::Failed(_))
+        ));
     }
 
     /// The daemon's own "No such object" and an exited container both end the stop.

@@ -153,9 +153,15 @@ fn ch(w: &World) -> &Ch {
 
 /// Marks the data dirty long enough ago, lets the tick queue the build and runs the jobs.
 async fn build(w: &World, rounds: u32) {
+    build_of(w, jiff::SignedDuration::from_secs(30), rounds).await;
+}
+
+/// [`build`] for data that arrived `age` ago. A build covers what is older than its cutoff (two
+/// minutes), and only that stops being due when it starts.
+async fn build_of(w: &World, age: jiff::SignedDuration, rounds: u32) {
     w.clock.advance(jiff::SignedDuration::from_secs(2 * 3600));
     let now = w.clock_now();
-    let dirty = now.as_jiff() - jiff::SignedDuration::from_secs(30);
+    let dirty = now.as_jiff() - age;
     sqlx::query("UPDATE revenue.build_state SET dirty_since = $1, last_started_at = NULL")
         .bind(Timestamp::from_jiff(dirty))
         .execute(w.test.admin())
@@ -499,6 +505,107 @@ async fn a_runner_that_fails_to_start_is_retried_and_the_build_still_publishes()
     w.runner.fail_next_start();
     build(&w, 100).await;
     assert_eq!(status_of(w.test.admin()).await, "published+current");
+    marts::drop_all(ch(&w)).await;
+}
+
+/// Old enough for a build to cover it.
+const COVERED: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
+
+/// `dirty_since` of the build state: whether data waits for a build.
+async fn dirty_since(w: &World) -> Option<Timestamp> {
+    sqlx::query_scalar("SELECT dirty_since FROM revenue.build_state WHERE id = 1")
+        .fetch_one(w.test.admin())
+        .await
+        .unwrap()
+}
+
+fn lost_after(polls: usize) -> RunScript {
+    RunScript {
+        running_polls: polls,
+        lost: true,
+        ..RunScript::default()
+    }
+}
+
+/// The service that runs dbt restarts during `dbt run`, and again during the tests. No new data
+/// arrives, so nothing else would start a build: this one has to finish.
+#[tokio::test]
+async fn a_build_whose_dbt_run_is_gone_starts_that_run_again_and_publishes() {
+    let Some(Setup { w, .. }) = setup("wf_run_lost", false).await else {
+        return;
+    };
+    w.runner.script(lost_after(2));
+    w.runner.script(RunScript {
+        run_results: passing(40, 0),
+        ..RunScript::default()
+    });
+    w.runner.script(lost_after(1));
+    w.runner.script(RunScript {
+        run_results: passing(0, 7),
+        ..RunScript::default()
+    });
+    build(&w, 100).await;
+    let row = build_row(&w, 1).await;
+    assert_eq!(row.get::<String, _>("status"), "published");
+    assert_eq!(row.get::<i64, _>("models_ok"), 40);
+    assert_eq!(row.get::<i64, _>("tests_passed"), 7);
+    let started = w.runner.invocations();
+    let commands: Vec<_> = started
+        .iter()
+        .map(|i| i.command.args()[0].clone())
+        .collect();
+    assert_eq!(commands, ["run", "run", "test", "test"]);
+    assert!(
+        started.iter().all(|i| i.build_db == started[0].build_db),
+        "the same build database"
+    );
+    assert_eq!(started[0], started[1], "the same cutoff and settings");
+    assert!(w.events_of("revenue.build.failed").await.is_empty());
+    marts::drop_all(ch(&w)).await;
+}
+
+/// A runner that loses every run ends the build, and its data stays due: the next tick builds it
+/// although nothing new arrived.
+#[tokio::test]
+async fn a_build_that_loses_three_runs_fails_and_its_data_is_built_next_time() {
+    let Some(Setup { w, .. }) = setup("wf_run_lost_often", false).await else {
+        return;
+    };
+    for _ in 0..3 {
+        w.runner.script(lost_after(1));
+    }
+    build_of(&w, COVERED, 100).await;
+    let row = build_row(&w, 1).await;
+    assert_eq!(row.get::<String, _>("status"), "failed");
+    assert_eq!(row.get::<String, _>("error_code"), "runner_unavailable");
+    assert_eq!(w.runner.invocations().len(), 3);
+    assert!(dirty_since(&w).await.is_some(), "the data still waits");
+
+    w.clock.advance(jiff::SignedDuration::from_secs(2 * 3600));
+    let next = wrapt_revenue::service(w.deps.clone())
+        .run_build_tick()
+        .await
+        .unwrap();
+    assert_eq!(next.expect("the tick builds it again").number, 2);
+    drain(&w, 100).await;
+    assert_eq!(status_of(w.test.admin()).await, "published+current");
+    assert!(dirty_since(&w).await.is_none());
+    marts::drop_all(ch(&w)).await;
+}
+
+/// Bad data is not built again and again: only a runner that could not work leaves it due.
+#[tokio::test]
+async fn a_build_that_dbt_itself_failed_does_not_stay_due() {
+    let Some(Setup { w, .. }) = setup("wf_failed_not_due", false).await else {
+        return;
+    };
+    w.runner.script(RunScript {
+        code: 1,
+        ..RunScript::default()
+    });
+    build_of(&w, COVERED, 100).await;
+    assert_eq!(build_row(&w, 1).await.get::<String, _>("status"), "failed");
+    assert!(dirty_since(&w).await.is_none());
     marts::drop_all(ch(&w)).await;
 }
 

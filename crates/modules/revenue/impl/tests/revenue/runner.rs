@@ -26,6 +26,7 @@ async fn the_fake_scripts_exit_codes_polls_and_artefacts() {
     let runner = FakeRunner::new();
     runner.script(RunScript {
         running_polls: 2,
+        lost: false,
         code: 1,
         manifest: b"{\"nodes\":{}}".to_vec(),
         run_results: br#"{"results":[
