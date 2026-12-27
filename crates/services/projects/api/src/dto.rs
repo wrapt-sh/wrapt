@@ -142,6 +142,39 @@ pub struct Member {
     pub added_at: Timestamp,
 }
 
+/// How the setup of a module in a project ended. A module that needs choices asks an administrator
+/// when they first open it in the project, and once only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[schema(as = ProjectModuleSetup)]
+#[serde(rename_all = "snake_case")]
+pub enum ModuleSetup {
+    /// The questions were answered, or the module was in use already.
+    Done,
+    /// An administrator skipped the questions.
+    Skipped,
+}
+
+impl ModuleSetup {
+    /// The database string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Skipped => "skipped",
+        }
+    }
+
+    /// Parses the database string.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "done" => Some(Self::Done),
+            "skipped" => Some(Self::Skipped),
+            _ => None,
+        }
+    }
+}
+
 /// The switch of one module in one project. A module with no row is on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = ProjectModuleState)]
@@ -152,10 +185,13 @@ pub struct ModuleState {
     pub module: String,
     /// Whether the module is on.
     pub enabled: bool,
-    /// Who last changed it.
+    /// Who last switched it.
     pub changed_by: Option<UserId>,
     /// When.
     pub changed_at: Timestamp,
+    /// How its setup ended; absent while nobody finished or skipped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<ModuleSetup>,
 }
 
 /// A project's binding to an integration resource (a repo, a Stripe account, a site, ...).

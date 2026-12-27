@@ -24,9 +24,9 @@ use wrapt_core::id::UserId;
 use wrapt_core::{ErrorCode, FieldError, Problem};
 use wrapt_http::{ApiError, ApiRouter, Ctx, IfMatch, IfNoneMatch, Json, Versioned, precondition};
 use wrapt_projects_api::{
-    ActivationReport, ChangeCurrency, Member, ModuleState, NewProject, NewResource, Project,
-    ProjectPatch, ProjectRole, ProjectView, ProjectsError, ProjectsService, ResourceBinding,
-    ResourceId, ResourcePatch,
+    ActivationReport, ChangeCurrency, Member, ModuleSetup, ModuleState, NewProject, NewResource,
+    Project, ProjectPatch, ProjectRole, ProjectView, ProjectsError, ProjectsService,
+    ResourceBinding, ResourceId, ResourcePatch,
 };
 
 type Svc = Arc<dyn ProjectsService>;
@@ -638,6 +638,43 @@ async fn modules_disable(
     switch(&svc, &ctx, &slug, &module, false).await
 }
 
+/// `POST /projects/{slug}/modules/{module}:finishSetup`.
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProjectModuleSetupBody {
+    /// How the setup ended.
+    #[garde(skip)]
+    outcome: ModuleSetup,
+}
+
+/// Records that the module's setup was finished or skipped in the project, so the app does not
+/// offer it by itself again. A finished setup stays finished.
+#[utoipa::path(
+    post,
+    path = "/projects/{slug}/modules/{module}:finishSetup",
+    operation_id = "projects_modules_finish_setup",
+    tag = "projects",
+    params(
+        ("slug" = String, Path, description = "The slug or id."),
+        ("module" = String, Path, description = "The module id of the manifest."),
+        ("Idempotency-Key" = Option<String>, Header, description = IDEMPOTENCY_KEY_DOC),
+    ),
+    request_body = ProjectModuleSetupBody,
+    responses((status = 200, description = "The module's state", body = ModuleState))
+)]
+async fn modules_finish_setup(
+    State(svc): State<Svc>,
+    ctx: Ctx,
+    Path((slug, module)): Path<(String, String)>,
+    Json(body): Json<ProjectModuleSetupBody>,
+) -> Result<Json<ModuleState>, ApiError> {
+    let project = project_of(&svc, &ctx, &slug).await?;
+    svc.finish_module_setup(&ctx, project.id, &module, body.outcome)
+        .await
+        .map(Json)
+        .map_err(problem)
+}
+
 async fn switch(
     svc: &Svc,
     ctx: &Ctx,
@@ -813,6 +850,7 @@ pub fn routes(service: Arc<dyn ProjectsService>) -> ApiRouter {
         .routes(routes!(modules_list))
         .routes(routes!(modules_enable))
         .routes(routes!(modules_disable))
+        .routes(routes!(modules_finish_setup))
         .routes(routes!(resources_list, resources_bind))
         .routes(routes!(resources_update, resources_unbind));
     ApiRouter::<Svc>::new()

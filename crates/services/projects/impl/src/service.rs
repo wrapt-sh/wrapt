@@ -22,7 +22,7 @@ use wrapt_projects_api::rules::{
 use wrapt_projects_api::{
     ActivationReport, BindOutcome, ChangeCurrency, CurrencyGuards, DEFAULT_PROJECT_ID, Member,
     MemberAddedV1, MemberRemovedV1, MemberRoleChangedV1, ModuleAdoption, ModuleDisabledV1,
-    ModuleEnabledV1, ModuleState, NewProject, NewResource, NotReady, PLATFORM_TABLES,
+    ModuleEnabledV1, ModuleSetup, ModuleState, NewProject, NewResource, NotReady, PLATFORM_TABLES,
     PlatformReadiness, Project, ProjectArchivedV1, ProjectCreatedV1, ProjectId, ProjectPatch,
     ProjectRole, ProjectUpdatedV1, ProjectView, ProjectsError, ProjectsService, ResolvedProject,
     ResourceBinding, ResourceBindings, ResourceId, ResourcePatch,
@@ -461,7 +461,60 @@ impl Projects {
             enabled: true,
             changed_by: None,
             changed_at: row.created_at,
+            setup: None,
         }
+    }
+
+    /// The state of one module with its setup, read in `tx`.
+    async fn module_state(
+        tx: &mut Tx,
+        row: &ProjectRow,
+        module: &str,
+    ) -> Result<ModuleState, ProjectsError> {
+        let rows = repo::module_rows(tx, row.id).await.map_err(sqlx_err)?;
+        let setups = repo::module_setups(tx, &[row.id]).await.map_err(sqlx_err)?;
+        Ok(Self::joined_state(row, module, &rows, &setups))
+    }
+
+    fn joined_state(
+        row: &ProjectRow,
+        module: &str,
+        rows: &[repo::ModuleRow],
+        setups: &[repo::ModuleSetupRow],
+    ) -> ModuleState {
+        let mut state = rows.iter().find(|r| r.module == module).map_or_else(
+            || Self::module_state_default(row, module),
+            repo::ModuleRow::dto,
+        );
+        state.setup = setups
+            .iter()
+            .find(|s| s.module == module)
+            .and_then(repo::ModuleSetupRow::outcome);
+        state
+    }
+
+    /// The setups finished or skipped in `projects`, for the answer the app starts from. The
+    /// caller passes projects it may see (`list`).
+    ///
+    /// # Errors
+    /// `AgentUnsupported`, `Forbidden`, a store failure.
+    pub async fn module_setups(
+        &self,
+        cx: &Ctx,
+        projects: &[ProjectId],
+    ) -> Result<Vec<(ProjectId, String, ModuleSetup)>, ProjectsError> {
+        gate(cx, false)?;
+        let ids: Vec<Uuid> = projects.iter().map(ProjectId::as_uuid).collect();
+        let mut tx = self.begin(cx).await?;
+        let rows = repo::module_setups(&mut tx, &ids).await.map_err(sqlx_err)?;
+        Self::end_read(tx).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|r| {
+                let outcome = r.outcome()?;
+                Some((ProjectId::from_uuid(r.project_id), r.module, outcome))
+            })
+            .collect())
     }
 }
 
@@ -974,6 +1027,9 @@ impl ProjectsService for Projects {
         let mut tx = self.begin(cx).await?;
         let (row, _) = Self::visible(&mut tx, cx, project, false).await?;
         let rows = repo::module_rows(&mut tx, row.id).await.map_err(sqlx_err)?;
+        let setups = repo::module_setups(&mut tx, &[row.id])
+            .await
+            .map_err(sqlx_err)?;
         Self::end_read(tx).await?;
         let mut out: Vec<ModuleState> = self
             .inner
@@ -981,11 +1037,7 @@ impl ProjectsService for Projects {
             .switchable
             .iter()
             .filter(|m| !self.is_foundation(m))
-            .map(|m| {
-                rows.iter()
-                    .find(|r| r.module == *m)
-                    .map_or_else(|| Self::module_state_default(&row, m), repo::ModuleRow::dto)
-            })
+            .map(|m| Self::joined_state(&row, m, &rows, &setups))
             .collect();
         out.sort_by(|a, b| a.module.cmp(&b.module));
         Ok(out)
@@ -1015,16 +1067,13 @@ impl ProjectsService for Projects {
         let current = rows.iter().find(|r| r.module == module);
         if current.is_none_or(|r| r.enabled) == enabled {
             // Already in that state: no change, no event.
+            let state = Self::module_state(&mut tx, &row, module).await?;
             Self::end_read(tx).await?;
-            return Ok(current.map_or_else(
-                || Self::module_state_default(&row, module),
-                repo::ModuleRow::dto,
-            ));
+            return Ok(state);
         }
-        let state =
-            repo::upsert_module(&mut tx, row.id, module, enabled, caller_user(cx), cx.now())
-                .await
-                .map_err(sqlx_err)?;
+        repo::upsert_module(&mut tx, row.id, module, enabled, caller_user(cx), cx.now())
+            .await
+            .map_err(sqlx_err)?;
         let (event, action) = if enabled {
             (MODULE_ENABLED, "projects.module.enable")
         } else {
@@ -1066,8 +1115,52 @@ impl ProjectsService for Projects {
             json!({"project_id": row.id.to_string(), "module": module}),
         )
         .await?;
+        let state = Self::module_state(&mut tx, &row, module).await?;
         Self::commit(tx).await?;
-        Ok(state.dto())
+        Ok(state)
+    }
+
+    async fn finish_module_setup(
+        &self,
+        cx: &Ctx,
+        project: ProjectId,
+        module: &str,
+        outcome: ModuleSetup,
+    ) -> Result<ModuleState, ProjectsError> {
+        gate(cx, true)?;
+        let mut tx = self.begin(cx).await?;
+        let row = Self::manageable(&mut tx, cx, project, true).await?;
+        Self::writable(&row)?;
+        if !self.is_registered(module) {
+            return Err(ProjectsError::NotFound);
+        }
+        if !self.is_switchable(module) {
+            return Err(ProjectsError::ModuleNotSwitchable);
+        }
+        let changed =
+            repo::upsert_module_setup(&mut tx, row.id, module, outcome, caller_user(cx), cx.now())
+                .await
+                .map_err(sqlx_err)?;
+        let state = Self::module_state(&mut tx, &row, module).await?;
+        if !changed {
+            Self::end_read(tx).await?;
+            return Ok(state);
+        }
+        audit::record(
+            &mut tx,
+            cx,
+            AuditCategory::Security,
+            "projects.module.setup",
+            row.id,
+            json!({
+                "project_id": row.id.to_string(),
+                "module": module,
+                "outcome": outcome.as_str(),
+            }),
+        )
+        .await?;
+        Self::commit(tx).await?;
+        Ok(state)
     }
 
     async fn resources(

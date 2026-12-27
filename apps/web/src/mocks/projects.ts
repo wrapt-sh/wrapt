@@ -111,6 +111,8 @@ const projectId = (n: number): string =>
 const bindingId = (n: number): string =>
   `019a0001-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 
+type ModuleSetup = NonNullable<ProjectModuleState['setup']>;
+
 interface MockProject {
   project: WorkspaceProject;
   /** Slugs the project had before a rename; they keep resolving. */
@@ -118,6 +120,8 @@ interface MockProject {
   members: ProjectMember[];
   /** Explicit module switches; a module with no entry is on. */
   modules: Record<string, { enabled: boolean; changed_at: string; changed_by: string | null }>;
+  /** How a module's setup ended; a module with no entry was never set up here. */
+  setups: Record<string, ModuleSetup>;
   resources: ProjectResourceBinding[];
   /** What blocks a currency change without acknowledgement (a module holding amounts), or ''. */
   amounts: string;
@@ -130,6 +134,15 @@ interface MockProjects {
   /** `ok`: guards report; `missing`: `409 projects.currency_guards_missing`. */
   guards: 'ok' | 'missing';
 }
+
+/** The fixtures' projects are in use, so nobody is asked to set anything up. */
+const everySetupDone = (): Record<string, ModuleSetup> =>
+  Object.fromEntries(MOCK_SWITCHABLE_MODULES.map((id) => [id, 'done']));
+
+const setupOf = (rec: MockProject, id: string): { setup?: ModuleSetup } => {
+  const setup = rec.setups[id];
+  return setup === undefined ? {} : { setup };
+};
 
 function defaultMembers(projectIdValue: string): ProjectMember[] {
   const seen = new Set<string>();
@@ -168,6 +181,7 @@ function initial(): MockProjects {
         oldSlugs: [],
         members: defaultMembers(MOCK_DEFAULT_PROJECT_ID),
         modules: {},
+        setups: everySetupDone(),
         resources: [],
         amounts: '',
       },
@@ -181,6 +195,21 @@ const mock: MockProjects = initial();
 export function resetMockProjects(): void {
   Object.assign(mock, initial());
 }
+
+/** Tests and the visual spec: nobody has set `module` up in any project, and the bootstrap lists it. */
+export function openMockModuleSetup(module: string): void {
+  for (const rec of mock.projects) {
+    rec.modules = {
+      ...rec.modules,
+      [module]: rec.modules[module] ?? { enabled: true, changed_at: NOW, changed_by: null },
+    };
+    rec.setups = Object.fromEntries(Object.entries(rec.setups).filter(([id]) => id !== module));
+  }
+}
+
+/** How the setup of `module` ended in the project (tests read it). */
+export const mockModuleSetup = (slug: string, module: string): ModuleSetup | undefined =>
+  find(slug)?.setups[module];
 
 /** Tests and the visual spec: switch isolation (`bootstrap.isolation`). */
 export function setIsolation(on: boolean): void {
@@ -272,6 +301,7 @@ export function seedProjects(list: readonly SeedProject[]): void {
           { enabled, changed_at: stamp, changed_by: null },
         ]),
       ),
+      setups: everySetupDone(),
       resources,
       amounts: seed.amounts ?? '',
     };
@@ -408,7 +438,11 @@ export function mockProjectsBootstrap(
       name: rec.project.name,
       currency: rec.project.currency,
       role: admin ? 'admin' : (mine ?? 'member'),
-      modules: Object.entries(rec.modules).map(([id, s]) => ({ id, enabled: s.enabled })),
+      modules: Object.entries(rec.modules).map(([id, s]) => ({
+        id,
+        enabled: s.enabled,
+        ...setupOf(rec, id),
+      })),
     });
   }
   return { isolation: mock.isolation, projects };
@@ -592,6 +626,7 @@ function moduleState(rec: MockProject, id: string): ProjectModuleState {
     enabled: s?.enabled ?? true,
     changed_at: s?.changed_at ?? rec.project.created_at,
     changed_by: s?.changed_by ?? null,
+    ...setupOf(rec, id),
   };
 }
 
@@ -689,6 +724,23 @@ export const projectHandlers: HttpHandler[] = [
   http.post('/api/v1/projects/:slug/modules/:module\\:disable', ({ request, params }) =>
     write(request, (auth) => setModule(auth, params, false)),
   ),
+  http.post('/api/v1/projects/:slug/modules/:module\\:finishSetup', ({ request, params }) =>
+    write(request, async (auth) => {
+      const found = manageable(auth, text(params, 'slug'));
+      if (found instanceof Response) return found;
+      const { rec } = found;
+      const id = text(params, 'module');
+      if (!MOCK_SWITCHABLE_MODULES.includes(id)) return notFound();
+      const body = await jsonBody(request);
+      if (body instanceof Response) return body;
+      const outcome = body['outcome'];
+      if (outcome !== 'done' && outcome !== 'skipped')
+        return problem(400, 'bad_request', 'Unknown outcome');
+      // A finished setup stays finished, as on the server.
+      if (rec.setups[id] !== 'done') rec.setups = { ...rec.setups, [id]: outcome };
+      return HttpResponse.json(moduleState(rec, id));
+    }),
+  ),
 
   http.get('/api/v1/projects', ({ request }) =>
     read((auth) => {
@@ -757,6 +809,7 @@ export const projectHandlers: HttpHandler[] = [
           },
         ],
         modules: {},
+        setups: {},
         resources: [],
         amounts: '',
       };

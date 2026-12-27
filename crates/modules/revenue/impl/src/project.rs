@@ -89,6 +89,8 @@ pub(crate) struct Visible {
     pub id: Uuid,
     /// The project-local key, the public name of the source.
     pub key: String,
+    /// What people call it.
+    pub label: String,
     /// The immutable warehouse identity (ADR-0112 "PJ8h notes"): ClickHouse `source_id`. Read
     /// by the warehouse-identity switch (PJ8h T3).
     #[allow(dead_code)]
@@ -351,8 +353,9 @@ impl Service {
         resolve: bool,
     ) -> Result<Sources, RevenueError> {
         let mut tx = self.begin(cx).await?;
-        let rows: Vec<(Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(
-            "SELECT id, key, warehouse_id, currency, project_id FROM revenue.source ORDER BY key, id",
+        let rows: Vec<(Uuid, String, String, String, String, Option<Uuid>)> = sqlx::query_as(
+            "SELECT id, key, label, warehouse_id, currency, project_id FROM revenue.source \
+             ORDER BY key, id",
         )
         .fetch_all(&mut *tx)
         .await
@@ -372,10 +375,11 @@ impl Service {
         let total = rows.len();
         let list: Vec<Visible> = rows
             .into_iter()
-            .filter(|(_, _, _, _, project)| term.allows(*project))
-            .map(|(id, key, warehouse_id, currency, _)| Visible {
+            .filter(|(_, _, _, _, _, project)| term.allows(*project))
+            .map(|(id, key, label, warehouse_id, currency, _)| Visible {
                 id,
                 key,
+                label,
                 warehouse_id,
                 currency,
             })

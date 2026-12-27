@@ -832,6 +832,15 @@ impl wrapt_projects_api::ProjectsService for FakeProjects {
     ) -> Result<wrapt_projects_api::ModuleState, wrapt_projects_api::ProjectsError> {
         Err(wrapt_projects_api::ProjectsError::Unavailable)
     }
+    async fn finish_module_setup(
+        &self,
+        _cx: &Ctx,
+        _project: wrapt_projects_api::ProjectId,
+        _module: &str,
+        _outcome: wrapt_projects_api::ModuleSetup,
+    ) -> Result<wrapt_projects_api::ModuleState, wrapt_projects_api::ProjectsError> {
+        Err(wrapt_projects_api::ProjectsError::Unavailable)
+    }
     async fn resources(
         &self,
         _cx: &Ctx,

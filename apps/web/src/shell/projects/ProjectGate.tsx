@@ -1,18 +1,25 @@
 import { unwrap } from '@wrapt/api-client/query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
 import { NotAvailableRoute } from '@/shell/plugins/NotAvailable';
 import { isPluginEnabled, pluginOf, usePluginStates } from '@/shell/plugins/use-plugin-states';
+import { usePendingSetup } from '@/shell/plugin-setup/use-pending-setup';
 import { useShellServices } from '@/shell/services';
 import { useProjectGate, useProjects, useProjectsState } from './current';
 import { refreshProjects } from './queries';
 import { ArchivedBanner, ModuleOff, NoAccess } from './states';
 
+// Its own chunk: the setup brings styles that no other screen needs.
+const PluginSetup = lazy(() =>
+  import('@/shell/plugin-setup/PluginSetup').then((m) => ({ default: m.PluginSetup })),
+);
+
 /**
  * Wraps the routed outlet of the app frame (plan D3). On a project-scoped path (Home or a module's
  * base path) it shows the project's state instead of, or above, the screen: no access, the
  * module is off, or the archived banner over a read-only screen. A module of a plugin that is not
- * enabled shows "not available" first (PL2). Shell paths (Inbox, Settings,
+ * enabled shows "not available" first (PL2), and a module that nobody set up yet in the project
+ * shows its setup to the people who may answer it (PRD-15 section 5.5). Shell paths (Inbox, Settings,
  * Admin, search) pass through, and so does every path while projects are not enabled.
  */
 export function ProjectGate({ children }: { children: ReactNode }) {
@@ -23,6 +30,7 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   const gate = useProjectGate(manifest?.id);
   const pluginStates = usePluginStates();
   const { enabled, committedSlug } = useProjectsState();
+  const pendingSetup = usePendingSetup();
   const scoped = pathname === '/' || manifest !== undefined;
   if (!scoped) return <>{children}</>;
   // A module of a plugin that is not enabled (PL2): the server answers 404 `plugin_unavailable`;
@@ -34,7 +42,17 @@ export function ProjectGate({ children }: { children: ReactNode }) {
     case 'ok':
       // Keyed by the project while projects are on, so a module screen remounts when the project
       // changes and keeps no component state of the previous one. A constant key while off.
-      return <Fragment key={enabled ? (committedSlug ?? '') : ''}>{children}</Fragment>;
+      return (
+        <Fragment key={enabled ? (committedSlug ?? '') : ''}>
+          {pendingSetup === null ? (
+            children
+          ) : (
+            <Suspense fallback={null}>
+              <PluginSetup key={pendingSetup.manifest.id} pending={pendingSetup} />
+            </Suspense>
+          )}
+        </Fragment>
+      );
     case 'no_access':
       return <NoAccessGate slug={gate.slug} />;
     case 'module_off':

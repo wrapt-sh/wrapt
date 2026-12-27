@@ -246,6 +246,11 @@ async fn bootstrap_projects(
     let admin = principal.kind == PrincipalKind::System || principal.role == Role::Admin;
     let views = projects.list(ctx, admin).await.map_err(ApiError::from)?;
     let modules = projects.switchable_modules();
+    let ids: Vec<_> = views.iter().map(|v| v.project.id).collect();
+    let setups = projects
+        .module_setups(ctx, &ids)
+        .await
+        .map_err(ApiError::from)?;
     Ok(views
         .into_iter()
         .filter(|v| v.project.status == ProjectStatus::Active)
@@ -264,6 +269,10 @@ async fn bootstrap_projects(
                 .map(|m| BootstrapProjectModule {
                     id: m.clone(),
                     enabled: !v.modules_off.contains(m),
+                    setup: setups
+                        .iter()
+                        .find(|(p, module, _)| *p == v.project.id && module == m)
+                        .map(|(_, _, outcome)| *outcome),
                 })
                 .collect(),
         })

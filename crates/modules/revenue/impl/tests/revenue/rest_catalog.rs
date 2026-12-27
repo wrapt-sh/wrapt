@@ -161,6 +161,33 @@ async fn the_routes_serve_the_catalog_without_the_data_class() {
 }
 
 #[tokio::test]
+async fn the_state_of_the_catalog_tells_not_installed_from_not_connected() {
+    let Some(w) = world("cat_rest_state", 2).await else {
+        return;
+    };
+    let path = "/api/v1/revenue/catalog";
+    let (status, state) = get(&app(&w), "member", path).await;
+    assert_eq!(status, 200, "{state}");
+    assert_eq!(state["available"], true);
+    let keys: Vec<&str> = state["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["second", "toucan"]);
+    assert!(!state["sources"][0]["label"].as_str().unwrap().is_empty());
+    let (status, _) = get(&app(&w), "guest", path).await;
+    assert_eq!(status, 404);
+
+    let Some(empty) = world("cat_rest_state_none", 0).await else {
+        return;
+    };
+    let (_, state) = get(&app(&empty), "member", path).await;
+    assert_eq!(state, serde_json::json!({"available": true, "sources": []}));
+}
+
+#[tokio::test]
 async fn the_routes_report_an_ambiguous_or_missing_source() {
     let Some(w) = world("cat_rest_src", 2).await else {
         return;

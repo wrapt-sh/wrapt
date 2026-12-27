@@ -338,6 +338,8 @@ export const mockPricing = {
   saved: false,
   /** What the catalog read answers: set to `no_source` (409) or `unavailable` (503). */
   catalog: 'ok' as 'ok' | 'no_source' | 'unavailable',
+  /** The account's products have not been read yet: the catalog answers an empty page. */
+  reading: false,
   /** Price ids archived in Stripe by a test after the fixtures were built. */
   archived: new Set<string>(),
   /** The history of closed deals per open stage: the sample, the won deals and the suggestion. */
@@ -361,6 +363,7 @@ export function resetMockPricing(): void {
   mockPricing.rule = initialRule();
   mockPricing.saved = false;
   mockPricing.catalog = 'ok';
+  mockPricing.reading = false;
   mockPricing.archived = new Set();
   // The suggestion is the backend's `round(100 x won / closed)` below, except `contacted`, which
   // carries the figure the plan's tests read (42 closed, 35 %). `pilot` has too few closed deals.
@@ -924,6 +927,7 @@ export const crmPricingHandlers: HttpHandler[] = [
     const product = url.get('product');
     const text = (url.get('q') ?? '').trim().toLowerCase();
     let rows = PRICES.filter((def) => {
+      if (mockPricing.reading) return false;
       if (product !== null && def.product !== product) return false;
       if (!includeInactive) {
         if (!isActive(def) || productOf(def.product)?.active === false) return false;

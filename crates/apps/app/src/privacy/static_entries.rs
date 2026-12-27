@@ -98,7 +98,11 @@ pub(crate) fn register(app: &mut AppBuilder) {
                 Category::Staff,
                 "Decide who belongs to a project and attribute project changes to staff",
                 LegalBasis::LegitimateInterest,
-                &["projects.member", "projects.module_state"],
+                &[
+                    "projects.member",
+                    "projects.module_state",
+                    "projects.module_setup",
+                ],
             ))
             .not_personal(&[
                 "projects.project",

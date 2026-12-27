@@ -451,6 +451,9 @@ async fn without_clickhouse_the_catalog_is_unavailable() {
         s.catalog_prices(&w.system_cx(), &usd()).await,
         Err(RevenueError::Unavailable)
     );
+    let state = s.catalog_state(&w.system_cx(), None).await.unwrap();
+    assert!(!state.available);
+    assert_eq!(state.sources.len(), 1, "the source is still named");
 }
 
 #[tokio::test]

@@ -13,16 +13,16 @@ use wrapt_http::{
 };
 use wrapt_revenue_api::{
     AcceptSuggestion, BackfillSource, BuildList, BuildSummary, CashflowReport, CatalogPage,
-    CatalogPrice, CatalogProductList, CatalogQuery, ChurnReport, CohortMatrix, CohortQuery,
-    ConfigQuery, CreateExclusion, CreateMrrOverride, CreatePriceOverride, CreateSegment,
-    CreateSource, CustomerDetail, CustomerList, CustomerQuery, Exclusion, ExclusionList,
-    ExclusionPatch, LinkCustomer, LinkResult, MeteredReport, Methodology, MethodologyChange,
-    MovementList, MovementQuery, MovementSeries, MrrOverride, MrrOverrideList, MrrOverridePatch,
-    MrrSeries, PauseSource, PriceOverride, PriceOverrideList, PriceOverridePatch, QueueBuild,
-    ReadQuery, RecordMethodologyChange, ReplaySource, RevenueAdmin, RevenueCatalog, RevenueConfig,
-    RevenueError, RevenueMapping, RevenueReads, RevenueService, RevenueStatus, RevenueSummary,
-    SeatSettings, SeatSettingsPatch, Segment, SegmentList, SegmentPatch, SourceList, SourceSummary,
-    UnmappedList,
+    CatalogPrice, CatalogProductList, CatalogQuery, CatalogState, ChurnReport, CohortMatrix,
+    CohortQuery, ConfigQuery, CreateExclusion, CreateMrrOverride, CreatePriceOverride,
+    CreateSegment, CreateSource, CustomerDetail, CustomerList, CustomerQuery, Exclusion,
+    ExclusionList, ExclusionPatch, LinkCustomer, LinkResult, MeteredReport, Methodology,
+    MethodologyChange, MovementList, MovementQuery, MovementSeries, MrrOverride, MrrOverrideList,
+    MrrOverridePatch, MrrSeries, PauseSource, PriceOverride, PriceOverrideList, PriceOverridePatch,
+    QueueBuild, ReadQuery, RecordMethodologyChange, ReplaySource, RevenueAdmin, RevenueCatalog,
+    RevenueConfig, RevenueError, RevenueMapping, RevenueReads, RevenueService, RevenueStatus,
+    RevenueSummary, SeatSettings, SeatSettingsPatch, Segment, SegmentList, SegmentPatch,
+    SourceList, SourceSummary, UnmappedList,
 };
 
 use crate::service::Service;
@@ -935,6 +935,22 @@ struct CatalogProductsQuery {
     q: Option<String>,
 }
 
+/// Whether Stripe prices can be read on this server, and the project's connected sources
+/// (`revenue:read`, no data class).
+#[utoipa::path(get, path = "/revenue/catalog", operation_id = "revenue_catalog_get", tag = "revenue",
+    params(StatusQuery),
+    responses((status = 200, description = "The state of the catalog", body = CatalogState)))]
+async fn catalog_state(
+    State(s): State<Service>,
+    cx: Ctx,
+    Query(q): Query<StatusQuery>,
+) -> Result<Json<CatalogState>, ApiError> {
+    s.catalog_state(&cx, q.project.as_deref())
+        .await
+        .map(Json)
+        .map_err(problem)
+}
+
 /// The Stripe prices of the project, ordered by price id, one page at a time (`revenue:read`,
 /// no data class: list prices are not revenue figures).
 #[utoipa::path(get, path = "/revenue/catalog/prices", operation_id = "revenue_catalog_prices_list", tag = "revenue",
@@ -982,6 +998,7 @@ async fn catalog_products(
 pub(crate) fn routes(service: Service) -> ApiRouter {
     let api = ApiRouter::<Service>::new()
         .routes(routes!(status))
+        .routes(routes!(catalog_state))
         .routes(routes!(catalog_prices))
         .routes(routes!(catalog_price))
         .routes(routes!(catalog_products))

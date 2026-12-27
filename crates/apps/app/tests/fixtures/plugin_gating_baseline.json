@@ -1,5 +1,5 @@
 {
- "comment": "Baseline taken from main at 821b5e368 (before PL1b gating): OpenAPI operations and the PAT tool list. Plan PL1b A8. Operations extended with the OS3f push routes that main gained since, and OV1b's POST /api/v1/me/account:create, and OV5d's GET /api/v1/admin/first-invite and GET and PATCH /api/v1/admin/ai-payer, and the OV4f admin move routes, and OV4i's GET /api/v1/admin/lima-runner and POST :setup and :disable, and the OV4d cloud server routes, and threads-composer TC6's POST /api/v1/threads/{key}/first-input, and OV4d2's GET /api/v1/admin/runner-pairing-tokens/{id}/join and POST :address, and OV4g's move routes: GET /api/v1/admin/move/targets, the move servers (POST /api/v1/admin/move/servers, GET {id}, GET {id}/setup-file, POST {id}:destroy and :release, GET servers/digitalocean/choices), GET and POST /api/v1/admin/move/target:await, and the reconnect list (GET /api/v1/admin/move/reconnect, POST reconnect/{item}:done and :test), and home-launchpad HL1's GET and POST /api/v1/me/visits, and home-launchpad HL2's /api/v1/asks routes, and local-profile-edit's PATCH /api/v1/me.",
+ "comment": "Baseline taken from main at 821b5e368 (before PL1b gating): OpenAPI operations and the PAT tool list. Plan PL1b A8. Operations extended with the OS3f push routes that main gained since, and OV1b's POST /api/v1/me/account:create, and OV5d's GET /api/v1/admin/first-invite and GET and PATCH /api/v1/admin/ai-payer, and the OV4f admin move routes, and OV4i's GET /api/v1/admin/lima-runner and POST :setup and :disable, and the OV4d cloud server routes, and threads-composer TC6's POST /api/v1/threads/{key}/first-input, and OV4d2's GET /api/v1/admin/runner-pairing-tokens/{id}/join and POST :address, and OV4g's move routes: GET /api/v1/admin/move/targets, the move servers (POST /api/v1/admin/move/servers, GET {id}, GET {id}/setup-file, POST {id}:destroy and :release, GET servers/digitalocean/choices), GET and POST /api/v1/admin/move/target:await, and the reconnect list (GET /api/v1/admin/move/reconnect, POST reconnect/{item}:done and :test), and home-launchpad HL1's GET and POST /api/v1/me/visits, and home-launchpad HL2's /api/v1/asks routes, and local-profile-edit's PATCH /api/v1/me, and the first-launch setups' POST /api/v1/projects/{slug}/modules/{module}:finishSetup and GET /api/v1/revenue/catalog.",
  "operations": [
   "DELETE /api/v1/admin/runners/{name}/secrets/{secret}",
   "DELETE /api/v1/analytics/catalog/events/{namespace}/{name}/properties/{property}",
@@ -275,6 +275,7 @@
   "GET /api/v1/refs:resolve",
   "GET /api/v1/revenue/builds",
   "GET /api/v1/revenue/cashflow",
+  "GET /api/v1/revenue/catalog",
   "GET /api/v1/revenue/catalog/prices",
   "GET /api/v1/revenue/catalog/prices/{price_id}",
   "GET /api/v1/revenue/catalog/products",
@@ -706,6 +707,7 @@
   "POST /api/v1/projects/{slug}/members",
   "POST /api/v1/projects/{slug}/modules/{module}:disable",
   "POST /api/v1/projects/{slug}/modules/{module}:enable",
+  "POST /api/v1/projects/{slug}/modules/{module}:finishSetup",
   "POST /api/v1/projects/{slug}/resources",
   "POST /api/v1/projects/{slug}:archive",
   "POST /api/v1/projects/{slug}:changeCurrency",

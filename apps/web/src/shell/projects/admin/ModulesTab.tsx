@@ -1,9 +1,13 @@
-import { Switch } from '@wrapt/ui';
+import { Button, Switch } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
+import { mayComplete } from '@/shell/plugin-setup/pending';
+import { isPluginEnabled, pluginOf, usePluginStates } from '@/shell/plugins/use-plugin-states';
 import { useShellServices } from '@/shell/services';
 import { ErrorState, LoadingState } from '@/shell/states/States';
 import { useWriteState } from '@/data/write-guard';
 import type { WorkspaceProject } from '../api';
+import { useProjects } from '../selectors';
 import { MODULE_COUNT, PROJECT_MODULES, moduleLabel } from './labels';
 import { modulesQuery, refreshProjectData } from './queries';
 import { setModuleEnabled } from './requests';
@@ -14,9 +18,13 @@ import { useProjectWrite } from './use-write';
  * The Modules tab (`mockup` `prjModules`): one switch per module calling `:enable` or `:disable`.
  * A module that is off leaves the nav and its API; its data is kept. The switch shows the
  * server's state: it moves after the answer, and the nav follows through the refreshed bootstrap.
+ * A module with a setup (PRD-15 section 5.5) opens it from here, also after it ended.
  */
 export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; canEdit: boolean }) {
-  const { api } = useShellServices();
+  const { api, registry, user } = useShellServices();
+  const router = useRouter();
+  const projects = useProjects();
+  const plugins = usePluginStates();
   const write = useWriteState();
   const modules = useQuery(modulesQuery(api, project.slug));
   const toggle = useProjectWrite(
@@ -36,6 +44,7 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
       />
     );
   const state = new Map(modules.data.items.map((m) => [m.module, m.enabled]));
+  const setups = new Map(modules.data.items.map((m) => [m.module, m.setup]));
   const known = new Set(PROJECT_MODULES.map((m) => m.id));
   const rows = [
     ...PROJECT_MODULES,
@@ -52,6 +61,15 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
       <div className="px-3.5 pb-2">
         {rows.map((row) => {
           const enabled = state.get(row.id) !== false;
+          const manifest = registry.modules.find((m) => m.id === row.id);
+          const setUp = setups.get(row.id) === undefined ? 'Set up' : 'Set up again';
+          const canSetUp =
+            enabled &&
+            manifest !== undefined &&
+            isPluginEnabled(plugins, pluginOf(manifest)) &&
+            project.status === 'active' &&
+            manifest.setup !== undefined &&
+            mayComplete(manifest.setup, user.role, canEdit ? 'admin' : 'member');
           return (
             <div
               key={row.id}
@@ -64,6 +82,18 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
                 ) : null}
               </div>
               <span className="flex items-center gap-2">
+                {canSetUp ? (
+                  <Button
+                    size="sm"
+                    aria-label={`${row.label}: ${setUp}`}
+                    onClick={() => {
+                      const slug = projects.enabled ? `/${project.slug}` : '';
+                      router.history.push(`${slug}${manifest.basePath}?setup=1`);
+                    }}
+                  >
+                    {setUp}
+                  </Button>
+                ) : null}
                 <span className="min-w-6.5 text-right text-xs text-fg-3">
                   {enabled ? 'On' : 'Off'}
                 </span>

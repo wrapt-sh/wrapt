@@ -78,7 +78,8 @@
   align-items: center;
   margin-bottom: 34px;
 }
-.ob3 h1 {
+.ob3 h1,
+.ob3-head h2 {
   margin: 0;
   max-width: 34ch;
   color: var(--fg);
@@ -99,7 +100,7 @@
 .ob3-head.dense {
   margin-bottom: 24px;
 }
-.ob3-head.dense h1 {
+.ob3-head.dense :is(h1, h2) {
   font-size: 36px;
 }
 .ob3-logo {
@@ -1359,10 +1360,11 @@
   }
 }
 @media (max-width: 600px) {
-  .ob3 h1 {
+  .ob3 h1,
+  .ob3-head h2 {
     font-size: 34px;
   }
-  .ob3-head.dense h1 {
+  .ob3-head.dense :is(h1, h2) {
     font-size: 30px;
   }
   .ob3-opts,
