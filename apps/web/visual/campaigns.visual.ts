@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /** The fictional campaigns of the Campaigns mock (MC-1 to MC-8, `mockup/campaigns.js`). */
 const LIVE = '/campaigns/MC-1';
 
 async function settled(page: Page) {
+  await liveDot(page);
   // The shell keeps other status regions (live announcers); only the loading ones must be gone.
   await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0);
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);

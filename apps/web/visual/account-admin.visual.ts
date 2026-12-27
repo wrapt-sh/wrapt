@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { liveDotIfShown } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /**
@@ -15,6 +16,7 @@ async function settled(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  await liveDotIfShown(page);
   await page.mouse.move(0, 0);
 }
 

@@ -424,6 +424,9 @@ describe('rich comment composer with MSW and the real editor (G6)', () => {
     expect(
       within(required(box.closest('form'))).getByRole('button', { name: 'Submit' }),
     ).toBeDisabled();
+    // The text ends in `@maya`, so the list of people opens and the box becomes a combobox. The
+    // click looks the box up by its role: wait for the change, or it can miss the box.
+    await waitFor(() => expect(box).toHaveAttribute('role', 'combobox'));
     await userEvent.click(box);
     await userEvent.keyboard(`{${mod}>}{Enter}{/${mod}}`);
     expect(writes()).toHaveLength(0);
