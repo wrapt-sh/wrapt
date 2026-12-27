@@ -4,6 +4,7 @@
 # origin, CSP and CORS facts that make browser uploads work.
 # Usage: dev/selfhost-boot-check.sh <up-output-file> <local|garage> [app-url]
 #   app-url defaults to http://localhost:8080. Fictional data only; the password is generated per run.
+#   EXPECT_ANALYTICS=1: the stack was started with --with-analytics, so its parts must be ready.
 set -euo pipefail
 
 up_output="${1:-}"
@@ -115,6 +116,14 @@ echo "ok: POST /api/v1/admin/instance/setup:complete $code"
 req exchange_done 404 "${origin[@]}" "${json[@]}" \
   -X POST --data "$(jq -n --arg t "$token" '{token:$t}')" "$base/auth/setup/exchange"
 echo "ok: the setup link is dead once setup is complete (404)"
+
+# The server parts of the analytics plugins (ADR-0133): both answer the server, with its own keys.
+req parts 200 "${api[@]}" "$base/api/v1/analytics/parts"
+want=missing
+[ "${EXPECT_ANALYTICS:-}" = 1 ] && want=ready
+jq -e --arg w "$want" '.store == $w and .revenue == $w' "$tmp/parts.body" >/dev/null \
+  || fail "the analytics parts are not $want: $(trim "$tmp/parts.body")"
+echo "ok: GET /api/v1/analytics/parts 200 (store and revenue $want)"
 
 req task 201 "${api[@]}" -X POST --data '{"title":"Boot check task","type":"dev"}' "$base/api/v1/tasks"
 key="$(jq -r '.key // empty' "$tmp/task.body")"

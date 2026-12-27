@@ -89,6 +89,8 @@ export const SELFHOST_PATHS = [
   'crates/apps/app/**',
   'config/**',
   'dev/selfhost-boot-check.sh',
+  'dev/selfhost-revenue-check.py',
+  'images/dbt/**',
   'dev/selfhost-runner-link-check.sh',
   // What the workflow itself runs; a test compares this list with its steps.
   'dev/ci-scope/image-sources.mjs',
