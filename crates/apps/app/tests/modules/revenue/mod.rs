@@ -6,6 +6,7 @@ mod integrations_stripe;
 mod mcp_revenue;
 mod revenue_archive;
 mod revenue_build_docker;
+mod revenue_build_service;
 mod revenue_crm;
 mod revenue_inbox;
 mod revenue_ingest;
