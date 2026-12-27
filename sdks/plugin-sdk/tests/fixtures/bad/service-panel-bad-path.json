@@ -1,0 +1,5 @@
+{
+  "plugin": {"id": "acme-sync", "name": "Sync", "version": "1.2.0", "kind": "connector", "tier": "service", "license": "Apache-2.0"},
+  "compat": {"wrapt": ">=1.0, <2", "plugin_api": "1"},
+  "service": {"endpoint": "http://acme-sync.example:8080", "panels": [{"id": "p", "title": "P", "path": "panel"}]}
+}

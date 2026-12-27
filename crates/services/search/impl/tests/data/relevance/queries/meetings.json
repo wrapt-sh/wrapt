@@ -1,0 +1,32 @@
+{
+ "slice": "adr-0044",
+ "status": "pending",
+ "owner": "CC2/CC3",
+ "expected_queries": 60,
+ "categories": [
+  {
+   "name": "moment",
+   "gate": {
+    "metric": "recall@10",
+    "min": 0.9
+   }
+  },
+  {
+   "name": "meeting",
+   "gate": {
+    "metric": "mrr@10",
+    "min": 0.7
+   }
+  },
+  {
+   "name": "theme"
+  },
+  {
+   "name": "person"
+  },
+  {
+   "name": "decision"
+  }
+ ],
+ "queries": []
+}

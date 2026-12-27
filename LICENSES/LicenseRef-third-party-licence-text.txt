@@ -1,0 +1,7 @@
+Third-party licence texts
+
+The files under images/thread/third-party/ are verbatim licence and notice texts of upstream
+projects that the wrapt-thread image redistributes as binaries. They are reproduced to
+satisfy those licences' notice requirements. Each file is the licence of the component named
+by its directory (see images/thread/components.json); it is not licensed to anyone under any
+other terms, and this repository's own licence (Apache-2.0) does not apply to it.

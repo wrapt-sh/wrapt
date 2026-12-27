@@ -1,0 +1,107 @@
+[
+  {
+    "id": "evt_DT7aFixture0025",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1727999700,
+    "data": {
+      "object": {
+        "id": "cs_test_DT7aFixture0001",
+        "object": "checkout.session",
+        "adaptive_pricing": null,
+        "after_expiration": null,
+        "allow_promotion_codes": null,
+        "amount_subtotal": 4900,
+        "amount_total": 4900,
+        "automatic_tax": {
+          "enabled": false,
+          "liability": null,
+          "status": null
+        },
+        "billing_address_collection": null,
+        "cancel_url": "https://app.northwind-robotics.example/billing/cancel",
+        "client_reference_id": "ws-fixture-1",
+        "client_secret": null,
+        "collected_information": null,
+        "consent": null,
+        "consent_collection": null,
+        "created": 1727999400,
+        "currency": "usd",
+        "currency_conversion": null,
+        "custom_fields": [],
+        "custom_text": {
+          "after_submit": null,
+          "shipping_address": null,
+          "submit": null,
+          "terms_of_service_acceptance": null
+        },
+        "customer": "cus_DT7aFixture0001",
+        "customer_creation": null,
+        "customer_details": {
+          "address": {
+            "city": "Springfield",
+            "country": "US",
+            "line1": "1 Fixture Way",
+            "line2": null,
+            "postal_code": "00001",
+            "state": "IL"
+          },
+          "email": "billing@northwind-robotics.example",
+          "name": "Northwind Robotics Inc.",
+          "phone": null,
+          "tax_exempt": "none",
+          "tax_ids": []
+        },
+        "customer_email": null,
+        "expires_at": 1728085800,
+        "invoice": null,
+        "invoice_creation": null,
+        "livemode": false,
+        "locale": null,
+        "metadata": {},
+        "mode": "subscription",
+        "payment_intent": null,
+        "payment_link": null,
+        "payment_method_collection": "always",
+        "payment_method_configuration_details": null,
+        "payment_method_options": {
+          "card": {
+            "request_three_d_secure": "automatic"
+          }
+        },
+        "payment_method_types": [
+          "card"
+        ],
+        "payment_status": "paid",
+        "phone_number_collection": {
+          "enabled": false
+        },
+        "recovered_from": null,
+        "saved_payment_method_options": null,
+        "setup_intent": null,
+        "shipping_address_collection": null,
+        "shipping_cost": null,
+        "shipping_details": null,
+        "shipping_options": [],
+        "status": "complete",
+        "submit_type": null,
+        "subscription": "sub_DT7aFixture0001",
+        "success_url": "https://app.northwind-robotics.example/billing/success?session={CHECKOUT_SESSION_ID}",
+        "total_details": {
+          "amount_discount": 0,
+          "amount_shipping": 0,
+          "amount_tax": 0
+        },
+        "ui_mode": "hosted",
+        "url": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0025",
+      "idempotency_key": null
+    },
+    "type": "checkout.session.completed"
+  }
+]

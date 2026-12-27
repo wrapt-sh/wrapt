@@ -1,0 +1,169 @@
+{
+  "plugin": {
+    "id": "crm",
+    "name": "CRM",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/crm",
+    "description": "A simple pipeline of companies, deals and people linked to every other module.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "analytics": ">=0.1, <1",
+      "product-analytics": ">=0.1, <1",
+      "revenue": ">=0.1, <1",
+      "tasks": ">=0.1, <1",
+      "web-analytics": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/crm/api",
+    "impl_crate": "crates/modules/crm/impl",
+    "schema": "crm",
+    "legacy_module": "crm",
+    "migrations": "crates/modules/crm/impl/migrations",
+    "web": "apps/web/src/modules/crm",
+    "key_prefixes": [
+      "D"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "crm:admin",
+      "crm:read",
+      "crm:write",
+      "dc:crm.pii",
+      "tasks:write"
+    ],
+    "data_classes": [
+      "crm.pii"
+    ],
+    "events_publish": [
+      "crm.company.created",
+      "crm.company.deleted",
+      "crm.company.domain_added",
+      "crm.company.domain_removed",
+      "crm.company.hidden",
+      "crm.company.merged",
+      "crm.company.restored",
+      "crm.company.updated",
+      "crm.company_account.linked",
+      "crm.company_account.unlinked",
+      "crm.deal.closed",
+      "crm.deal.created",
+      "crm.deal.deleted",
+      "crm.deal.next_action_changed",
+      "crm.deal.next_action_missing",
+      "crm.deal.owner_changed",
+      "crm.deal.reopened",
+      "crm.deal.restored",
+      "crm.deal.stage_changed",
+      "crm.deal.updated",
+      "crm.person.created",
+      "crm.person.merged",
+      "crm.person.touch_recorded",
+      "crm.person.updated",
+      "crm.signal.acknowledged",
+      "crm.signal.fired"
+    ],
+    "events_consume": [
+      "crm.company.created",
+      "crm.company.deleted",
+      "crm.company.domain_added",
+      "crm.company.restored",
+      "crm.company.updated",
+      "crm.company_account.linked",
+      "crm.deal.closed",
+      "crm.deal.created",
+      "crm.deal.owner_changed",
+      "crm.deal.reopened",
+      "crm.deal.stage_changed",
+      "directory.organization.created",
+      "directory.organization.merged",
+      "directory.organization.unmerged",
+      "directory.person.created",
+      "directory.person.merged",
+      "directory.person.unmerged",
+      "graph.link.created",
+      "graph.link.deleted",
+      "projects.project.created",
+      "revenue.price.changed",
+      "tasks.task.archived",
+      "tasks.task.assigned",
+      "tasks.task.created",
+      "tasks.task.deleted",
+      "tasks.task.restored",
+      "tasks.task.status_changed",
+      "tasks.task.suggested",
+      "tasks.task.suggestion_accepted",
+      "tasks.task.suggestion_dismissed",
+      "tasks.task.unarchived",
+      "tasks.task.updated"
+    ],
+    "jobs": [
+      "crm.backfill_company",
+      "crm.complete_task",
+      "crm.deal_price_source_backfill",
+      "crm.directory_adopt_reconcile",
+      "crm.directory_backfill",
+      "crm.directory_merged_reconcile",
+      "crm.directory_unmerged_reconcile",
+      "crm.housekeeping",
+      "crm.hygiene",
+      "crm.project_backfill",
+      "crm.reconcile",
+      "crm.retention_logs",
+      "crm.signal_deliver",
+      "crm.signal_resolve",
+      "crm.signals_daily",
+      "crm.signals_reconcile"
+    ],
+    "mcp_tools": [
+      "crm.acknowledge_signal",
+      "crm.add_contact",
+      "crm.get_company",
+      "crm.propose_field",
+      "crm.propose_merge",
+      "crm.search",
+      "crm.set_next_action",
+      "crm.timeline",
+      "crm.update_stage",
+      "crm.upsert_company"
+    ],
+    "toolsets": [
+      "crm",
+      "crm-write"
+    ],
+    "search_providers": [
+      "crm"
+    ],
+    "review_handlers": [
+      "crm.create",
+      "crm.deal_close",
+      "crm.field",
+      "crm.merge"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "crm.enabled",
+      "crm.person_retention_months",
+      "crm.web_lead_source"
+    ]
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "plugin": {
+    "id": "acme-harness",
+    "name": "Acme harness",
+    "version": "1.0.0",
+    "kind": "harness",
+    "tier": "content",
+    "license": "Apache-2.0"
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "harness": {
+    "repository": [
+      {
+        "key": "intent_start",
+        "type": "bool",
+        "description": "Run the intent step."
+      }
+    ],
+    "credentials": [
+      {
+        "id": "acme",
+        "label": "Acme API key",
+        "kind": "api_key",
+        "level": "person",
+        "env": {
+          "ACME_API_TOKEN": "token"
+        },
+        "provider": "acme"
+      }
+    ],
+    "onboarding": [
+      {
+        "id": "acme",
+        "title": "Connect Acme",
+        "description": "Add your key.",
+        "kind": "connection",
+        "provider": "acme",
+        "credential": "acme"
+      }
+    ],
+    "egress": [
+      {
+        "host": "api.acme.example",
+        "credential": "acme",
+        "header": "Authorization"
+      },
+      {
+        "host": "*.cdn.acme.example"
+      }
+    ],
+    "mcp_servers": [
+      {
+        "id": "acme",
+        "command": "acme-mcp",
+        "args": [
+          "--stdio"
+        ],
+        "env": {
+          "ACME_API_TOKEN": {
+            "credential": "acme",
+            "field": "token"
+          },
+          "ACME_REGION": {
+            "literal": "eu"
+          }
+        }
+      },
+      {
+        "id": "remote",
+        "url": "https://mcp.acme.example/v1"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "SessionEnd",
+        "command": "acme-hook start"
+      }
+    ],
+    "steps": [
+      {
+        "id": "intent",
+        "phase": "before_agent",
+        "title": "Declare intent",
+        "when": {
+          "repository_key": "intent_start"
+        },
+        "run": {
+          "builtin": "acme_intent"
+        }
+      },
+      {
+        "id": "setup",
+        "phase": "after_fetch_repos",
+        "title": "Set up",
+        "run": {
+          "argv": [
+            "acme",
+            "setup"
+          ]
+        },
+        "timeout_secs": 30,
+        "fatal": true
+      }
+    ],
+    "tools": [
+      {
+        "id": "acme-cli",
+        "url": "https://dl.acme.example/acme-cli-1.2.0.tar.gz",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "version": "1.2.0"
+      }
+    ]
+  }
+}

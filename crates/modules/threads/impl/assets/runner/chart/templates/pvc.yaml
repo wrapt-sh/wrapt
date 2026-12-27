@@ -1,0 +1,14 @@
+# The runner's state (its machine key) survives restarts.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wrapt-runner-state
+  namespace: {{ .Release.Namespace }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if .Values.storageClassName }}
+  storageClassName: {{ .Values.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,0 +1,37 @@
+{
+  "name": "wrapt-minimal",
+  "description": "config without release, environment, namespace yields only the source",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "a"
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "a",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server"
+          }
+        }
+      }
+    ]
+  }
+}

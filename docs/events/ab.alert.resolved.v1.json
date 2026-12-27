@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "AlertKind": {
+      "description": "Kind of an experiment alert.",
+      "oneOf": [
+        {
+          "const": "srm",
+          "description": "Sample ratio mismatch.",
+          "type": "string"
+        },
+        {
+          "const": "guardrail",
+          "description": "A guardrail was breached.",
+          "type": "string"
+        },
+        {
+          "const": "end_date",
+          "description": "The end date passed before the plan.",
+          "type": "string"
+        },
+        {
+          "const": "sample_reached",
+          "description": "The planned sample was reached.",
+          "type": "string"
+        },
+        {
+          "const": "exposure_gap",
+          "description": "No exposure after start.",
+          "type": "string"
+        },
+        {
+          "const": "crossover",
+          "description": "Units seen in more than one variant.",
+          "type": "string"
+        },
+        {
+          "const": "handoff_mismatch",
+          "description": "Exposure and flag disagree.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.alert.resolved`.",
+  "properties": {
+    "acknowledged": {
+      "default": false,
+      "description": "Resolved by a person's acknowledgement rather than by the condition clearing.",
+      "type": "boolean"
+    },
+    "alert_id": {
+      "description": "The alert id.",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/AlertKind",
+      "description": "The alert kind."
+    }
+  },
+  "required": [
+    "kind",
+    "alert_id"
+  ],
+  "title": "AlertResolvedV1",
+  "type": "object"
+}

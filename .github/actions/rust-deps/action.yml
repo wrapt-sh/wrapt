@@ -1,0 +1,90 @@
+name: rust-deps
+description: >-
+  Restores the compiled third-party crates, the cargo registry and sqlx-cli, which rust-deps.yml packs
+  into one cache entry on main. Run it after the toolchain and use-lld.sh, before the first cargo
+  command. A job that gets nothing compiles everything, so a miss is a warning and never an error.
+
+# Plan 2026-12-24-ci-cost, D12. GitHub allows 1,500 cache requests a minute for a repository and
+# refuses the rest, which actions/cache reports as a miss, so a restore without a match is tried
+# again. sccache asks once for every crate: the build jobs of one full run made 14,000 requests in a
+# few minutes and compiled 40% of the third-party crates again (2026-12-25). Only `clippy` and
+# `fast-lint` still use it.
+inputs:
+  lookup-only:
+    description: Only look for the entry; restore nothing.
+    default: "false"
+outputs:
+  key:
+    description: The key of the entry for these dependencies.
+    value: ${{ steps.key.outputs.key }}
+  matched:
+    description: The key of the entry that was found, or nothing. It can be one of older dependencies.
+    value: ${{ steps.first.outputs.cache-matched-key || steps.second.outputs.cache-matched-key || steps.third.outputs.cache-matched-key }}
+runs:
+  using: composite
+  steps:
+    # Another toolchain or linker makes every crate stale; another Cargo.lock only some of them, so
+    # the newest entry of the same toolchain still helps.
+    - id: key
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ hashFiles('rust-toolchain.toml', '.github/scripts/use-lld.sh') }}
+        DEPS: ${{ hashFiles('Cargo.toml', 'Cargo.lock', 'workspace-hack/Cargo.toml', '.github/scripts/rust-deps.sh') }}
+      run: |
+        echo "prefix=rust-deps-$RUNNER_ARCH-${TOOLCHAIN:0:12}-" >> "$GITHUB_OUTPUT"
+        echo "key=rust-deps-$RUNNER_ARCH-${TOOLCHAIN:0:12}-${DEPS:0:20}" >> "$GITHUB_OUTPUT"
+    - id: first
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+        lookup-only: ${{ inputs.lookup-only }}
+    - if: steps.first.outputs.cache-matched-key == ''
+      shell: bash
+      run: sleep $((15 + RANDOM % 30))
+    - id: second
+      if: steps.first.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+        lookup-only: ${{ inputs.lookup-only }}
+    - if: steps.first.outputs.cache-matched-key == '' && steps.second.outputs.cache-matched-key == ''
+      shell: bash
+      run: sleep $((30 + RANDOM % 60))
+    - id: third
+      if: steps.first.outputs.cache-matched-key == '' && steps.second.outputs.cache-matched-key == ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+        lookup-only: ${{ inputs.lookup-only }}
+    - if: inputs.lookup-only != 'true'
+      shell: bash
+      env:
+        KEY: ${{ steps.key.outputs.key }}
+        FOUND: ${{ steps.first.outputs.cache-matched-key || steps.second.outputs.cache-matched-key || steps.third.outputs.cache-matched-key }}
+      run: |
+        if [ -z "$FOUND" ]; then
+          echo "::warning::no compiled third-party crates for $KEY: this job compiles them all. See rust-deps.yml on main."
+        elif [ "$FOUND" != "$KEY" ]; then
+          echo "The crates of $FOUND. This job compiles the ones that changed since."
+        else
+          echo "The crates of $KEY."
+        fi
+        du -sh target 2>/dev/null || true

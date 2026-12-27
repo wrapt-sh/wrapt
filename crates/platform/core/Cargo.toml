@@ -1,0 +1,30 @@
+[package]
+name = "wrapt-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+sqlx = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
+
+[features]
+# Postgres (sqlx) impls for the core types. Off by default: core stays free of IO crates.
+sqlx = ["dep:sqlx"]
+# OpenAPI (utoipa) schemas for the core types and every `id!` type. Off by default.
+utoipa = ["dep:utoipa"]
+
+[dev-dependencies]
+rstest.workspace = true
+proptest.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true

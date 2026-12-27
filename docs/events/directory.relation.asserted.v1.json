@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.relation.asserted` (`works_at`, `billed_as`).",
+  "properties": {
+    "from_id": {
+      "description": "The source entity.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "The kind.",
+      "type": "string"
+    },
+    "method": {
+      "description": "How it was learned.",
+      "type": "string"
+    },
+    "relation_id": {
+      "description": "The relation row.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The asserting plugin.",
+      "type": "string"
+    },
+    "to_id": {
+      "description": "The target entity.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "relation_id",
+    "kind",
+    "from_id",
+    "to_id",
+    "source_plugin",
+    "method"
+  ],
+  "title": "RelationAssertedV1",
+  "type": "object"
+}

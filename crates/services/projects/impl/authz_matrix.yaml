@@ -1,0 +1,48 @@
+# Who may do what with a project (ADR-0112 "Authorization" and "Creating and listing", plan PJ1a
+# T6). The registry is a platform service, not a module, so the matrix is over the service's own
+# rules: the workspace role, the role in the project (`none` = not a member), and the principal kind
+# (agents never manage projects). Isolation is on and the project is "Halcyon" (active).
+#
+# actors: ws_admin (workspace admin, not a member), project_admin (member with the admin role),
+#         member, guest_member (a workspace guest added to the project), non_member, agent.
+# `archive` needs the workspace role first, so a non-admin non-member sees `forbidden` from the
+# service; over HTTP every route resolves the project through `resolve` first, which answers 404
+# for a project the caller cannot see (tests/http.rs).
+# outcomes: allow | forbidden | not_found | agent_unsupported
+actions:
+  - read
+  - list_all
+  - create
+  - update
+  - archive
+  - members_read
+  - members_write
+  - module_switch
+  - bind_resource
+  - edit_resource
+  - change_currency
+  - activate
+rows:
+  - name: workspace admin
+    actor: ws_admin
+    expect: { read: allow, list_all: allow, create: allow, update: allow, archive: allow, members_read: allow, members_write: allow, module_switch: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: allow }
+
+  - name: project admin
+    actor: project_admin
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: allow, archive: forbidden, members_read: allow, members_write: allow, module_switch: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: forbidden }
+
+  - name: project member
+    actor: member
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
+
+  - name: guest member of the project
+    actor: guest_member
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
+
+  - name: a member of other projects only
+    actor: non_member
+    expect: { read: not_found, list_all: forbidden, create: forbidden, update: not_found, archive: forbidden, members_read: not_found, members_write: not_found, module_switch: not_found, bind_resource: not_found, edit_resource: not_found, change_currency: not_found, activate: forbidden }
+
+  - name: agent (even with an admin's identity)
+    actor: agent
+    expect: { read: agent_unsupported, list_all: agent_unsupported, create: agent_unsupported, update: agent_unsupported, archive: agent_unsupported, members_read: agent_unsupported, members_write: agent_unsupported, module_switch: agent_unsupported, bind_resource: agent_unsupported, edit_resource: agent_unsupported, change_currency: agent_unsupported, activate: agent_unsupported }

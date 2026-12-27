@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner_module FROM graph.link_kind WHERE kind = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner_module",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "graph.link_kind",
+            "name": "owner_module"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7b3905fa9241ad38f6413f44e6da7a194397da7d0d6f5cf739aeca8380721e21"
+}

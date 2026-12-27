@@ -1,0 +1,47 @@
+{
+  "$defs": {
+    "AttentionClearedReason": {
+      "description": "Why the R4 notice of a task ended through a link change (plan D8).",
+      "oneOf": [
+        {
+          "const": "reopened",
+          "description": "The flagged pull request was reopened.",
+          "type": "string"
+        },
+        {
+          "const": "open_pr",
+          "description": "Another closing pull request of the task is open or draft.",
+          "type": "string"
+        },
+        {
+          "const": "unlinked",
+          "description": "The flagged link was removed (unlinked, or its key left the title and body).",
+          "type": "string"
+        },
+        {
+          "const": "not_closing",
+          "description": "The flagged link no longer closes the task.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.code_link.attention_cleared` (no activity entry): the task-level\npredicate behind `tasks.pr_closed_unmerged` turned false through a link change, so the\nInbox item resolves. Status changes resolve through `tasks.task.status_changed` instead.",
+  "properties": {
+    "link_id": {
+      "description": "The link whose flag was cleared.",
+      "type": "string"
+    },
+    "reason": {
+      "$ref": "#/$defs/AttentionClearedReason",
+      "description": "What changed."
+    }
+  },
+  "required": [
+    "link_id",
+    "reason"
+  ],
+  "title": "CodeLinkAttentionClearedV1",
+  "type": "object"
+}

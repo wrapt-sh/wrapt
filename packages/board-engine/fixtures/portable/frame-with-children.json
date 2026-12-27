@@ -1,0 +1,81 @@
+{
+  "format": "harness-board",
+  "version": 1,
+  "items": [
+    {
+      "id": "frmBBBBBBBB1",
+      "t": "frame",
+      "x": 100,
+      "y": 100,
+      "w": 600,
+      "h": 400,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Discovery" },
+      "text": "",
+      "z": "a0",
+      "pr": "a0"
+    },
+    {
+      "id": "chdBBBBBBBB1",
+      "t": "sticky",
+      "x": 20,
+      "y": 40,
+      "w": 160,
+      "h": 160,
+      "r": 0,
+      "s": { "color": "green" },
+      "d": {},
+      "text": "Interview three customers",
+      "z": "a1",
+      "p": "frmBBBBBBBB1"
+    },
+    {
+      "id": "chdBBBBBBBB2",
+      "t": "sticky",
+      "x": 220,
+      "y": 40,
+      "w": 160,
+      "h": 160,
+      "r": 5,
+      "s": { "color": "pink" },
+      "d": {},
+      "text": "Summarise findings",
+      "z": "a2",
+      "p": "frmBBBBBBBB1"
+    },
+    {
+      "id": "outBBBBBBBB1",
+      "t": "sticky",
+      "x": 800,
+      "y": 120,
+      "w": 160,
+      "h": 160,
+      "r": 0,
+      "s": { "color": "gray" },
+      "d": {},
+      "text": "Outside the frame",
+      "z": "a3"
+    },
+    {
+      "id": "cnnBBBBBBBB1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "a4",
+      "c": {
+        "a": { "i": "chdBBBBBBBB1", "s": "r", "o": 0.5 },
+        "b": { "i": "chdBBBBBBBB2", "s": "l", "o": 0.5 },
+        "shape": "elbow",
+        "ah": "none",
+        "bh": "arrow"
+      }
+    }
+  ]
+}

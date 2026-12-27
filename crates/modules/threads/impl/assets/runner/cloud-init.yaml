@@ -1,0 +1,17 @@
+#cloud-config
+# Wrapt runner: installs the runner on this server and pairs it with Wrapt.
+# The pairing token below works once and expires 60 minutes after it was created. The installer
+# deletes the token file after it has claimed the pairing and prints the machine's key
+# fingerprint on the serial console; compare it with the one Wrapt shows before confirming.
+write_files:
+  - path: /root/wrapt-install.sh
+    owner: root:root
+    permissions: '0700'
+    encoding: b64
+    content: {{installer_b64}}
+  - path: /root/wrapt-pairing-token
+    owner: root:root
+    permissions: '0600'
+    content: {{pairing_token}}
+runcmd:
+  - [bash, /root/wrapt-install.sh, --runner, --server, {{core_url}}, --pairing-token-file, /root/wrapt-pairing-token, --sandbox-url, {{sandbox_url}}, --sandbox-sha256, {{sandbox_sha256}}, --thread-image, {{thread_image}}, --home]

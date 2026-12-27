@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.relation.retracted`.",
+  "properties": {
+    "closed": {
+      "description": "Whether the relation closed with it.",
+      "type": "boolean"
+    },
+    "from_id": {
+      "description": "The source entity.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "The kind.",
+      "type": "string"
+    },
+    "relation_id": {
+      "description": "The relation row.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin that withdrew its assertion.",
+      "type": "string"
+    },
+    "to_id": {
+      "description": "The target entity.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "relation_id",
+    "kind",
+    "from_id",
+    "to_id",
+    "source_plugin",
+    "closed"
+  ],
+  "title": "RelationRetractedV1",
+  "type": "object"
+}

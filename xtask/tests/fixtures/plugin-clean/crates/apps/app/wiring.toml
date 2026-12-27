@@ -1,0 +1,17 @@
+# Plugin id -> root-owned adapter (fixture).
+
+[plugins.loops]
+adapter = "modules::loops"
+
+[plugins.threads]
+adapter = "modules::threads"
+
+[plugins.analytics]
+adapter = "modules::analytics"
+
+[plugins.web-analytics]
+adapter = "modules::web"
+post = { fn = "register_extra", after = "analytics" }
+
+[plugins.notes]
+adapter = "modules::notes"

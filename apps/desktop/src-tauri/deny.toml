@@ -1,0 +1,52 @@
+# cargo-deny 0.20 configuration for the desktop shell's own workspace (OS3h, ADR-0116 section 2).
+# Mirrors the root deny.toml (ADR-0010, ADR-0018); the second lockfile gets the same audit.
+
+[graph]
+# The shell ships for macOS, Windows and Linux: audit every platform's dependencies.
+all-features = true
+
+[advisories]
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38.4 is pinned by plist 1.8.0 (latest), which tauri uses to read and write the app's own Info.plist on macOS at build time and to read the bundle's plist; the shell never parses XML from an instance or from the network, so no attacker input reaches it; remove when plist allows a fixed quick-xml; expires 2027-02-21" },
+    { id = "RUSTSEC-2026-0195", reason = "same crate and path as RUSTSEC-2026-0194 (quick-xml 0.38.4 through plist 1.8.0): trusted local plist input only; expires 2027-02-21" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant 5.9.2 (unmaintained, merged into zbus 6) is reached through zbus 5.13.2 by keyring's Secret Service store (zbus-secret-service-keyring-store) and tauri-plugin-opener on Linux; the D-Bus peer is the user's own session keyring; no maintained 5.x exists; remove when keyring and tauri-plugin-opener move to zbus 6; expires 2027-02-21" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.1 (unmaintained, merged into zbus 6): same path and reason as RUSTSEC-2026-0370; expires 2027-02-21" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.9.2 (unmaintained, merged into zbus 6): same path and reason as RUSTSEC-2026-0370; expires 2027-02-21" },
+]
+
+[licenses]
+private = { ignore = true }
+confidence-threshold = 0.8
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "MPL-2.0",
+    # Apache-2.0 with the LLVM exception (more permissive than Apache-2.0): `target-lexicon`, a
+    # build dependency of the GTK system bindings that tauri uses on Linux.
+    "Apache-2.0 WITH LLVM-exception",
+    # CC0 public-domain dedication: `tiny-keccak`, through `rust-ini` and `tauri-plugin-deep-link`
+    # (compile-time hashing for the Linux desktop-file writer).
+    "CC0-1.0",
+    # Community Data License Agreement, permissive: `webpki-root-certs`, the root store reqwest's
+    # rustls verifier uses (as in the root deny.toml).
+    "CDLA-Permissive-2.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { name = "openssl-sys" },
+    { name = "openssl" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

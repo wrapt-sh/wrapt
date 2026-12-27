@@ -1,0 +1,14 @@
+server
+up
+--project
+wrapt-home
+--domain
+wrapt-home.example
+--files-domain
+files.wrapt-home.example
+--home-network
+--setup-token-sha256-file
+/etc/wrapt/setup-token.sha256
+--runner-links
+--version
+wrapt-home-0123456789ab

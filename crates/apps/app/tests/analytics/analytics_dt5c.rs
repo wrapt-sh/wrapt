@@ -1,0 +1,658 @@
+//! Web Analytics identification, company signals and attribution, the Analytics side (DT5c): the company on sessions (task 2), the
+//! last non-direct touch (task 3, in `wrapt-analytics` tests) and what later tasks add.
+//!
+//! Needs `WRAPT_TEST_DATABASE_URL` and `WRAPT_TEST_CLICKHOUSE_*` (each test skips without
+//! them and fails under `CI`). Fictional data only.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::support;
+
+use serde_json::{Value, json};
+use sqlx::Row;
+use support::analytics_world::{World, event as base_event, ms, uuid, world_in_memory};
+use wrapt_analytics::{
+    AnalyticsPrivacy, IdentityDeps, email_user_id, run_identity, run_sessions, run_sessions_nightly,
+};
+use wrapt_analytics_api::{AnalyticsError, IdentifiedVia, PersonDirectory, email_hmac};
+use wrapt_analytics_ingest::ids::{person_id_for_anonymous, person_id_for_user};
+use wrapt_analytics_ingest::rows::{EventRow, IdentifyPiiRow};
+use wrapt_core::principal::{DataClass, DataClassSet, Principal, PrincipalKind, Role};
+use wrapt_core::{Actor, Ctx, Timestamp};
+use wrapt_privacy_api::{
+    Cutoffs, EraseMode, LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind,
+};
+
+const KESTREL: u128 = 0xc1;
+const PERSON_IDENTIFIED: u128 = 0x31;
+const PERSON_ANONYMOUS: u128 = 0x32;
+const PERSON_NEWCO: u128 = 0x33;
+
+struct Fx {
+    w: World,
+    cx: Ctx,
+    property: u16,
+    dim: String,
+}
+
+impl Fx {
+    async fn new(name: &str) -> Option<Self> {
+        let w = world_in_memory(name).await?;
+        let cx = Ctx::system("dt5c-test", w.t.clock.clone());
+        let property: i16 = sqlx::query_scalar(
+            "INSERT INTO analytics.property (slug, name, kind, namespace, timezone, created_at, updated_at, project_id)
+             VALUES ('acme-web', 'Acme web', 'web', 'acme.example', 'UTC', now(), now(), '01930000-0000-7000-8000-00000000de01') RETURNING id",
+        )
+        .fetch_one(w.t.test.admin())
+        .await
+        .unwrap();
+        let dim = w.handle.databases().get("dim").unwrap().to_owned();
+        Some(Self {
+            w,
+            cx,
+            property: u16::try_from(property).unwrap(),
+            dim,
+        })
+    }
+
+    fn identity_deps(&self) -> IdentityDeps {
+        IdentityDeps {
+            base: self.w.deps_with(self.w.handle.clone()),
+            events: self.w.t.app.platform.events.clone(),
+            privacy: None,
+            email_pepper: Some(b"fictional-test-pepper".to_vec()),
+        }
+    }
+
+    async fn identity(&self) {
+        run_identity(&self.identity_deps(), &self.cx).await.unwrap();
+    }
+
+    /// An `$identify` event and its trait row, as the collector writes them.
+    async fn identify(&self, n: u128, anon: &str, user: &str, traits: &Value) {
+        let mut e = base_event(n, self.property, n, "2026-10-26T10:00:00Z", 1);
+        e.event = "$identify".into();
+        e.anonymous_id = anon.into();
+        e.user_id = user.into();
+        e.timestamp = ms("2026-10-26T10:00:00Z");
+        self.w.ch_events(&[e]).await;
+        let row = IdentifyPiiRow {
+            namespace: "acme.example".into(),
+            person_id: uuid(n),
+            user_id: user.into(),
+            anonymous_id: anon.into(),
+            traits: traits.to_string(),
+            received_at: ms("2026-10-26T10:00:00Z"),
+            uuid: uuid(n),
+            batch_id: uuid(1),
+        };
+        let client = self.w.handle.insert_client().with_database(&self.w.db);
+        let mut insert = client
+            .insert::<IdentifyPiiRow>("identify_pii_queue")
+            .await
+            .unwrap();
+        insert.write(&row).await.unwrap();
+        insert.end().await.unwrap();
+    }
+
+    async fn signup(&self, n: u128, user: &str) {
+        let mut e: EventRow = base_event(n, self.property, n, "2026-10-26T10:05:00Z", 1);
+        e.event = "signup_completed".into();
+        e.anonymous_id = String::new();
+        e.user_id = user.into();
+        e.timestamp = ms("2026-10-26T10:05:00Z");
+        self.w.ch_events(&[e]).await;
+    }
+
+    /// `via|event_uuid|person_id`, in `seq` order.
+    async fn identifications(&self) -> Vec<String> {
+        sqlx::query("SELECT via, event_uuid, person_id FROM analytics.identification ORDER BY seq")
+            .fetch_all(self.w.t.test.admin())
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| {
+                format!(
+                    "{}|{}|{}",
+                    r.get::<String, _>("via"),
+                    r.get::<uuid::Uuid, _>("event_uuid"),
+                    r.get::<uuid::Uuid, _>("person_id")
+                )
+            })
+            .collect()
+    }
+
+    async fn exec(&self, sql: &str) {
+        self.w
+            .handle
+            .execute(&sql.replace("{a}", &self.w.db).replace("{d}", &self.dim))
+            .await
+            .unwrap();
+    }
+
+    async fn strings(&self, sql: &str) -> Vec<String> {
+        self.w
+            .handle
+            .client()
+            .query_raw(&sql.replace("{a}", &self.w.db).replace("{d}", &self.dim))
+            .fetch_all::<String>()
+            .await
+            .unwrap()
+    }
+
+    async fn person(&self, n: u128, domain: &str) {
+        self.exec(&format!(
+            "INSERT INTO {{a}}.persons (namespace, person_id, user_id, properties, email_domain, \
+             email_sha256, email_hmac, first_seen, version, is_deleted) VALUES ('acme.example', '{}', \
+             'user-{n}', '{{}}', '{domain}', repeat('0', 64), repeat('0', 64), \
+             fromUnixTimestamp64Milli({}), 1, 0)",
+            uuid(n),
+            ms("2026-10-01T00:00:00Z")
+        ))
+        .await;
+    }
+
+    async fn domain(&self, domain: &str, company: u128, version: u64) {
+        self.exec(&format!(
+            "INSERT INTO {{d}}.company_domains (domain, company_id, company_key, version, is_deleted) \
+             VALUES ('{domain}', '{}', 'C-{company}', {version}, 0)",
+            uuid(company)
+        ))
+        .await;
+    }
+
+    async fn reload(&self) {
+        for dict in [
+            "{a}.person_overrides_dict",
+            "{a}.person_domain_dict",
+            "{a}.person_account_dict",
+            "{d}.account_company_dict",
+            "{d}.company_domains_dict",
+            "{d}.company_redirects_dict",
+        ] {
+            self.exec(&format!("SYSTEM RELOAD DICTIONARY {dict}")).await;
+        }
+    }
+
+    async fn events(&self) {
+        let mut rows = Vec::new();
+        for (n, person) in [
+            (1, PERSON_IDENTIFIED),
+            (2, PERSON_ANONYMOUS),
+            (3, PERSON_NEWCO),
+        ] {
+            let mut e = base_event(n, self.property, person, "2026-10-26T10:00:00Z", 1);
+            e.timestamp = ms("2026-10-26T10:00:00Z");
+            e.session_id = format!("s-{n}");
+            rows.push(e);
+        }
+        self.w.ch_events(&rows).await;
+    }
+
+    /// `anonymous_id-less` view of the sessions: `person|company|source`, ordered by person.
+    async fn sessions(&self) -> Vec<String> {
+        self.strings(
+            "SELECT concat(toString(person_id), '|', ifNull(toString(company_id), 'NULL'), '|', company_source)
+               FROM {a}.sessions FINAL WHERE is_deleted = 0 ORDER BY person_id",
+        )
+        .await
+    }
+
+    fn row(person: u128, company: Option<u128>, source: &str) -> String {
+        format!(
+            "{}|{}|{source}",
+            uuid(person),
+            company.map_or_else(|| "NULL".to_owned(), |c| uuid(c).to_string())
+        )
+    }
+}
+
+#[tokio::test]
+async fn sessions_carry_the_company_of_an_identified_person() {
+    let Some(fx) = Fx::new("dt5c_sessions_company").await else {
+        return;
+    };
+    fx.person(PERSON_IDENTIFIED, "kestrel-robotics.example")
+        .await;
+    fx.domain("kestrel-robotics.example", KESTREL, 1).await;
+    fx.reload().await;
+    fx.events().await;
+    let deps = fx.w.deps_with(fx.w.handle.clone());
+    run_sessions(&deps, &fx.cx).await.unwrap();
+    let sessions = fx.sessions().await;
+    assert!(sessions.contains(&Fx::row(PERSON_IDENTIFIED, Some(KESTREL), "identified")));
+    // An anonymous session (no persons row) has none.
+    assert!(sessions.contains(&Fx::row(PERSON_ANONYMOUS, None, "")));
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_nightly_rebuild_after_a_crm_domain_is_added_fills_the_company() {
+    let Some(fx) = Fx::new("dt5c_sessions_nightly").await else {
+        return;
+    };
+    fx.person(PERSON_NEWCO, "newco.example").await;
+    fx.reload().await;
+    fx.events().await;
+    let deps = fx.w.deps_with(fx.w.handle.clone());
+    run_sessions(&deps, &fx.cx).await.unwrap();
+    // Unknown to the CRM: identified, no company.
+    assert!(
+        fx.sessions()
+            .await
+            .contains(&Fx::row(PERSON_NEWCO, None, "identified"))
+    );
+
+    // The CRM now holds the domain (its sync pushed it); the dictionary reloads.
+    fx.domain("newco.example", KESTREL, 2).await;
+    fx.reload().await;
+    run_sessions_nightly(&deps, &fx.cx).await.unwrap();
+    assert!(
+        fx.sessions()
+            .await
+            .contains(&Fx::row(PERSON_NEWCO, Some(KESTREL), "identified"))
+    );
+    fx.w.cleanup().await;
+}
+
+// -- task 4: form marker, rule 6 and identification records ----------------------------------
+
+const NS: &str = "acme.example";
+
+#[tokio::test]
+async fn an_anonymous_form_identify_creates_the_email_person_links_the_visitor_and_records_it() {
+    let Some(fx) = Fx::new("dt5c_form_anonymous").await else {
+        return;
+    };
+    fx.identify(
+        11,
+        "anon-form",
+        "",
+        &json!({"email": "Jo@Larkspur-Bank.example", "name": "Jo Vale", "company": "Larkspur Bank",
+                "$hx_form": "demo", "$hx_how_heard": "a podcast"}),
+    )
+    .await;
+    fx.identity().await;
+
+    let key = email_user_id("jo@larkspur-bank.example");
+    let person = person_id_for_user(NS, &key);
+    let row = sqlx::query(
+        "SELECT email, name, email_domain, traits FROM analytics.person WHERE person_id = $1",
+    )
+    .bind(person)
+    .fetch_one(fx.w.t.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        row.get::<Option<String>, _>("email").as_deref(),
+        Some("jo@larkspur-bank.example")
+    );
+    assert_eq!(
+        row.get::<Option<String>, _>("name").as_deref(),
+        Some("Jo Vale")
+    );
+    // The company trait stays, the marker is never stored; the self-reported answer is kept in
+    // Postgres under its reserved key and never reaches ClickHouse.
+    assert_eq!(
+        row.get::<serde_json::Value, _>("traits"),
+        json!({"company": "Larkspur Bank", "$hx_how_heard": "a podcast"})
+    );
+    let db = &fx.w.db;
+    assert_eq!(
+        fx.w.ch_u64(&format!(
+            "SELECT count() FROM {db}.persons FINAL WHERE person_id = '{person}'"
+        ))
+        .await,
+        1
+    );
+    assert_eq!(
+        fx.w.ch_u64(&format!(
+            "SELECT count() FROM {db}.persons FINAL WHERE person_id = '{person}' \
+             AND (toString(properties) LIKE '%how_heard%' OR toString(properties) LIKE '%podcast%')"
+        ))
+        .await,
+        0
+    );
+    let linked: Option<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT person_id FROM analytics.identity_link WHERE namespace = $1 AND anonymous_id = 'anon-form'",
+    )
+    .bind(NS)
+    .fetch_optional(fx.w.t.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(linked, Some(person));
+    assert_eq!(
+        fx.identifications().await,
+        [format!("form|{}|{person}", uuid(11))]
+    );
+    // Replays change nothing.
+    fx.identity().await;
+    assert_eq!(fx.identifications().await.len(), 1);
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_signed_in_form_identify_records_the_user_and_a_login_records_nothing() {
+    let Some(fx) = Fx::new("dt5c_form_signed_in").await else {
+        return;
+    };
+    fx.identify(
+        21,
+        "anon-1",
+        "user-9",
+        &json!({"email": "ana@kestrel-robotics.example", "$hx_form": "1"}),
+    )
+    .await;
+    // A login identify of the same user: no marker, so not a hand-off.
+    fx.identify(22, "anon-1", "user-9", &json!({"plan": "team"}))
+        .await;
+    // An identify without a user id and without the marker is dropped, not turned into a person.
+    fx.identify(
+        23,
+        "anon-2",
+        "",
+        &json!({"email": "bob@kestrel-robotics.example"}),
+    )
+    .await;
+    fx.identity().await;
+    assert_eq!(
+        fx.identifications().await,
+        [format!(
+            "form|{}|{}",
+            uuid(21),
+            person_id_for_user(NS, "user-9")
+        )]
+    );
+    let persons: i64 = sqlx::query_scalar("SELECT count(*) FROM analytics.person")
+        .fetch_one(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(persons, 1);
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_signup_completed_with_a_user_id_records_once_even_when_replayed() {
+    let Some(fx) = Fx::new("dt5c_signup").await else {
+        return;
+    };
+    fx.signup(31, "user-31").await;
+    fx.identity().await;
+    fx.identity().await;
+    assert_eq!(
+        fx.identifications().await,
+        [format!(
+            "signup|{}|{}",
+            uuid(31),
+            person_id_for_user(NS, "user-31")
+        )]
+    );
+    // The ClickHouse insert time is kept for the hand-off readiness rule.
+    let ingested: i64 = sqlx::query_scalar(
+        "SELECT (extract(epoch FROM ingested_at) * 1000)::bigint FROM analytics.identification",
+    )
+    .fetch_one(fx.w.t.test.admin())
+    .await
+    .unwrap();
+    assert!(ingested > 1_700_000_000_000);
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn erasure_deletes_the_subjects_hand_off_records_and_the_sweeper_expires_old_ones() {
+    let Some(fx) = Fx::new("dt5c_identification_privacy").await else {
+        return;
+    };
+    fx.identify(
+        41,
+        "anon-41",
+        "",
+        &json!({"email": "jo@larkspur-bank.example", "$hx_form": "demo"}),
+    )
+    .await;
+    fx.signup(42, "user-42").await;
+    fx.identity().await;
+    assert_eq!(fx.identifications().await.len(), 2);
+
+    let handler = AnalyticsPrivacy::new(fx.w.deps_with(fx.w.handle.clone()));
+    let pcx = PrivacyCtx::system(
+        "analytics",
+        fx.w.t.clock.clone(),
+        LegalHolds::empty(),
+        Some(uuid(0x77)),
+    );
+    // The sweeper: a record older than the cutoff goes, a newer one stays.
+    sqlx::query("UPDATE analytics.identification SET created_at = created_at - interval '100 days' WHERE via = 'signup'")
+        .execute(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    let now = pcx.ctx.now();
+    let cutoff = Timestamp::from_jiff(
+        now.as_jiff()
+            .checked_sub(jiff::SignedDuration::from_hours(24 * 90))
+            .unwrap(),
+    );
+    let cutoffs = Cutoffs {
+        now,
+        before: [("analytics.identifications".to_owned(), cutoff)].into(),
+        holds: LegalHolds::empty(),
+    };
+    handler.expire(&pcx, &cutoffs).await.unwrap();
+    assert_eq!(
+        fx.identifications().await,
+        [format!(
+            "form|{}|{}",
+            uuid(41),
+            person_id_for_user(NS, &email_user_id("jo@larkspur-bank.example"))
+        )]
+    );
+
+    // Erasure by email deletes the rest.
+    let mut subject = SubjectIdentifiers::new(SubjectKind::Visitor);
+    subject.emails.push("jo@larkspur-bank.example".to_owned());
+    handler
+        .erase(&pcx, &subject, EraseMode::Delete)
+        .await
+        .unwrap();
+    assert!(fx.identifications().await.is_empty());
+    fx.w.cleanup().await;
+}
+
+// -- task 5: PersonDirectory ------------------------------------------------------------------
+
+const PEPPER: &[u8] = b"fictional-test-pepper";
+
+impl Fx {
+    fn directory(&self) -> std::sync::Arc<dyn PersonDirectory> {
+        wrapt_analytics::person_directory(self.w.deps_with(self.w.handle.clone()))
+    }
+
+    fn member(&self, pii: bool) -> Ctx {
+        let user = wrapt_core::id::UserId::new();
+        let classes: DataClassSet = if pii {
+            [DataClass::AnalyticsPii].into_iter().collect()
+        } else {
+            DataClassSet::new()
+        };
+        Ctx::builder(
+            Actor::User { user_id: user },
+            Principal::new(user, Role::Member, PrincipalKind::Session).with_data_classes(classes),
+            self.w.t.clock.clone(),
+        )
+        .build()
+        .unwrap()
+    }
+
+    async fn set_sessions_cursor(&self, at: &str) {
+        sqlx::query(
+            "INSERT INTO analytics.job_cursor (job, cursor, updated_at)
+             VALUES ('analytics.sessions', $1::timestamptz, now())
+             ON CONFLICT (job) DO UPDATE SET cursor = EXCLUDED.cursor",
+        )
+        .bind(at)
+        .execute(self.w.t.test.admin())
+        .await
+        .unwrap();
+    }
+
+    async fn set_ingested(&self, event: u128, at: &str) {
+        sqlx::query(
+            "UPDATE analytics.identification SET ingested_at = $2::timestamptz WHERE event_uuid = $1",
+        )
+        .bind(uuid(event))
+        .bind(at)
+        .execute(self.w.t.test.admin())
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn persons_need_the_pii_class_and_carry_email_name_hint_touches_and_the_crm_key() {
+    let Some(fx) = Fx::new("dt5c_people").await else {
+        return;
+    };
+    fx.identify(
+        51,
+        "anon-51",
+        "",
+        &json!({"email": "Jo@Larkspur-Bank.example", "name": "Jo Vale", "company": "Larkspur Bank",
+                "$hx_form": "demo"}),
+    )
+    .await;
+    fx.identity().await;
+    // A paid visit of the same browser, then the sessions job (it refreshes the touches).
+    let mut e = base_event(52, fx.property, 52, "2026-10-26T09:00:00Z", 1);
+    e.anonymous_id = "anon-51".into();
+    e.person_id = person_id_for_anonymous(NS, "anon-51");
+    e.timestamp = ms("2026-10-26T09:00:00Z");
+    e.utm_source = "google".into();
+    e.utm_medium = "cpc".into();
+    e.utm_campaign = "spring".into();
+    e.path = "/pricing".into();
+    e.session_id = "s-51".into();
+    fx.w.ch_events(&[e]).await;
+    run_sessions(&fx.w.deps_with(fx.w.handle.clone()), &fx.cx)
+        .await
+        .unwrap();
+    // The CRM holds a person with this email (dim.person_email, keyed by the HMAC).
+    let hmac = email_hmac("jo@larkspur-bank.example", Some(PEPPER)).unwrap();
+    fx.exec(&format!(
+        "INSERT INTO {{d}}.person_email (email_hmac, person_id, person_key, version, is_deleted) \
+         VALUES ('{hmac}', '{}', 'P-7', 1, 0)",
+        uuid(0x70)
+    ))
+    .await;
+
+    let dir = fx.directory();
+    let person = person_id_for_user(NS, &email_user_id("jo@larkspur-bank.example"));
+    // A member without the class is refused, with it (and the system) reads.
+    let err = dir
+        .persons(&fx.member(false), NS, &[person])
+        .await
+        .unwrap_err();
+    assert_eq!(err, AnalyticsError::Forbidden);
+    let err = dir
+        .person_by_email(&fx.member(false), NS, "jo@larkspur-bank.example")
+        .await
+        .unwrap_err();
+    assert_eq!(err, AnalyticsError::Forbidden);
+    for cx in [fx.member(true), fx.cx.clone()] {
+        let cards = dir.persons(&cx, NS, &[person]).await.unwrap();
+        assert_eq!(cards.len(), 1);
+        let c = &cards[0];
+        assert_eq!(c.person_id, person);
+        assert_eq!(c.email.as_deref(), Some("jo@larkspur-bank.example"));
+        assert_eq!(c.name.as_deref(), Some("Jo Vale"));
+        assert_eq!(c.email_domain.as_deref(), Some("larkspur-bank.example"));
+        assert_eq!(c.company_hint.as_deref(), Some("Larkspur Bank"));
+        assert_eq!(c.crm_person_key.as_deref(), Some("P-7"));
+        let first = c.first_touch.as_ref().expect("first touch");
+        assert_eq!(first.channel, "Paid Search");
+        assert_eq!(first.source, "google");
+        assert_eq!(first.medium, "cpc");
+        assert_eq!(first.campaign, "spring");
+        assert_eq!(first.landing_path, "/pricing");
+        assert_eq!(
+            c.last_touch.as_ref().map(|t| t.channel.as_str()),
+            Some("Paid Search")
+        );
+    }
+    // By email, in any spelling.
+    let by_email = dir
+        .person_by_email(&fx.cx, NS, "  JO@larkspur-bank.example ")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(by_email.person_id, person);
+    assert!(
+        dir.person_by_email(&fx.cx, NS, "nobody@larkspur-bank.example")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn identifications_are_system_only_in_seq_order_and_only_the_contiguous_ready_prefix() {
+    let Some(fx) = Fx::new("dt5c_ready_prefix").await else {
+        return;
+    };
+    // The test clock is far in the future of these timestamps' two-hour window unless set: pin
+    // the records near "now" so that only the cursor decides.
+    let now = fx.cx.now().as_jiff().to_string();
+    for (n, user) in [(61_u128, "user-61"), (62, "user-62"), (63, "user-63")] {
+        fx.signup(n, user).await;
+    }
+    fx.identity().await;
+    let dir = fx.directory();
+    assert_eq!(
+        dir.identifications(&fx.member(true), 0, 10)
+            .await
+            .unwrap_err(),
+        AnalyticsError::Forbidden
+    );
+    let all = |v: &[wrapt_analytics_api::Identification]| -> Vec<i64> {
+        v.iter().map(|i| i.seq).collect()
+    };
+
+    // Nothing is ready until the sessions job's cursor passes the records (they are recent).
+    for n in [61, 62, 63] {
+        fx.set_ingested(n, &now).await;
+    }
+    fx.set_sessions_cursor("1970-01-01T00:00:00Z").await;
+    assert!(dir.identifications(&fx.cx, 0, 10).await.unwrap().is_empty());
+
+    // Record 62 is not ready (ingested after the cursor), 61 and 63 are: only 61 comes back, and
+    // 63 does not jump the gap.
+    let before = "2026-01-01T00:00:00Z";
+    fx.set_ingested(61, before).await;
+    fx.set_ingested(63, before).await;
+    fx.set_sessions_cursor(before).await;
+    let page = dir.identifications(&fx.cx, 0, 10).await.unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].event_uuid, uuid(61));
+    assert_eq!(page[0].via, IdentifiedVia::Signup);
+    assert_eq!(page[0].namespace, NS);
+    assert_eq!(page[0].person_id, person_id_for_user(NS, "user-61"));
+
+    // Once the cursor passes 62, all three come back in seq order; paging resumes after a seq.
+    fx.set_ingested(62, before).await;
+    let page = dir.identifications(&fx.cx, 0, 10).await.unwrap();
+    assert_eq!(
+        page.iter().map(|i| i.event_uuid).collect::<Vec<_>>(),
+        [uuid(61), uuid(62), uuid(63)]
+    );
+    let seqs = all(&page);
+    assert!(seqs.windows(2).all(|w| w[0] < w[1]));
+    let rest = dir.identifications(&fx.cx, seqs[0], 1).await.unwrap();
+    assert_eq!(all(&rest), [seqs[1]]);
+
+    // A record older than two hours is ready whatever the cursor says.
+    fx.set_sessions_cursor("1969-12-31T00:00:00Z").await;
+    fx.set_ingested(61, "2020-01-01T00:00:00Z").await;
+    let page = dir.identifications(&fx.cx, 0, 10).await.unwrap();
+    assert_eq!(page.len(), 3, "all three are old now");
+    fx.w.cleanup().await;
+}

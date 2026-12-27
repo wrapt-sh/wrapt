@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH moved AS ( SELECT l.id, k.\"symmetric\" AS sym, CASE WHEN l.from_id = $1 THEN $2 ELSE l.from_id END AS f, CASE WHEN l.to_id = $1 THEN $2 ELSE l.to_id END AS t FROM graph.link l JOIN graph.link_kind k ON k.kind = l.kind WHERE l.from_id = $1 OR l.to_id = $1 ) UPDATE graph.link l SET from_id = CASE WHEN m.sym AND m.f > m.t THEN m.t ELSE m.f END, to_id = CASE WHEN m.sym AND m.f > m.t THEN m.f ELSE m.t END FROM moved m WHERE l.id = m.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbe3ef2e992a02c5b93d26736d0129bcb47682969d9661c7b567a7e7cf4262fe"
+}

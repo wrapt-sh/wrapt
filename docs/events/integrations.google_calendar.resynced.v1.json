@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.google_calendar.resynced` (version 1, SV3b D12): a full resync of\none calendar finished; events in the window that it did not report are gone.",
+  "properties": {
+    "calendar_id": {
+      "description": "The calendar id.",
+      "type": "string"
+    },
+    "connection_id": {
+      "description": "The connection.",
+      "type": "string"
+    },
+    "item_count": {
+      "description": "How many events the resync reported.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "listing_id": {
+      "description": "The calendar listing.",
+      "type": "string"
+    },
+    "owner_user_id": {
+      "description": "The user who owns the connection.",
+      "type": "string"
+    },
+    "started_at": {
+      "description": "When the resync started; the item's version (in milliseconds).",
+      "type": "string"
+    },
+    "window_start": {
+      "description": "The start of the window the resync covered.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "owner_user_id",
+    "calendar_id",
+    "listing_id",
+    "started_at",
+    "window_start",
+    "item_count"
+  ],
+  "title": "GoogleCalendarResyncedV1",
+  "type": "object"
+}

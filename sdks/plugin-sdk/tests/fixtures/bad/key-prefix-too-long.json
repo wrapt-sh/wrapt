@@ -1,0 +1,89 @@
+{
+  "plugin": {
+    "id": "acme-helpdesk",
+    "name": "Helpdesk",
+    "version": "1.2.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-helpdesk",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional helpdesk."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "notes": ">=1.0, <2"
+    },
+    "optional": {
+      "tasks": ">=1.0, <2"
+    }
+  },
+  "extends": {
+    "notes": {
+      "point": "notes.skin",
+      "version": "1"
+    }
+  },
+  "provides": {
+    "extension_points": [
+      {
+        "id": "helpdesk.panel",
+        "version": "1"
+      }
+    ],
+    "capabilities": [
+      "helpdesk.tickets"
+    ]
+  },
+  "native": {
+    "api_crate": "crates/acme-helpdesk-api",
+    "impl_crate": "crates/acme-helpdesk",
+    "schema": "acme_helpdesk",
+    "migrations": "crates/acme-helpdesk/migrations",
+    "web": "web",
+    "key_prefixes": [
+      "ABCDE"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "notes:read",
+      "helpdesk:write"
+    ],
+    "data_classes": [
+      "helpdesk:private"
+    ],
+    "events_publish": [
+      "helpdesk.ticket.created"
+    ],
+    "events_consume": [
+      "notes.page.updated"
+    ],
+    "jobs": [
+      "helpdesk.sweep"
+    ],
+    "mcp_tools": [
+      "helpdesk_list_tickets"
+    ],
+    "toolsets": [
+      "helpdesk.read"
+    ],
+    "search_providers": [
+      "helpdesk"
+    ],
+    "review_handlers": [
+      "helpdesk.ticket"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "helpdesk.default_queue"
+    ]
+  }
+}

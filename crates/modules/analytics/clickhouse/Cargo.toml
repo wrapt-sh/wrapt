@@ -1,0 +1,16 @@
+[package]
+name = "wrapt-analytics-clickhouse"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The analytics module's ClickHouse objects (ADR-0061, DT2): the SQL migrations and the plain data
+# that describes them. No dependencies and no IO: `wrapt-app` maps `SCHEMA` to
+# `wrapt_clickhouse::migrate::SchemaSpec`. Not on workspace-hack (it is in `final-excludes` of
+# .config/hakari.toml), like wrapt-ab-stats.
+[dependencies]
+
+[lints]
+workspace = true

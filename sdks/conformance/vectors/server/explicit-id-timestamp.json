@@ -1,0 +1,45 @@
+{
+  "name": "explicit-id-timestamp",
+  "description": "explicit messageId and timestamp are kept verbatim",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "imported",
+        "messageId": "import-0001",
+        "timestamp": "2026-01-02T03:04:05.678Z"
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "import-0001",
+        "timestamp": "2026-01-02T03:04:05.678Z",
+        "userId": "user-1",
+        "event": "imported",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+# Wrapt desktop app (OV3 D7). Rendered by `cargo xtask cask --version <v> --sums <SHA256SUMS>`;
+# do not edit the rendered file. Publishing to a Homebrew tap is off.
+cask "wrapt" do
+  version "@VERSION@"
+
+  on_arm do
+    sha256 "@ARM_SHA256@"
+
+    url "@ARM_URL@"
+  end
+  on_intel do
+    sha256 "@INTEL_SHA256@"
+
+    url "@INTEL_URL@"
+  end
+
+  name "Wrapt"
+  desc "Company workspace with tasks, notes, agents and analytics"
+  homepage "https://wrapt.sh"
+
+  depends_on macos: ">= :sonoma"
+  depends_on formula: "postgresql@17"
+  depends_on formula: "git"
+  depends_on formula: "tmux"
+  depends_on formula: "lima"
+
+  app "Wrapt.app"
+
+  caveats <<~EOS
+    Wrapt is not signed or notarized yet. The first time you open it, macOS asks you to confirm:
+    open System Settings > Privacy & Security and choose "Open Anyway".
+  EOS
+end

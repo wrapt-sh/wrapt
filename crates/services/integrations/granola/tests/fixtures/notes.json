@@ -1,0 +1,1965 @@
+{
+ "api_key": "grn_fixture_workspace_key_example",
+ "clock": "2026-10-26T12:00:00Z",
+ "transcript_limit_lines": 300,
+ "spaces": [
+  {
+   "id": "spa_wrkspcmain0000",
+   "object": "space",
+   "name": "Company"
+  },
+  {
+   "id": "spa_restrctd000000",
+   "object": "space",
+   "name": "Leadership"
+  }
+ ],
+ "folders": [
+  {
+   "id": "fol_hrnsroot000001",
+   "object": "folder",
+   "name": "Wrapt",
+   "parent_folder_id": null,
+   "space_id": "spa_wrkspcmain0000"
+  },
+  {
+   "id": "fol_hrnssub0000002",
+   "object": "folder",
+   "name": "Wrapt customers",
+   "parent_folder_id": "fol_hrnsroot000001",
+   "space_id": "spa_wrkspcmain0000"
+  },
+  {
+   "id": "fol_othrpub0000001",
+   "object": "folder",
+   "name": "Marketing",
+   "parent_folder_id": null,
+   "space_id": "spa_wrkspcmain0000"
+  },
+  {
+   "id": "fol_restrict000001",
+   "object": "folder",
+   "name": "People ops",
+   "parent_folder_id": null,
+   "space_id": "spa_restrctd000000"
+  }
+ ],
+ "notes": [
+  {
+   "id": "not_weeklysync1000",
+   "object": "note",
+   "title": "Weekly sync",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-12T09:00:00Z",
+   "updated_at": "2026-10-12T10:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_weeklysync1000",
+   "calendar_event": {
+    "event_title": "Weekly sync",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     },
+     {
+      "email": "cho@wrapt.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_weekly_sync_20261012",
+    "scheduled_start_time": "2026-10-12T09:00:00Z",
+    "scheduled_end_time": "2026-10-12T09:30:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Weekly sync. Decisions and action items were agreed.",
+   "summary_markdown": "## Weekly sync\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-12T09:00:00Z",
+     "end_time": "2026-10-12T09:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-12T09:00:20Z",
+     "end_time": "2026-10-12T09:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-12T09:00:40Z",
+     "end_time": "2026-10-12T09:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-12T09:01:00Z",
+     "end_time": "2026-10-12T09:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-12T09:01:20Z",
+     "end_time": "2026-10-12T09:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-12T09:01:40Z",
+     "end_time": "2026-10-12T09:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_northwind10000",
+   "object": "note",
+   "title": "Northwind kickoff",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-13T14:00:00Z",
+   "updated_at": "2026-10-13T15:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_northwind10000",
+   "calendar_event": {
+    "event_title": "Northwind kickoff",
+    "invitees": [
+     {
+      "email": "nora@northwind.example"
+     },
+     {
+      "email": "nils@northwind.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_northwind_kickoff",
+    "scheduled_start_time": "2026-10-13T14:00:00Z",
+    "scheduled_end_time": "2026-10-13T14:45:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Nora Northwind",
+     "email": "nora@northwind.example"
+    },
+    {
+     "name": "Nils Northwind",
+     "email": "nils@northwind.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    },
+    {
+     "id": "fol_hrnssub0000002",
+     "object": "folder",
+     "name": "Wrapt customers",
+     "parent_folder_id": "fol_hrnsroot000001",
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Northwind kickoff. Decisions and action items were agreed.",
+   "summary_markdown": "## Northwind kickoff\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-13T14:00:00Z",
+     "end_time": "2026-10-13T14:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-13T14:00:20Z",
+     "end_time": "2026-10-13T14:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-13T14:00:40Z",
+     "end_time": "2026-10-13T14:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-13T14:01:00Z",
+     "end_time": "2026-10-13T14:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-13T14:01:20Z",
+     "end_time": "2026-10-13T14:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-13T14:01:40Z",
+     "end_time": "2026-10-13T14:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_nofolder000100",
+   "object": "note",
+   "title": "Planning chat",
+   "owner": {
+    "name": "Ben Example",
+    "email": "ben@wrapt.example"
+   },
+   "created_at": "2026-10-14T11:00:00Z",
+   "updated_at": "2026-10-14T12:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_nofolder000100",
+   "calendar_event": {
+    "event_title": "Planning chat",
+    "invitees": [
+     {
+      "email": "cho@wrapt.example"
+     }
+    ],
+    "organiser": "ben@wrapt.example",
+    "calendar_event_id": "evt_planning_chat",
+    "scheduled_start_time": "2026-10-14T11:00:00Z",
+    "scheduled_end_time": "2026-10-14T11:25:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [],
+   "space_membership": [],
+   "summary_text": "Summary of Planning chat. Decisions and action items were agreed.",
+   "summary_markdown": "## Planning chat\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-14T11:00:00Z",
+     "end_time": "2026-10-14T11:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-14T11:00:20Z",
+     "end_time": "2026-10-14T11:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-14T11:00:40Z",
+     "end_time": "2026-10-14T11:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-14T11:01:00Z",
+     "end_time": "2026-10-14T11:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-14T11:01:20Z",
+     "end_time": "2026-10-14T11:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-14T11:01:40Z",
+     "end_time": "2026-10-14T11:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_privatefields0",
+   "object": "note",
+   "title": "Pricing review",
+   "owner": {
+    "name": "Cho Example",
+    "email": "cho@wrapt.example"
+   },
+   "created_at": "2026-10-15T10:00:00Z",
+   "updated_at": "2026-10-15T11:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_privatefields0",
+   "calendar_event": {
+    "event_title": "Pricing review",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     }
+    ],
+    "organiser": "cho@wrapt.example",
+    "calendar_event_id": "evt_pricing_review",
+    "scheduled_start_time": "2026-10-15T10:00:00Z",
+    "scheduled_end_time": "2026-10-15T10:30:00Z"
+   },
+   "attachments": [
+    {
+     "id": "att_photo0000001",
+     "object": "attachment",
+     "type": "photo",
+     "url": "https://files.granola.example/ATTACHMENT-URL-SECRET?sig=abc",
+     "width": 800,
+     "height": 600
+    }
+   ],
+   "attendees": [
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Pricing review. Decisions and action items were agreed.",
+   "summary_markdown": "## Pricing review\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": "PRIVATE-NOTE-TEXT my own reminder about a salary figure",
+   "private_notes_markdown": "**PRIVATE-NOTE-MARKDOWN** my own reminder",
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-15T10:00:00Z",
+     "end_time": "2026-10-15T10:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-15T10:00:20Z",
+     "end_time": "2026-10-15T10:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-15T10:00:40Z",
+     "end_time": "2026-10-15T10:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-15T10:01:00Z",
+     "end_time": "2026-10-15T10:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-15T10:01:20Z",
+     "end_time": "2026-10-15T10:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-15T10:01:40Z",
+     "end_time": "2026-10-15T10:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_contoso1000000",
+   "object": "note",
+   "title": "Contoso discovery call",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-16T15:00:00Z",
+   "updated_at": "2026-10-16T16:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_contoso1000000",
+   "calendar_event": {
+    "event_title": "Contoso discovery call",
+    "invitees": [
+     {
+      "email": "cleo@contoso.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_contoso_discovery",
+    "scheduled_start_time": "2026-10-16T15:00:00Z",
+    "scheduled_end_time": "2026-10-16T16:00:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Cleo Contoso",
+     "email": "cleo@contoso.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    },
+    {
+     "id": "fol_hrnssub0000002",
+     "object": "folder",
+     "name": "Wrapt customers",
+     "parent_folder_id": "fol_hrnsroot000001",
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Contoso discovery call. Decisions and action items were agreed.",
+   "summary_markdown": "## Contoso discovery call\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-16T15:00:00Z",
+     "end_time": "2026-10-16T15:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-16T15:00:20Z",
+     "end_time": "2026-10-16T15:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-16T15:00:40Z",
+     "end_time": "2026-10-16T15:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-16T15:01:00Z",
+     "end_time": "2026-10-16T15:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-16T15:01:20Z",
+     "end_time": "2026-10-16T15:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-16T15:01:40Z",
+     "end_time": "2026-10-16T15:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_contosodemoA00",
+   "object": "note",
+   "title": "Contoso demo",
+   "owner": {
+    "name": "Ben Example",
+    "email": "ben@wrapt.example"
+   },
+   "created_at": "2026-10-17T13:00:00Z",
+   "updated_at": "2026-10-17T14:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_contosodemoA00",
+   "calendar_event": {
+    "event_title": "Contoso demo",
+    "invitees": [
+     {
+      "email": "ada@wrapt.example"
+     },
+     {
+      "email": "cleo@contoso.example"
+     },
+     {
+      "email": "carl@contoso.example"
+     }
+    ],
+    "organiser": "ben@wrapt.example",
+    "calendar_event_id": "evt_contoso_demo_20261017",
+    "scheduled_start_time": "2026-10-17T13:00:00Z",
+    "scheduled_end_time": "2026-10-17T14:00:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Cleo Contoso",
+     "email": "cleo@contoso.example"
+    },
+    {
+     "name": "Carl Contoso",
+     "email": "carl@contoso.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    },
+    {
+     "id": "fol_hrnssub0000002",
+     "object": "folder",
+     "name": "Wrapt customers",
+     "parent_folder_id": "fol_hrnsroot000001",
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Contoso demo. Decisions and action items were agreed.",
+   "summary_markdown": "## Contoso demo\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-17T13:00:00Z",
+     "end_time": "2026-10-17T13:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-17T13:00:20Z",
+     "end_time": "2026-10-17T13:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-17T13:00:40Z",
+     "end_time": "2026-10-17T13:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-17T13:01:00Z",
+     "end_time": "2026-10-17T13:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-17T13:01:20Z",
+     "end_time": "2026-10-17T13:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-17T13:01:40Z",
+     "end_time": "2026-10-17T13:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_contosodemoB00",
+   "object": "note",
+   "title": "Contoso demo (Ada)",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-17T13:01:00Z",
+   "updated_at": "2026-10-17T14:01:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_contosodemoB00",
+   "calendar_event": {
+    "event_title": "Contoso demo",
+    "invitees": [
+     {
+      "email": "ada@wrapt.example"
+     },
+     {
+      "email": "cleo@contoso.example"
+     },
+     {
+      "email": "carl@contoso.example"
+     }
+    ],
+    "organiser": "ben@wrapt.example",
+    "calendar_event_id": "evt_contoso_demo_20261017",
+    "scheduled_start_time": "2026-10-17T13:00:00Z",
+    "scheduled_end_time": "2026-10-17T14:00:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Cleo Contoso",
+     "email": "cleo@contoso.example"
+    },
+    {
+     "name": "Carl Contoso",
+     "email": "carl@contoso.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    },
+    {
+     "id": "fol_hrnssub0000002",
+     "object": "folder",
+     "name": "Wrapt customers",
+     "parent_folder_id": "fol_hrnsroot000001",
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Contoso demo (Ada). Decisions and action items were agreed.",
+   "summary_markdown": "## Contoso demo (Ada)\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-17T13:01:00Z",
+     "end_time": "2026-10-17T13:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-17T13:01:20Z",
+     "end_time": "2026-10-17T13:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-17T13:01:40Z",
+     "end_time": "2026-10-17T13:01:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-17T13:02:00Z",
+     "end_time": "2026-10-17T13:02:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-17T13:02:20Z",
+     "end_time": "2026-10-17T13:02:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-17T13:02:40Z",
+     "end_time": "2026-10-17T13:02:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_longtranscript",
+   "object": "note",
+   "title": "All-hands planning",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-18T09:00:00Z",
+   "updated_at": "2026-10-18T10:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_longtranscript",
+   "calendar_event": {
+    "event_title": "All-hands planning",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     },
+     {
+      "email": "cho@wrapt.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_allhands_planning",
+    "scheduled_start_time": "2026-10-18T09:00:00Z",
+    "scheduled_end_time": "2026-10-18T11:00:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of All-hands planning. Decisions and action items were agreed.",
+   "summary_markdown": "## All-hands planning\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [],
+   "transcript_generated": 450
+  },
+  {
+   "id": "not_weeklysync2000",
+   "object": "note",
+   "title": "Weekly sync",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-19T09:00:00Z",
+   "updated_at": "2026-10-19T10:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_weeklysync2000",
+   "calendar_event": {
+    "event_title": "Weekly sync",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     },
+     {
+      "email": "cho@wrapt.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_weekly_sync_20261019",
+    "scheduled_start_time": "2026-10-19T09:00:00Z",
+    "scheduled_end_time": "2026-10-19T09:30:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Weekly sync. Decisions and action items were agreed.",
+   "summary_markdown": "## Weekly sync\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-19T09:00:00Z",
+     "end_time": "2026-10-19T09:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-19T09:00:20Z",
+     "end_time": "2026-10-19T09:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-19T09:00:40Z",
+     "end_time": "2026-10-19T09:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-19T09:01:00Z",
+     "end_time": "2026-10-19T09:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-19T09:01:20Z",
+     "end_time": "2026-10-19T09:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-19T09:01:40Z",
+     "end_time": "2026-10-19T09:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_northwind20000",
+   "object": "note",
+   "title": "Northwind review",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-20T14:00:00Z",
+   "updated_at": "2026-10-20T15:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_northwind20000",
+   "calendar_event": {
+    "event_title": "Northwind review",
+    "invitees": [
+     {
+      "email": "nora@northwind.example"
+     },
+     {
+      "email": "nils@northwind.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_northwind_review",
+    "scheduled_start_time": "2026-10-20T14:00:00Z",
+    "scheduled_end_time": "2026-10-20T14:45:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Nora Northwind",
+     "email": "nora@northwind.example"
+    },
+    {
+     "name": "Nils Northwind",
+     "email": "nils@northwind.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    },
+    {
+     "id": "fol_hrnssub0000002",
+     "object": "folder",
+     "name": "Wrapt customers",
+     "parent_folder_id": "fol_hrnsroot000001",
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Northwind review. Decisions and action items were agreed.",
+   "summary_markdown": "## Northwind review\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-20T14:00:00Z",
+     "end_time": "2026-10-20T14:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them",
+      "name": "Nils Northwind"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-20T14:00:20Z",
+     "end_time": "2026-10-20T14:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-20T14:00:40Z",
+     "end_time": "2026-10-20T14:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them",
+      "name": "Nils Northwind"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-20T14:01:00Z",
+     "end_time": "2026-10-20T14:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-20T14:01:20Z",
+     "end_time": "2026-10-20T14:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them",
+      "name": "Nils Northwind"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-20T14:01:40Z",
+     "end_time": "2026-10-20T14:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_adhoc000000100",
+   "object": "note",
+   "title": "Quick call about the release",
+   "owner": {
+    "name": "Ben Example",
+    "email": "ben@wrapt.example"
+   },
+   "created_at": "2026-10-21T16:00:00Z",
+   "updated_at": "2026-10-21T17:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_adhoc000000100",
+   "calendar_event": null,
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Quick call about the release. Decisions and action items were agreed.",
+   "summary_markdown": "## Quick call about the release\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-21T16:00:00Z",
+     "end_time": "2026-10-21T16:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-21T16:00:20Z",
+     "end_time": "2026-10-21T16:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-21T16:00:40Z",
+     "end_time": "2026-10-21T16:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-21T16:01:00Z",
+     "end_time": "2026-10-21T16:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-21T16:01:20Z",
+     "end_time": "2026-10-21T16:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-21T16:01:40Z",
+     "end_time": "2026-10-21T16:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_iosnote0000010",
+   "object": "note",
+   "title": "Walk and talk",
+   "owner": {
+    "name": "Cho Example",
+    "email": "cho@wrapt.example"
+   },
+   "created_at": "2026-10-22T18:00:00Z",
+   "updated_at": "2026-10-22T19:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_iosnote0000010",
+   "calendar_event": null,
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Walk and talk. Decisions and action items were agreed.",
+   "summary_markdown": "## Walk and talk\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker A"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-22T18:00:00Z",
+     "end_time": "2026-10-22T18:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker B"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-22T18:00:20Z",
+     "end_time": "2026-10-22T18:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker A"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-22T18:00:40Z",
+     "end_time": "2026-10-22T18:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker B"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-22T18:01:00Z",
+     "end_time": "2026-10-22T18:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker A"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-22T18:01:20Z",
+     "end_time": "2026-10-22T18:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "diarization_label": "Speaker B"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-22T18:01:40Z",
+     "end_time": "2026-10-22T18:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_marketing00010",
+   "object": "note",
+   "title": "Marketing standup",
+   "owner": {
+    "name": "Cho Example",
+    "email": "cho@wrapt.example"
+   },
+   "created_at": "2026-10-23T10:00:00Z",
+   "updated_at": "2026-10-23T11:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_marketing00010",
+   "calendar_event": {
+    "event_title": "Marketing standup",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     }
+    ],
+    "organiser": "cho@wrapt.example",
+    "calendar_event_id": "evt_marketing_standup",
+    "scheduled_start_time": "2026-10-23T10:00:00Z",
+    "scheduled_end_time": "2026-10-23T10:15:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_othrpub0000001",
+     "object": "folder",
+     "name": "Marketing",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Marketing standup. Decisions and action items were agreed.",
+   "summary_markdown": "## Marketing standup\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-23T10:00:00Z",
+     "end_time": "2026-10-23T10:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-23T10:00:20Z",
+     "end_time": "2026-10-23T10:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-23T10:00:40Z",
+     "end_time": "2026-10-23T10:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-23T10:01:00Z",
+     "end_time": "2026-10-23T10:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-23T10:01:20Z",
+     "end_time": "2026-10-23T10:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-23T10:01:40Z",
+     "end_time": "2026-10-23T10:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_restricted0010",
+   "object": "note",
+   "title": "Compensation planning",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-24T11:00:00Z",
+   "updated_at": "2026-10-24T12:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_restricted0010",
+   "calendar_event": {
+    "event_title": "Compensation planning",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_comp_planning",
+    "scheduled_start_time": "2026-10-24T11:00:00Z",
+    "scheduled_end_time": "2026-10-24T12:00:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_restrict000001",
+     "object": "folder",
+     "name": "People ops",
+     "parent_folder_id": null,
+     "space_id": "spa_restrctd000000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_restrctd000000",
+     "object": "space",
+     "name": "Leadership"
+    }
+   ],
+   "summary_text": "Summary of Compensation planning. Decisions and action items were agreed.",
+   "summary_markdown": "## Compensation planning\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-24T11:00:00Z",
+     "end_time": "2026-10-24T11:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-24T11:00:20Z",
+     "end_time": "2026-10-24T11:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-24T11:00:40Z",
+     "end_time": "2026-10-24T11:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-24T11:01:00Z",
+     "end_time": "2026-10-24T11:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-24T11:01:20Z",
+     "end_time": "2026-10-24T11:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-24T11:01:40Z",
+     "end_time": "2026-10-24T11:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_unsummarised10",
+   "object": "note",
+   "title": "Customer sync, not yet summarised",
+   "owner": {
+    "name": "Ada Example",
+    "email": "ada@wrapt.example"
+   },
+   "created_at": "2026-10-25T15:00:00Z",
+   "updated_at": "2026-10-25T16:00:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_unsummarised10",
+   "calendar_event": {
+    "event_title": "Customer sync",
+    "invitees": [
+     {
+      "email": "nora@northwind.example"
+     }
+    ],
+    "organiser": "ada@wrapt.example",
+    "calendar_event_id": "evt_customer_sync",
+    "scheduled_start_time": "2026-10-25T15:00:00Z",
+    "scheduled_end_time": "2026-10-25T15:30:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ada Example",
+     "email": "ada@wrapt.example"
+    },
+    {
+     "name": "Nora Northwind",
+     "email": "nora@northwind.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": null,
+   "summary_markdown": null,
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-25T15:00:00Z",
+     "end_time": "2026-10-25T15:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-25T15:00:20Z",
+     "end_time": "2026-10-25T15:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-25T15:00:40Z",
+     "end_time": "2026-10-25T15:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-25T15:01:00Z",
+     "end_time": "2026-10-25T15:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-25T15:01:20Z",
+     "end_time": "2026-10-25T15:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-25T15:01:40Z",
+     "end_time": "2026-10-25T15:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_late20days0010",
+   "object": "note",
+   "title": "Late-shared retro",
+   "owner": {
+    "name": "Ben Example",
+    "email": "ben@wrapt.example"
+   },
+   "created_at": "2026-10-06T10:00:00Z",
+   "updated_at": "2026-10-06T10:50:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_late20days0010",
+   "calendar_event": {
+    "event_title": "Retro",
+    "invitees": [
+     {
+      "email": "cho@wrapt.example"
+     }
+    ],
+    "organiser": "ben@wrapt.example",
+    "calendar_event_id": "evt_retro_20d",
+    "scheduled_start_time": "2026-10-06T10:00:00Z",
+    "scheduled_end_time": "2026-10-06T10:45:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    },
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Late-shared retro. Decisions and action items were agreed.",
+   "summary_markdown": "## Late-shared retro\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-10-06T10:00:00Z",
+     "end_time": "2026-10-06T10:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-10-06T10:00:20Z",
+     "end_time": "2026-10-06T10:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-10-06T10:00:40Z",
+     "end_time": "2026-10-06T10:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-10-06T10:01:00Z",
+     "end_time": "2026-10-06T10:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-10-06T10:01:20Z",
+     "end_time": "2026-10-06T10:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-10-06T10:01:40Z",
+     "end_time": "2026-10-06T10:01:55Z"
+    }
+   ]
+  },
+  {
+   "id": "not_late40days0010",
+   "object": "note",
+   "title": "Old late-shared planning",
+   "owner": {
+    "name": "Cho Example",
+    "email": "cho@wrapt.example"
+   },
+   "created_at": "2026-09-16T10:00:00Z",
+   "updated_at": "2026-09-16T10:50:00Z",
+   "deleted_at": null,
+   "web_url": "https://notes.granola.example/d/not_late40days0010",
+   "calendar_event": {
+    "event_title": "Planning",
+    "invitees": [
+     {
+      "email": "ben@wrapt.example"
+     }
+    ],
+    "organiser": "cho@wrapt.example",
+    "calendar_event_id": "evt_planning_40d",
+    "scheduled_start_time": "2026-09-16T10:00:00Z",
+    "scheduled_end_time": "2026-09-16T10:45:00Z"
+   },
+   "attachments": [],
+   "attendees": [
+    {
+     "name": "Cho Example",
+     "email": "cho@wrapt.example"
+    },
+    {
+     "name": "Ben Example",
+     "email": "ben@wrapt.example"
+    }
+   ],
+   "folder_membership": [
+    {
+     "id": "fol_hrnsroot000001",
+     "object": "folder",
+     "name": "Wrapt",
+     "parent_folder_id": null,
+     "space_id": "spa_wrkspcmain0000"
+    }
+   ],
+   "space_membership": [
+    {
+     "id": "spa_wrkspcmain0000",
+     "object": "space",
+     "name": "Company"
+    }
+   ],
+   "summary_text": "Summary of Old late-shared planning. Decisions and action items were agreed.",
+   "summary_markdown": "## Old late-shared planning\n\n- Decisions and action items were agreed.\n",
+   "private_notes_text": null,
+   "private_notes_markdown": null,
+   "transcript": [
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Let's start with the agenda.",
+     "start_time": "2026-09-16T10:00:00Z",
+     "end_time": "2026-09-16T10:00:15Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "The numbers look better than last week.",
+     "start_time": "2026-09-16T10:00:20Z",
+     "end_time": "2026-09-16T10:00:35Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "We should write that down as an action item.",
+     "start_time": "2026-09-16T10:00:40Z",
+     "end_time": "2026-09-16T10:00:55Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "I will send the follow-up tomorrow.",
+     "start_time": "2026-09-16T10:01:00Z",
+     "end_time": "2026-09-16T10:01:15Z"
+    },
+    {
+     "speaker": {
+      "source": "microphone",
+      "attribution": "me"
+     },
+     "text": "Can you share the document with the group?",
+     "start_time": "2026-09-16T10:01:20Z",
+     "end_time": "2026-09-16T10:01:35Z"
+    },
+    {
+     "speaker": {
+      "source": "speaker",
+      "attribution": "them"
+     },
+     "text": "That works for me, thanks everyone.",
+     "start_time": "2026-09-16T10:01:40Z",
+     "end_time": "2026-09-16T10:01:55Z"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,32 @@
+# The demo pack's saved insights: an activation funnel and a weekly retention insight, in the
+# neutral namespace `demo`. Each entry is `{name, kind, namespace, query}`; the query is the
+# ad-hoc Analytics query of that kind.
+- name: Activation funnel
+  kind: funnel
+  namespace: demo
+  query:
+    kind: funnel
+    steps:
+      - { event: signed_up }
+      - { event: project_created }
+      - { event: item_created }
+      - { event: item_completed }
+      - { event: teammate_invited }
+    window: 30d
+    unit: account
+    order: ordered
+    range: { last: 30d }
+    namespace: demo
+- name: Weekly retention by signup cohort
+  kind: retention
+  namespace: demo
+  query:
+    kind: retention
+    cohort: workspace_created
+    return: { any_event: true }
+    period: week
+    periods: 8
+    mode: bounded
+    unit: account
+    range: { last: 90d }
+    namespace: demo

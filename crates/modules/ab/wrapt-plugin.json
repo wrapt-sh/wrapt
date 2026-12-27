@@ -1,0 +1,119 @@
+{
+  "plugin": {
+    "id": "ab-tests",
+    "name": "A/B Tests",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/ab-tests",
+    "description": "Experiment registry, flags, statistics and decisions.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "analytics": ">=0.1, <1",
+      "tasks": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/ab/api",
+    "impl_crate": "crates/modules/ab/impl",
+    "schema": "experiments",
+    "legacy_module": "ab",
+    "migrations": "crates/modules/ab/impl/migrations",
+    "web": "apps/web/src/modules/ab",
+    "key_prefixes": [
+      "AB",
+      "FF"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "ab:admin",
+      "ab:read",
+      "ab:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "ab.alert.opened",
+      "ab.alert.resolved",
+      "ab.experiment.approved",
+      "ab.experiment.archived",
+      "ab.experiment.created",
+      "ab.experiment.decided",
+      "ab.experiment.extended",
+      "ab.experiment.phase_started",
+      "ab.experiment.rejected",
+      "ab.experiment.replanned",
+      "ab.experiment.started",
+      "ab.experiment.stopped",
+      "ab.experiment.submitted",
+      "ab.experiment.updated",
+      "ab.flag.archived",
+      "ab.flag.changed",
+      "ab.flag.created",
+      "ab.flag.killed",
+      "ab.flag.stale",
+      "ab.result.refreshed"
+    ],
+    "events_consume": [
+      "analytics.metric.versioned",
+      "meetings.meeting.summarized",
+      "tasks.task.deleted"
+    ],
+    "jobs": [
+      "ab.archive_due",
+      "ab.decision_follow_ups",
+      "ab.flag_stale_check",
+      "ab.project_backfill",
+      "ab.publish_payload",
+      "ab.refresh",
+      "ab.retention_logs",
+      "ab.start_scheduled"
+    ],
+    "mcp_tools": [
+      "ab.get_experiment",
+      "ab.get_flags",
+      "ab.get_results",
+      "ab.plan_sample",
+      "ab.propose_change",
+      "ab.propose_experiment",
+      "ab.search_experiments",
+      "ab.submit_review"
+    ],
+    "toolsets": [
+      "ab",
+      "ab-write"
+    ],
+    "search_providers": [
+      "ab"
+    ],
+    "review_handlers": [
+      "ab.change"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "ab.aa_policy",
+      "ab.consent_option",
+      "ab.defaults",
+      "ab.enabled",
+      "ab.environments",
+      "ab.flag_writers",
+      "ab.reviewers",
+      "ab.self_approval",
+      "ab.show_chance_to_beat"
+    ]
+  }
+}

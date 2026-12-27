@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+
+Files: *
+License: LGPL-2.1 or MPL-2.0
+
+Files: extra/*
+License: GPL-2+ with OpenSSL exception
+
+Files: other/*
+License: MIT

@@ -1,0 +1,55 @@
+{
+  "name": "consent-passthrough",
+  "description": "the consent argument becomes context.consent wire values",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "checkout",
+        "consent": {
+          "analytics": "granted",
+          "ad_storage": "denied",
+          "ad_user_data": "denied",
+          "ad_personalization": "unknown"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "checkout",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          },
+          "consent": {
+            "analytics": "granted",
+            "ad_storage": "denied",
+            "ad_user_data": "denied",
+            "ad_personalization": "unknown"
+          }
+        }
+      }
+    ]
+  }
+}

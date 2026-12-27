@@ -1,0 +1,12 @@
+# ClickHouse schema crate of the revenue module (DT7b plan, D0 and D5; read by `cargo xtask arch-check`).
+owner = "revenue"
+databases = ["revenue_raw", "revenue_dict", "revenue_api"]
+ledger = "revenue_raw"
+
+# DT7c D3: the customer link table and dictionary (ADR-0075) and the `revenue_api` read views.
+read_contract = [
+    "revenue_dict.customer_links",
+    "revenue_dict.customer_links_dict",
+    "revenue_api.account_revenue_facts",
+    "revenue_api.account_revenue_summary",
+]

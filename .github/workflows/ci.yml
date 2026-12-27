@@ -1,0 +1,510 @@
+name: CI
+
+# The one workflow that decides whether a commit may merge. The check that a merge requires is its
+# last job, `result`.
+#   cheap   the jobs of this file
+#   full    the workflows called below, each after the cheap job that finds its commonest failures
+# `scope` decides from the changed files what a pull request can affect (dev/ci-scope/decide.mjs), and
+# `result` checks that every planned job ran and passed (dev/ci-scope/result.mjs). `main` runs
+# everything, except for a tree that already passed on its pull request.
+#
+# Pull requests from forks run the same jobs with a read-only token and no secrets. Nothing here may
+# need more: a write that a fork cannot do is skipped or is a warning.
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push to a pull request cancels the run of the code before it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# For the jobs of this file; a called workflow does not inherit it.
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      cheap: ${{ steps.decide.outputs.cheap }}
+      full: ${{ steps.decide.outputs.full }}
+      rust: ${{ steps.decide.outputs.rust }}
+      web: ${{ steps.decide.outputs.web }}
+      e2e: ${{ steps.decide.outputs.e2e }}
+      selfhost: ${{ steps.decide.outputs.selfhost }}
+      quick: ${{ steps.decide.outputs.quick }}
+      thread: ${{ steps.decide.outputs.thread }}
+      tree: ${{ steps.decide.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commit and what it goes on top of, to list the changed files.
+          fetch-depth: 2
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node dev/ci-scope/decide.mjs
+
+  # Everything that reads the whole repository or takes seconds. It is never scoped, and the full
+  # tier waits for it, because its steps fail most often.
+  fast-lint:
+    needs: scope
+    if: needs.scope.outputs.cheap == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IDLE_TIMEOUT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The full history, so the event-schema step can read the base branch without a
+          # credential (persist-credentials is off).
+          fetch-depth: 0
+      # A maintainer's commits need no line: whoever can push here has agreed to the licence.
+      - name: Commits are signed off
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: .github/scripts/signed-off.sh "origin/$BASE_REF..HEAD^2"
+      # rust-cache hashes every installed toolchain into its key. The runner image's preinstalled
+      # `stable` changes between images, which split the cache (2026-10-21), so only the pinned
+      # toolchain stays.
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+          rustup toolchain list --quiet | { grep -vx "$pinned" || true; } | xargs -r -n1 rustup toolchain uninstall
+      - name: Show toolchain
+        run: rustup show
+      # sccache keeps compiled crates in the GitHub Actions cache (ADR-0002); CI only.
+      - id: install_sccache_1
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: sccache@0.18.0
+      - name: Pause before retrying the sccache install
+        if: steps.install_sccache_1.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_sccache_1.outcome == 'failure'
+        with:
+          tool: sccache@0.18.0
+      # A `run` step does not see the runner's cache credentials; sccache's Actions backend needs them.
+      - name: Expose the Actions cache credentials to sccache
+        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        with:
+          script: |
+            for (const k of ['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN']) core.exportVariable(k, process.env[k] || '');
+            // Actions cache service v2 (the v1 endpoint is gone); the log shows which variables the runner provides.
+            core.exportVariable('ACTIONS_CACHE_SERVICE_V2', 'true');
+            core.info(['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN'].map((k) => `${k} set: ${Boolean(process.env[k])}`).join(', '));
+      # A cache that is down must not fail the build: start the server with a short retry, and compile
+      # without sccache when it cannot start.
+      - id: start_sccache_1
+        name: Start sccache (a build carries on without it)
+        run: bash .github/scripts/start-sccache.sh
+      # pg_query (an xtask dependency, built by clippy, the tests and every xtask command) compiles
+      # a C library and runs bindgen, which needs libclang; GitHub's ubuntu-24.04 image ships it
+      # (add `sudo apt-get install -y libclang-dev` if a build ever reports "Unable to find
+      # libclang"). Its build.rs regenerates its protobuf source when `protoc` is on PATH, so this
+      # runs before any cargo build and fails clearly instead.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Cargo.toml (profile.dev.package."*" debug = false) is not hashed by rust-cache: a
+          # new prefix keeps the old entries, built with debug info, from being restored as exact hits
+          # that are then never saved again.
+          prefix-key: v2-rust
+          # Compiled output lives in sccache; this entry keeps the cargo registry and installed tools.
+          cache-targets: false
+          # Pull requests restore main's caches but save none: their entries would evict main's
+          # from the repository's 10 GB cache store.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - id: install_tools_1
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-hakari@0.9.39,cargo-deny@0.20.2
+      - name: Pause before retrying the tool install
+        if: steps.install_tools_1.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools_1.outcome == 'failure'
+        with:
+          tool: cargo-hakari@0.9.39,cargo-deny@0.20.2
+      # Static checks of the workflows and unit tests of the CI scripts (no dependencies; the
+      # runner's preinstalled node). Globs, so that a new test file joins without a change here.
+      - name: Workflow and CI script tests
+        run: node --test .github/tests/*.test.mjs dev/ci-scope/*.test.mjs dev/test-legs/*.test.mjs
+      - name: Format
+        run: cargo fmt --all --check
+      # Needs network for the advisory database (available on GitHub-hosted runners).
+      - name: Supply chain (cargo-deny)
+        run: cargo deny check
+      - name: Advisory ignores have not expired
+        run: cargo xtask deny-expiry
+      - name: Licence map
+        run: cargo xtask licence-map
+      - name: Hakari generate is up to date
+        run: cargo hakari generate --diff
+      - name: Hakari manage-deps is up to date
+        run: cargo hakari manage-deps --dry-run
+      - name: Hakari verify
+        run: cargo hakari verify
+      - name: Architecture check
+        run: cargo xtask arch-check
+      - name: Module conformance
+        run: cargo xtask module-conformance
+      - name: Plugin manifests (ADR-0115)
+        run: cargo xtask plugin-check
+      - name: Marketplace index and template (ADR-0115)
+        run: cargo xtask marketplace-check marketplace marketplace/template
+      - name: Plugin lock is up to date
+        run: cargo xtask plugin-lock --check
+      - name: Plugin wiring is up to date
+        run: cargo xtask plugin-wiring --check
+      - name: Migrator plan is up to date
+        run: cargo xtask plugin-migrations --check
+      - name: Reference grammar vectors are up to date
+        run: cargo xtask refs-grammar --check
+      # A breaking change to an event payload schema needs a new version with an upcaster
+      # (ADR-0006); no label waives it. Pull requests only: a push to main has no base.
+      - name: Event schemas have no breaking change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: cargo xtask events --breaking "origin/$BASE_REF"
+      - name: Realtime protocol schema is up to date
+        run: cargo xtask ws-schema --check
+      # The release publishes no checksum file; the digest comes from GitHub's release asset
+      # metadata: gh api repos/sbdchd/squawk/releases/tags/v2.70.0
+      - name: Install squawk 2.70.0
+        run: |
+          curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-connrefused --retry-all-errors --output squawk \
+            https://github.com/sbdchd/squawk/releases/download/v2.70.0/squawk-linux-x64
+          echo "836ba2ab0c0ec30ae02c9f2cec065b341ff853765ceaa3965c22109c2f53eb1c  squawk" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 squawk "$HOME/.local/bin/squawk"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Migration lint (squawk)
+        run: cargo xtask squawk
+      - name: Compose config
+        run: docker compose --env-file .env.example --profile '*' config --quiet
+      # OS3d: the self-host file. Validation only, nothing starts. Throwaway values stand in for the
+      # secrets that `wrapt server up` generates (the shipped files have no secret defaults).
+      - name: Self-host Compose config
+        env:
+          WRAPT_VERSION: ci
+          WRAPT_PG_PASSWORD: ci-throwaway
+          WRAPT__PRIVACY__PEPPER: ci-throwaway
+          WRAPT__IDENTITY__PROVIDER_SECRET_KEY: ci-throwaway
+        run: docker compose -f compose.selfhost.yaml --env-file .env.selfhost.example --profile '*' config --quiet
+      # ADR-0009 D6: the fixture sign-in (committed test passwords) in a container relies on Compose publishing every
+      # port to 127.0.0.1 only. Host networking and shared network namespaces bypass port
+      # publishing, and host, macvlan, ipvlan or external networks attach containers to the LAN.
+      - name: Published Compose ports stay on 127.0.0.1
+        run: |
+          docker compose --env-file .env.example --profile '*' config --format json | jq -e '
+            ([.services[] | .ports[]? | .host_ip == "127.0.0.1"] | all)
+            and ([.services[] | (.network_mode // "") | (. == "" or . == "bridge" or . == "none")] | all)
+            and ([(.networks // {})[] | ((.driver // "bridge") == "bridge") and ((.external // false) | not)] | all)'
+      - name: sccache statistics
+        if: always() && steps.start_sccache_1.outputs.enabled != 'false'
+        run: sccache --show-stats || echo "::warning::sccache statistics are not available"
+      - name: Disk usage
+        if: always()
+        run: df -h /
+  # Apart from `fast-lint` because it takes about 17 minutes; nothing waits for it but `result`.
+  clippy:
+    needs: scope
+    if: needs.scope.outputs.cheap == 'true' && needs.scope.outputs.rust == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IDLE_TIMEOUT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-cache hashes every installed toolchain into its key. The runner image's preinstalled
+      # `stable` changes between images, which split the cache (2026-10-21), so only the pinned
+      # toolchain stays.
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+          rustup toolchain list --quiet | { grep -vx "$pinned" || true; } | xargs -r -n1 rustup toolchain uninstall
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      # sccache keeps compiled crates in the GitHub Actions cache (ADR-0002); CI only.
+      - id: install_sccache_1
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: sccache@0.18.0
+      - name: Pause before retrying the sccache install
+        if: steps.install_sccache_1.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_sccache_1.outcome == 'failure'
+        with:
+          tool: sccache@0.18.0
+      # A `run` step does not see the runner's cache credentials; sccache's Actions backend needs them.
+      - name: Expose the Actions cache credentials to sccache
+        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        with:
+          script: |
+            for (const k of ['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN']) core.exportVariable(k, process.env[k] || '');
+            // Actions cache service v2 (the v1 endpoint is gone); the log shows which variables the runner provides.
+            core.exportVariable('ACTIONS_CACHE_SERVICE_V2', 'true');
+            core.info(['ACTIONS_CACHE_URL', 'ACTIONS_RESULTS_URL', 'ACTIONS_RUNTIME_TOKEN'].map((k) => `${k} set: ${Boolean(process.env[k])}`).join(', '));
+      # A cache that is down must not fail the build: start the server with a short retry, and compile
+      # without sccache when it cannot start.
+      - id: start_sccache_1
+        name: Start sccache (a build carries on without it)
+        run: bash .github/scripts/start-sccache.sh
+      # pg_query (an xtask dependency, built by clippy, the tests and every xtask command) compiles
+      # a C library and runs bindgen, which needs libclang; GitHub's ubuntu-24.04-arm image ships it
+      # (add `sudo apt-get install -y libclang-dev` if a build ever reports "Unable to find
+      # libclang"). Its build.rs regenerates its protobuf source when `protoc` is on PATH, so this
+      # runs before any cargo build and fails clearly instead.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      # The third-party crates; sccache then sees only our own.
+      - uses: ./.github/actions/rust-deps
+      - name: Clippy
+        env:
+          # cargo passes `clippy-driver` the path of rustc as its first argument. sccache takes the
+          # call for a compilation only when that argument is the plain word, so with the full path
+          # it never cached our own crates.
+          RUSTC: rustc
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: sccache statistics
+        if: always() && steps.start_sccache_1.outputs.enabled != 'false'
+        run: sccache --show-stats || echo "::warning::sccache statistics are not available"
+      - name: Disk usage
+        if: always()
+        run: df -h /
+  # The static checks of the frontend. The unit tests are in web.yml.
+  web-checks:
+    needs: scope
+    if: needs.scope.outputs.cheap == 'true' && needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Boundaries
+        run: pnpm --filter web depcruise
+
+      - name: Theme tokens up to date
+        run: pnpm --filter @wrapt/ui theme:check
+
+      - name: No colour literals
+        run: pnpm --filter @wrapt/ui colors:check
+
+      - name: Generated files up to date
+        run: pnpm --filter web routes:check
+
+      - name: API client types up to date
+        run: pnpm --filter @wrapt/api-client openapi:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # dist/, reports/, storybook-static/ and node_modules are gitignored, so they do not show here.
+      - name: Build left the tree unchanged
+        run: |
+          changed="$(git status --porcelain -- apps packages)"
+          if [ -n "$changed" ]; then
+            echo "The job changed tracked or untracked files:"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-checks
+          path: |
+            apps/web/reports/
+            packages/ui/reports/
+            packages/editor/reports/
+            packages/charts/reports/
+          if-no-files-found: ignore
+
+  web-build:
+    needs: scope
+    if: needs.scope.outputs.cheap == 'true' && needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+        env:
+          HARNESS_RELEASE: ${{ github.sha }}
+
+      # Build runs routes:gen, which may rewrite route files; nothing tracked may change.
+      # dist/, reports/, storybook-static/ and node_modules are gitignored, so they do not show here.
+      - name: Build left the tree unchanged
+        run: |
+          changed="$(git status --porcelain -- apps packages)"
+          if [ -n "$changed" ]; then
+            echo "The job changed tracked or untracked files:"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: CSP hash of the built page
+        run: pnpm --filter web csp:check --dist
+
+      - name: Bundle budgets
+        run: pnpm --filter web budgets
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-build
+          path: |
+            apps/web/reports/
+            packages/ui/reports/
+            packages/editor/reports/
+            packages/charts/reports/
+          if-no-files-found: ignore
+
+  # The full tier. Each call waits for the cheap job that finds its commonest failures; a cheap job
+  # that was skipped, because the change cannot affect it, does not hold it back.
+  rust:
+    needs: [scope, fast-lint]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.full == 'true' && needs.scope.outputs.rust == 'true' }}
+    permissions:
+      contents: read
+      # Deletes the run's test archives.
+      actions: write
+    uses: ./.github/workflows/rust.yml
+
+  web:
+    needs: [scope, web-checks]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.full == 'true' && needs.scope.outputs.web == 'true' }}
+    uses: ./.github/workflows/web.yml
+
+  e2e:
+    needs: [scope, fast-lint, web-checks]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.full == 'true' && needs.scope.outputs.e2e == 'true' }}
+    uses: ./.github/workflows/e2e.yml
+
+  # On `main` this runs from here only for a change that does not need the release build; for one that
+  # does, selfhost-boot.yml has its own push trigger, which also fills the Docker layer cache.
+  selfhost:
+    needs: [scope, fast-lint]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.full == 'true' && needs.scope.outputs.selfhost == 'true' }}
+    permissions:
+      contents: read
+      # The Docker layer cache; only a run on `main` writes it.
+      packages: write
+    uses: ./.github/workflows/selfhost-boot.yml
+    with:
+      quick: ${{ needs.scope.outputs.quick == 'true' }}
+
+  # On `main` this runs from its own push trigger, not from here.
+  thread:
+    needs: [scope, fast-lint]
+    if: ${{ !cancelled() && !failure() && needs.scope.outputs.full == 'true' && needs.scope.outputs.thread == 'true' }}
+    permissions:
+      contents: read
+      # `changes` looks for a tested tree on `main`. GitHub refuses the call without them.
+      pull-requests: read
+      statuses: read
+    uses: ./.github/workflows/images-thread.yml
+
+  result:
+    needs: [scope, fast-lint, clippy, web-checks, web-build, rust, web, e2e, selfhost, thread]
+    # Load-bearing: GitHub counts a skipped required check as passed. So this job runs after a failed
+    # and after a cancelled job too, and then fails.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reduced to `read` for a fork; the status is then not written.
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every planned job passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: node dev/ci-scope/result.mjs

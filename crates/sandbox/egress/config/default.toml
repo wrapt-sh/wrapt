@@ -1,0 +1,24 @@
+# wrapt-egress defaults. Layered under WRAPT__EGRESS__KEY environment variables (the container
+# gets its credentials only from the environment). Required and absent here:
+#   egress.core_url        WRAPT__EGRESS__CORE_URL        the core's sandbox listener, e.g. http://core.example:8081
+#   egress.service_token   WRAPT__EGRESS__SERVICE_TOKEN   the egress service account's hrn_sat_ token (secret)
+#   egress.domain          WRAPT__EGRESS__DOMAIN          names the injecting routes: mcp.<domain>, <name>.<domain>
+# Optional:
+#   [egress.routes.<name>] the named routes: base_url, and the credential id when it is not the name
+
+[egress]
+proxy_listen = "0.0.0.0:3128"
+inject_listen = "0.0.0.0:80"
+# The core's answers are never older than this; ADR-0055 caps the directory at 5 seconds, and a
+# larger value fails at load.
+directory_poll_ms = 2000
+session_poll_ms = 30000
+connect_timeout_ms = 10000
+records_flush_ms = 2000
+records_queue_capacity = 10000
+
+[telemetry]
+service_name = "wrapt-egress"
+environment = "production"
+log_format = "json"
+log_filter = "info"

@@ -1,0 +1,31 @@
+# wrapt-gateway configuration, layered by wrapt-config. WRAPT_CONFIG_DIR selects this
+# directory; WRAPT_ENV selects an optional <environment>.toml. Every gateway setting:
+#   gateway.public_listen   WRAPT__GATEWAY__PUBLIC_LISTEN   browser HTTP/WebSockets (loopback in development)
+#   gateway.tunnel_listen   WRAPT__GATEWAY__TUNNEL_LISTEN   mTLS gRPC (loopback in development)
+#   gateway.app_origin      WRAPT__GATEWAY__APP_ORIGIN      exact browser Origin accepted by G6b
+#   gateway.environment     WRAPT__GATEWAY__ENVIRONMENT     development, test, staging, production or selfhost
+#   gateway.core_url        WRAPT__GATEWAY__CORE_URL        core sandbox listener, never the public listener
+#   gateway.core_token      WRAPT__GATEWAY__CORE_TOKEN      required service-account token (secret, absent here)
+#   gateway.tunnel_ca_dir   WRAPT__GATEWAY__TUNNEL_CA_DIR   ca.pem and ca.key from tunnel-ca init
+#   gateway.tunnel_domain   WRAPT__GATEWAY__TUNNEL_DOMAIN   server certificate uses tunnel.<domain>
+#   gateway.preview_domain  WRAPT__GATEWAY__PREVIEW_DOMAIN preview host suffix (G7), including development port
+#   gateway.preview_scheme  WRAPT__GATEWAY__PREVIEW_SCHEME browser-facing http (development) or https
+# Telemetry keys use WRAPT__TELEMETRY__SERVICE_NAME, __ENVIRONMENT, __LOG_FORMAT and __LOG_FILTER.
+# Intervals come from wrapt-tunnel-api; only library tests inject shorter intervals.
+
+[gateway]
+public_listen = "127.0.0.1:8090"
+tunnel_listen = "127.0.0.1:8091"
+app_origin = "http://localhost:5173"
+environment = "development"
+core_url = "http://127.0.0.1:8081"
+tunnel_ca_dir = "./var/tunnel-ca"
+tunnel_domain = "sb.wrapt.example"
+preview_domain = "preview.localhost:8090"
+preview_scheme = "http"
+
+[telemetry]
+service_name = "wrapt-gateway"
+environment = "development"
+log_format = "json"
+log_filter = "info"

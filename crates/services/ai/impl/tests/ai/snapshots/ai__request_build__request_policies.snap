@@ -1,0 +1,310 @@
+---
+source: crates/services/ai/impl/tests/ai/request_build.rs
+expression: cases
+---
+{
+  "cache_1h": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "system": [
+        {
+          "cache_control": {
+            "ttl": "1h",
+            "type": "ephemeral"
+          },
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      },
+      "tool_choice": {
+        "type": "auto"
+      },
+      "tools": [
+        {
+          "description": "Find fictional facts.",
+          "input_schema": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          },
+          "name": "sample_lookup",
+          "strict": true
+        }
+      ]
+    }
+  },
+  "cache_5m": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "system": [
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "fallback": {
+    "needs_fallback_beta": true,
+    "params": {
+      "fallbacks": "default",
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "haiku_medium": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "output_config": {
+        "effort": "medium"
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "json": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low",
+        "format": {
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "answer"
+            ],
+            "type": "object"
+          },
+          "type": "json_schema"
+        }
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "plain": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "sonnet_high": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "output_config": {
+        "effort": "high"
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      }
+    }
+  },
+  "web_search": {
+    "needs_fallback_beta": false,
+    "params": {
+      "inference_geo": "global",
+      "max_tokens": 4000,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "Find fictional.example.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "claude-opus-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "system": [
+        {
+          "text": "Static fictional instructions.",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "display": "omitted",
+        "type": "adaptive"
+      },
+      "tool_choice": {
+        "type": "auto"
+      },
+      "tools": [
+        {
+          "max_uses": 1,
+          "name": "web_search",
+          "type": "web_search_20250305"
+        }
+      ]
+    }
+  }
+}

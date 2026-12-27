@@ -1,0 +1,9 @@
+# Oracle pins not covered by GrowthBook's own hashed packages/stats/requirements.txt (plan D5).
+# Install with: pip install --require-hashes --no-deps -r requirements-extra.txt
+# ssrm-test declares the obsolete `typing` backport as a dependency, hence --no-deps;
+# its other runtime needs (numpy, scipy, pandas) come from GrowthBook's pins, plus toolz.
+ssrm-test==0.1.5 \
+    --hash=sha256:75c8e2758c486be7be904c181abdb4354255caf20b1ce77f4721e7132d64c898 \
+    --hash=sha256:5f968115429f05d447fb5a6285a67c7626cb99686f0ad98502a4a8946e470ea3
+toolz==0.10.0 \
+    --hash=sha256:08fdd5ef7c96480ad11c12d472de21acd32359996f69a5259299b540feba4560

@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "TaskStatus": {
+      "description": "The fixed workflow, in board order (ADR-0030).",
+      "oneOf": [
+        {
+          "const": "suggested",
+          "description": "Awaiting triage; entered only by suggestion creation or restoration.",
+          "type": "string"
+        },
+        {
+          "const": "backlog",
+          "description": "Planned but not ready to start.",
+          "type": "string"
+        },
+        {
+          "const": "todo",
+          "description": "Ready to start; people's default.",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "Work has started.",
+          "type": "string"
+        },
+        {
+          "const": "in_review",
+          "description": "Work is awaiting review.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Completed successfully.",
+          "type": "string"
+        },
+        {
+          "const": "canceled",
+          "description": "Closed with a cancellation reason.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.suggestion_accepted`.",
+  "properties": {
+    "assignee_id": {
+      "default": null,
+      "description": "Assignee after acceptance.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/TaskStatus",
+      "description": "Accepted status (`todo` or `backlog`)."
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "SuggestionAcceptedV1",
+  "type": "object"
+}

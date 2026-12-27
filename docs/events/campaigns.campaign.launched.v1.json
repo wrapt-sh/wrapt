@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "CampaignStatus": {
+      "description": "Where a campaign is in its life (ADR-0104 \"Lifecycle\").",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Being written; nothing is committed.",
+          "type": "string"
+        },
+        {
+          "const": "planned",
+          "description": "Ready to launch: owner, dates and channels are set.",
+          "type": "string"
+        },
+        {
+          "const": "live",
+          "description": "Running.",
+          "type": "string"
+        },
+        {
+          "const": "paused",
+          "description": "Temporarily stopped, to be resumed.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "Ended early, with a reason.",
+          "type": "string"
+        },
+        {
+          "const": "completed",
+          "description": "Ran to its end.",
+          "type": "string"
+        },
+        {
+          "const": "measuring",
+          "description": "Waiting for the readout windows and a verdict.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Judged; only the verdict can be corrected.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.launched`.",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/CampaignStatus",
+      "description": "The status before."
+    }
+  },
+  "required": [
+    "from"
+  ],
+  "title": "CampaignLaunchedV1",
+  "type": "object"
+}

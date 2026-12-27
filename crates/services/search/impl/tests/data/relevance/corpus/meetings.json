@@ -1,0 +1,2853 @@
+[
+ {
+  "ref": "M-1",
+  "kind": "meeting",
+  "title": "Northwind: pilot week 3",
+  "subtitle": "2026-07-28 · Northwind Traders",
+  "body": "Recorded meeting with Chloe Martin, Sofia Marchetti, Thijs de Vries.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-28T16:00:00Z",
+  "occurred_at": "2026-07-28T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Sofia Marchetti: Three weeks in, the warehouse managers like the Monday report, but the seat import dropped two people with accents in their names.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nSofia Marchetti: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Chloe Martin: The missing permissions for the finance group are fixed as of this morning, so Thijs can see the cost centre breakdown.\nThijs de Vries: Thanks, that clears it up for me, I will update the ticket right after the call.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-17"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Thijs de Vries: Our biggest worry is the month end close, when the scheduled reports arrive late and my team starts without them.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow.\nThijs de Vries: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Chloe Martin: I will ask engineering to move the report rollup to its own queue and we will confirm the change on Friday.\nThijs de Vries: We should check whether anything else depends on this before we change it.\nChloe Martin: I think that is reasonable, but I would like to see the numbers before we commit.\nThijs de Vries: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Sofia Marchetti: If the import and the report timing are fixed, we can add the second warehouse in September.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow.\nSofia Marchetti: I can take that, but I need two days to look at it properly.\nChloe Martin: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 355000,
+     "end_ms": 415000,
+     "speaker": "P-17"
+    },
+    "title": "Northwind: pilot week 3 · Northwind Traders",
+    "body": "Thijs de Vries: Please send the cost centre invoice samples before the end of the week so we can check the layout.\nSofia Marchetti: Is anyone blocked by this? If so, say it now and we will sort it out.\nThijs de Vries: My only worry is the timeline, because other work is already queued behind it.\nSofia Marchetti: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Seat import problem with accented names",
+    "body": "Topic discussed in Northwind: pilot week 3: Seat import problem with accented names."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Month end report timing",
+    "body": "Topic discussed in Northwind: pilot week 3: Month end report timing."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 275000
+    },
+    "title": "Second warehouse plan",
+    "body": "Topic discussed in Northwind: pilot week 3: Second warehouse plan."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Move the report rollup to its own queue",
+    "body": "Decision in Northwind: pilot week 3: Move the report rollup to its own queue."
+   }
+  ]
+ },
+ {
+  "ref": "M-2",
+  "kind": "meeting",
+  "title": "Northwind: pilot week 1",
+  "subtitle": "2026-07-14 · Northwind Traders",
+  "body": "Recorded meeting with Chloe Martin, Sofia Marchetti.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-14T16:00:00Z",
+  "occurred_at": "2026-07-14T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot week 1 · Northwind Traders",
+    "body": "Chloe Martin: Welcome to week one. Today we connect the data source and invite the first twelve warehouse users.\nSofia Marchetti: Thanks, that clears it up for me, I will update the ticket right after the call.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call.\nSofia Marchetti: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot week 1 · Northwind Traders",
+    "body": "Sofia Marchetti: Our data comes from a nightly file drop, so the first dashboard will show yesterday's numbers.\nChloe Martin: I think that is reasonable, but I would like to see the numbers before we commit.\nSofia Marchetti: I think that is reasonable, but I would like to see the numbers before we commit.\nChloe Martin: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot week 1 · Northwind Traders",
+    "body": "Chloe Martin: I created a shared channel where your team can post questions and we answer within a business day.\nSofia Marchetti: Thanks, that clears it up for me, I will update the ticket right after the call.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nSofia Marchetti: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot week 1 · Northwind Traders",
+    "body": "Sofia Marchetti: Two managers could not log in because their invitation went to a spam folder.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow.\nSofia Marchetti: Is anyone blocked by this? If so, say it now and we will sort it out.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot week 1 · Northwind Traders",
+    "body": "Chloe Martin: Let's agree the three goals for the pilot: late shipments, stock levels and weekly cost reports.\nSofia Marchetti: We should check whether anything else depends on this before we change it.\nChloe Martin: We should check whether anything else depends on this before we change it.\nSofia Marchetti: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 275000
+    },
+    "title": "Pilot goals and success criteria",
+    "body": "Topic discussed in Northwind: pilot week 1: Pilot goals and success criteria."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Data connection",
+    "body": "Topic discussed in Northwind: pilot week 1: Data connection."
+   }
+  ]
+ },
+ {
+  "ref": "M-3",
+  "kind": "meeting",
+  "title": "Northwind: pilot retrospective",
+  "subtitle": "2026-10-18 · Northwind Traders",
+  "body": "Recorded meeting with Chloe Martin, Sofia Marchetti, Thijs de Vries, Liam Brandt.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-18T16:00:00Z",
+  "occurred_at": "2026-10-18T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Sofia Marchetti: Looking back, the pilot delivered what we hoped for, though the first month was rougher than we expected.\nChloe Martin: That matches what we saw last week, so I am fairly confident about it.\nSofia Marchetti: Let's keep it simple first and add the detail once we know it works.\nLiam Brandt: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-2"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Liam Brandt: The reporting latency at month end was the main complaint, and we have a fix scheduled for the next sprint.\nSofia Marchetti: Can you share the document afterwards so the rest of the team can comment?\nLiam Brandt: Agreed, and let's revisit it at the next meeting if it is still open.\nChloe Martin: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-17"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Thijs de Vries: Splitting invoices by cost centre would save my team about two days of manual work each month.\nLiam Brandt: I can take that, but I need two days to look at it properly.\nThijs de Vries: Is anyone blocked by this? If so, say it now and we will sort it out.\nSofia Marchetti: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-9"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Chloe Martin: We learned that training the managers in the second week mattered more than any feature we shipped.\nSofia Marchetti: I think that is reasonable, but I would like to see the numbers before we commit.\nChloe Martin: Let's keep it simple first and add the detail once we know it works.\nLiam Brandt: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-15"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Sofia Marchetti: We would like to move from the pilot to a paid plan before the end of the year if the price is agreed.\nThijs de Vries: Thanks, that clears it up for me, I will update the ticket right after the call.\nSofia Marchetti: I can take that, but I need two days to look at it properly.\nChloe Martin: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 355000,
+     "end_ms": 415000,
+     "speaker": "P-2"
+    },
+    "title": "Northwind: pilot retrospective · Northwind Traders",
+    "body": "Liam Brandt: I will turn these notes into tasks and share the list in the shared channel by Wednesday.\nThijs de Vries: Good point, I had not thought about how that looks from the customer side.\nLiam Brandt: That matches what we saw last week, so I am fairly confident about it.\nSofia Marchetti: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "What worked in the pilot",
+    "body": "Topic discussed in Northwind: pilot retrospective: What worked in the pilot."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Invoice splitting by cost centre",
+    "body": "Topic discussed in Northwind: pilot retrospective: Invoice splitting by cost centre."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 275000
+    },
+    "title": "Moving to a paid plan",
+    "body": "Topic discussed in Northwind: pilot retrospective: Moving to a paid plan."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 275000
+    },
+    "title": "Convert to a paid plan after the price is agreed",
+    "body": "Decision in Northwind: pilot retrospective: Convert to a paid plan after the price is agreed."
+   }
+  ]
+ },
+ {
+  "ref": "M-4",
+  "kind": "meeting",
+  "title": "Southwind: pilot kickoff",
+  "subtitle": "2026-03-25 · Southwind Logistics",
+  "body": "Recorded meeting with Chloe Martin, Ines Carvalho, Rui Almeida.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-25T16:00:00Z",
+  "occurred_at": "2026-03-25T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-19"
+    },
+    "title": "Southwind: pilot kickoff · Southwind Logistics",
+    "body": "Rui Almeida: Our supervisors need one screen that shows which shipments are late before the morning shift starts.\nChloe Martin: That matches what we saw last week, so I am fairly confident about it.\nRui Almeida: We should check whether anything else depends on this before we change it.\nChloe Martin: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-18"
+    },
+    "title": "Southwind: pilot kickoff · Southwind Logistics",
+    "body": "Ines Carvalho: The warehouse in Porto is not part of the pilot, only Lisbon for now.\nRui Almeida: We have seen similar requests before, so we can reuse most of the earlier work.\nInes Carvalho: My only worry is the timeline, because other work is already queued behind it.\nRui Almeida: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-9"
+    },
+    "title": "Southwind: pilot kickoff · Southwind Logistics",
+    "body": "Chloe Martin: Success means eight of the ten supervisors open the dashboard four days a week by the end of week two.\nInes Carvalho: Can you share the document afterwards so the rest of the team can comment?\nChloe Martin: I think that is reasonable, but I would like to see the numbers before we commit.\nInes Carvalho: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-19"
+    },
+    "title": "Southwind: pilot kickoff · Southwind Logistics",
+    "body": "Rui Almeida: I will personally walk the supervisors through the dashboard in the first training session.\nInes Carvalho: Let's make sure we write that down and give it an owner before the call ends.\nRui Almeida: My only worry is the timeline, because other work is already queued behind it.\nInes Carvalho: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-18"
+    },
+    "title": "Southwind: pilot kickoff · Southwind Logistics",
+    "body": "Ines Carvalho: Please make sure the data does not leave the European Union, that is a hard requirement from our legal team.\nChloe Martin: We should check whether anything else depends on this before we change it.\nInes Carvalho: I will put a short summary in the channel so people who missed the call can follow.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Pilot scope for Lisbon",
+    "body": "Topic discussed in Southwind: pilot kickoff: Pilot scope for Lisbon."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Success criteria",
+    "body": "Topic discussed in Southwind: pilot kickoff: Success criteria."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 65000
+    },
+    "title": "Start with Lisbon only",
+    "body": "Decision in Southwind: pilot kickoff: Start with Lisbon only."
+   }
+  ]
+ },
+ {
+  "ref": "M-5",
+  "kind": "meeting",
+  "title": "Pricing experiment review: annual discount banner",
+  "subtitle": "2026-10-12 · Growth",
+  "body": "Recorded meeting with Elena Petrova, Liam Brandt, Mia Lindqvist.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T16:00:00Z",
+  "occurred_at": "2026-10-12T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-7"
+    },
+    "title": "Pricing experiment review: annual discount banner · Growth",
+    "body": "Elena Petrova: The banner variant is live for ten percent of pricing page visitors since Monday.\nLiam Brandt: Let's keep it simple first and add the detail once we know it works.\nElena Petrova: We should check whether anything else depends on this before we change it.\nLiam Brandt: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-13"
+    },
+    "title": "Pricing experiment review: annual discount banner · Growth",
+    "body": "Mia Lindqvist: With the current traffic we will need about three weeks to reach the sample size for annual plan starts.\nLiam Brandt: Agreed, and let's revisit it at the next meeting if it is still open.\nMia Lindqvist: I will put a short summary in the channel so people who missed the call can follow.\nLiam Brandt: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-2"
+    },
+    "title": "Pricing experiment review: annual discount banner · Growth",
+    "body": "Liam Brandt: My concern is that two free months trains customers to wait for a discount before buying.\nElena Petrova: Thanks, that clears it up for me, I will update the ticket right after the call.\nLiam Brandt: We have seen similar requests before, so we can reuse most of the earlier work.\nElena Petrova: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-13"
+    },
+    "title": "Pricing experiment review: annual discount banner · Growth",
+    "body": "Mia Lindqvist: The guardrail is monthly plan starts: if they fall by more than five percent we stop the test.\nLiam Brandt: Good point, I had not thought about how that looks from the customer side.\nMia Lindqvist: Let's make sure we write that down and give it an owner before the call ends.\nLiam Brandt: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-7"
+    },
+    "title": "Pricing experiment review: annual discount banner · Growth",
+    "body": "Elena Petrova: I suggest we also try the banner inside the app header, but only after the first readout.\nLiam Brandt: I can take that, but I need two days to look at it properly.\nElena Petrova: I will put a short summary in the channel so people who missed the call can follow.\nLiam Brandt: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Sample size and duration",
+    "body": "Topic discussed in Pricing experiment review: annual discount banner: Sample size and duration."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Risk of discount training",
+    "body": "Topic discussed in Pricing experiment review: annual discount banner: Risk of discount training."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 65000
+    },
+    "title": "Run for three weeks before the first readout",
+    "body": "Decision in Pricing experiment review: annual discount banner: Run for three weeks before the first readout."
+   }
+  ]
+ },
+ {
+  "ref": "M-6",
+  "kind": "meeting",
+  "title": "Weekly product sync",
+  "subtitle": "2026-10-21 · Product",
+  "body": "Recorded meeting with Liam Brandt, Priya Nair, Elena Petrova, Chloe Martin.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-21T16:00:00Z",
+  "occurred_at": "2026-10-21T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-2"
+    },
+    "title": "Weekly product sync · Product",
+    "body": "Liam Brandt: First item is the onboarding checklist. Priya, where are the final screens?\nPriya Nair: I will put a short summary in the channel so people who missed the call can follow.\nLiam Brandt: Let's keep it simple first and add the detail once we know it works.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-5"
+    },
+    "title": "Weekly product sync · Product",
+    "body": "Priya Nair: The three-step version is ready and I only need one more pass on the empty states.\nElena Petrova: I think that is reasonable, but I would like to see the numbers before we commit.\nPriya Nair: I can take that, but I need two days to look at it properly.\nLiam Brandt: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-7"
+    },
+    "title": "Weekly product sync · Product",
+    "body": "Elena Petrova: The trial length test is waiting for legal to confirm the wording of the cancellation text.\nChloe Martin: We should check whether anything else depends on this before we change it.\nElena Petrova: Let's make sure we write that down and give it an owner before the call ends.\nPriya Nair: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-9"
+    },
+    "title": "Weekly product sync · Product",
+    "body": "Chloe Martin: Northwind asked again about the seat import; I will check with the backend team today.\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?\nChloe Martin: Is anyone blocked by this? If so, say it now and we will sort it out.\nElena Petrova: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-2"
+    },
+    "title": "Weekly product sync · Product",
+    "body": "Liam Brandt: Let's ship the three-step checklist to ten percent of new workspaces on Monday and watch activation.\nElena Petrova: I can take that, but I need two days to look at it properly.\nLiam Brandt: I will put a short summary in the channel so people who missed the call can follow.\nPriya Nair: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Onboarding checklist status",
+    "body": "Topic discussed in Weekly product sync: Onboarding checklist status."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Trial length test",
+    "body": "Topic discussed in Weekly product sync: Trial length test."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 275000
+    },
+    "title": "Ship the checklist to ten percent on Monday",
+    "body": "Decision in Weekly product sync: Ship the checklist to ten percent on Monday."
+   }
+  ]
+ },
+ {
+  "ref": "M-7",
+  "kind": "meeting",
+  "title": "Ledger migration standup",
+  "subtitle": "2026-09-30 · Billing",
+  "body": "Recorded meeting with Sofia Reyes, Tomas Novak, Mia Lindqvist.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-30T16:00:00Z",
+  "occurred_at": "2026-09-30T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-1"
+    },
+    "title": "Ledger migration standup · Billing",
+    "body": "Sofia Reyes: The nightly exports now read from the ledger and the totals match the old tables for the last five days.\nTomas Novak: Agreed, and let's revisit it at the next meeting if it is still open.\nSofia Reyes: Can you share the document afterwards so the rest of the team can comment?\nTomas Novak: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-12"
+    },
+    "title": "Ledger migration standup · Billing",
+    "body": "Tomas Novak: One difference remains: credit notes are listed with a positive sign in the old export and a negative sign in the new one.\nMia Lindqvist: Is anyone blocked by this? If so, say it now and we will sort it out.\nTomas Novak: Let's make sure we write that down and give it an owner before the call ends.\nMia Lindqvist: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-13"
+    },
+    "title": "Ledger migration standup · Billing",
+    "body": "Mia Lindqvist: Finance reads the file on the first of the month, so we must not change the column order or the sign convention.\nSofia Reyes: Thanks, that clears it up for me, I will update the ticket right after the call.\nMia Lindqvist: Good point, I had not thought about how that looks from the customer side.\nSofia Reyes: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-1"
+    },
+    "title": "Ledger migration standup · Billing",
+    "body": "Sofia Reyes: I will add a compatibility switch for the sign and remove it after finance updates their spreadsheet.\nMia Lindqvist: Agreed, and let's revisit it at the next meeting if it is still open.\nSofia Reyes: Let's keep it simple first and add the detail once we know it works.\nMia Lindqvist: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-12"
+    },
+    "title": "Ledger migration standup · Billing",
+    "body": "Tomas Novak: Once the switch is in, we can delete the legacy cron entries and close the cleanup task.\nSofia Reyes: Good point, I had not thought about how that looks from the customer side.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nSofia Reyes: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Matching totals with the old exports",
+    "body": "Topic discussed in Ledger migration standup: Matching totals with the old exports."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Credit note sign convention",
+    "body": "Topic discussed in Ledger migration standup: Credit note sign convention."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Keep the old sign convention behind a switch",
+    "body": "Decision in Ledger migration standup: Keep the old sign convention behind a switch."
+   }
+  ]
+ },
+ {
+  "ref": "M-8",
+  "kind": "meeting",
+  "title": "Postgres upgrade rehearsal debrief",
+  "subtitle": "2026-10-14 · Infrastructure",
+  "body": "Recorded meeting with Mateo Silva, Tomas Novak, Daniel Okafor.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T16:00:00Z",
+  "occurred_at": "2026-10-14T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-4"
+    },
+    "title": "Postgres upgrade rehearsal debrief · Infrastructure",
+    "body": "Mateo Silva: The rehearsal switched over in ninety-four seconds, well inside our five minute budget.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nMateo Silva: Agreed, and let's revisit it at the next meeting if it is still open.\nTomas Novak: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-12"
+    },
+    "title": "Postgres upgrade rehearsal debrief · Infrastructure",
+    "body": "Tomas Novak: The sequences were not copied by logical replication, so the first insert after the switch failed.\nDaniel Okafor: Can you share the document afterwards so the rest of the team can comment?\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nDaniel Okafor: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-4"
+    },
+    "title": "Postgres upgrade rehearsal debrief · Infrastructure",
+    "body": "Mateo Silva: I added a step to reset all sequences from the maximum id and the second rehearsal went through cleanly.\nTomas Novak: Let's make sure we write that down and give it an owner before the call ends.\nMateo Silva: I think that is reasonable, but I would like to see the numbers before we commit.\nTomas Novak: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-14"
+    },
+    "title": "Postgres upgrade rehearsal debrief · Infrastructure",
+    "body": "Daniel Okafor: Support wants a status banner two days before the window and a message when we are back.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nDaniel Okafor: I will put a short summary in the channel so people who missed the call can follow.\nTomas Novak: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-4"
+    },
+    "title": "Postgres upgrade rehearsal debrief · Infrastructure",
+    "body": "Mateo Silva: We will do the real upgrade on a Sunday night when traffic is lowest.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nMateo Silva: My only worry is the timeline, because other work is already queued behind it.\nTomas Novak: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Switchover time",
+    "body": "Topic discussed in Postgres upgrade rehearsal debrief: Switchover time."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Sequence reset problem",
+    "body": "Topic discussed in Postgres upgrade rehearsal debrief: Sequence reset problem."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 275000
+    },
+    "title": "Do the real upgrade on a Sunday night",
+    "body": "Decision in Postgres upgrade rehearsal debrief: Do the real upgrade on a Sunday night."
+   }
+  ]
+ },
+ {
+  "ref": "M-9",
+  "kind": "meeting",
+  "title": "Onboarding checklist design review",
+  "subtitle": "2026-09-15 · Product",
+  "body": "Recorded meeting with Priya Nair, Liam Brandt, Mia Lindqvist.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-15T16:00:00Z",
+  "occurred_at": "2026-09-15T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-5"
+    },
+    "title": "Onboarding checklist design review · Product",
+    "body": "Priya Nair: The old checklist had five steps and almost nobody finished it, so I cut it to three.\nLiam Brandt: I can take that, but I need two days to look at it properly.\nPriya Nair: Let's keep it simple first and add the detail once we know it works.\nLiam Brandt: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-13"
+    },
+    "title": "Onboarding checklist design review · Product",
+    "body": "Mia Lindqvist: The data says that users who invite a teammate in the first week are twice as likely to stay.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nMia Lindqvist: Can you share the document afterwards so the rest of the team can comment?\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-2"
+    },
+    "title": "Onboarding checklist design review · Product",
+    "body": "Liam Brandt: Then inviting a teammate must be the first step, not the fourth.\nPriya Nair: Thanks, that clears it up for me, I will update the ticket right after the call.\nLiam Brandt: Is anyone blocked by this? If so, say it now and we will sort it out.\nPriya Nair: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-5"
+    },
+    "title": "Onboarding checklist design review · Product",
+    "body": "Priya Nair: I want a small celebration when the last step is done, but nothing that blocks the user.\nMia Lindqvist: Agreed, and let's revisit it at the next meeting if it is still open.\nPriya Nair: Good point, I had not thought about how that looks from the customer side.\nMia Lindqvist: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-13"
+    },
+    "title": "Onboarding checklist design review · Product",
+    "body": "Mia Lindqvist: We need events for each step view and completion before the launch, otherwise we cannot measure it.\nPriya Nair: Let's keep it simple first and add the detail once we know it works.\nMia Lindqvist: I think that is reasonable, but I would like to see the numbers before we commit.\nPriya Nair: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Why three steps",
+    "body": "Topic discussed in Onboarding checklist design review: Why three steps."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Invite first",
+    "body": "Topic discussed in Onboarding checklist design review: Invite first."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 130000
+    },
+    "title": "Invite a teammate becomes the first step",
+    "body": "Decision in Onboarding checklist design review: Invite a teammate becomes the first step."
+   }
+  ]
+ },
+ {
+  "ref": "M-10",
+  "kind": "meeting",
+  "title": "Security review: partner webhooks",
+  "subtitle": "2026-08-26 · Security",
+  "body": "Recorded meeting with Noah Fischer, Tomas Novak.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-26T16:00:00Z",
+  "occurred_at": "2026-08-26T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-6"
+    },
+    "title": "Security review: partner webhooks · Security",
+    "body": "Noah Fischer: The receiver verifies the signature, but it does not check the timestamp, so a captured request can be replayed.\nTomas Novak: Let's keep it simple first and add the detail once we know it works.\nNoah Fischer: Let's make sure we write that down and give it an owner before the call ends.\nTomas Novak: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-12"
+    },
+    "title": "Security review: partner webhooks · Security",
+    "body": "Tomas Novak: We can reject anything older than five minutes and keep a short cache of recent delivery ids.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nTomas Novak: Let's keep it simple first and add the detail once we know it works.\nNoah Fischer: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-6"
+    },
+    "title": "Security review: partner webhooks · Security",
+    "body": "Noah Fischer: Also support two active secrets during rotation, otherwise partners lose deliveries when we rotate.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nTomas Novak: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-12"
+    },
+    "title": "Security review: partner webhooks · Security",
+    "body": "Tomas Novak: I will add the rotation window and a test with a replayed request this sprint.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nTomas Novak: Thanks, that clears it up for me, I will update the ticket right after the call.\nNoah Fischer: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-6"
+    },
+    "title": "Security review: partner webhooks · Security",
+    "body": "Tomas Novak: Is anyone blocked by this? If so, say it now and we will sort it out.\nNoah Fischer: I will put a short summary in the channel so people who missed the call can follow.\nTomas Novak: Can you share the document afterwards so the rest of the team can comment?\nNoah Fischer: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Replay protection",
+    "body": "Topic discussed in Security review: partner webhooks: Replay protection."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Secret rotation",
+    "body": "Topic discussed in Security review: partner webhooks: Secret rotation."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 65000
+    },
+    "title": "Reject requests older than five minutes",
+    "body": "Decision in Security review: partner webhooks: Reject requests older than five minutes."
+   }
+  ]
+ },
+ {
+  "ref": "M-11",
+  "kind": "meeting",
+  "title": "SOC 2 kickoff with Umbra Security",
+  "subtitle": "2026-09-16 · Security",
+  "body": "Recorded meeting with Noah Fischer, Katarina Horvat, Mateo Silva.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-16T16:00:00Z",
+  "occurred_at": "2026-09-16T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-36"
+    },
+    "title": "SOC 2 kickoff with Umbra Security · Security",
+    "body": "Katarina Horvat: Auditors do not accept screenshots for access reviews; we need exports from the source systems.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nKatarina Horvat: Thanks, that clears it up for me, I will update the ticket right after the call.\nNoah Fischer: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-6"
+    },
+    "title": "SOC 2 kickoff with Umbra Security · Security",
+    "body": "Noah Fischer: We will pull the quarterly access review from the identity provider and the source host.\nMateo Silva: Thanks, that clears it up for me, I will update the ticket right after the call.\nNoah Fischer: I will put a short summary in the channel so people who missed the call can follow.\nMateo Silva: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-36"
+    },
+    "title": "SOC 2 kickoff with Umbra Security · Security",
+    "body": "Katarina Horvat: The observation window should start now and run until the end of December to be safe.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nKatarina Horvat: Good point, I had not thought about how that looks from the customer side.\nNoah Fischer: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-4"
+    },
+    "title": "SOC 2 kickoff with Umbra Security · Security",
+    "body": "Mateo Silva: Change management evidence is in the deployment tool, I can export every production change with its approver.\nKatarina Horvat: Let's keep it simple first and add the detail once we know it works.\nMateo Silva: That matches what we saw last week, so I am fairly confident about it.\nKatarina Horvat: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-6"
+    },
+    "title": "SOC 2 kickoff with Umbra Security · Security",
+    "body": "Noah Fischer: Vendor reviews are the weakest area, so let's finish the open questionnaires first.\nKatarina Horvat: I will put a short summary in the channel so people who missed the call can follow.\nNoah Fischer: Good point, I had not thought about how that looks from the customer side.\nKatarina Horvat: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Evidence rules",
+    "body": "Topic discussed in SOC 2 kickoff with Umbra Security: Evidence rules."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Audit timeline",
+    "body": "Topic discussed in SOC 2 kickoff with Umbra Security: Audit timeline."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 130000
+    },
+    "title": "Observation window starts now",
+    "body": "Decision in SOC 2 kickoff with Umbra Security: Observation window starts now."
+   }
+  ]
+ },
+ {
+  "ref": "M-12",
+  "kind": "meeting",
+  "title": "Bluefin Analytics: quarterly business review",
+  "subtitle": "2026-10-12 · Bluefin Analytics",
+  "body": "Recorded meeting with Chloe Martin, Liam O'Connor, Dana Whitfield.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T16:00:00Z",
+  "occurred_at": "2026-10-12T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-9"
+    },
+    "title": "Bluefin Analytics: quarterly business review · Bluefin Analytics",
+    "body": "Chloe Martin: Over the quarter your team created forty-one dashboards and the report exports grew by a third.\nLiam O'Connor: I can take that, but I need two days to look at it properly.\nChloe Martin: We should check whether anything else depends on this before we change it.\nLiam O'Connor: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-16"
+    },
+    "title": "Bluefin Analytics: quarterly business review · Bluefin Analytics",
+    "body": "Liam O'Connor: The connector saves my analysts about six hours a week, which is the reason we expanded to the second office.\nDana Whitfield: Good point, I had not thought about how that looks from the customer side.\nLiam O'Connor: Is anyone blocked by this? If so, say it now and we will sort it out.\nDana Whitfield: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-22"
+    },
+    "title": "Bluefin Analytics: quarterly business review · Bluefin Analytics",
+    "body": "Dana Whitfield: From the procurement side, the security questionnaire answers were helpful and fast.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nDana Whitfield: My only worry is the timeline, because other work is already queued behind it.\nChloe Martin: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-16"
+    },
+    "title": "Bluefin Analytics: quarterly business review · Bluefin Analytics",
+    "body": "Liam O'Connor: What we are missing is scheduled report emails, our clients ask for a PDF every Monday morning.\nDana Whitfield: Agreed, and let's revisit it at the next meeting if it is still open.\nLiam O'Connor: I can take that, but I need two days to look at it properly.\nDana Whitfield: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-9"
+    },
+    "title": "Bluefin Analytics: quarterly business review · Bluefin Analytics",
+    "body": "Chloe Martin: I will bring that to the product team and give you a date at the next review.\nLiam O'Connor: Is anyone blocked by this? If so, say it now and we will sort it out.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow.\nLiam O'Connor: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Usage over the quarter",
+    "body": "Topic discussed in Bluefin Analytics: quarterly business review: Usage over the quarter."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 205000
+    },
+    "title": "Scheduled report emails request",
+    "body": "Topic discussed in Bluefin Analytics: quarterly business review: Scheduled report emails request."
+   }
+  ]
+ },
+ {
+  "ref": "M-13",
+  "kind": "meeting",
+  "title": "Hiring sync: senior backend role",
+  "subtitle": "2026-10-09 · People",
+  "body": "Recorded meeting with Hana Kowalski, Liam Brandt, Tomas Novak.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T16:00:00Z",
+  "occurred_at": "2026-10-09T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-11"
+    },
+    "title": "Hiring sync: senior backend role · People",
+    "body": "Hana Kowalski: We have nine candidates in the pipeline and three at the technical interview stage.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nHana Kowalski: We should check whether anything else depends on this before we change it.\nLiam Brandt: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-12"
+    },
+    "title": "Hiring sync: senior backend role · People",
+    "body": "Tomas Novak: The coding exercise is too long. Candidates need ninety minutes, not three hours.\nLiam Brandt: Is anyone blocked by this? If so, say it now and we will sort it out.\nTomas Novak: I will put a short summary in the channel so people who missed the call can follow.\nLiam Brandt: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-11"
+    },
+    "title": "Hiring sync: senior backend role · People",
+    "body": "Hana Kowalski: I will shorten the exercise and add the shared scorecard so every interviewer scores the same criteria.\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?\nHana Kowalski: Is anyone blocked by this? If so, say it now and we will sort it out.\nLiam Brandt: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-2"
+    },
+    "title": "Hiring sync: senior backend role · People",
+    "body": "Liam Brandt: We should decide the salary band before the final interviews, otherwise we lose people at the offer stage.\nTomas Novak: Is anyone blocked by this? If so, say it now and we will sort it out.\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?\nTomas Novak: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-2"
+    },
+    "title": "Hiring sync: senior backend role · People",
+    "body": "Hana Kowalski: That matches what we saw last week, so I am fairly confident about it.\nLiam Brandt: Is anyone blocked by this? If so, say it now and we will sort it out.\nHana Kowalski: We have seen similar requests before, so we can reuse most of the earlier work.\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Pipeline status",
+    "body": "Topic discussed in Hiring sync: senior backend role: Pipeline status."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Coding exercise length",
+    "body": "Topic discussed in Hiring sync: senior backend role: Coding exercise length."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 130000
+    },
+    "title": "Shorten the coding exercise to ninety minutes",
+    "body": "Decision in Hiring sync: senior backend role: Shorten the coding exercise to ninety minutes."
+   }
+  ]
+ },
+ {
+  "ref": "M-14",
+  "kind": "meeting",
+  "title": "Mobile release 4.2 go or no-go",
+  "subtitle": "2026-06-18 · Mobile",
+  "body": "Recorded meeting with Jonas Weber, Priya Nair, Daniel Okafor.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-18T16:00:00Z",
+  "occurred_at": "2026-06-18T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-8"
+    },
+    "title": "Mobile release 4.2 go or no-go · Mobile",
+    "body": "Jonas Weber: Crash-free sessions are at 99.7 percent in the beta, above our 99.5 threshold.\nPriya Nair: I think that is reasonable, but I would like to see the numbers before we commit.\nJonas Weber: Let's keep it simple first and add the detail once we know it works.\nPriya Nair: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-5"
+    },
+    "title": "Mobile release 4.2 go or no-go · Mobile",
+    "body": "Priya Nair: The German screenshots are done, the French ones still show the old checklist.\nDaniel Okafor: I will put a short summary in the channel so people who missed the call can follow.\nPriya Nair: Is anyone blocked by this? If so, say it now and we will sort it out.\nDaniel Okafor: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-14"
+    },
+    "title": "Mobile release 4.2 go or no-go · Mobile",
+    "body": "Daniel Okafor: Support is ready with a macro for the new export button.\nJonas Weber: That matches what we saw last week, so I am fairly confident about it.\nDaniel Okafor: We should check whether anything else depends on this before we change it.\nJonas Weber: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-8"
+    },
+    "title": "Mobile release 4.2 go or no-go · Mobile",
+    "body": "Jonas Weber: I recommend a ten percent rollout today and a full release on Thursday if nothing breaks.\nDaniel Okafor: We should check whether anything else depends on this before we change it.\nJonas Weber: We should check whether anything else depends on this before we change it.\nDaniel Okafor: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-5"
+    },
+    "title": "Mobile release 4.2 go or no-go · Mobile",
+    "body": "Jonas Weber: I think that is reasonable, but I would like to see the numbers before we commit.\nPriya Nair: Is anyone blocked by this? If so, say it now and we will sort it out.\nJonas Weber: I can take that, but I need two days to look at it properly.\nPriya Nair: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Beta stability",
+    "body": "Topic discussed in Mobile release 4.2 go or no-go: Beta stability."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Screenshots and store listing",
+    "body": "Topic discussed in Mobile release 4.2 go or no-go: Screenshots and store listing."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Go with a ten percent rollout today",
+    "body": "Decision in Mobile release 4.2 go or no-go: Go with a ten percent rollout today."
+   }
+  ]
+ },
+ {
+  "ref": "M-15",
+  "kind": "meeting",
+  "title": "Android push notification triage",
+  "subtitle": "2026-10-07 · Mobile",
+  "body": "Recorded meeting with Jonas Weber, Daniel Okafor, Tomas Novak.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-07T16:00:00Z",
+  "occurred_at": "2026-10-07T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-14"
+    },
+    "title": "Android push notification triage · Mobile",
+    "body": "Daniel Okafor: We have thirty-one tickets from Android users who say they never receive notifications.\nJonas Weber: That matches what we saw last week, so I am fairly confident about it.\nDaniel Okafor: Let's make sure we write that down and give it an owner before the call ends.\nJonas Weber: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-8"
+    },
+    "title": "Android push notification triage · Mobile",
+    "body": "Jonas Weber: All of them are on Android 14 and the app had been in the background for more than an hour.\nTomas Novak: We have seen similar requests before, so we can reuse most of the earlier work.\nJonas Weber: Let's make sure we write that down and give it an owner before the call ends.\nTomas Novak: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-12"
+    },
+    "title": "Android push notification triage · Mobile",
+    "body": "Tomas Novak: The server logs show the messages are accepted by the push vendor, so the loss happens on the device.\nJonas Weber: That matches what we saw last week, so I am fairly confident about it.\nTomas Novak: Let's make sure we write that down and give it an owner before the call ends.\nJonas Weber: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-8"
+    },
+    "title": "Android push notification triage · Mobile",
+    "body": "Jonas Weber: Sending as high priority fixed it on two of three test phones, so that is our first mitigation.\nTomas Novak: I will put a short summary in the channel so people who missed the call can follow.\nJonas Weber: Is anyone blocked by this? If so, say it now and we will sort it out.\nTomas Novak: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-14"
+    },
+    "title": "Android push notification triage · Mobile",
+    "body": "Daniel Okafor: I will tell the affected customers that a fix is in progress and ask for device models.\nJonas Weber: Thanks, that clears it up for me, I will update the ticket right after the call.\nDaniel Okafor: We have seen similar requests before, so we can reuse most of the earlier work.\nJonas Weber: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Scope of the problem",
+    "body": "Topic discussed in Android push notification triage: Scope of the problem."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 205000
+    },
+    "title": "High priority messages",
+    "body": "Topic discussed in Android push notification triage: High priority messages."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Ship high priority messages as a mitigation",
+    "body": "Decision in Android push notification triage: Ship high priority messages as a mitigation."
+   }
+  ]
+ },
+ {
+  "ref": "M-16",
+  "kind": "meeting",
+  "title": "Data pipelines: backfill planning",
+  "subtitle": "2026-10-04 · Data",
+  "body": "Recorded meeting with Aiko Tanaka, Mia Lindqvist, Mateo Silva.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-04T16:00:00Z",
+  "occurred_at": "2026-10-04T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-3"
+    },
+    "title": "Data pipelines: backfill planning · Data",
+    "body": "Aiko Tanaka: We need to reload twelve months of events into the new warehouse schema without stopping live ingestion.\nMia Lindqvist: Agreed, and let's revisit it at the next meeting if it is still open.\nAiko Tanaka: I can take that, but I need two days to look at it properly.\nMia Lindqvist: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-4"
+    },
+    "title": "Data pipelines: backfill planning · Data",
+    "body": "Mateo Silva: The warehouse cost will spike during the backfill, so please run it at night and in batches by month.\nMia Lindqvist: We should check whether anything else depends on this before we change it.\nMateo Silva: My only worry is the timeline, because other work is already queued behind it.\nMia Lindqvist: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-13"
+    },
+    "title": "Data pipelines: backfill planning · Data",
+    "body": "Mia Lindqvist: After each month, compare the event counts with the old tables and write the difference down.\nAiko Tanaka: I can take that, but I need two days to look at it properly.\nMia Lindqvist: Let's make sure we write that down and give it an owner before the call ends.\nAiko Tanaka: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-3"
+    },
+    "title": "Data pipelines: backfill planning · Data",
+    "body": "Aiko Tanaka: Duplicates from retried client requests are already removed, so the counts should match within a tenth of a percent.\nMateo Silva: Thanks, that clears it up for me, I will update the ticket right after the call.\nAiko Tanaka: Is anyone blocked by this? If so, say it now and we will sort it out.\nMateo Silva: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-13"
+    },
+    "title": "Data pipelines: backfill planning · Data",
+    "body": "Aiko Tanaka: We should check whether anything else depends on this before we change it.\nMia Lindqvist: That matches what we saw last week, so I am fairly confident about it.\nAiko Tanaka: Is anyone blocked by this? If so, say it now and we will sort it out.\nMia Lindqvist: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Batch plan",
+    "body": "Topic discussed in Data pipelines: backfill planning: Batch plan."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Validation of counts",
+    "body": "Topic discussed in Data pipelines: backfill planning: Validation of counts."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 65000
+    },
+    "title": "Run the backfill at night in monthly batches",
+    "body": "Decision in Data pipelines: backfill planning: Run the backfill at night in monthly batches."
+   }
+  ]
+ },
+ {
+  "ref": "M-17",
+  "kind": "meeting",
+  "title": "Sapphire Retail: Atlas discovery call",
+  "subtitle": "2026-10-14 · Sapphire Retail",
+  "body": "Recorded meeting with Omar Haddad, Nadia Rahman, Victor Okoye.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T16:00:00Z",
+  "occurred_at": "2026-10-14T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-28"
+    },
+    "title": "Sapphire Retail: Atlas discovery call · Sapphire Retail",
+    "body": "Nadia Rahman: Our 120 store managers need a single view of sales against target, updated before the store opens.\nOmar Haddad: Good point, I had not thought about how that looks from the customer side.\nNadia Rahman: My only worry is the timeline, because other work is already queued behind it.\nOmar Haddad: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-29"
+    },
+    "title": "Sapphire Retail: Atlas discovery call · Sapphire Retail",
+    "body": "Victor Okoye: Procurement requires a data processing agreement and a three-year price lock.\nNadia Rahman: We should check whether anything else depends on this before we change it.\nVictor Okoye: Agreed, and let's revisit it at the next meeting if it is still open.\nNadia Rahman: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-10"
+    },
+    "title": "Sapphire Retail: Atlas discovery call · Sapphire Retail",
+    "body": "Omar Haddad: A price lock for three years is difficult because list prices go up eight percent in January.\nNadia Rahman: Can you share the document afterwards so the rest of the team can comment?\nOmar Haddad: I will put a short summary in the channel so people who missed the call can follow.\nNadia Rahman: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-28"
+    },
+    "title": "Sapphire Retail: Atlas discovery call · Sapphire Retail",
+    "body": "Nadia Rahman: If you can fix the price for the first two years, I can take it to the board in November.\nVictor Okoye: We have seen similar requests before, so we can reuse most of the earlier work.\nNadia Rahman: Good point, I had not thought about how that looks from the customer side.\nVictor Okoye: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-10"
+    },
+    "title": "Sapphire Retail: Atlas discovery call · Sapphire Retail",
+    "body": "Omar Haddad: I will check with our finance lead and come back with a proposal this week.\nNadia Rahman: We should check whether anything else depends on this before we change it.\nOmar Haddad: I think that is reasonable, but I would like to see the numbers before we commit.\nNadia Rahman: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Store manager dashboard",
+    "body": "Topic discussed in Sapphire Retail: Atlas discovery call: Store manager dashboard."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Price lock request",
+    "body": "Topic discussed in Sapphire Retail: Atlas discovery call: Price lock request."
+   }
+  ]
+ },
+ {
+  "ref": "M-18",
+  "kind": "meeting",
+  "title": "Münchner Verkehrsbetriebe: proof of concept kickoff",
+  "subtitle": "2026-09-06 · Münchner Verkehrsbetriebe",
+  "body": "Recorded meeting with Omar Haddad, Zoë Müller, Aiko Tanaka.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T16:00:00Z",
+  "occurred_at": "2026-09-06T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-23"
+    },
+    "title": "Münchner Verkehrsbetriebe: proof of concept kickoff · Münchner Verkehrsbetriebe",
+    "body": "Zoë Müller: Wir bekommen täglich etwa zwei Millionen Ankunftszeiten, und die Daten dürfen die EU nicht verlassen.\nOmar Haddad: Can you share the document afterwards so the rest of the team can comment?\nZoë Müller: I think that is reasonable, but I would like to see the numbers before we commit.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-3"
+    },
+    "title": "Münchner Verkehrsbetriebe: proof of concept kickoff · Münchner Verkehrsbetriebe",
+    "body": "Aiko Tanaka: We will load the extract through the secure upload and keep a copy only in the Frankfurt region.\nZoë Müller: I can take that, but I need two days to look at it properly.\nAiko Tanaka: Agreed, and let's revisit it at the next meeting if it is still open.\nZoë Müller: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-23"
+    },
+    "title": "Münchner Verkehrsbetriebe: proof of concept kickoff · Münchner Verkehrsbetriebe",
+    "body": "Zoë Müller: The first dashboard should show punctuality by line and by hour, with a filter for the district.\nOmar Haddad: That matches what we saw last week, so I am fairly confident about it.\nZoë Müller: I can take that, but I need two days to look at it properly.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-10"
+    },
+    "title": "Münchner Verkehrsbetriebe: proof of concept kickoff · Münchner Verkehrsbetriebe",
+    "body": "Omar Haddad: The proof of concept runs for six weeks and ends with a presentation to your management board.\nAiko Tanaka: I can take that, but I need two days to look at it properly.\nOmar Haddad: Can you share the document afterwards so the rest of the team can comment?\nAiko Tanaka: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-23"
+    },
+    "title": "Münchner Verkehrsbetriebe: proof of concept kickoff · Münchner Verkehrsbetriebe",
+    "body": "Omar Haddad: We should check whether anything else depends on this before we change it.\nZoë Müller: I can take that, but I need two days to look at it properly.\nOmar Haddad: We should check whether anything else depends on this before we change it.\nZoë Müller: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Data volume and residency",
+    "body": "Topic discussed in Münchner Verkehrsbetriebe: proof of concept kickoff: Data volume and residency."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "First dashboard",
+    "body": "Topic discussed in Münchner Verkehrsbetriebe: proof of concept kickoff: First dashboard."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Six week proof of concept",
+    "body": "Decision in Münchner Verkehrsbetriebe: proof of concept kickoff: Six week proof of concept."
+   }
+  ],
+  "lang": "german"
+ },
+ {
+  "ref": "M-19",
+  "kind": "meeting",
+  "title": "Skyhaul Cargo: API sandbox walkthrough",
+  "subtitle": "2026-05-05 · Skyhaul Cargo",
+  "body": "Recorded meeting with Tomas Novak, Yara Haddad, Peter Lang.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-05T16:00:00Z",
+  "occurred_at": "2026-05-05T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-21"
+    },
+    "title": "Skyhaul Cargo: API sandbox walkthrough · Skyhaul Cargo",
+    "body": "Peter Lang: Our systems still send the old company name in the webhook header, orbital freight.\nTomas Novak: Is anyone blocked by this? If so, say it now and we will sort it out.\nPeter Lang: Let's make sure we write that down and give it an owner before the call ends.\nTomas Novak: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-12"
+    },
+    "title": "Skyhaul Cargo: API sandbox walkthrough · Skyhaul Cargo",
+    "body": "Tomas Novak: That is fine, the header is only a label, but I will update your sandbox credentials to the new name.\nPeter Lang: Good point, I had not thought about how that looks from the customer side.\nTomas Novak: I think that is reasonable, but I would like to see the numbers before we commit.\nPeter Lang: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-20"
+    },
+    "title": "Skyhaul Cargo: API sandbox walkthrough · Skyhaul Cargo",
+    "body": "Yara Haddad: We need a rate limit above the default because our nightly sync sends bursts of two thousand requests.\nTomas Novak: That matches what we saw last week, so I am fairly confident about it.\nYara Haddad: My only worry is the timeline, because other work is already queued behind it.\nTomas Novak: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-12"
+    },
+    "title": "Skyhaul Cargo: API sandbox walkthrough · Skyhaul Cargo",
+    "body": "Tomas Novak: I can raise the limit to one thousand per minute for your sandbox and discuss the production limit later.\nPeter Lang: Good point, I had not thought about how that looks from the customer side.\nTomas Novak: We should check whether anything else depends on this before we change it.\nPeter Lang: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-20"
+    },
+    "title": "Skyhaul Cargo: API sandbox walkthrough · Skyhaul Cargo",
+    "body": "Tomas Novak: Can you share the document afterwards so the rest of the team can comment?\nYara Haddad: Let's keep it simple first and add the detail once we know it works.\nTomas Novak: We should check whether anything else depends on this before we change it.\nYara Haddad: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Old company name in headers",
+    "body": "Topic discussed in Skyhaul Cargo: API sandbox walkthrough: Old company name in headers."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Rate limits",
+    "body": "Topic discussed in Skyhaul Cargo: API sandbox walkthrough: Rate limits."
+   }
+  ]
+ },
+ {
+  "ref": "M-20",
+  "kind": "meeting",
+  "title": "Churn interview: Cobalt Dental",
+  "subtitle": "2026-02-24 · Cobalt Dental",
+  "body": "Recorded meeting with Chloe Martin, Hugo Lindgren.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-24T16:00:00Z",
+  "occurred_at": "2026-02-24T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-27"
+    },
+    "title": "Churn interview: Cobalt Dental · Cobalt Dental",
+    "body": "Hugo Lindgren: Only I used the dashboards, and when I was on holiday nobody looked at them for a month.\nChloe Martin: We have seen similar requests before, so we can reuse most of the earlier work.\nHugo Lindgren: Is anyone blocked by this? If so, say it now and we will sort it out.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-9"
+    },
+    "title": "Churn interview: Cobalt Dental · Cobalt Dental",
+    "body": "Chloe Martin: Did you consider inviting the clinic managers so they could see their own numbers?\nHugo Lindgren: I will put a short summary in the channel so people who missed the call can follow.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nHugo Lindgren: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-27"
+    },
+    "title": "Churn interview: Cobalt Dental · Cobalt Dental",
+    "body": "Hugo Lindgren: We did not know that was possible, and the invitation email never arrived for the one manager I tried.\nChloe Martin: Is anyone blocked by this? If so, say it now and we will sort it out.\nHugo Lindgren: Is anyone blocked by this? If so, say it now and we will sort it out.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-9"
+    },
+    "title": "Churn interview: Cobalt Dental · Cobalt Dental",
+    "body": "Chloe Martin: That is useful for us, the invitation emails landing in spam is a known problem we are fixing.\nHugo Lindgren: I think that is reasonable, but I would like to see the numbers before we commit.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call.\nHugo Lindgren: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-9"
+    },
+    "title": "Churn interview: Cobalt Dental · Cobalt Dental",
+    "body": "Hugo Lindgren: Let's keep it simple first and add the detail once we know it works.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nHugo Lindgren: Let's make sure we write that down and give it an owner before the call ends.\nChloe Martin: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Single user adoption",
+    "body": "Topic discussed in Churn interview: Cobalt Dental: Single user adoption."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Invitation emails",
+    "body": "Topic discussed in Churn interview: Cobalt Dental: Invitation emails."
+   }
+  ]
+ },
+ {
+  "ref": "M-21",
+  "kind": "meeting",
+  "title": "Incident review: expired certificate",
+  "subtitle": "2025-05-04 · Infrastructure",
+  "body": "Recorded meeting with Mateo Silva, Daniel Okafor, Noah Fischer.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-05-04T16:00:00Z",
+  "occurred_at": "2025-05-04T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-4"
+    },
+    "title": "Incident review: expired certificate · Infrastructure",
+    "body": "Mateo Silva: The certificate expired at six on Sunday morning and the login service stopped accepting connections.\nDaniel Okafor: Can you share the document afterwards so the rest of the team can comment?\nMateo Silva: My only worry is the timeline, because other work is already queued behind it.\nDaniel Okafor: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-6"
+    },
+    "title": "Incident review: expired certificate · Infrastructure",
+    "body": "Noah Fischer: The renewal job was switched off during the migration and nobody switched it back on.\nDaniel Okafor: My only worry is the timeline, because other work is already queued behind it.\nNoah Fischer: Is anyone blocked by this? If so, say it now and we will sort it out.\nDaniel Okafor: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-14"
+    },
+    "title": "Incident review: expired certificate · Infrastructure",
+    "body": "Daniel Okafor: We had the first customer ticket twelve minutes after the start, but the alert fired only after twenty.\nMateo Silva: I can take that, but I need two days to look at it properly.\nDaniel Okafor: Thanks, that clears it up for me, I will update the ticket right after the call.\nMateo Silva: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-4"
+    },
+    "title": "Incident review: expired certificate · Infrastructure",
+    "body": "Mateo Silva: Action item: an inventory of every certificate and an alert thirty days before expiry.\nNoah Fischer: I will put a short summary in the channel so people who missed the call can follow.\nMateo Silva: I can take that, but I need two days to look at it properly.\nNoah Fischer: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-14"
+    },
+    "title": "Incident review: expired certificate · Infrastructure",
+    "body": "Mateo Silva: Good point, I had not thought about how that looks from the customer side.\nDaniel Okafor: Can you share the document afterwards so the rest of the team can comment?\nMateo Silva: Good point, I had not thought about how that looks from the customer side.\nDaniel Okafor: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Timeline",
+    "body": "Topic discussed in Incident review: expired certificate: Timeline."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Why the alert was late",
+    "body": "Topic discussed in Incident review: expired certificate: Why the alert was late."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Alert thirty days before expiry",
+    "body": "Decision in Incident review: expired certificate: Alert thirty days before expiry."
+   }
+  ]
+ },
+ {
+  "ref": "M-22",
+  "kind": "meeting",
+  "title": "Pricing page: three tiers or four",
+  "subtitle": "2026-09-29 · Growth",
+  "body": "Recorded meeting with Liam Brandt, Elena Petrova, Omar Haddad.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-29T16:00:00Z",
+  "occurred_at": "2026-09-29T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-7"
+    },
+    "title": "Pricing page: three tiers or four · Growth",
+    "body": "Elena Petrova: The simplified page with three tiers would remove the plan nobody picks, the legacy business plan.\nLiam Brandt: Can you share the document afterwards so the rest of the team can comment?\nElena Petrova: That matches what we saw last week, so I am fairly confident about it.\nLiam Brandt: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-10"
+    },
+    "title": "Pricing page: three tiers or four · Growth",
+    "body": "Omar Haddad: Sales likes four tiers, because the second tier gives us room for discounts in negotiations.\nElena Petrova: Let's keep it simple first and add the detail once we know it works.\nOmar Haddad: I can take that, but I need two days to look at it properly.\nElena Petrova: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-2"
+    },
+    "title": "Pricing page: three tiers or four · Growth",
+    "body": "Liam Brandt: We can test it: three tiers for half of the visitors, four for the rest, and compare paid conversions.\nElena Petrova: We have seen similar requests before, so we can reuse most of the earlier work.\nLiam Brandt: I think that is reasonable, but I would like to see the numbers before we commit.\nElena Petrova: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-7"
+    },
+    "title": "Pricing page: three tiers or four · Growth",
+    "body": "Elena Petrova: The test should run for a month because of seasonal traffic in early autumn.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out.\nElena Petrova: Agreed, and let's revisit it at the next meeting if it is still open.\nOmar Haddad: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-7"
+    },
+    "title": "Pricing page: three tiers or four · Growth",
+    "body": "Liam Brandt: I think that is reasonable, but I would like to see the numbers before we commit.\nElena Petrova: That matches what we saw last week, so I am fairly confident about it.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nElena Petrova: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Fewer tiers",
+    "body": "Topic discussed in Pricing page: three tiers or four: Fewer tiers."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Sales concerns",
+    "body": "Topic discussed in Pricing page: three tiers or four: Sales concerns."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 130000
+    },
+    "title": "Run the three versus four tier test for a month",
+    "body": "Decision in Pricing page: three tiers or four: Run the three versus four tier test for a month."
+   }
+  ]
+ },
+ {
+  "ref": "M-23",
+  "kind": "meeting",
+  "title": "Customer advisory board planning",
+  "subtitle": "2026-10-14 · Product",
+  "body": "Recorded meeting with Liam Brandt, Chloe Martin, Elena Petrova.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T16:00:00Z",
+  "occurred_at": "2026-10-14T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-2"
+    },
+    "title": "Customer advisory board planning · Product",
+    "body": "Liam Brandt: We want six customers who are honest and use different parts of the product.\nChloe Martin: I will put a short summary in the channel so people who missed the call can follow.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nChloe Martin: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-9"
+    },
+    "title": "Customer advisory board planning · Product",
+    "body": "Chloe Martin: Candidates are Northwind, Bluefin, Meridian Foods, Alpenglow, Harborline and Lantern Learning.\nElena Petrova: I think that is reasonable, but I would like to see the numbers before we commit.\nChloe Martin: Let's make sure we write that down and give it an owner before the call ends.\nElena Petrova: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-7"
+    },
+    "title": "Customer advisory board planning · Product",
+    "body": "Elena Petrova: Let's host the first session online in November and the second at the Zürich offsite.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nElena Petrova: My only worry is the timeline, because other work is already queued behind it.\nLiam Brandt: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-2"
+    },
+    "title": "Customer advisory board planning · Product",
+    "body": "Liam Brandt: Each session needs an agenda sent a week ahead and a short follow-up of what we will do.\nElena Petrova: Good point, I had not thought about how that looks from the customer side.\nLiam Brandt: Agreed, and let's revisit it at the next meeting if it is still open.\nElena Petrova: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-9"
+    },
+    "title": "Customer advisory board planning · Product",
+    "body": "Liam Brandt: We have seen similar requests before, so we can reuse most of the earlier work.\nChloe Martin: That matches what we saw last week, so I am fairly confident about it.\nLiam Brandt: We should check whether anything else depends on this before we change it.\nChloe Martin: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Choosing members",
+    "body": "Topic discussed in Customer advisory board planning: Choosing members."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Format of sessions",
+    "body": "Topic discussed in Customer advisory board planning: Format of sessions."
+   }
+  ]
+ },
+ {
+  "ref": "M-24",
+  "kind": "meeting",
+  "title": "Dunning email copy review",
+  "subtitle": "2026-10-10 · Billing",
+  "body": "Recorded meeting with Chloe Martin, Sofia Reyes, Elena Petrova.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-10T16:00:00Z",
+  "occurred_at": "2026-10-10T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-9"
+    },
+    "title": "Dunning email copy review · Billing",
+    "body": "Chloe Martin: The first retry email should be friendly, we do not want to alarm someone whose card simply expired.\nSofia Reyes: We have seen similar requests before, so we can reuse most of the earlier work.\nChloe Martin: My only worry is the timeline, because other work is already queued behind it.\nSofia Reyes: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-1"
+    },
+    "title": "Dunning email copy review · Billing",
+    "body": "Sofia Reyes: Each email needs a button that opens the payment method page with the invoice already selected.\nElena Petrova: Let's keep it simple first and add the detail once we know it works.\nSofia Reyes: Can you share the document afterwards so the rest of the team can comment?\nElena Petrova: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-7"
+    },
+    "title": "Dunning email copy review · Billing",
+    "body": "Elena Petrova: The last email should say clearly that the workspace will be cancelled on day fourteen.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nElena Petrova: That matches what we saw last week, so I am fairly confident about it.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-9"
+    },
+    "title": "Dunning email copy review · Billing",
+    "body": "Chloe Martin: Enterprise customers should get a call from their account owner instead of the last email.\nElena Petrova: Is anyone blocked by this? If so, say it now and we will sort it out.\nChloe Martin: Is anyone blocked by this? If so, say it now and we will sort it out.\nElena Petrova: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-1"
+    },
+    "title": "Dunning email copy review · Billing",
+    "body": "Chloe Martin: We have seen similar requests before, so we can reuse most of the earlier work.\nSofia Reyes: I will put a short summary in the channel so people who missed the call can follow.\nChloe Martin: Can you share the document afterwards so the rest of the team can comment?\nSofia Reyes: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Tone of the first email",
+    "body": "Topic discussed in Dunning email copy review: Tone of the first email."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Cancellation warning",
+    "body": "Topic discussed in Dunning email copy review: Cancellation warning."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Enterprise customers get a call instead of the last email",
+    "body": "Decision in Dunning email copy review: Enterprise customers get a call instead of the last email."
+   }
+  ]
+ },
+ {
+  "ref": "M-25",
+  "kind": "meeting",
+  "title": "Quarterly planning Q4",
+  "subtitle": "2026-10-01 · Product",
+  "body": "Recorded meeting with Liam Brandt, Sofia Reyes, Priya Nair, Mateo Silva, Noah Fischer.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-01T16:00:00Z",
+  "occurred_at": "2026-10-01T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-2"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Liam Brandt: Three themes this quarter: revenue foundations, activation and trust.\nSofia Reyes: My only worry is the timeline, because other work is already queued behind it.\nLiam Brandt: I will put a short summary in the channel so people who missed the call can follow.\nMateo Silva: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-1"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Sofia Reyes: Revenue foundations means finishing the ledger migration and shipping usage metering.\nPriya Nair: Thanks, that clears it up for me, I will update the ticket right after the call.\nSofia Reyes: Let's make sure we write that down and give it an owner before the call ends.\nNoah Fischer: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-6"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Noah Fischer: Trust means the SOC 2 observation window, the SSO login loop fix and the audit log export.\nPriya Nair: Thanks, that clears it up for me, I will update the ticket right after the call.\nNoah Fischer: We should check whether anything else depends on this before we change it.\nLiam Brandt: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-5"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Priya Nair: For activation I need two designers' weeks for the checklist and the sample workspace.\nNoah Fischer: I can take that, but I need two days to look at it properly.\nPriya Nair: Let's make sure we write that down and give it an owner before the call ends.\nSofia Reyes: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-4"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Mateo Silva: Infrastructure is the Postgres upgrade and the capacity test for the ledger service.\nLiam Brandt: I will put a short summary in the channel so people who missed the call can follow.\nMateo Silva: We should check whether anything else depends on this before we change it.\nPriya Nair: Let's make sure we write that down and give it an owner before the call ends."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 355000,
+     "end_ms": 415000,
+     "speaker": "P-2"
+    },
+    "title": "Quarterly planning Q4 · Product",
+    "body": "Liam Brandt: If anything slips it is the usage metering, because it depends on the ledger.\nPriya Nair: We should check whether anything else depends on this before we change it.\nLiam Brandt: Let's keep it simple first and add the detail once we know it works.\nNoah Fischer: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Revenue foundations",
+    "body": "Topic discussed in Quarterly planning Q4: Revenue foundations."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Trust",
+    "body": "Topic discussed in Quarterly planning Q4: Trust."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 275000
+    },
+    "title": "Capacity and upgrade work",
+    "body": "Topic discussed in Quarterly planning Q4: Capacity and upgrade work."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 355000
+    },
+    "title": "Usage metering moves to next quarter if the ledger slips",
+    "body": "Decision in Quarterly planning Q4: Usage metering moves to next quarter if the ledger slips."
+   }
+  ]
+ },
+ {
+  "ref": "M-26",
+  "kind": "meeting",
+  "title": "Granite Peak Bank: procurement call",
+  "subtitle": "2026-07-21 · Granite Peak Bank",
+  "body": "Recorded meeting with Omar Haddad, Gustav Berg, Noah Fischer.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-21T16:00:00Z",
+  "occurred_at": "2026-07-21T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-33"
+    },
+    "title": "Granite Peak Bank: procurement call · Granite Peak Bank",
+    "body": "Gustav Berg: Our procurement process takes at least ten weeks and starts with the vendor risk form.\nOmar Haddad: We have seen similar requests before, so we can reuse most of the earlier work.\nGustav Berg: That matches what we saw last week, so I am fairly confident about it.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-6"
+    },
+    "title": "Granite Peak Bank: procurement call · Granite Peak Bank",
+    "body": "Noah Fischer: We can send the SOC 2 bridge letter and the penetration test summary with the form.\nGustav Berg: That matches what we saw last week, so I am fairly confident about it.\nNoah Fischer: My only worry is the timeline, because other work is already queued behind it.\nGustav Berg: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-33"
+    },
+    "title": "Granite Peak Bank: procurement call · Granite Peak Bank",
+    "body": "Gustav Berg: The bank also requires that no support person outside the European Union can see our data.\nOmar Haddad: Good point, I had not thought about how that looks from the customer side.\nGustav Berg: Let's make sure we write that down and give it an owner before the call ends.\nOmar Haddad: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-10"
+    },
+    "title": "Granite Peak Bank: procurement call · Granite Peak Bank",
+    "body": "Omar Haddad: Our support team is in Lisbon and Warsaw, so that is not a problem.\nNoah Fischer: I will put a short summary in the channel so people who missed the call can follow.\nOmar Haddad: I will put a short summary in the channel so people who missed the call can follow.\nNoah Fischer: I can take that, but I need two days to look at it properly."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-33"
+    },
+    "title": "Granite Peak Bank: procurement call · Granite Peak Bank",
+    "body": "Omar Haddad: Let's make sure we write that down and give it an owner before the call ends.\nGustav Berg: We have seen similar requests before, so we can reuse most of the earlier work.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out.\nGustav Berg: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Procurement timeline",
+    "body": "Topic discussed in Granite Peak Bank: procurement call: Procurement timeline."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Data access by support",
+    "body": "Topic discussed in Granite Peak Bank: procurement call: Data access by support."
+   }
+  ]
+ },
+ {
+  "ref": "M-27",
+  "kind": "meeting",
+  "title": "Alpenglow Outdoor: mobile add-on demo",
+  "subtitle": "2026-03-03 · Alpenglow Outdoor",
+  "body": "Recorded meeting with Omar Haddad, José Álvarez, Jonas Weber.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-03T16:00:00Z",
+  "occurred_at": "2026-03-03T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-24"
+    },
+    "title": "Alpenglow Outdoor: mobile add-on demo · Alpenglow Outdoor",
+    "body": "José Álvarez: Los vendedores en las tiendas quieren ver los informes en el teléfono, incluso sin conexión.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out.\nJosé Álvarez: I can take that, but I need two days to look at it properly.\nOmar Haddad: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-8"
+    },
+    "title": "Alpenglow Outdoor: mobile add-on demo · Alpenglow Outdoor",
+    "body": "Jonas Weber: Offline viewing is on our list, the last opened dashboard would be cached on the device.\nJosé Álvarez: We should check whether anything else depends on this before we change it.\nJonas Weber: We should check whether anything else depends on this before we change it.\nJosé Álvarez: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-24"
+    },
+    "title": "Alpenglow Outdoor: mobile add-on demo · Alpenglow Outdoor",
+    "body": "José Álvarez: If offline works we can sign the add-on for all forty stores in Switzerland.\nOmar Haddad: I think that is reasonable, but I would like to see the numbers before we commit.\nJosé Álvarez: I think that is reasonable, but I would like to see the numbers before we commit.\nOmar Haddad: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-10"
+    },
+    "title": "Alpenglow Outdoor: mobile add-on demo · Alpenglow Outdoor",
+    "body": "Omar Haddad: I cannot promise a date yet, but I will bring a plan back after the next planning session.\nJonas Weber: Thanks, that clears it up for me, I will update the ticket right after the call.\nOmar Haddad: Good point, I had not thought about how that looks from the customer side.\nJonas Weber: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-24"
+    },
+    "title": "Alpenglow Outdoor: mobile add-on demo · Alpenglow Outdoor",
+    "body": "Omar Haddad: We should check whether anything else depends on this before we change it.\nJosé Álvarez: Agreed, and let's revisit it at the next meeting if it is still open.\nOmar Haddad: Thanks, that clears it up for me, I will update the ticket right after the call.\nJosé Álvarez: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 65000
+    },
+    "title": "Offline viewing",
+    "body": "Topic discussed in Alpenglow Outdoor: mobile add-on demo: Offline viewing."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Store rollout",
+    "body": "Topic discussed in Alpenglow Outdoor: mobile add-on demo: Store rollout."
+   }
+  ]
+ },
+ {
+  "ref": "M-28",
+  "kind": "meeting",
+  "title": "Tidewater Energy: usage billing discovery",
+  "subtitle": "2026-08-02 · Tidewater Energy",
+  "body": "Recorded meeting with Sofia Reyes, Kenji Mori, Omar Haddad.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-02T16:00:00Z",
+  "occurred_at": "2026-08-02T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-31"
+    },
+    "title": "Tidewater Energy: usage billing discovery · Tidewater Energy",
+    "body": "Kenji Mori: We bill customers by the kilowatt hour and need an invoice line per meter, which our current system cannot do.\nSofia Reyes: I think that is reasonable, but I would like to see the numbers before we commit.\nKenji Mori: We have seen similar requests before, so we can reuse most of the earlier work.\nSofia Reyes: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-1"
+    },
+    "title": "Tidewater Energy: usage billing discovery · Tidewater Energy",
+    "body": "Sofia Reyes: Our metering events are hourly aggregates, so a meter with fifteen minute reads would need a different approach.\nOmar Haddad: Good point, I had not thought about how that looks from the customer side.\nSofia Reyes: Let's keep it simple first and add the detail once we know it works.\nOmar Haddad: We have seen similar requests before, so we can reuse most of the earlier work."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-31"
+    },
+    "title": "Tidewater Energy: usage billing discovery · Tidewater Energy",
+    "body": "Kenji Mori: Fifteen minute reads are required for the large customers, the small ones are fine with hourly.\nSofia Reyes: Can you share the document afterwards so the rest of the team can comment?\nKenji Mori: That matches what we saw last week, so I am fairly confident about it.\nSofia Reyes: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-10"
+    },
+    "title": "Tidewater Energy: usage billing discovery · Tidewater Energy",
+    "body": "Omar Haddad: Let's start with the small customers and treat the large ones as a second phase.\nKenji Mori: Is anyone blocked by this? If so, say it now and we will sort it out.\nOmar Haddad: I can take that, but I need two days to look at it properly.\nKenji Mori: I will put a short summary in the channel so people who missed the call can follow."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-31"
+    },
+    "title": "Tidewater Energy: usage billing discovery · Tidewater Energy",
+    "body": "Sofia Reyes: My only worry is the timeline, because other work is already queued behind it.\nKenji Mori: That matches what we saw last week, so I am fairly confident about it.\nSofia Reyes: That matches what we saw last week, so I am fairly confident about it.\nKenji Mori: Can you share the document afterwards so the rest of the team can comment?"
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Invoice line per meter",
+    "body": "Topic discussed in Tidewater Energy: usage billing discovery: Invoice line per meter."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 205000
+    },
+    "title": "Phased approach",
+    "body": "Topic discussed in Tidewater Energy: usage billing discovery: Phased approach."
+   },
+   {
+    "part": "decision",
+    "anchor": {
+     "type": "decision",
+     "t_ms": 205000
+    },
+    "title": "Start with small customers",
+    "body": "Decision in Tidewater Energy: usage billing discovery: Start with small customers."
+   }
+  ]
+ },
+ {
+  "ref": "M-29",
+  "kind": "meeting",
+  "title": "Zürich offsite planning",
+  "subtitle": "2026-10-11 · People",
+  "body": "Recorded meeting with Hana Kowalski, Liam Brandt, Mateo Silva.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-11T16:00:00Z",
+  "occurred_at": "2026-10-11T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-11"
+    },
+    "title": "Zürich offsite planning · People",
+    "body": "Hana Kowalski: The hotel in Zürich can host us from the eleventh to the thirteenth of March for forty-two people.\nLiam Brandt: Good point, I had not thought about how that looks from the customer side.\nHana Kowalski: I think that is reasonable, but I would like to see the numbers before we commit.\nLiam Brandt: Agreed, and let's revisit it at the next meeting if it is still open."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-4"
+    },
+    "title": "Zürich offsite planning · People",
+    "body": "Mateo Silva: Travel from Lisbon is easiest through a direct flight, trains from Warsaw take eleven hours.\nLiam Brandt: Let's keep it simple first and add the detail once we know it works.\nMateo Silva: Thanks, that clears it up for me, I will update the ticket right after the call.\nLiam Brandt: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-2"
+    },
+    "title": "Zürich offsite planning · People",
+    "body": "Liam Brandt: Day one should be the roadmap review, day two workshops and day three a hike and a retrospective.\nHana Kowalski: We should check whether anything else depends on this before we change it.\nLiam Brandt: I think that is reasonable, but I would like to see the numbers before we commit.\nHana Kowalski: Good point, I had not thought about how that looks from the customer side."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-11"
+    },
+    "title": "Zürich offsite planning · People",
+    "body": "Hana Kowalski: The budget per person is fixed by finance, and I will send the booking links this week.\nMateo Silva: Agreed, and let's revisit it at the next meeting if it is still open.\nHana Kowalski: My only worry is the timeline, because other work is already queued behind it.\nMateo Silva: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-2"
+    },
+    "title": "Zürich offsite planning · People",
+    "body": "Hana Kowalski: Let's make sure we write that down and give it an owner before the call ends.\nLiam Brandt: Let's make sure we write that down and give it an owner before the call ends.\nHana Kowalski: I think that is reasonable, but I would like to see the numbers before we commit.\nLiam Brandt: Thanks, that clears it up for me, I will update the ticket right after the call."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "Venue and dates",
+    "body": "Topic discussed in Zürich offsite planning: Venue and dates."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Agenda",
+    "body": "Topic discussed in Zürich offsite planning: Agenda."
+   }
+  ]
+ },
+ {
+  "ref": "M-30",
+  "kind": "meeting",
+  "title": "Southwind: renewal call with Ines",
+  "subtitle": "2026-10-09 · Southwind Logistics",
+  "body": "Recorded meeting with Omar Haddad, Ines Carvalho, Chloe Martin.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T16:00:00Z",
+  "occurred_at": "2026-10-09T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-18"
+    },
+    "title": "Southwind: renewal call with Ines · Southwind Logistics",
+    "body": "Ines Carvalho: I took over from Rui in September and I am still learning what the dashboards are used for.\nOmar Haddad: Good point, I had not thought about how that looks from the customer side.\nInes Carvalho: I will put a short summary in the channel so people who missed the call can follow.\nOmar Haddad: We should check whether anything else depends on this before we change it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 65000,
+     "end_ms": 130000,
+     "speaker": "P-9"
+    },
+    "title": "Southwind: renewal call with Ines · Southwind Logistics",
+    "body": "Chloe Martin: The late shipments dashboard is opened by eight of ten supervisors, which is above the target we set.\nInes Carvalho: Let's keep it simple first and add the detail once we know it works.\nChloe Martin: Let's make sure we write that down and give it an owner before the call ends.\nInes Carvalho: Let's keep it simple first and add the detail once we know it works."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-18"
+    },
+    "title": "Southwind: renewal call with Ines · Southwind Logistics",
+    "body": "Ines Carvalho: My budget is set in November and I need a reason to keep this line.\nOmar Haddad: Is anyone blocked by this? If so, say it now and we will sort it out.\nInes Carvalho: Thanks, that clears it up for me, I will update the ticket right after the call.\nOmar Haddad: That matches what we saw last week, so I am fairly confident about it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 205000,
+     "end_ms": 275000,
+     "speaker": "P-10"
+    },
+    "title": "Southwind: renewal call with Ines · Southwind Logistics",
+    "body": "Omar Haddad: Let's put a one hour training session in the calendar and prepare a summary of the time the supervisors saved.\nChloe Martin: We should check whether anything else depends on this before we change it.\nOmar Haddad: Let's make sure we write that down and give it an owner before the call ends.\nChloe Martin: My only worry is the timeline, because other work is already queued behind it."
+   },
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 275000,
+     "end_ms": 355000,
+     "speaker": "P-18"
+    },
+    "title": "Southwind: renewal call with Ines · Southwind Logistics",
+    "body": "Omar Haddad: My only worry is the timeline, because other work is already queued behind it.\nInes Carvalho: Is anyone blocked by this? If so, say it now and we will sort it out.\nOmar Haddad: Can you share the document afterwards so the rest of the team can comment?\nInes Carvalho: I think that is reasonable, but I would like to see the numbers before we commit."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 0
+    },
+    "title": "New owner at Southwind",
+    "body": "Topic discussed in Southwind: renewal call with Ines: New owner at Southwind."
+   },
+   {
+    "part": "topic",
+    "anchor": {
+     "type": "topic",
+     "t_ms": 130000
+    },
+    "title": "Budget decision",
+    "body": "Topic discussed in Southwind: renewal call with Ines: Budget decision."
+   }
+  ]
+ }
+]

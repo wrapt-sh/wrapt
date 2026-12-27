@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.finished`.",
+  "properties": {
+    "by": {
+      "default": null,
+      "description": "Who finished the thread, absent for the 14-day rule.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "forced": {
+      "description": "Whether uncommitted changes were abandoned (`force`).",
+      "type": "boolean"
+    },
+    "has_result": {
+      "description": "Whether a result line was recorded (the text is not copied).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "has_result",
+    "forced"
+  ],
+  "title": "ThreadFinishedV1",
+  "type": "object"
+}

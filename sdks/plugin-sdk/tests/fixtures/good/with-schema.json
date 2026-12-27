@@ -1,0 +1,20 @@
+{
+  "$schema": "https://schemas.wrapt.example/wrapt-plugin.schema.json",
+  "plugin": {
+    "id": "acme-helpdesk",
+    "name": "Helpdesk",
+    "version": "1.2.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-helpdesk",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional helpdesk."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  }
+}

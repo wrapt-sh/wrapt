@@ -1,0 +1,29 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&batch)
+---
+{
+  "events": [
+    {
+      "at": "2026-10-25T09:05:00.123Z",
+      "data": {
+        "msg_id": "m1",
+        "text": "Done."
+      },
+      "event_id": "0190a1b2-0000-7000-8000-000000000014",
+      "kind": "message.agent",
+      "origin": "chat",
+      "turn": "tu_01"
+    },
+    {
+      "at": "2026-10-25T09:05:00.2Z",
+      "data": {
+        "k": 1
+      },
+      "event_id": "0190a1b2-0000-7000-8000-000000000015",
+      "kind": "future.thing",
+      "origin": "system"
+    }
+  ],
+  "generation": 3
+}

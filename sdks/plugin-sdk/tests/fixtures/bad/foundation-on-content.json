@@ -1,0 +1,41 @@
+{
+  "plugin": {
+    "id": "acme-pack",
+    "name": "Pack",
+    "version": "1.2.0",
+    "kind": "skill-pack",
+    "tier": "content",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-helpdesk",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional helpdesk.",
+    "foundation": true
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "acme-helpdesk": "^1.2"
+    }
+  },
+  "content": {
+    "skills": [
+      "skills/*"
+    ],
+    "agent_config": [
+      "agents/*.toml"
+    ],
+    "hooks": [],
+    "mcp_servers": [],
+    "templates": [
+      "templates/*"
+    ],
+    "tokens": [
+      "tokens/*.css"
+    ]
+  }
+}

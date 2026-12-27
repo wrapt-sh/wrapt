@@ -1,0 +1,25 @@
+---
+source: crates/modules/ab/impl/src/flags/payload_tests.rs
+expression: p
+---
+{
+  "client_key": "sdk-0123456789abcdef",
+  "experiments": {},
+  "features": {
+    "limits": {
+      "defaultValue": false,
+      "rules": [
+        {
+          "coverage": 1,
+          "force": true,
+          "hashAttribute": "user_id",
+          "hashVersion": 2,
+          "seed": "limits"
+        }
+      ]
+    }
+  },
+  "format": 1,
+  "kind": "server",
+  "payload_version": "17"
+}

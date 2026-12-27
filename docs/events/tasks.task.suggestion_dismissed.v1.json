@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "CancelReason": {
+      "description": "Reasons for closing a task; suggestion-only reasons are enforced by the workflow.",
+      "oneOf": [
+        {
+          "const": "wont_do",
+          "description": "A person decided against doing the work.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate",
+          "description": "Another task tracks the same work.",
+          "type": "string"
+        },
+        {
+          "const": "obsolete",
+          "description": "The work no longer applies.",
+          "type": "string"
+        },
+        {
+          "const": "dismissed",
+          "description": "A person dismissed a suggestion.",
+          "type": "string"
+        },
+        {
+          "const": "superseded",
+          "description": "Its producer withdrew a suggestion (C1).",
+          "type": "string"
+        },
+        {
+          "const": "stale",
+          "description": "A suggestion expired after fourteen days.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.suggestion_dismissed`; deliberately carries no merge target.",
+  "properties": {
+    "reason": {
+      "$ref": "#/$defs/CancelReason",
+      "description": "Dismissal or C1 withdrawal reason."
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "SuggestionDismissedV1",
+  "type": "object"
+}

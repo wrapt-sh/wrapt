@@ -1,0 +1,53 @@
+{
+  "now": "2026-11-02T09:00:00Z",
+  "account": {
+    "sub": "110000000000000000001",
+    "email": "maya@wrapt.example",
+    "email_verified": true
+  },
+  "events": [],
+  "meet": [
+    {
+      "id": "cr-standup",
+      "space": "sp-standup",
+      "meeting_code": "abc-mnop-xyz",
+      "start": "2026-11-01T10:00:00Z",
+      "end": "2026-11-01T10:30:00Z",
+      "recordings": [
+        {
+          "id": "rec-standup-1",
+          "state": "FILE_GENERATED",
+          "start": "2026-11-01T10:01:00Z",
+          "end": "2026-11-01T10:29:00Z",
+          "file": "file-standup-1",
+          "size": 65536
+        }
+      ]
+    },
+    {
+      "id": "cr-planning",
+      "space": "sp-planning",
+      "meeting_code": "def-qrst-uvw",
+      "start": "2026-11-01T13:00:00Z",
+      "end": "2026-11-01T14:00:00Z",
+      "recordings": [
+        {
+          "id": "rec-planning-1",
+          "state": "ENDED",
+          "start": "2026-11-01T13:02:00Z",
+          "end": "2026-11-01T13:58:00Z",
+          "file": "file-planning-1",
+          "size": 131072
+        }
+      ]
+    },
+    {
+      "id": "cr-unrecorded",
+      "space": "sp-unrecorded",
+      "meeting_code": "ghi-jklm-nop",
+      "start": "2026-11-01T15:00:00Z",
+      "end": "2026-11-01T15:20:00Z",
+      "recordings": []
+    }
+  ]
+}

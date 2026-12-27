@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings.value SET value = $2, version = version + 1, updated_by = $3, updated_at = $4 WHERE key = $1 RETURNING key, value, version AS \"version: Version\", updated_by AS \"updated_by: Json<Actor>\", updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "value",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "value"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version: Version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "updated_by: Json<Actor>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "updated_by"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "e155267e3c743a3b7b660b1c808a23d7c2cdb301e727ecdadb1d2d463a913f5a"
+}

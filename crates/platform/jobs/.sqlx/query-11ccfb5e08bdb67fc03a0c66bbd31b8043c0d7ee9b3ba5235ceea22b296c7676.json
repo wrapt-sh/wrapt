@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, count(*) FILTER (WHERE state = 'running') AS \"running!\", count(*) FILTER (WHERE state = 'waiting') AS \"waiting!\", count(*) FILTER (WHERE state = 'waiting' AND wake_at < $1) AS \"overdue!\" FROM jobs.workflow_run WHERE state IN ('running', 'waiting') GROUP BY kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "running!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "overdue!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "11ccfb5e08bdb67fc03a0c66bbd31b8043c0d7ee9b3ba5235ceea22b296c7676"
+}

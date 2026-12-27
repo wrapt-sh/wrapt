@@ -1,0 +1,32 @@
+table inet wrapt_host_guard
+delete table inet wrapt_host_guard
+table inet wrapt_host_guard {
+  set forward_tcp_ports { type inet_service; }
+  chain from_threads {
+    ct state established,related accept
+    counter drop
+  }
+  chain threads_out {
+    meta nfproto ipv6 counter drop
+    ip daddr 10.210.0.0/16 accept
+    ip daddr { 169.254.0.0/16, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 127.0.0.0/8 } counter drop
+    tcp dport 53 accept
+    udp dport 53 accept
+  }
+  chain input {
+    type filter hook input priority filter; policy accept;
+    iifname "hth-*" jump from_threads
+    iifname "harness-plane0" jump from_threads
+    iifname != "lo" ip daddr 10.209.255.1 counter drop
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+    ip daddr 10.209.255.1 ct state established,related accept
+    ip daddr 10.209.255.1 counter drop
+  }
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    iifname "hth-*" jump threads_out
+    iifname "harness-plane0" jump threads_out
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO graph.alias (alias, entity_id, reason) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING alias",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "alias",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "graph.alias",
+            "name": "alias"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e622bec23091f0f414ef8c41929a4b1644a5f1be80b1287aec94afb7a263dd3e"
+}

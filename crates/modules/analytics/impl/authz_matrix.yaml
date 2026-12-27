@@ -1,0 +1,160 @@
+# Base authorization matrix of the analytics module (ADR-0009, ADR-0010). Properties, keys and
+# policies are organisation-wide resources; the service adds the rule that only administrators
+# (and `web:admin` service accounts) write them, and that any signed-in member may read the
+# watermark. Run by tests/matrix.rs through wrapt_testkit::authz::run_matrix.
+# Projects (ADR-0112, PJ7): the rows below are the base decision (`decide`), which is what isolation off
+# runs. With isolation on, `decide_in_project` adds membership, module-off and archived rules on top
+# (not a member or module off: not_found; archived project: conflict on write). Those rules, applied to
+# properties, annotations, metrics, the tracking plan and the web goals, are tested through the composed
+# app in crates/apps/app/tests/modules/projects_data.rs.
+actions: [read, write, admin]
+rows:
+  - name: "admin outside the ACL on an org property"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org property"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org property"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org property"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org property"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org property"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "admin outside the ACL on a restricted property"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "admin in the ACL on a restricted property"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "member outside the ACL on a restricted property"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "member in the ACL on a restricted property"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on a restricted property"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on a restricted property"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "analytics", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "a member without the data class cannot read a classed property"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a member holding the data class can read and write a classed property"
+    principal: {"role": "member", "kind": "session", "data_classes": ["crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "an admin without the data class has no bypass"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "analytics", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  # Metric catalog (plan DT4 D15): definitions are org-visible; the module scope of the metric's
+  # source decides, and revenue-source metrics read behind dc:revenue. The service adds the rules
+  # that guests are refused with 403 and that agents never change the catalog.
+  - name: "catalog: a session member reads and writes product metrics"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "catalog: a guest cannot see product metrics"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "catalog: a product:read token reads but cannot write product metrics"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["product:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "catalog: a product:write token writes product metrics"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["product:read", "product:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "catalog: a web:read token cannot read product metrics"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["web:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "catalog: a web:read token reads web metrics but cannot write them"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["web:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "catalog: a revenue metric needs the revenue class to be read"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "catalog: a member holding the revenue class reads revenue metrics"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "catalog: a revenue:read token with the class reads revenue metrics but cannot write"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "catalog: an agent with product:read:write holds the scope; the service still refuses its catalog writes"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["product:read", "product:write"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  # Queries (plan DT4 D15): metric and ad hoc queries read the source's module scope; revenue
+  # metrics also need dc:revenue. Guests are refused (the service answers 403).
+  - name: "query: an agent holding product:read runs product queries"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["product:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "query: an agent without product:read cannot run product queries"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["tasks:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "query: an agent holding revenue:read but not dc:revenue cannot query revenue metrics"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["revenue:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "query: an ab:read token reads experiment data"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["ab:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "ab", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "query: a guest cannot run product queries"
+    principal: {"role": "guest", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  # Annotations (plan DT6 D2): the registry reads like the catalog (product:read, or web:read for
+  # web-only readers) and writes with product:write. The service adds that guests are refused
+  # (403), that REST create and archive refuse agent principals, and that archive is for the
+  # creator or an administrator of a manual annotation.
+  - name: "annotations: a session member reads, creates and archives"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "annotations: a product:read token lists but cannot create"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["product:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "annotations: a product:write token creates"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["product:read", "product:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "annotations: a guest cannot see the registry"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "annotations: an agent with product:read lists; the service refuses its REST writes"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["product:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "product", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}

@@ -1,0 +1,100 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wrapt-runner
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: wrapt-runner
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wrapt-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wrapt-runner
+    spec:
+      serviceAccountName: wrapt-runner
+      securityContext:
+        fsGroup: {{ .Values.fsGroup }}
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: runner
+          image: {{ .Values.image | quote }}
+          command:
+            - wrapt-sandbox
+            - runner
+            - run
+            - --kind
+            - k8s
+            - --state-dir
+            - /var/lib/wrapt-runner
+            {{- if .Values.server }}
+            - --server
+            - {{ .Values.server | quote }}
+            {{- end }}
+            - --pairing-token-file
+            - /etc/wrapt-pairing/token
+            {{- if .Values.linkService }}
+            - --wait-for-wrapt
+            - --wrapt-key-file
+            - /etc/wrapt-pairing/wrapt-key
+            {{- end }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: WRAPT_RUNNER_THREAD_IMAGE
+              value: {{ .Values.threadImage | quote }}
+            - name: WRAPT_RUNNER_THREAD_SERVICE_ACCOUNT
+              value: {{ .Values.threadServiceAccount | quote }}
+            {{- if .Values.runtimeClassName }}
+            - name: WRAPT_RUNNER_RUNTIME_CLASS
+              value: {{ .Values.runtimeClassName | quote }}
+            {{- end }}
+            {{- if .Values.storageClassName }}
+            - name: WRAPT_RUNNER_STORAGE_CLASS
+              value: {{ .Values.storageClassName | quote }}
+            {{- end }}
+            {{- if .Values.snapshotClassName }}
+            - name: WRAPT_RUNNER_SNAPSHOT_CLASS
+              value: {{ .Values.snapshotClassName | quote }}
+            {{- end }}
+            {{- if .Values.nodeSelector }}
+            - name: WRAPT_RUNNER_NODE_SELECTOR
+              value: {{ .Values.nodeSelector | quote }}
+            {{- end }}
+            {{- if .Values.tolerations }}
+            - name: WRAPT_RUNNER_TOLERATIONS
+              value: {{ .Values.tolerations | quote }}
+            {{- end }}
+          ports:
+            - name: core
+              containerPort: 8081
+            - name: console
+              containerPort: 8091
+            {{- if .Values.linkService }}
+            - name: link
+              containerPort: 8097
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/wrapt-runner
+            - name: pairing
+              mountPath: /etc/wrapt-pairing
+              readOnly: true
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: wrapt-runner-state
+        - name: pairing
+          secret:
+            secretName: wrapt-runner-pairing

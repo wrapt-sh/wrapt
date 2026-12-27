@@ -1,0 +1,136 @@
+# Meetings authorization (ADR-0009, ADR-0010, ADR-0045 section 4): the base rows, then the
+# recordings.private cases of private meetings (the service adds the owner, skip and agent-write rules).
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "admin outside the ACL on an org meeting"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org meeting"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org meeting"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org meeting"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "admin outside the ACL on an restricted meeting"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "admin in the ACL on an restricted meeting"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an restricted meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member in the ACL on an restricted meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an restricted meeting"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an restricted meeting"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a member without the data class cannot read a classed meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a member holding the data class can read and write a classed meeting"
+    principal: {"role": "member", "kind": "session", "data_classes": ["crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "an admin without the data class has no bypass"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a read-only PAT reads but never writes"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["meetings:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-write PAT writes; comments need their own scope"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["meetings:read", "meetings:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "a PAT scoped to another module sees nothing"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["notes:read", "notes:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent in a restricted ACL reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent outside a restricted ACL sees nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a participant of a private meeting holding recordings.private has full member access"
+    principal: {"role": "member", "kind": "session", "data_classes": ["recordings.private"], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "a participant of a private meeting without recordings.private sees nothing"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a member who is not a participant sees nothing of a private meeting even with the class"
+    principal: {"role": "member", "kind": "session", "data_classes": ["recordings.private"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an admin who is a participant and holds the class has full access"
+    principal: {"role": "admin", "kind": "session", "data_classes": ["recordings.private"], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "an admin who is a participant but lacks the grant sees nothing"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an admin holding the class but not listed sees nothing"
+    principal: {"role": "admin", "kind": "session", "data_classes": ["recordings.private"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a guest participant of a private meeting with the class reads and writes but never deletes or shares"
+    principal: {"role": "guest", "kind": "session", "data_classes": ["recordings.private"], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a guest participant without the class sees nothing of a private meeting"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent with meetings:read and the class scope reads a private meeting it may see and writes nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["recordings.private"], "scopes": ["meetings:read", "dc:recordings.private"], "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent without the class scope never sees a private meeting"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["recordings.private"], "scopes": ["meetings:read"], "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "meetings", "visibility": "restricted", "data_class": "recordings.private"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent scoped to another module sees no meeting"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["tasks:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent with meetings:read reads a standard meeting and writes nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["meetings:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "meetings", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}

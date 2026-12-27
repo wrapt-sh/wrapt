@@ -1,0 +1,139 @@
+{
+  "events": [
+    {
+      "content": [
+        {
+          "text": "I will write the file first."
+        }
+      ],
+      "type": "assistant"
+    },
+    {
+      "content": [
+        {
+          "input_keys": [
+            "command",
+            "description"
+          ],
+          "tool_use": "Bash"
+        }
+      ],
+      "type": "assistant"
+    },
+    {
+      "content": [
+        {
+          "is_error": false,
+          "tool_result": "(Bash completed with no output)"
+        }
+      ],
+      "type": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Now I ask Wrapt who I am."
+        }
+      ],
+      "type": "assistant"
+    },
+    {
+      "content": [
+        {
+          "input_keys": [],
+          "tool_use": "mcp__plugin_wrapt_wrapt__wrapt_whoami"
+        }
+      ],
+      "type": "assistant"
+    },
+    {
+      "content": [
+        {
+          "is_error": false,
+          "tool_result": "{\"user\":{\"id\":\"01920000-0000-7000-8000-000000000001\",\"handle\":\"@maya\",\"display_name\":\"Maya Lindqvist\",\"role\":\"member\"},\"kind\":\"agent\",\"scopes\":[\"links:read\",\"search:read\"],\"data_classes\":[],\"toolsets\":[\"core\"],\"agent\":{\"on_behalf_of\":\"@maya\",\"subject\":{\"ref\":\"TH-1\",\"kind\":\"thread\"},\"grant_id\":\"01920000-0000-7000-8000-0000000000a1\",\"write_policies\":{},\"resource_limit\":null,\"expires_at\":\"2030-01-01T00:00:00Z\"},\"egress\":null,\"budget\":null}"
+        }
+      ],
+      "type": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "claude-basic finished: the file is written and Wrapt answered."
+        }
+      ],
+      "type": "assistant"
+    }
+  ],
+  "init": {
+    "mcp_servers": [
+      {
+        "name": "plugin:wrapt:wrapt",
+        "status": "connected"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "output_style": "default",
+    "permissionMode": "bypassPermissions",
+    "plugins": [
+      "cc-plugin-agents-md@builtin",
+      "cc-plugin-plugin-authoring@builtin",
+      "cc-plugin-sec-default@builtin",
+      "wrapt@wrapt"
+    ],
+    "skills": [
+      "batch",
+      "claude-api",
+      "code-review",
+      "dataviz",
+      "debug",
+      "deep-research",
+      "doctor",
+      "fewer-permission-prompts",
+      "loop",
+      "plugin-authoring",
+      "run",
+      "run-skill-generator",
+      "schedule",
+      "simplify",
+      "update-config",
+      "verify",
+      "workflow-authoring",
+      "wrapt:campaigns-plan",
+      "wrapt:wrapt-context",
+      "wrapt:wrapt-writes"
+    ],
+    "tools": [
+      "Bash",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "Edit",
+      "EnterWorktree",
+      "ExitWorktree",
+      "ListAgents",
+      "NotebookEdit",
+      "Read",
+      "RemoteTrigger",
+      "ReportFindings",
+      "ScheduleWakeup",
+      "SendMessage",
+      "Skill",
+      "Task",
+      "TaskStop",
+      "ToolSearch",
+      "WebSearch",
+      "Workflow",
+      "Write",
+      "mcp__plugin_wrapt_wrapt__wrapt_whoami"
+    ]
+  },
+  "result": {
+    "is_error": false,
+    "num_turns": 3,
+    "permission_denials": 0,
+    "result": "claude-basic finished: the file is written and Wrapt answered.",
+    "stop_reason": "end_turn",
+    "subtype": "success",
+    "terminal_reason": "completed"
+  }
+}

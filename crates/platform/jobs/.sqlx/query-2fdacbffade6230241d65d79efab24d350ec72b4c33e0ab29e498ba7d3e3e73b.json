@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.job (id, queue, kind, args, state, priority, attempt, max_attempts, run_at, workflow_run_id, step, actor, correlation_id, created_at, updated_at) VALUES ($1, $2, $3, $4, 'available', $5, 0, $6, $7, $8, $9, $10, $11, $12, $12)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Int2",
+        "Int8",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fdacbffade6230241d65d79efab24d350ec72b4c33e0ab29e498ba7d3e3e73b"
+}

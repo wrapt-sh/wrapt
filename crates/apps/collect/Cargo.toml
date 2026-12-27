@@ -1,0 +1,81 @@
+[package]
+name = "wrapt-collect"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The analytics ingestion edge (ADR-0060): an outside binary (ADR-0002) that is stateless and
+# Postgres-free. It links the platform config/telemetry crates, the ClickHouse client and the
+# analytics contract and ingest library, never the database or a module implementation.
+[lib]
+name = "wrapt_collect"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wrapt-collect"
+path = "src/main.rs"
+
+[dependencies]
+wrapt-config = { path = "../../platform/config" }
+wrapt-core = { path = "../../platform/core" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+wrapt-analytics-api = { path = "../../modules/analytics/api" }
+wrapt-analytics-ingest = { path = "../../modules/analytics/ingest" }
+wrapt-clickhouse = { path = "../../platform/clickhouse" }
+async-trait.workspace = true
+aws-sdk-s3.workspace = true
+aws-smithy-http-client.workspace = true
+aws-config.workspace = true
+aws-credential-types.workspace = true
+axum.workspace = true
+clickhouse.workspace = true
+governor.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+clap.workspace = true
+dotenvy.workspace = true
+garde.workspace = true
+ipnet.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+maxminddb.workspace = true
+moka = { workspace = true, features = ["sync"] }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+siphasher.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "signal", "time", "sync"] }
+tokio-util.workspace = true
+tracing.workspace = true
+ua-parser.workspace = true
+base64.workspace = true
+ed25519-dalek.workspace = true
+http-body-util.workspace = true
+rand.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+fancy-regex.workspace = true
+url.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+# The crate's own test support (the in-memory MMDB writer) for its integration tests.
+wrapt-collect = { path = ".", features = ["testing"] }
+wrapt-clickhouse = { path = "../../platform/clickhouse", features = ["testing"] }
+wrapt-analytics-clickhouse = { path = "../../modules/analytics/clickhouse" }
+proptest.workspace = true
+wiremock.workspace = true
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+rstest.workspace = true
+tower = { workspace = true, features = ["util"] }
+
+[features]
+# Test support (an in-memory MaxMind DB writer) for this crate's tests and for wrapt-app's.
+testing = []
+
+[lints]
+workspace = true

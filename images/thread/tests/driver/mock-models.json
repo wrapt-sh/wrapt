@@ -1,0 +1,23 @@
+{
+  "models": [
+    {
+      "slug": "gpt-mock",
+      "display_name": "Fictional contract-test model",
+      "description": "Local mock only; direct tools with freeform apply_patch.",
+      "supported_reasoning_levels": [],
+      "shell_type": "unified_exec",
+      "visibility": "none",
+      "supported_in_api": true,
+      "priority": 99,
+      "model_messages": {
+        "instructions_template": "You are a fictional contract-test coding agent. Use the offered tools to complete the scripted task."
+      },
+      "support_verbosity": false,
+      "apply_patch_tool_type": "freeform",
+      "truncation_policy": { "mode": "bytes", "limit": 10000 },
+      "experimental_supported_tools": [],
+      "supports_search_tool": false,
+      "tool_mode": "direct"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+---
+source: crates/services/integrations/api/tests/integrations_api/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GranolaNoteSyncedV1",
+  "description": "Payload of `integrations.granola_note.synced` (version 1, ADR-0047): says only that a note in the\nconnection's Wrapt folder exists or changed. No title, names, emails, summary or\ntranscript; the Meetings module reads the note through `GranolaNotes`.",
+  "type": "object",
+  "properties": {
+    "connection_id": {
+      "description": "The connection the note was listed through.",
+      "type": "string"
+    },
+    "created_at": {
+      "description": "When the note was created.",
+      "type": "string"
+    },
+    "deleted_at": {
+      "description": "When the note was deleted, when Granola says.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "note_id": {
+      "description": "Granola's note id (`not_...`).",
+      "type": "string"
+    },
+    "updated_at": {
+      "description": "Granola's `updated_at`; the item's version (in milliseconds).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "note_id",
+    "created_at",
+    "updated_at"
+  ]
+}

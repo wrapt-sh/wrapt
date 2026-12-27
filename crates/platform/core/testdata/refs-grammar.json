@@ -1,0 +1,2060 @@
+{
+  "version": 1,
+  "regex": {
+    "ref": "^(?:[A-Za-z]{1,4}-[1-9][0-9]{0,11}(?:/[A-Za-z][A-Za-z0-9]{0,31}-[1-9][0-9]{0,11})?(?:@(?:[0-9]+[sS]|[0-9]{1,2}:[0-5][0-9]|[0-9]+:[0-5][0-9]:[0-5][0-9])|#[A-Za-z0-9_-]{1,64})?|[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.:-]{1,200})$",
+    "key_ref": "^[A-Za-z]{1,4}-[1-9][0-9]{0,11}(?:/[A-Za-z][A-Za-z0-9]{0,31}-[1-9][0-9]{0,11})?(?:@(?:[0-9]+[sS]|[0-9]{1,2}:[0-5][0-9]|[0-9]+:[0-5][0-9]:[0-5][0-9])|#[A-Za-z0-9_-]{1,64})?$",
+    "external_ref": "^[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.:-]{1,200}$",
+    "text_ref": "^\\[\\[(?:[A-Za-z]{1,4}-[1-9][0-9]{0,11}(?:/[A-Za-z][A-Za-z0-9]{0,31}-[1-9][0-9]{0,11})?(?:@(?:[0-9]+[sS]|[0-9]{1,2}:[0-5][0-9]|[0-9]+:[0-5][0-9]:[0-5][0-9])|#[A-Za-z0-9_-]{1,64})?|[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.:-]{1,200})(?:\\|[^\\r\\n]+)?\\]\\]$"
+  },
+  "parse": [
+    {
+      "input": "T-205",
+      "ok": true,
+      "canonical": "T-205",
+      "parts": {
+        "prefix": "T",
+        "number": 205
+      }
+    },
+    {
+      "input": "t-205",
+      "ok": true,
+      "canonical": "T-205",
+      "parts": {
+        "prefix": "T",
+        "number": 205
+      }
+    },
+    {
+      "input": "TH-1",
+      "ok": true,
+      "canonical": "TH-1",
+      "parts": {
+        "prefix": "TH",
+        "number": 1
+      }
+    },
+    {
+      "input": "L-3/run-42",
+      "ok": true,
+      "canonical": "L-3/run-42",
+      "parts": {
+        "prefix": "L",
+        "number": 3,
+        "child": {
+          "kind": "run",
+          "number": 42
+        }
+      }
+    },
+    {
+      "input": "l-3/RUN-42",
+      "ok": true,
+      "canonical": "L-3/run-42",
+      "parts": {
+        "prefix": "L",
+        "number": 3,
+        "child": {
+          "kind": "run",
+          "number": 42
+        }
+      }
+    },
+    {
+      "input": "l-3/RUN-42@100s",
+      "ok": true,
+      "canonical": "L-3/run-42@01:40",
+      "parts": {
+        "prefix": "L",
+        "number": 3,
+        "child": {
+          "kind": "run",
+          "number": 42
+        },
+        "anchor": {
+          "time": 100
+        }
+      }
+    },
+    {
+      "input": "M-41@01:40",
+      "ok": true,
+      "canonical": "M-41@01:40",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 100
+        }
+      }
+    },
+    {
+      "input": "M-41@100s",
+      "ok": true,
+      "canonical": "M-41@01:40",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 100
+        }
+      }
+    },
+    {
+      "input": "M-41@100S",
+      "ok": true,
+      "canonical": "M-41@01:40",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 100
+        }
+      }
+    },
+    {
+      "input": "N-4#b7f3",
+      "ok": true,
+      "canonical": "N-4#b7f3",
+      "parts": {
+        "prefix": "N",
+        "number": 4,
+        "anchor": {
+          "fragment": "b7f3"
+        }
+      }
+    },
+    {
+      "input": "M-41#u-311",
+      "ok": true,
+      "canonical": "M-41#u-311",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "fragment": "u-311"
+        }
+      }
+    },
+    {
+      "input": "stripe:acme:cus_123",
+      "ok": true,
+      "canonical": "stripe:acme:cus_123",
+      "parts": {
+        "external": {
+          "namespace": "stripe",
+          "id": "acme:cus_123"
+        }
+      }
+    },
+    {
+      "input": "STRIPE:Quince:CUS_123",
+      "ok": true,
+      "canonical": "stripe:Quince:CUS_123",
+      "parts": {
+        "external": {
+          "namespace": "stripe",
+          "id": "Quince:CUS_123"
+        }
+      }
+    },
+    {
+      "input": "A-1",
+      "ok": true,
+      "canonical": "A-1",
+      "parts": {
+        "prefix": "A",
+        "number": 1
+      }
+    },
+    {
+      "input": "ABCD-1",
+      "ok": true,
+      "canonical": "ABCD-1",
+      "parts": {
+        "prefix": "ABCD",
+        "number": 1
+      }
+    },
+    {
+      "input": "T-999999999999",
+      "ok": true,
+      "canonical": "T-999999999999",
+      "parts": {
+        "prefix": "T",
+        "number": 999999999999
+      }
+    },
+    {
+      "input": "T-0",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "T-0123",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "T-1000000000000",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "T-1234567890123",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "TOOLONG-1",
+      "ok": false,
+      "error": "Prefix"
+    },
+    {
+      "input": "ABCDE-1",
+      "ok": false,
+      "error": "Prefix"
+    },
+    {
+      "input": "T1-1",
+      "ok": false,
+      "error": "Prefix"
+    },
+    {
+      "input": "-1",
+      "ok": false,
+      "error": "Prefix"
+    },
+    {
+      "input": "T",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "T-",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "",
+      "ok": false,
+      "error": "Empty"
+    },
+    {
+      "input": "M-41@1:40",
+      "ok": true,
+      "canonical": "M-41@01:40",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 100
+        }
+      }
+    },
+    {
+      "input": "M-41@0s",
+      "ok": true,
+      "canonical": "M-41@00:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 0
+        }
+      }
+    },
+    {
+      "input": "M-41@59:59",
+      "ok": true,
+      "canonical": "M-41@59:59",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 3599
+        }
+      }
+    },
+    {
+      "input": "M-41@75:00",
+      "ok": true,
+      "canonical": "M-41@01:15:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 4500
+        }
+      }
+    },
+    {
+      "input": "M-41@3600s",
+      "ok": true,
+      "canonical": "M-41@01:00:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 3600
+        }
+      }
+    },
+    {
+      "input": "M-41@1:00:00",
+      "ok": true,
+      "canonical": "M-41@01:00:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 3600
+        }
+      }
+    },
+    {
+      "input": "M-41@99:59:59",
+      "ok": true,
+      "canonical": "M-41@99:59:59",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 359999
+        }
+      }
+    },
+    {
+      "input": "M-41@100:00:00",
+      "ok": true,
+      "canonical": "M-41@100:00:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 360000
+        }
+      }
+    },
+    {
+      "input": "M-41@360000s",
+      "ok": true,
+      "canonical": "M-41@100:00:00",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 360000
+        }
+      }
+    },
+    {
+      "input": "M-41@4294967295s",
+      "ok": true,
+      "canonical": "M-41@1193046:28:15",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 4294967295
+        }
+      }
+    },
+    {
+      "input": "M-41@4294967296s",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "M-41@1193046:28:15",
+      "ok": true,
+      "canonical": "M-41@1193046:28:15",
+      "parts": {
+        "prefix": "M",
+        "number": 41,
+        "anchor": {
+          "time": 4294967295
+        }
+      }
+    },
+    {
+      "input": "M-41@1193046:28:16",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "L-3/run-42@00:05",
+      "ok": true,
+      "canonical": "L-3/run-42@00:05",
+      "parts": {
+        "prefix": "L",
+        "number": 3,
+        "child": {
+          "kind": "run",
+          "number": 42
+        },
+        "anchor": {
+          "time": 5
+        }
+      }
+    },
+    {
+      "input": "T-1@",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@s",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@-5s",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@61",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@1:5",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@1:005",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@00:60",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@1:61:00",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@1:00:61",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@99999999999999999999999999s",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1@99999999999999999999:00:00",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1#",
+      "ok": false,
+      "error": "Fragment"
+    },
+    {
+      "input": "T-1#a b",
+      "ok": false,
+      "error": "Fragment"
+    },
+    {
+      "input": "T-1@01:40#abc",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "T-1#abc@01:40",
+      "ok": false,
+      "error": "Fragment"
+    },
+    {
+      "input": "T-1#a-b_C9",
+      "ok": true,
+      "canonical": "T-1#a-b_C9",
+      "parts": {
+        "prefix": "T",
+        "number": 1,
+        "anchor": {
+          "fragment": "a-b_C9"
+        }
+      }
+    },
+    {
+      "input": "T-1/a-1",
+      "ok": true,
+      "canonical": "T-1/a-1",
+      "parts": {
+        "prefix": "T",
+        "number": 1,
+        "child": {
+          "kind": "a",
+          "number": 1
+        }
+      }
+    },
+    {
+      "input": "T-1/",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "T-1/run",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "T-1/run-",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "T-1/run-0",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "T-1/1-2",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "T-1/run-1/x-2",
+      "ok": false,
+      "error": "Trailing"
+    },
+    {
+      "input": "x:a.b-c_d:e",
+      "ok": true,
+      "canonical": "x:a.b-c_d:e",
+      "parts": {
+        "external": {
+          "namespace": "x",
+          "id": "a.b-c_d:e"
+        }
+      }
+    },
+    {
+      "input": "stripe:",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": "stripe:a/b",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": "stripe:a@01:40",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": "stripe:a#frag",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": "stripe:a b",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": "stripe:acme:cus_1/run-1",
+      "ok": false,
+      "error": "ExternalId"
+    },
+    {
+      "input": ":abc",
+      "ok": false,
+      "error": "Namespace"
+    },
+    {
+      "input": "1abc:def",
+      "ok": false,
+      "error": "Namespace"
+    },
+    {
+      "input": "T-é",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "nope",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "T-1 ",
+      "ok": false,
+      "error": "Trailing"
+    },
+    {
+      "input": " T-1",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "[[T-1]]",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "T-5.1",
+      "ok": false,
+      "error": "Trailing"
+    },
+    {
+      "input": "T-5x",
+      "ok": false,
+      "error": "Trailing"
+    },
+    {
+      "input": "T-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ok": true,
+      "canonical": "T-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parts": {
+        "prefix": "T",
+        "number": 1,
+        "anchor": {
+          "fragment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "input": "T-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ok": false,
+      "error": "Fragment"
+    },
+    {
+      "input": "T-1/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+      "ok": true,
+      "canonical": "T-1/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+      "parts": {
+        "prefix": "T",
+        "number": 1,
+        "child": {
+          "kind": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "number": 1
+        }
+      }
+    },
+    {
+      "input": "T-1/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+      "ok": false,
+      "error": "Child"
+    },
+    {
+      "input": "stripe:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ok": true,
+      "canonical": "stripe:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "parts": {
+        "external": {
+          "namespace": "stripe",
+          "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    },
+    {
+      "input": "stripe:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ok": false,
+      "error": "ExternalId"
+    }
+  ],
+  "text": [
+    {
+      "input": "[[T-205|the PR comment task]]",
+      "ok": true,
+      "ref": "T-205",
+      "label": "the PR comment task"
+    },
+    {
+      "input": "[[T-205]]",
+      "ok": true,
+      "ref": "T-205"
+    },
+    {
+      "input": "[[t-205]]",
+      "ok": true,
+      "ref": "T-205"
+    },
+    {
+      "input": "[[L-3/run-42]]",
+      "ok": true,
+      "ref": "L-3/run-42"
+    },
+    {
+      "input": "[[M-41@01:40]]",
+      "ok": true,
+      "ref": "M-41@01:40"
+    },
+    {
+      "input": "[[M-41@100s|moment]]",
+      "ok": true,
+      "ref": "M-41@01:40",
+      "label": "moment"
+    },
+    {
+      "input": "[[N-4#b7f3]]",
+      "ok": true,
+      "ref": "N-4#b7f3"
+    },
+    {
+      "input": "[[stripe:acme:cus_123]]",
+      "ok": true,
+      "ref": "stripe:acme:cus_123"
+    },
+    {
+      "input": "[[t-205|  padded  ]]",
+      "ok": true,
+      "ref": "T-205",
+      "label": "padded"
+    },
+    {
+      "input": "[[T-1|a|b]]",
+      "ok": true,
+      "ref": "T-1",
+      "label": "a|b"
+    },
+    {
+      "input": "[[T-1|x]]]",
+      "ok": true,
+      "ref": "T-1",
+      "label": "x]"
+    },
+    {
+      "input": "[[T-1|éè label]]",
+      "ok": true,
+      "ref": "T-1",
+      "label": "éè label"
+    },
+    {
+      "input": "[[T-205|]]",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[T-205|   ]]",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[T-205|a]]b]]",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[T-205|line\nbreak]]",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[T-205|line\rbreak]]",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[nope|x]]",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "[[nope]]",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "T-205",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[T-205",
+      "ok": false,
+      "error": "Text"
+    },
+    {
+      "input": "[[]]",
+      "ok": false,
+      "error": "Empty"
+    },
+    {
+      "input": "[[ T-1 ]]",
+      "ok": false,
+      "error": "Syntax"
+    },
+    {
+      "input": "[[T-1 |x]]",
+      "ok": false,
+      "error": "Trailing"
+    },
+    {
+      "input": "[[T-0]]",
+      "ok": false,
+      "error": "Number"
+    },
+    {
+      "input": "[[T-1@1:61:00]]",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "[[T-1@4294967296s]]",
+      "ok": false,
+      "error": "Time"
+    },
+    {
+      "input": "[[T-1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]]",
+      "ok": true,
+      "ref": "T-1",
+      "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "input": "[[T-1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]]",
+      "ok": false,
+      "error": "Text"
+    }
+  ],
+  "extract": [
+    {
+      "text": "[[T-205]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-205]]",
+          "ref": "T-205",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[t-205]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[t-205]]",
+          "ref": "T-205",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[T-205|the PR comment task]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-205|the PR comment task]]",
+          "ref": "T-205",
+          "label": "the PR comment task",
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[L-3/run-42]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[L-3/run-42]]",
+          "ref": "L-3/run-42",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[M-41@01:40]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[M-41@01:40]]",
+          "ref": "M-41@01:40",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[N-4#b7f3]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[N-4#b7f3]]",
+          "ref": "N-4#b7f3",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[stripe:acme:cus_123]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[stripe:acme:cus_123]]",
+          "ref": "stripe:acme:cus_123",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[T-1|a|b]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1|a|b]]",
+          "ref": "T-1",
+          "label": "a|b",
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[T-1|x]]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1|x]]]",
+          "ref": "T-1",
+          "label": "x]",
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[[T-1]]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1]]",
+          "ref": "T-1",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[[[T-1]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1]]",
+          "ref": "T-1",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[QQ-9]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[QQ-9]]",
+          "ref": "QQ-9",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[P-1]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[P-1]]",
+          "ref": "P-1",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[ T-1 ]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-1",
+          "ref": "T-1",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "[[T-0]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "\\[[T-1]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "\\\\[[T-1]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1]]",
+          "ref": "T-1",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "a\\\\T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "\\`T-5\\`",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "\\<ab:T-5>",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "\\<ab:(T-5)>",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "\\](T-5)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "[[T-1",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[T-1\n]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[T-1|a\nb]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[nope]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[T-1 |x]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[T-1|]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "`[[T-1]]`",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[T-1]] T-2 [[T-3|x]]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "[[T-1]]",
+          "ref": "T-1",
+          "label": null,
+          "explicit": true
+        },
+        {
+          "source": "T-2",
+          "ref": "T-2",
+          "label": null,
+          "explicit": false
+        },
+        {
+          "source": "[[T-3|x]]",
+          "ref": "T-3",
+          "label": "x",
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "T-205",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "see T-205 now",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-205.",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "(T-205)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-205,",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-205:",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-205;",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-205\nT-206",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-205",
+          "ref": "T-205",
+          "label": null,
+          "explicit": false
+        },
+        {
+          "source": "T-206",
+          "ref": "T-206",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@01:40.",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "M-41@01:40",
+          "ref": "M-41@01:40",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@100s",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "M-41@100s",
+          "ref": "M-41@01:40",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@100S",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "M-41@100S",
+          "ref": "M-41@01:40",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@1:02:03",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "M-41@1:02:03",
+          "ref": "M-41@01:02:03",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@01:40:",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "M-41@01:40",
+          "ref": "M-41@01:40",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "N-4#b7f3,",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "N-4#b7f3",
+          "ref": "N-4#b7f3",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "L-3/run-42.",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "L-3/run-42",
+          "ref": "L-3/run-42",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "L-3/Run-42@00:05",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "L-3/Run-42@00:05",
+          "ref": "L-3/run-42@00:05",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "**T-5**",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "\"T-5\"",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "`T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "é T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "+T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "AB-5 and TH-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "AB-5",
+          "ref": "AB-5",
+          "label": null,
+          "explicit": false
+        },
+        {
+          "source": "TH-6",
+          "ref": "TH-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-1, M-2 and N-3.",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-1",
+          "ref": "T-1",
+          "label": null,
+          "explicit": false
+        },
+        {
+          "source": "M-2",
+          "ref": "M-2",
+          "label": null,
+          "explicit": false
+        },
+        {
+          "source": "N-3",
+          "ref": "N-3",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "[see T-5](https://x.example)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5",
+          "ref": "T-5",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "P-1",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "C-3",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[T-5]",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "t-205",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5.1",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5:x",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "AT-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "x-T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "/T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": ".T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "@T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "#T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": ":T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "_T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "-T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "1T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "éT-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5x",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5_",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5-",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5@noon",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5/",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5/run-",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5/run",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5/1-2",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5@",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5#",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "M-41@01:40x",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "M-41@01:61",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "M-41@01:40:50:60",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "M-41@1:5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "N-4#b7f3é",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-0",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-0123",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-1234567890123",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "ABCDE-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "TOOLONG-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "stripe:acme:cus_123",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "`T-5`",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "a `T-5` b",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "``a `T-5` b``",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```\nT-5\n```",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "~~~\nT-5\n~~~",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```\nT-5\n`````",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "~~~~\nT-5\n~~~~~~",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```\nT-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```rust\nT-5\n```\n",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "  ```\nT-5\n  ```",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "   ~~~\nT-5\n~~~",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "text\n```\nT-5\n```",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```\nT-5\n``` trailing text does not close the fence\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "```\nT-5\n```\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "~~~\nT-5\n~~~\n\nT-6 x",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "```\nT-5\n````\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "`a` T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "`` ` `` T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "`a``b` T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "    ```\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "a ```\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "```\nT-5\n~~~\nT-5\n```\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "~~~\nT-5\n```\nT-5\n~~~\nT-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "<https://x.example/T-5>",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "<mailto:T-5@x.example>",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "https://x.example/T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "HTTPS://x.example/T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "see https://x.example/a?b=T-5&c=1 now",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "www.x.example/T-5",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[text](https://x.example/T-5)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "![T-5](https://x.example/T-5)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[text](https://x.example/a_(T-5)_b)",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[text](/relative/T-5 \"title T-6\")",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[a](https://x.example/T-6) T-7",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-7",
+          "ref": "T-7",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "<not an autolink> T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "<a b:c> T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "[x](unclosed T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "a/b T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "http:/x T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "wwwx.example T-6",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-6",
+          "ref": "T-6",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "M-41@01:61",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "N-4#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "N-4#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "ref": "N-4#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "N-4#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "T-5/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": [
+        {
+          "source": "T-5/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+          "ref": "T-5/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "T-5/abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-1",
+      "autodetect": ["T", "M", "N", "AB", "TH", "L"],
+      "found": []
+    },
+    {
+      "text": "[[ T-1 ]]",
+      "autodetect": ["M"],
+      "found": []
+    },
+    {
+      "text": "[[ T-1 ]]",
+      "autodetect": [],
+      "found": []
+    },
+    {
+      "text": "P-1",
+      "autodetect": ["P"],
+      "found": [
+        {
+          "source": "P-1",
+          "ref": "P-1",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "see P-1 and T-2",
+      "autodetect": ["P"],
+      "found": [
+        {
+          "source": "P-1",
+          "ref": "P-1",
+          "label": null,
+          "explicit": false
+        }
+      ]
+    },
+    {
+      "text": "see P-1 and T-2",
+      "autodetect": [],
+      "found": []
+    },
+    {
+      "text": "T-205 [[T-206]]",
+      "autodetect": [],
+      "found": [
+        {
+          "source": "[[T-206]]",
+          "ref": "T-206",
+          "label": null,
+          "explicit": true
+        }
+      ]
+    },
+    {
+      "text": "[[P-1|label]]",
+      "autodetect": [],
+      "found": [
+        {
+          "source": "[[P-1|label]]",
+          "ref": "P-1",
+          "label": "label",
+          "explicit": true
+        }
+      ]
+    }
+  ]
+}

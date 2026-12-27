@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-moved-instance"
+description = "Enables the moved_instance command without any pre-configured scope."
+commands.allow = ["moved_instance"]
+
+[[permission]]
+identifier = "deny-moved-instance"
+description = "Denies the moved_instance command without any pre-configured scope."
+commands.deny = ["moved_instance"]

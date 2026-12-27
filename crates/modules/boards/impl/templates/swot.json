@@ -1,0 +1,313 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "swot",
+  "title": "SWOT analysis",
+  "description": "Strengths, Weaknesses, Opportunities and Threats in four frames.",
+  "category": "Planning"
+ },
+ "items": [
+  {
+   "id": "sw0000000001",
+   "t": "text",
+   "x": 0,
+   "y": -140,
+   "w": 900,
+   "h": 80,
+   "z": "a01",
+   "text": "SWOT: our note-taking app",
+   "s": {
+    "fs": "xl"
+   }
+  },
+  {
+   "id": "sw0000000002",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 560,
+   "h": 520,
+   "z": "a02",
+   "d": {
+    "title": "Strengths"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sw0000000003",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a03",
+   "text": "Fast, simple onboarding",
+   "p": "sw0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "sw0000000004",
+   "t": "sticky",
+   "x": 230,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a04",
+   "text": "Loyal early customers",
+   "p": "sw0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "sw0000000005",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a05",
+   "text": "A small team that ships weekly",
+   "p": "sw0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "sw0000000006",
+   "t": "sticky",
+   "x": 230,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a06",
+   "text": "Clear, flat pricing",
+   "p": "sw0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "sw0000000007",
+   "t": "frame",
+   "x": 600,
+   "y": 0,
+   "w": 560,
+   "h": 520,
+   "z": "a07",
+   "d": {
+    "title": "Weaknesses"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sw0000000008",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a08",
+   "text": "No mobile app yet",
+   "p": "sw0000000007",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "sw0000000009",
+   "t": "sticky",
+   "x": 230,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a09",
+   "text": "Thin documentation",
+   "p": "sw0000000007",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "sw0000000010",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a10",
+   "text": "Only one person knows billing",
+   "p": "sw0000000007",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "sw0000000011",
+   "t": "sticky",
+   "x": 230,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a11",
+   "text": "Few integrations",
+   "p": "sw0000000007",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "sw0000000012",
+   "t": "frame",
+   "x": 0,
+   "y": 560,
+   "w": 560,
+   "h": 520,
+   "z": "a12",
+   "d": {
+    "title": "Opportunities"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sw0000000013",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a13",
+   "text": "Teams leaving older tools",
+   "p": "sw0000000012",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "sw0000000014",
+   "t": "sticky",
+   "x": 230,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a14",
+   "text": "Partner marketplaces",
+   "p": "sw0000000012",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "sw0000000015",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a15",
+   "text": "A shared template library",
+   "p": "sw0000000012",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "sw0000000016",
+   "t": "sticky",
+   "x": 230,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a16",
+   "text": "Yearly plans",
+   "p": "sw0000000012",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "sw0000000017",
+   "t": "frame",
+   "x": 600,
+   "y": 560,
+   "w": 560,
+   "h": 520,
+   "z": "a17",
+   "d": {
+    "title": "Threats"
+   },
+   "pr": "a04",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sw0000000018",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a18",
+   "text": "Large vendors cutting prices",
+   "p": "sw0000000017",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "sw0000000019",
+   "t": "sticky",
+   "x": 230,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a19",
+   "text": "Changing privacy rules",
+   "p": "sw0000000017",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "sw0000000020",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a20",
+   "text": "Key people leaving",
+   "p": "sw0000000017",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "sw0000000021",
+   "t": "sticky",
+   "x": 230,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a21",
+   "text": "A slow hiring market",
+   "p": "sw0000000017",
+   "s": {
+    "fill": "yellow"
+   }
+  }
+ ]
+}

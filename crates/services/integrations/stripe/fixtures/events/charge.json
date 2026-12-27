@@ -1,0 +1,366 @@
+[
+  {
+    "id": "evt_DT7aFixture0017",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1730595700,
+    "data": {
+      "object": {
+        "id": "ch_DT7aFixture0002",
+        "object": "charge",
+        "amount": 34517,
+        "amount_captured": 34517,
+        "amount_refunded": 0,
+        "application": null,
+        "application_fee": null,
+        "application_fee_amount": null,
+        "balance_transaction": "txn_DT7aFixture0002",
+        "billing_details": {
+          "address": {
+            "city": "Springfield",
+            "country": "US",
+            "line1": "1 Fixture Way",
+            "line2": null,
+            "postal_code": "00001",
+            "state": "IL"
+          },
+          "email": "billing@northwind-robotics.example",
+          "name": "Northwind Robotics Inc.",
+          "phone": null
+        },
+        "calculated_statement_descriptor": "FIXTURE BILLING",
+        "captured": true,
+        "created": 1730595700,
+        "currency": "usd",
+        "customer": "cus_DT7aFixture0001",
+        "description": "Payment for Invoice in_DT7aFixture0002",
+        "destination": null,
+        "dispute": null,
+        "disputed": false,
+        "failure_balance_transaction": null,
+        "failure_code": null,
+        "failure_message": null,
+        "fraud_details": {},
+        "invoice": "in_DT7aFixture0002",
+        "livemode": false,
+        "metadata": {},
+        "on_behalf_of": null,
+        "order": null,
+        "outcome": {
+          "network_status": "approved_by_network",
+          "reason": null,
+          "risk_level": "normal",
+          "risk_score": 22,
+          "seller_message": "Payment complete.",
+          "type": "authorized"
+        },
+        "paid": true,
+        "payment_intent": "pi_DT7aFixture0002",
+        "payment_method": "pm_DT7aFixture0002",
+        "payment_method_details": {
+          "card": {
+            "amount_authorized": 34517,
+            "brand": "visa",
+            "checks": {
+              "address_line1_check": null,
+              "address_postal_code_check": "pass",
+              "cvc_check": "pass"
+            },
+            "country": "US",
+            "exp_month": 12,
+            "exp_year": 2030,
+            "fingerprint": "FixtureFp00000002",
+            "funding": "credit",
+            "installments": null,
+            "last4": "4242",
+            "mandate": null,
+            "network": "visa",
+            "network_token": {
+              "used": false
+            },
+            "three_d_secure": null,
+            "wallet": null
+          },
+          "type": "card"
+        },
+        "radar_options": {},
+        "receipt_email": null,
+        "receipt_number": null,
+        "receipt_url": "https://pay.stripe.example/receipts/payment/acct_DT7aFixtureAcct/ch_DT7aFixture0002",
+        "refunded": false,
+        "review": null,
+        "shipping": null,
+        "source": null,
+        "source_transfer": null,
+        "statement_descriptor": null,
+        "statement_descriptor_suffix": null,
+        "status": "succeeded",
+        "transfer_data": null,
+        "transfer_group": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0017",
+      "idempotency_key": null
+    },
+    "type": "charge.succeeded"
+  },
+  {
+    "id": "evt_DT7aFixture0018",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1731200500,
+    "data": {
+      "object": {
+        "id": "ch_DT7aFixture0004",
+        "object": "charge",
+        "amount": 4900,
+        "amount_captured": 0,
+        "amount_refunded": 0,
+        "application": null,
+        "application_fee": null,
+        "application_fee_amount": null,
+        "balance_transaction": null,
+        "billing_details": {
+          "address": {
+            "city": "Lakeview",
+            "country": "US",
+            "line1": "303 Sample Street",
+            "line2": null,
+            "postal_code": "00003",
+            "state": "MN"
+          },
+          "email": "finance@harbor-analytics.example",
+          "name": "Harbor Analytics Ltd",
+          "phone": null
+        },
+        "calculated_statement_descriptor": "FIXTURE BILLING",
+        "captured": false,
+        "created": 1731200500,
+        "currency": "usd",
+        "customer": "cus_DT7aFixture0003",
+        "description": "Payment for Invoice in_DT7aFixture0004",
+        "destination": null,
+        "dispute": null,
+        "disputed": false,
+        "failure_balance_transaction": null,
+        "failure_code": "card_declined",
+        "failure_message": "Your card was declined.",
+        "fraud_details": {},
+        "invoice": "in_DT7aFixture0004",
+        "livemode": false,
+        "metadata": {},
+        "on_behalf_of": null,
+        "order": null,
+        "outcome": {
+          "network_status": "declined_by_network",
+          "reason": "generic_decline",
+          "risk_level": "normal",
+          "risk_score": 24,
+          "seller_message": "The bank did not return any further details with this decline.",
+          "type": "issuer_declined"
+        },
+        "paid": false,
+        "payment_intent": "pi_DT7aFixture0004",
+        "payment_method": "pm_DT7aFixture0004",
+        "payment_method_details": {
+          "card": {
+            "amount_authorized": 4900,
+            "brand": "visa",
+            "checks": {
+              "address_line1_check": null,
+              "address_postal_code_check": "pass",
+              "cvc_check": "pass"
+            },
+            "country": "US",
+            "exp_month": 12,
+            "exp_year": 2030,
+            "fingerprint": "FixtureFp00000004",
+            "funding": "credit",
+            "installments": null,
+            "last4": "4242",
+            "mandate": null,
+            "network": "visa",
+            "network_token": {
+              "used": false
+            },
+            "three_d_secure": null,
+            "wallet": null
+          },
+          "type": "card"
+        },
+        "radar_options": {},
+        "receipt_email": null,
+        "receipt_number": null,
+        "receipt_url": "https://pay.stripe.example/receipts/payment/acct_DT7aFixtureAcct/ch_DT7aFixture0004",
+        "refunded": false,
+        "review": null,
+        "shipping": null,
+        "source": null,
+        "source_transfer": null,
+        "statement_descriptor": null,
+        "statement_descriptor_suffix": null,
+        "status": "failed",
+        "transfer_data": null,
+        "transfer_group": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "charge.failed"
+  },
+  {
+    "id": "evt_DT7aFixture0019",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1728950400,
+    "data": {
+      "object": {
+        "id": "ch_DT7aFixture0003",
+        "object": "charge",
+        "amount": 7400,
+        "amount_captured": 7400,
+        "amount_refunded": 2000,
+        "application": null,
+        "application_fee": null,
+        "application_fee_amount": null,
+        "balance_transaction": "txn_DT7aFixture0003",
+        "billing_details": {
+          "address": {
+            "city": "Lakeview",
+            "country": "US",
+            "line1": "303 Sample Street",
+            "line2": null,
+            "postal_code": "00003",
+            "state": "MN"
+          },
+          "email": "finance@harbor-analytics.example",
+          "name": "Harbor Analytics Ltd",
+          "phone": null
+        },
+        "calculated_statement_descriptor": "FIXTURE BILLING",
+        "captured": true,
+        "created": 1728608500,
+        "currency": "usd",
+        "customer": "cus_DT7aFixture0003",
+        "description": "Payment for Invoice in_DT7aFixture0003",
+        "destination": null,
+        "dispute": null,
+        "disputed": false,
+        "failure_balance_transaction": null,
+        "failure_code": null,
+        "failure_message": null,
+        "fraud_details": {},
+        "invoice": "in_DT7aFixture0003",
+        "livemode": false,
+        "metadata": {},
+        "on_behalf_of": null,
+        "order": null,
+        "outcome": {
+          "network_status": "approved_by_network",
+          "reason": null,
+          "risk_level": "normal",
+          "risk_score": 23,
+          "seller_message": "Payment complete.",
+          "type": "authorized"
+        },
+        "paid": true,
+        "payment_intent": "pi_DT7aFixture0003",
+        "payment_method": "pm_DT7aFixture0003",
+        "payment_method_details": {
+          "card": {
+            "amount_authorized": 7400,
+            "brand": "visa",
+            "checks": {
+              "address_line1_check": null,
+              "address_postal_code_check": "pass",
+              "cvc_check": "pass"
+            },
+            "country": "US",
+            "exp_month": 12,
+            "exp_year": 2030,
+            "fingerprint": "FixtureFp00000003",
+            "funding": "credit",
+            "installments": null,
+            "last4": "4242",
+            "mandate": null,
+            "network": "visa",
+            "network_token": {
+              "used": false
+            },
+            "three_d_secure": null,
+            "wallet": null
+          },
+          "type": "card"
+        },
+        "radar_options": {},
+        "receipt_email": null,
+        "receipt_number": null,
+        "receipt_url": "https://pay.stripe.example/receipts/payment/acct_DT7aFixtureAcct/ch_DT7aFixture0003",
+        "refunded": false,
+        "review": null,
+        "shipping": null,
+        "source": null,
+        "source_transfer": null,
+        "statement_descriptor": null,
+        "statement_descriptor_suffix": null,
+        "status": "succeeded",
+        "transfer_data": null,
+        "transfer_group": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0019",
+      "idempotency_key": null
+    },
+    "type": "charge.refunded"
+  },
+  {
+    "id": "evt_DT7aFixture0020",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1728864600,
+    "data": {
+      "object": {
+        "id": "re_DT7aFixture0001",
+        "object": "refund",
+        "amount": 1500,
+        "balance_transaction": "txn_DT7aFixture0004",
+        "charge": "ch_DT7aFixture0003",
+        "created": 1728864000,
+        "currency": "usd",
+        "destination_details": {
+          "card": {
+            "reference": "12345671",
+            "reference_status": "available",
+            "reference_type": "acquirer_reference_number",
+            "type": "refund"
+          },
+          "type": "card"
+        },
+        "metadata": {},
+        "payment_intent": "pi_DT7aFixture0003",
+        "reason": "requested_by_customer",
+        "receipt_number": null,
+        "source_transfer_reversal": null,
+        "status": "succeeded",
+        "transfer_reversal": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "charge.refund.updated"
+  }
+]

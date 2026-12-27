@@ -1,0 +1,29 @@
+{
+  "name": "@wrapt/flags-node",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Node server SDK for Wrapt feature flags and experiments.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run --maxWorkers=4",
+    "test:unit": "vitest run --maxWorkers=4 --project unit"
+  },
+  "dependencies": {
+    "@wrapt/analytics-core": "workspace:*",
+    "@wrapt/analytics-node": "workspace:*",
+    "@wrapt/flags-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "@wrapt/analytics-conformance": "workspace:*",
+    "@types/node": "24.19.2",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

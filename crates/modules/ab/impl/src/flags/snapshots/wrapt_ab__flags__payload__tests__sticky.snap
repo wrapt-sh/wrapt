@@ -1,0 +1,49 @@
+---
+source: crates/modules/ab/impl/src/flags/payload_tests.rs
+expression: p
+---
+{
+  "client_key": "sdk-0123456789abcdef",
+  "experiments": {
+    "AB-6": {
+      "id": "018f2b6c-1111-7000-8000-000000000006",
+      "phase": 2,
+      "unit_type": "user"
+    }
+  },
+  "features": {
+    "shape-flag": {
+      "defaultValue": false,
+      "rules": [
+        {
+          "bucketVersion": 2,
+          "coverage": 1,
+          "disableStickyBucketing": false,
+          "hashAttribute": "user_id",
+          "hashVersion": 2,
+          "key": "AB-6",
+          "meta": [
+            {
+              "key": "A"
+            },
+            {
+              "key": "B"
+            }
+          ],
+          "seed": "0123456789abcdef",
+          "variations": [
+            false,
+            true
+          ],
+          "weights": [
+            0.5,
+            0.5
+          ]
+        }
+      ]
+    }
+  },
+  "format": 1,
+  "kind": "browser",
+  "payload_version": "17"
+}

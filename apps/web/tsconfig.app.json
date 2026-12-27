@@ -1,0 +1,21 @@
+{
+  "extends": "@wrapt/config/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/app-out",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "rootDir": "../..",
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src", "../../plugins/*/web", ".storybook/preview.tsx", ".storybook/vitest.setup.ts"],
+  "references": [
+    { "path": "../../packages/api-client/tsconfig.lib.json" },
+    { "path": "../../packages/ui/tsconfig.lib.json" },
+    { "path": "../../packages/editor/tsconfig.lib.json" },
+    { "path": "../../packages/board-engine/tsconfig.lib.json" },
+    { "path": "../../packages/plugin-panel-sdk/tsconfig.lib.json" }
+  ]
+}

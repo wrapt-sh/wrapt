@@ -1,0 +1,11 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&p)
+---
+{
+  "code": "lease_moved",
+  "detail": "fence 40 is not live",
+  "status": 410,
+  "title": "lease moved",
+  "type": "/problems/lease_moved"
+}

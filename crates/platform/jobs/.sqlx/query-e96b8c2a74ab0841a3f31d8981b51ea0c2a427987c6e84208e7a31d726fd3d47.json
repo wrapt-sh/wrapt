@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name, max_concurrency FROM jobs.queue",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.queue",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_concurrency",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.queue",
+            "name": "max_concurrency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e96b8c2a74ab0841a3f31d8981b51ea0c2a427987c6e84208e7a31d726fd3d47"
+}

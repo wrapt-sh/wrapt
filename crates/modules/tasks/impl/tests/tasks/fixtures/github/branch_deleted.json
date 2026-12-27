@@ -1,0 +1,17 @@
+{
+  "connection_id": "019a0000-0000-7000-8000-0000000000c1",
+  "installation_id": 4001,
+  "repository": {
+    "id": 4242,
+    "full_name": "acme-example/app",
+    "default_branch": "main",
+    "private": false
+  },
+  "branch": "maya/{KEY_LC}-widget",
+  "exists": false,
+  "head_sha": null,
+  "action": "deleted",
+  "origin": "webhook",
+  "delivery_id": "delivery-branch-deleted",
+  "sender_login": "maya-example"
+}

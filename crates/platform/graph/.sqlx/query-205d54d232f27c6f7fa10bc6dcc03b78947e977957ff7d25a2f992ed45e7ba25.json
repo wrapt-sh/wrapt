@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM graph.link WHERE from_id = $1 AND to_id = $2 AND kind = $3 AND source = $4 AND anchor_key = $5 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "graph.link",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "205d54d232f27c6f7fa10bc6dcc03b78947e977957ff7d25a2f992ed45e7ba25"
+}

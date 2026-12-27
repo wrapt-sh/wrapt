@@ -1,0 +1,3 @@
+[{"results": [
+  {"campaign": {"id": "3300000001", "name": "Broken"}, "metrics": {"clicks": "1", "costMicros": "12.5", "impressions": "10"}, "segments": {"date": "2026-11-27"}}
+ ], "requestId": "req-fictional-r6"}]

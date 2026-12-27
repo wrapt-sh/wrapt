@@ -1,0 +1,11 @@
+{
+  "MIT": [
+    { "name": "left-pad-example", "versions": ["1.0.0"], "license": "MIT", "paths": ["/x"] }
+  ],
+  "(MIT OR GPL-3.0-only)": [
+    { "name": "dual-example", "versions": ["2.1.0"], "license": "(MIT OR GPL-3.0-only)" }
+  ],
+  "Apache-2.0": [
+    { "name": "a-example", "versions": ["3.0.0", "3.1.0"], "license": "Apache-2.0" }
+  ]
+}

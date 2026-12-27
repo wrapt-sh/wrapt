@@ -1,0 +1,28 @@
+[package]
+name = "wrapt-lima"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Lima VM setup for Docker threads: the template, the host guard, the image mirror and the thread image, through fake-able external tools (OV4i, ADR-0117)"
+
+# An outside crate (ADR-0002): third-party crates only, no wrapt-* dependency, so the CLI and the
+# app share one implementation of every setup step.
+
+[lib]
+name = "wrapt_lima"
+path = "src/lib.rs"
+
+[dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "process", "io-util"] }
+tokio-util.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

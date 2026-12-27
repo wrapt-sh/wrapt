@@ -1,0 +1,35 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.build.failed`.",
+  "properties": {
+    "build_id": {
+      "description": "Row id.",
+      "type": "string"
+    },
+    "error_code": {
+      "description": "`runner_unavailable`, `dbt_run_failed`, `tests_failed`, `publish_failed` or `timeout`.",
+      "type": "string"
+    },
+    "error_summary": {
+      "description": "A short summary, never customer data.",
+      "type": "string"
+    },
+    "number": {
+      "description": "Build number.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "build_id",
+    "number",
+    "error_code",
+    "error_summary"
+  ],
+  "title": "BuildFailedV1",
+  "type": "object"
+}

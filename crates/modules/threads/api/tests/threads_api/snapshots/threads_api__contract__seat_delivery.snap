@@ -1,0 +1,12 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: json
+---
+{
+  "credential_id": "0190a1b2-0000-7000-8000-00000000000d",
+  "credential_type": "codex_auth_json",
+  "fence": 41,
+  "lease_id": "0190a1b2-0000-7000-8000-00000000000c",
+  "login_revision": 2,
+  "secret": "fictional-secret-value"
+}

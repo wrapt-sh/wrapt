@@ -1,0 +1,137 @@
+{
+  "$defs": {
+    "MeetingCategory": {
+      "description": "The internal category of a meeting (plan D8).",
+      "oneOf": [
+        {
+          "const": "company_wide",
+          "description": "Every active staff user is invited.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "Exactly two internal humans and nobody else.",
+          "type": "string"
+        },
+        {
+          "const": "team",
+          "description": "Any other internal meeting.",
+          "type": "string"
+        },
+        {
+          "const": "candidate",
+          "description": "A candidate interview (set by M1 rules).",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "An external meeting before CRM matching.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.capture.imported`.",
+  "properties": {
+    "capture_id": {
+      "description": "The capture's id.",
+      "type": "string"
+    },
+    "category": {
+      "$ref": "#/$defs/MeetingCategory",
+      "description": "The internal category (`unknown` for external meetings)."
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key, `M-41`.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "note_id": {
+      "description": "Granola's note id.",
+      "type": "string"
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The meeting owner, when known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "primary": {
+      "description": "Whether this capture is the meeting's primary one.",
+      "type": "boolean"
+    },
+    "title": {
+      "default": null,
+      "description": "The title, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "transcript_version": {
+      "default": null,
+      "description": "The version of the capture's current transcript, when it has one.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "capture_id",
+    "note_id",
+    "primary",
+    "kind",
+    "category",
+    "visibility"
+  ],
+  "title": "CaptureImportedV1",
+  "type": "object"
+}

@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "BillingInterval": {
+      "description": "The billing interval of the subscription behind a movement or a customer state.",
+      "oneOf": [
+        {
+          "const": "month",
+          "description": "Monthly.",
+          "type": "string"
+        },
+        {
+          "const": "quarter",
+          "description": "Quarterly.",
+          "type": "string"
+        },
+        {
+          "const": "year",
+          "description": "Yearly.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.customer.mrr_changed`: a customer's current state changed.",
+  "properties": {
+    "account_ref": {
+      "default": null,
+      "description": "`<namespace>:<account_id>` when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "billing_interval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BillingInterval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Interval of the subscription."
+    },
+    "company_ref": {
+      "default": null,
+      "description": "CRM company id (UUID text) when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "currency": {
+      "description": "Currency.",
+      "type": "string"
+    },
+    "mrr_after_cents": {
+      "description": "MRR after, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "mrr_before_cents": {
+      "description": "MRR before, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "paying_since": {
+      "default": null,
+      "description": "First paid instant.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "plan": {
+      "default": null,
+      "description": "Plan key.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "revision_at": {
+      "description": "Revision of the customer state, monotonic (D15 `as_of`).",
+      "type": "string"
+    },
+    "seats": {
+      "default": null,
+      "description": "Paid seats.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "status": {
+      "description": "`active`, `trialing`, `past_due`, `churned` and so on.",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "description": "Stripe customer id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "stripe_customer_id",
+    "mrr_before_cents",
+    "mrr_after_cents",
+    "currency",
+    "status",
+    "revision_at"
+  ],
+  "title": "CustomerMrrChangedV1",
+  "type": "object"
+}

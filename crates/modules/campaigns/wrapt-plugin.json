@@ -1,0 +1,165 @@
+{
+  "plugin": {
+    "id": "campaigns",
+    "name": "Campaigns",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/campaigns",
+    "description": "Marketing campaigns with one owner, one goal, tracked links and lead attribution.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "ab-tests": ">=0.1, <1",
+      "analytics": ">=0.1, <1",
+      "crm": ">=0.1, <1",
+      "notes": ">=0.1, <1",
+      "revenue": ">=0.1, <1",
+      "tasks": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/campaigns/api",
+    "impl_crate": "crates/modules/campaigns/impl",
+    "schema": "campaigns",
+    "legacy_module": "campaigns",
+    "migrations": "crates/modules/campaigns/impl/migrations",
+    "web": "apps/web/src/modules/campaigns",
+    "key_prefixes": [
+      "MC"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "campaigns:admin",
+      "campaigns:read",
+      "campaigns:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "campaigns.agent.engaged",
+      "campaigns.campaign.closed",
+      "campaigns.campaign.completed",
+      "campaigns.campaign.created",
+      "campaigns.campaign.deleted",
+      "campaigns.campaign.launched",
+      "campaigns.campaign.measuring",
+      "campaigns.campaign.paused",
+      "campaigns.campaign.reopened",
+      "campaigns.campaign.resumed",
+      "campaigns.campaign.stopped",
+      "campaigns.campaign.updated",
+      "campaigns.goal.changed",
+      "campaigns.goal.set",
+      "campaigns.import.account_status_changed",
+      "campaigns.import.object_mapped",
+      "campaigns.import.run_completed",
+      "campaigns.lead.linked",
+      "campaigns.lead.unlinked",
+      "campaigns.link.archived",
+      "campaigns.link.created",
+      "campaigns.partner.updated",
+      "campaigns.readout.recorded",
+      "campaigns.spend.deleted",
+      "campaigns.spend.recorded",
+      "campaigns.spend.updated"
+    ],
+    "events_consume": [
+      "crm.person.touch_recorded",
+      "directory.person.merged",
+      "directory.person.unmerged",
+      "integrations.ad_report_day.synced",
+      "integrations.ad_report_run.completed",
+      "tasks.task.archived",
+      "tasks.task.assigned",
+      "tasks.task.created",
+      "tasks.task.deleted",
+      "tasks.task.restored",
+      "tasks.task.status_changed",
+      "tasks.task.suggested",
+      "tasks.task.suggestion_accepted",
+      "tasks.task.suggestion_dismissed",
+      "tasks.task.unarchived",
+      "tasks.task.updated"
+    ],
+    "jobs": [
+      "campaigns.access_reminders",
+      "campaigns.annotate_launch",
+      "campaigns.cancel_tasks",
+      "campaigns.date_reminders",
+      "campaigns.directory_merged_reconcile",
+      "campaigns.directory_unmerged_reconcile",
+      "campaigns.pacing",
+      "campaigns.project_backfill",
+      "campaigns.propagate_acl",
+      "campaigns.readouts_due",
+      "campaigns.retention_logs",
+      "campaigns.spend_import_tick"
+    ],
+    "mcp_tools": [
+      "campaigns.add_task",
+      "campaigns.create",
+      "campaigns.create_link",
+      "campaigns.get",
+      "campaigns.import_attendees",
+      "campaigns.launch",
+      "campaigns.leads",
+      "campaigns.link_lead",
+      "campaigns.list",
+      "campaigns.log_feedback",
+      "campaigns.partners",
+      "campaigns.performance",
+      "campaigns.propose_access",
+      "campaigns.record_readout",
+      "campaigns.record_spend",
+      "campaigns.spend",
+      "campaigns.stop",
+      "campaigns.unlink_lead",
+      "campaigns.update",
+      "campaigns.upsert_partner"
+    ],
+    "toolsets": [
+      "campaigns",
+      "campaigns-partners",
+      "campaigns-write"
+    ],
+    "search_providers": [
+      "campaigns"
+    ],
+    "review_handlers": [
+      "campaigns.access_grant",
+      "campaigns.commitment",
+      "campaigns.launch",
+      "campaigns.plan",
+      "campaigns.spend",
+      "campaigns.transition"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "campaigns.currency",
+      "campaigns.enabled",
+      "campaigns.guardrail_tolerance_pct",
+      "campaigns.import_naming_rule",
+      "campaigns.link_hosts",
+      "campaigns.lookback_days",
+      "campaigns.pacing.ahead_pct",
+      "campaigns.pacing.behind_pct",
+      "campaigns.product_feedback_space"
+    ]
+  }
+}

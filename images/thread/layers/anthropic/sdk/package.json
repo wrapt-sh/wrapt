@@ -1,0 +1,10 @@
+{
+  "name": "wrapt-claude-agent-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The Claude Agent SDK for wrapt-agent-driver (OS7d-3b): installed by layers/anthropic/post-install.sh into /opt/wrapt/agent-sdk, only in images built with the anthropic fragment. The single source of the SDK pin.",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.304"
+  }
+}

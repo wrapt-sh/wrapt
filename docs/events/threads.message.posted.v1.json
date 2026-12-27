@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "EventOrigin": {
+      "description": "Where an event came from (ADR-0052 section 7).",
+      "oneOf": [
+        {
+          "const": "chat",
+          "description": "The chat driver or a person in the chat.",
+          "type": "string"
+        },
+        {
+          "const": "console",
+          "description": "The console.",
+          "type": "string"
+        },
+        {
+          "const": "system",
+          "description": "The Wrapt itself.",
+          "type": "string"
+        }
+      ]
+    },
+    "MessageRole": {
+      "description": "Who wrote a chat message (`threads.message.posted`).",
+      "oneOf": [
+        {
+          "const": "user",
+          "description": "A person.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "The agent.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.message.posted`: a complete message was added to the chat (a person's, or the\nagent's). It carries the position in the stream and who wrote it, never the text.",
+  "properties": {
+    "by": {
+      "default": null,
+      "description": "The person, for a person's message.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "$ref": "#/$defs/EventOrigin",
+      "description": "Where it came from."
+    },
+    "role": {
+      "$ref": "#/$defs/MessageRole",
+      "description": "A person or the agent."
+    },
+    "seq": {
+      "description": "The `seq` of the `message.*` event in `channel:thread:TH-n/output`.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq",
+    "role",
+    "origin"
+  ],
+  "title": "MessagePostedV1",
+  "type": "object"
+}

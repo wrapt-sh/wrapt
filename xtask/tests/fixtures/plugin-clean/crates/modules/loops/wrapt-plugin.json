@@ -1,0 +1,36 @@
+{
+  "plugin": {
+    "id": "loops",
+    "name": "Loops",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/loops",
+    "removable": false,
+    "core": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/loops/api",
+    "impl_crate": "crates/modules/loops/impl",
+    "schema": "loops",
+    "legacy_module": "loops",
+    "migrations": "crates/modules/loops/impl/migrations",
+    "key_prefixes": [
+      "L"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "loops:read"
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+# Who may do what with the installed plugins (ADR-0115, plan PL1b section 8 amendment A3). The
+# service is a platform service, not a module, so the matrix is over the service's own rules: the
+# workspace role, the principal kind and the token scopes. Reads (list, get) take a person who is
+# not a guest and an agent with `plugins:read` (the MCP tool `plugins.list` is the agent's view);
+# changes (enable, disable, remove, purge) take a workspace admin and `plugins:admin`, never an
+# agent. The marketplace reads (marketplace_list; also get and plugins) follow the plugin reads;
+# every other marketplace action, plan, install and upgrade are changes (PL3b). `content` (PL6, the
+# registered pieces of a content plugin) takes a workspace admin session or a token with
+# `plugins:read` on an admin's identity, never a member, a guest or an agent. For the new
+# actions `allow` means the gate passed: the call may still be refused on its merits (an id taken,
+# nothing installed), which the matrix does not tell apart. Run through the real service by tests/matrix.rs and over HTTP by tests/http.rs.
+#
+# PL8 (service tier): rotate_credentials, service_health, refresh_tools, deliveries and
+# retry_delivery are admin only (D10); events_publish and data_service take the plugin's own token
+# (its plugin id must be the path's) or an admin; data_viewer (A10) takes a member through the host,
+# never an agent, a guest or a plugin token. plugin_own and plugin_other are plugin tokens (scopes
+# of their own, never plugins:*); the path plugin is always the one `plugin_own` belongs to.
+#
+# actors: admin (workspace admin session), member, guest, agent (even with an admin's identity),
+#         token_read (an admin's PAT with only `plugins:read`), token_admin (an admin's PAT with
+#         `plugins:admin`), token_other (an admin's PAT scoped to another module only), plugin_own and plugin_other
+#         (a service plugin's token, for the plugin the path names or another one)
+# outcomes: allow | forbidden
+actions:
+  - list
+  - get
+  - enable
+  - disable
+  - remove
+  - purge
+  - marketplace_list
+  - marketplace_preview
+  - marketplace_add
+  - marketplace_refresh
+  - marketplace_remove
+  - plan
+  - install
+  - upgrade
+  - rotate_credentials
+  - service_health
+  - refresh_tools
+  - deliveries
+  - retry_delivery
+  - events_publish
+  - data_service
+  - data_viewer
+  - content
+rows:
+  - name: workspace admin
+    actor: admin
+    expect: { list: allow, get: allow, enable: allow, disable: allow, remove: allow, purge: allow, marketplace_list: allow, marketplace_preview: allow, marketplace_add: allow, marketplace_refresh: allow, marketplace_remove: allow, plan: allow, install: allow, upgrade: allow, rotate_credentials: allow, service_health: allow, refresh_tools: allow, deliveries: allow, retry_delivery: allow, events_publish: allow, data_service: allow, data_viewer: allow, content: allow }
+
+  - name: member
+    actor: member
+    expect: { list: allow, get: allow, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: allow, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: allow, content: forbidden }
+
+  - name: guest
+    actor: guest
+    expect: { list: forbidden, get: forbidden, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: forbidden, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: forbidden, content: forbidden }
+
+  - name: agent (even with an admin's identity)
+    actor: agent
+    expect: { list: allow, get: allow, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: allow, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: forbidden, content: forbidden }
+
+  - name: token with plugins:read
+    actor: token_read
+    expect: { list: allow, get: allow, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: allow, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: allow, content: allow }
+
+  - name: token with plugins:admin
+    actor: token_admin
+    expect: { list: allow, get: allow, enable: allow, disable: allow, remove: allow, purge: allow, marketplace_list: allow, marketplace_preview: allow, marketplace_add: allow, marketplace_refresh: allow, marketplace_remove: allow, plan: allow, install: allow, upgrade: allow, rotate_credentials: allow, service_health: allow, refresh_tools: allow, deliveries: allow, retry_delivery: allow, events_publish: allow, data_service: allow, data_viewer: allow, content: allow }
+
+  - name: token scoped to another module
+    actor: token_other
+    expect: { list: forbidden, get: forbidden, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: forbidden, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: forbidden, content: forbidden }
+
+  - name: the token of the plugin the path names
+    actor: plugin_own
+    expect: { list: forbidden, get: forbidden, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: forbidden, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: allow, data_service: allow, data_viewer: forbidden, content: forbidden }
+
+  - name: the token of another plugin
+    actor: plugin_other
+    expect: { list: forbidden, get: forbidden, enable: forbidden, disable: forbidden, remove: forbidden, purge: forbidden, marketplace_list: forbidden, marketplace_preview: forbidden, marketplace_add: forbidden, marketplace_refresh: forbidden, marketplace_remove: forbidden, plan: forbidden, install: forbidden, upgrade: forbidden, rotate_credentials: forbidden, service_health: forbidden, refresh_tools: forbidden, deliveries: forbidden, retry_delivery: forbidden, events_publish: forbidden, data_service: forbidden, data_viewer: forbidden, content: forbidden }

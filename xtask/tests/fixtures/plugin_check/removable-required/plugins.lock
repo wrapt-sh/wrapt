@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "order": [
+    "fnd",
+    "dep",
+    "opt"
+  ],
+  "migration_order": [
+    "events",
+    "plugins",
+    "fx_fnd",
+    "fx_dep",
+    "fx_opt"
+  ],
+  "registration_order": [
+    "fnd",
+    "dep",
+    "opt"
+  ],
+  "plugins": [
+    {
+      "id": "fnd",
+      "version": "0.1.0",
+      "path": "crates/modules/fnd",
+      "manifest_sha256": "f1812b40aff14f50ae863d30e21b899cd080473eb2c10af282407d711bd6ac1d"
+    },
+    {
+      "id": "dep",
+      "version": "0.1.0",
+      "path": "crates/modules/dep",
+      "manifest_sha256": "396f2b4b084650fa0a2edc252f0ce0b8d6990b9979c47d0fbf5c862a93fb6be9"
+    },
+    {
+      "id": "opt",
+      "version": "0.1.0",
+      "path": "crates/modules/opt",
+      "manifest_sha256": "836dce5cf376e979c646b3efe32e1996c447a22897e9f6ca717e4ff923332979"
+    }
+  ]
+}

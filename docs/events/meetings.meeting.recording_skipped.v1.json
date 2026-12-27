@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "DecisionReason": {
+      "description": "Why a decision other than a plain import was taken (plan D2, D6).",
+      "oneOf": [
+        {
+          "const": "private_event",
+          "description": "The calendar event is private or confidential.",
+          "type": "string"
+        },
+        {
+          "const": "opt_out_marker",
+          "description": "The title or description holds an opt-out marker.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "An internal one-to-one.",
+          "type": "string"
+        },
+        {
+          "const": "manual_skip",
+          "description": "A person chose \"Don't import\".",
+          "type": "string"
+        },
+        {
+          "const": "declined",
+          "description": "Every internal invitee declined.",
+          "type": "string"
+        },
+        {
+          "const": "objection",
+          "description": "A participant objected to the recording.",
+          "type": "string"
+        },
+        {
+          "const": "hosted_by_others",
+          "description": "The meeting is hosted outside the company and importing those is off.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.recording_skipped`.",
+  "properties": {
+    "capture_id": {
+      "default": null,
+      "description": "The skipped capture, when a note triggered the decision.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "reason": {
+      "$ref": "#/$defs/DecisionReason",
+      "description": "Why it is not imported."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "reason",
+    "kind"
+  ],
+  "title": "MeetingRecordingSkippedV1",
+  "type": "object"
+}

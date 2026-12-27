@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "EventStatus": {
+      "description": "The status of an event definition (PA-FR-08).",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Proposed and not reviewed: its events are stored as `unplanned`.",
+          "type": "string"
+        },
+        {
+          "const": "active",
+          "description": "In use: its events are checked against its properties.",
+          "type": "string"
+        },
+        {
+          "const": "deprecated",
+          "description": "Still checked and queryable, with warnings on dependants; may be blocked after a date.",
+          "type": "string"
+        },
+        {
+          "const": "blocked",
+          "description": "Its events are dropped at the edge and counted.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.event_definition.created` (version 1). It names the event and its\nowner; the properties are read through the registry.",
+  "properties": {
+    "id": {
+      "description": "The definition id.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The event name.",
+      "type": "string"
+    },
+    "namespace": {
+      "description": "The identity namespace.",
+      "type": "string"
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The owner's user id.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "plan_version": {
+      "description": "The tracking plan version the change made.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/EventStatus",
+      "description": "The status after the change."
+    }
+  },
+  "required": [
+    "id",
+    "namespace",
+    "name",
+    "status",
+    "plan_version"
+  ],
+  "title": "EventDefinitionCreatedV1",
+  "type": "object"
+}

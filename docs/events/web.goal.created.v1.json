@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of the three goal events (version 1): the goal after the change.",
+  "properties": {
+    "definition": {
+      "default": null,
+      "description": "The definition for the `event` and `path` kinds."
+    },
+    "kind": {
+      "description": "`event`, `path` or `virtual_event`.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The goal's name.",
+      "type": "string"
+    },
+    "property": {
+      "description": "The property's slug.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The goal's slug.",
+      "type": "string"
+    },
+    "version": {
+      "description": "The goal's row version.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "virtual_event": {
+      "default": null,
+      "description": "The virtual event's slug for the `virtual_event` kind.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "property",
+    "slug",
+    "name",
+    "kind",
+    "version"
+  ],
+  "title": "GoalEventV1",
+  "type": "object"
+}

@@ -1,0 +1,450 @@
+/* Design tokens: THE source of colour, radius, shadow, font, type, density, layer and motion values
+   (ADR-0022). Ported from mockup/styles.css (the UR1 compact set), with the changes in ADR-0022's Tokens table.
+   - Light is :root. Dark is applied for "System" (media query) and when forced ([data-theme="dark"]);
+     the two dark blocks must stay identical (tokens.test.ts).
+   - Tailwind utilities come from the generated theme.gen.css (pnpm --filter @wrapt/ui theme:gen).
+   - Every colour pair is checked for contrast by tokens/contrast.test.ts. */
+:root {
+  /* surfaces */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f5f5f4;
+  --col: #f6f6f5;
+  --hover: #ececea;
+  --selected: #ececea;
+  /* text. --fg-3 (light) is the mockup's value darkened to 4.5:1 on --sunken (UR1) */
+  --fg: #1a1a19;
+  --fg-2: #5f5f5c;
+  --fg-3: #6d6d6a;
+  /* lines. --line and --line-2 are decorative; --line-control is the 3:1 boundary of Input and Select */
+  --line: #e8e8e6;
+  --line-2: #d9d9d6;
+  --line-control: #8a8d95;
+  /* brand */
+  --accent: #1a1a19;
+  --accent-soft: #efefed;
+  --accent-ink: #2c55c9;
+  --primary: #1a1a19;
+  --primary-hover: #3a3a38;
+  --on-primary: #ffffff;
+  /* module rail: the rail and page background, and the active rail item (UR1) */
+  --chrome: #f3f3f2;
+  --rail-on: #e3e3e1;
+  --brand-1: #d83d8d;
+  --brand-2: #dd416d;
+  --brand-3: #e84a58;
+  /* the Wrapt logo's edge: none in light, a faint light ring on dark grounds (the tile is dark) */
+  --logo-edge: transparent;
+  /* the logo's colours: the tile, the ribbon fold and the white face; the same in light and dark */
+  --logo-ground: #17181c;
+  --logo-fold: #8ea2f0;
+  --logo-face: #ffffff;
+  --scrim: rgba(12, 13, 20, 0.28);
+  /* terminal and video stage (always dark) */
+  --term-bg: #121316;
+  --term-fg: #e6e7ea;
+  --term-dim: #8a8f98;
+  /* the Console's tab bar over the terminal, and its pills (OS5c-3, mockup 2026-12-21) */
+  --term-bar: #1b1c20;
+  --term-line: #26282d;
+  --term-pill: rgba(255, 255, 255, 0.04);
+  --term-pill-hover: rgba(255, 255, 255, 0.08);
+  --term-pill-on: rgba(255, 255, 255, 0.15);
+  --stage-bg: oklch(0.17 0.008 260);
+  --stage-fg: oklch(0.95 0.005 260);
+  --stage-dim: oklch(0.75 0.01 260);
+  /* ANSI 16: the same in both themes, because --term-bg is dark in both */
+  --ansi-black: #2b2d33;
+  --ansi-red: #f07272;
+  --ansi-green: #4cb782;
+  --ansi-yellow: #f2c94c;
+  --ansi-blue: #7d86ee;
+  --ansi-magenta: #d68ae6;
+  --ansi-cyan: #4fc1d6;
+  --ansi-white: #c9ccd1;
+  --ansi-bright-black: #8a8f98;
+  --ansi-bright-red: #ff9b9b;
+  --ansi-bright-green: #73d3a0;
+  --ansi-bright-yellow: #ffe08a;
+  --ansi-bright-blue: #a3aaff;
+  --ansi-bright-magenta: #e7aef0;
+  --ansi-bright-cyan: #8bdcea;
+  --ansi-bright-white: #f7f8f8;
+  /* data colors: validated categorical slots, kept apart from the brand accent (ADR-0023) */
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --s3: #1baf7a;
+  --s4: #eda100;
+  --s5: #e87ba4;
+  --s6: #008300;
+  --mv-new: #256abf;
+  --mv-exp: #5598e7;
+  --mv-react: #9ec5f4;
+  --mv-contr: #eb6834;
+  --mv-churn: #e34948;
+  /* semantic; *-ink are the text variants */
+  --good: #4cb782;
+  --good-ink: #1b804d;
+  --warn: #f2c94c;
+  --warn-ink: #946600;
+  --bad: #eb5757;
+  --bad-ink: #c73636;
+  /* task status and priority, after Linear's defaults */
+  --st-backlog: #a4a7ae;
+  --st-todo: #a4a7ae;
+  --st-doing: #f0bf00;
+  --st-review: #4cb782;
+  --st-done: #5e6ad2;
+  --pri-urgent: #f2784b;
+  --grid: #f0f0f3;
+  --axis: #d8d9de;
+  /* glyph foreground (check, "!") */
+  --on-glyph: #ffffff;
+  /* strongest text ink: data-coloured cells whose fill passes mid-lightness in dark (Heatmap) */
+  --ink-strong: #1a1a19;
+  /* agent marks: the vendors' logos (Lobe Icons, threads-composer D4). Claude's is drawn bare (3:1 on
+     every page background); Codex's glyph is a three-stop gradient on a white plate (mockup views.js) */
+  --agent-claude: oklch(0.6 0.13 45);
+  --agent-codex-1: #b1a7ff;
+  --agent-codex-2: #7a9dff;
+  --agent-codex-3: #3941ff;
+  --agent-codex-plate: #ffffff;
+  /* provider marks (Admin → Integrations, My connections) */
+  --provider-github: oklch(0.3 0.01 260);
+  --provider-granola: oklch(0.5 0.12 150);
+  --provider-google: oklch(0.5 0.16 255);
+  /* a merged pull request (Threads header chip) */
+  --pr-merged: #8b5cf6;
+  /* the look of setup (ADR-0130 section 14): its buttons, cards, glow and drawings */
+  --ob3-blue: #191919;
+  --ob3-blue-h: #3a3a3a;
+  --ob3-on: #ffffff;
+  --ob3-off: rgba(20, 20, 20, 0.22);
+  --ob3-soft: rgba(20, 20, 20, 0.06);
+  --ob3-soft-h: rgba(20, 20, 20, 0.1);
+  --ob3-panel: rgba(255, 255, 255, 0.72);
+  --ob3-tile: #ffffff;
+  --ob3-tile-line: rgba(20, 20, 20, 0.1);
+  --ob3-tile-line-h: rgba(20, 20, 20, 0.25);
+  --ob3-sunk: #f6f5f3;
+  --ob3-chip-on: #efeeec;
+  --ob3-bloom-1: #bfe0ff;
+  --ob3-bloom-2: #e3d2ff;
+  --ob3-bloom-3: #ffd3c4;
+  --ob3-glow-1: rgba(133, 193, 255, 0.75);
+  --ob3-glow-2: rgba(190, 160, 255, 0.7);
+  --ob3-glow-3: rgba(255, 158, 190, 0.65);
+  --ob3-glow-4: rgba(255, 196, 138, 0.7);
+  --ob3-dv: #ffffff;
+  --ob3-dv-l: rgba(24, 26, 40, 0.2);
+  --ob3-sc: #f4f5f7;
+  --ob3-sc-off: #3a3c44;
+  --ob3-mu: rgba(24, 26, 40, 0.16);
+  --ob3-lift: rgba(30, 24, 60, 0.1);
+  --ob3-live: #2fb36d;
+  --ob3-flag-ink: #3a2a00;
+  /* the look Home shares with setup (ADR-0130 section 14, mockup/look.css): Home's style sheet only
+     (apps/web shell/home/home.css). --look-fg-3 is Home's grey (mockup home.css `.lp { --fg-3 }`) */
+  --look-ink: #191919;
+  --look-ink-h: #3a3a3a;
+  --look-ink-off: rgba(20, 20, 20, 0.22);
+  --look-on: #ffffff;
+  --look-soft: rgba(20, 20, 20, 0.06);
+  --look-soft-h: rgba(20, 20, 20, 0.1);
+  --look-tile: #ffffff;
+  --look-line: rgba(20, 20, 20, 0.1);
+  --look-line-h: rgba(20, 20, 20, 0.25);
+  --look-sel: #efeeec;
+  --look-sunk: #f6f5f3;
+  --look-glow-1: rgba(133, 193, 255, 0.75);
+  --look-glow-2: rgba(190, 160, 255, 0.7);
+  --look-glow-3: rgba(255, 158, 190, 0.65);
+  --look-glow-4: rgba(255, 196, 138, 0.7);
+  --look-fg-3: #6d6d6a;
+  /* avatars (OKLCH, per-person hue) */
+  /* The avatar axe gate needs 4.5:1 across seed hues; see the UI README's Avatar section. */
+  --av-l: 0.517;
+  --av-c: 0.13;
+  --av-fg: 0.99;
+  /* shape and elevation */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-sm: 0 0 #0000;
+  --btn-shadow: 0 0 #0000;
+  --ring-focus: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+  /* type */
+  --font:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Inter', 'Segoe UI',
+    ui-sans-serif, sans-serif;
+  --mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --fs-2xs: 11px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12px;
+  --fs-md: 12.5px;
+  --fs-base: 13px;
+  --fs-lg: 14px;
+  --fs-xl: 16px;
+  --fs-2xl: 19px;
+  --lh: 1.5;
+  --ls-body: -0.003em;
+  --ls-heading: -0.013em;
+  --ls-eyebrow: 0.06em;
+  /* density (one density in v1) */
+  --control-h: 28px;
+  --control-h-sm: 24px;
+  --row-h: 40px;
+  --bar-h: 44px;
+  /* layers */
+  --z-scrim: 40;
+  --z-drawer: 41;
+  --z-overlay: 50;
+  --z-dialog: 51;
+  --z-popover: 55;
+  --z-toast: 60;
+  /* motion */
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --ease: ease-out;
+
+  /* Native nesting keeps the decorative avatar rule scoped to the document root. */
+  [data-avatar] {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    border-radius: 50%;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    background: oklch(var(--av-l) var(--av-c) var(--av-h));
+    color: oklch(var(--av-fg) 0.06 var(--av-h));
+  }
+  /* A person beside agents' marks (thread chat): the marks' rounded square (AgentMark, 18 px). */
+  [data-avatar][data-shape='square'] {
+    border-radius: var(--r-xs);
+  }
+  [data-presence] {
+    --c: oklch(0.6 0.16 var(--h));
+  }
+  [data-avatar]::before {
+    content: attr(data-initials);
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #1b1b1b;
+    --surface: #202020;
+    --sunken: #161616;
+    --col: #171717;
+    --hover: #282828;
+    --selected: #2b2b2b;
+    --fg: #ececea;
+    --fg-2: #a8a8a4;
+    --fg-3: #8c8c88;
+    --line: #2a2a2a;
+    --line-2: #383838;
+    --line-control: #686b73;
+    --accent: #ececea;
+    --accent-soft: #2a2a2a;
+    --accent-ink: #9fb3ff;
+    --primary: #ececea;
+    --primary-hover: #ffffff;
+    --on-primary: #141414;
+    --chrome: #121212;
+    --rail-on: #2c2c2c;
+    --ink-strong: #ffffff;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --logo-edge: rgba(255, 255, 255, 0.22);
+    /* Codex keeps its white plate on dark grounds, as in the mockup: the plate is the mark's edge */
+    --agent-codex-1: #b1a7ff;
+    --agent-codex-2: #7a9dff;
+    --agent-codex-3: #3941ff;
+    --agent-codex-plate: #ffffff;
+    --term-bg: #0b0c0d;
+    --term-bar: #121315;
+    --term-line: #1e2023;
+    --s1: #3987e5;
+    --s2: #d95926;
+    --s3: #199e70;
+    --s4: #c98500;
+    --s5: #d55181;
+    --s6: #008300;
+    --mv-new: #9ec5f4;
+    --mv-exp: #5598e7;
+    --mv-react: #256abf;
+    --mv-contr: #d95926;
+    --mv-churn: #e66767;
+    --good-ink: #4cb782;
+    --warn-ink: #f2c94c;
+    --bad-ink: #f07272;
+    --st-backlog: #6f737b;
+    --st-todo: #8a8e96;
+    --st-done: #6f7ae4;
+    --pr-merged: #8b5cf6;
+    --grid: #1c1d21;
+    --axis: #33353b;
+    /* the look of setup (ADR-0130 section 14): its buttons, cards, glow and drawings */
+    --ob3-blue: #f2f1ef;
+    --ob3-blue-h: #ffffff;
+    --ob3-on: #191919;
+    --ob3-off: rgba(255, 255, 255, 0.25);
+    --ob3-soft: rgba(255, 255, 255, 0.1);
+    --ob3-soft-h: rgba(255, 255, 255, 0.16);
+    --ob3-panel: rgba(40, 40, 42, 0.72);
+    --ob3-tile: #252527;
+    --ob3-tile-line: rgba(255, 255, 255, 0.11);
+    --ob3-tile-line-h: rgba(255, 255, 255, 0.28);
+    --ob3-sunk: #1d1d1f;
+    --ob3-chip-on: #3a3a3d;
+    --ob3-bloom-1: #27445f;
+    --ob3-bloom-2: #453a63;
+    --ob3-bloom-3: #62403a;
+    --ob3-glow-1: rgba(64, 120, 190, 0.5);
+    --ob3-glow-2: rgba(112, 84, 190, 0.5);
+    --ob3-glow-3: rgba(170, 72, 110, 0.45);
+    --ob3-glow-4: rgba(180, 110, 60, 0.45);
+    --ob3-dv: #34353a;
+    --ob3-dv-l: rgba(255, 255, 255, 0.2);
+    --ob3-sc: #26272b;
+    --ob3-sc-off: #17181a;
+    --ob3-mu: rgba(255, 255, 255, 0.2);
+    --ob3-lift: rgba(30, 24, 60, 0.1);
+    --ob3-live: #2fb36d;
+    --ob3-flag-ink: #3a2a00;
+    /* the look Home shares with setup (ADR-0130 section 14, mockup/look.css) */
+    --look-ink: #f2f1ef;
+    --look-ink-h: #ffffff;
+    --look-ink-off: rgba(255, 255, 255, 0.25);
+    --look-on: #191919;
+    --look-soft: rgba(255, 255, 255, 0.1);
+    --look-soft-h: rgba(255, 255, 255, 0.16);
+    --look-tile: #262628;
+    --look-line: rgba(255, 255, 255, 0.11);
+    --look-line-h: rgba(255, 255, 255, 0.28);
+    --look-sel: #3a3a3d;
+    --look-sunk: #1d1d1f;
+    --look-glow-1: rgba(64, 120, 190, 0.5);
+    --look-glow-2: rgba(112, 84, 190, 0.5);
+    --look-glow-3: rgba(170, 72, 110, 0.45);
+    --look-glow-4: rgba(180, 110, 60, 0.45);
+    --look-fg-3: #90908c;
+    --av-l: 0.522;
+    --av-c: 0.12;
+    --av-fg: 0.99;
+    --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 0 #0000;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #1b1b1b;
+  --surface: #202020;
+  --sunken: #161616;
+  --col: #171717;
+  --hover: #282828;
+  --selected: #2b2b2b;
+  --fg: #ececea;
+  --fg-2: #a8a8a4;
+  --fg-3: #8c8c88;
+  --line: #2a2a2a;
+  --line-2: #383838;
+  --line-control: #686b73;
+  --accent: #ececea;
+  --accent-soft: #2a2a2a;
+  --accent-ink: #9fb3ff;
+  --primary: #ececea;
+  --primary-hover: #ffffff;
+  --on-primary: #141414;
+  --chrome: #121212;
+  --rail-on: #2c2c2c;
+  --ink-strong: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --logo-edge: rgba(255, 255, 255, 0.22);
+  /* Codex keeps its white plate on dark grounds, as in the mockup: the plate is the mark's edge */
+  --agent-codex-1: #b1a7ff;
+  --agent-codex-2: #7a9dff;
+  --agent-codex-3: #3941ff;
+  --agent-codex-plate: #ffffff;
+  --term-bg: #0b0c0d;
+  --term-bar: #121315;
+  --term-line: #1e2023;
+  --s1: #3987e5;
+  --s2: #d95926;
+  --s3: #199e70;
+  --s4: #c98500;
+  --s5: #d55181;
+  --s6: #008300;
+  --mv-new: #9ec5f4;
+  --mv-exp: #5598e7;
+  --mv-react: #256abf;
+  --mv-contr: #d95926;
+  --mv-churn: #e66767;
+  --good-ink: #4cb782;
+  --warn-ink: #f2c94c;
+  --bad-ink: #f07272;
+  --st-backlog: #6f737b;
+  --st-todo: #8a8e96;
+  --st-done: #6f7ae4;
+  --pr-merged: #8b5cf6;
+  --grid: #1c1d21;
+  --axis: #33353b;
+  /* the look of setup (ADR-0130 section 14): its buttons, cards, glow and drawings */
+  --ob3-blue: #f2f1ef;
+  --ob3-blue-h: #ffffff;
+  --ob3-on: #191919;
+  --ob3-off: rgba(255, 255, 255, 0.25);
+  --ob3-soft: rgba(255, 255, 255, 0.1);
+  --ob3-soft-h: rgba(255, 255, 255, 0.16);
+  --ob3-panel: rgba(40, 40, 42, 0.72);
+  --ob3-tile: #252527;
+  --ob3-tile-line: rgba(255, 255, 255, 0.11);
+  --ob3-tile-line-h: rgba(255, 255, 255, 0.28);
+  --ob3-sunk: #1d1d1f;
+  --ob3-chip-on: #3a3a3d;
+  --ob3-bloom-1: #27445f;
+  --ob3-bloom-2: #453a63;
+  --ob3-bloom-3: #62403a;
+  --ob3-glow-1: rgba(64, 120, 190, 0.5);
+  --ob3-glow-2: rgba(112, 84, 190, 0.5);
+  --ob3-glow-3: rgba(170, 72, 110, 0.45);
+  --ob3-glow-4: rgba(180, 110, 60, 0.45);
+  --ob3-dv: #34353a;
+  --ob3-dv-l: rgba(255, 255, 255, 0.2);
+  --ob3-sc: #26272b;
+  --ob3-sc-off: #17181a;
+  --ob3-mu: rgba(255, 255, 255, 0.2);
+  --ob3-lift: rgba(30, 24, 60, 0.1);
+  --ob3-live: #2fb36d;
+  --ob3-flag-ink: #3a2a00;
+  /* the look Home shares with setup (ADR-0130 section 14, mockup/look.css) */
+  --look-ink: #f2f1ef;
+  --look-ink-h: #ffffff;
+  --look-ink-off: rgba(255, 255, 255, 0.25);
+  --look-on: #191919;
+  --look-soft: rgba(255, 255, 255, 0.1);
+  --look-soft-h: rgba(255, 255, 255, 0.16);
+  --look-tile: #262628;
+  --look-line: rgba(255, 255, 255, 0.11);
+  --look-line-h: rgba(255, 255, 255, 0.28);
+  --look-sel: #3a3a3d;
+  --look-sunk: #1d1d1f;
+  --look-glow-1: rgba(64, 120, 190, 0.5);
+  --look-glow-2: rgba(112, 84, 190, 0.5);
+  --look-glow-3: rgba(170, 72, 110, 0.45);
+  --look-glow-4: rgba(180, 110, 60, 0.45);
+  --look-fg-3: #90908c;
+  --av-l: 0.522;
+  --av-c: 0.12;
+  --av-fg: 0.99;
+  --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 0 #0000;
+  color-scheme: dark;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+  }
+}

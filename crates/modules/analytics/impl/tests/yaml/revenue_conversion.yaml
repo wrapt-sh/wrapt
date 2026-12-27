@@ -1,0 +1,9 @@
+slug: paid_conversion_45d
+name: Paid conversion within 45 days
+source: revenue
+namespace: toucan
+type: conversion
+unit: account
+population: { anchor: { event: workspace_created } }
+outcome: { revenue_fact: first_paid_at }
+window: { from: anchor, length: 45d }

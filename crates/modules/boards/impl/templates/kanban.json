@@ -1,0 +1,174 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "kanban",
+  "title": "Kanban",
+  "description": "Backlog, Doing, Review and Done frames with cards.",
+  "category": "Planning"
+ },
+ "items": [
+  {
+   "id": "kb0000000001",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a01",
+   "d": {
+    "title": "Backlog"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "kb0000000002",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a02",
+   "p": "kb0000000001",
+   "d": {
+    "title": "Draft onboarding checklist",
+    "body": "Collect what a new teammate needs in week one."
+   }
+  },
+  {
+   "id": "kb0000000003",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a03",
+   "p": "kb0000000001",
+   "d": {
+    "title": "Review pricing copy",
+    "body": "Check the plan names against the latest sheet."
+   }
+  },
+  {
+   "id": "kb0000000004",
+   "t": "card",
+   "x": 30,
+   "y": 500,
+   "w": 380,
+   "h": 180,
+   "z": "a04",
+   "p": "kb0000000001",
+   "d": {
+    "title": "Plan the offsite",
+    "body": "Pick dates and a venue shortlist."
+   }
+  },
+  {
+   "id": "kb0000000005",
+   "t": "frame",
+   "x": 480,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a05",
+   "d": {
+    "title": "Doing"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "kb0000000006",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a06",
+   "p": "kb0000000005",
+   "d": {
+    "title": "Update the help center",
+    "body": "Refresh the screenshots of the settings page."
+   }
+  },
+  {
+   "id": "kb0000000007",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a07",
+   "p": "kb0000000005",
+   "d": {
+    "title": "Fix the export bug",
+    "body": "Large boards time out when exporting."
+   }
+  },
+  {
+   "id": "kb0000000008",
+   "t": "frame",
+   "x": 960,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a08",
+   "d": {
+    "title": "Review"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "kb0000000009",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a09",
+   "p": "kb0000000008",
+   "d": {
+    "title": "Weekly metrics note",
+    "body": "Waiting for a second pair of eyes."
+   }
+  },
+  {
+   "id": "kb0000000010",
+   "t": "frame",
+   "x": 1440,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a10",
+   "d": {
+    "title": "Done"
+   },
+   "pr": "a04",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "kb0000000011",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a11",
+   "p": "kb0000000010",
+   "d": {
+    "title": "Set up the shared calendar",
+    "body": "Everyone has access now."
+   }
+  }
+ ]
+}

@@ -1,0 +1,268 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, kind, version, subject_ref, state, step, seq, data, waiting_for, timeout_step, wake_at, resume, compensate, deadline, current_job_id, actor, correlation_id, error, started_at, updated_at, finished_at FROM jobs.workflow_run WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "subject_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "step",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "data",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "data"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "waiting_for",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "waiting_for"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "timeout_step",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "timeout_step"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "wake_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "wake_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "resume",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "resume"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "compensate",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "compensate"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "deadline",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "deadline"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "current_job_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "current_job_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "actor",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_run",
+            "name": "finished_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "4454e9c94a4fa82bb0dbd53182ec01a3b2b0ec6aeea85aac931be35b259e2d7d"
+}

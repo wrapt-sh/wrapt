@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "WindowKey": {
+      "description": "One of the four readout windows.",
+      "oneOf": [
+        {
+          "const": "launch_30",
+          "description": "Thirty days after launch.",
+          "type": "string"
+        },
+        {
+          "const": "launch_90",
+          "description": "Ninety days after launch.",
+          "type": "string"
+        },
+        {
+          "const": "stop_30",
+          "description": "Thirty days after the stop or completion.",
+          "type": "string"
+        },
+        {
+          "const": "stop_90",
+          "description": "Ninety days after the stop or completion.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.readout.recorded`.",
+  "properties": {
+    "id": {
+      "description": "The readout id.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "`human`, `waiver` or `agent_draft`.",
+      "type": "string"
+    },
+    "window": {
+      "$ref": "#/$defs/WindowKey",
+      "description": "The window."
+    }
+  },
+  "required": [
+    "id",
+    "window",
+    "kind"
+  ],
+  "title": "ReadoutRecordedV1",
+  "type": "object"
+}

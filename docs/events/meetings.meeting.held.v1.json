@@ -1,0 +1,169 @@
+{
+  "$defs": {
+    "HeldEvidence": {
+      "description": "What showed that a meeting took place (plan D14, ADR-0046).",
+      "oneOf": [
+        {
+          "const": "capture",
+          "description": "A note was imported.",
+          "type": "string"
+        },
+        {
+          "const": "calendar",
+          "description": "The calendar showed an accepted invitee and nothing against it.",
+          "type": "string"
+        }
+      ]
+    },
+    "HeldInvitee": {
+      "description": "An invitee named in `meetings.meeting.held` when attendance is unknown.",
+      "properties": {
+        "accepted": {
+          "description": "Whether the person accepted.",
+          "type": "boolean"
+        },
+        "email": {
+          "description": "The lower-cased address.",
+          "type": "string"
+        },
+        "internal": {
+          "description": "Whether the address is in a workspace domain.",
+          "type": "boolean"
+        },
+        "user_id": {
+          "default": null,
+          "description": "The workspace user, when the address belongs to one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "email",
+        "internal",
+        "accepted"
+      ],
+      "type": "object"
+    },
+    "MeetingCategory": {
+      "description": "The internal category of a meeting (plan D8).",
+      "oneOf": [
+        {
+          "const": "company_wide",
+          "description": "Every active staff user is invited.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "Exactly two internal humans and nobody else.",
+          "type": "string"
+        },
+        {
+          "const": "team",
+          "description": "Any other internal meeting.",
+          "type": "string"
+        },
+        {
+          "const": "candidate",
+          "description": "A candidate interview (set by M1 rules).",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "An external meeting before CRM matching.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.held`.",
+  "properties": {
+    "category": {
+      "$ref": "#/$defs/MeetingCategory",
+      "description": "The internal category."
+    },
+    "evidence": {
+      "$ref": "#/$defs/HeldEvidence",
+      "description": "What showed it took place."
+    },
+    "held_at": {
+      "description": "When it took place (the actual start, else the scheduled start, else the note's creation).",
+      "type": "string"
+    },
+    "invitees": {
+      "default": [],
+      "description": "With `calendar` evidence attendance is unknown, so the invitees stand in for it\n(ADR-0046 \"Meeting held\"); empty for `capture` evidence.",
+      "items": {
+        "$ref": "#/$defs/HeldInvitee"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "title": {
+      "default": null,
+      "description": "The title, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "evidence",
+    "held_at",
+    "kind",
+    "category",
+    "visibility"
+  ],
+  "title": "MeetingHeldV1",
+  "type": "object"
+}

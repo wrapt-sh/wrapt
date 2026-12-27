@@ -1,0 +1,10 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"is_internal\", &json!(true), &json!([true]),\n&[FilterOp::Eq, FilterOp::Neq, FilterOp::In, FilterOp::IsSet])"
+---
+eq: (is_internal = {p1:UInt64})
+    p1 = UInt64(1)
+neq: NOT (is_internal = {p1:UInt64})
+    p1 = UInt64(1)
+in: ERROR /filters/0/value invalid_value
+is_set: (is_internal != 0)

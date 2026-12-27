@@ -1,0 +1,32 @@
+[package]
+name = "wrapt-console-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The console contract (ADR-0053 as built, AG4): `ConsoleAccess` (implemented by Threads), roles and
+# modes, the gateway ticket claims, the public and internal DTOs, the browser protocol frames and the
+# preview host grammar. Linked by the core (`wrapt-console`, `wrapt-app`), the gateway, the CLI and
+# Threads. Like every -api crate it depends only on wrapt-core and pure crates (ADR-0002).
+
+[dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["utoipa"] }
+async-trait.workspace = true
+jiff.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

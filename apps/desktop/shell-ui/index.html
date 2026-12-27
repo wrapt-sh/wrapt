@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Wrapt</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body data-page="index" class="ob">
+    <div class="ob-fr dk-fr">
+      <div class="ob-fr-brand">
+        <img src="logo.svg" alt="" width="22" height="22" /><b>Wrapt</b>
+      </div>
+      <main class="ob-fr-card" id="card" tabindex="-1">
+        <button type="button" id="back" class="btn ghost sm dk-back" hidden></button>
+        <div class="ob-fr-sech">
+          <h1>Your Wrapts</h1>
+          <a class="btn primary" href="setup/index.html">Set up or join</a>
+        </div>
+        <p id="notice" class="notice" role="status" hidden></p>
+        <ul id="list" class="ob-fr-sl dk-rows" aria-live="polite"></ul>
+        <p id="empty" class="empty" hidden>
+          No Wrapts yet. Set up Wrapt on this computer or join your team's Wrapt to start.
+        </p>
+      </main>
+    </div>
+    <dialog id="remove-local" class="modal" aria-labelledby="remove-local-title">
+      <div class="modal-h"><h3 id="remove-local-title">Remove Wrapt on this computer?</h3></div>
+      <div class="modal-b">
+        <p id="remove-local-text">
+          Wrapt stops, and its data and files on this computer are deleted. This cannot be undone.
+        </p>
+        <p class="muted">
+          If you moved it to a server, this also deletes the copy kept as a fallback before its 30
+          days end. Remove it only when the new Wrapt works for everyone. Your other Wrapt entries
+          stay.
+        </p>
+        <p id="remove-local-err" class="ob-fr-err" role="alert" hidden></p>
+      </div>
+      <div class="modal-f">
+        <button id="remove-local-cancel" class="btn" type="button">Cancel</button>
+        <button id="remove-local-ok" class="btn dk-danger" type="button">
+          Remove Wrapt on this computer
+        </button>
+      </div>
+    </dialog>
+    <script src="shell.js"></script>
+  </body>
+</html>

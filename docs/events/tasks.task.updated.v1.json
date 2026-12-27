@@ -1,0 +1,159 @@
+{
+  "$defs": {
+    "DescriptionRevisionChange": {
+      "properties": {
+        "from_rev": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to_rev": {
+          "format": "int64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from_rev",
+        "to_rev"
+      ],
+      "type": "object"
+    },
+    "FieldChange": {
+      "description": "One changed field. For `description`, these values are revision numbers and the wire\nspelling is `{from_rev, to_rev}`. Other fields serialize as `{from, to}`. Parent changes and\nduplicate targets have their own conjunction-ACL events and never appear here.",
+      "properties": {
+        "from": {
+          "description": "Old value (or description revision)."
+        },
+        "to": {
+          "description": "New value (or description revision)."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "StatusCause": {
+      "description": "Why a status change happened without a person choosing it: the GitHub rule that fired\n(ADR-0035 Decision 5).",
+      "properties": {
+        "branch": {
+          "description": "Branch name, for a branch cause.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "by_handle": {
+          "description": "The mapped Wrapt handle (`@maya`), resolved when the event is written so the activity\nsummary can name the person.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "by_login": {
+          "description": "The GitHub login of whoever caused it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "by_user_id": {
+          "description": "The Wrapt user that login is mapped to (`tasks.github.people`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delivery_id": {
+          "description": "`X-GitHub-Delivery` of the webhook, for webhook causes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event": {
+          "description": "What happened: `branch_created`, `opened`, `ready_for_review`, `review_requested`,\n`merged`, `linked` or `reconciled`.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The source of the cause; `github`.",
+          "type": "string"
+        },
+        "number": {
+          "description": "Pull-request number.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo_full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule: `started`, `in_review` or `done`.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Web URL of the pull request or branch.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "rule",
+        "event",
+        "repo_full_name",
+        "url"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.updated`: changed fields only, without description content or parent.",
+  "properties": {
+    "cause": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StatusCause"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Why automation moved the task, when it did (WK3, ADR-0035). Optional inside v1."
+    },
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "Field diffs. Custom changes total at most 16 KiB per side; labels are ids and principals\nare bounded by count. A description change carries revisions only. Description content,\nparent/merge targets and whole suggestion documents are refused on both encode and decode.",
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/DescriptionRevisionChange"
+        }
+      },
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "description_md",
+            "parent",
+            "parent_id",
+            "merged_into",
+            "duplicates",
+            "suggestion"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "TaskUpdatedV1",
+  "type": "object"
+}

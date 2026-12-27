@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "order": [
+    "loops",
+    "threads",
+    "analytics",
+    "web-analytics",
+    "notes"
+  ],
+  "migration_order": [
+    "threads",
+    "loops",
+    "analytics",
+    "web",
+    "notes"
+  ],
+  "registration_order": [
+    "loops",
+    "threads",
+    "analytics",
+    "web-analytics",
+    "notes"
+  ],
+  "plugins": [
+    {
+      "id": "loops",
+      "version": "0.1.0",
+      "path": "crates/modules/loops",
+      "manifest_sha256": "ee1db2ca6f8d1d915e849e35dc61e4cccda7d3e93c73e7e91bf8a8b59ea7dc88"
+    },
+    {
+      "id": "threads",
+      "version": "0.1.0",
+      "path": "crates/modules/threads",
+      "manifest_sha256": "76c7abb32fdd2e8b1eeabf64dd61adf6df4c80c31c20687b96c67b1a50550855"
+    },
+    {
+      "id": "analytics",
+      "version": "0.1.0",
+      "path": "crates/modules/analytics",
+      "manifest_sha256": "50bdf15a7f030d33b80158bf911420c93076ff6cb1f94c98977871c458a5c93d"
+    },
+    {
+      "id": "web-analytics",
+      "version": "0.1.0",
+      "path": "crates/modules/web",
+      "manifest_sha256": "56be54345d9e355b27ea7d593120a2a77015e748c70d322e43ba4dfe83d6a4d9"
+    },
+    {
+      "id": "notes",
+      "version": "0.1.0",
+      "path": "crates/modules/notes",
+      "manifest_sha256": "1b59a685ef34032c9bf0f9f5ee3b310d8b19cc43dee58d39c8ce76c0f7e5b298"
+    }
+  ]
+}

@@ -1,0 +1,3051 @@
+{
+ "_comment": "What the first public release knows. Never regenerate: a later release must start against its database and it against theirs. sqlx checksums are SHA-384 of the file.",
+ "revision": "first-public-release",
+ "startup_statements": {
+  "role_switch": "SET LOCAL ROLE \"harness_{schema}\"",
+  "history_exists": "SELECT to_regclass($1) IS NOT NULL",
+  "history_rows": "SELECT version, checksum, success FROM \"{schema}\".\"_sqlx_migrations\" ORDER BY version",
+  "smoke": [
+   {
+    "role": "harness_identity",
+    "sql": "SELECT id, email, handle, display_name, role, status FROM identity.\"user\""
+   },
+   {
+    "role": "harness_identity",
+    "sql": "UPDATE identity.\"user\" SET display_name = display_name"
+   }
+  ]
+ },
+ "schemas": [
+  {
+   "schema": "identity",
+   "crate": "wrapt-identity",
+   "migrations": [
+    {
+     "version": 20261022111949,
+     "checksum_sha384": "40631e44342670ab7ceadd20ed10dc0947f37de4c21f64aa9e00c3c2ff902aa1e6af400733ed195562b211e5382cd30a"
+    },
+    {
+     "version": 20261023121929,
+     "checksum_sha384": "57883ee3df5f475526d3feb0cc7e1c1fd320267103b042555ff774a4cdf3c0bc7f80cc06397371c27a0ccc2dfad9713e"
+    },
+    {
+     "version": 20261023131040,
+     "checksum_sha384": "814794339ad20721ccdb0ac125d2079380fc99f799ea892c36496998b99df77b0c423a90bb10e2d8a05424074e191874"
+    },
+    {
+     "version": 20261025120000,
+     "checksum_sha384": "475f5b3d745da637d3e114a07dcade862ce5c518e6c3176d92a1d422c7fe268de6e9003bd77a488e80b24a1c54c6f6b9"
+    },
+    {
+     "version": 20261025130000,
+     "checksum_sha384": "9c4d69ae0dd51e4dd1ae3b3f6b18a5e0b7df00974f3fa7d32b1f81fe9212dcdc4e27a80b7ab85abe372fc94ab2484ffd"
+    },
+    {
+     "version": 20261025140000,
+     "checksum_sha384": "084d09e75ed64a1e93e6c28f0dc722c83c4ebb8781a7430791c7fd37bbb26885b3dba80b84952275a06d7a18720cbcf6"
+    },
+    {
+     "version": 20261025140100,
+     "checksum_sha384": "4ab973182c2183eb1f034814f1e853098d5f8c7c1e9137335a5217f89388afe6ae16db562ee6caf8fb49e4170f025bad"
+    },
+    {
+     "version": 20261026120000,
+     "checksum_sha384": "aa8bcb6e69ab8b49bf0388e2393426e54be5de751cc294fed1a8827be86e97ea46eed7e69c967e02cd034c627aceccbc"
+    },
+    {
+     "version": 20261102120000,
+     "checksum_sha384": "5f7610bf9ad9bde7f3e3162e66f415c8d6be36763b15bb0b96449ccb79c27ba72e9885bb58ac544a9d41cd3f6bfce81c"
+    },
+    {
+     "version": 20261102120100,
+     "checksum_sha384": "70e11586c49bc956faff00d789eb7d571391262cab35074b85429ca70d3a3eb57c4b9c08c5e0b99cf0a04b04556499a1"
+    },
+    {
+     "version": 20261112110200,
+     "checksum_sha384": "3fd689e8f5eb2d36fbbcf4092ecfd80a127130ecf4240f5d47127da86223f383b821a7d5a9e247fea2ed1498b0b09f06"
+    },
+    {
+     "version": 20261112110201,
+     "checksum_sha384": "2c7d530ee1098eba542172cb46c3b02dc3d5068d6f6423c874f887dd2de7800e8237a13be807470a7adf1b35c4c00009"
+    },
+    {
+     "version": 20261119151113,
+     "checksum_sha384": "e6830f8f3db69f2b3b484214b55794a86fd64c1cda809156ecda0f52a4973dfe19ab7ee0f1ef939386a68a14096a671e"
+    },
+    {
+     "version": 20261119151114,
+     "checksum_sha384": "1cf6baaef900bac4abf83bbda05b9d502ed0ca24e460dfa42db5a0800dff9923695da70111a6b075563421bd4f63260f"
+    },
+    {
+     "version": 20261121100000,
+     "checksum_sha384": "f09e69987d3fefcb162f1f76204d8d446febfb3debf952bd17e2d776fc99b6e42dcd4fa8da7006dc277d30d0e01c978d"
+    },
+    {
+     "version": 20261121120000,
+     "checksum_sha384": "29b6830eba38d49fa4431d5b042ab28bf47082843a90c91a618ad5ff371f1f6f0600b0615fbbeabd9e763f9c27d40d5f"
+    },
+    {
+     "version": 20261123100000,
+     "checksum_sha384": "46ff4c8b05da385994cab10b3a689a0df587665696188bfeb89a7468cee01acea97e95c2e003e696e2469bbcd76a613c"
+    },
+    {
+     "version": 20261123100001,
+     "checksum_sha384": "b1a3a4e81b110d09ef6bd40083fcc8b7e9c7e515729d4c544e8285701b42744ae0c5946812f7904672cc60811603401c"
+    },
+    {
+     "version": 20261123110000,
+     "checksum_sha384": "be4c722cec798af9166bddb2d9296f7a61b11a3c3229032694fb4c55e29bea2095cf184145f034d7ff2a5f94eba62a3b"
+    },
+    {
+     "version": 20261123110001,
+     "checksum_sha384": "c0998c455ed0525d886cdcf808ca9e6e61959e7f0b68dcafd3518b5534017dbe4a054388a7ed7ebf7757fcf0a3819ae8"
+    },
+    {
+     "version": 20261123120000,
+     "checksum_sha384": "b1890e98e4fa2721933cb3cfabdd2af602ab95369b2c2928bca03e2ef3abdf4d2bcd3d8fbbaa45ed75d29018e5a3e2cf"
+    },
+    {
+     "version": 20261123120001,
+     "checksum_sha384": "43218ee8ff3c7a8ea9f4a484ce1f2673d203e0e14399c226c1b41f1143b484686c3a1e4a553352debd02eeca8b3d15ac"
+    },
+    {
+     "version": 20261123120100,
+     "checksum_sha384": "789a0f876686a4aa870b708c808418219acc617cf84172b88f6c70e682eea19fc1bb61c574f43f8614093de6d8a95a28"
+    },
+    {
+     "version": 20261123120200,
+     "checksum_sha384": "920605995bc6de64c73709fcf926c9bf7d032b9a586709bf7d59c5f28fc95496dbb01e24c64e068d102b7594a640a8a3"
+    },
+    {
+     "version": 20261123120201,
+     "checksum_sha384": "ea82852c81c466f130d8dd2d13737b163045a6949d44ba67ca43f38ed7ca2b77533f459a0af1d920938fdb5cbce1c976"
+    },
+    {
+     "version": 20261124130000,
+     "checksum_sha384": "25281ecefb66658a3ebb5ee5f52b176ec84f0abc02dc568caed8db42a0af7fbe0abbdb0dcd83891f59c9a1797f9937d8"
+    },
+    {
+     "version": 20261124130001,
+     "checksum_sha384": "21d59771138efd3e0d731c738798a4ae2fae8d7aabe1c74ad2ba2d1bce1be75f8b5a9c3c7cb21c06ae98f9fb74d6a1c4"
+    },
+    {
+     "version": 20261124140000,
+     "checksum_sha384": "d6a32339c4d8b1bb655fa3a222de59b2c37627f30aa92d7c4d1c75b596359f25a6dc65c0411a5eee8c50caf2ca54d667"
+    },
+    {
+     "version": 20261124140001,
+     "checksum_sha384": "970b2012d7b2d1360ae6008caa1ce223ca34311b9884f8a91018079e59a31cbd522af68f482831a3faa6f4f8222c74e2"
+    },
+    {
+     "version": 20261124150500,
+     "checksum_sha384": "51bdb49470e74f0e66324ec7c9fd5512b05cc376e3b6405807cf97879a5f53f2b9469a3befd447a460f0652111007a15"
+    },
+    {
+     "version": 20261124150501,
+     "checksum_sha384": "ef44b778dbfc00e90096fbcf3a41ffeae7d2e843e67d9bea38c8c370732e3dc5947af072293b9f62512c4845c0c4b17f"
+    },
+    {
+     "version": 20261130100000,
+     "checksum_sha384": "8b72ee35c1d22a45dba09df5fb515ee316445abcfcb33b52c4a7363a15c159846e6eec54274916dc625b71e2c10d7030"
+    },
+    {
+     "version": 20261130100001,
+     "checksum_sha384": "c3000ce967125410b42a4696f77d15c7cdd909b76f070e2c0aa3ab96220da8395ddc638269e883ab15983e800931f0c3"
+    },
+    {
+     "version": 20261201100000,
+     "checksum_sha384": "a7f4662ad4a6494f5fd84a39f6f10ba72ae56df5aede9d4bd61299c01f4bba940dfaeb125195ac6668d2ef5125535583"
+    },
+    {
+     "version": 20261201100001,
+     "checksum_sha384": "1741ccc3053597ebcdc878254818272ec49d5cb800002f99e195df7b80f71c7b27cd1e3bfd80756628b7a515038b8394"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "b1281a0fae9540b434eb463a9cb570e0ad33663a36987f522bc85032c052b2c4226b8d71a7d547601942b6c6b3e0b1bf"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "c05c9d027a49f8abfec02b101f7ecc17945271d7492816cd45d3fdcdddd7f501497bf72b63d907fba6d336caa91b5ed7"
+    },
+    {
+     "version": 20261203132000,
+     "checksum_sha384": "0285aada6f1de5a479cdeff6aa8c2ee25bfe52200b52296b1ca4093dbeb5253f4b2d118aad88ecf62803e180372418bb"
+    },
+    {
+     "version": 20261203132100,
+     "checksum_sha384": "fab81559f5650c61129058df1aaa5dc2a655a3d1982a1c80711bf5902e17071dabf7dc66772cd3bc468e08fc1810fd06"
+    },
+    {
+     "version": 20261203132200,
+     "checksum_sha384": "a59a1480be09f179b770fc44d90bbd92c48948c62fe385a038bbf8838fcc0d2c70a5eac6907f57e39e100833f2c1b00c"
+    },
+    {
+     "version": 20261203132300,
+     "checksum_sha384": "68719b6c47275d68fdd044f18a2c92dd498aa16d04e6b5c6aef574ff4505a15ee845a50dd1c2aa0505b51143040f6921"
+    },
+    {
+     "version": 20261203133000,
+     "checksum_sha384": "eb3853b021b6ad2b9ba8adb319a5625e5eed550ebd1360a9043a95e8d8ef9c1de1a3a1df16e5583b2f0a4987cd4bc56d"
+    },
+    {
+     "version": 20261203133001,
+     "checksum_sha384": "8bfea7a074e1843186d1149d1d357895db22564d5b9394403508ca25eaec3294c5c53338d875d89e78a91f48d0fad065"
+    },
+    {
+     "version": 20261203133002,
+     "checksum_sha384": "04ead67f062548fafac44cdfb5c157b9ad50d1507951e37415b3ae4be86cc97efd407b6c35c4278c436d6e3ada70d4c3"
+    },
+    {
+     "version": 20261205120000,
+     "checksum_sha384": "8b963696e1955c7db1fd94ab46e73cbef900062c533d10b4dd44908828d85866b4834ac9e169764b8a57b5526480af0c"
+    },
+    {
+     "version": 20261206130000,
+     "checksum_sha384": "d369f1d13af1cd01c22b975ecb7a0cca2fc738ba98a0edc7ffd0447aea703a6c7b10b848e7bdf30a5be68ce3b3d24fa9"
+    }
+   ]
+  },
+  {
+   "schema": "projects",
+   "crate": "wrapt-projects",
+   "migrations": [
+    {
+     "version": 20261112162450,
+     "checksum_sha384": "392a16ec8472e83c0f41004fce6510fb77c80efe6fe16f8b0f0e3cddd6c926ba652e2e3b9bb317da98af1612df921663"
+    },
+    {
+     "version": 20261112180000,
+     "checksum_sha384": "2120c7de5d546a8741865b5daf6fbda6c19dc54a14dc9876637dbe478cc5686da62ee0ce5bf00f14dcb09ab89f3cf670"
+    },
+    {
+     "version": 20261112190000,
+     "checksum_sha384": "eb8b4cca2a6e3fe92cb22293f58c3dc1cf997dc9fe3cb4788ae098b98a4470cbee4d53d21b3c3c1abb82e1f95a8578a6"
+    }
+   ]
+  },
+  {
+   "schema": "graph",
+   "crate": "wrapt-graph",
+   "migrations": [
+    {
+     "version": 20261022000219,
+     "checksum_sha384": "3c79cfed506afd2ab0f65a2901c173ae26d05575c02e208060f4ddf81f1acbd1f8469bddf8027fbed38f204bb9449d9a"
+    },
+    {
+     "version": 20261022114931,
+     "checksum_sha384": "b9cda23d267eee8f9b5cbedba5e8594df2377405666583ea38d60671076b1bd18ed742e261b79aff9c3415c6e5b2425a"
+    },
+    {
+     "version": 20261022114932,
+     "checksum_sha384": "2f6b25454b6d239f69e834f45960a793b5002cfd6b7b7aa98cd242caafddf7862cad5057611ba2070074649f30bb43d2"
+    },
+    {
+     "version": 20261023162354,
+     "checksum_sha384": "a9606ae4edab9cf460013456f6690eb4ea2311453def9a1a838efa43f221870e601b97048e92a01d90afc25343089b95"
+    },
+    {
+     "version": 20261024055554,
+     "checksum_sha384": "feb1e2556f98c5e354d2076417bcebe95b95a0c26ef85c3b55bdf3d8f517411e10edb88596321ab4896db5ea1d8c2bcb"
+    },
+    {
+     "version": 20261024073032,
+     "checksum_sha384": "fb5cd5938fe54d25bfb1d037b881e05a65110bde1be55cda9f388d2ba9660d016316793aeb8cf3b960326ca929fec733"
+    },
+    {
+     "version": 20261024120709,
+     "checksum_sha384": "c55a62aeb179638adb166c061cbf4f8e45d3ec9e46e41040cd9c384801ca97775432058358b029221bc87ae58983683a"
+    },
+    {
+     "version": 20261025041120,
+     "checksum_sha384": "0e7594039c6297a70c2af1096cab2751fba34e84a89f3dad291c1c0c1bfdf5f25e8a145d5a9e443f44d97f6bf001b6dd"
+    },
+    {
+     "version": 20261025094000,
+     "checksum_sha384": "6d20bb7b49715eb017b5e75bfef85538f0e71bea57c1b9f35e9536412d0639091fcfc4fc654f5344c87f17dca6beee18"
+    },
+    {
+     "version": 20261026194648,
+     "checksum_sha384": "90227d5b54b14f65c167716ab7c7684cf8ab17d447edd4c91c34a2f83c843055e6c6eb6efb7de2d5cd752f5dbbf9eff0"
+    },
+    {
+     "version": 20261026194649,
+     "checksum_sha384": "54ff3acc863476a09a1af88d085ccd7f529e6b64b42b11934f2dc51fde785891757e035dd06effddae0ec853522b94e8"
+    },
+    {
+     "version": 20261026194651,
+     "checksum_sha384": "0cc53765ffef8352b7419d7d36f4e91e0de7523123fd8b71bcc63c9b6ba5ab8bc4694381af72d4bf4dab93929f961923"
+    },
+    {
+     "version": 20261027062123,
+     "checksum_sha384": "b1b0ccbf0393335c3a56d9fb69b3791e72b1e66e9fda113b72197fff421b33210a6dcc05abe9b2da6cb18c59870c8898"
+    },
+    {
+     "version": 20261027090000,
+     "checksum_sha384": "2966e636fa6d4ee798ccdd9dfd7b9cec6c3cd19fe0a86c210a34a484e952a7cf7b7663e9362c4e1dea92891ddf4eb5bb"
+    },
+    {
+     "version": 20261028003623,
+     "checksum_sha384": "43cd5f8f079c5297ee6295fc2ba24216a8761e9a9747f9f1f7206ad2ba648d7f4eb053b537c604dffd126db813c041ed"
+    },
+    {
+     "version": 20261028003628,
+     "checksum_sha384": "5ce4f32535c26a9558a581817deecffc7c47bebb7d33f7cff836e12efbfa5323c4992d974c96b1e21c1c728e83a3dbe9"
+    },
+    {
+     "version": 20261028150101,
+     "checksum_sha384": "5d5f7367d5b03ff355db0785f7bd47decfb2e994f9fc2db64a7e71e99e08f820269f95f1dd29440da6025e5335e72d1c"
+    },
+    {
+     "version": 20261031190810,
+     "checksum_sha384": "1723b8c18b4a9f2277cdc722b268d56a50b15053c57be2dbdddf0ccd6c7c49618ca1583b2403880b879d168b831a90d5"
+    },
+    {
+     "version": 20261101185153,
+     "checksum_sha384": "9ccc8ccfeed3681099e5ca2368672cf351c14ac1268105329c61eb7ab7b6fd30bee523b27bbd44f7c940b3265aa7d10b"
+    },
+    {
+     "version": 20261103180126,
+     "checksum_sha384": "29acf7ec40a5d034391924e4560580e8ba047ffa03cd1792a9b79fe2bb0473d5bc9afeaa1b0575f95b089980d5b564c5"
+    },
+    {
+     "version": 20261112100000,
+     "checksum_sha384": "036729d1d30501d7d8a70ff912cdd7b093ae58d8a6b141984a5b6b0f0561e13a3a0496eba307d4f23fb122d0b82949f6"
+    },
+    {
+     "version": 20261112100001,
+     "checksum_sha384": "f65f60a7d08cf06f123638be99263e29a8c674d4ec64e7ba1fb6d34b513c615d4fc54ef4174ad3e22fdf1f2df01d847a"
+    },
+    {
+     "version": 20261112100002,
+     "checksum_sha384": "a27a1f58abdf18d58cc197223b1113c893f84c565ef41554b4cc864a8f0869e41abc479411fbde65ad23846a0a348c17"
+    },
+    {
+     "version": 20261115100000,
+     "checksum_sha384": "8ccffc389e919cd77830be434885504ce2c6d92c7d87401b49a0948d419b5251225b80930bc0aaeb1cff60ac3718b7b7"
+    },
+    {
+     "version": 20261115100001,
+     "checksum_sha384": "b69e35a7b6205923c05e30a0ebd11596e28efc3eda1ed5a3152874d807c45f4ce57db8073ed45bd68cb8470930ab1d44"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "0cf27156bbc4d3298d0a5b1b05d3c9f2449e46c766dc423dc1c164cfb7386e1b81b5459d0bb23d1abb9b63661c4e8b94"
+    },
+    {
+     "version": 20261208100000,
+     "checksum_sha384": "b0a79d656d87ea328f43b12caaaf9fb14de50e41723b78a46dfb37b728cc9235a81857c4d3ba49a78eec322c67a08274"
+    }
+   ]
+  },
+  {
+   "schema": "events",
+   "crate": "wrapt-events",
+   "migrations": [
+    {
+     "version": 20261022110839,
+     "checksum_sha384": "07342e1a34e070f0e92103e16d4a9290e8025cda199304af6f35914c50678ffbb97f02873985d9884adc324f6a243444"
+    },
+    {
+     "version": 20261027090100,
+     "checksum_sha384": "22c8ce97b939fccc039265027ef7648d856bacee65752e97f44ae3629a30c1969a751ef36b90e547c561b20bf7e9c474"
+    },
+    {
+     "version": 20261031100000,
+     "checksum_sha384": "443dddddf75c6840f63ab5e73c7309c8ba43575f382e514af8413b37985689aaee1c0771246ec7e8be9e47f187530eea"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "aa38e38fb43ad107b2f8d7c6fa9f8ede1644bbfb04488262c1dbd665d2b3d0c00e86b2f0449fcb3f0bc5b5971deaa03a"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "cdfd1df055bf1a8b2fba535c0d48b4f8f7a74b0fcbd5c735c383490d1f9f7e7239fa24bc99cfe62cdf3f73ef15202a52"
+    },
+    {
+     "version": 20261112110100,
+     "checksum_sha384": "12ab77a66623d0c5718815a11a0a1460ca12600396aaac383e7a94087c132a15fd09c8214df59626e1d4ff5dd1638cfa"
+    },
+    {
+     "version": 20261112110101,
+     "checksum_sha384": "dd86e17622758f7dae763fd34a66b93bd07e3316fd2297677df0e4b553b6ed58f1f70db8ec9bfad357210e8b8a2505a3"
+    },
+    {
+     "version": 20261201100000,
+     "checksum_sha384": "7af21a4eac1927e59fba20ad7004862c0ae1c4ae7577e4c48cfd91543fb09ea55c5c4429e912d4489ba7eae688a551bc"
+    },
+    {
+     "version": 20261201110000,
+     "checksum_sha384": "c83cb0da3c7db3de41bd095f6db26685845b4ee43d53a1ee12f764f5e95ae4c5cd4c364e0e2f16e5cf65dab2d73ede7d"
+    },
+    {
+     "version": 20261201110100,
+     "checksum_sha384": "355326a639b55cf20311897127298eee6abc05567e32b303e584b57a481436acb1088ad89e13600ccd7b5721bc59864c"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "c245d8bc4e58aa66b8f970268aee258ff3c7f25620fdd5ffbc9baf62e60aa309338490775418a947d26f15f0252cf9ab"
+    },
+    {
+     "version": 20261203131000,
+     "checksum_sha384": "ab6dc0f36ce36c4ec68f614c86c046349c90b9185ae48312b6e2cb6672b3319ffbcb07313c311e83bd5eebe573cecba8"
+    }
+   ]
+  },
+  {
+   "schema": "audit",
+   "crate": "wrapt-events",
+   "migrations": [
+    {
+     "version": 20261022110840,
+     "checksum_sha384": "841cd85fafdd8815d7bbde6fbb857fcb07a1360d4714a3b60f80e334f0877f19311030d6f1909b31c44bad887729a119"
+    },
+    {
+     "version": 20261025094652,
+     "checksum_sha384": "eaac74b603a698f0ee999b3c8f4e0fbc4e39e9ac8e696626ea3768281b8c847a9df2ea988ae442a9372ae22f7ac8f059"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "d074a8b1aa88489abce75a955f852adc9e276b4b8adc4cf6f2ddcaded9860b1f3397b979d31de5c43e6de1ba0117bba6"
+    }
+   ]
+  },
+  {
+   "schema": "jobs",
+   "crate": "wrapt-jobs",
+   "migrations": [
+    {
+     "version": 20261022170559,
+     "checksum_sha384": "1a563fc6636e55d0420ef3d608213c77d22bf06aa1943a89ed5dbb63165aac8af9077769e3db9cfb50159c6682356a13"
+    },
+    {
+     "version": 20261024235058,
+     "checksum_sha384": "86c57949e79b6f0389b4ce6d9eee0dfaa97d234b176e3052c099632254bc7a1b1e25b9a382fa8362635fd88141cab68e"
+    },
+    {
+     "version": 20261024235504,
+     "checksum_sha384": "4462b32cc923c0cd8d490be98f2fe79dd9aab27b32dff6fac5eda1288033659974fa51d5067e458a132100b5f9f25be3"
+    },
+    {
+     "version": 20261025033000,
+     "checksum_sha384": "4a9b4ac684870d0aa795cb40c885d297b87df7bb9db6e3cae6789b81e87477e8e0f063d4745922740c71f72319344f55"
+    },
+    {
+     "version": 20261026100011,
+     "checksum_sha384": "353ad544798ba1b2ad61b3a3c9bf12fc5aaca596e40983f65ce37b4f8dff06cf2da730d5085e78acd28d001c5eee425e"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "effb6ebdc9fb686f7b3d956bd5575f3fcc32f0b70f605a79e7a0c4554049be02c38a04866a3481b9e5bfd09a1e9726c7"
+    },
+    {
+     "version": 20261203130000,
+     "checksum_sha384": "6eb77596adb7e6b7cbfaaae0545757cb628b47f7cb84bc1bebfa61bafacc63b03448cc3dea2a836e5837c23da1eaebd1"
+    },
+    {
+     "version": 20261203130100,
+     "checksum_sha384": "1bfca8ad7202a2ac67a37cf66521190dfb3987d8406c35298c081ed1876d9610795ba8e54d77c4e454b6456612bf5425"
+    },
+    {
+     "version": 20261203130200,
+     "checksum_sha384": "5168a45bce90a8b2aa215a76a66cda1c6281900ebfe266889a05381d7f0116d0c6442d1bd6760161680da946fb251f5b"
+    }
+   ]
+  },
+  {
+   "schema": "settings",
+   "crate": "wrapt-settings",
+   "migrations": [
+    {
+     "version": 20261024000700,
+     "checksum_sha384": "6b1879d70af318b64d64fbcff827fb69b7f34b728674c384bcaa02cdb07ec813046a65d452c354f3dcce094502db2b4e"
+    },
+    {
+     "version": 20261112100000,
+     "checksum_sha384": "259df779a050f15868bd51720091b27aea9d57f72f8c89fa3909e5d752cb8d3c8d6887618b9aa688ee94303d16209d3b"
+    },
+    {
+     "version": 20261112100001,
+     "checksum_sha384": "26598cb69e72dabb6173affb531e2c7a859ed787b1b7f852b670be6a4642ad2505ea9d66666164e6b44c80002d7bfc66"
+    }
+   ]
+  },
+  {
+   "schema": "api",
+   "crate": "wrapt-http",
+   "migrations": [
+    {
+     "version": 20261022121801,
+     "checksum_sha384": "4c648a16a18259879a3bec4bc4264b107efe1df6f6c39095ae6b7a8d30ae26fe11cb6b99a041c5dcd3ab4803f7ff970c"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "ee788eec4a506b5885b5d907d7d430c91bb1f285be8d23a8a7cb209d9ae89b4c233f3eefb1fc95863bce866353adf5c4"
+    }
+   ]
+  },
+  {
+   "schema": "files",
+   "crate": "wrapt-files",
+   "migrations": [
+    {
+     "version": 20261024000858,
+     "checksum_sha384": "f67432b32277b1e9b74176cb2406a64487ff228dd1b2bfcb001bc53998f5ee55a80d5298eaf0e802719388b628b5ac28"
+    },
+    {
+     "version": 20261024000927,
+     "checksum_sha384": "6f261264489292825b30077b3fc6f522e9de448f9d8708eeb71fa6e6e1b9cb7a97ccc8b6a58d48189f17abb094e00338"
+    },
+    {
+     "version": 20261024235101,
+     "checksum_sha384": "b5018b039afc7a5a4c4a600424c4b454700e6e5e2208480fe9b34f11ca7878a1bc587588085abed32ac001c22933b7f2"
+    },
+    {
+     "version": 20261028150000,
+     "checksum_sha384": "a889eb46c135ccd40a8466058351923d5c82c457b94d0cec91654ce85aceffefbb876a5642f795c8016f80f455730412"
+    },
+    {
+     "version": 20261028150001,
+     "checksum_sha384": "c30760919c817ef9e77b81bcebeb52384600833eb8d7f010ff505bc2913d591fd4b1d9bb9a34ec8cec0fd1bd5a79d957"
+    },
+    {
+     "version": 20261029090000,
+     "checksum_sha384": "bb0be555d93066b40d80c0832dae5e0cab9a118e7517d2e9527afe626bff9d210265daf8606a559299a6faf713d09172"
+    },
+    {
+     "version": 20261203140000,
+     "checksum_sha384": "f6705dd2d8571bc29361441f64a0f34a84eeaf83881b4d90df5340aea8a0837c76aacb37ce4736febe17ad2eb3413a02"
+    }
+   ]
+  },
+  {
+   "schema": "mail",
+   "crate": "wrapt-mail",
+   "migrations": [
+    {
+     "version": 20261024004256,
+     "checksum_sha384": "04e0ee4feaa278ef83013e1c7c153c14941d53db9312e01be79bfe45d74bcecb7eea122eb6d006ea5141005641c725ba"
+    },
+    {
+     "version": 20261024004612,
+     "checksum_sha384": "555e355f46e2ab3644bf1bd6375f7037861753425145c117fd2a0f8c71d989a1081dbd3e6a4ba0c1ade2a1c4b4916771"
+    },
+    {
+     "version": 20261024235102,
+     "checksum_sha384": "294c9b50f34664ebf2fc667008803cc0df717053ca62a98dfe2cb9b2a6e2f7c7453e23732f2b890c871903c62e5f8b52"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "4de1835ac066245538c2337f431a0549056461c23016ad2994d154d62f8e1f46f5bef420983d384f610c701b0a5be1db"
+    }
+   ]
+  },
+  {
+   "schema": "search",
+   "crate": "wrapt-search",
+   "migrations": [
+    {
+     "version": 20261023220555,
+     "checksum_sha384": "b5816384311108f870fd65fa4080ec68a41d9985ba06e3ee1d680fca2eb831d644d55c86bb329f59c9662e71f5cd0721"
+    },
+    {
+     "version": 20261026185751,
+     "checksum_sha384": "9483c1c75cdcab42f5eeb987d358f1e2e456c2c497e1167f9b27468f581fe97672785b049b6f3a2bd195788b26e460e3"
+    },
+    {
+     "version": 20261112110000,
+     "checksum_sha384": "1cceabe0b2c8a45861c3536b7755d4cf88bd7fcf902123cde296fa0ede3051e0890ae5a90d80e034cf94a93a1b1dfbdb"
+    },
+    {
+     "version": 20261112110001,
+     "checksum_sha384": "3df021c1fcf78aafa823a78e893cd88187c0e9f09c390c1e548923f99ca7decf1d74f6e423e48f02eacc1488c02aa413"
+    },
+    {
+     "version": 20261115110000,
+     "checksum_sha384": "a874b0e5605475d482beb79d7cc2ae7f24ad8efe942a7f4c11be39ea6817ef6e1e42af7ba61feb11615888d36c49f0b5"
+    },
+    {
+     "version": 20261115110001,
+     "checksum_sha384": "aa6f82a759bb134f93c2dbde9c49e6f818fea2b17b44cf1781c0c557f12bbec5dec12abf3bdc37b06ff1530b1b43fe44"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "6563a474610391235d447390edc694b2630970e3de90c34235ab5290579a2b64884bc79675633cd1519906fda1cf977e"
+    },
+    {
+     "version": 20261208100400,
+     "checksum_sha384": "d99fcd512593eb127d0ddf54c3491796650dce85ddf013a3ab064018f86c435b3493848608d68a1934d48d24a05be345"
+    }
+   ]
+  },
+  {
+   "schema": "ai",
+   "crate": "wrapt-ai",
+   "migrations": [
+    {
+     "version": 20261025050949,
+     "checksum_sha384": "fd0372cc7d9cf33068fbf9c70386d1811cb9cd968354cf8b941de09dc24cb38fafb1fa58ae3198351b3e7fb25bcd4173"
+    },
+    {
+     "version": 20261025064352,
+     "checksum_sha384": "fe306afc749d6638fd06dd74b6e135735a309e5a8a5ed5a4a689b4959c33daba37f3c7f3cd1adf3b3fe47b3874d0f89e"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "27cb2bd3800f76654a47b8f7827d96e7da831355aab88350db4991cf3a5abc5b207770190fe9798fdb9f44ebcc2bcde4"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "b161905a98045ac067608a3eb65ebf2137f73b615628eccd2c17244f52599f010cb30dcf3e6e21a24418d7b037425def"
+    }
+   ]
+  },
+  {
+   "schema": "console",
+   "crate": "wrapt-console",
+   "migrations": [
+    {
+     "version": 20261025042804,
+     "checksum_sha384": "c308e76bc2506ee65268a10f10f923ce130ca6118e632f699e5b4be7178f2b825e605e35f678333b48231796ee09a29f"
+    },
+    {
+     "version": 20261025042958,
+     "checksum_sha384": "81f4823c73100c8ff92c437c4b66c870200dcd6f5920a0ad22d74dad8a295af2d83f356346dd2ac9e74f506ef23e8ad6"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "da8c1224551743b285d8d763f5f5a62e8af1d2700cbc0ce94867664baaf342a497e035683d2c23ed28d3ee331af4c845"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "915e91d064ae7b8c40cfa4425af1bd92763e5afc93ca37c813178b84749a1cd40bc33a8732fbde98756c8c82c5e5a0d1"
+    },
+    {
+     "version": 20261203141000,
+     "checksum_sha384": "db66126b7e66461a6bc4fc2e4bc7adc4e85e05b9eeb70f2d25887701f3e1602abebdded35e9da26eb26ccb4847b34dd0"
+    },
+    {
+     "version": 20261203141100,
+     "checksum_sha384": "a49181da1d5fa5f717ba030f1b89a959b3ad6212b4b0289f072c0af96b3eb371172eb605cc2c4dcc0739977a64d5d635"
+    }
+   ]
+  },
+  {
+   "schema": "integrations",
+   "crate": "wrapt-integrations",
+   "migrations": [
+    {
+     "version": 20261026103837,
+     "checksum_sha384": "bff5e842d5976648ca7aab31b5822ee81fd5d4d48df1167824a37be4e7a7fcce4be98b3b6bf96391c85b7c10532933d9"
+    },
+    {
+     "version": 20261026103854,
+     "checksum_sha384": "aab00ecd77ce407cc3e2946620677e3dc321a0e31dfffb5e1109a0ab4deb6fd0c8bb07fb31c70223746b5ab0a164e681"
+    },
+    {
+     "version": 20261027015644,
+     "checksum_sha384": "14753daeec0acb509fcfb597088ddb8d96b9f857a2a9ecc927e094f107b249a31ca83d780d002f78329d47d4151e4e72"
+    },
+    {
+     "version": 20261027090000,
+     "checksum_sha384": "5c656ac5d9139d0e9ca8fb4313fc40e1fa9709233f0fdf768c28517728d3b25ecf0b50826f7975a50c4e5c90c3423502"
+    },
+    {
+     "version": 20261027100000,
+     "checksum_sha384": "8788129396b61b101d93f45684f58d167b66422ae3bc81e1adec977463560a59e099cdc1f6e69e08fdf7d0917b476777"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "907c905124f91cc4270f0e87119988adfd9cfe4102f94caabd6785548edc8760b20354ab9cbb8e1665526aebb954dee3"
+    },
+    {
+     "version": 20261103100002,
+     "checksum_sha384": "bf768691d50ffb3e0ddce35dc2510d65407aab9854bdabbc2afcf64f809c177e5c4c797170688ad95785b749c39abd8f"
+    },
+    {
+     "version": 20261124120000,
+     "checksum_sha384": "a87749512fb378bef576c375e81198706d1fa951fd6dc9473b501898f63271253c93265384997beac091fbd1a548e444"
+    },
+    {
+     "version": 20261124130000,
+     "checksum_sha384": "b601e339e8c5d4649c465fc504397c5f5162772ea25fb219521c5b783a6f72001e3a3867989c0bae386d305eec325ca0"
+    },
+    {
+     "version": 20261201230043,
+     "checksum_sha384": "042a4ed8d97fc8cb5b27b3f84af0e14ff7172be47b7bf452afacb4c2d019d04f35f12c04f5bf9956806d6a21f590c529"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "b9d6f257d862c9ab08c67596f9fb49d3a42eea6428bcdc82edc7a9f18a9f9158a461e3d1ee5c800306d9f3c277225297"
+    }
+   ]
+  },
+  {
+   "schema": "privacy",
+   "crate": "wrapt-privacy",
+   "migrations": [
+    {
+     "version": 20261027055509,
+     "checksum_sha384": "0dc985dc8a22c9d8ff04659acb99592af58facb9dc373ea511735425555ded5add64cd0558d7510d41ba3c9d5b6a8977"
+    },
+    {
+     "version": 20261027055510,
+     "checksum_sha384": "f7bcf8f3d49064c0cd6a0bc00725f20fdba0eace1eb971c6e5dcb293658c418f8de5ddd653755e1c9cac85427704b82f"
+    },
+    {
+     "version": 20261028170000,
+     "checksum_sha384": "e706d8701ea7b8c0bf4f8315fdddbc4ece0454be82d10ab157059d36e2a761a7f817de8d05e3cfda2b872566a2472a04"
+    },
+    {
+     "version": 20261028170001,
+     "checksum_sha384": "1c7b8866cd11346988187592fb64584ac6a0a47e239d316f8a62db0adc0c5a62b71971ab8aff1ba41dfa3fdc51fddb38"
+    },
+    {
+     "version": 20261103100001,
+     "checksum_sha384": "24abe2047f49000b67add9e761d468706c484fa3ec202974970ef6ce7542b5d6c4aba965ddd99a682672913137138460"
+    },
+    {
+     "version": 20261103100004,
+     "checksum_sha384": "29fd92ea3f2577297d4381c8cdda0525829babd2bad5bcfd2a2fa7cde2a566ce6526dbfa96b40ccd8d1edc04640ac8ad"
+    }
+   ]
+  },
+  {
+   "schema": "plugins",
+   "crate": "wrapt-plugins",
+   "migrations": [
+    {
+     "version": 20261121100000,
+     "checksum_sha384": "bf18db457c5d92ebe404f9f1d7f3657fcc0917d76b5a9d539e05f46d1a380f9d4deb2ae86910190f9e1bdebaa459d94b"
+    },
+    {
+     "version": 20261123100000,
+     "checksum_sha384": "40dbaf6d30afa46becc2ed60ef415028ea1c263e7cc63aa358d43a04643581a69b44c10f7c81343b11720dd257866d88"
+    },
+    {
+     "version": 20261123110000,
+     "checksum_sha384": "3c4b66d65e2c4b66ea81f67db28b9142f7d2329b0be3f04a0aaba109074d2d9621c7526763fecea2058cc8b4e4411aed"
+    },
+    {
+     "version": 20261123130000,
+     "checksum_sha384": "fe6671455a7393edf19268cc3a054f6f740b365765b21743a2c082abd49526765e618feca790a6532a88089a68697611"
+    },
+    {
+     "version": 20261123140000,
+     "checksum_sha384": "134d4dff46a8b46275e5b4ffc07ec9cbd2f3a7acfd512e1357ee8a0127d17aadeb5992a2b1efc491613837fd403d5739"
+    },
+    {
+     "version": 20261123150000,
+     "checksum_sha384": "6916011c59903b62c5f9d4c5ccdada5367d12d28cb2f4f74a61db6f659ba889ec9a7b74983e29a1ecc15f34837d461cd"
+    },
+    {
+     "version": 20261123180000,
+     "checksum_sha384": "a27ca7304949678ccb05bcf6ba0a5b3176488522156c51492514967664fe748278b787342b1c6ca3b9cf8eb6aa39828d"
+    },
+    {
+     "version": 20261124140000,
+     "checksum_sha384": "75fd58e970ce14fe3bf2c59bf6cf5bebffa139687d6a9a6ba82cd33bf587438ee1d852786534e1c3e35bcce2e793a6e9"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "e9f38d5a13fa5465b8d4aa3ec273ad8fae25329ef48a434431e24c7cd75c68a1680b371417ee5538693ee5142b7df40b"
+    },
+    {
+     "version": 20261204150000,
+     "checksum_sha384": "2174e739c71151ec78ccca00ab973a1614e70aa662eeff2935d868f0e88471b5bb35d12c067f73f09ddb07146d8f724d"
+    },
+    {
+     "version": 20261204200200,
+     "checksum_sha384": "63522be19b0343f95e2c99a7be0f159df327fcdac00a97ee5c8df7bb7221801ab2af15eb77376426c46b64dbe507a3f2"
+    }
+   ]
+  },
+  {
+   "schema": "relocation",
+   "crate": "wrapt-relocation",
+   "migrations": [
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "f95305a2f6be7d74bf68b2a5ca3d359cfb909bd2f24cd6367313c94ed37c21e279e92de16e9573c1a8f51e5a293d374f"
+    },
+    {
+     "version": 20261202100001,
+     "checksum_sha384": "63b89cd18149e29dd5806b686d63a8f54c8934533f55a9b46f42aab825eb9c12f2d4f9af3532bfab495f1e2a3426395c"
+    },
+    {
+     "version": 20261202100002,
+     "checksum_sha384": "f4dafaf3b49217ad0e21aacc9049f97e3769f2d1d9dd42739a285f3d7f36b9b47df202d65001523bdc741f4c86ef7277"
+    },
+    {
+     "version": 20261202100003,
+     "checksum_sha384": "a1cffca8d1879c307d00f545ee2204067a6d456b6cb31388eee80df1a4e9e0e54819f317bbcc1ba065d3b684706a8c56"
+    },
+    {
+     "version": 20261202100004,
+     "checksum_sha384": "1488406e370b1b9c934fe4eba6e6645058f01ccf1f059e742c5cf3a5f18835c8f83f2a8f161674639ab12050c6df3882"
+    },
+    {
+     "version": 20261206130100,
+     "checksum_sha384": "0d58e8b4e8fea4fa38d1fad0cfe8a5cddbb214f533cf9fded5e79bd8bebbf02778be90c1492f3616bbfba8e2926cd426"
+    },
+    {
+     "version": 20261206140000,
+     "checksum_sha384": "8f2922201b34bc78ecada309697b3214ca642b9c1277658a8b86152090d213130440f8f46dde8b617c65fa28fb7d382d"
+    },
+    {
+     "version": 20261206150000,
+     "checksum_sha384": "37c61bdd79499beb6ec79117986aca367e57b925c6cd9de9a581a98f22eaaee0f1408d16d973a2570976758a735874b8"
+    },
+    {
+     "version": 20261207100000,
+     "checksum_sha384": "86d23bd63f5a309b9e5b14fd0c6affbde3440026a1ebfa4e51738dce2f18134f5ffdb2ca75eaa3bc1a0c52ce918539c0"
+    },
+    {
+     "version": 20261218100000,
+     "checksum_sha384": "b701ef451a52d28f28390ea7f86ff7c13895af8a1ba95ab81292935c923ab68816af1ffa34a0c8dfbae54f6ca970c8bf"
+    }
+   ]
+  },
+  {
+   "schema": "directory",
+   "crate": "wrapt-directory",
+   "migrations": [
+    {
+     "version": 20261204200000,
+     "checksum_sha384": "8c3c217d18ee8ba42c9e187bbd93f998fab78c49657d8781d81762b89323ebff3197dd67b24205a2a5cbe7c7a37aaa86"
+    },
+    {
+     "version": 20261204200100,
+     "checksum_sha384": "3bf70653e1a2d63af4c6f8e90418df0a85c207dcf3953f37f45e2970f186737e472434a0d5a1571b7d7f0690b5ff7369"
+    },
+    {
+     "version": 20261207100000,
+     "checksum_sha384": "0a90c7f6a7c24a0d4d604bf0ee94d149b6b2da7e555f0865794476b53e6dfda4c0c0bb799e092dc127f3fff5755e3bd8"
+    },
+    {
+     "version": 20261208100100,
+     "checksum_sha384": "707f4e68a519ed0174eab8fe12f0004140ece4b98118264f162937df11b79635288163ce5f3b470d0499c0a23e18df97"
+    },
+    {
+     "version": 20261208110000,
+     "checksum_sha384": "3a7b673b80c6fa4faa0af6cf7c9cf889b99839ad69231075ce3657e4ac74aa88e13a00bf367c7e8965bf97f5894102bc"
+    }
+   ]
+  },
+  {
+   "schema": "shell",
+   "crate": "wrapt-shell",
+   "migrations": [
+    {
+     "version": 20261023220816,
+     "checksum_sha384": "965f6d63c29a5e6e9d76f1153fe9ab4059996aacbe6a61887f4ad8e720c01610c7d96f011845aba3fb6eb27f57abb4db"
+    },
+    {
+     "version": 20261023220859,
+     "checksum_sha384": "0c2debab2445a8bc6ed309223b4f9d17077a1067a44045dc2f045d61642bb9a11c9f8bb8860dc1544d9ccc14586ced9f"
+    },
+    {
+     "version": 20261024055555,
+     "checksum_sha384": "5f387c5059d40c219040ccd85f45ed6ea5ae50af89b6b5ab76a4a3c5aaec2dbaae77041b5fe8bff98ff0ce32b6ad065f"
+    },
+    {
+     "version": 20261024055620,
+     "checksum_sha384": "4f030c35e73471325bb4824b06aaf46fd422b2e1bb448f375dd82510bafa127352ad578d78382be469c3304d5f2d3e13"
+    },
+    {
+     "version": 20261024121321,
+     "checksum_sha384": "de4c93683c92ff4eb8bc75a560823d55dcb26cdf63a67e369ac84bee857d3c53d23bb996e93e85293298df125b9ff8a1"
+    },
+    {
+     "version": 20261024193433,
+     "checksum_sha384": "103f1c0a015c4f9bfcfc2f3aaa5b238e05823949e116a78020629d2e13d2e085b8e4216a7d4b1c6ec82c571773a3c6bf"
+    },
+    {
+     "version": 20261024235059,
+     "checksum_sha384": "823f04f5a68d866069da37d649eed29a15986871aa14a67f42c136a68a425aea8aa3ef8c52582ae3c0198b679bb1e4de"
+    },
+    {
+     "version": 20261025164110,
+     "checksum_sha384": "0bde1152fbfdf462bd7d2528b4420613cb448ad9a583d230dc7d0b980f14968f0316bcce2fd9cab075608afffda350b5"
+    },
+    {
+     "version": 20261101140000,
+     "checksum_sha384": "a5b4a95f96fc7c920dfad610ee2d716a3d72b725b819b5bc7f347a036c16977ae6730afb0a5f3460c8290e429d281fd6"
+    },
+    {
+     "version": 20261102120100,
+     "checksum_sha384": "5aea3af7082065a60b4939efc6507d70f137776fdb03bdc8b554362e53785e3dd9a8f00e8f18ca70e888bbc7ed8224a8"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "cecad8a74bbed71ced9899b830afc9e310ca72ef2ff773be2e6eb4724b864806caa812aa5dd6645a51e5dba3a8e07771"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "00c416fe00f625d11734796921f628d91bc036b4a9d347497cf7d9759a1bb896c6bea0b933c167b715073a33d011efd0"
+    },
+    {
+     "version": 20261112110300,
+     "checksum_sha384": "5125f9112a7f1db19bbf2eeff324195f4ce2c6528c673017564f2715c44f138637b0da8f22499ae9824a6054e143ab33"
+    },
+    {
+     "version": 20261112110301,
+     "checksum_sha384": "7560babcf2ed80f901e40b4074b5c12e0dd268d1c4502e33dc4faa5973d2034bdd8272da97e295df5c0938051f391940"
+    },
+    {
+     "version": 20261115100000,
+     "checksum_sha384": "72ee9dfffe05e8eda6e734f7c1dafb2714cd25dd3c71f365babc506bd206ab10ec877e6766f50b61d01f76ed8a5b55d6"
+    },
+    {
+     "version": 20261115100001,
+     "checksum_sha384": "93a3cc40cb264d03931096d21d59dbbe78f55b26f9ac53a3fd91f48490e4e13b7dc8bda649155978586c93f7004370f7"
+    },
+    {
+     "version": 20261120100000,
+     "checksum_sha384": "42a52307a70b0a641345ee77004ac5aa53189254de0966d7ccbc63973cb98a1bcfecc41a9e97ded4688d48c387459278"
+    },
+    {
+     "version": 20261120100001,
+     "checksum_sha384": "5e27fc191171b2119638747072640b9aeede1d1ca7378a818d20d15afc3ce98fb213c63511f653503c19478edb4e6715"
+    },
+    {
+     "version": 20261123100000,
+     "checksum_sha384": "0aa2776639fe31c57ff80377410c20e87655c40ff8627510ec964ecd458d2bd9084507b19063980ab3e55a5b9e713150"
+    },
+    {
+     "version": 20261123130000,
+     "checksum_sha384": "f2c25f507fd7bfc71a18875e5b16a52fae7b4527956765f2ef68a8d0409662b84a87b9b00f46113d1d98aff54c5dfd8e"
+    },
+    {
+     "version": 20261123200000,
+     "checksum_sha384": "6750a9f7c37820b4a571d35794789543bbd1ead0fc61563684439445debd927d588a86c557b242826bf733e2d2c9e464"
+    },
+    {
+     "version": 20261123200001,
+     "checksum_sha384": "51020a2fdaa117497bdc5cdab2435ba24c2bb1b136288b4f25f7adc497256a3dff272fcd464303770508ef8d1414d5a5"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "7b4910874cdc9da4eeaa1e11f750cb203280f569b035e683d20de0fabd1dacf7ccf3641a0a95055cdda59a3e2d990a74"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "60ee24058ed579007eeae652437562cdde5c09eb4f4b2b043d926b5b7390956346ae1101b909f48aea455920e4db9cba"
+    },
+    {
+     "version": 20261210120000,
+     "checksum_sha384": "a13a4358409485fa65c2d81bdb4b51b8d6e67d04cb1f5f52fdf1db8c3b7a7fe4be44b865d557313c8fb145d8a75b9fbe"
+    },
+    {
+     "version": 20261210150000,
+     "checksum_sha384": "44ffe054553bbe174a634cc4fc36755152ab41a6738bc3c40dd97125022fe9cfb5c796d53eb97ebe2130a5b7886b2520"
+    }
+   ]
+  },
+  {
+   "schema": "notes",
+   "crate": "wrapt-notes",
+   "migrations": [
+    {
+     "version": 20261024120707,
+     "checksum_sha384": "1f8f120d237b8aa5888ec0143734c5594cca8a8a9c3e057420d64a3e8058e52a0c97d17dffe8d9d5ba30f5023788f035"
+    },
+    {
+     "version": 20261024120708,
+     "checksum_sha384": "f8360533d75c2789074e63b9bf367ebc6810920493e3343228d84f6c65861eb228d06917993aaf75713c975a0722cdc8"
+    },
+    {
+     "version": 20261024120710,
+     "checksum_sha384": "8dad3ab5183dac52bf7574572dc0d8476a77316ea3d8b7d40d8633a8d319f2911d0ce33657c320e78119c4c33be29357"
+    },
+    {
+     "version": 20261025070000,
+     "checksum_sha384": "0f159da4d6ab059ad930ef7a1c5e2e52f661f8bf622646dd87199970f89d4ebdbf582bf6302b968a5ba703bfcab4863a"
+    },
+    {
+     "version": 20261025123655,
+     "checksum_sha384": "de43a3ea46c2b3ccab8770285b728933638d43901852e948dcbc47eb73e87e6007a28fe1a949950dfc97cc0716e3b3e7"
+    },
+    {
+     "version": 20261025220642,
+     "checksum_sha384": "80f9fc0cb2633af7ae5dea28288496217ca84555ea126dcfa41e25c598ee8670bc11d7b9f30a709e9fec3026460b3b3c"
+    },
+    {
+     "version": 20261103090000,
+     "checksum_sha384": "6252af57fff89a138fde7a56d75bf1d1566d112debf0b64201c0539cfe3d23df8a1e7573d7b62368cae1afddf86abf9a"
+    },
+    {
+     "version": 20261103090010,
+     "checksum_sha384": "5bebc67f8e05483ee4bbaefcbf05708943a17151a38a4f8d4f77de496504bda919d1130d0ca59f49a3115e3ecec61098"
+    },
+    {
+     "version": 20261103090020,
+     "checksum_sha384": "c1ee90778cd56ecffc8e266ea33a9bd894ed66a79cafe5ea9288fbb60699990d93f8443c111708fddfa7221f83286e81"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "76900d5d2a79590b6e807738c77b6bd55d56bb95e49e4f91bdcaf769ca4d6a73371e1be3bc647593feb28a039a86763a"
+    },
+    {
+     "version": 20261113140000,
+     "checksum_sha384": "e2df1dad0e3b7481c41e3e873005f0e7cbd1a0bcc977fc205e8f972af60c1b568a6e6b83f09648c0bd2e43e6135757ea"
+    },
+    {
+     "version": 20261113140001,
+     "checksum_sha384": "a9e6ed51a38ac5831cd91d6800e3118e70a06aa7be777dd57ad30a34c709a801f94069fd01280af7921819751353945c"
+    },
+    {
+     "version": 20261113140002,
+     "checksum_sha384": "c26a9adec78f929b4b40428a45c4cb5acea65838c92be7cf855793ab17f6823ed5c70ff76ad351ba5bb92ecb9b655e1b"
+    },
+    {
+     "version": 20261113140003,
+     "checksum_sha384": "b4f711f522b4a919a7c9a7edc0df125e7063582b7cbe277a188c438df47a27a982bbdc57cc3dd577c5df00336503bd1b"
+    },
+    {
+     "version": 20261113140010,
+     "checksum_sha384": "9415d2833d034c7d977641d1b6138c6ce0e6136c1fd816552ad54a373c77452239346e87c2fbc6f40cc6aa52f868a81e"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "fb438b8d0eb441ffeeca0cf3f7d7692730c69320cbd755e443fc6455a282e9187e4c096404c58a300e0253a153bc45ee"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "2d2861961070abb1826d0c8d100c4a2cc62785f1c0917d4ab9690d9aa608535497d61df06c9c3467ce8a92587f578dae"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "fa4a2cf26fa8712074d684e99bd93d80dfea6356cc8b9fcac7289c84890f6fa7b4872521ca78f12cd887a08b2a529747"
+    },
+    {
+     "version": 20261115000004,
+     "checksum_sha384": "fb5ef8782208194dbde258c834e8b2a2d5ed5c08c8920b68d673253a0c19ffda1eac2fb8cc1f54974dea28cf7284dd46"
+    },
+    {
+     "version": 20261122120000,
+     "checksum_sha384": "7c219678e84250de80f68bcdd10a1dbf1bdf91d4aefe48fec71696b00f28f19c3a709e6cd781a03def861217c10816a0"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "1b6f31c1371009cc88db41a000cea65da0fa61db78f532acc28cabbfdbcc5ec8de5dcdcb62ff35f22b1dd5b425a72148"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "c3f1b417fe80b1794ea2a3b3eeeefccaca54164eeab05de1de48d0d13a4b2924cc266590dc67169b4ded0558b55747e1"
+    },
+    {
+     "version": 20261201130000,
+     "checksum_sha384": "cddd43c34c296dcc12fbb3d0abf56331340c907731a854b8a2f69b5ff40e428b27435c0242b0cc823f4fe17c15c0c80c"
+    },
+    {
+     "version": 20261201130010,
+     "checksum_sha384": "9d730c2abfde12244518a4f97ee8e5966335ac754b490ad2450544e12f4e9394a05b78f5257610688b3909075be48561"
+    },
+    {
+     "version": 20261201130020,
+     "checksum_sha384": "b507b421e685eb7736008c6bfeed3b01efd3f00a1b974fb139f78911acb7ecb79278bd4a9a30680da45f4b008238af14"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "3781c6e81e9994f2ff6dbd09c662ec399fb154e6a8f1a54f1b69ce3f0c6ba66e42ae87412b14787534272b2898f62e6e"
+    },
+    {
+     "version": 20261203142000,
+     "checksum_sha384": "bbfc0ddb96941c3535cd4f7602fdf6b02ecf9591759eb22648f81f5731ffc806c5203c6fec6eb1d475d644de1a6b6018"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "1d852572cf84ce3ccec4d1a5271aa28b237793a508c34b774f57da8b2651ecf924f82423679b682f933ec75a350ad327"
+    },
+    {
+     "version": 20261220140000,
+     "checksum_sha384": "34f9f441790c2a42afb50c68127bde4d8bfa74722dfb7831079a105e3a0f1054f50e53d6332815c0d76f0316ded1a5c5"
+    }
+   ]
+  },
+  {
+   "schema": "threads",
+   "crate": "wrapt-threads",
+   "migrations": [
+    {
+     "version": 20261025041115,
+     "checksum_sha384": "91dc2e7e5d1b68d528525cd4927e74c3084bda0dd7b955b7e5ea6fd37e52c8553bf78622c99672ab60a5d101163256bd"
+    },
+    {
+     "version": 20261025041119,
+     "checksum_sha384": "35e4969bacd93c9f49fc1607b14e43cb14f79aa627a93115e8bc48686ad5e6501651dbed43bdfb3336c3afae722e0112"
+    },
+    {
+     "version": 20261025041121,
+     "checksum_sha384": "ea9bc8d2ea5f3bd2f7db0018164694b3d254067e1d36ada167bf4624be23b8b1b70c80240655178fe46b750a4c7dc334"
+    },
+    {
+     "version": 20261025123548,
+     "checksum_sha384": "1bc0a4d06c2d7cfb74ee47eb44f4880f4c83ff823ccf8622ac5720faca9078217796b804b8828b306454be826d8fe37a"
+    },
+    {
+     "version": 20261025140000,
+     "checksum_sha384": "9992fc6433783dac687f042fee30c3c77b17e53c67052dd4e8aab9640eede5008642ee4f1e0421c1546dd04b29cd051f"
+    },
+    {
+     "version": 20261025141000,
+     "checksum_sha384": "95afc45de77556bf18f8f6e4ca88fd382b71406019bba1e858fbc586cc63afa3c66252e288d4839fc2a0195ed0d87662"
+    },
+    {
+     "version": 20261025142000,
+     "checksum_sha384": "55bbd1adf8477b387baa6dd236ff35ccf748b0937dd08b74eed1a09b7614dcedc1ffcc27ab4dcfc39c218c33fb0b635c"
+    },
+    {
+     "version": 20261026021539,
+     "checksum_sha384": "e6a8c21d0a43c41b1d88142d1f66ce71bb93b9540ade0f23d9e61c2a92e4ed0e2c4b3926f562f29f31206a332c540239"
+    },
+    {
+     "version": 20261026100000,
+     "checksum_sha384": "4b3e3cfe1034d4b63fae49bc00ba38724d98c392b60c467944996c1baf55faf882cbd2229ffac22277ab2144de1cc3f6"
+    },
+    {
+     "version": 20261026100100,
+     "checksum_sha384": "cfc81b799ac8c373b7a094b34d2085ffbc765f81438ee5cb98dac4832ff0eea82d824d75167f6517218e9b54cf5c37d2"
+    },
+    {
+     "version": 20261026121922,
+     "checksum_sha384": "e9c4cedca42bfd2f7b941b390d065f15d38f1dfed18aa5d9dfd46af53cfc5c2b406d6c0704183909c071c33669453377"
+    },
+    {
+     "version": 20261026135300,
+     "checksum_sha384": "1f472f9a6a04674d1b4e822eb94effed43c4a33cf28232cf0de60731e0c92adcbc325f05d73647301451127f4b877690"
+    },
+    {
+     "version": 20261026181311,
+     "checksum_sha384": "01e1b4eb45444e7ecd788be99552f4e28ded17c13c7736cc4c6766cd16146e2eebeb7ec048f675828a2887c472210352"
+    },
+    {
+     "version": 20261026190608,
+     "checksum_sha384": "ec2306ccfac3e5864088a963ac60768a7e8e2934e6ed940f0bf548de40ebe4d517c0753d88c28eacee4fd600ec53ebbc"
+    },
+    {
+     "version": 20261026190609,
+     "checksum_sha384": "175bf23c627ad6292a59e1616d67755f9e99cc8d31f2d8fa3051cf67409eab758941ae095de149a874e341d6b76f34f5"
+    },
+    {
+     "version": 20261031100000,
+     "checksum_sha384": "ca4b64f81aef57607c82b8999b1244fdbd288b8164f05b440fb1a64bf6d63f7fec54512fc887f29d82123889e0a28805"
+    },
+    {
+     "version": 20261031110000,
+     "checksum_sha384": "f81a03c87f4fb0d6bcabb3d907f8624635ae7e883728bbc8f05ef01534031f79bb0a8ad92837b65d25b10da7dd7d2791"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "93eb974ce80982a90d401b9d4400d484bee1346fd61f000664db0ae976a52ad99dcf134677a9437bff584a969e77d7fa"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "8ca22aaf6aa9868901a012c19ff78954f76e69c0ec90dde9ef35dff3194a9440a2fcadfe3b3f7c74a1db93a41030b3e5"
+    },
+    {
+     "version": 20261103120000,
+     "checksum_sha384": "11816b359f292091929b1e16ca0fc566aad0df08631719a3f0e1ce19f790180d7708b361f2412e7657b95bb3d55b2783"
+    },
+    {
+     "version": 20261113100000,
+     "checksum_sha384": "e6ef2bd269c608dc1422d45d90a684c6e1ac1a84a457433ef2eab3bc544747d6b1ed993ad1af8fdf2a049784190dd3a5"
+    },
+    {
+     "version": 20261113100001,
+     "checksum_sha384": "8635f7b606572120b0b6c287a78c0d8b7ebff71ee594ac05142046b55b3a2e8de82cc173f3f431a98d3145f9ed3701d9"
+    },
+    {
+     "version": 20261113100002,
+     "checksum_sha384": "33d0edb90780e4060ddbdc6174361bcf6e27ac458daaa74e98b5a7e9467e6c79fafa5ae2c16a8fcad7957304c5599412"
+    },
+    {
+     "version": 20261113100003,
+     "checksum_sha384": "24bd058c119e664ed1400bdca3cdcbb367a37fbc24d111ecceedaa585b80293d507f98c18022a493cad763b59e909a41"
+    },
+    {
+     "version": 20261115100100,
+     "checksum_sha384": "681d27794cd66e153382d92a5f3324adf95944cd39d4c368a040cc1fc70e7eb5cd0a23453ecc0bae7d504479039c428f"
+    },
+    {
+     "version": 20261118000010,
+     "checksum_sha384": "0799af5114dd13cf40c4df703bc3be20e61b8fb793927dfaf4f47b2866859b854129ad3bf670479e3673d01379096f28"
+    },
+    {
+     "version": 20261118000011,
+     "checksum_sha384": "9a3753408c0480c3c8d31d60db03e717ea9dd3d3053d5864ce74d8e2c6396b5857f5b90e19857bbac5b6b1e156810771"
+    },
+    {
+     "version": 20261118000012,
+     "checksum_sha384": "a1c1cb064445308484dfdfd3436488d8f88e748a63920ac51c72e60fc1121f39c075f8c7e812b2cd18ebc2aa5174892d"
+    },
+    {
+     "version": 20261118000013,
+     "checksum_sha384": "88d00bfc17fe8da481ad91433e3cad03b2c27bdfb3ccf5c0eb76fb070b94d1c44413c499d38770c1e36fe45a7bb3dae0"
+    },
+    {
+     "version": 20261123142000,
+     "checksum_sha384": "d2043f8259f2cd2b353d0ed0e8f6b0ca2518c17f1ae66bf678a090416f257e9450eb5b4dd48b2cdd27de9ad57ab1ec85"
+    },
+    {
+     "version": 20261123150000,
+     "checksum_sha384": "7c381a1de4640c914e6f9fbb2cd2856cc8b1d985e9849367ee1a0cd0188b0d1e5e15f1d5f974382f39985419f676eddc"
+    },
+    {
+     "version": 20261123160000,
+     "checksum_sha384": "c506e2c9894ae58ace34a3160f67fec07aa42699ca86fc8e3c56aeaa6b06e63110fc4c704d3e79b5db1055a12d4a862a"
+    },
+    {
+     "version": 20261124120000,
+     "checksum_sha384": "edbd6b43368377957f6e7937637ed5c6a4d3b92988fef5811dd2d47b3d58de1c637195d2b75acb81b5f147a7634a399a"
+    },
+    {
+     "version": 20261201100000,
+     "checksum_sha384": "498a2af2f27ceedc9dec7f667e545c7b687399ea1a7b14855786f100def3a91635a97933e897af8712f61fffa9f8d238"
+    },
+    {
+     "version": 20261201130000,
+     "checksum_sha384": "6db22954efd0be362f785899cd5d54a1063f505564ac86f8b31b356726ba48d8853b0139d82c07ff2aec54025f01e92c"
+    },
+    {
+     "version": 20261201232303,
+     "checksum_sha384": "0e6f5bae54d6c4ebe2ab7c1959a76cdef89ea3bba9387d4ce417b904caf64ddc59b32f0b9fd9f2f02a551ee2d20bfde1"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "f99527e9485e4ca4d32adb88f831eaa72785d31790d77c1261cc19795ac484d346f468878998484f638982d218283875"
+    },
+    {
+     "version": 20261202110000,
+     "checksum_sha384": "032321fbd45c871349095fc0f270b60a29f9fd597c5222a81a8e4a8e303067f18cd208fd0a6ef68027270c2d0b65e63b"
+    },
+    {
+     "version": 20261202160000,
+     "checksum_sha384": "2c1177954c7b1ef58c3ab7efcc2f24d20396b3521eeb9976d4045105b562d91be59dc0cd9bb0c1f5d1aeb69944e09f7c"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "7eb2702c5485a2c0233387bb401631215082e2ea102b277d31311c4104ba59cd344d5ae1d4efabd0ca8d12b3e97b1455"
+    },
+    {
+     "version": 20261203163000,
+     "checksum_sha384": "2775fb146c290491fc077306ba2654d8627394ce1dd617f03a823f7005883ebff62dc96e54341b7ecbcc0e2bc1efa196"
+    },
+    {
+     "version": 20261204100000,
+     "checksum_sha384": "e38f21791f61e57f1cd542d91fc17c9fd28e76e7dff114a1fa96b084b8508aa012ba8c08801326091084bb9ed9b08272"
+    },
+    {
+     "version": 20261204184900,
+     "checksum_sha384": "9d5e8df2b45b41bc824db7b03a743c237e7cd46a5e9edfa34800e5a0f03f85a501d453b47e0ef7683d5300820f23b190"
+    },
+    {
+     "version": 20261204184901,
+     "checksum_sha384": "7b8e2484e62deb9c1d703ab2e07af9367fa6e98124bc75a722feea3da29b74ca1b9c1efa0889b161e620c94c53680a17"
+    },
+    {
+     "version": 20261205100000,
+     "checksum_sha384": "788dbc39104ca75f2b62d3c3eb0361c80899999ef17064879ae4854ae66df77edb2502269527266d497e2af93ed7c851"
+    },
+    {
+     "version": 20261205101000,
+     "checksum_sha384": "5817b13627889f87f049cc776d212d485cb51ae8d30875c1fd484c770e8d28174d42239e477838703aa9b205f02f9730"
+    },
+    {
+     "version": 20261205102000,
+     "checksum_sha384": "d0b75441991fbb661172229b254e8e98113d8ce9e4552aa5d480dec102c54ced2e2ea5b53107b4e33a83ab343363ac69"
+    },
+    {
+     "version": 20261205103000,
+     "checksum_sha384": "ec6cfdb124ca592e4d7b5398c4b1abe6b763c6d4c5c484ce1149ecb84c3bd7df4ac2379a2fee04e06f47f7944aa534f7"
+    },
+    {
+     "version": 20261205110000,
+     "checksum_sha384": "5d90e522f60d223e001b208cdb56a9bdbc48f2d52ccb95e3bcd0e89d9d88c01eebf6e89b3b2f59fd541e0f265f1785ee"
+    },
+    {
+     "version": 20261205183000,
+     "checksum_sha384": "fb147850291a3af8a167b71041a543da4602e1c117c18f739cf2c30d5dd168930ff259c7b540c06d4abd95b133acc43e"
+    },
+    {
+     "version": 20261205184000,
+     "checksum_sha384": "cc1273a695440363217702a7def6805c21ff97be134e85d3904e0b0bb4bc615e5a604093d261ad0f50c9672b2a26e737"
+    },
+    {
+     "version": 20261205190000,
+     "checksum_sha384": "a5adf6d5787c87cd52fe4f35f23283bbb1a003ded715e15fcf27c19e9e533fd4701f90bb65c4527121e855fee723a783"
+    },
+    {
+     "version": 20261205191000,
+     "checksum_sha384": "d5ba227b741fd20315d3fed583c60699fb2201b4a7bb7f77f8215a2157c02b043c71c8b9b832d1d49a1d241d7d994154"
+    },
+    {
+     "version": 20261205192000,
+     "checksum_sha384": "bf6a8287572a47ebde2469d84b7cab8bbf74cf4f2768b58927384eee819921899050c49a7f30b4196b9fd1babf1bb5ee"
+    },
+    {
+     "version": 20261206100000,
+     "checksum_sha384": "c93d16e40522d1beffece47f0b688b8c646968e2595a1afb7f0447a4a456ebbfbb57a3fd835a087041df16e4e5a2523a"
+    },
+    {
+     "version": 20261206130000,
+     "checksum_sha384": "50bbd18ebf4cea472add92edba73b33967435b0de6008b2a4ac648a6784c2977718d0bfbf2091bed787c33fc9919bc18"
+    },
+    {
+     "version": 20261206160000,
+     "checksum_sha384": "0f38c185dd97feb460afada51f435c67daca6fd324398a3dde6ce563d8686c8c98c27bd94a2230bc33072b889d62fbd7"
+    },
+    {
+     "version": 20261207100100,
+     "checksum_sha384": "0ea9f2ad85d5171f340cb5a0c46d3b13020111aa1032526f7bfb08039b637cc980fbbbc71eec50676dd4279aaf395267"
+    },
+    {
+     "version": 20261208100000,
+     "checksum_sha384": "dc9573df98678be66b7177bc013c5c59cca45517c6b401b4949adc00235a5da318d6347add14f15089b345ddc8820392"
+    },
+    {
+     "version": 20261209120000,
+     "checksum_sha384": "14ef2e0441ac41bdd166ebb6756678004836b489aecfc42b7d365747c6897fe6d0f7103ed15fff435a43864636681d5a"
+    },
+    {
+     "version": 20261209120100,
+     "checksum_sha384": "2e607b9a1397ad83479d995b61ddc3034a87c09ddfaf8e2389d0bf7343606e5f3e2fb944c9f7c2983d236f1f9e3f2a81"
+    },
+    {
+     "version": 20261210100000,
+     "checksum_sha384": "73e4a8aded2343762c8712b6208199aa40b2abf3ed38398ea0c67589d5b12d427b5d9d312c34f5d6dc68e9c99e938401"
+    },
+    {
+     "version": 20261218100000,
+     "checksum_sha384": "591462424789c63b8d8254afa02652d4e729dd5ed4a98bd49f85cf2c56203731057593e8c90aaba975e608fa2836a09c"
+    }
+   ]
+  },
+  {
+   "schema": "tasks",
+   "crate": "wrapt-tasks",
+   "migrations": [
+    {
+     "version": 20261024073030,
+     "checksum_sha384": "c327b2644bceddb05fbbeafccb998618c56ec328ccf9c89fdadc9b7b1003f6241605300c320d4f8ac8d5f6b0f3f91a7b"
+    },
+    {
+     "version": 20261024073031,
+     "checksum_sha384": "bf69c871f90cf686c78d9456921b4252f40ab78e06203c6ec386802e661d95efac14ab8c6bc71b3469e5fbd2a9419ac4"
+    },
+    {
+     "version": 20261024073033,
+     "checksum_sha384": "3b47dcc5c97f9e651848139805a088822528e52c33653b68ed03eefb9ad130636a96b98ff0cb46e3827c42e5dd352da2"
+    },
+    {
+     "version": 20261024073113,
+     "checksum_sha384": "df3dc40add35a0a8c4ab6ebb25394372ab3246c58202226ecf7cb209ce4cdb0a67635687ada4edfdce36612e42e12efd"
+    },
+    {
+     "version": 20261024235100,
+     "checksum_sha384": "d4489c7a490fe1cbd52472ab8d4d3ca1f10b9c47f6ba2039f80567a83a883979804e5daf2a7365e7958cf04ee5c272b7"
+    },
+    {
+     "version": 20261025143732,
+     "checksum_sha384": "1244a265fd37539b5d1eab8a4770029dcdbf770028f8d237431ed71ab8b867fa4c11b4330ddef39748514eac3acddd5b"
+    },
+    {
+     "version": 20261026120000,
+     "checksum_sha384": "39c18cc10c4658655f380455e83da7618c3ae336ca2949806394c5605295b1ca3224effb5384dc9d0a6d83519a788fe5"
+    },
+    {
+     "version": 20261027011746,
+     "checksum_sha384": "214de4fbd3139256297e4abf990a2564e605414d3be409b8730a247a0c3a4ee0930faf150f5f09c62fd2c1ea18f10d41"
+    },
+    {
+     "version": 20261030125047,
+     "checksum_sha384": "a9fa51649796fc26ff8bdd31c3b6567eb1126bbe2796fc25dbb1737399b70826c2c4c49d5d8548b685450c94d827ee1e"
+    },
+    {
+     "version": 20261030125048,
+     "checksum_sha384": "981de5274cb967eca2e641397f0ae891681f65ef21e0cf27b12ec6c983fb06be1dd4aa1aca8cacac6989c6705c83887e"
+    },
+    {
+     "version": 20261101090000,
+     "checksum_sha384": "582d445f9c4014058b986b9de8ee453c842fd8810fe07cc189595e74df833a37d04c28d65b6aeed2401920b277dc668f"
+    },
+    {
+     "version": 20261102120000,
+     "checksum_sha384": "bae3c9d4300d244cef63b920e3f40275468206ff2ea86af3d0611172f1472d700616ad0f63cab4260e99d5f839c7c4c7"
+    },
+    {
+     "version": 20261103090000,
+     "checksum_sha384": "0691eef0fbdd35842666a7f188d9f9b35614ba162f19aa8acf23fc81c47563fc5d95463d0c93d0189f964a3dcf5a1272"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "837fd1c146c6eb3f978c7c13b9bbafa2e325241383df9981a8119983f5c4ba488f512650a3314711525b6f2684668f04"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "068d31180b06120e478106f5deae798136a9b8f5493b2e9d26053aea1a11237f2303df7c484d97d851d27a5d9827d545"
+    },
+    {
+     "version": 20261113130000,
+     "checksum_sha384": "c5a1741d1042d7f729b181f03b2bccdcaf27897ec6256e0ccc34003c7bf45a8956a440c44e7813ddef2eb9fad3e92df3"
+    },
+    {
+     "version": 20261113130001,
+     "checksum_sha384": "6125b81ee3c761b4ef9f7697b8b2b67195f1f4f15df382cb5524c05cbe7f0742866739fb3243e385272e563840b416aa"
+    },
+    {
+     "version": 20261113130002,
+     "checksum_sha384": "c69a56ea83a088c117fc5c2456e00e405f65a72283d7e79f2139a8e97eeda3d785d13d8e0f0b064ceb41cad809a6dea5"
+    },
+    {
+     "version": 20261113130003,
+     "checksum_sha384": "8a0bb5e414fe79b016365889bc8183c7abae6c493872c82aebf3e30a025f86d0bb8173954edf817250903bb2da6fa1f8"
+    },
+    {
+     "version": 20261113130004,
+     "checksum_sha384": "4d4fd9ba3f515887db646fac79009b67782dcfad687557b650b0fc5631157238caf2bf7d9d0872b5dd7886f749af8701"
+    },
+    {
+     "version": 20261113130005,
+     "checksum_sha384": "21c8824b4cd9de2b1aa36d43d95ef4f86e32b6e79cc3d1cc6b7689408c4a369dbe48bff8cf7781a42e083f5b516dd8ca"
+    },
+    {
+     "version": 20261113130006,
+     "checksum_sha384": "e63baad1ec0a8d6b252bd9b6394b079708e48ece5a463b18a3eeeebb51d31e887c0d2ffc34a503e42e23fd00c2dac9c7"
+    },
+    {
+     "version": 20261113130020,
+     "checksum_sha384": "504cdc872a0ff07bddf3f90a2f714d12a8552b6a368df28816d6cef7aa8fc7b3e7de81811bd0b08676cae2f690c70a1b"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "a472aa002cd97a911f1765195ce36a2f9672071b4ae586a101cfeab7e7755c1ed8ed5220d8a03f9ad65bb0fa16ac1646"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "5d9bf560e2c90ea6ce548978e6cfdfb16f720fb161be50258b0a6689743c6222f3b925ff3f64d8c87cbe44e2a8429a73"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "5d3a5dd1bc964c312a43cd2c01b3d76a9058bb2760be69a91656b96ab416c4ca07d0bfae7fa639233953f1cf57cbb62e"
+    },
+    {
+     "version": 20261115000004,
+     "checksum_sha384": "5ece7b70c826473589c18ed84ba10390bf5d673342e2f0225bd831c5ca32a7700b0956033de4db96fe93f9fd6381923f"
+    },
+    {
+     "version": 20261115000005,
+     "checksum_sha384": "42071838136f57a80c0e32cec3c467a9b7c673a1fcd78839d45844e561a5ec48adb22d3847479285f4e7d78cc430c3b4"
+    },
+    {
+     "version": 20261115000006,
+     "checksum_sha384": "4909c49034db50036ca9218ed30d2866d88556a783645bc8f147cafc1a09aadaa2a3daf6361d837124e768f421ded86d"
+    },
+    {
+     "version": 20261115000007,
+     "checksum_sha384": "5180baff1fc710ff5d68ab5742a2c0b567dc5ceec16c491d0a15540ef9eb583c989e6807303710a3579a1dd0d6cfc15a"
+    },
+    {
+     "version": 20261116100000,
+     "checksum_sha384": "24b09540420fdfa0cefbb7973d5c1b3b9e804f2abeadcefd747b2bb43ffc7711703434274278201a00fe163e7cee7097"
+    },
+    {
+     "version": 20261116100001,
+     "checksum_sha384": "50a821adb8aea92fef251a3c9c2b7fca0e077bbc8c3aca82749fed22c95e18494b1d72ebe6526a8da7499d521d6568f6"
+    },
+    {
+     "version": 20261116110000,
+     "checksum_sha384": "72eadfa5d09c67a29093ca1e726c071cfacaa0c52816ff312c1e8237aa8171bb21fc6a8d82a6203d42d35d6a4d684ec9"
+    },
+    {
+     "version": 20261116110001,
+     "checksum_sha384": "3c808cc80f0acf87482a68ac18765e7e2cdb531932626e8163f60d167b8408a51cd87182321eb44f9bde2813fcf1002b"
+    },
+    {
+     "version": 20261116110002,
+     "checksum_sha384": "0ce5bf75fa78a1ab3cc39895700dfed75bbe028c8e78a8ac65d5dbcedc8fe44178e76a6919f12d9cffcfa35bb73eabac"
+    },
+    {
+     "version": 20261116110003,
+     "checksum_sha384": "184d2ddb98e248c593547735dd20c19f5d0900adf0d9dc023ba33a8e731bab78d5df2fb36270660f9788aafd54332736"
+    },
+    {
+     "version": 20261116110004,
+     "checksum_sha384": "45631856f6fdbd85cff1b092ced1e9a6fbcdac2ec8948db1cda0e73e2de3a1dc4662dc02440f4b92ef1c1e5062bdf04e"
+    },
+    {
+     "version": 20261116110005,
+     "checksum_sha384": "8d467b27425beb2753428366e7bf831731a3ee17143d3bbd90ef467d726cfe95423725c74ac0ccf0eaf894994e79fad6"
+    },
+    {
+     "version": 20261116120000,
+     "checksum_sha384": "0eef9487a9841c2a220c6897b4548320763f97484d0e644a8d153b700c3955a647d1a5ada2312a655b6d7baa783c63ff"
+    },
+    {
+     "version": 20261116120001,
+     "checksum_sha384": "aa7e7061186cf749dace8ee5f39ba6e37116b959b346773a99458be80ae9469df22177d6c904d0277b5b8f68e39a0b35"
+    },
+    {
+     "version": 20261116120002,
+     "checksum_sha384": "36371429aec65844f5042264bacb51abdb3829557ecde954788c5ebce8c3a07f9dc964c5b3bd2617aff6016023ddc050"
+    },
+    {
+     "version": 20261116120003,
+     "checksum_sha384": "ea45ae87eb0bf454d3cfda4c9ea0b7f5dc5987dfa419452ec664648abe1bcc16330ee03803a94824c24c97997e20120f"
+    },
+    {
+     "version": 20261116140000,
+     "checksum_sha384": "98642b754657e2984042fbf6ac30187534f56346ffe15a147787370329008af87d523a3dc60a49be6b2cf527fc31a7fe"
+    },
+    {
+     "version": 20261116140001,
+     "checksum_sha384": "62263719dd8dc3b39d1c82661bcab44412271a1263b532ba9394bb88a8ed4d1717a9c23fe8617806767c1e8f0978e7c9"
+    },
+    {
+     "version": 20261116140002,
+     "checksum_sha384": "dc69f9dd3347355bde9bf989a40392e7dfe4bdaca764d7991eecf4ecbfd989f4e896aa3bc097e57f684e00767dd14f46"
+    },
+    {
+     "version": 20261116140003,
+     "checksum_sha384": "cb39d0bb0fdc2154f2fb4a266cd3ce7ee335bf6f1f88dd768ba8b8a55b260f605ac56d884aa43e1705afa1c1f9ad1664"
+    },
+    {
+     "version": 20261116140004,
+     "checksum_sha384": "cd56660a6755edeb166f9622f642d9a8b85ca120f4055b81c08081f4328790de6c992cdbfc44152216b24bb926f453da"
+    },
+    {
+     "version": 20261118000001,
+     "checksum_sha384": "93001a5e69758b52959300b8c93ee8e992259106d3db29402d3e24e953231bfe84d1b93ce46bab92c7078b4182e1058c"
+    },
+    {
+     "version": 20261118000002,
+     "checksum_sha384": "8844694bc1e25ba4998c5e1141445bf43f109dcb311c4b95c30d6d82194f127c78bdbf5d333c93a6ae925790b249b00b"
+    },
+    {
+     "version": 20261118000003,
+     "checksum_sha384": "5a365a80d04962b4a8f61423e2a55786c2cb9f60a23972040377fe484fc5d484aa5bfc1dd4daec2cb5a91f786b656a82"
+    },
+    {
+     "version": 20261122110000,
+     "checksum_sha384": "333c9a6fc32362b57693fad7302709be8f19c99b9312704dbad8e566d4bed1f09be0cc9681d81847cb49b4e77f98d74f"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "9005b05d7809d84548e686a4cfc77aa7ad6ae2f8a448840ecc10ae3777fb753d2de68961d9e7a2ed7d17e37a1a613714"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "6b26fd1647abfaa1e4b96d990a55151a75273f23fb788d64a57c0cc66838807e2910203d2c0d1ac76bdbe760ef3b13f0"
+    },
+    {
+     "version": 20261201120001,
+     "checksum_sha384": "af52d4c0bc13e1c3d09129c61763f8d01552059291efd25c1fd9f32fffe2fd61e648f2639386d9c319b8092befa71388"
+    },
+    {
+     "version": 20261201120002,
+     "checksum_sha384": "8888808ad90a57aeb87357473fe76a39d580f12473bd987e845d4c5f176f40df7626ba2518d66d8dadf4383b8f36639f"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "1c62b67c391609b62004f30a528019ad00ef4abf86196cd5644fb19743d62b18bed6b7f141dc175277c4ec4e27665693"
+    },
+    {
+     "version": 20261208100800,
+     "checksum_sha384": "2c7cf1daf341d115535bbf710ab3345d3b71e54b81c15874fba31e9f3da62ec9871ceb49ee409c00d5261884bac5e8fc"
+    },
+    {
+     "version": 20261208110500,
+     "checksum_sha384": "b046aadc3d80ad0483b9a9b634332c77946d0e1afb7b82214369dd855d2e2e0301082d17fdced90d4ec34151c250a7c9"
+    }
+   ]
+  },
+  {
+   "schema": "loops",
+   "crate": "wrapt-loops",
+   "migrations": [
+    {
+     "version": 20261025093955,
+     "checksum_sha384": "207c779609b286f4f6881b9aa0f788e9caa8c11300010f479b6215e060ce4bd0b0fcf8a24cb69c047b1d7b4e4a44fba9"
+    },
+    {
+     "version": 20261025093959,
+     "checksum_sha384": "8bdf1391cc48de1633f9543b67c7a09fc12abe5a09f7ece286665205286dfaefb09b9a58513171a1f4c6b07587ee05ad"
+    },
+    {
+     "version": 20261025094001,
+     "checksum_sha384": "eaae13e3b6c08054c55df0d3bcef09e16a0d2cd64f8a7a1184e2c4335a756052d6837721536fc85348e4db6d5ff95312"
+    },
+    {
+     "version": 20261025150000,
+     "checksum_sha384": "39235f64135d62056957318ce9085688d31ae39e79fe2026c94190854f852ee0f79089126fd20bba5f58be07cddb3b7b"
+    },
+    {
+     "version": 20261026100000,
+     "checksum_sha384": "c123872a175d140ac036ceaf4ea2cc3ffef2b07c534be4e4adf49e49aee59d0642a5966eeb983b88303578dd6fdc4b72"
+    },
+    {
+     "version": 20261026122234,
+     "checksum_sha384": "de281e305edff67019a68c664de0f1246f259e27f3f2bcad89d80e5787fb6c967656e0d136462f8d552fde38c0433af4"
+    },
+    {
+     "version": 20261102160000,
+     "checksum_sha384": "20a4b54d2dc5d65ab3b4d66acc93a4c77da21150d40dfca76dafbbf370b8277bab3549eebbb774c0eb1d9315c9bf72c1"
+    },
+    {
+     "version": 20261102165000,
+     "checksum_sha384": "048770e7d87b3683cddbf8ef635be2aa48770ba93bfbf4b040028d822c69615f090c8186587760be9ed25cb98063f63a"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "d044b73c0d6711cf87c0c6b9ff0ce1b8ec265bc3d6316ea1f8f9cdca214c4ccdfc84da22a37dcb24735386fb5e0b69d1"
+    },
+    {
+     "version": 20261113110000,
+     "checksum_sha384": "9f19f2e8363ade487878e03a8349cc559af8950a471b9969a4d9fae06b21bfbe6b15160dbccf612769b37c546fb105d4"
+    },
+    {
+     "version": 20261113110001,
+     "checksum_sha384": "fbc2f955cb1fdb60e70a70fca259d2bf9c8e0e3b0cc311f58acf850c999075d493c4ca2a68ef885c955cf5b9c1292a01"
+    },
+    {
+     "version": 20261113110002,
+     "checksum_sha384": "e95ef27e1d764e87c27844b219402faf1dc900e8f298005a2c657923e69ddd74e26dfaa65186a1a5385f084c1b16edbe"
+    },
+    {
+     "version": 20261113110003,
+     "checksum_sha384": "2c9d19654ecf845c671e1fad4f7b74d9a6901a24e2defec697e839438072bcb88fec743a19f8a60a69c98b60603d655d"
+    },
+    {
+     "version": 20261113110004,
+     "checksum_sha384": "e3d88a108871f36e5c13e9c47deab2a540cb9fda35fbf208d0884025dafce34bb5de0af5988f89d95646c868c0f62ca2"
+    },
+    {
+     "version": 20261115100000,
+     "checksum_sha384": "f2ad1b964ca5ebd986c10c9877e99420cce1e711d371e11c1d6fabf55e4846b516e50db8b03455835e630a6926226a43"
+    },
+    {
+     "version": 20261115100100,
+     "checksum_sha384": "56cc603957cf93f1e22f2414511f624c7dddbfed063dcfbdd8410c36ba9dde6923e862e522be8393d76375efffdb1a80"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "b05e0b8a93325f6652cd076d1722464423154503d52c45edfb76d399655f4abc1f29474f6c2db052f48b0f760dcb49da"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "b5a96e0ced0b5e9a45cf6ee8f53a51bc0cc57269f697fbb2bd9d7876275d40de83261684814d3d00ad6494d6fa4f2d18"
+    },
+    {
+     "version": 20261201120001,
+     "checksum_sha384": "b745f4eb4d69960e6e2edb7a5664b7374192937f85f48f7b6d88853350383617824c658fbc7c519495f65205f8b660f5"
+    },
+    {
+     "version": 20261202110000,
+     "checksum_sha384": "6c7779203a8e594b1ca7a15ee12f1757b761802d971395730bd5c4890a6e749a56e5a4f5f833eff2194c661a18d90a06"
+    },
+    {
+     "version": 20261202110001,
+     "checksum_sha384": "c46fe6be43a7774090cdb64ce557fef8c1de412fbc4dbd6ee54b153819c73b49f72d17d608773ff2e2a6a3ce573eef0a"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "f391e95ace530afbb334aa299f5b8e680c086ab6334b8f84809cb0923ddc9a08f3c3038f200b67f58b7e779fa8999c04"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "7e9ba5ada57bfb003fd05bd94906f60597833a78190051e5dc2630e0161321364dbe5b313a4c437549a4284796fba2ce"
+    }
+   ]
+  },
+  {
+   "schema": "meetings",
+   "crate": "wrapt-meetings",
+   "migrations": [
+    {
+     "version": 20261027062121,
+     "checksum_sha384": "1ed2468c44df58353454ed1782e1c9e3ef598340e554349782ff26f75b2c0a8c80079dd48247a2ea2c21f8f1c60bfe40"
+    },
+    {
+     "version": 20261027062122,
+     "checksum_sha384": "c060a52a9dbde77bf2cbb3a82085feb1cd559312f36f048b824337fed204c9259f2888ed3c20b034dd3b9d966e8a9b78"
+    },
+    {
+     "version": 20261027062124,
+     "checksum_sha384": "b222b03269a1407cc73017e1d850f4252e06b1d4a9734b6bd1795dd58b4b1dd426b1cccb21af241ae28936136d7f2b6a"
+    },
+    {
+     "version": 20261027062221,
+     "checksum_sha384": "082adb3bd4fa5e698c6f03e31601000655c9e67a58bb53720ab08f034ce72aa0ed93f7a187aa3d0257ee641afb265d1c"
+    },
+    {
+     "version": 20261027070443,
+     "checksum_sha384": "1bf57c6138328af25721e7c9c9f937190644feed78274f3cf79724060e4e8f3a99a1d1322e84f3f586a4c6f624072309"
+    },
+    {
+     "version": 20261027120000,
+     "checksum_sha384": "3ec2d666923d2ad09a9f7ec45f8a4df06bfe60bf81b3a1074bebaa45088ee7a4b29c19e3db0b85d7eb43d5d538034260"
+    },
+    {
+     "version": 20261028090000,
+     "checksum_sha384": "4a63896d8768dbd833712a49dc71360f66920b97836f72431842c5f4dd0a3fa12997ff2cc17c4ea93239330aeb21e1b8"
+    },
+    {
+     "version": 20261028120000,
+     "checksum_sha384": "862e2a72cc5da12dad3e9f1193d64967952737b59b419b9c79d5c80a043e9823089c29afc25c852a32049ef2858a0c65"
+    },
+    {
+     "version": 20261028130000,
+     "checksum_sha384": "1be65d5c29569086ca57aab61d3489378cacf82927f379fe72b238bb8239bafeba0e9c5c906bf46febc465d5d2433c23"
+    },
+    {
+     "version": 20261028140000,
+     "checksum_sha384": "b54089c25f6b0a97245534b4bbfc0a5a76a73a987b375b9d717b49787536cbb45af3b9506d291686661e611edc2700fb"
+    },
+    {
+     "version": 20261028160000,
+     "checksum_sha384": "7253593e1252771ef5e7ded2eec41588f22e83a3946efb06dfe6f5c776bda7059941c7d18662031c563a6bd46cf51c21"
+    },
+    {
+     "version": 20261028180000,
+     "checksum_sha384": "7b7db26dab6c48e3d1749cc40e2b9c2e3aa55ed931b68a8b2062e1b085631e9f743cb8327eec87eabd235e97b7dce71f"
+    },
+    {
+     "version": 20261029090000,
+     "checksum_sha384": "61d699bf12bd5aaca112e5ff6e239753eab9b09df71a13cd7139f9489c89f44639558a52c47e360397951432013f4c2c"
+    },
+    {
+     "version": 20261029090100,
+     "checksum_sha384": "77f845e09b0aa5dd4acb86a0247845fdb2ec94025ef06118f2def4eb868777e3f46bc532c0cc2f8a1ffc62d1e76af6cd"
+    },
+    {
+     "version": 20261029090200,
+     "checksum_sha384": "fda0c767bcc280a9031db21d1d195034b8ba9212980666a7b1666deba21f5e0751e3ebd7c572b240d83b985fac404a53"
+    },
+    {
+     "version": 20261029090210,
+     "checksum_sha384": "8d43b218cacffefbe1f50c531f05c9fddc38cac907bdf9381669847e277906140b1188689c1537cd21d2b62938979962"
+    },
+    {
+     "version": 20261029090220,
+     "checksum_sha384": "cd6c2e4581b9d39cb3557ce6183629fe6434f4b3059343ed4d8e37d8196a5e026e3941c5bc2b8aa8c3f9023b436786dd"
+    },
+    {
+     "version": 20261029090230,
+     "checksum_sha384": "4ec76d3e7d7bafb2064d7e42a501539d586ac5a13d230ec13341f69cc4d8e6bc3f63e7918e261ce7d56957acab4910f0"
+    },
+    {
+     "version": 20261029090240,
+     "checksum_sha384": "0703089eeb4318d7f462db175b6747a864b3f7a5c04d80aca82d68dd0f6e6f5d73a67fa347f062e4a2a04a4fcba61adb"
+    },
+    {
+     "version": 20261029090300,
+     "checksum_sha384": "5468ddfaa98a6ee736d867078336c2bf9f86b5532f74efa1308d27c3d9eda2f851b1d65ef9e416e290f3cfb4035f856a"
+    },
+    {
+     "version": 20261030090000,
+     "checksum_sha384": "b69282529684f85f736ad17aa1e85280129ca257a7ddcddcb5857304bb1ac26318d0475b5e52fb76a3b94898ce125728"
+    },
+    {
+     "version": 20261030090100,
+     "checksum_sha384": "389321e1dfd3cfee172ab146a783652f5e1d9488ace279164e62de834283a27eafdc0521b34fbb11a29138ef1abdaf47"
+    },
+    {
+     "version": 20261030090200,
+     "checksum_sha384": "b6d21d9c92cfa97735725fd0756434f6d39a4b9cd41d0f23148e705ff2d248adf537e89c9a1b118f64ab1861fee33c01"
+    },
+    {
+     "version": 20261030090210,
+     "checksum_sha384": "daf7c91c50516320dc57695e36dbfde4be4aa4e045715fe53c0f077c14ddab418353bf34f6010e2a4bc7510349928421"
+    },
+    {
+     "version": 20261030090220,
+     "checksum_sha384": "f79943ad67373a0d7e73627b376cdd6f0fe0a527e667a8c028d53451c0916ef429c8cf25267f3b695a87bab0c39b2bb6"
+    },
+    {
+     "version": 20261031090000,
+     "checksum_sha384": "5d88fa6e5149b9025748b8f802f088762cd99beadb4e16357b7b87330c64296020e3926bcaa6ff9277d222e294651788"
+    },
+    {
+     "version": 20261031090100,
+     "checksum_sha384": "5c0e16b7ca4cbeae4aeef9142726fb08a7b3e660d7cfe7fea19b6ffa5136bfeff63b121dd3d465f1cd0ed900d86ecc93"
+    },
+    {
+     "version": 20261101090000,
+     "checksum_sha384": "5664e3d370970d6f4710a54661b90a9d99e377ae50c34a97b597cbc0f2d74c32827cc2009b9884c5eadcd730c3bd4cf5"
+    },
+    {
+     "version": 20261101090100,
+     "checksum_sha384": "3a3b47ab0a792587ecccb7b518f40b2fe1e5a49fe050a7a3d8e77b259bb9144652ee189658ea273ff6f1552cb2d53a1e"
+    },
+    {
+     "version": 20261102090000,
+     "checksum_sha384": "e69952ebb2b21c5c8b5f772a7133000b92bbac99d67a715ecc8485d5dd92f216fe391afb69f7dcfda67c3d7ef72a4b83"
+    },
+    {
+     "version": 20261102090100,
+     "checksum_sha384": "6dbaae72b3d28b7ceeefd6526ff5197ac79978cefa18adced4e0b4dd26daafdc433e972decd7b90d81d2689e81368a5a"
+    },
+    {
+     "version": 20261102090110,
+     "checksum_sha384": "e1477ea499ed69029fd5d73a95f27c11fff904372eaedfafe70609335034bf85f6e9e09ff3c78accd4ad333174ddd560"
+    },
+    {
+     "version": 20261102090200,
+     "checksum_sha384": "45f4885ef5b8123231d9281499d94296f594ce1e39443d8dc2db33f045dc4ff0be41fead612dba0564cc84f01e017d54"
+    },
+    {
+     "version": 20261102090300,
+     "checksum_sha384": "6814eafe510b65e5eb8ba94497220dd2d0bc60b6b4d38196348198dadc18fbb62420b9d8b5070fa661d89e38f6f76b0a"
+    },
+    {
+     "version": 20261102090400,
+     "checksum_sha384": "b8d7498298fbb9e7274a7f3cffee8f1cd2c0e886b0b85dad580d8d4bec2ab1d10219df487521ed86774ab8b7c3217366"
+    },
+    {
+     "version": 20261103090000,
+     "checksum_sha384": "9b20ecafa8e3d6bed7d5a4de122b5ed23a2ab09af8c3c8fb8152290a9551fcd389bfad3aa72cd8a702b50b58d0e8e322"
+    },
+    {
+     "version": 20261103090010,
+     "checksum_sha384": "8264e33b40533d5a4793bee601258b40e20bca4ab1f01d9dfdf0d01161f75f77c7783442049290772c9d5a96cd913691"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "d64a37de665ff74c889603d405ecd6dd97a713896404caccd8908f805702de943ebcd1a2d57f61bcbcb790965c611768"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "0103a8f0622f89a86df6ac9931816e592869bf1da1ceead93e8fb7a158455d5c4fe8b3b017947ad64dc2ae3cd2e86562"
+    },
+    {
+     "version": 20261113090000,
+     "checksum_sha384": "d5334ee3f77ffedbb092eb28195a803c4d13d88407e87bf6399454ebf2d058d30850f64d91c875686679fb57243fc1e9"
+    },
+    {
+     "version": 20261113090010,
+     "checksum_sha384": "1ebe0532d3f9a8a1818c4e4751d50d952bca2fc96ed3fe8dda766aeb6c79965fc5dd1970e1665e2827b061cccf68ee1c"
+    },
+    {
+     "version": 20261113090020,
+     "checksum_sha384": "2f31cdc607319ad1c13c61a01a8a70c7af842b6e755bd5901e19696507df61256db4f8c94ac2f374ef8cba9466ed22f3"
+    },
+    {
+     "version": 20261113090030,
+     "checksum_sha384": "790910c374fb23b519d2348bab037195e99f61472da53be98e88a6cb0b2665f8e3bf615e36de91cf648907c8e2147595"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "1856e18ea43455e8d43b94bfe8c3ec56e5c6edf90d110c05bd2dcdb6e7b94681ec082d66914bafda343710e1a1d49817"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "b8dff8619e639262b0b2b0a64ef35703ff9e407fc3225524728b06e50fa04cfdf9b8d63b82b04329af401cf3b8374f5c"
+    },
+    {
+     "version": 20261115120000,
+     "checksum_sha384": "6ac7e93aa539e5bc4738c44cc9a83e46d057ddb8831e7941390b66116d6c638ce1e4989869f2fdee838e55aa8a93ecca"
+    },
+    {
+     "version": 20261115120010,
+     "checksum_sha384": "a8b895ebba72a5592ecb3e5472cdfc541521f320961371b2978e5555f5b6c39c7804713a1e2fe6795ebeeca36396d72c"
+    },
+    {
+     "version": 20261115120011,
+     "checksum_sha384": "58e13f945926e07e2990b6cda1f82b83e48897169863b247634da510cd869a83d7238a2199b3dbd0fe8103408ffbe9cc"
+    },
+    {
+     "version": 20261116100000,
+     "checksum_sha384": "fa4ba9c6c004fa4b71200947ccff2c8fb64d5e0c900ed2e068c66fcf222417e285268411fc9cbc0a5ac27970f9aa2efb"
+    },
+    {
+     "version": 20261116110000,
+     "checksum_sha384": "e2922b6c92e2da4fc911e0afdd130a76191c204e2ce0d07a3247e41059d2ee9f995eb3267aa63316fdbfa1b8f9a8c256"
+    },
+    {
+     "version": 20261117000001,
+     "checksum_sha384": "138f953c742fec0708772b1596b496045bdb8227dc8b4c3b295f47cc66282705ce6ff101265ef5d845d576c3ef50cf8d"
+    },
+    {
+     "version": 20261117000002,
+     "checksum_sha384": "2d9e7a4c47c9fa2a0fda8011fc8dc35a39424f064fed122c6001110cec70fe208d13f87aeb1b6c6eafb5f778eaacb7bc"
+    },
+    {
+     "version": 20261122100000,
+     "checksum_sha384": "70c90252321c50dd1effe1086b81fcb4d979970caa4a62d72a1797229044784f1c4f6640d459f274fa8a6720546ca3b7"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "72b0e78be880aba86b80fcad7fb25ac91400cfa2590ec49c953c721aea8554400fd2553b1fb0f9fb75612308b6fa35d0"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "f9523dddacd6831db35d6b0d445fbb81bd09a349c9f55cb80c200072cc858bdbee07e81eb99b615190bc5e431abd77d3"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "3eb40ff0064040a533add0498650ca8b7d510f6c7ce875bc74f5ea3bbef54ed1a8c74b3bbfcecbbf9832b9b2d783462f"
+    },
+    {
+     "version": 20261203165001,
+     "checksum_sha384": "2d36f28e5f29b15dd48aeeac4438c71be8d73c1477e22154b77cc778cdde506e3b6f8c71a10f2ab23cbae67a18e5b53e"
+    },
+    {
+     "version": 20261207200000,
+     "checksum_sha384": "85b56c1dd5586c6f912fcf354b0530320f9ec285bddf9710438d902cbb9369abafa59bbba1088258263ca4d466f8b026"
+    },
+    {
+     "version": 20261207200001,
+     "checksum_sha384": "a7c3dd2725de70cd546748cf181937b6a4026338a7ef81e55b39e0734475a4be10bddc8d81b63295b8b4895410f851fc"
+    },
+    {
+     "version": 20261208100500,
+     "checksum_sha384": "b70fa40d9413ae336bf0e9b1bc7da7e7d737be94ec842130dcfd560432c661ee6ab831fb78f3670efdff3b39c045f74a"
+    },
+    {
+     "version": 20261208110200,
+     "checksum_sha384": "824cf1709d071115ccc9e7eca0620a722bac99df3fe62eeb7c18e36e41e8f931b75d821358fa7c8d6e1810ca20edc74e"
+    }
+   ]
+  },
+  {
+   "schema": "crm",
+   "crate": "wrapt-crm",
+   "migrations": [
+    {
+     "version": 20261026194644,
+     "checksum_sha384": "b2a3f0a66ea497f0f45b620c236afd0962efc5caa45440372391b8503ef5cfe53910ca2d0d68c3c4c1f9b10013e6d069"
+    },
+    {
+     "version": 20261026194645,
+     "checksum_sha384": "c2dfd1e9d92d652136680842c6fb1b531f9fddd0589ea706138d355974e33a2ce82e2dcb073a1fd372a303f3bfb7056a"
+    },
+    {
+     "version": 20261026194646,
+     "checksum_sha384": "2b04232e96f478102b416fba8e7f966d26b32705bdff2a4d31af0a54584961ed5662c5e9ad94d215e3a3eafd058d8e57"
+    },
+    {
+     "version": 20261026194649,
+     "checksum_sha384": "fb52fa66f7c80669617d9a89ab494f24d567b5432a945515e4fe5bc60f32d1029522efa916255afce50d72e5ef5a75e4"
+    },
+    {
+     "version": 20261026194650,
+     "checksum_sha384": "70b4ff9cb9261411cd1d80cbc115d703006f7fcd03fc962c84ad3a65a191d80eeab6f62cf26ff5139e574877981fd929"
+    },
+    {
+     "version": 20261026194652,
+     "checksum_sha384": "16b605d1e3fc22fb4cd831f16d13eff33735e04a4e61533c73782317f62a47609aa184ce7c635b41722c910955fa2b13"
+    },
+    {
+     "version": 20261027083424,
+     "checksum_sha384": "64830ce07804032a0e447656c9b1c1efdf4e3a4bbd5334c818ae17698de295ed763c3f5a5bc9a39fd9c01e3592568e23"
+    },
+    {
+     "version": 20261028100000,
+     "checksum_sha384": "d77c3af5be482138e088e817dea272d018e78b4176b0256fae63a088129b22c5549ac7c20b98fc8c790324e5f32474cc"
+    },
+    {
+     "version": 20261028100001,
+     "checksum_sha384": "27f6ebfc4d051c30680a6feea41a1fcdcf54485df14c687edc406ee873f2d01955213fd34a7aba65377eb87065fa2ebb"
+    },
+    {
+     "version": 20261028200000,
+     "checksum_sha384": "289be7c01306802205822ae836a9e97be2b4e2669b6ae177138a0f8f98400d766068f86a4db1ee09fb042cc2a1e358b9"
+    },
+    {
+     "version": 20261029134601,
+     "checksum_sha384": "9eae37ac443b35b81c11a708c4387fa91f29fc1e9d0ca0ff323cb9088dad09d65ffd372eb3b2d84b673447d6d5fb81f5"
+    },
+    {
+     "version": 20261031100000,
+     "checksum_sha384": "401ad7196807bd8556404b4984f7358c9e4a8d012578f0cda7dabc1ce18a020615bbd91a1d2ab7b3bb978186f9d2b743"
+    },
+    {
+     "version": 20261102150000,
+     "checksum_sha384": "5f8e90168b40a5de13bcd3388d1577587d65d3a46aa115c7ebfc9fc1f5e04dda5b856cbb26f7b7a355a2e6b741094943"
+    },
+    {
+     "version": 20261102190000,
+     "checksum_sha384": "fabc7eb3592cbf8d06c98b086f8eb9ab2a23aa221a0a738039c8ee3c9464584e0552494597d75b5346334d588e0e2668"
+    },
+    {
+     "version": 20261102190010,
+     "checksum_sha384": "2a0fe2b4c6b0c0618b5a52437a2176c3af91b0215ae7757b9a41ab522dfc6e9cec981e588e98ec621432dcef6f693325"
+    },
+    {
+     "version": 20261103090000,
+     "checksum_sha384": "61bc002e1befbbf22d0387fcd5415022cb3477dfb456ba6c7e715400406f60049eb8b550b3ed92bf1a49933c1113831a"
+    },
+    {
+     "version": 20261103090010,
+     "checksum_sha384": "0103eaf0173fb4e8d57efeeeedc8b4a84134cf47c0d252cfaf9545980ffdc30d260fd2929528a841fa6a7e0513021edc"
+    },
+    {
+     "version": 20261103090020,
+     "checksum_sha384": "8890f19bf89a144edf3cb6f00c85a51fa9fb52b054054dd63751c4b30936f853b65044f62acbfed20d53776825e8524d"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "c3a8ea463d493c128135343cca10dad6006cfc9cf60ebfdb8e65fd4706508f20645bfb524f8b34887f8e86e1478b481d"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "fe0a41596ed9a75a28baee728313f235335d8e093b9ee549ee21b7c6ef86e077b69816a4cd435a1cbef3742e4a08b2a9"
+    },
+    {
+     "version": 20261112183709,
+     "checksum_sha384": "95212104bb598fbc03e3669edab3619f0c8e82cd75c58a93a9da2f0dc6b6333e49dad150c740a2867ddd3766b146eb53"
+    },
+    {
+     "version": 20261113130000,
+     "checksum_sha384": "f577c490f831586248650b9f13e437ea5fa6aefc8ae224fc9df41bf240d0afe62b2583472d943bd86588ec525bd5509a"
+    },
+    {
+     "version": 20261113130001,
+     "checksum_sha384": "b1d2df5847273a7c3b5010e5e6d08e6c182a5d93bb235ab0a805e0a01362988b54abc472c2b28f95280b838f51a417d8"
+    },
+    {
+     "version": 20261113130002,
+     "checksum_sha384": "4763ef8fcc4744dff02e4461a003313da68ed1357ab82ae977aa7fda32a1a2fe65b80c7a9671556595ec229c753e1d0f"
+    },
+    {
+     "version": 20261113130003,
+     "checksum_sha384": "f8bea648950eb45014e474eb8f76ddd0b8bffebe0a8fd41f0f96d36837ab221e6329dc3629226eede49c0fd3a6f310e0"
+    },
+    {
+     "version": 20261113130004,
+     "checksum_sha384": "2781e09440e38ff2583f050abbed56c67b14ecd5afca5518c6169dc44bd1f9b78895920335f2b7276b7f5dd2f871f76a"
+    },
+    {
+     "version": 20261113130005,
+     "checksum_sha384": "ac408248606cdbc514bbab1af49b63857de62c9505f0080f4da4e5e669a6d69a2d3c3c1953be29bfb81a4c53e6401df0"
+    },
+    {
+     "version": 20261113130006,
+     "checksum_sha384": "fca39725358458bc91d1cbf53185e22df5accdbb9553195f15d6a6a0d86cf08fe406da51acbbe229495680b6f198f9fc"
+    },
+    {
+     "version": 20261113130007,
+     "checksum_sha384": "e001d3299feb6a79179573ea2d242715446cd37ae621890351bb31f7a03b3d85f3b8a5ddc224d8159134b0dab9558ac5"
+    },
+    {
+     "version": 20261113130008,
+     "checksum_sha384": "5c5c63e43618f8958e9c9266e1db18d0e56d2c1b77e993f6a1a466e0d64dff10efc7dda61530c348f4ec15f65636bb8b"
+    },
+    {
+     "version": 20261113130009,
+     "checksum_sha384": "4c2eafc1a5673b28fc8f562213c1a5417b8a490a2d01fd86fabf82b1684cccd86db1ba41a78b2881e5be2ab24a5df29f"
+    },
+    {
+     "version": 20261113130010,
+     "checksum_sha384": "8c69d6bb5b6e302368b45079a856b8fa9881facff32014ad9f55154c110592c34bf73552059388f6d33f38ec1d7977b7"
+    },
+    {
+     "version": 20261113130011,
+     "checksum_sha384": "0ffa539f21766b897327ee9465921ca1cee76572becdce4cf5aece097694e6da85f3e1d52780538d8fccf850d7e48cca"
+    },
+    {
+     "version": 20261113130012,
+     "checksum_sha384": "fbc9a9f6c07811b15bc32037b940372461cbb0563c1dd27b302e22a7cfdfcef0ebb74c67e464be9d048ce04b1744505d"
+    },
+    {
+     "version": 20261113130013,
+     "checksum_sha384": "66a3945461b692b36ddfa8be1165d1a69db0ac7ecbfcb0cd78842072ba5776fa67afdf3fb22326e05935a0728cf92d4c"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "83e0558c116dd301c95f87572d3e1939faa935ac83aacc1834a7ec9cd86ebe024e162a28bd66cb5f94c503deba6d943e"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "4cfc64ec49b5a6d5df8f6117a6364db3ca2a38e214ae7deff35a5d62484a9db9a8c6583c1e8522cb5546f716e2f454b6"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "5f9c62c6e04400f3ebb2c76b7cc57fb1c3c90d026bc2a82d1714e0096592b614965f9aea145b12b223612051446e7aab"
+    },
+    {
+     "version": 20261115000004,
+     "checksum_sha384": "a4194e65bec4880804a7aa0c614da7fe76b9f13b76679ee206daa68e140ca4e49e254370f3b9312572ea8c3b53ff8814"
+    },
+    {
+     "version": 20261115000005,
+     "checksum_sha384": "c69b45b3d2a16c6a76538ae153058cfede63d4f3a2979fbe8302d9bddf906fcf75a4367055b61f80648a2243329b1659"
+    },
+    {
+     "version": 20261115000006,
+     "checksum_sha384": "c9f31b5cc17a3a8920b8d3b075c1f5b5761369056076c586cb5a6cbcf78e8cee587b7a811fe77407801234c618caca87"
+    },
+    {
+     "version": 20261115000007,
+     "checksum_sha384": "cffa3883dacd58d1f8ae6d7f93e9b57c86f4d39e440138185b61f9579961c3ef2fe47ed9891f014de4d2b09b8de81e8b"
+    },
+    {
+     "version": 20261115000008,
+     "checksum_sha384": "b2629ba6482e36cb21d47549f24bd5e4068dc4abfbba2e982e7ad2aea5fd9a0a99c504f5349c045581b0c89ac15b86a8"
+    },
+    {
+     "version": 20261115000009,
+     "checksum_sha384": "c4a7ca2e25c5f8bd97f8f28510d7c9a503d9cab3384152352eb3d39729fb496f97f2d4d6bb2eddf273634551b1b6600d"
+    },
+    {
+     "version": 20261115000010,
+     "checksum_sha384": "fde643ba2db442104ad5477e476cb85d819a8e4d492dfb8bb08f33b5823d3f8e2783521046eeb0f177b8d0e443b87429"
+    },
+    {
+     "version": 20261115000011,
+     "checksum_sha384": "3dfeef7a115683c2f9533c962274f38ec9caf5df3238706e1f3fc56f6775e32020c9c5fea212078f397a163967834f3c"
+    },
+    {
+     "version": 20261115000012,
+     "checksum_sha384": "b4672065958afe1ee44f6e406157e4e3c31b39427b9e7c14807540a32c50f524e227265128c64b74fb040c959d46a5c9"
+    },
+    {
+     "version": 20261115000013,
+     "checksum_sha384": "87628d4eb45a4e35e2dc4e8a84f2e64b6898827f9e9903de012388a18ab4d88415d2c3b8aa5f2013d91c3f7357ec5ac1"
+    },
+    {
+     "version": 20261116100000,
+     "checksum_sha384": "0c59f20488d43842aec8d0fec6a398d5c728faae7068aad6a0e2fc35b188592bee8043aa87ed6bdc391b4b0f91f5277a"
+    },
+    {
+     "version": 20261117100000,
+     "checksum_sha384": "ca9a8b9b3a60fb56c5e2c4a4115fb8d8324f6a7efbcf43c520793f6a1ceb5fe514005207f4113a13c01c90ee66527d4c"
+    },
+    {
+     "version": 20261117110000,
+     "checksum_sha384": "3091d5bf52e2fdc560b85aeb5b8c25d0a644e344849033c25b04b85762bcfe016ade01635e2ec5d60d09a6ae6e75097b"
+    },
+    {
+     "version": 20261122120000,
+     "checksum_sha384": "d28d183d19575a930c65aedb0730bc1d2d39206ccfc80eeb6c022d0b4b4b7baad074f7d2bb6d43b122fddfdf9a88903d"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "d021d8df48f2ff70877bcad34479a5e1f271243fe35734a5392c8d00d11209a5ba67804c2e5557ab44b0a6088e13b930"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "825356b00242cb507fcff8d2c9d50bb194e8e455e161be15e3626ea89c529eb7dd5d0f03a38d1262529ce16258b9fa01"
+    },
+    {
+     "version": 20261203151700,
+     "checksum_sha384": "b19ed4bcc12057d674411fd28f4d4554acf48e02f91485e2ee78408e316920eae08d24ad3cf608970cc54f417311ec31"
+    },
+    {
+     "version": 20261203163000,
+     "checksum_sha384": "7707a1cbe3f9e58ca5224443407a5dd94e5e0dcfd916ab506fd1ed5a7abb028dcd99da5b8e15f37e91ec8779cc4ac732"
+    },
+    {
+     "version": 20261203163001,
+     "checksum_sha384": "3c7987e65e6770a72db2c7da02e6c4cbed08ca3b22e4070b721cc5eddd8075eaebd2490e489cbaab3f2c20ee2520f767"
+    },
+    {
+     "version": 20261203163002,
+     "checksum_sha384": "dfd694b03e4f51852d049727286b23f8682e428d2bf1e6dfc9aaa4909b06cd8441427568af3b84b56bfbb09f39f77b13"
+    },
+    {
+     "version": 20261204200300,
+     "checksum_sha384": "240dc2df98f74ecaa0d4c3201c719246e589db786dd950b48c1cfcb7a2810737e7bd38ff56e960dd754a6340f6e07603"
+    },
+    {
+     "version": 20261208100200,
+     "checksum_sha384": "a7f0acac445f7e2fa8e9fa9da67cffe9c85967a266f938ea0062ba76d24d2367fa2cebdc6a701cd14c1c3658445ddad0"
+    },
+    {
+     "version": 20261208100210,
+     "checksum_sha384": "15e49769ecd54f6a4f9177bd0a74b38aae96a08480d6a81c4efcba61c821f3c95535b63179606decdfa3ddacb69fe4ad"
+    },
+    {
+     "version": 20261208100300,
+     "checksum_sha384": "338a84ae99995f203aea24889ce9e5bb85179a1d543081fe5749cc34522de40ce0f21696a9927b4640b075b324766c28"
+    },
+    {
+     "version": 20261208100400,
+     "checksum_sha384": "c8931e03a55c79a51433db8769e21cda287d407ccf1763a71df4732928087e6f9e58067b831cb4aa4c90fe9d5913a838"
+    },
+    {
+     "version": 20261208100410,
+     "checksum_sha384": "086878bbc100247dd861efaef0581c02af009606cd33d375d583010147562c9c3e8a60138ec2597510427a571892a8ee"
+    },
+    {
+     "version": 20261208110100,
+     "checksum_sha384": "87ce82ecc76b680efc316c70c5994d012d688e2e6e35b4f5a0f85efab43b5d30b9cb2db542afef5897dba0f3f5bc2022"
+    }
+   ]
+  },
+  {
+   "schema": "analytics",
+   "crate": "wrapt-analytics",
+   "migrations": [
+    {
+     "version": 20261027074302,
+     "checksum_sha384": "4a602b71c140fd884eeb1ed111f5223124830cb190a59a4fa77077ea13bbf362664779af5349437add6ad92d0b41c2e2"
+    },
+    {
+     "version": 20261027074335,
+     "checksum_sha384": "543baf0d9d2e60cae621bdf520e1b0e4a3227368141cf288bbee43749229ddc1de975064d27e5e978fb17fe6070db1c6"
+    },
+    {
+     "version": 20261028080000,
+     "checksum_sha384": "125293835bfdc029ef6deadf1592e4cb70114956b2e716c0e12aacfc3406aed99ccc8cae14cee0288e58270f152dcd73"
+    },
+    {
+     "version": 20261028100000,
+     "checksum_sha384": "16dd27660a3240d791b0f3a2a1ad1de373cf376354c3bffbd306f2386c74489d384362363e58644e9d506b15382db7f2"
+    },
+    {
+     "version": 20261028120000,
+     "checksum_sha384": "81c97ff4efe7216f79cc9b10dddb90bff59067a4764416c2b6b72c0899ee1f00657091f609db970ed95831f1e16405b6"
+    },
+    {
+     "version": 20261028150100,
+     "checksum_sha384": "d1753135e5bc26f534df2d18dd3d3dbe79b728aaca5dfd6adc61c87ab9949181ed80f0b55c36b5d58d69ef5ee9b38394"
+    },
+    {
+     "version": 20261028150102,
+     "checksum_sha384": "68e768139c57729bebbe57fc767b2483ed5e57d5caad188c33d3952ec03e9b2ad8703ff32e079b17c5686fe227463f23"
+    },
+    {
+     "version": 20261028160000,
+     "checksum_sha384": "a1e4708dbcaf77fe83f4aa7afaf79f68ae5f9edde554b8970656ee11024ed6d2de55741cee63007302927a6cc4442ba9"
+    },
+    {
+     "version": 20261028170000,
+     "checksum_sha384": "145dba11fbba6a366edabd5ab4a30786355715e99c372df732a9c237c279e57055768db846b7470698d69218a5b3c35e"
+    },
+    {
+     "version": 20261028180000,
+     "checksum_sha384": "670b3e4bcf77b92afb8e472cd340e9eab578cfc3458977da85b4bb474f2bb8054eb45fa75d545f7f73f0f63078dcbe61"
+    },
+    {
+     "version": 20261028203838,
+     "checksum_sha384": "e5af82a46c092c6368935f96d72c5abed3243b1080a7cbe65923258cf02802ba3964ccc50931a41b6cbe9172b560524a"
+    },
+    {
+     "version": 20261029100100,
+     "checksum_sha384": "17ec70fa4ea1d7fef18f1f54260ba41724dc1b6d69d5ca242eb390fe451fe0e1b36af509d0f0671f0c8356781499645a"
+    },
+    {
+     "version": 20261029120000,
+     "checksum_sha384": "0712366c28872b93620823f00eeb2580c49e6e9d670117edf7f130b395c0a667ea883c76e2546747ffff7b5b0ecda34e"
+    },
+    {
+     "version": 20261029160240,
+     "checksum_sha384": "40b15fce765626879b9204f8d4f85d14809bcda0027e61ac39dd8e2a4782ea53ed58cc7e142ce580f335e7ead389ef54"
+    },
+    {
+     "version": 20261029202627,
+     "checksum_sha384": "d6330b9f1aa4671b60961b97d298d01917a31ef22ea460f078955f60f3c0ddb6b2180dbd2e58a9d291fdba8b834e26b5"
+    },
+    {
+     "version": 20261029212842,
+     "checksum_sha384": "8c0f0cf143ccd420dec77a8a94044fb328c39a9c1f1f4d5722245df141de2a30a78ffe4efddd66ca596dfbcbf1f45ad8"
+    },
+    {
+     "version": 20261029234546,
+     "checksum_sha384": "b9d93d7fb99dd2bc980c88c85baada6aa516d0c869c6f24e20193434b5817368099fa2449ca80de5045fbb9696352d23"
+    },
+    {
+     "version": 20261030000215,
+     "checksum_sha384": "6dadd44c03b06e6da47e6bc1e696742eaa7f7ea550ff3790bcc293a4c0adc465635813c4d0836fad97201fdf8f01870b"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "d47420b6a416f289a50de7d5dc46a3ea62e4a59ae00c258040e865516d8f8072b61af4ea9791ca1ed5342fb6919f642b"
+    },
+    {
+     "version": 20261113100000,
+     "checksum_sha384": "927f84454d244e6f0308af5be60face73df353ed4e1d100537a63562b580ef71cec52d7d8d03fe6e8198386241c9b64c"
+    },
+    {
+     "version": 20261113100001,
+     "checksum_sha384": "53b4de07ee5e0fdc9f9f067f9a33d2a7fd973c610d2c4c763b14c1d8c411213232b5b489cc56eb4b976fc4e08403f1b2"
+    },
+    {
+     "version": 20261113100002,
+     "checksum_sha384": "e3783d94b8a51ed13c34b9758883e51981268eb5b99c8398612c2ce9df732eea86e0f8686f71b0b7d831f6d998f8e341"
+    },
+    {
+     "version": 20261113100003,
+     "checksum_sha384": "975b2eaf1474cfbde8d24d571eeac4eddcdd0354e1324df9cf63d1336a5c47bfae47b571719c1e5dd20ed5734c784c67"
+    },
+    {
+     "version": 20261113100004,
+     "checksum_sha384": "bbeed349ce8a216051308c44fdff966eb12d5f2d9d33747843ade121b985056582c1ad26ec866deb31390603f54ebce1"
+    },
+    {
+     "version": 20261117000001,
+     "checksum_sha384": "a20212dcc62662f67a985ad3b91f464f0075642bc2bfc4cd01efd2b4bac6f967bc758f6c73fc4fb557414d9977ef3b63"
+    },
+    {
+     "version": 20261117000002,
+     "checksum_sha384": "d22a11a5af7dc7da024204814a9e6eff3d734995eae36916694740f3bbb349c8a527d310295cb3b5be4bcfbd20dd13d2"
+    },
+    {
+     "version": 20261117000003,
+     "checksum_sha384": "e4d90273e4b2bdfdb523eac7d60a57b8dbf44356f0bc01334c4555390b73c324fb571e304eb791e7962867af83a1191e"
+    },
+    {
+     "version": 20261117000004,
+     "checksum_sha384": "0463ad82220707de490eb9e4eeac515686b307dee50e019ba39d805bb33450be71d9ff460c5d87787d5001a0255de9b4"
+    },
+    {
+     "version": 20261123140000,
+     "checksum_sha384": "c79d137947c708f3a502cb8bc4bab9758c899a4b1e1deb3682fc5c9591ffd067b89872b6fe6a970f72a24c8cf19a1a47"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "a3794677c9554f8846af5f761fd8877d901958a4fc4c5326531b010ca25c1d4fa2dea1bda3c0082adc43091b989843a4"
+    },
+    {
+     "version": 20261201120001,
+     "checksum_sha384": "25d23e1141598411e7e0cc061f6cc00b788fb801f779aafd96858fd6fe47cc443b4264156a3f54ea6329b09b642aa21e"
+    },
+    {
+     "version": 20261201120002,
+     "checksum_sha384": "7ae738f6c0ba760c6864ecc0461015c40444fa675e9d7bc8024dae890ff392daaff4236291fb2d22b80ecaa76a22433a"
+    },
+    {
+     "version": 20261201120003,
+     "checksum_sha384": "570f93c67b1a600db4155e3912691d4dc600698b2ca0d4820ce1e39670604fff91fdb0dc762ce7691ff7d607bb2282df"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "0ff3700979f77ee19bf76b95b0c2238d67864819a52bc495f8ab9c8306a885b11fa74fb9cc2947352e80720f8aab82da"
+    },
+    {
+     "version": 20261202100001,
+     "checksum_sha384": "cb905723d7076e4c4019735ef52677eb209451b58106fcc9041941d58dd521bbd7649902e6b7c292656ccfa0f4130eb3"
+    },
+    {
+     "version": 20261202140000,
+     "checksum_sha384": "275016e348b29c02c88e9dc0871a4691c9a9e9725fd28938c799749fc8a9d2dd0b27541fe4c053bff803b1f44cad5a83"
+    },
+    {
+     "version": 20261202140001,
+     "checksum_sha384": "cbc86f948b134df4f62994641416946fca72e24f4806a67ad76ae7062fa230b603e6ca227c91ed71e1a653d26082796b"
+    },
+    {
+     "version": 20261202140002,
+     "checksum_sha384": "b4caf3d8058cfc21ce848e52fcb1dfb7a654fd526218c07340aa245074129daf2b686c218b4a8590a83d23a2dce9acd4"
+    },
+    {
+     "version": 20261202140003,
+     "checksum_sha384": "1b9d195eb03971b77c3002c7e954428f8cb41431bfa2b01d31e06ddcec247a66362fe3e6e7a377944dfed721700692b4"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "55d93c3ae6b115ea3838bebf54cd8989b76364ab688464c459a44db595526bf4a98857597a9877d10e68b7f745535d32"
+    },
+    {
+     "version": 20261203150000,
+     "checksum_sha384": "a7f6e4e0dedd7d92efd40ebc845b72903ba64e344dec06e9b685df2511ab7022f99a566ecb8ecf6fa8c717dc6c3f45fb"
+    },
+    {
+     "version": 20261203150001,
+     "checksum_sha384": "771b5ae1bc07d54a383ea103429eb532fca53cce7d6d28837d288dc5fcb3f1df873cf8ada4f139ed4059f7e7c738c2bc"
+    },
+    {
+     "version": 20261203150002,
+     "checksum_sha384": "1a45c8021f374ef3488b9807ed841caff98213f07f5b01c2c7bec1d15475bdeea31ee23f2add6629e33e08d31f25378b"
+    },
+    {
+     "version": 20261203150003,
+     "checksum_sha384": "6a99a9925e7a2b804771969bbb672702b09285ee47a1ddb71463341ac84779016294ca4a910f18c3f81f680146210a6a"
+    },
+    {
+     "version": 20261203150004,
+     "checksum_sha384": "57403a62e3283f626e81ebcdae42d56c1fdf80adce9652de1ed719a45588d08f3e0bcc2bf009d414eec164ff2983830e"
+    }
+   ]
+  },
+  {
+   "schema": "experiments",
+   "crate": "wrapt-ab",
+   "migrations": [
+    {
+     "version": 20261028003620,
+     "checksum_sha384": "d2bf8ddc217e9b9342208532755cdf6c28cee553e86ebb7fc93ed77ab7e67fe6e62b9b11033d8d8c4b9d88331e39fa88"
+    },
+    {
+     "version": 20261028003621,
+     "checksum_sha384": "31657c14cda808c1571cc1b582ace202502db26ad6ca0f8d8a112b11b3f7dfeef31a05e903fa627c78acdc3c5554c519"
+    },
+    {
+     "version": 20261028003624,
+     "checksum_sha384": "e666135f2c15f9df367f92fa1d20f5b42d4d382bebe01b4e0bf6cd3c0f5ae779fff39f28d27974508672ee8b45e0a4a9"
+    },
+    {
+     "version": 20261028003629,
+     "checksum_sha384": "d106409d078a1475e4966e4e514f4afbd71cbb6870806ce0b874e45993c4d1f5f62b9694eb4d5b7a8b04ad72603abcdb"
+    },
+    {
+     "version": 20261028102418,
+     "checksum_sha384": "64f9e491b19ace5bce27fc918d99276abf7d037fc1cdbf3711d25893c76b20de398d7e32ca52e143424d646ac4209993"
+    },
+    {
+     "version": 20261031120000,
+     "checksum_sha384": "35d4ba339360a950b5d91c656a100bc8a8196a09abd0cb17b1a9ad0a98191a8e749e6cb8610f4a3b0fa2b15eefd48712"
+    },
+    {
+     "version": 20261031120001,
+     "checksum_sha384": "18c0056d2b938cfb83307bc231177069a2ec6687b57bd8ce8461965c480cf60775938e30cf72381d41052aa169fb325e"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "db67ec5e294097fba231423b94e6a2c10de7a61527bca237b524b45b31bbcb527a46291855bc25ad163b38ab7fcfc763"
+    },
+    {
+     "version": 20261113110000,
+     "checksum_sha384": "e21a7d68ad19baa2d360bf3a3078af5b43a6820669a41748067cb567ca9533e5799e1191ef90e15a332d2b487cdbfd07"
+    },
+    {
+     "version": 20261113110001,
+     "checksum_sha384": "b256a8ba688bbd002ed199d4135203de39e09de13936e6017864fd6f87632be3377f6ad7031a788a891e524b0d91e411"
+    },
+    {
+     "version": 20261113110002,
+     "checksum_sha384": "93ea1ddb8df7955b791f39089d613eb2765d83755016312f86f871c8ee8ed328054a30ab39dc3bda1dbd3fef6ff42471"
+    },
+    {
+     "version": 20261113110003,
+     "checksum_sha384": "13421457fa372931f68415472ce94359bca60e26bd2d47585b3594640f1c63f7380c8f81ea76ae9417363003506593f5"
+    },
+    {
+     "version": 20261113110004,
+     "checksum_sha384": "d2cc83259cd155c1465898781a530c4fe9f3e28f40783c3047046fe3eb2a471a6b57c5f45c41ed11a4e9bd5e9ce5fa7c"
+    },
+    {
+     "version": 20261113110005,
+     "checksum_sha384": "34190e2e2daa8ff0ba18f49e5db121afd9246ca41d89c7890dae710183e932728d5d9d53a07bcdca09a71f89cec28fea"
+    },
+    {
+     "version": 20261113110006,
+     "checksum_sha384": "799e8f3da3a61032c07b3ba0dcf20f50b1dd539db11ec80b683d073b7df1364551138d89378f6b2ce2c1218895a572e5"
+    },
+    {
+     "version": 20261117000001,
+     "checksum_sha384": "1603051f0517e0e455c151539568b2e6f994e5907200b49f2c6bc67a465f90b2e92671129e097adb765a0475dd9b5869"
+    },
+    {
+     "version": 20261117000002,
+     "checksum_sha384": "1dd323a96440fd4b6e1e148f27cc2c3cbfc6d5530741bba1df66b0c9e9d04d64fb942f7385277832b4ae94c974f36bc3"
+    },
+    {
+     "version": 20261117000003,
+     "checksum_sha384": "23427401d7b8f5c03f13981a1d44c450fc4613d73a896b28f35a12b3b4b5839463aecadb92a395d1ed688223efd0be8e"
+    },
+    {
+     "version": 20261117000004,
+     "checksum_sha384": "183f39fc13ff80413f52507673e8fbcf42a91b58e8e3a421a47c9a999394f09933e0a5f93d25b0646ec878c221bcba97"
+    },
+    {
+     "version": 20261117000005,
+     "checksum_sha384": "57ceeec69de06857ad2bb8c6a4598cb04b374c69e32c805c1de64f916f25366d2cbd139683a4bbcd2f1e852022219e98"
+    },
+    {
+     "version": 20261117000006,
+     "checksum_sha384": "eb3d6156534956ef14933f9a975d473944d1b9c05b512a10e73d5f52a9a4e08172759117c91060bba94dca2e383f3c3c"
+    },
+    {
+     "version": 20261123130000,
+     "checksum_sha384": "39a04d76c15829ec4a615506479c7b6c299a7787daf44dcf4a868dbabb92bf1e8826e7fc447a502bccaa7fd69fc4d0a8"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "32751e7586d791502d217fc443a7b8da8f9ef8d4572fe08ef296f5c59cfe85672f9175a72263ff3f67b0afc448eaa1a5"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "f76f3c7e95a57d061a4fe23431552c9fed6aed9c0604d7f8886437e6193b6f7d01f97bc339afcdb7e15703012ed4f2da"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "94ea3b3bd267da57ca3c68508c9e379bf8630855c5f3dcdacff8d7aada73ad5243163e0ae863312be286ff969106247c"
+    },
+    {
+     "version": 20261203165001,
+     "checksum_sha384": "20407c823627411ef30717a5d554dbc2611ffa3d6e0e2cd935006603c00c13d35d2aa29878b155c8695ab230308de8f6"
+    }
+   ]
+  },
+  {
+   "schema": "web",
+   "crate": "wrapt-web",
+   "migrations": [
+    {
+     "version": 20261028034451,
+     "checksum_sha384": "89375d32ea832f34a9c3325d68735c5ef30bf3a4510bae014f6f64dd67f473fb2f69105e501f75eef4fa20b6c5568e99"
+    },
+    {
+     "version": 20261028034452,
+     "checksum_sha384": "aa6839c6254696c159d4d56fe0119ccccff89b852da58e3751f99f3eeee0c7ce40c857266c7e558e81ea99fe711872bc"
+    },
+    {
+     "version": 20261028230955,
+     "checksum_sha384": "9bbf484933272cd803c8b24e23f379c8bc2004da755d93e6b4b230468b508c6e38c017e7d87ea7522f25e6abb78afeba"
+    },
+    {
+     "version": 20261029090000,
+     "checksum_sha384": "95f4d2ae406b4afdc22e8c6f2ed11cd098d98c57a71f245822e9be66839ab4c3ffb060858a2cb2a74bc8d8c1dfb49bbd"
+    },
+    {
+     "version": 20261029120000,
+     "checksum_sha384": "8c38ff132db03271221f3d32a100bc9020f8b0857ab89884ebfd3053ee4b13c6c84e6f852d25612a5ec2440416997d88"
+    },
+    {
+     "version": 20261029120127,
+     "checksum_sha384": "4aae0f0ef333cc315b303ea0ada3807893cdaca7fb52385054d850bcd82b3cce165a128a551d7c94a08b2ff99af6f07f"
+    },
+    {
+     "version": 20261122120000,
+     "checksum_sha384": "8ceb843b1b6bdd5a40aefb2ff818654cb2655a9c6a523a166dc1d2e6a0ab60727dde2d2ed73a7cb5005b24d3415491b5"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "42734798f5d515dc7012379beb658e21e882e44893a485d71b798cc7e3afba88b47d8b41c31aeebb14c125830de36895"
+    }
+   ]
+  },
+  {
+   "schema": "product",
+   "crate": "wrapt-product",
+   "migrations": [
+    {
+     "version": 20261028170000,
+     "checksum_sha384": "c372e4275d42ffd73beeaf51c78f4cbc14947f8458d4c4e1f4d99efb9636a6ccd259e59e83a438341bfd49376c09ceca"
+    },
+    {
+     "version": 20261028170001,
+     "checksum_sha384": "b03633c4c8adf1c48423d4722e145687ac9498c4a3205a2b3b516c070afe955ce5fe42fedcecbd82721da6ec064acac5"
+    },
+    {
+     "version": 20261113110000,
+     "checksum_sha384": "a47c883c86b5925071b6b477a7ec62b9f9cdf95dab24a1a2fcb1e20d68342a37610abb70c9c444dc5a87aa7332386768"
+    },
+    {
+     "version": 20261113110001,
+     "checksum_sha384": "18cf64573d9b9f978dbe9bf22ac7bff1f4b57fb0e7e661b195953ffa15966c4053666d755cf18e0013e5a55835239215"
+    },
+    {
+     "version": 20261113110002,
+     "checksum_sha384": "152ccd2ff84bfea6f651fddbb60b58e02a9d7eb897f3418cfcc42f8daa73c1be76920df537ab00132cbb0887cce9d05b"
+    },
+    {
+     "version": 20261113110003,
+     "checksum_sha384": "c704e62d7c4dea192b923760960841581ecf252708b0877a39b4541c75ee0ea9ae45cf439db1ef585c1e0a08b31f4add"
+    },
+    {
+     "version": 20261113110004,
+     "checksum_sha384": "cbdeca08d1bdb1938025706149a98597bf393ecbd16942f40eb4766e85cb7a22bba750062ab73800696d6cea41337440"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "1b82ebc0a26e17f464c9c7dba2c5275b6ac43d3560f6b6001e5a3fac3b9d79f829b697bda9b640780867ec0f9d63c046"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "9eb8a28cf6af104bf8cc4bc8fbe26f2260f1149f8a6915ff66cda93ee8f239df413922c525fa1c13feaea9ed00f72b88"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "0514f03f39e94f28850ffba56a130b592ccd54366208b216b9674ccbe18fdbc659f299743fa84304130e8279643e6a67"
+    },
+    {
+     "version": 20261115000004,
+     "checksum_sha384": "d3c80a865202dab6b00aa17408f79eadd7d01b74aa608a268e09a6392e7ec3e53f68772810adfce2b607b470efd46168"
+    },
+    {
+     "version": 20261123120000,
+     "checksum_sha384": "1baf5187ae38febb9d71ddb1164f2883dded93c706567abc3f18c97959de7bb998d965f2a8377c7400ea449bbf754904"
+    }
+   ]
+  },
+  {
+   "schema": "revenue",
+   "crate": "wrapt-revenue",
+   "migrations": [
+    {
+     "version": 20261028155929,
+     "checksum_sha384": "0a586d897561e03abf610ea078a80cea6b4a0b2b444293f35b557e8a0742f1ddea32237c9b84f445a99ed19c827f1fbe"
+    },
+    {
+     "version": 20261028160057,
+     "checksum_sha384": "0f5834097ef345a7e8573f8d1441c9ce6bdf944a17c014e3e444b812d0ffa5655df716a43e4d63578f56fd070b561d6d"
+    },
+    {
+     "version": 20261029100000,
+     "checksum_sha384": "a6ea5a87950977046a2ee345f67f1052cf55e793b632448345a28a505b825a0e70d82c0018e79ee5fbc41b57b7e4b864"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "40df2ce44888e9384d107134d08f638128c43fad5ff8b6a46bab2287448d27cbe410db73f8698e2c21441dbe8672f5d1"
+    },
+    {
+     "version": 20261112100000,
+     "checksum_sha384": "3c7dfeaa4583620af25222b6687dbd05ab7458b1f3ebd537fc3222a78cd6d4fe5090062f4935cb13ac8a8d9fba38c113"
+    },
+    {
+     "version": 20261113120000,
+     "checksum_sha384": "282ea6f9511e7696c351f89ca4547edc565a7f195c339cdf0a9208c9e181d17257f16e43ec7a324c0147081558e5af82"
+    },
+    {
+     "version": 20261113120001,
+     "checksum_sha384": "4f8ce0d08d6e7d7e07b3a08a1aad1814a05ba290118d90e3827bf3749c28cd5569fd8ab73cd57abb70bc358d7832a7c7"
+    },
+    {
+     "version": 20261113120002,
+     "checksum_sha384": "92e61baf2577c14dd06d55927aed1fc6fb315f8d643c9ce57df78d5c0ebf93bf0de4980809715a76f7473341b1238b59"
+    },
+    {
+     "version": 20261113120003,
+     "checksum_sha384": "e54f5622b74532fb8e3c3fa366afeeedd6602fbfce83039c9b7b99ad733662e6a44782a1e8b3b1ed301f4bf58302aca6"
+    },
+    {
+     "version": 20261113120004,
+     "checksum_sha384": "aaca4c8c5b9ae8ca441f94108a881c84d9383e33130d34936e1e0a050719a0e61045318863f7ddb68f219b2dd4d815be"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "410abf3f550703f839268c02b593a719258835ff49da0b6fb9b8b6832d99f27b373088ebe6da6b99ab165cf5237ea171"
+    },
+    {
+     "version": 20261117000001,
+     "checksum_sha384": "85e670a8858f85cce894793146805e9312582f94943043b47c3461b9816b5126d1e14b6889290ad2022fc3f096716f03"
+    },
+    {
+     "version": 20261117000002,
+     "checksum_sha384": "1f68e52700183a1597391232083fb226374a4ab901c5f7ee3a5643f6abf1517153d0b4fcd2bedde453ace2b780c90d36"
+    },
+    {
+     "version": 20261117000003,
+     "checksum_sha384": "2c266aea39611d44d510829d22df139f20c842b3c419fe0f5846aa31101a68d5c503ac11e194b54708d47e76da4d12b8"
+    },
+    {
+     "version": 20261117000004,
+     "checksum_sha384": "c58d656c4548088fc223742977f00e26ea49b1fae3da97d811063d77c8b800d2e6b908e7ce5d58e4cd8437f8fc446f2c"
+    },
+    {
+     "version": 20261120000001,
+     "checksum_sha384": "cc44e0889d12af8fded085cbe11c639f7c506cdf8a937bfd63288ffe8f3e35995876f4885d80d1dd784debb4784428b1"
+    },
+    {
+     "version": 20261122000001,
+     "checksum_sha384": "2d01ac4cba033269de8b403a022917d82b04b370b673724c287d41f1ac371c47794d3b846df330b57cae8ebd9db23264"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "5dba22101ac93c14b98f49b7e02d919a51fd5f7c608db086746b1fada9b502dc9b0e2a6e7fd419b55999e4ce518ce65f"
+    },
+    {
+     "version": 20261201130000,
+     "checksum_sha384": "799f0ad2da6647a11147faf8502c75a1625b77d9116deeba18aa6b0a9ae02891601615f29715f0cf064cd1dd2ea9b277"
+    },
+    {
+     "version": 20261201150000,
+     "checksum_sha384": "4ab22887984ecbb941c8d74b854bf87f684b8743252dafffddacf5fcc37e0253bdad1a82bfad004bf594ad78e8f0514e"
+    },
+    {
+     "version": 20261201150001,
+     "checksum_sha384": "2078b15c4aa6a91ed4d56a9bd82e994b7a0b5c5d3d09e756695773076381ee1fe3643efe0bc579e0a772d7625848996b"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "f383ee26b155bdedcac6f46c1bab1d48851451038353a9f3d674576502b691aac4d679bbd160d960349648d5be148e37"
+    },
+    {
+     "version": 20261203150000,
+     "checksum_sha384": "79c25cdd105ecc0632a71f9acbf3598b918cde2d20b4684f5de4a76b4fd975b3959813ebf5961fed8d18f924557e9447"
+    },
+    {
+     "version": 20261203150001,
+     "checksum_sha384": "d3da7ce7b2dd2711170f1bd28acbbd3f997f10df35c5a29903b29d880c7408e1294ed095ab27a807663a8a7421859bc0"
+    },
+    {
+     "version": 20261208100600,
+     "checksum_sha384": "e875087e70e8cb448293e90dc3fd9be2e24b57f80be542cfe976d7ba7f13e3c050f0ac3b146e717b5aba8064df659022"
+    },
+    {
+     "version": 20261208110300,
+     "checksum_sha384": "c211a8bc2909c7e37e2687fa6e1538e734d44d26ee841698c27c7401c2cc1e1a174a618dbd7fe9e73a0b7b396e102311"
+    }
+   ]
+  },
+  {
+   "schema": "boards",
+   "crate": "wrapt-boards",
+   "migrations": [
+    {
+     "version": 20261031190804,
+     "checksum_sha384": "d829d0bf0d68d0fa512bf2a4e17ac3563536bafbe066fd88a5c01a46d90cd8dbf9f2885174cf0bc25c2160fcac7bd618"
+    },
+    {
+     "version": 20261031190809,
+     "checksum_sha384": "178fb4a0b649a013d4c43d44185498ecaff458d1a517b79e07772d23f703818eae7b65fa3414d9998ba0704d50707e85"
+    },
+    {
+     "version": 20261031190811,
+     "checksum_sha384": "7204313d857a061b82fd7f316235f9d2c254067056bfa05a73b7c60ec2ac6389807b7a5c919c3fc26cccfb75ab6a6a69"
+    },
+    {
+     "version": 20261031210000,
+     "checksum_sha384": "d609b2991f6e9096bad9367353626d152b9b7af880931815a113cc29ef9dd8818275b92b15f058f6a7b8a702346373ea"
+    },
+    {
+     "version": 20261101120000,
+     "checksum_sha384": "4a82ffdde38a46fa28ca7db91a53bbffe28893662182e997d194faf747c956a75cfc2f65d63570f300d8da319ee04bce"
+    },
+    {
+     "version": 20261101130000,
+     "checksum_sha384": "5da3d0b7c358c7f2d2aac9d3365f2bfd170d0e6f0f86ca3095042c664270eb0be11fd92528298413c2b2adab8d4fda6d"
+    },
+    {
+     "version": 20261101150000,
+     "checksum_sha384": "3f94dcabae0795d7169a4e62feb572ab5d0eb699c57c88ac8119ea83654ee6073124ad084fbcb7564d540bf355357c7e"
+    },
+    {
+     "version": 20261101160000,
+     "checksum_sha384": "03ca1c184fdf84b885ad9fd7a2361d3fbbdfbea849b53cbf15d35fd369061cfb650955c31611feed93a60264d3d429aa"
+    },
+    {
+     "version": 20261102100000,
+     "checksum_sha384": "b17f9b79257c4937b494cfcff411fb4ccc5835b1619c90e849d31a8093f5c9cc0c2a972ba600fb01badcbfd897901121"
+    },
+    {
+     "version": 20261102200000,
+     "checksum_sha384": "b8a9197afa28cf71d1c2d19b98d7202e2f3cd72fb524b09ac4cb909fb442e5f46933467b23e0b1dafaedbf1ad79a0a99"
+    },
+    {
+     "version": 20261103110000,
+     "checksum_sha384": "61666559411616a259eaf9326adc7b44da20bb3229b0f66b62fb34f0538fd8699b07b4fe2f98e245a2a4f4f8209471f6"
+    },
+    {
+     "version": 20261113120000,
+     "checksum_sha384": "352bc4810d94d93c7ac16b05b950f0b6f7da6593a38c28ef8a25f353a17e3d35779581d360ccd1544684ba8f3ec30433"
+    },
+    {
+     "version": 20261113120001,
+     "checksum_sha384": "df907e9fc20b5b8f97343d6ee56aff412c82861902bb30305d4528e35921b3d46b9d60f604b04eb98a2747c792bc206b"
+    },
+    {
+     "version": 20261113120002,
+     "checksum_sha384": "96d13108eb790de051deb5c091c0268229a8df7158c9104724ac80f3db934475148ef7aec02659358844f6c0ba842d2c"
+    },
+    {
+     "version": 20261113120003,
+     "checksum_sha384": "21f0c5c607a99c597ebe591f39623b3e2b6336514f9690e5506aee63956527b5e1d2c049d3902f6b8bc2edbbe8ca1998"
+    },
+    {
+     "version": 20261113120004,
+     "checksum_sha384": "7d3918c162296398fcc5541eb09594fb7f087bcb9e1c2abb1fae9843e1db63ed61570902d4af8e93c081e1da201cb593"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "74a44322d19304a61f3aa08f2d62149bbf7240f64fa5552aefd5a1e1dd6f0688651aa1563be21890627224d23cc98b27"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "4448721f715c27b6551b5b4a29454b2a37c2de1f50cf96d47fd9476b36f92f806f02eabf56f7b453c767a0cdf3cac600"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "5437237a6e3045aa678f921aa3c4520f03bff6ba1e2f65c05da850f2097baefe24b09b3dccff910c69904f727c6be8f2"
+    },
+    {
+     "version": 20261122110000,
+     "checksum_sha384": "658610e4450bfc8159783cfe171a7f5d623ee383851f8d95aab390e12841822bb17c2580af76209223b8a2eade2c3c1e"
+    },
+    {
+     "version": 20261124100000,
+     "checksum_sha384": "832c3c748b123934e943e5adb4817f00fd4dc5616ee5a5ce4843ed328e8f037ed31fea43fe0bb45c74f9a42853943004"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "95d4e3694b94f04da96151946668c49c3d42e6942935547a9a8c79ba31e678a11119b516039d97ecb6b7439d7be05a2c"
+    },
+    {
+     "version": 20261202100000,
+     "checksum_sha384": "0ef518675ccc286847e335636369d5955cd422ec7f0feea89b59847cd96e8eb03b6de1b43009f46675c3804188d4a5d4"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "e47cbe3127d2fe99dc7cf245138e1ad4641f07a1076bc6a113c557302b5e62cc01b044a228c7a0466ab90655b8393ed1"
+    }
+   ]
+  },
+  {
+   "schema": "campaigns",
+   "crate": "wrapt-campaigns",
+   "migrations": [
+    {
+     "version": 20261101200000,
+     "checksum_sha384": "22290689f83e9d11765aacbb68ee4bf922a43477e93c63ec868e06557584bddaa99018c7501a71437c8ff4a4b39fe4c9"
+    },
+    {
+     "version": 20261101200001,
+     "checksum_sha384": "07ac94870a76d0ea341bc2c33e54cd0fec117f61016bf0c86a535b0090fc46f64ccd416d76f3b2da3c77a0d15a40f29e"
+    },
+    {
+     "version": 20261101200002,
+     "checksum_sha384": "10f33637fb41e0f5cf3f76b9d4ceafcb0ff228d9cec2b898f43d57691b10dd96a216cb3319c3470d3e2a32e6e936a1d5"
+    },
+    {
+     "version": 20261101200003,
+     "checksum_sha384": "08f52b57155739787e0b85dd7c423fd46e3bbf811ba1d67c218be1496bd989f010b890216ed50e3cdd55333ac8342ac2"
+    },
+    {
+     "version": 20261102130000,
+     "checksum_sha384": "849ed7acabcb3b0870042b8ddd3191afdc6ef037311310bf9b77b87763d7db0b2db995c0f8bd6fea94e4fbde165fcc22"
+    },
+    {
+     "version": 20261102130001,
+     "checksum_sha384": "9785448df94dd4dfe16255538231dff00965519944f65e8e62637b9d1292e6832598119c512256897272933888ce46e5"
+    },
+    {
+     "version": 20261102140000,
+     "checksum_sha384": "fcf5d0afa6e020969df5533b62ddc9e43aae3bbb2467120b654a46a2ea5cac46b9eb6440ed35d99daacc95986ac97a9b"
+    },
+    {
+     "version": 20261102140010,
+     "checksum_sha384": "d346fc9d65af00f88ac0849d7ea2377df4fae973376159a96f3a70468b54613236d291b4cd674ef0cfab473a2da4525f"
+    },
+    {
+     "version": 20261102170000,
+     "checksum_sha384": "10fb0d3d80c16a17854a63a266d08ed853723ddf197b30002ffe4061b3c403d12a4a07c257f8a21b141ebd94a6a02eec"
+    },
+    {
+     "version": 20261102180000,
+     "checksum_sha384": "61ea3073b60216f5add336f4efaca1a9f2ce41d11c4dcc4e05a1c620c2552f2a267ec665c77ff3686dc3cc5fdaf6075a"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "4c271115422e3394db3cef6e89cc42d40bb0bd0866eff8c6540ada6ff6b0e015179382e588b594850853343dae8a7d04"
+    },
+    {
+     "version": 20261104100000,
+     "checksum_sha384": "b40fea8efcd3e1e8ac883419a4ed94bbd86d28ad21bcd237b68d39a9422c27d9440ee0280b3d90a336fcd7218760b1d9"
+    },
+    {
+     "version": 20261104110000,
+     "checksum_sha384": "f1eba3086061e8425c3e15a2b1d1524e71c8f3fb93fb42d92c7527849e7639f277d7006e39b29d0f3eddb3528619ac1e"
+    },
+    {
+     "version": 20261104110010,
+     "checksum_sha384": "b356d89dce74920bb855b961eafc8fb6c36c993fec9cf6b5773fd3a142ebb2682a5759f6db97e068de01eddceec598ff"
+    },
+    {
+     "version": 20261113130000,
+     "checksum_sha384": "0bd4fb2b09dbee45e703a7e05d9495f3711c2739bba173c2251fbdbea4fbcfbd62b96b56119fe2427497db06283c9b27"
+    },
+    {
+     "version": 20261113130001,
+     "checksum_sha384": "acf1a6a2fd6e763a6af4e180d51eded173bc23954201893eb2793d7e2f27dff1f0a3542aa72a4cc51254b566ae28a10e"
+    },
+    {
+     "version": 20261113130002,
+     "checksum_sha384": "6e0a3d92dae2e75f207de1ad0e029b20c02570da1f184d8448530fbc7742214aa8a5795d4d590b0357deb4e55e00ce74"
+    },
+    {
+     "version": 20261113130003,
+     "checksum_sha384": "7bf9dc132f7a952e1f24d23f3b1aa124bf13975a409499a9b2f1aec4ccbffc54eb94d1f4044018e359c9d9b99f1ed04d"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "4614692fe69f1f677c2d34d1c589eb18159561f1b18d400fe8f5bc2cca76669924029be8bdd4bb508f13eba35ee4cec3"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "9ce6bb0b10611e1e846f0e18fb40d7aeaf32a57074280eeee1f4bff19e048ef25136c777ab5e97a6e2ec157be6b5547c"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "c31932c1c650bbeaec85e14eb9f049b4c8deffa16c146d2531c3568821a2156c9c38cfab2365c48cc77fe788eeaa445d"
+    },
+    {
+     "version": 20261123130000,
+     "checksum_sha384": "763b491f01b12c50cbe9b252c230e37a4626f80cb4d8d97e4fd56a70298d7da802467393a4740b48061622d88fd5b2ba"
+    },
+    {
+     "version": 20261125100000,
+     "checksum_sha384": "5abf480d6186c2e8817a61e064c95a33acd683c149e3bf7d06df3a9d2476d3d35efce140e209698982a7e51e4613456a"
+    },
+    {
+     "version": 20261125100001,
+     "checksum_sha384": "75cf853c9884216f5f8619216a45450d24ae118c67f6bd2834fc716ab9647d7f7cd4464fbecfe27a75369636ea5c6b8f"
+    },
+    {
+     "version": 20261201120000,
+     "checksum_sha384": "90d6626ee3620d334aa112b95476be78728e26f11d09199f7916bf0630aefdb32d9dcedcf03261dafbb21038ab3d41a5"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "366dd84967b561a53bb0a21d02eb6bb1beaa4afcb1bc5589ce435cde6523a1d5d704570ca7816bf57f38130429e3db71"
+    },
+    {
+     "version": 20261203150000,
+     "checksum_sha384": "f035349b9f2ec2b32a06e860b0914cb7271b6688ddf19ea8383e55f221cd48a6e676c2f10fe872db28ef14c9f06806b4"
+    },
+    {
+     "version": 20261203165000,
+     "checksum_sha384": "51aa5e586922c5b4d6f870eccc5ad46fb9c118b3555a3993648dfa842b57b1f2c2046e9c99c20d302638fb2647b504eb"
+    },
+    {
+     "version": 20261203165001,
+     "checksum_sha384": "6e381d285b8efd71ed1cead04675ba6c65212357f8f56f9a3d20a08d9c252f10f60ef0672c63139ad432b1a3c356f9e1"
+    },
+    {
+     "version": 20261208100700,
+     "checksum_sha384": "545ee49e5c9e90af7a929c784b6fe7362f24490bc87b935b08fc24fa4bd3591c5ea58febd9ee9058bcfd3e1505b76c6f"
+    },
+    {
+     "version": 20261208110400,
+     "checksum_sha384": "bea5d89f070bab1b6ee009765c0ac697a1d60560a4a1eeeef1468443c437af0db9d6e34a3b95a3d1859b9f8d50cb5aa9"
+    }
+   ]
+  },
+  {
+   "schema": "outreach",
+   "crate": "wrapt-outreach",
+   "migrations": [
+    {
+     "version": 20261103180120,
+     "checksum_sha384": "a71313f8be20d5b1d8a5cb72cca7166fb3c8d6c36b57df0295d908752e6929090eb9845e657f57844b73019e28e32c8c"
+    },
+    {
+     "version": 20261103180125,
+     "checksum_sha384": "42c15cf6f7870a067b2c84f85222c312a6b9613e946ac6c343ad4b0f46c7636e690ef59993462d1233865ec0a3904be5"
+    },
+    {
+     "version": 20261103180127,
+     "checksum_sha384": "15bed94913c637c20803dd16b7d212db8478fc8ce62dd19e15f7219f7922fa234097346e057edecb67a960f06ec1abdd"
+    },
+    {
+     "version": 20261103190000,
+     "checksum_sha384": "7420d8fcacc3bb9533fba9be340e4968f9b049b1daf0118e9b4ef870473d27a701f70f1f9fb4a9ede0ad11d369dee252"
+    },
+    {
+     "version": 20261103192123,
+     "checksum_sha384": "154ffe2e32f95491ad4b31152f3c9fefe97c2af2c13f72ecdbe67736c19a742e375ce4a7d1c308198907752014f7e7c5"
+    },
+    {
+     "version": 20261103200000,
+     "checksum_sha384": "fe4599ec459a6edbd207729c5dc640f33df79cb157b9361dcd1f281a06550bde8ca2bd9694e987244c1156610907f5a2"
+    },
+    {
+     "version": 20261113130000,
+     "checksum_sha384": "ab21359b23978b15b08fa095637e6dc6ae80f4a9972ed272c392dabfd94baf6477683ee5543b0390bd44382fc32636c6"
+    },
+    {
+     "version": 20261113130001,
+     "checksum_sha384": "9f8deb598850949f150dfccebf25208186a3d3eea192b53509d9b6bb4e6b2457d46121d09b93d5db0e41484b9f62c4a4"
+    },
+    {
+     "version": 20261113130002,
+     "checksum_sha384": "089911427769e154c5e06779cbd0bf2cda37faee9da94c61bb4076cf537947404d5fe5a7271a6038d95c41a201e16568"
+    },
+    {
+     "version": 20261113130003,
+     "checksum_sha384": "14ce0782a1a6ec01c3656dcd217115e70774bc4118893f2ecff466f4c7fb395f452ead02fc3a08259fd1fa31888bf58a"
+    },
+    {
+     "version": 20261115000001,
+     "checksum_sha384": "6254d4583527d9d4b684d921334b1bb988d48d1e292e50298d19661e8c6f6f2c53d79c365b23088e8adb117edf82b85c"
+    },
+    {
+     "version": 20261115000002,
+     "checksum_sha384": "c1785f802ae864963f33a30a9490639b0b4c4f4f2689207eb86f8908ef7b4ea5a2d67d996caa3500044cef63def95222"
+    },
+    {
+     "version": 20261115000003,
+     "checksum_sha384": "ed4445eda4462c6a0e75a6c6aa2b6c829410a242a938522c1d8850a72e18b21cb14a441e418a79e460ccb99c06aa81e6"
+    },
+    {
+     "version": 20261123140000,
+     "checksum_sha384": "c1f4aec6e1749021712e80df4eaa0d7b955fe9d0215fec088f624d920f5553bcf067e3ba67271dda8b4510773355f474"
+    },
+    {
+     "version": 20261203120000,
+     "checksum_sha384": "c0996e39671a19d7b76017f6ea7b62c6bbc3b8144a7a3829032702bacaf9d76371f656e01f64feab32df5f97555db47f"
+    }
+   ]
+  },
+  {
+   "schema": "fx_widgets",
+   "crate": "wrapt-fixture-widgets",
+   "migrations": [
+    {
+     "version": 20261021000001,
+     "checksum_sha384": "cadd3c6a225d83d1260fe6156731520d1ddbe8f7581886a546ceb0ef7b848204cd3b41e9340d692cf8e954062db9815d"
+    },
+    {
+     "version": 20261021000002,
+     "checksum_sha384": "b26d86c7d20798e5bbc576e6cf325575348d947db7006c6fa0259fa323a9e462bf216cfbe6693bf6d67a1a9a817073c9"
+    },
+    {
+     "version": 20261021000003,
+     "checksum_sha384": "ed48f4636cafc9cbc8c331f60cafee93ffb77fc99bc9b23f3b8fd4acbd04d0beac3f004bfb85cc4efa9e87b6cadd295f"
+    },
+    {
+     "version": 20261022000920,
+     "checksum_sha384": "beedab315233b80fa69358d9399900061a8260340654de11e764f0f6bc9d601d586463a5d5df34e913cdd0bf8f9ca445"
+    },
+    {
+     "version": 20261022111014,
+     "checksum_sha384": "93eca2a40e3385cc5d740bba122f36327deddd811216724856f8c6e65492e8bdfe1ae2f2ea1fa701f7a86d359c8ba2d1"
+    },
+    {
+     "version": 20261022111015,
+     "checksum_sha384": "67d75f2dc173c0bc9542d23d059bb8ded6c856e557539ba21d6531f247f620982ae10e722849d6c8578ac5c5676c14ed"
+    },
+    {
+     "version": 20261022124911,
+     "checksum_sha384": "846df01e50a4f0dd4ad9fef60932fa025d2963480b1a04d36938379bbc205420a1ece459746f40a0520021dfb138bb7a"
+    },
+    {
+     "version": 20261022124912,
+     "checksum_sha384": "11c5e8f462e1f71e35b63f8105b270f352a727ee557dfdc11b1647bfc9afd73d16978cc54246bb1dd711052972c7567c"
+    },
+    {
+     "version": 20261022124913,
+     "checksum_sha384": "46a67a88bfaa949df34aa8a3549b89521a87bc8992c03dc8fa49141b73a2d93df0d77268a88c4c0a6a993811ae9a8188"
+    },
+    {
+     "version": 20261022171559,
+     "checksum_sha384": "c2ec8e99458340e2c577e21de3659fee1490e68645cb8818babb205cc6ffefb5a697bb65225690452ce7d1970a431ac0"
+    },
+    {
+     "version": 20261023000001,
+     "checksum_sha384": "b2703cb0357c5550ffdca8d53c67cb549ecd69fca12f7bd1172959fefcff2e5b895169a28a6a9f6f24039ee4baf54bb2"
+    },
+    {
+     "version": 20261024235102,
+     "checksum_sha384": "aefe96e300b83540b896b446669182300816399d7117b65a1a539f43d16e8249b51db2f0b7516d06fc550ccab40e5f87"
+    },
+    {
+     "version": 20261103100000,
+     "checksum_sha384": "0fd45c9286910ca57cbc1425edd1723021e1ba5e6645fa3d4dc262c1a9c6141ef4feb42ca352d7d2d25adb8ee42ca4bf"
+    }
+   ]
+  },
+  {
+   "schema": "fx_gadgets",
+   "crate": "wrapt-fixture-gadgets",
+   "migrations": [
+    {
+     "version": 20261021000001,
+     "checksum_sha384": "08eba8d9311a679df8487ae6d2a31b84baeb8a7b6a211fbc63558cfb9bf997f4e5ee669c8d0273fd2632fb323bbcc160"
+    },
+    {
+     "version": 20261022000922,
+     "checksum_sha384": "0ed0d58135c9e6c685ed3ef7d51ef6b5e317432c33ea404244d353d27ad2675de661114bbcccb50d717f5f93e2444144"
+    },
+    {
+     "version": 20261022111015,
+     "checksum_sha384": "609bcc2082228af52453bc419601decf075fd5d238ec22deb80ef1092c465fc6a5b577904512e4e775a8b6dca6e94434"
+    }
+   ]
+  }
+ ]
+}

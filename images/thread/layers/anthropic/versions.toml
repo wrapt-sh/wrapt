@@ -1,0 +1,7 @@
+# Anthropic fragment versions (read by post-install.sh with common.sh `version`, VERSIONS_TOML pointing here).
+# The `claude` binary pin and checksums are in harness.json (the manifest the builder reads).
+
+[agents]
+# /opt/wrapt/agent-sdk: sdk/package.json and sdk/package-lock.json pin this exactly; the SDK version 0.3.N
+# corresponds to Claude Code 2.1.N (check-versions.sh and post-install.sh check the pairing).
+claude_agent_sdk = "0.3.304"

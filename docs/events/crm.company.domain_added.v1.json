@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.company.domain_added`.",
+  "properties": {
+    "domain": {
+      "description": "The registrable domain.",
+      "type": "string"
+    },
+    "primary": {
+      "description": "Whether it is the primary domain.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "domain",
+    "primary"
+  ],
+  "title": "CompanyDomainAddedV1",
+  "type": "object"
+}

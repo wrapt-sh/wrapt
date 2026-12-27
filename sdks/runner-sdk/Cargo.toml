@@ -1,0 +1,27 @@
+[package]
+name = "wrapt-runner-sdk"
+version = "0.1.0"
+description = "Wrapt runner SDK: the in-memory fake runner and the conformance suite every runner must pass (ADR-0117)."
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+wrapt-runner-api = { path = "../runner-api" }
+async-trait.workspace = true
+futures-util.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "process", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "process", "rt", "sync", "time"] }
+
+[[bin]]
+name = "wrapt-fake-runner"
+path = "src/bin/wrapt-fake-runner.rs"
+
+[lints]
+workspace = true

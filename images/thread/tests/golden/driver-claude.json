@@ -1,0 +1,489 @@
+[
+  {
+    "agent": null,
+    "t": "hello",
+    "version": "0.0.0"
+  },
+  {
+    "busy": true,
+    "t": "state"
+  },
+  {
+    "event": {
+      "data": {},
+      "kind": "turn.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "t": "session"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "Driver text."
+      },
+      "kind": "message.agent.delta",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "Driver text."
+      },
+      "kind": "message.agent",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "input": {
+          "command": "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt",
+          "description": "Write the shell proof"
+        },
+        "name": "Bash"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "name": "Bash",
+        "output": "(Bash completed with no output)",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "edit",
+        "input": {
+          "content": "driver-edit\n",
+          "file_path": "/data/workspace/driver-edit.txt"
+        },
+        "name": "Write"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "edit",
+        "name": "Write",
+        "output": "File created successfully at: /data/workspace/driver-edit.txt (file state is current in your context — no need to Read it back)",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "change": "created",
+        "path": "driver-edit.txt"
+      },
+      "kind": "file.changed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "mcp",
+        "input": {},
+        "module": "wrapt",
+        "name": "mcp__plugin_wrapt_wrapt__wrapt_whoami",
+        "server": "plugin_wrapt_wrapt"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "mcp",
+        "name": "mcp__plugin_wrapt_wrapt__wrapt_whoami",
+        "output": "{\"user\":{\"id\":\"01920000-0000-7000-8000-000000000001\",\"handle\":\"@maya\",\"display_name\":\"Maya Lindqvist\",\"role\":\"member\"},\"kind\":\"agent\",\"scopes\":[\"links:read\",\"search:read\"],\"data_classes\":[],\"toolsets\":[\"core\"],\"agent\":{\"on_behalf_of\":\"@maya\",\"subject\":{\"ref\":\"TH-1\",\"kind\":\"thread\"},\"grant_id\":\"01920000-0000-7000-8000-0000000000a1\",\"write_policies\":{},\"resource_limit\":null,\"expires_at\":\"2030-01-01T00:00:00Z\"},\"egress\":null,\"budget\":null}",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "other",
+        "input": {
+          "max_results": 1,
+          "query": "select:TodoWrite"
+        },
+        "name": "ToolSearch"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "other",
+        "name": "ToolSearch",
+        "output": "{\"type\":\"tool_reference\",\"tool_name\":\"TodoWrite\"}",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "other",
+        "input": {
+          "todos": [
+            {
+              "activeForm": "Verifying driver",
+              "content": "Verify driver",
+              "status": "completed"
+            }
+          ]
+        },
+        "name": "TodoWrite"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "items": [
+          {
+            "status": "completed",
+            "text": "Verify driver"
+          }
+        ]
+      },
+      "kind": "plan.updated",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "other",
+        "name": "TodoWrite",
+        "output": "Todos have been modified successfully. Ensure that you continue to use the todo list to track your progress. Please proceed with the current tasks if applicable",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "driver-claude finished."
+      },
+      "kind": "message.agent.delta",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "driver-claude finished."
+      },
+      "kind": "message.agent",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "model": "claude-sonnet-5-5"
+      },
+      "kind": "usage",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "used": 10,
+        "window": 1000000
+      },
+      "kind": "context.report",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "status": "done"
+      },
+      "kind": "turn.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "busy": false,
+    "t": "state"
+  },
+  {
+    "busy": true,
+    "t": "state"
+  },
+  {
+    "event": {
+      "data": {},
+      "kind": "turn.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "t": "session"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "input": {
+          "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-allowed.txt','allowed')\"",
+          "description": "Approval allowed"
+        },
+        "name": "Bash"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "details": {
+          "input": {
+            "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-allowed.txt','allowed')\"",
+            "description": "Approval allowed"
+          },
+          "tool": "Bash"
+        },
+        "kind": "tool"
+      },
+      "kind": "approval.requested",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "decision": "allow_once"
+      },
+      "kind": "approval.resolved",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "name": "Bash",
+        "output": "(Bash completed with no output)",
+        "status": "ok"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "input": {
+          "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-denied.txt','denied')\"",
+          "description": "Approval denied"
+        },
+        "name": "Bash"
+      },
+      "kind": "tool.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "details": {
+          "input": {
+            "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-denied.txt','denied')\"",
+            "description": "Approval denied"
+          },
+          "tool": "Bash"
+        },
+        "kind": "tool"
+      },
+      "kind": "approval.requested",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "decision": "deny"
+      },
+      "kind": "approval.resolved",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "family": "shell",
+        "name": "Bash",
+        "output": "Tool use denied",
+        "status": "error"
+      },
+      "kind": "tool.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "driver approvals finished."
+      },
+      "kind": "message.agent.delta",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "text": "driver approvals finished."
+      },
+      "kind": "message.agent",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "model": "claude-sonnet-5-5"
+      },
+      "kind": "usage",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "used": 10,
+        "window": 1000000
+      },
+      "kind": "context.report",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "status": "done"
+      },
+      "kind": "turn.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "busy": false,
+    "t": "state"
+  },
+  {
+    "busy": true,
+    "t": "state"
+  },
+  {
+    "event": {
+      "data": {},
+      "kind": "turn.started",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "t": "session"
+  },
+  {
+    "event": {
+      "data": {
+        "model": "claude-sonnet-5-5"
+      },
+      "kind": "usage",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "event": {
+      "data": {
+        "status": "interrupted"
+      },
+      "kind": "turn.completed",
+      "origin": "chat"
+    },
+    "t": "event"
+  },
+  {
+    "busy": false,
+    "t": "state"
+  },
+  {
+    "t": "stopped"
+  }
+]

@@ -1,0 +1,16 @@
+Source code notice
+
+This image contains unmodified Debian packages. Their exact versions and the
+source packages they were built from are listed in image-inventory.tsv in this
+directory (/usr/share/doc/workplace/image-inventory.tsv).
+
+The corresponding source of the GPL, LGPL and other copyleft packages in this
+image is attached to the release page of this image:
+
+  @RELEASE_URL@
+
+Each package keeps its own copyright and licence notice in
+/usr/share/doc/<package>/copyright.
+
+The licences of the Wrapt software itself are in LICENSE and NOTICE in this
+directory; third-party notices are in THIRD_PARTY_NOTICES.md and in notices/.

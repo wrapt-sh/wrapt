@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shell.inbox_item SET state = 'open', snoozed_until = NULL, seen_at = NULL, updated_at = $2, version = version + 1, prior_state = NULL, prior_snoozed_until = NULL, prior_seen_at = NULL WHERE id = $1 AND state = 'snoozed' AND snoozed_until <= $2 AND snoozed_until IS NOT DISTINCT FROM $3 AND updated_at = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d2b07cd1ebbb0197c62e1d059b4410c955a346412b6133c8ebf35dde6741db1e"
+}

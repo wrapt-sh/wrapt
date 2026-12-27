@@ -1,0 +1,8 @@
++++
+id = "tasks.answer"
+version = 1
+description = "Answer a fictional sample query."
+variables = ["query"]
++++
+{% block system %}Answer the fictional query exactly as written.{% endblock %}
+{% block user %}{{ query }}{% endblock %}

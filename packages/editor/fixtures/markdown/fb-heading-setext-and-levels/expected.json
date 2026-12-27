@@ -1,0 +1,74 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Title"
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sub"
+        }
+      ],
+      "attrs": {
+        "level": 2
+      }
+    },
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Four"
+        }
+      ],
+      "attrs": {
+        "level": 3
+      }
+    },
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Five"
+        }
+      ],
+      "attrs": {
+        "level": 3
+      }
+    },
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Six"
+        }
+      ],
+      "attrs": {
+        "level": 3
+      }
+    },
+    {
+      "type": "heading",
+      "content": [
+        {
+          "type": "text",
+          "text": "Closed"
+        }
+      ],
+      "attrs": {
+        "level": 3
+      }
+    }
+  ]
+}

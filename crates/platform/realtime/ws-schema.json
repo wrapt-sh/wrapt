@@ -1,0 +1,773 @@
+{
+  "$defs": {
+    "ChangeFrame": {
+      "description": "The body of a `change` frame.",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/WireActor",
+          "description": "Who made the change."
+        },
+        "at": {
+          "description": "When the event occurred (RFC 3339, milliseconds, UTC).",
+          "type": "string"
+        },
+        "causation_id": {
+          "description": "The event that caused this one.",
+          "type": "string"
+        },
+        "client_key": {
+          "description": "The `Idempotency-Key` of the request that caused the change (ADR-0004).",
+          "type": "string"
+        },
+        "data": {
+          "description": "An inline snapshot (types registered `realtime_inline`); never sent in Phase 0."
+        },
+        "event_id": {
+          "description": "The event id.",
+          "type": "string"
+        },
+        "event_type": {
+          "description": "The domain event type (`tasks.task.updated`).",
+          "type": "string"
+        },
+        "feed_seq": {
+          "description": "The position in the change feed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fields": {
+          "description": "Names of the changed fields (never values).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "op": {
+          "$ref": "#/$defs/ChangeOp",
+          "description": "The verb of the event type."
+        },
+        "ref": {
+          "description": "The canonical ref of the entity.",
+          "type": "string"
+        },
+        "subs": {
+          "description": "Every subscription of the connection the change matched.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "description": "The entity version after the change.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "subs",
+        "ref",
+        "event_type",
+        "op",
+        "actor",
+        "at",
+        "feed_seq",
+        "event_id"
+      ],
+      "type": "object"
+    },
+    "ChangeOp": {
+      "description": "The verb of the event type (ADR-0005 \"Change feed delivery\").",
+      "oneOf": [
+        {
+          "const": "created",
+          "description": "`*.created`.",
+          "type": "string"
+        },
+        {
+          "const": "updated",
+          "description": "`*.updated`, and any verb not listed here.",
+          "type": "string"
+        },
+        {
+          "const": "archived",
+          "description": "`*.archived`.",
+          "type": "string"
+        },
+        {
+          "const": "restored",
+          "description": "`*.restored`.",
+          "type": "string"
+        },
+        {
+          "const": "deleted",
+          "description": "`*.deleted`.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "`*.merged`.",
+          "type": "string"
+        }
+      ]
+    },
+    "ClientFrame": {
+      "description": "A frame from the client.",
+      "oneOf": [
+        {
+          "description": "The first frame: who the client is, where it left off, what it wants.",
+          "properties": {
+            "client": {
+              "description": "Client name and version (`web/2026.10.20`).",
+              "type": "string"
+            },
+            "resume": {
+              "$ref": "#/$defs/Resume",
+              "description": "The resume point, when reconnecting."
+            },
+            "subs": {
+              "description": "The subscriptions to register.",
+              "items": {
+                "$ref": "#/$defs/SubSpec"
+              },
+              "type": "array"
+            },
+            "t": {
+              "const": "hello",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "client",
+            "subs"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Subscribes to one topic.",
+          "properties": {
+            "from": {
+              "description": "For streams: the first offset wanted (inclusive).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "description": "The client's id for the subscription.",
+              "type": "string"
+            },
+            "t": {
+              "const": "sub",
+              "type": "string"
+            },
+            "topic": {
+              "description": "The topic name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "id",
+            "topic"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Drops a subscription.",
+          "properties": {
+            "id": {
+              "description": "The subscription id.",
+              "type": "string"
+            },
+            "t": {
+              "const": "unsub",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The client's presence at a location.",
+          "properties": {
+            "location": {
+              "description": "The entity ref being looked at.",
+              "type": "string"
+            },
+            "state": {
+              "description": "`viewing` or `editing`.",
+              "type": "string"
+            },
+            "t": {
+              "const": "presence",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "location",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Keepalive and ordering barrier.",
+          "properties": {
+            "t": {
+              "const": "ping",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ErrorCode": {
+      "description": "The `code` of an `error` frame (KR8 plan D2). An error naming a subscription means it is not\nregistered; the client drops it.",
+      "oneOf": [
+        {
+          "const": "forbidden",
+          "description": "The caller may not see the topic.",
+          "type": "string"
+        },
+        {
+          "const": "invalid_topic",
+          "description": "The topic does not parse, names an unregistered collection, or is not canonical.",
+          "type": "string"
+        },
+        {
+          "const": "invalid_frame",
+          "description": "The frame is not valid JSON or has an unknown `t`; the connection stays.",
+          "type": "string"
+        },
+        {
+          "const": "too_many_subscriptions",
+          "description": "More than [`MAX_SUBSCRIPTIONS`] active subscriptions.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate_subscription",
+          "description": "A second active subscription with the same id.",
+          "type": "string"
+        },
+        {
+          "const": "unsupported",
+          "description": "A topic kind this server does not serve yet (channels and presence in Phase 0).",
+          "type": "string"
+        },
+        {
+          "const": "hello_required",
+          "description": "A frame arrived before `hello`.",
+          "type": "string"
+        }
+      ]
+    },
+    "PresenceEntry": {
+      "description": "One user in a `presence` frame.",
+      "properties": {
+        "state": {
+          "description": "`viewing` or `editing`.",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "The user.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id",
+        "state"
+      ],
+      "type": "object"
+    },
+    "Resume": {
+      "description": "Where a reconnecting client left off.",
+      "properties": {
+        "feed_seq": {
+          "description": "The highest `feed_seq` the client has processed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "feed_seq"
+      ],
+      "type": "object"
+    },
+    "ResyncReason": {
+      "description": "The `reason` of a `resync` frame (KR8 plan D2). The SPA treats every reason other than\n`acl_changed` as \"invalidate\".",
+      "oneOf": [
+        {
+          "const": "acl_changed",
+          "description": "Access to the named subscriptions was lost: the client quarantines them.",
+          "type": "string"
+        },
+        {
+          "const": "resume_too_old",
+          "description": "The resume point is older than the replay window.",
+          "type": "string"
+        },
+        {
+          "const": "resume_invalid",
+          "description": "The resume point is ahead of the feed (another database or a reset).",
+          "type": "string"
+        },
+        {
+          "const": "notify_lost",
+          "description": "The named `user:me` and `activity:*` subscriptions may have missed `notify` frames.",
+          "type": "string"
+        },
+        {
+          "const": "graph_changed",
+          "description": "What the named subscriptions (or everything) show may have changed: refetch.",
+          "type": "string"
+        }
+      ]
+    },
+    "ServerFrame": {
+      "description": "A frame from the server.",
+      "oneOf": [
+        {
+          "description": "The answer to `hello`.",
+          "properties": {
+            "feed_seq": {
+              "description": "The feed position the connection was registered at.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "min_client_version": {
+              "description": "The oldest client version the server still supports.",
+              "type": "string"
+            },
+            "server_version": {
+              "description": "The server's version.",
+              "type": "string"
+            },
+            "session": {
+              "description": "The connection id (for support and logs).",
+              "type": "string"
+            },
+            "t": {
+              "const": "welcome",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "session",
+            "server_version",
+            "min_client_version",
+            "feed_seq"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ChangeFrame",
+          "description": "A change of an entity or link.",
+          "properties": {
+            "t": {
+              "const": "change",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A content-free notification on `user:me` or `activity:*`.",
+          "properties": {
+            "id": {
+              "description": "The item concerned.",
+              "type": "string"
+            },
+            "kind": {
+              "description": "What happened (`inbox.item.created`).",
+              "type": "string"
+            },
+            "ref": {
+              "description": "The entity concerned.",
+              "type": "string"
+            },
+            "sub": {
+              "description": "The subscription.",
+              "type": "string"
+            },
+            "t": {
+              "const": "notify",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "sub",
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A piece of a stream.",
+          "properties": {
+            "data": {
+              "description": "The payload."
+            },
+            "offset": {
+              "description": "The stream offset.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sub": {
+              "description": "The subscription.",
+              "type": "string"
+            },
+            "t": {
+              "const": "chunk",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "sub",
+            "offset",
+            "data"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A stream range the server cannot replay.",
+          "properties": {
+            "from": {
+              "description": "First missing offset.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sub": {
+              "description": "The subscription.",
+              "type": "string"
+            },
+            "t": {
+              "const": "gap",
+              "type": "string"
+            },
+            "to": {
+              "description": "Last missing offset.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "t",
+            "sub",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Who is at a location.",
+          "properties": {
+            "location": {
+              "description": "The entity ref.",
+              "type": "string"
+            },
+            "t": {
+              "const": "presence",
+              "type": "string"
+            },
+            "users": {
+              "description": "The users there.",
+              "items": {
+                "$ref": "#/$defs/PresenceEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "t",
+            "location",
+            "users"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The client must refetch.",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/ResyncReason",
+              "description": "Why."
+            },
+            "subs": {
+              "description": "The subscriptions concerned; everything when absent.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "t": {
+              "const": "resync",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/SystemBody",
+          "description": "A system announcement.",
+          "properties": {
+            "t": {
+              "const": "system",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The server is going away; reconnect after the delay.",
+          "properties": {
+            "after_ms": {
+              "description": "Milliseconds to wait before reconnecting.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "t": {
+              "const": "reconnect",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "after_ms"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A refused frame or subscription.",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/ErrorCode",
+              "description": "What went wrong."
+            },
+            "message": {
+              "description": "A human-readable detail.",
+              "type": "string"
+            },
+            "sub": {
+              "description": "The subscription concerned; the client drops it.",
+              "type": "string"
+            },
+            "t": {
+              "const": "error",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t",
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The answer to `ping`.",
+          "properties": {
+            "t": {
+              "const": "pong",
+              "type": "string"
+            }
+          },
+          "required": [
+            "t"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "SubSpec": {
+      "description": "One subscription of a `hello`.",
+      "properties": {
+        "from": {
+          "description": "For streams: the first offset wanted (inclusive).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The client's id for the subscription, echoed in frames.",
+          "type": "string"
+        },
+        "topic": {
+          "description": "The topic name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "topic"
+      ],
+      "type": "object"
+    },
+    "SystemBody": {
+      "description": "The body of a `system` frame; `kind` is its own tag.",
+      "oneOf": [
+        {
+          "description": "A new release is live.",
+          "properties": {
+            "kind": {
+              "const": "release",
+              "type": "string"
+            },
+            "min_client_version": {
+              "description": "The oldest client version the server still supports.",
+              "type": "string"
+            },
+            "server_version": {
+              "description": "The server's version.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "server_version",
+            "min_client_version"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Maintenance mode.",
+          "properties": {
+            "kind": {
+              "const": "maintenance",
+              "type": "string"
+            },
+            "message": {
+              "description": "A message for people.",
+              "type": "string"
+            },
+            "read_only": {
+              "description": "Whether writes are refused.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "read_only"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The state of a move of the instance to another server (OV4f, plan D2): `moving` freezes\nwrites, `normal` lifts it, `moved` names the new address.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "moved_to": {
+              "description": "The new origin once moved.",
+              "type": "string"
+            },
+            "state": {
+              "description": "`normal`, `moving` or `moved`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "WireActor": {
+      "description": "Who made a change, as clients see it.",
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/WireAgent",
+          "description": "The agent, for agent actors."
+        },
+        "type": {
+          "description": "`user`, `agent`, `integration` or `system`.",
+          "type": "string"
+        },
+        "user_id": {
+          "description": "The accountable user.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "user_id"
+      ],
+      "type": "object"
+    },
+    "WireAgent": {
+      "description": "The agent behind an actor on the wire: no grant id, no provider.",
+      "properties": {
+        "kind": {
+          "description": "`thread` or `loop_run`.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The thread or loop-run reference (`TH-1`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Wrapt realtime protocol (ADR-0005)",
+  "x-close-codes": {
+    "auth_ended": 4401,
+    "going_away": 1001,
+    "policy": 1008,
+    "restart": 1012,
+    "slow_consumer": 4008,
+    "try_again_later": 1013,
+    "unsupported_data": 1003
+  },
+  "x-error-codes": [
+    "forbidden",
+    "invalid_topic",
+    "invalid_frame",
+    "too_many_subscriptions",
+    "duplicate_subscription",
+    "unsupported",
+    "hello_required"
+  ],
+  "x-limits": {
+    "max_subscriptions": 200
+  },
+  "x-resync-reasons": [
+    "acl_changed",
+    "resume_too_old",
+    "resume_invalid",
+    "notify_lost",
+    "graph_changed"
+  ]
+}

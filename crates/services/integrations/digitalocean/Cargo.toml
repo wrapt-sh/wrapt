@@ -1,0 +1,48 @@
+[package]
+name = "wrapt-integrations-digitalocean"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The DigitalOcean connector (OV4d, ADR-0125 section 3, ADR-0015): OAuth 2.0 with PKCE and
+# single-use refresh tokens, org and user connections, and the `CloudServers` domain trait that
+# Threads uses to create and destroy droplets. It implements the SDK in `wrapt-integrations-api`
+# only; the composition root wires it into the core. The feature `fake` adds an in-process
+# DigitalOcean on loopback for tests (also used by the app's tests).
+[features]
+fake = ["dep:axum", "dep:tokio", "dep:sha2", "dep:base64"]
+
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+http.workspace = true
+jiff.workspace = true
+bytes.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["net", "time"], optional = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-integrations-digitalocean = { path = ".", features = ["fake"] }
+async-trait.workspace = true
+base64.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+tokio = { workspace = true, features = ["test-util", "net", "macros", "rt"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,43 @@
+{
+  "name": "driver-opencode",
+  "marker": "[[scenario:driver-opencode]]",
+  "steps": [
+    {
+      "text": "Driver text.",
+      "tool": {
+        "match": "^shell$",
+        "input": {
+          "command": "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^execute$",
+        "input": {
+          "code": "const r = await tools[\"wrapt\"].wrapt_whoami({});\nreturn r;"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^write$",
+        "input": {
+          "path": "/data/workspace/driver-edit.txt",
+          "content": "driver-edit\n"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^read$",
+        "input": {
+          "path": "/data/workspace/example-repo/README.md"
+        }
+      }
+    },
+    {
+      "text": "driver-opencode finished."
+    }
+  ]
+}

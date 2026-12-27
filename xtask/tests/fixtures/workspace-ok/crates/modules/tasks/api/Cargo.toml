@@ -1,0 +1,11 @@
+[package]
+name = "wrapt-tasks-api"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wrapt-core = { path = "../../../platform/core" }
+
+[lints]
+workspace = true

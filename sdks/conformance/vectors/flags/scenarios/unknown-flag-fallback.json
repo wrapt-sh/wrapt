@@ -1,0 +1,60 @@
+{
+  "name": "unknown-flag-fallback",
+  "targets": ["core", "node", "go", "web"],
+  "payload": {
+    "format": 1,
+    "client_key": "sdk-web-example",
+    "kind": "browser",
+    "payload_version": "17",
+    "features": {
+      "new-checkout": {
+        "defaultValue": false,
+        "rules": [
+          {
+            "key": "AB-1",
+            "seed": "0123456789abcdef",
+            "hashVersion": 2,
+            "hashAttribute": "visitor_id",
+            "variations": [false, true],
+            "weights": [0.5, 0.5],
+            "coverage": 1,
+            "meta": [
+              {
+                "key": "A"
+              },
+              {
+                "key": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "experiments": {
+      "AB-1": {
+        "id": "018f2b6c-1111-7000-8000-000000000001",
+        "unit_type": "visitor",
+        "phase": 2
+      }
+    }
+  },
+  "identity": {
+    "anonymousId": "018f2b6c-0000-7000-8000-000000000004"
+  },
+  "calls": [
+    {
+      "method": "getValue",
+      "args": ["no-such-flag", "fb"],
+      "expect": "fb"
+    },
+    {
+      "method": "isOn",
+      "args": ["no-such-flag"],
+      "expect": false
+    }
+  ],
+  "expect": {
+    "exposures": [],
+    "stats": {}
+  }
+}

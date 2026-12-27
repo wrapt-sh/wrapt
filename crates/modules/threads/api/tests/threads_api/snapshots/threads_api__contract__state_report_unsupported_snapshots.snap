@@ -1,0 +1,12 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&cold)
+---
+{
+  "attempt": 1,
+  "generation": 4,
+  "state": "suspended_hot",
+  "transition": "observe",
+  "unsupported": "snapshots",
+  "workspace_ref": "harness-ws-th-12-g1"
+}

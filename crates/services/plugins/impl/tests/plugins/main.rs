@@ -1,0 +1,24 @@
+//! wrapt-plugins integration tests: plugins. Each module is a former test binary.
+
+#[path = "../support/mod.rs"]
+mod support;
+
+mod catalog;
+mod foundation;
+mod http;
+mod http_marketplace;
+mod http_service;
+mod install;
+mod install_content;
+mod marketplace;
+mod matrix;
+mod migration;
+mod move_probe;
+mod service;
+mod service_client;
+mod service_data;
+mod service_events;
+mod service_install;
+mod service_panels;
+mod service_tools;
+mod service_webhooks;

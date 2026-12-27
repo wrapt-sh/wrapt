@@ -1,0 +1,76 @@
+# Production-safe defaults of the ingestion edge `wrapt-collect` (ADR-0060, plan DT3 D19).
+# Environment files and WRAPT__SECTION__KEY variables layer over this file. The process also
+# sees the app's variables (WRAPT__DB__URL and so on); sections other than `collect` and
+# `telemetry` are ignored. Secrets never live in files: the snapshot token, the ClickHouse
+# password, the archive credentials and the policy signing key arrive through WRAPT__COLLECT__*
+# variables (docs/dev-setup.md "The ingestion edge").
+
+[collect]
+# Where the edge listens. Behind CloudFront and the site proxy in production (GO1).
+listen = "127.0.0.1:8090"
+# The name of this pod; the archive appends a random incarnation id to it.
+pod_name = "collect"
+# The pepper of the registry `hash` pii rule is WRAPT__COLLECT__PII_PEPPER, the same secret as the
+# app's [analytics] email_pepper. Unset or empty: a `hash` rule removes the value (ADR-0019).
+# Trusted proxies in front of the edge: the client address is the entry that many places from the
+# right of X-Forwarded-For. 0 uses the socket address.
+trusted_proxy_hops = 0
+# Trust the CDN's country and region headers instead of the geo database. Only when the edge is
+# reachable through that CDN alone.
+trust_country_header = false
+country_header = "CloudFront-Viewer-Country"
+region_header = "CloudFront-Viewer-Country-Region"
+
+# Optional MaxMind-format databases; unset leaves country, city and ASN to the CDN headers.
+[collect.geo]
+# city_db = "/data/geo/city.mmdb"
+# asn_db = "/data/geo/asn.mmdb"
+
+[collect.bots]
+# crawler_ranges = "/data/geo/crawler-ranges.txt"
+
+# The monolith's internal listener serves the snapshot to a service account (plan D2). The URL is
+# set per environment; empty means the edge never becomes ready. The token is
+# WRAPT__COLLECT__SNAPSHOT__TOKEN.
+[collect.snapshot]
+url = ""
+refresh_secs = 30
+timeout_secs = 10
+
+[collect.batch]
+max_age_ms = 500
+max_rows = 5000
+max_bytes = 4194304
+queue_bytes = 268435456
+retry_window_secs = 600
+retry_initial_ms = 200
+retry_max_ms = 5000
+sink_timeout_secs = 30
+shutdown_grace_secs = 30
+
+# The password is WRAPT__COLLECT__CLICKHOUSE__PASSWORD.
+[collect.clickhouse]
+url = ""
+user = "harness"
+database = "analytics"
+
+# The batch archive (plan D3). The credentials are WRAPT__COLLECT__ARCHIVE__ACCESS_KEY_ID and
+# WRAPT__COLLECT__ARCHIVE__SECRET_ACCESS_KEY.
+[collect.archive]
+endpoint = ""
+region = "us-east-1"
+force_path_style = true
+events_bucket = "harness-dev-analytics-raw"
+pii_bucket = "harness-dev-analytics-pii"
+
+# The signing key is WRAPT__COLLECT__POLICY__SIGNING_KEY (base64 seed from `wrapt-collect keygen`).
+[collect.policy]
+key_id = "policy-1"
+
+# The built tracker files the edge serves.
+[collect.scripts]
+dir = "sdks/analytics-web/dist"
+flags_dir = "sdks/flags-web/dist"
+
+[telemetry]
+service_name = "wrapt-collect"

@@ -1,0 +1,608 @@
+[
+  {
+    "id": "evt_DT7aFixture0008",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1728000000,
+    "data": {
+      "object": {
+        "id": "sub_DT7aFixture0001",
+        "object": "subscription",
+        "application": null,
+        "application_fee_percent": null,
+        "automatic_tax": {
+          "enabled": false,
+          "liability": null
+        },
+        "billing_cycle_anchor": 1728000000,
+        "billing_cycle_anchor_config": null,
+        "billing_thresholds": null,
+        "cancel_at": null,
+        "cancel_at_period_end": false,
+        "canceled_at": null,
+        "cancellation_details": {
+          "comment": null,
+          "feedback": null,
+          "reason": null
+        },
+        "collection_method": "charge_automatically",
+        "created": 1728000000,
+        "currency": "usd",
+        "current_period_end": 1733184000,
+        "current_period_start": 1730592000,
+        "customer": "cus_DT7aFixture0001",
+        "days_until_due": null,
+        "default_payment_method": "pm_DT7aFixture0001",
+        "default_source": null,
+        "default_tax_rates": [],
+        "description": null,
+        "discount": null,
+        "discounts": [],
+        "ended_at": null,
+        "invoice_settings": {
+          "account_tax_ids": null,
+          "issuer": {
+            "type": "self"
+          }
+        },
+        "items": {
+          "object": "list",
+          "data": [
+            {
+              "id": "si_DT7aFixture0001",
+              "object": "subscription_item",
+              "billing_thresholds": null,
+              "created": 1728000000,
+              "discounts": [],
+              "metadata": {},
+              "plan": {
+                "id": "price_DT7aFixture0001",
+                "object": "plan",
+                "active": true,
+                "aggregate_usage": null,
+                "amount": 4900,
+                "amount_decimal": "4900",
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "interval": "month",
+                "interval_count": 1,
+                "livemode": false,
+                "metadata": {},
+                "meter": null,
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "tiers_mode": null,
+                "transform_usage": null,
+                "trial_period_days": null,
+                "usage_type": "licensed"
+              },
+              "price": {
+                "id": "price_DT7aFixture0001",
+                "object": "price",
+                "active": true,
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "custom_unit_amount": null,
+                "livemode": false,
+                "lookup_key": "team_monthly",
+                "metadata": {},
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "recurring": {
+                  "aggregate_usage": null,
+                  "interval": "month",
+                  "interval_count": 1,
+                  "meter": null,
+                  "trial_period_days": null,
+                  "usage_type": "licensed"
+                },
+                "tax_behavior": "unspecified",
+                "tiers_mode": null,
+                "transform_quantity": null,
+                "type": "recurring",
+                "unit_amount": 4900,
+                "unit_amount_decimal": "4900"
+              },
+              "quantity": 1,
+              "subscription": "sub_DT7aFixture0001",
+              "tax_rates": []
+            },
+            {
+              "id": "si_DT7aFixture0002",
+              "object": "subscription_item",
+              "billing_thresholds": null,
+              "created": 1728000000,
+              "discounts": [],
+              "metadata": {},
+              "plan": {
+                "id": "price_DT7aFixture0002",
+                "object": "plan",
+                "active": true,
+                "aggregate_usage": null,
+                "amount": null,
+                "amount_decimal": null,
+                "billing_scheme": "tiered",
+                "created": 1727740860,
+                "currency": "usd",
+                "interval": "month",
+                "interval_count": 1,
+                "livemode": false,
+                "metadata": {},
+                "meter": null,
+                "nickname": "Seats monthly",
+                "product": "prod_DT7aFixture0002",
+                "tiers_mode": "graduated",
+                "transform_usage": null,
+                "trial_period_days": null,
+                "usage_type": "licensed"
+              },
+              "price": {
+                "id": "price_DT7aFixture0002",
+                "object": "price",
+                "active": true,
+                "billing_scheme": "tiered",
+                "created": 1727740860,
+                "currency": "usd",
+                "custom_unit_amount": null,
+                "livemode": false,
+                "lookup_key": "seats_monthly",
+                "metadata": {},
+                "nickname": "Seats monthly",
+                "product": "prod_DT7aFixture0002",
+                "recurring": {
+                  "aggregate_usage": null,
+                  "interval": "month",
+                  "interval_count": 1,
+                  "meter": null,
+                  "trial_period_days": null,
+                  "usage_type": "licensed"
+                },
+                "tax_behavior": "unspecified",
+                "tiers_mode": "graduated",
+                "transform_quantity": null,
+                "type": "recurring",
+                "unit_amount": null,
+                "unit_amount_decimal": null
+              },
+              "quantity": 12,
+              "subscription": "sub_DT7aFixture0001",
+              "tax_rates": []
+            }
+          ],
+          "has_more": false,
+          "total_count": 2,
+          "url": "/v1/subscription_items?subscription=sub_DT7aFixture0001"
+        },
+        "latest_invoice": "in_DT7aFixture0002",
+        "livemode": false,
+        "metadata": {},
+        "next_pending_invoice_item_invoice": null,
+        "on_behalf_of": null,
+        "pause_collection": null,
+        "payment_settings": {
+          "payment_method_options": null,
+          "payment_method_types": null,
+          "save_default_payment_method": "off"
+        },
+        "pending_invoice_item_interval": null,
+        "pending_setup_intent": null,
+        "pending_update": null,
+        "plan": null,
+        "quantity": null,
+        "schedule": null,
+        "start_date": 1728000000,
+        "status": "active",
+        "test_clock": null,
+        "transfer_data": null,
+        "trial_end": null,
+        "trial_settings": {
+          "end_behavior": {
+            "missing_payment_method": "create_invoice"
+          }
+        },
+        "trial_start": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "customer.subscription.created"
+  },
+  {
+    "id": "evt_DT7aFixture0009",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1730592000,
+    "data": {
+      "object": {
+        "id": "sub_DT7aFixture0001",
+        "object": "subscription",
+        "application": null,
+        "application_fee_percent": null,
+        "automatic_tax": {
+          "enabled": false,
+          "liability": null
+        },
+        "billing_cycle_anchor": 1728000000,
+        "billing_cycle_anchor_config": null,
+        "billing_thresholds": null,
+        "cancel_at": null,
+        "cancel_at_period_end": false,
+        "canceled_at": null,
+        "cancellation_details": {
+          "comment": null,
+          "feedback": null,
+          "reason": null
+        },
+        "collection_method": "charge_automatically",
+        "created": 1728000000,
+        "currency": "usd",
+        "current_period_end": 1733184000,
+        "current_period_start": 1730592000,
+        "customer": "cus_DT7aFixture0001",
+        "days_until_due": null,
+        "default_payment_method": "pm_DT7aFixture0001",
+        "default_source": null,
+        "default_tax_rates": [],
+        "description": null,
+        "discount": null,
+        "discounts": [],
+        "ended_at": null,
+        "invoice_settings": {
+          "account_tax_ids": null,
+          "issuer": {
+            "type": "self"
+          }
+        },
+        "items": {
+          "object": "list",
+          "data": [
+            {
+              "id": "si_DT7aFixture0001",
+              "object": "subscription_item",
+              "billing_thresholds": null,
+              "created": 1728000000,
+              "discounts": [],
+              "metadata": {},
+              "plan": {
+                "id": "price_DT7aFixture0001",
+                "object": "plan",
+                "active": true,
+                "aggregate_usage": null,
+                "amount": 4900,
+                "amount_decimal": "4900",
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "interval": "month",
+                "interval_count": 1,
+                "livemode": false,
+                "metadata": {},
+                "meter": null,
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "tiers_mode": null,
+                "transform_usage": null,
+                "trial_period_days": null,
+                "usage_type": "licensed"
+              },
+              "price": {
+                "id": "price_DT7aFixture0001",
+                "object": "price",
+                "active": true,
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "custom_unit_amount": null,
+                "livemode": false,
+                "lookup_key": "team_monthly",
+                "metadata": {},
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "recurring": {
+                  "aggregate_usage": null,
+                  "interval": "month",
+                  "interval_count": 1,
+                  "meter": null,
+                  "trial_period_days": null,
+                  "usage_type": "licensed"
+                },
+                "tax_behavior": "unspecified",
+                "tiers_mode": null,
+                "transform_quantity": null,
+                "type": "recurring",
+                "unit_amount": 4900,
+                "unit_amount_decimal": "4900"
+              },
+              "quantity": 1,
+              "subscription": "sub_DT7aFixture0001",
+              "tax_rates": []
+            },
+            {
+              "id": "si_DT7aFixture0002",
+              "object": "subscription_item",
+              "billing_thresholds": null,
+              "created": 1728000000,
+              "discounts": [],
+              "metadata": {},
+              "plan": {
+                "id": "price_DT7aFixture0002",
+                "object": "plan",
+                "active": true,
+                "aggregate_usage": null,
+                "amount": null,
+                "amount_decimal": null,
+                "billing_scheme": "tiered",
+                "created": 1727740860,
+                "currency": "usd",
+                "interval": "month",
+                "interval_count": 1,
+                "livemode": false,
+                "metadata": {},
+                "meter": null,
+                "nickname": "Seats monthly",
+                "product": "prod_DT7aFixture0002",
+                "tiers_mode": "graduated",
+                "transform_usage": null,
+                "trial_period_days": null,
+                "usage_type": "licensed"
+              },
+              "price": {
+                "id": "price_DT7aFixture0002",
+                "object": "price",
+                "active": true,
+                "billing_scheme": "tiered",
+                "created": 1727740860,
+                "currency": "usd",
+                "custom_unit_amount": null,
+                "livemode": false,
+                "lookup_key": "seats_monthly",
+                "metadata": {},
+                "nickname": "Seats monthly",
+                "product": "prod_DT7aFixture0002",
+                "recurring": {
+                  "aggregate_usage": null,
+                  "interval": "month",
+                  "interval_count": 1,
+                  "meter": null,
+                  "trial_period_days": null,
+                  "usage_type": "licensed"
+                },
+                "tax_behavior": "unspecified",
+                "tiers_mode": "graduated",
+                "transform_quantity": null,
+                "type": "recurring",
+                "unit_amount": null,
+                "unit_amount_decimal": null
+              },
+              "quantity": 12,
+              "subscription": "sub_DT7aFixture0001",
+              "tax_rates": []
+            }
+          ],
+          "has_more": false,
+          "total_count": 2,
+          "url": "/v1/subscription_items?subscription=sub_DT7aFixture0001"
+        },
+        "latest_invoice": "in_DT7aFixture0002",
+        "livemode": false,
+        "metadata": {},
+        "next_pending_invoice_item_invoice": null,
+        "on_behalf_of": null,
+        "pause_collection": null,
+        "payment_settings": {
+          "payment_method_options": null,
+          "payment_method_types": null,
+          "save_default_payment_method": "off"
+        },
+        "pending_invoice_item_interval": null,
+        "pending_setup_intent": null,
+        "pending_update": null,
+        "plan": null,
+        "quantity": null,
+        "schedule": null,
+        "start_date": 1728000000,
+        "status": "active",
+        "test_clock": null,
+        "transfer_data": null,
+        "trial_end": null,
+        "trial_settings": {
+          "end_behavior": {
+            "missing_payment_method": "create_invoice"
+          }
+        },
+        "trial_start": null
+      },
+      "previous_attributes": {
+        "current_period_end": 1730592000,
+        "current_period_start": 1728000000
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0009",
+      "idempotency_key": null
+    },
+    "type": "customer.subscription.updated"
+  },
+  {
+    "id": "evt_DT7aFixture0010",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1732060800,
+    "data": {
+      "object": {
+        "id": "sub_DT7aFixture0003",
+        "object": "subscription",
+        "application": null,
+        "application_fee_percent": null,
+        "automatic_tax": {
+          "enabled": false,
+          "liability": null
+        },
+        "billing_cycle_anchor": 1728604800,
+        "billing_cycle_anchor_config": null,
+        "billing_thresholds": null,
+        "cancel_at": null,
+        "cancel_at_period_end": false,
+        "canceled_at": 1732060800,
+        "cancellation_details": {
+          "comment": null,
+          "feedback": "too_expensive",
+          "reason": "cancellation_requested"
+        },
+        "collection_method": "charge_automatically",
+        "created": 1728604800,
+        "currency": "usd",
+        "current_period_end": 1733788800,
+        "current_period_start": 1731196800,
+        "customer": "cus_DT7aFixture0003",
+        "days_until_due": null,
+        "default_payment_method": "pm_DT7aFixture0003",
+        "default_source": null,
+        "default_tax_rates": [],
+        "description": null,
+        "discount": null,
+        "discounts": [],
+        "ended_at": 1732060800,
+        "invoice_settings": {
+          "account_tax_ids": null,
+          "issuer": {
+            "type": "self"
+          }
+        },
+        "items": {
+          "object": "list",
+          "data": [
+            {
+              "id": "si_DT7aFixture0004",
+              "object": "subscription_item",
+              "billing_thresholds": null,
+              "created": 1728604800,
+              "discounts": [],
+              "metadata": {},
+              "plan": {
+                "id": "price_DT7aFixture0001",
+                "object": "plan",
+                "active": true,
+                "aggregate_usage": null,
+                "amount": 4900,
+                "amount_decimal": "4900",
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "interval": "month",
+                "interval_count": 1,
+                "livemode": false,
+                "metadata": {},
+                "meter": null,
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "tiers_mode": null,
+                "transform_usage": null,
+                "trial_period_days": null,
+                "usage_type": "licensed"
+              },
+              "price": {
+                "id": "price_DT7aFixture0001",
+                "object": "price",
+                "active": true,
+                "billing_scheme": "per_unit",
+                "created": 1727740800,
+                "currency": "usd",
+                "custom_unit_amount": null,
+                "livemode": false,
+                "lookup_key": "team_monthly",
+                "metadata": {},
+                "nickname": "Team monthly",
+                "product": "prod_DT7aFixture0001",
+                "recurring": {
+                  "aggregate_usage": null,
+                  "interval": "month",
+                  "interval_count": 1,
+                  "meter": null,
+                  "trial_period_days": null,
+                  "usage_type": "licensed"
+                },
+                "tax_behavior": "unspecified",
+                "tiers_mode": null,
+                "transform_quantity": null,
+                "type": "recurring",
+                "unit_amount": 4900,
+                "unit_amount_decimal": "4900"
+              },
+              "quantity": 1,
+              "subscription": "sub_DT7aFixture0003",
+              "tax_rates": []
+            }
+          ],
+          "has_more": false,
+          "total_count": 1,
+          "url": "/v1/subscription_items?subscription=sub_DT7aFixture0003"
+        },
+        "latest_invoice": "in_DT7aFixture0004",
+        "livemode": false,
+        "metadata": {},
+        "next_pending_invoice_item_invoice": null,
+        "on_behalf_of": null,
+        "pause_collection": null,
+        "payment_settings": {
+          "payment_method_options": null,
+          "payment_method_types": null,
+          "save_default_payment_method": "off"
+        },
+        "pending_invoice_item_interval": null,
+        "pending_setup_intent": null,
+        "pending_update": null,
+        "plan": {
+          "id": "price_DT7aFixture0001",
+          "object": "plan",
+          "active": true,
+          "aggregate_usage": null,
+          "amount": 4900,
+          "amount_decimal": "4900",
+          "billing_scheme": "per_unit",
+          "created": 1727740800,
+          "currency": "usd",
+          "interval": "month",
+          "interval_count": 1,
+          "livemode": false,
+          "metadata": {},
+          "meter": null,
+          "nickname": "Team monthly",
+          "product": "prod_DT7aFixture0001",
+          "tiers_mode": null,
+          "transform_usage": null,
+          "trial_period_days": null,
+          "usage_type": "licensed"
+        },
+        "quantity": 1,
+        "schedule": null,
+        "start_date": 1728604800,
+        "status": "canceled",
+        "test_clock": null,
+        "transfer_data": null,
+        "trial_end": null,
+        "trial_settings": {
+          "end_behavior": {
+            "missing_payment_method": "create_invoice"
+          }
+        },
+        "trial_start": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "customer.subscription.deleted"
+  }
+]

@@ -1,0 +1,8 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "format!(\"{}{}\",\nrender(\"account.name\", &json!(\"Acme\"), &json!([]), &[FilterOp::Contains]),\nrender(\"account.created_at\", &json!(\"2026-09-01\"), &json!([]),\n&[FilterOp::Gte]))"
+---
+contains: ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND positionCaseInsensitive(name, {p1:String}) > 0))
+    p1 = String("Acme")
+gte: ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND created_at >= {p1:DateTime64(3, 'UTC')}))
+    p1 = DateTime64(1788220800000)

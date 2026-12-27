@@ -1,0 +1,3 @@
+[{"results": [
+  {"campaign": {"resourceName": "customers/2220000001/campaigns/3300000009", "id": "3300000009", "name": "Tokyo Launch"}, "metrics": {"clicks": "5", "costMicros": "1234567890", "impressions": "90"}, "segments": {"date": "2026-11-27"}}
+ ], "fieldMask": "campaign.id", "requestId": "req-fictional-r5"}]

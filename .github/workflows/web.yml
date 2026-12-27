@@ -1,0 +1,236 @@
+name: web
+
+# The frontend part of the full tier: unit, browser and visual tests. Called by ci.yml, which decides
+# when it runs and holds the static checks and the build. Every job here runs on every call.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # The non-browser Vitest projects of every package, in two shards that run in parallel. Vitest
+  # deals each package's test files across the shards by file (`--shard`), so every file runs in
+  # exactly one shard; `--passWithNoTests` covers a small package whose shard gets no file. Each
+  # shard installs once and takes about 22 minutes (2026-12-25).
+  unit:
+    name: unit (${{ matrix.shard }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        env:
+          # Vitest leaves one core free by default, which is half of this runner: 44 billed minutes
+          # instead of 64.
+          VITEST_MAX_WORKERS: '2'
+        run: pnpm -r --if-present run test:unit --shard=${{ matrix.shard }} --passWithNoTests
+
+      # dist/, reports/, storybook-static/ and node_modules are gitignored, so they do not show here.
+      - name: Tests left the tree unchanged
+        run: |
+          changed="$(git status --porcelain -- apps packages)"
+          if [ -n "$changed" ]; then
+            echo "The job changed tracked or untracked files:"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # The shard "1/4" has a slash, which artifact names do not allow.
+          name: web-reports-unit-${{ strategy.job-index }}
+          path: |
+            apps/web/reports/
+            packages/ui/reports/
+            packages/editor/reports/
+            packages/charts/reports/
+          if-no-files-found: ignore
+
+  # apps/web's browser tests (191 files, 985 tests: the browser project plus the light and dark
+  # stories projects) ran in one Vitest process of about 650 s. On 2026-11-02 and 2026-11-03 that
+  # process lost its Chromium connection mid-run (`[birpc] rpc is closed, cannot call
+  # "createTesters"` after a WebSocket close). Five files never ran
+  # and the job exited 1. The fix is the one the unit job uses: `web` runs in three shards
+  # (`--shard=N/3`), each with its own runner and Chromium, so one process takes about a third of
+  # the files and lives about a third as long. Vitest deals the files of all three projects
+  # across the shards, so every file runs in exactly one shard. Three, not two, because the
+  # crash grew with run length and the shards are still well under the 20-minute limit; the
+  # small packages (ui, editor, charts, media) are not sharded. No Vitest runner option
+  # (file parallelism, isolation) was changed. The dev:mock smoke test and the Storybook build
+  # do not depend on the shard, so they run once, in shard 1. The required `web` check
+  # aggregates every entry of this matrix through `needs`, so the new names need no change there.
+  browser:
+    name: browser (${{ matrix.name }})
+    # x64: on Arm these tests took longer in the full run of 2026-12-25 and two of them failed on timing;
+    # the lower price does not pay for a re-run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ui
+            filter: '@wrapt/ui'
+          - name: editor
+            filter: '@wrapt/editor'
+          - name: charts
+            filter: '@wrapt/charts'
+          - name: media
+            filter: '@wrapt/media'
+          - name: web-1
+            filter: web
+            shard: '1/3'
+          - name: web-2
+            filter: web
+            shard: '2/3'
+          - name: web-3
+            filter: web
+            shard: '3/3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright version
+        id: playwright
+        run: |
+          version="$(pnpm --filter ${{ matrix.filter }} exec playwright --version | tail -n 1 | awk '{print $NF}')"
+          # An empty version would give every Playwright release the same cache key.
+          if [ -z "$version" ]; then echo "Could not read the Playwright version"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Playwright browser cache
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+
+      # No --with-deps and no apt: the runner image already has Chromium's shared libraries, and
+      # apt took 6 to 12 minutes on a slow mirror. If a future image lacks one, Playwright's launch
+      # check names the missing package; the fix is then an `install-deps` step here.
+      - name: Install Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter ${{ matrix.filter }} exec playwright install --only-shell chromium
+
+      - name: Browser tests
+        run: pnpm --filter ${{ matrix.filter }} test:browser ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
+
+      # The dev:mock smoke test is a node-project test that drives Chromium; only web shard 1 runs it.
+      - name: dev:mock smoke test
+        if: matrix.name == 'web-1'
+        run: pnpm --filter web exec vitest run --project node scripts/dev-mock.e2e.test.ts
+        env:
+          WRAPT_E2E: '1'
+
+      # storybook-static/ is gitignored; building it before the tree check proves it writes nothing tracked.
+      - name: Storybook build
+        if: matrix.name != 'web-2' && matrix.name != 'web-3'
+        run: pnpm --filter ${{ matrix.filter }} storybook:build
+
+      # dist/, reports/, storybook-static/ and node_modules are gitignored, so they do not show here.
+      - name: Build left the tree unchanged
+        run: |
+          changed="$(git status --porcelain -- apps packages)"
+          if [ -n "$changed" ]; then
+            echo "The job changed tracked or untracked files:"
+            git status
+            git diff
+            exit 1
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-browser-${{ matrix.name }}
+          path: |
+            apps/web/reports/
+            packages/ui/reports/
+            packages/editor/reports/
+            packages/charts/reports/
+          if-no-files-found: ignore
+
+  visual:
+    name: visual (${{ matrix.shard }}/4)
+    # x64: the baselines are pixel-exact for linux/amd64 (ADR-0025).
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # Playwright keeps workers: 1 for determinism, so the captures are sharded instead. It deals
+    # single tests across the shards (fullyParallel in the visual config), not whole spec files,
+    # which would take 7 to 17 minutes. With four shards each takes up to 20 minutes.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build visual mock app
+        run: pnpm --filter web visual:build
+
+      # Build on the runner; only the comparison needs the pinned Chromium and fonts.
+      - name: Visual comparison
+        run: |
+          docker run --rm --platform linux/amd64 --ipc=host \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e WRAPT_VISUAL_PORT \
+            --volume "$PWD:/workspace" --workdir /workspace/apps/web \
+            mcr.microsoft.com/playwright:v1.64.1-noble \
+            npx playwright test -c /workspace/apps/web/playwright.visual.config.ts \
+              --shard=${{ matrix.shard }}/4
+
+      - name: Upload visual report and diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-reports-visual-${{ matrix.shard }}
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/
+          if-no-files-found: ignore

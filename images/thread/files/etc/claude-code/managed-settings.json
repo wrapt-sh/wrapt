@@ -1,0 +1,36 @@
+{
+  "env": {
+    "CLAUDE_CODE_DISABLE_WEB_FETCH": "1",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "MCP_SDK_GENERATION": "v2",
+    "WRAPT_FORMAT": "json",
+    "ENABLE_TOOL_SEARCH": "true"
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "wrapt-threadd hook SessionStart", "timeout": 5 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "wrapt-threadd hook UserPromptSubmit", "timeout": 5 } ] }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "wrapt-threadd hook PreToolUse", "timeout": 5 } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "wrapt-threadd hook PostToolUse", "timeout": 5 } ] }
+    ],
+    "Notification": [
+      { "hooks": [ { "type": "command", "command": "wrapt-threadd hook Notification", "timeout": 5 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "wrapt-threadd hook Stop", "timeout": 5 } ] }
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "wrapt": { "source": { "source": "directory", "path": "/opt/wrapt/plugins" } }
+  },
+  "enabledPlugins": {
+    "wrapt@wrapt": true
+  }
+}

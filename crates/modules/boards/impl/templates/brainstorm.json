@@ -1,0 +1,130 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "brainstorm",
+  "title": "Brainstorm",
+  "description": "A topic in the middle and idea stickies around it.",
+  "category": "Brainstorm"
+ },
+ "items": [
+  {
+   "id": "bs0000000001",
+   "t": "shape",
+   "x": -200,
+   "y": -100,
+   "w": 400,
+   "h": 200,
+   "z": "a01",
+   "text": "How might we make weekly planning faster?",
+   "s": {
+    "shape": "ellipse",
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "bs0000000002",
+   "t": "sticky",
+   "x": -700,
+   "y": -420,
+   "w": 220,
+   "h": 160,
+   "z": "a02",
+   "text": "Agenda ready the day before",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "bs0000000003",
+   "t": "sticky",
+   "x": -100,
+   "y": -520,
+   "w": 220,
+   "h": 160,
+   "z": "a03",
+   "text": "One shared sheet for all teams",
+   "s": {
+    "fill": "pink"
+   }
+  },
+  {
+   "id": "bs0000000004",
+   "t": "sticky",
+   "x": 500,
+   "y": -420,
+   "w": 220,
+   "h": 160,
+   "z": "a04",
+   "text": "Ten minutes per topic",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "bs0000000005",
+   "t": "sticky",
+   "x": -800,
+   "y": -60,
+   "w": 220,
+   "h": 160,
+   "z": "a05",
+   "text": "Skip status updates",
+   "s": {
+    "fill": "orange"
+   }
+  },
+  {
+   "id": "bs0000000006",
+   "t": "sticky",
+   "x": 550,
+   "y": -60,
+   "w": 220,
+   "h": 160,
+   "z": "a06",
+   "text": "Rotate the facilitator",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "bs0000000007",
+   "t": "sticky",
+   "x": -700,
+   "y": 300,
+   "w": 220,
+   "h": 160,
+   "z": "a07",
+   "text": "Record the decisions",
+   "s": {
+    "fill": "pink"
+   }
+  },
+  {
+   "id": "bs0000000008",
+   "t": "sticky",
+   "x": -100,
+   "y": 380,
+   "w": 220,
+   "h": 160,
+   "z": "a08",
+   "text": "Async voting before the call",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "bs0000000009",
+   "t": "sticky",
+   "x": 500,
+   "y": 300,
+   "w": 220,
+   "h": 160,
+   "z": "a09",
+   "text": "A standing parking lot",
+   "s": {
+    "fill": "orange"
+   }
+  }
+ ]
+}

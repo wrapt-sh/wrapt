@@ -1,0 +1,10 @@
+slug: week_two_retention
+name: Week two retention
+source: product
+namespace: toucan
+type: retention
+unit: account
+population: { anchor: { event: workspace_created } }
+outcome: { event: import_started }
+window: { from: anchor, offset: 7d, length: 7d }
+grain: week

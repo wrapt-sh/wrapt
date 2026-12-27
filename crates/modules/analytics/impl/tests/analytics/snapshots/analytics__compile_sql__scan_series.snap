@@ -1,0 +1,5 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: series
+---
+SELECT timestamp AS t FROM t1_analytics.events AS e WHERE property_id IN {p1:Array(UInt16)} AND namespace = {p2:String} AND event IN {p3:Array(String)} AND timestamp >= {p4:DateTime64(3, 'UTC')} AND timestamp < {p5:DateTime64(3, 'UTC')} AND is_bot = 0 AND is_internal = 0 AND environment = {p6:String} AND consent_analytics != 'denied' LIMIT 1 BY uuid

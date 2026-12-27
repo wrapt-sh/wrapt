@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.runner.changed`: an administrator created, changed, enabled or disabled a runner\nprofile, or set a default. Organisation-visible; carries names only, never a secret or a\nconfig value.",
+  "properties": {
+    "action": {
+      "description": "`created`, `updated`, `enabled`, `disabled` or `default_set`.",
+      "type": "string"
+    },
+    "by": {
+      "description": "The administrator.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The profile; for `default_set` the profile chosen, `null` for \"none\".",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "scope": {
+      "description": "For `default_set`: `instance`, or the project id the default belongs to.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "description": "The profile's version after the change (absent for `default_set`).",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "action",
+    "by"
+  ],
+  "title": "RunnerChangedV1",
+  "type": "object"
+}

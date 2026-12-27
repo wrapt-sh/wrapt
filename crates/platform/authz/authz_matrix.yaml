@@ -1,0 +1,245 @@
+# Authorization matrix of wrapt-authz (ADR-0009, ADR-0010): one row per situation, the expected
+# outcome per action. Run by tests/matrix.rs through wrapt_testkit::authz::run_matrix.
+# The system principal is not listed: it is allowed everything (covered by tests/exhaustive.rs).
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "admin reads and does everything on an org task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: allow }
+  - name: "member on an org task: all but admin"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "guest outside the acl sees nothing on an org task"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "guest in the acl of an org task is capped at write"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "guest in the acl of a restricted task"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "guest through a group in a restricted acl"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 2, acl_group: true }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "guest outside a restricted acl"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member outside a restricted acl sees nothing"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member in a restricted acl"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member through a group in a restricted acl"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 1, acl_group: true }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "admin outside a restricted acl sees nothing"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in a restricted acl"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: allow }
+  - name: "member without revenue cannot see a revenue task"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member holding revenue sees a revenue task"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member holding only other classes cannot see a revenue task"
+    principal: { role: member, kind: session, data_classes: [crm.pii], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in the acl without revenue still cannot see a revenue task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member without crm.pii cannot see a crm.pii task"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "crm.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member holding crm.pii sees a crm.pii task"
+    principal: { role: member, kind: session, data_classes: [crm.pii], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "crm.pii" }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member holding only other classes cannot see a crm.pii task"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "crm.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in the acl without crm.pii still cannot see a crm.pii task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: "crm.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member without recordings.private cannot see a recordings.private task"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "recordings.private" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member holding recordings.private sees a recordings.private task"
+    principal: { role: member, kind: session, data_classes: [recordings.private], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "recordings.private" }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member holding only other classes cannot see a recordings.private task"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "recordings.private" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in the acl without recordings.private still cannot see a recordings.private task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: "recordings.private" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member without analytics.pii cannot see a analytics.pii task"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "analytics.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member holding analytics.pii sees a analytics.pii task"
+    principal: { role: member, kind: session, data_classes: [analytics.pii], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "analytics.pii" }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member holding only other classes cannot see a analytics.pii task"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "analytics.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in the acl without analytics.pii still cannot see a analytics.pii task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: "analytics.pii" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member without secrets cannot see a secrets task"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "secrets" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "member holding secrets sees a secrets task"
+    principal: { role: member, kind: session, data_classes: [secrets], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "secrets" }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "member holding only other classes cannot see a secrets task"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "secrets" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "admin in the acl without secrets still cannot see a secrets task"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: "secrets" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "guest in the acl without the class cannot see a classed task"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "guest in the acl holding the class sees it"
+    principal: { role: guest, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "agent: the ceiling stops delete, share and admin"
+    principal: { role: admin, kind: agent, data_classes: [], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "agent holding secrets still cannot see secrets"
+    principal: { role: admin, kind: agent, data_classes: [secrets], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "secrets" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "agent holding revenue sees revenue"
+    principal: { role: admin, kind: agent, data_classes: [revenue], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "agent scoped to tasks:write"
+    principal: { role: admin, kind: agent, data_classes: [], scopes: [tasks:write], agent: true, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "limited agent: a listed entity of a limited module is reachable"
+    principal: { role: admin, kind: agent, data_classes: [], scopes: [tasks:write], agent: true, in_acl: false, groups: 0, limit: in }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "limited agent: an unlisted entity of a limited module is not found"
+    principal: { role: admin, kind: agent, data_classes: [], scopes: [tasks:write], agent: true, in_acl: false, groups: 0, limit: out }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "limited agent: the limit never widens a restricted entity"
+    principal: { role: admin, kind: agent, data_classes: [], scopes: [tasks:write], agent: true, in_acl: false, groups: 0, limit: in }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat with tasks:read only reads"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:read], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: forbidden, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "pat with tasks:write cannot comment or administer"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "pat with tasks:write and comments:write comments"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:write, comments:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "pat with tasks:admin and comments:write"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:admin, comments:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: allow }
+  - name: "pat with tasks:admin but a member role is still not an admin"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [tasks:admin, comments:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "pat with comments:write only has no module read"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [comments:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat with only another module scope sees no task"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [notes:read], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat with an empty scope list sees nothing"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat without the dc scope cannot see a revenue task"
+    principal: { role: admin, kind: pat, data_classes: [revenue], scopes: [tasks:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat with the dc scope but no held class cannot see it"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:write, dc:revenue], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat with the dc scope and the held class sees it"
+    principal: { role: admin, kind: pat, data_classes: [revenue], scopes: [tasks:read, dc:revenue], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: allow, comment: forbidden, write: forbidden, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "pat dc scope for another class does not help"
+    principal: { role: admin, kind: pat, data_classes: [revenue, crm.pii], scopes: [tasks:read, dc:crm.pii], agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "pat guest in the acl with write scope"
+    principal: { role: guest, kind: pat, data_classes: [], scopes: [tasks:write], agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "a scoped pat never reads a module outside the module list"
+    principal: { role: admin, kind: pat, data_classes: [], scopes: [tasks:admin], agent: false, in_acl: false, groups: 0 }
+    resource: { module: widgets, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "a session reads any module name"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: widgets, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "a service account is a plain member"
+    principal: { role: member, kind: service_account, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }
+  - name: "a ticket follows the role"
+    principal: { role: guest, kind: ticket, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: forbidden, share: forbidden, admin: forbidden }
+  - name: "a system-kind principal for another user is not the system"
+    principal: { role: member, kind: system, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, delete: not_found, share: not_found, admin: not_found }
+  - name: "a system-kind member is capped like a member"
+    principal: { role: member, kind: system, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: tasks, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }

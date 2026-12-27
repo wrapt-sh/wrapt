@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# wrapt-apply-environment: render the environment-specific configuration of a thread sandbox
+# from one JSON document (AG1 plan section 5.3). Run as root by whoever starts the sandbox
+# (threadd later, the contract tests now), on every start and resume.
+#
+#   wrapt-apply-environment [FILE|-]        (JSON on stdin when no file is given)
+#
+# Document (every field except "version" is optional; unknown fields are rejected):
+#   { "version": 1,
+#     "proxy":     { "http": URL, "https": URL, "no_proxy": [host, ...] },
+#     "docker":    { "registry_mirrors": [URL, ...], "insecure_registries": [host[:port], ...] },
+#     "endpoints": { "wrapt_url": URL, "wrapt_mcp_url": URL, "otel_endpoint": URL },
+#     "threadd":   { "tunnel_addr": "host:port", "tunnel_server_name": "dns.name" },
+#     "ssh_user_ca": "ssh-ed25519 AAAA... comment" }
+#
+# The document carries no credential: unknown fields, field names containing token, key, secret,
+# password or auth, URLs with user info, non-http(s) schemes, shell metacharacters and private key
+# material are rejected with exit status 2 BEFORE anything is written. Otherwise every output is
+# rendered into a staging directory and then installed atomically; unchanged files are not touched,
+# so a second run leaves byte-identical files. Nothing is restarted: the caller restarts docker and
+# ssh when they were already running.
+#
+# Endpoints in the document are Wrapt's. threadd's loopback MCP forwarder reads WRAPT_MCP_URL
+# from agent.env at request time and adds the current bearer it holds in memory. The wrapt CLI
+# wrapper reads WRAPT_TOKEN from /run/wrapt/agent-credentials.env at each invocation. A
+# company tool's static token and its own upstream URL arrive together at runtime; threadd passes them
+# through the runtime environment and the tmpfs file. This script never writes such a variable or either
+# credential.
+# The proxy block configures Docker only, never an agent environment.
+#
+# Outputs: /etc/docker/daemon.json, /etc/environment, /etc/profile.d/wrapt.sh,
+# /etc/wrapt/agent.env, /etc/codex/config.toml (from the template, when it exists),
+# /etc/wrapt/threadd.json, <dev home>/.docker/config.json, /run/wrapt/ssh/user_ca.pub.
+# `--codex-default` renders only /etc/codex/config.toml, without optional blocks (image build).
+set -euo pipefail
+
+DOCKER_BASE="${WRAPT_DOCKER_BASE:-/etc/docker/daemon.base.json}"
+ENV_BASE="${WRAPT_ENV_BASE:-/etc/wrapt/environment.base}"
+CODEX_TEMPLATE="${WRAPT_CODEX_TEMPLATE:-/etc/codex/config.toml.tmpl}"
+DEV_USER=dev
+
+die() { echo "wrapt-apply-environment: $*" >&2; exit "${2:-1}"; }
+
+# render_codex <out>: the Codex system config from the template. Directive lines (`# {{if NAME}}` ...
+# `# {{end}}`) are dropped, a block is kept only when NAME has a value; {{NAME}} is replaced by it.
+# The values come from the variables wrapt_mcp_url, otel_endpoint and wrapt_url.
+render_codex() {
+  awk -v mcp="${wrapt_mcp_url:-}" -v otel="${otel_endpoint:-}" -v wrapt="${wrapt_url:-}" '
+    function val(n) {
+      if (n == "WRAPT_MCP_URL") return mcp
+      if (n == "OTEL_ENDPOINT") return otel
+      if (n == "WRAPT_URL") return wrapt
+      return ""
+    }
+    /^[ \t]*#[ \t]*\{\{if [A-Z_]+\}\}[ \t]*$/ { n = $0; sub(/^.*\{\{if /, "", n); sub(/\}\}.*$/, "", n); skip = (val(n) == ""); next }
+    /^[ \t]*#[ \t]*\{\{end\}\}[ \t]*$/ { skip = 0; next }
+    skip { next }
+    {
+      line = $0; out = ""
+      while (match(line, /\{\{[A-Z_]+\}\}/)) {
+        n = substr(line, RSTART + 2, RLENGTH - 4)
+        out = out substr(line, 1, RSTART - 1) val(n)
+        line = substr(line, RSTART + RLENGTH)
+      }
+      print out line
+    }' "$CODEX_TEMPLATE" >"$1"
+  if grep -q '{{' "$1"; then die "unexpanded placeholder in the rendered Codex config"; fi
+}
+
+# --codex-default: render the template with no optional block to /etc/codex/config.toml and stop.
+# The image build uses it so that Codex is configured before any environment is applied.
+if [ "${1:-}" = "--codex-default" ]; then
+  [ -f "$CODEX_TEMPLATE" ] || die "missing $CODEX_TEMPLATE"
+  tmp="$(mktemp)"
+  render_codex "$tmp"
+  install -d -m 0755 "$(dirname "${WRAPT_CODEX_CONFIG:-/etc/codex/config.toml}")"
+  install -m 0644 -o root -g root "$tmp" "${WRAPT_CODEX_CONFIG:-/etc/codex/config.toml}"
+  rm -f "$tmp"
+  exit 0
+fi
+
+# --- read the document ----------------------------------------------------------------------------
+src="${1:--}"
+if [ "$src" = "-" ]; then
+  doc="$(cat)"
+else
+  [ -r "$src" ] || die "cannot read $src"
+  doc="$(cat "$src")"
+fi
+[ -n "$doc" ] || die "empty document" 2
+
+# --- validate (nothing is written on failure) ---------------------------------------------------------
+read -r -d '' VALIDATE <<'JQ' || true
+def isurl: type == "string"
+  and test("^https?://[A-Za-z0-9._~:/?#\\[\\]@%+=,!-]+$")
+  and (test("^https?://[^/?#]*@") | not);
+def chk_url($path): if . == null or isurl then empty
+  else "invalid URL at \($path) (http or https only, no user info, no shell metacharacters)" end;
+def unknown($prefix; $allowed): (keys_unsorted - $allowed)[] | "unknown field \($prefix)\(.)";
+def strings_of($path; $re): if . == null then empty
+  elif type == "array" and all(.[]; type == "string" and test($re)) then empty
+  else "invalid \($path): expected an array of plain host names" end;
+def isdns: type == "string" and length <= 253
+  and test("^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\\.?\\z");
+def isaddr: if type == "string" and test("^(?<host>[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\]):(?<port>[0-9]{1,5})\\z")
+  then capture("^(?<host>[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\]):(?<port>[0-9]{1,5})\\z")
+    | ((.host | isdns) or (.host | test("^\\[[0-9A-Fa-f]*:[0-9A-Fa-f:]+\\]\\z")))
+      and (.port | tonumber | . >= 1 and . <= 65535)
+  else false end;
+
+if type != "object" then ["the document must be a JSON object"] else
+[
+  ([.. | objects | keys_unsorted[] | select(ascii_downcase | test("token|key|secret|password|auth"))] | unique[]
+    | "credential-like field name: \(.)"),
+  unknown(""; ["version", "proxy", "docker", "endpoints", "ssh_user_ca", "threadd"]),
+  (if .version == 1 then empty else "version must be 1" end),
+  (if .proxy == null then empty elif (.proxy | type) != "object" then "proxy must be an object" else
+    (.proxy | unknown("proxy."; ["http", "https", "no_proxy"]),
+      (.http | chk_url("proxy.http")), (.https | chk_url("proxy.https")),
+      (.no_proxy | strings_of("proxy.no_proxy"; "^[A-Za-z0-9._:/\\[\\]-]+$"))) end),
+  (if .docker == null then empty elif (.docker | type) != "object" then "docker must be an object" else
+    (.docker | unknown("docker."; ["registry_mirrors", "insecure_registries"]),
+      (if .registry_mirrors == null then empty
+       elif (.registry_mirrors | type) == "array" then (.registry_mirrors[] | chk_url("docker.registry_mirrors"))
+       else "docker.registry_mirrors must be an array" end),
+      (.insecure_registries | strings_of("docker.insecure_registries"; "^[A-Za-z0-9.-]+(:[0-9]+)?(/[0-9]+)?$"))) end),
+  (if .endpoints == null then empty elif (.endpoints | type) != "object" then "endpoints must be an object" else
+    (.endpoints | unknown("endpoints."; ["wrapt_url", "wrapt_mcp_url", "otel_endpoint"]),
+      (.wrapt_url | chk_url("endpoints.wrapt_url")), (.wrapt_mcp_url | chk_url("endpoints.wrapt_mcp_url")),
+      (.otel_endpoint | chk_url("endpoints.otel_endpoint"))) end),
+  (if has("threadd") | not then empty
+   elif (.threadd | type) != "object" then "threadd must be an object"
+   else (.threadd | unknown("threadd."; ["tunnel_addr", "tunnel_server_name"]),
+     (if has("tunnel_addr") and (.tunnel_addr | isaddr | not)
+      then "threadd.tunnel_addr must be a plain host:port address" else empty end),
+     (if has("tunnel_server_name") and (.tunnel_server_name | isdns | not)
+      then "threadd.tunnel_server_name must be a DNS name" else empty end)) end),
+  (if .ssh_user_ca == null then empty
+   elif (.ssh_user_ca | type) == "string"
+        and (.ssh_user_ca | contains("\n") | not)
+        and (.ssh_user_ca | test("PRIVATE") | not)
+        and (.ssh_user_ca | test("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\\.com|sk-ecdsa-sha2-nistp256@openssh\\.com) [A-Za-z0-9+/]+=*( [ -~]*)?$"))
+   then empty else "ssh_user_ca must be a single-line public key" end)
+] end
+JQ
+
+if ! errors="$(jq -r "$VALIDATE | .[]" <<<"$doc" 2>&1)"; then
+  die "the document is not valid JSON: ${errors%%$'\n'*}" 2
+fi
+if [ -n "$errors" ]; then
+  {
+    echo "wrapt-apply-environment: invalid document, nothing was written:"
+    # shellcheck disable=SC2001
+    sed 's/^/  - /' <<<"$errors"
+  } >&2
+  exit 2
+fi
+
+# --- values ---------------------------------------------------------------------------------------
+j() { jq -r "$1" <<<"$doc"; }
+wrapt_url="$(j '.endpoints.wrapt_url // empty')"
+wrapt_mcp_url="$(j '.endpoints.wrapt_mcp_url // empty')"
+otel_endpoint="$(j '.endpoints.otel_endpoint // empty')"
+ssh_user_ca="$(j '.ssh_user_ca // empty')"
+dev_home="$(getent passwd "$DEV_USER" | cut -d: -f6)"
+[ -n "$dev_home" ] || die "user $DEV_USER does not exist"
+
+# --- render into a staging directory ---------------------------------------------------------------
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+
+# The Wrapt context endpoints every session needs. A company tool's upstream URL arrives at runtime.
+context_pairs() {
+  if [ -n "$wrapt_url" ]; then echo "WRAPT_URL=$wrapt_url"; fi
+  if [ -n "$wrapt_mcp_url" ]; then echo "WRAPT_MCP_URL=$wrapt_mcp_url"; fi
+}
+
+# /etc/environment: the baked base (PATH, toolchain paths) plus the generated lines (SSH sessions).
+{
+  if [ -f "$ENV_BASE" ]; then cat "$ENV_BASE"; fi
+  context_pairs
+} >"$stage/environment"
+# Make sure a base without a trailing newline does not glue lines together.
+# shellcheck disable=SC1003
+sed -i -e '$a\' "$stage/environment"
+
+# /etc/profile.d/wrapt.sh: the same for login shells (the console).
+{
+  echo "# Generated by wrapt-apply-environment. Do not edit."
+  context_pairs | while IFS= read -r kv; do printf "export %s='%s'\n" "${kv%%=*}" "${kv#*=}"; done
+} >"$stage/wrapt.sh"
+
+# /etc/wrapt/agent.env: the environment threadd gives agent processes (systemd EnvironmentFile format).
+# Agents start from a non-login shell, so it carries the context endpoints and telemetry settings
+# (agent processes only). Proxy settings are used by Docker only.
+{
+  context_pairs
+  if [ -n "$otel_endpoint" ]; then
+    echo "CLAUDE_CODE_ENABLE_TELEMETRY=1"
+    echo "OTEL_METRICS_EXPORTER=otlp"
+    echo "OTEL_LOGS_EXPORTER=otlp"
+    echo "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf"
+    echo "OTEL_EXPORTER_OTLP_ENDPOINT=$otel_endpoint"
+  fi
+} >"$stage/agent.env"
+
+# /etc/docker/daemon.json: the baked base merged with mirrors, insecure registries and proxies.
+[ -r "$DOCKER_BASE" ] || die "missing $DOCKER_BASE"
+jq -S --argjson d "$doc" '
+  . * (
+    (if ($d.docker.registry_mirrors // []) | length > 0 then {"registry-mirrors": $d.docker.registry_mirrors} else {} end)
+    + (if ($d.docker.insecure_registries // []) | length > 0 then {"insecure-registries": $d.docker.insecure_registries} else {} end)
+    + (( (if $d.proxy.http then {"http-proxy": $d.proxy.http} else {} end)
+       + (if $d.proxy.https then {"https-proxy": $d.proxy.https} else {} end)
+       + (if ($d.proxy.no_proxy // []) | length > 0 then {"no-proxy": ($d.proxy.no_proxy | join(","))} else {} end)
+       ) as $p | if $p == {} then {} else {proxies: $p} end))' "$DOCKER_BASE" >"$stage/daemon.json"
+
+# ~/.docker/config.json: client-side proxies merged into whatever else the file holds.
+docker_cfg="$dev_home/.docker/config.json"
+existing='{}'
+if [ -s "$docker_cfg" ] && jq -e 'type == "object"' "$docker_cfg" >/dev/null 2>&1; then existing="$(cat "$docker_cfg")"; fi
+jq -S --argjson d "$doc" '
+  (if $d.proxy.http or $d.proxy.https or (($d.proxy.no_proxy // []) | length > 0)
+   then .proxies.default = (
+          (if $d.proxy.http then {httpProxy: $d.proxy.http} else {} end)
+        + (if $d.proxy.https then {httpsProxy: $d.proxy.https} else {} end)
+        + (if ($d.proxy.no_proxy // []) | length > 0 then {noProxy: ($d.proxy.no_proxy | join(","))} else {} end))
+   else del(.proxies.default) end)
+  | if (.proxies // null) == {} then del(.proxies) else . end' <<<"$existing" >"$stage/docker-config.json"
+
+# /etc/codex/config.toml from the template (files/etc/codex/config.toml.tmpl).
+have_codex=0
+if [ -f "$CODEX_TEMPLATE" ]; then
+  have_codex=1
+  render_codex "$stage/codex-config.toml"
+fi
+
+# threadd reads its settings lazily after boot, and again on each tunnel reconnect.
+# Preserve exactly the supplied keys; no block removes settings from a prior start.
+if [ "$(j 'has("threadd")')" = true ]; then
+  jq -S '.threadd' <<<"$doc" >"$stage/threadd.json"
+fi
+
+# --- install atomically; unchanged files are left alone -----------------------------------------------
+# install_file <staged> <dest> <mode> <owner:group>
+install_file() {
+  local srcf="$1" dest="$2" mode="$3" owner="$4" dir tmp
+  dir="$(dirname "$dest")"
+  install -d -m 0755 "$dir"
+  if [ -f "$dest" ] && [ ! -L "$dest" ] && cmp -s "$srcf" "$dest" &&
+    [ "$(stat -c '%a %U:%G' "$dest")" = "${mode#0} $owner" ]; then
+    return 0
+  fi
+  tmp="$(mktemp "$dir/.$(basename "$dest").XXXXXX")"
+  cat "$srcf" >"$tmp"
+  chmod "$mode" "$tmp"
+  chown "$owner" "$tmp"
+  mv -f "$tmp" "$dest"
+}
+
+install_file "$stage/daemon.json" /etc/docker/daemon.json 0644 root:root
+install_file "$stage/environment" /etc/environment 0644 root:root
+install_file "$stage/wrapt.sh" /etc/profile.d/wrapt.sh 0644 root:root
+install_file "$stage/agent.env" /etc/wrapt/agent.env 0644 root:root
+if [ -f "$stage/threadd.json" ]; then
+  install_file "$stage/threadd.json" /etc/wrapt/threadd.json 0644 root:root
+else
+  rm -f /etc/wrapt/threadd.json
+fi
+if [ "$have_codex" = 1 ]; then install_file "$stage/codex-config.toml" /etc/codex/config.toml 0644 root:root; fi
+install -d -m 0700 -o "$DEV_USER" -g "$DEV_USER" "$dev_home/.docker"
+install_file "$stage/docker-config.json" "$docker_cfg" 0600 "$DEV_USER:$DEV_USER"
+if [ -n "$ssh_user_ca" ]; then
+  printf '%s\n' "$ssh_user_ca" >"$stage/user_ca.pub"
+  install -d -m 0755 /run/wrapt/ssh
+  install_file "$stage/user_ca.pub" /run/wrapt/ssh/user_ca.pub 0644 root:root
+else
+  rm -f /run/wrapt/ssh/user_ca.pub
+fi
+echo "wrapt-apply-environment: applied"

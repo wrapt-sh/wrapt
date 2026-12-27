@@ -1,0 +1,282 @@
+{
+  "generator": "stripe-python==16.0.1",
+  "note": "Fictional bodies and secrets. now is a fixed Unix time in seconds; tolerance is 300 s.",
+  "tolerance_secs": 300,
+  "vectors": [
+    {
+      "name": "valid single secret",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "valid unicode body",
+      "header": "t=1794999990,v1=61b9810857a79afe4952ff5ef7f01e113d6a6ef852e6d280a4aa99d3779cabfb",
+      "body": "{\"id\":\"evt_DT7aFixture0002\",\"object\":\"event\",\"type\":\"customer.updated\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0002\",\"object\":\"customer\",\"name\":\"Zoë Müller-山田 (fixture)\",\"email\":\"zoe@globex.example\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "roll: signed by the old secret",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretB0000000000000000",
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "roll: signed by the new secret",
+      "header": "t=1794999990,v1=471d5129d86e932bf75e54b2ffebcce92e79cdec03317af9634957bbf7a3b653",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000",
+        "whsec_DT7aFixtureSecretB0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "roll: header carries both signatures",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286,v1=471d5129d86e932bf75e54b2ffebcce92e79cdec03317af9634957bbf7a3b653",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretB0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "several v1, only the last is valid",
+      "header": "t=1794999990,v1=0000000000000000000000000000000000000000000000000000000000000000,v1=0f80607e0c66607d4eb9d14fe7529af00440dace4f4390791b3591fc89ec6ff0,v1=0000000000000000000000000000000000000000000000000000000000000000,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "v0 beside a valid v1",
+      "header": "t=1794999990,v0=0000000000000000000000000000000000000000000000000000000000000000,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "v0 only",
+      "header": "t=1794999990,v0=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "tampered body",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"June Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "wrong secret",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretB0000000000000000",
+        "whsec_DT7aFixtureSecretC0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "two v1, neither matches a secret",
+      "header": "t=1794999990,v1=471d5129d86e932bf75e54b2ffebcce92e79cdec03317af9634957bbf7a3b653,v1=0f80607e0c66607d4eb9d14fe7529af00440dace4f4390791b3591fc89ec6ff0",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "signature made over a different timestamp",
+      "header": "t=1794999991,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "exactly at the tolerance (past)",
+      "header": "t=1794999700,v1=3696ed08b9377822212779a1d1b4b07989f5f9ea85ac49364d58cfe6cff5e372",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "expired by one second",
+      "header": "t=1794999699,v1=ffe5a1d96d5fc03df9df1c1a95eb075527fd38945d2a6b083c328d6b95e1cb9a",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "expired long ago",
+      "header": "t=1794913600,v1=2226246a7a371196c84bec80106db36163f1edf4cbc21b6f77aab8c3c7d9dbb7",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature"
+    },
+    {
+      "name": "exactly at the tolerance (future)",
+      "header": "t=1795000300,v1=f19411fa5473c069d3f0b88372e8ec286fdf1f1cee5f8862c81d0b9490059dc9",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "ok"
+    },
+    {
+      "name": "future by one second beyond the tolerance",
+      "header": "t=1795000301,v1=481e5b14a9126392f6561e79124a068d9434e71ba1d5c32133818529d50cabae",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "bad_signature",
+      "library": "accepts"
+    },
+    {
+      "name": "malformed: no t",
+      "header": "v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: two t",
+      "header": "t=1794999990,t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed",
+      "library": "accepts"
+    },
+    {
+      "name": "malformed: t is not a number",
+      "header": "t=abc,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: non-hex v1",
+      "header": "t=1794999990,v1=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: v1 too short",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f972",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: v1 too long",
+      "header": "t=1794999990,v1=f84afd2dc0ce6c5ed5c1b5597679fb722587ca5ba81063f2a2a3f3d857f9728600",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: v1 in upper case",
+      "header": "t=1794999990,v1=F84AFD2DC0CE6C5ED5C1B5597679FB722587CA5BA81063F2A2A3F3D857F97286",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: a pair without =",
+      "header": "t=1794999990,v1",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: empty header",
+      "header": "",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    },
+    {
+      "name": "malformed: t only",
+      "header": "t=1794999990",
+      "body": "{\"id\":\"evt_DT7aFixture0001\",\"object\":\"event\",\"api_version\":\"2024-11-20.acacia\",\"created\":1794999990,\"livemode\":false,\"type\":\"customer.created\",\"data\":{\"object\":{\"id\":\"cus_DT7aFixture0001\",\"object\":\"customer\",\"email\":\"jane.roe@acme.example\",\"name\":\"Jane Roe (fixture)\"}}}",
+      "secrets": [
+        "whsec_DT7aFixtureSecretA0000000000000000"
+      ],
+      "now": 1795000000,
+      "expected": "malformed"
+    }
+  ]
+}

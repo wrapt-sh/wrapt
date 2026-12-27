@@ -1,0 +1,104 @@
+---
+source: crates/services/integrations/api/tests/integrations_api/contract.rs
+expression: "schemars::schema_for!(AdReportDayV1)"
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AdReportDayV1",
+  "description": "One day of one ad object: spend, impressions and clicks (`integrations.ad_report_day.synced`,\nversion 1). A daily item alone never zeroes anything; see [`AdReportRunV1`].",
+  "type": "object",
+  "properties": {
+    "ad_account_id": {
+      "description": "The platform's ad account id.",
+      "type": "string"
+    },
+    "amount_minor": {
+      "description": "Spend in minor units of `currency`.",
+      "type": "integer",
+      "format": "int64"
+    },
+    "clicks": {
+      "description": "Clicks of the day.",
+      "type": "integer",
+      "format": "int64"
+    },
+    "currency": {
+      "description": "ISO 4217 currency of the amount (the account's).",
+      "type": "string"
+    },
+    "date": {
+      "description": "The day, in the ad account's timezone.",
+      "type": "string"
+    },
+    "impressions": {
+      "description": "Impressions of the day.",
+      "type": "integer",
+      "format": "int64"
+    },
+    "object_id": {
+      "description": "The platform's object id.",
+      "type": "string"
+    },
+    "object_kind": {
+      "description": "Campaign or ad set.",
+      "$ref": "#/$defs/AdObjectKind"
+    },
+    "object_name": {
+      "description": "The object's name at read time.",
+      "type": "string"
+    },
+    "parent_object_id": {
+      "description": "The parent object id (an ad set's campaign), when there is one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "platform": {
+      "description": "The platform (`meta`).",
+      "type": "string"
+    },
+    "run_id": {
+      "description": "The run this row belongs to (the Campaigns `import_run` id).",
+      "type": "string"
+    },
+    "utm_values": {
+      "description": "The `utm_campaign` values found in the object's ads (tracking templates, URL tags).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "platform",
+    "ad_account_id",
+    "object_kind",
+    "object_id",
+    "object_name",
+    "date",
+    "amount_minor",
+    "currency",
+    "impressions",
+    "clicks",
+    "run_id"
+  ],
+  "$defs": {
+    "AdObjectKind": {
+      "description": "The kind of an object an ad report row is about.",
+      "oneOf": [
+        {
+          "description": "A campaign of the ad platform.",
+          "type": "string",
+          "const": "campaign"
+        },
+        {
+          "description": "An ad set (ad group) of a campaign.",
+          "type": "string",
+          "const": "adset"
+        }
+      ]
+    }
+  }
+}

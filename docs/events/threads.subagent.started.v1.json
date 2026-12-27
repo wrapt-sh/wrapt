@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.subagent.started` (TC7): the main agent started a subagent (a subagent-family tool\ncall). It carries ids and the call's own short label, never the prompt or the transcript.",
+  "properties": {
+    "kind": {
+      "description": "Its type, such as `Explore`; the tool name when the call names none.",
+      "type": "string"
+    },
+    "seq": {
+      "description": "The `seq` of the `tool.started` event in `channel:thread:TH-n/output`.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "title": {
+      "description": "What it was asked to do: the first line of the call's description.",
+      "type": "string"
+    },
+    "tool_use_id": {
+      "description": "The tool-use id of the call: the `parent` of the events the subagent produced.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool_use_id",
+    "kind",
+    "title",
+    "seq"
+  ],
+  "title": "SubagentStartedV1",
+  "type": "object"
+}

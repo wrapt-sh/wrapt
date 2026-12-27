@@ -1,0 +1,35 @@
+#!/bin/sh
+# Minimal AG1 start contract for AG2's VM tests. No credentials or guest Docker.
+set -eu
+[ "$#" -le 1 ] || exit 1
+
+# Slurping also rejects empty input and multiple JSON documents. Validate all
+# values used in /etc/environment before touching either destination file.
+document=$(jq -ces '
+  def text: type == "string" and (explode | all(. >= 32 and . != 127));
+  if length == 1 and (.[0] |
+    type == "object" and .version == 1 and
+    ((keys - ["version", "docker", "endpoints", "ssh_user_ca"]) | length == 0) and
+    (if has("docker") then (.docker | type == "object") else true end) and
+    (if has("endpoints") then (.endpoints | type == "object" and
+      (.wrapt_url | text) and (.wrapt_mcp_url | text)) else true end) and
+    (if has("ssh_user_ca") then (.ssh_user_ca | type == "string") else true end)
+  ) then .[0] else error("invalid environment document") end
+' "${1:--}" 2>/dev/null) || exit 1
+
+environment=$(printf '%s' "$document" | jq -r '
+  def entry($name; $value): "\($name)=\($value | @json)";
+  (if has("endpoints") then (.endpoints | [
+    entry("WRAPT_URL"; .wrapt_url), entry("WRAPT_MCP_URL"; .wrapt_mcp_url)
+  ]) else [] end) | .[]
+')
+
+mkdir -p /etc/wrapt
+env_tmp=$(mktemp /etc/.wrapt-environment.XXXXXX)
+doc_tmp=$(mktemp /etc/wrapt/.environment.XXXXXX)
+trap 'rm -f "$env_tmp" "$doc_tmp"' EXIT HUP INT TERM
+printf '%s\n' "$environment" > "$env_tmp"
+printf '%s\n' "$document" > "$doc_tmp"
+chmod 644 "$env_tmp" "$doc_tmp"
+mv -f "$env_tmp" /etc/environment
+mv -f "$doc_tmp" /etc/wrapt/environment.json

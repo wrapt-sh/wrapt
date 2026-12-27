@@ -1,0 +1,76 @@
+{
+  "name": "group-other-type",
+  "description": "a non-account group type appears in context.groups only",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "group",
+      "args": {
+        "userId": "user-1",
+        "groupId": "core",
+        "type": "team"
+      }
+    },
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "deploy"
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "group",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "groupId": "core",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          },
+          "groups": {
+            "team": "core"
+          }
+        }
+      },
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "deploy",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          },
+          "groups": {
+            "team": "core"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,539 @@
+---
+source: crates/apps/app/tests/mcp/mcp_loops.rs
+assertion_line: 107
+expression: loops_tools(&body)
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "loops get one loop by key such as L-12: its published and draft definitions (instructions, triggers, what it reads and may write, limits), status, owner and the next scheduled fires.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "description": "The loop key, such as L-12.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
+    "name": "loops_get",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Get a loop"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "loops run detail by loop key and run number: status, summary, result, error and the outputs it produced (notes, suggested tasks, proposals). Summary and error text are written by an agent and are marked untrusted.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "description": "The run number (run-5 is 5).",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ref": {
+          "description": "The loop key, such as L-12.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "number"
+      ],
+      "type": "object"
+    },
+    "name": "loops_get_run",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Get a run"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "loops list recurring agent work: find loops by status or owner, with their state, owner, last run and failure count. Returns a page of loops, newest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "The next_cursor of the previous page.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "description": "Page size, 1 to 100 (default 20).",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "owner_id": {
+          "description": "Only loops owned by this user id.",
+          "type": "string"
+        },
+        "project": {
+          "description": "The project slug or id, or `all`. Absent: your only project.",
+          "type": "string"
+        },
+        "status": {
+          "description": "Only loops in this status.",
+          "enum": [
+            "draft",
+            "active",
+            "paused",
+            "archived"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "loops_list",
+    "outputSchema": {
+      "properties": {
+        "items": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Pass as cursor for the next page; absent on the last page.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "True when the page ended early to stay within the result size; use next_cursor.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List loops"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "loops runs history of one loop, newest first: status, trigger, times, counts and the error class. Run summaries are text written by an agent and are marked untrusted. Runs whose content the caller may not see show counts only.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "The next_cursor of the previous page.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "description": "Page size, 1 to 100 (default 20).",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "ref": {
+          "description": "The loop key, such as L-12.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "description": "Only runs with this status.",
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled",
+            "skipped",
+            "timed_out",
+            "test"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
+    "name": "loops_list_runs",
+    "outputSchema": {
+      "properties": {
+        "items": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "description": "Pass as cursor for the next page; absent on the last page.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "True when the page ended early to stay within the result size; use next_cursor.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List runs of a loop"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "loops create a new loop as a draft with its first draft definition. A draft never runs on a schedule; a person reviews and publishes it. Repeating idempotency_key returns the loop the first call made.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "How sure you are, 0 to 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "definition": {
+          "description": "The draft definition: instructions, class, template, triggers, reads, writes, output, limits. Same shape as the REST API.",
+          "type": "object"
+        },
+        "idempotency_key": {
+          "description": "A key you choose for this change; repeating it returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "description": "The loop's name.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "project": {
+          "description": "The project slug or id to create the loop in. Absent: your only project.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why you are making the change.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task_ref": {
+          "description": "The task this loop is linked to, such as T-41.",
+          "maxLength": 64,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "name",
+        "definition"
+      ],
+      "type": "object"
+    },
+    "name": "loops_create",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Create a draft loop"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "loops report the result of the run you are in: a one-line summary and an optional structured result. Only the agent of a run can report, and only its own run.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "How sure you are, 0 to 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "A key you choose for this change; repeating it returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why you are making the change.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "result": {
+          "description": "A structured result, at most 16 KB."
+        },
+        "run_ref": {
+          "description": "Your own run, such as L-3/run-42; defaults to the run you are in.",
+          "maxLength": 64,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "summary": {
+          "description": "One line on what the run did.",
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "name": "loops_report_run",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Report a run"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "loops start a run now. mode test (default) runs the draft or current version, records what it would write and changes nothing; normal runs the published version for real and is limited to the owner or an admin on an active loop. Repeating idempotency_key returns the first run.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "How sure you are, 0 to 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "A key you choose for this change; repeating it returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "mode": {
+          "description": "test (default) records what it would do and changes nothing; normal is for the owner or an admin on an active loop.",
+          "enum": [
+            "test",
+            "normal"
+          ],
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why you are making the change.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref": {
+          "description": "The loop key, such as L-12.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "description": "Which version to run; defaults to draft for a test run and current for a normal run.",
+          "enum": [
+            "current",
+            "draft"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "name": "loops_run",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Run a loop"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": false,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "loops update the draft definition of a loop (instructions, triggers, reads, writes, limits). Only the draft changes; published versions never do, and publishing is a person's decision. Pass the loop's expected_version.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "How sure you are, 0 to 1.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "definition": {
+          "description": "The complete new draft definition.",
+          "type": "object"
+        },
+        "expected_version": {
+          "description": "The loop's version you read; a stale one is refused.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "A key you choose for this change; repeating it returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why you are making the change.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref": {
+          "description": "The loop key, such as L-12.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "ref",
+        "expected_version",
+        "definition"
+      ],
+      "type": "object"
+    },
+    "name": "loops_update",
+    "outputSchema": {
+      "type": "object"
+    },
+    "title": "Save a loop draft"
+  }
+]

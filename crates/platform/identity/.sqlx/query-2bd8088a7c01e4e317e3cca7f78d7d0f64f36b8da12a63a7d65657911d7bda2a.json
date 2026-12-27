@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.agent_token SET revoked_at = $2\n             WHERE grant_id = ANY($1) AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bd8088a7c01e4e317e3cca7f78d7d0f64f36b8da12a63a7d65657911d7bda2a"
+}

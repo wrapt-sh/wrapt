@@ -1,0 +1,149 @@
+{{- $full := include "wrapt.fullname" . -}}
+{{- $cluster := eq .Values.database.mode "cluster" -}}
+{{- if not (or $cluster (eq .Values.database.mode "external")) }}{{ fail "database.mode must be cluster or external" }}{{ end }}
+{{- /*
+The migration is an init container, not a Helm hook Job: a pre-install hook runs before this
+release's Secret and PostgreSQL exist, and a post-install hook would let the server start on an
+empty schema. An init container runs the same `wrapt-server migrate` before every start of the
+server (the migrations are expand-only and safe to repeat), after waiting for PostgreSQL.
+Mirrors the compose file's `migrate` service.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "wrapt.labels" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        {{- include "wrapt.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+      annotations:
+        {{- if .Values.setupTokenSha256 }}
+        wrapt.dev/setup-hash-checksum: {{ .Values.setupTokenSha256 | trim | sha256sum | quote }}
+        {{- end }}
+    spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: {{ .Values.fsGroup }}
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        {{- if $cluster }}
+        - name: wait-for-postgres
+          image: {{ .Values.postgres.image | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - 'i=0; until pg_isready -h {{ $full }}-postgres -p 5432; do i=$((i + 1)); [ "$i" -lt 150 ] || exit 1; sleep 2; done'
+        {{- end }}
+        - name: migrate
+          image: {{ include "wrapt.image" . | quote }}
+          command: ["wrapt-server", "migrate"]
+          envFrom:
+            - secretRef:
+                name: {{ $full }}-keys
+          env:
+            {{- include "wrapt.dbEnv" . | nindent 12 }}
+            {{- include "wrapt.originEnv" . | nindent 12 }}
+      containers:
+        - name: server
+          image: {{ include "wrapt.image" . | quote }}
+          command: ["wrapt-server", "serve", "--with-worker"]
+          envFrom:
+            - secretRef:
+                name: {{ $full }}-keys
+            {{- if .Values.setupTokenSha256 }}
+            - secretRef:
+                name: {{ $full }}-setup
+            {{- end }}
+          env:
+            {{- include "wrapt.dbEnv" . | nindent 12 }}
+            {{- include "wrapt.originEnv" . | nindent 12 }}
+            - name: WRAPT_ENV
+              value: selfhost
+            # Not loopback: the ingress reaches this server from other machines.
+            - name: WRAPT__IDENTITY__LOCAL_ACCESS__PUBLISHED_BIND
+              value: 0.0.0.0
+            # One proxy hop (the ingress) and HSTS: what compose's caddy.env sets.
+            - name: WRAPT__HTTP__TRUSTED_PROXY_HOPS
+              value: "1"
+            - name: WRAPT__HTTP__HSTS
+              value: "true"
+            - name: WRAPT__SERVER__LISTEN
+              value: 0.0.0.0:8080
+            - name: WRAPT__WEB__DIR
+              value: /app/dist
+            - name: WRAPT__FILES__BACKEND
+              value: local
+            - name: WRAPT__FILES__BUCKET_PREFIX
+              value: workplace
+            - name: WRAPT__FILES__LOCAL__DIR
+              value: /var/lib/wrapt/files
+            - name: WRAPT_PLUGINS_STORE_DIR
+              value: /var/lib/wrapt/plugins
+            - name: WRAPT__FILES__LOCAL__BLOB_LISTEN
+              value: 0.0.0.0:8090
+            - name: WRAPT__FILES__LOCAL__BLOB_ORIGIN
+              value: {{ include "wrapt.filesAddress" . | quote }}
+            {{- if .Values.runnerLinks }}
+            # The environment of `chart_target_env`: `target_env` with the sandbox listener on all
+            # addresses of the pod, so the ingress controller reaches the runner-link route (OV4g-K).
+            - name: WRAPT__THREADS__PAIRING__CORE_URL
+              value: {{ include "wrapt.address" . | quote }}
+            - name: WRAPT__SERVER__SANDBOX_LISTEN
+              value: 0.0.0.0:8081
+            {{- end }}
+            {{- if and .Values.runnerLinks .Values.runnerLinkProxyPeers }}
+            # The addresses your proxy connects from; the server trusts the client address they
+            # report on the three runner paths (OV4g-P). Listed by the operator only: the
+            # NetworkPolicy does not prove who a caller is.
+            - name: WRAPT__THREADS__PAIRING__PROXY_PEERS
+              value: {{ join "," .Values.runnerLinkProxyPeers | quote }}
+            {{- end }}
+          ports:
+            - name: app
+              containerPort: 8080
+            - name: files
+              containerPort: 8090
+            {{- if .Values.runnerLinks }}
+            # The sandbox listener, for the runner-link route only: its own Service, one ingress path.
+            - name: link
+              containerPort: 8081
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: app
+            periodSeconds: 5
+            failureThreshold: 60
+          volumeMounts:
+            - name: files
+              mountPath: /var/lib/wrapt/files
+            - name: plugins
+              mountPath: /var/lib/wrapt/plugins
+            - name: web
+              mountPath: /app/dist
+              readOnly: true
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: {{ $full }}-files
+        - name: plugins
+          persistentVolumeClaim:
+            claimName: {{ $full }}-plugins
+        # The built web app is an image volume (Kubernetes 1.33 or newer), as in the compose file.
+        - name: web
+          image:
+            reference: {{ include "wrapt.webImage" . | quote }}
+            pullPolicy: IfNotPresent

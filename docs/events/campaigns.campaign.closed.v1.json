@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "Decision": {
+      "description": "What to do next with a judged campaign.",
+      "oneOf": [
+        {
+          "const": "scale",
+          "description": "Do more of it.",
+          "type": "string"
+        },
+        {
+          "const": "iterate",
+          "description": "Change it and run again.",
+          "type": "string"
+        },
+        {
+          "const": "stop",
+          "description": "Do not run it again.",
+          "type": "string"
+        }
+      ]
+    },
+    "WindowKey": {
+      "description": "One of the four readout windows.",
+      "oneOf": [
+        {
+          "const": "launch_30",
+          "description": "Thirty days after launch.",
+          "type": "string"
+        },
+        {
+          "const": "launch_90",
+          "description": "Ninety days after launch.",
+          "type": "string"
+        },
+        {
+          "const": "stop_30",
+          "description": "Thirty days after the stop or completion.",
+          "type": "string"
+        },
+        {
+          "const": "stop_90",
+          "description": "Ninety days after the stop or completion.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.closed`.",
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/Decision",
+      "description": "The decision."
+    },
+    "met": {
+      "description": "Whether the goal was met.",
+      "type": "boolean"
+    },
+    "waived": {
+      "default": [],
+      "description": "Windows waived at closing.",
+      "items": {
+        "$ref": "#/$defs/WindowKey"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "met",
+    "decision"
+  ],
+  "title": "CampaignClosedV1",
+  "type": "object"
+}

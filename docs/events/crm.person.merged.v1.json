@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "MergedPersonRef": {
+      "description": "A person named in `crm.person.merged`. No name: it is personal data (ADR-0019).",
+      "properties": {
+        "id": {
+          "description": "The person id.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The key, `P-n`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.person.merged`; the subject is the surviving person (CC6 D7).",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/MergedPersonRef",
+      "description": "The loser."
+    },
+    "into": {
+      "$ref": "#/$defs/MergedPersonRef",
+      "description": "The survivor."
+    },
+    "merge_record": {
+      "description": "The `crm.merge_record` that holds the snapshot.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "into",
+    "merge_record"
+  ],
+  "title": "PersonMergedV1",
+  "type": "object"
+}

@@ -1,0 +1,453 @@
+{
+ "description": "Outputs of the CRM normalize_email/match_key and Analytics canonical_email/email_hmac as they were before DR2a (generated from the old functions). Pepper for email_hmac: test-pepper.",
+ "pepper": "test-pepper",
+ "used_by": {
+  "match_key": "crm",
+  "crm_normalize_email": "crm",
+  "canonical_email": "analytics",
+  "email_hmac": "analytics"
+ },
+ "vectors": [
+  {
+   "input": "jonas@kestrel-robotics.example",
+   "match_key": "jonas@kestrel-robotics.example",
+   "crm_normalize_email": {
+    "domain": "kestrel-robotics.example",
+    "email": "jonas@kestrel-robotics.example",
+    "match_key": "jonas@kestrel-robotics.example"
+   },
+   "canonical_email": "jonas@kestrel-robotics.example",
+   "email_hmac": "ab016be91e52ae597de48f8f30b115ca447f06a43c15665f6fc13548b9ce457d"
+  },
+  {
+   "input": "  Jonas@BÜCHER.example ",
+   "match_key": "jonas@xn--bcher-kva.example",
+   "crm_normalize_email": {
+    "domain": "xn--bcher-kva.example",
+    "email": "jonas@xn--bcher-kva.example",
+    "match_key": "jonas@xn--bcher-kva.example"
+   },
+   "canonical_email": "jonas@xn--bcher-kva.example",
+   "email_hmac": "484345b918f422fb6924fd6d96e3de6fb152f146bfc34e8eec4344a8aea267e7"
+  },
+  {
+   "input": "jonas@xn--bcher-kva.example",
+   "match_key": "jonas@xn--bcher-kva.example",
+   "crm_normalize_email": {
+    "domain": "xn--bcher-kva.example",
+    "email": "jonas@xn--bcher-kva.example",
+    "match_key": "jonas@xn--bcher-kva.example"
+   },
+   "canonical_email": "jonas@xn--bcher-kva.example",
+   "email_hmac": "484345b918f422fb6924fd6d96e3de6fb152f146bfc34e8eec4344a8aea267e7"
+  },
+  {
+   "input": "Jonas.Smith+news@Mail.Example",
+   "match_key": "jonas.smith@mail.example",
+   "crm_normalize_email": {
+    "domain": "mail.example",
+    "email": "jonas.smith+news@mail.example",
+    "match_key": "jonas.smith@mail.example"
+   },
+   "canonical_email": "jonas.smith+news@mail.example",
+   "email_hmac": "62d3ec54953f05f182bd43e339b4f882df8680690f1a80d804e84d6540e72a6e"
+  },
+  {
+   "input": "jon+tag@tags.example",
+   "match_key": "jon@tags.example",
+   "crm_normalize_email": {
+    "domain": "tags.example",
+    "email": "jon+tag@tags.example",
+    "match_key": "jon@tags.example"
+   },
+   "canonical_email": "jon+tag@tags.example",
+   "email_hmac": "72f61dcb8c70796773c2101c2d05a5452957a0d8891f0f1b280409b3de060e20"
+  },
+  {
+   "input": "+onlytag@tags.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "+onlytag@tags.example",
+   "email_hmac": "65fac09db4574af1f42cf76ff7443d52b3bc5fcacf32678272dc85f4bc1262fd"
+  },
+  {
+   "input": "first.last@gmail.com",
+   "match_key": "firstlast@gmail.com",
+   "crm_normalize_email": {
+    "domain": "gmail.com",
+    "email": "first.last@gmail.com",
+    "match_key": "firstlast@gmail.com"
+   },
+   "canonical_email": "first.last@gmail.com",
+   "email_hmac": "ea4f9816e6e4072e1308d0db226cad6d35889bb8ba614e2c2b892b4a7eed0ce0"
+  },
+  {
+   "input": "First.Last+promo@Gmail.com",
+   "match_key": "firstlast@gmail.com",
+   "crm_normalize_email": {
+    "domain": "gmail.com",
+    "email": "first.last+promo@gmail.com",
+    "match_key": "firstlast@gmail.com"
+   },
+   "canonical_email": "first.last+promo@gmail.com",
+   "email_hmac": "8e3db55689305131efff7a2908b23767314914d8ebf56a0c6eaecf80462b1c9c"
+  },
+  {
+   "input": "f.i.r.s.t@googlemail.com",
+   "match_key": "first@gmail.com",
+   "crm_normalize_email": {
+    "domain": "googlemail.com",
+    "email": "f.i.r.s.t@googlemail.com",
+    "match_key": "first@gmail.com"
+   },
+   "canonical_email": "f.i.r.s.t@googlemail.com",
+   "email_hmac": "5f3cbca312934e05fa49bb83426f12f72b091d02e863800906aeaa78f7e68548"
+  },
+  {
+   "input": "user.name@GoogleMail.com",
+   "match_key": "username@gmail.com",
+   "crm_normalize_email": {
+    "domain": "googlemail.com",
+    "email": "user.name@googlemail.com",
+    "match_key": "username@gmail.com"
+   },
+   "canonical_email": "user.name@googlemail.com",
+   "email_hmac": "d30431b27609a7dd7dae69d271f860fb8eae8d41de834a24e7a81c9f8bc63418"
+  },
+  {
+   "input": "user.name@workspace.example",
+   "match_key": "user.name@workspace.example",
+   "crm_normalize_email": {
+    "domain": "workspace.example",
+    "email": "user.name@workspace.example",
+    "match_key": "user.name@workspace.example"
+   },
+   "canonical_email": "user.name@workspace.example",
+   "email_hmac": "9d661f5436757aa882b006dc6de6e98abbbc17b69c0b58ae249d7d7f95fd1316"
+  },
+  {
+   "input": "a@b.c",
+   "match_key": "a@b.c",
+   "crm_normalize_email": {
+    "domain": "b.c",
+    "email": "a@b.c",
+    "match_key": "a@b.c"
+   },
+   "canonical_email": "a@b.c",
+   "email_hmac": "71a0ccaf965343e67b0927fa3b42af2f034a5613273fe1cb58bc66279aad2ee8"
+  },
+  {
+   "input": "no-at-sign.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "@nolocal.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "two@@ats.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "two@@ats.example",
+   "email_hmac": "e7e7f3adbbc93c312ebe45f8b8335903ed0d123f31da7747b7c3ee1ac70e06a9"
+  },
+  {
+   "input": "sp ace@spaces.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "tab\t@spaces.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@localhost",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "user@localhost",
+   "email_hmac": "5215adae89ff56a2c123c60dcaf2db633955150409307d65ef3b5b292d57e60e"
+  },
+  {
+   "input": "user@192.0.2.1",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@[2001:db8::1]",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@www.corp.example",
+   "match_key": "user@www.corp.example",
+   "crm_normalize_email": {
+    "domain": "www.corp.example",
+    "email": "user@www.corp.example",
+    "match_key": "user@www.corp.example"
+   },
+   "canonical_email": "user@www.corp.example",
+   "email_hmac": "9d020bbf08bf32a1b3c1a49af4e973b98d4e1478d1d69b42b683981762e884bc"
+  },
+  {
+   "input": "user@corp.example.",
+   "match_key": "user@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "user@corp.example",
+    "match_key": "user@corp.example"
+   },
+   "canonical_email": "user@corp.example",
+   "email_hmac": "cf4846b34e45a0a2ce13a11f671d52467d29c6d66c668e4c9943a18eaf7a1a50"
+  },
+  {
+   "input": "user@corp.example:8080",
+   "match_key": "user@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "user@corp.example",
+    "match_key": "user@corp.example"
+   },
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@corp.example/path",
+   "match_key": "user@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "user@corp.example",
+    "match_key": "user@corp.example"
+   },
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@..example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@foo.github.io",
+   "match_key": "user@foo.github.io",
+   "crm_normalize_email": {
+    "domain": "foo.github.io",
+    "email": "user@foo.github.io",
+    "match_key": "user@foo.github.io"
+   },
+   "canonical_email": "user@foo.github.io",
+   "email_hmac": "59e0362119a262e56fb78d136baaf04152e629dd55a75634d5dca322590a29f7"
+  },
+  {
+   "input": "user@team.co.uk",
+   "match_key": "user@team.co.uk",
+   "crm_normalize_email": {
+    "domain": "team.co.uk",
+    "email": "user@team.co.uk",
+    "match_key": "user@team.co.uk"
+   },
+   "canonical_email": "user@team.co.uk",
+   "email_hmac": "7abf700a1aea00099d4a80ef410ebf45e7d43cc316b7a885a029dedca6782704"
+  },
+  {
+   "input": "user@sub.team.co.uk",
+   "match_key": "user@sub.team.co.uk",
+   "crm_normalize_email": {
+    "domain": "sub.team.co.uk",
+    "email": "user@sub.team.co.uk",
+    "match_key": "user@sub.team.co.uk"
+   },
+   "canonical_email": "user@sub.team.co.uk",
+   "email_hmac": "40c8d784731b9f84f6aa3cd714684afb0965b3a543eeda22227e9062aa7a63ff"
+  },
+  {
+   "input": "user@co.uk",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "user@co.uk",
+   "email_hmac": "2a7768fdc958cba0ee64bb7abf745d9334363df9bb5e1e72f1f4f23a72347a28"
+  },
+  {
+   "input": "user@com",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "user@com",
+   "email_hmac": "ad64f3356bd9ea919688d6beccb75e75d770998cc3844802969ac0be41ed7190"
+  },
+  {
+   "input": "",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "   ",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@evil.example@corp.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "user@evil.example@corp.example",
+   "email_hmac": "350dfab3bc136676e228b0b9d2fa8569082582834dcb3ac7007b0edd465adc4e"
+  },
+  {
+   "input": "UPPER.CASE@CORP.EXAMPLE",
+   "match_key": "upper.case@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "upper.case@corp.example",
+    "match_key": "upper.case@corp.example"
+   },
+   "canonical_email": "upper.case@corp.example",
+   "email_hmac": "ebc945990b899492645a2e3579af8851d882450ccbf3fd77ccb7cc8c93c737ef"
+  },
+  {
+   "input": "dots.in.local@corp.example",
+   "match_key": "dots.in.local@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "dots.in.local@corp.example",
+    "match_key": "dots.in.local@corp.example"
+   },
+   "canonical_email": "dots.in.local@corp.example",
+   "email_hmac": "f4b181666236ff39dd58dea99c9b88b2fb405186df75d1ecbc77574649ac40c6"
+  },
+  {
+   "input": "a.b+c+d@corp.example",
+   "match_key": "a.b@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "a.b+c+d@corp.example",
+    "match_key": "a.b@corp.example"
+   },
+   "canonical_email": "a.b+c+d@corp.example",
+   "email_hmac": "7cb17d03fa8f70b9dba204be8b4cc3a34bb22a44943ff8622dd65d85a767bc45"
+  },
+  {
+   "input": "user@user:pw@host.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "user@user:pw@host.example",
+   "email_hmac": "6f3324961fdc4c370d1c9ba9f182fa5a9e703e251f4872872ca592baf9d7d0b9"
+  },
+  {
+   "input": "user@münchen.example",
+   "match_key": "user@xn--mnchen-3ya.example",
+   "crm_normalize_email": {
+    "domain": "xn--mnchen-3ya.example",
+    "email": "user@xn--mnchen-3ya.example",
+    "match_key": "user@xn--mnchen-3ya.example"
+   },
+   "canonical_email": "user@xn--mnchen-3ya.example",
+   "email_hmac": "25dc4011ad4132d5670682b971f76127e218ed99943f6b7b65c3197b5ecc000e"
+  },
+  {
+   "input": "über@münchen.example",
+   "match_key": "über@xn--mnchen-3ya.example",
+   "crm_normalize_email": {
+    "domain": "xn--mnchen-3ya.example",
+    "email": "über@xn--mnchen-3ya.example",
+    "match_key": "über@xn--mnchen-3ya.example"
+   },
+   "canonical_email": "über@xn--mnchen-3ya.example",
+   "email_hmac": "6d87657a7ba4f48accca8b138e5ec7eb12bc08f8b76f4dbc084acaac33477fcc"
+  },
+  {
+   "input": "x@xn--mnchen-3ya.example",
+   "match_key": "x@xn--mnchen-3ya.example",
+   "crm_normalize_email": {
+    "domain": "xn--mnchen-3ya.example",
+    "email": "x@xn--mnchen-3ya.example",
+    "match_key": "x@xn--mnchen-3ya.example"
+   },
+   "canonical_email": "x@xn--mnchen-3ya.example",
+   "email_hmac": "7fb5e28ae5d3913f886562ece38a8f6b2785001cbd5c0c7a552ec693a60028d0"
+  },
+  {
+   "input": "averyveryveryveryveryveryveryveryveryveryveryveryveryverylonglocalpart12345@long.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": "averyveryveryveryveryveryveryveryveryveryveryveryveryverylonglocalpart12345@long.example",
+   "email_hmac": "12ea137ba82d232cb789d00a0092f341467d6423873272db9c232344aa241ce8"
+  },
+  {
+   "input": "ünï@corp.example",
+   "match_key": "ünï@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "ünï@corp.example",
+    "match_key": "ünï@corp.example"
+   },
+   "canonical_email": "ünï@corp.example",
+   "email_hmac": "7aacc7fd92480fc894c2075ac1e43fdab7763250a826c1527602267be25d7804"
+  },
+  {
+   "input": "user@-bad-.example",
+   "match_key": "user@-bad-.example",
+   "crm_normalize_email": {
+    "domain": "-bad-.example",
+    "email": "user@-bad-.example",
+    "match_key": "user@-bad-.example"
+   },
+   "canonical_email": "user@-bad-.example",
+   "email_hmac": "489bbdfce11e3dbedc714975252cc2a9eef6731942351b2ab4f1bd12a2491171"
+  },
+  {
+   "input": "user@exa mple.example",
+   "match_key": null,
+   "crm_normalize_email": null,
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@corp.example?q=1",
+   "match_key": "user@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "user@corp.example",
+    "match_key": "user@corp.example"
+   },
+   "canonical_email": null,
+   "email_hmac": null
+  },
+  {
+   "input": "user@corp.example#frag",
+   "match_key": "user@corp.example",
+   "crm_normalize_email": {
+    "domain": "corp.example",
+    "email": "user@corp.example",
+    "match_key": "user@corp.example"
+   },
+   "canonical_email": null,
+   "email_hmac": null
+  }
+ ]
+}

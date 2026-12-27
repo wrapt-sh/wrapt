@@ -1,0 +1,21 @@
+{
+  "$schema": "https://marketplace.example/schema/wrapt-plugin.schema.json",
+  "plugin": {
+    "id": "sample-pack",
+    "name": "Sample skill pack",
+    "version": "0.1.0",
+    "kind": "skill-pack",
+    "tier": "content",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/sample-pack",
+    "authors": ["Example Maintainers"],
+    "description": "A fictional skill pack that shows the shape of a content plugin."
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "content": {
+    "skills": ["skills/*"]
+  }
+}

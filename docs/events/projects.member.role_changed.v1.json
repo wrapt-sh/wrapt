@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.member.role_changed` (version 1).",
+  "properties": {
+    "from": {
+      "description": "The role before.",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The role after.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The member.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "user_id",
+    "from",
+    "to"
+  ],
+  "title": "MemberRoleChangedV1",
+  "type": "object"
+}

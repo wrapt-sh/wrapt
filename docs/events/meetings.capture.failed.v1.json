@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.capture.failed`.",
+  "properties": {
+    "capture_id": {
+      "description": "The capture's id.",
+      "type": "string"
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "note_id": {
+      "description": "Granola's note id.",
+      "type": "string"
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The meeting owner, who gets the Inbox item.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "description": "A short stable code for the failure; never provider text.",
+      "type": "string"
+    },
+    "recipients": {
+      "default": [],
+      "description": "Who is told, when not just the owner: the meeting owner and the admins for `insights`.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "source": {
+      "description": "What failed, when it is not a note: `recording` for a native video recording (then\n`capture_id` is the recording's id and `note_id` is empty; CC1b D9).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stage": {
+      "default": null,
+      "description": "What failed: `import` (the default) or `insights`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "default": null,
+      "description": "The title, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "capture_id",
+    "note_id",
+    "reason",
+    "visibility"
+  ],
+  "title": "CaptureFailedV1",
+  "type": "object"
+}

@@ -1,0 +1,80 @@
+[package]
+name = "wrapt-threads"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-threads-api = { path = "../api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-console-api = { path = "../../../services/console/api" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-egress-api = { path = "../../../services/egress/api" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-files-api = { path = "../../../services/files/api" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-integrations-api = { path = "../../../services/integrations/api" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-loops-api = { path = "../../loops/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-runner-link = { path = "../../../sandbox/link" }
+wrapt-runner-pairing = { path = "../../../sandbox/pairing", features = ["client", "discovery"] }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-tunnel-api = { path = "../../../services/tunnel/api" }
+wrapt-shell-api = { path = "../../shell/api" }
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+flate2.workspace = true
+form_urlencoded.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+tower = { workspace = true, features = ["util"] }
+garde.workspace = true
+jiff.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+ring.workspace = true
+sha2.workspace = true
+secrecy.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+zip.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+serde_norway.workspace = true
+wrapt-runner-pairing = { path = "../../../sandbox/pairing", features = ["client", "discovery", "server"] }
+wrapt-runner-link = { path = "../../../sandbox/link", features = ["client"] }
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+http-body-util.workspace = true
+insta.workspace = true
+jsonschema.workspace = true
+tracing-subscriber.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

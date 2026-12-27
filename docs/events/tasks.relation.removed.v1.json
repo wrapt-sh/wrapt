@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "EventAcl": {
+      "description": "Wire-compatible with the platform's `AclSnapshot`, without depending on its implementation\ncrate. Relation and parent emitters compute `AclSnapshot::conjunction` before converting.",
+      "properties": {
+        "data_class": {
+          "default": null,
+          "description": "Data class, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principals": {
+          "description": "Principals in the computed snapshot, at most 100.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "visibility": {
+          "$ref": "#/$defs/TaskVisibility",
+          "description": "Organisation or restricted visibility."
+        }
+      },
+      "required": [
+        "visibility",
+        "principals"
+      ],
+      "type": "object"
+    },
+    "RelationKind": {
+      "description": "Relations owned by Tasks; all are mirrored in the graph.",
+      "oneOf": [
+        {
+          "const": "blocks",
+          "description": "This task blocks the target.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate_of",
+          "description": "This task duplicates the target.",
+          "type": "string"
+        },
+        {
+          "const": "relates_to",
+          "description": "A symmetric relationship.",
+          "type": "string"
+        }
+      ]
+    },
+    "TaskVisibility": {
+      "description": "The task's ADR-0009 visibility.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "Organisation members, plus explicitly listed guests.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Only the listed principals.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.relation.removed`; retains the former endpoint's conjunction ACL.",
+  "properties": {
+    "acl": {
+      "$ref": "#/$defs/EventAcl",
+      "description": "Conjunction of both endpoint ACLs."
+    },
+    "id": {
+      "description": "Relation id.",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/RelationKind",
+      "description": "Relation kind."
+    },
+    "target": {
+      "description": "Former target key.",
+      "type": "string"
+    },
+    "target_id": {
+      "description": "Former target task id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "target_id",
+    "target",
+    "acl"
+  ],
+  "title": "RelationRemovedV1",
+  "type": "object"
+}

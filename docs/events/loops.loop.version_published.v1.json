@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "LoopClass": {
+      "description": "How a run executes (LOOP-FR-20).",
+      "oneOf": [
+        {
+          "const": "workflow",
+          "description": "A coded template run as an ADR-0007 workflow.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "An `ai` crate tool loop without a machine.",
+          "type": "string"
+        },
+        {
+          "const": "sandbox",
+          "description": "A Claude Code or Codex session on a fresh VM.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `loops.loop.version_published` (version 1).",
+  "properties": {
+    "activated": {
+      "description": "Whether this publish activated the loop.",
+      "type": "boolean"
+    },
+    "class": {
+      "$ref": "#/$defs/LoopClass",
+      "description": "The class."
+    },
+    "previous_version": {
+      "default": null,
+      "description": "The version it replaced.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "template": {
+      "default": null,
+      "description": "The template, `id@rev`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "version": {
+      "description": "The version number now current.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "class",
+    "activated"
+  ],
+  "title": "LoopVersionPublishedV1",
+  "type": "object"
+}

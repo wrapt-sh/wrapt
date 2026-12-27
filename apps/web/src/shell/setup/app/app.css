@@ -1,0 +1,4 @@
+/* The styles of the app's bundle. Its root is this folder, so the shared screens beside it are
+   named here: without this the classes they use are not made. */
+@import '@wrapt/ui/styles.css';
+@source "..";

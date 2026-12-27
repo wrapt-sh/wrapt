@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                    SELECT 1 FROM threads.session_archive_part WHERE archive_id = $1\n                    AND (thread_id <> $2 OR agent <> $3 OR session_id <> $4 OR path <> $5\n                         OR sha256 <> $6 OR parts <> $7)\n                 ) AS \"mismatched!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mismatched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0e63f3c11d0b72a65ddaa3c6cae892ae7dcd4ead3d366d22b26907da5b7431c3"
+}

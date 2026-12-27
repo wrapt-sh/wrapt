@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.job SET state='cancelled', finished_at=$2, updated_at=$2 WHERE id=$1 AND state IN ('available','retryable')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a95af8a77557aaef7166f6fab976f18735c8ea36788599646404544761d5c12"
+}

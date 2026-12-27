@@ -1,0 +1,73 @@
+{
+  "now": "2026-10-28T10:00:00Z",
+  "account_id": "AcctFixture0001",
+  "client_id": "fixture-client-id.example",
+  "client_secret": "fixture-client-secret-example",
+  "users": [
+    {"id": "u-ada", "email": "ada.example@fixture.example", "first_name": "Ada", "last_name": "Example"},
+    {"id": "u-ben", "email": "ben.example@fixture.example", "first_name": "Ben", "last_name": "Example"},
+    {"id": "u-cy", "email": "cy.example@fixture.example", "first_name": "Cy", "last_name": "Example"}
+  ],
+  "meetings": [
+    {
+      "host_id": "u-ada",
+      "topic": "Fictional Weekly Standup",
+      "id": 81000000001,
+      "uuid": "std-20261027-AAA==",
+      "start_time": "2026-10-27T09:00:00Z",
+      "duration": 30,
+      "files": [
+        {"id": "f-std-1-video", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "completed", "size": 65536, "start": "2026-10-27T09:00:05Z", "end": "2026-10-27T09:29:50Z"},
+        {"id": "f-std-1-audio", "file_type": "M4A", "recording_type": "audio_only", "status": "completed", "size": 8192, "start": "2026-10-27T09:00:05Z", "end": "2026-10-27T09:29:50Z"},
+        {"id": "f-std-1-vtt", "file_type": "TRANSCRIPT", "recording_type": "audio_transcript", "status": "completed", "size": 2048, "start": "2026-10-27T09:00:05Z", "end": "2026-10-27T09:29:50Z"}
+      ]
+    },
+    {
+      "host_id": "u-ada",
+      "topic": "Fictional Weekly Standup",
+      "id": 81000000001,
+      "uuid": "/std-20261020//BBB==",
+      "start_time": "2026-10-20T09:00:00Z",
+      "duration": 25,
+      "files": [
+        {"id": "f-std-0-video", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "completed", "size": 49152, "start": "2026-10-20T09:00:04Z", "end": "2026-10-20T09:24:30Z"}
+      ]
+    },
+    {
+      "host_id": "u-ben",
+      "topic": "Fictional Northwind Demo",
+      "id": 82000000002,
+      "uuid": "dem-20261026-CCC==",
+      "start_time": "2026-10-26T14:00:00Z",
+      "duration": 60,
+      "files": [
+        {"id": "f-dem-1-part1", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "completed", "size": 40960, "start": "2026-10-26T14:00:10Z", "end": "2026-10-26T14:30:00Z"},
+        {"id": "f-dem-1-part2", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "completed", "size": 40960, "start": "2026-10-26T14:31:00Z", "end": "2026-10-26T15:00:00Z"},
+        {"id": "f-dem-1-chat", "file_type": "CHAT", "recording_type": "chat_file", "status": "completed", "size": 512, "start": "2026-10-26T14:00:10Z", "end": "2026-10-26T15:00:00Z"}
+      ]
+    },
+    {
+      "host_id": "u-cy",
+      "topic": "Fictional Contoso Review",
+      "id": 83000000003,
+      "uuid": "pro-20261028-DDD==",
+      "start_time": "2026-10-28T08:00:00Z",
+      "duration": 45,
+      "files": [
+        {"id": "f-pro-1-video", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "processing", "size": 0, "start": "2026-10-28T08:00:03Z", "end": "2026-10-28T08:44:00Z"},
+        {"id": "f-pro-1-audio", "file_type": "M4A", "recording_type": "audio_only", "status": "completed", "size": 4096, "start": "2026-10-28T08:00:03Z", "end": "2026-10-28T08:44:00Z"}
+      ]
+    },
+    {
+      "host_id": "u-ada",
+      "topic": "Fictional Quarterly Planning",
+      "id": 84000000004,
+      "uuid": "old-20260920-EEE==",
+      "start_time": "2026-09-20T13:00:00Z",
+      "duration": 90,
+      "files": [
+        {"id": "f-old-1-video", "file_type": "MP4", "recording_type": "shared_screen_with_speaker_view", "status": "completed", "size": 32768, "start": "2026-09-20T13:00:05Z", "end": "2026-09-20T14:29:00Z"}
+      ]
+    }
+  ]
+}

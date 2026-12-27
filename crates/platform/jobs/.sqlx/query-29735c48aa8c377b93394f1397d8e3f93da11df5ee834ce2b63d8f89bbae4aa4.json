@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.job SET cancel_requested=true, updated_at=$2 WHERE workflow_run_id=$1 AND state='running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29735c48aa8c377b93394f1397d8e3f93da11df5ee834ce2b63d8f89bbae4aa4"
+}

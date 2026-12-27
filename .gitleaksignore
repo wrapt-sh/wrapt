@@ -1,0 +1,3 @@
+# Accepted findings of the secret scan (.github/workflows/secrets.yml), one fingerprint a line.
+# Prefer a comment `gitleaks:allow` on the line itself: a fingerprint names a commit, and a squash
+# merge gives the change a new one.

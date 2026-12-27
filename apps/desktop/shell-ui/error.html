@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Wrapt</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body data-page="error">
+    <main class="wrap narrow">
+      <div class="card center">
+        <h1 id="title">Something went wrong</h1>
+        <p id="message" class="muted"></p>
+        <div class="actions"><a class="btn primary" href="index.html">Back to instances</a></div>
+      </div>
+    </main>
+    <script src="shell.js"></script>
+  </body>
+</html>

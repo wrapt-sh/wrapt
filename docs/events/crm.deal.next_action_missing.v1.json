@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.next_action_missing`, emitted by the hygiene job.",
+  "properties": {
+    "company": {
+      "description": "The company key.",
+      "type": "string"
+    },
+    "deal": {
+      "description": "The deal key.",
+      "type": "string"
+    },
+    "recipient": {
+      "description": "Who should hear of it: the deal owner, else the pipeline lead. Absent when neither is set.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "since": {
+      "description": "Since when the deal had no accepted open next action.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "deal",
+    "company",
+    "since"
+  ],
+  "title": "DealNextActionMissingV1",
+  "type": "object"
+}

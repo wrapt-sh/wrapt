@@ -1,0 +1,30 @@
+# Fixture migrator order.
+
+[[migrator]]
+schema = "events"
+crate = "wrapt-events"
+path = "crates/platform/events"
+
+[[migrator]]
+schema = "plugins"
+crate = "wrapt-plugins"
+path = "crates/services/plugins/impl"
+
+[[migrator]]
+schema = "fx_fnd"
+crate = "wrapt-fx_fnd"
+path = "crates/modules/fnd/impl"
+plugin = "fnd"
+delegates = ["dep"]
+
+[[migrator]]
+schema = "fx_dep"
+crate = "wrapt-fx_dep"
+path = "crates/modules/dep/impl"
+plugin = "dep"
+
+[[migrator]]
+schema = "fx_opt"
+crate = "wrapt-fx_opt"
+path = "crates/modules/opt/impl"
+plugin = "opt"

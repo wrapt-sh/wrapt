@@ -1,0 +1,19 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&config)
+---
+{
+  "generation": 3,
+  "repos": [
+    {
+      "egress": [
+        "registry.example",
+        "*.cdn.example"
+      ],
+      "harness_opt_in": {
+        "acme-harness": true
+      },
+      "repo": "wrapt-example/shop"
+    }
+  ]
+}

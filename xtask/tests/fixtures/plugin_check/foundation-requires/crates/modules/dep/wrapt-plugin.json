@@ -1,0 +1,38 @@
+{
+  "plugin": {
+    "id": "dep",
+    "name": "dep",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/dep",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "fnd": ">=0.1, <1"
+    },
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/dep/api",
+    "impl_crate": "crates/modules/dep/impl",
+    "schema": "fx_dep",
+    "legacy_module": "dep",
+    "migrations": "crates/modules/dep/impl/migrations",
+    "key_prefixes": [
+      "DE"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "fx_dep:read"
+    ]
+  }
+}

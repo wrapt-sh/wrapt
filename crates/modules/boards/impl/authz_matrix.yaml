@@ -1,0 +1,124 @@
+# Authorization matrix of the Boards module (ADR-0009, ADR-0010, ADR-0101): one row per situation,
+# the expected outcome per action. Run by tests/boards/matrix.rs through
+# wrapt_testkit::authz::run_matrix with `decide`, which is the ceiling every Boards service
+# method applies first.
+#
+# How the rows map to Boards: an `org` board is visible to every non-guest; a `restricted` board
+# lists its owner, users, groups and membership sets in `acl_principals`, so `in_acl: true` means
+# "listed on the board". The board role (viewer, commenter, editor, owner), `org_role`, the board
+# and caller agent policies (direct, review, read_only) narrow these outcomes further and are
+# covered by the role table in src/roles.rs and the service tests; `decide` does not know them.
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "org admin on an org board"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member on an org board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest on an org board"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest listed in a board ACL is capped"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "board member on a restricted board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "non-member on a restricted board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "org admin outside a restricted board"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "org admin who is a board member"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "guest outside a restricted board"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "owner on a private board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "another member on a private board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "org admin on someone else's restricted board"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member without the class on a classed board"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member with the class on a classed board"
+    principal: {"role": "member", "kind": "session", "data_classes": ["crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "pat with read scope on an org board"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["boards:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "pat with write scope on an org board"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["boards:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "pat with read and write scopes on an org board"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["boards:read", "boards:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "pat with another module's scopes on an org board"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["tasks:read", "tasks:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "pat with no scopes on an org board"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": [], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "pat with read and write scopes on a restricted board, not a member"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["boards:read", "boards:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "pat with read and write scopes on a restricted board, a member"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["boards:read", "boards:write"], "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "agent with no resource limit on an org board"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "agent with limit listing the board on an org board"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0, "limit": "in"}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "agent with limit listing another board on an org board"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0, "limit": "out"}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "agent on a restricted board, its person is a member"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "agent on a restricted board, its person is not a member"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "agent on a private board of its person"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "boards", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "agent of an org admin on an org board"
+    principal: {"role": "admin", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "boards", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}

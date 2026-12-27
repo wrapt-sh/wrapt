@@ -1,0 +1,10 @@
+{
+  "name": "driver-claude-interrupt",
+  "marker": "[[scenario:driver-claude-interrupt]]",
+  "steps": [
+    {
+      "text": "Delayed answer must be interrupted.",
+      "delay_ms": 30000
+    }
+  ]
+}

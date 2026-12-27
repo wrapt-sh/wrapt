@@ -1,0 +1,51 @@
+{
+  "name": "identify-traits",
+  "description": "identify with traits and an anonymous id",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "identify",
+      "args": {
+        "userId": "user-1",
+        "anonymousId": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        "traits": {
+          "email": "jane@acme.example",
+          "name": "Jane Doe"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "identify",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "anonymousId": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        "traits": {
+          "email": "jane@acme.example",
+          "name": "Jane Doe"
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      }
+    ]
+  }
+}

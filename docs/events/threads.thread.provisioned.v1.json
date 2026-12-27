@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The control plane first reported a generation's machine `ready` (once per generation).",
+  "properties": {
+    "generation": {
+      "description": "The sandbox generation.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "image": {
+      "default": null,
+      "description": "The image reference the machine booted.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "machine_id": {
+      "description": "The provider's machine id.",
+      "type": "string"
+    },
+    "started_at": {
+      "default": null,
+      "description": "When the machine started.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "zone": {
+      "default": null,
+      "description": "The zone it runs in.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "generation",
+    "machine_id"
+  ],
+  "title": "ThreadProvisionedV1",
+  "type": "object"
+}

@@ -1,0 +1,17 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "entityRef",
+          "attrs": {
+            "ref": "T-205",
+            "label": "east | west"
+          }
+        }
+      ]
+    }
+  ]
+}

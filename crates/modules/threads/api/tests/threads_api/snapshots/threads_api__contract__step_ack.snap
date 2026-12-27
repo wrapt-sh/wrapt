@@ -1,0 +1,7 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&StepAck { recorded: 2 })"
+---
+{
+  "recorded": 2
+}

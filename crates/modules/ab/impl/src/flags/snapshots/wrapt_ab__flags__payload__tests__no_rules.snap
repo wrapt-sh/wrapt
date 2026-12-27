@@ -1,0 +1,17 @@
+---
+source: crates/modules/ab/impl/src/flags/payload_tests.rs
+expression: p
+---
+{
+  "client_key": "sdk-0123456789abcdef",
+  "experiments": {},
+  "features": {
+    "new-checkout": {
+      "defaultValue": false,
+      "rules": []
+    }
+  },
+  "format": 1,
+  "kind": "browser",
+  "payload_version": "17"
+}

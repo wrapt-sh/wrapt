@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Create the /data layout and the dev home skeleton (ADR-0051, plan section 5.2).
+# Idempotent. Never writes a credential: ~/.codex/auth.json is only a symlink to tmpfs, and a
+# regular file found there (a credential that leaked onto the volume) is replaced by that symlink.
+set -euo pipefail
+
+DATA="${WRAPT_DATA_DIR:-/data}"
+HOME_DIR="$DATA/home"
+CODEX_AUTH_TARGET=/run/wrapt/codex-auth/auth.json
+
+install -d -m 0755 -o dev -g dev "$DATA/workspace"
+install -d -m 0755 -o dev -g dev "$HOME_DIR"
+install -d -m 0711 -o root -g root "$DATA/docker"
+
+# Home skeleton: copy the defaults once, never overwrite what the user changed.
+if [ -d /etc/skel ]; then
+  for f in /etc/skel/.[!.]* /etc/skel/*; do
+    [ -e "$f" ] || continue
+    [ -e "$HOME_DIR/$(basename "$f")" ] || install -o dev -g dev -m 0644 "$f" "$HOME_DIR/$(basename "$f")"
+  done
+fi
+
+# Claude stores onboarding and per-project trust in $CLAUDE_CONFIG_DIR/.claude.json.
+# Merge rather than replace: users and the CLI own every other setting. A legacy home-level file,
+# when present, must agree too. Stage in the same directory so rename is atomic.
+CLAUDE_CONFIG_DIR="$HOME_DIR/.claude"
+install -d -m 0755 -o dev -g dev "$CLAUDE_CONFIG_DIR"
+merge_claude_config() {
+  local config="$1" tmp input=/dev/null
+  [ ! -f "$config" ] || input="$config"
+  tmp="$(mktemp "$(dirname "$config")/.claude-config.XXXXXX")"
+  if ! jq -s '
+    (.[0] // {})
+    | .hasCompletedOnboarding = true
+    | .projects["/data/workspace"].hasTrustDialogAccepted = true
+  ' "$input" >"$tmp"; then
+    rm -f "$tmp"
+    echo "wrapt-data-init: cannot merge $config" >&2
+    return 1
+  fi
+  chown dev:dev "$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$config"
+}
+merge_claude_config "$CLAUDE_CONFIG_DIR/.claude.json"
+if [ -f "$HOME_DIR/.claude.json" ]; then merge_claude_config "$HOME_DIR/.claude.json"; fi
+
+# Codex reads $CODEX_HOME/auth.json (cli_auth_credentials_store = "file"); the file itself lives
+# on tmpfs and is delivered at start by wrapt-threadd (ADR-0054 D1).
+install -d -m 0755 -o dev -g dev "$HOME_DIR/.codex"
+link="$HOME_DIR/.codex/auth.json"
+if [ -e "$link" ] && [ ! -L "$link" ]; then
+  echo "wrapt-data-init: removing a regular $link (credentials never live on /data)" >&2
+  rm -f "$link"
+fi
+if [ "$(readlink "$link" 2>/dev/null || true)" != "$CODEX_AUTH_TARGET" ]; then
+  ln -sfn "$CODEX_AUTH_TARGET" "$link"
+  chown -h dev:dev "$link"
+fi
+
+# Global conventions: Codex 0.163.0 reads only $CODEX_HOME/AGENTS.md (no system-wide location), so
+# the home gets a link to the image's copy (the same text as /etc/claude-code/CLAUDE.md).
+conv=/etc/wrapt/agents/AGENTS.md
+# A file the user wrote there is left alone.
+if [ -f "$conv" ] && { [ -L "$HOME_DIR/.codex/AGENTS.md" ] || [ ! -e "$HOME_DIR/.codex/AGENTS.md" ]; } &&
+  [ "$(readlink "$HOME_DIR/.codex/AGENTS.md" 2>/dev/null || true)" != "$conv" ]; then
+  ln -sfn "$conv" "$HOME_DIR/.codex/AGENTS.md"
+  chown -h dev:dev "$HOME_DIR/.codex/AGENTS.md"
+fi
+
+# OpenCode (ADR-0118 OS5c-1) reads the global ~/.config/opencode/AGENTS.md: the same link. It also
+# reads ~/.agents/skills, so the Codex skill links below serve it too.
+install -d -m 0755 -o dev -g dev "$HOME_DIR/.config" "$HOME_DIR/.config/opencode"
+if [ -f "$conv" ] && { [ -L "$HOME_DIR/.config/opencode/AGENTS.md" ] || [ ! -e "$HOME_DIR/.config/opencode/AGENTS.md" ]; } &&
+  [ "$(readlink "$HOME_DIR/.config/opencode/AGENTS.md" 2>/dev/null || true)" != "$conv" ]; then
+  ln -sfn "$conv" "$HOME_DIR/.config/opencode/AGENTS.md"
+  chown -h dev:dev "$HOME_DIR/.config/opencode/AGENTS.md"
+fi
+
+# Admin skills: Codex 0.163.0 finds user skills in ~/.agents/skills and has no /etc/codex/skills
+# root, so each skill the image ships in /etc/codex/skills is linked there (one link per skill, so
+# the directory stays writable for the user's own skills). Links to skills the image no longer
+# ships are removed.
+skills_dir="$HOME_DIR/.agents/skills"
+install -d -m 0755 -o dev -g dev "$HOME_DIR/.agents" "$skills_dir"
+for link in "$skills_dir"/*; do
+  [ -L "$link" ] || continue
+  case "$(readlink "$link")" in /etc/codex/skills/*) [ -e "$link" ] || rm -f "$link" ;; esac
+done
+for skill in /etc/codex/skills/*/; do
+  [ -f "${skill}SKILL.md" ] || continue
+  name="$(basename "$skill")"
+  if [ -e "$skills_dir/$name" ] || [ -L "$skills_dir/$name" ]; then continue; fi
+  ln -s "/etc/codex/skills/$name" "$skills_dir/$name"
+  chown -h dev:dev "$skills_dir/$name"
+done

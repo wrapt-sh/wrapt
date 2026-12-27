@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of [`PLUGIN_EVENT_PUBLISHED`], version 1.",
+  "properties": {
+    "data": {
+      "description": "The plugin's payload (untrusted content)."
+    },
+    "plugin": {
+      "description": "The publishing plugin.",
+      "type": "string"
+    },
+    "subject": {
+      "description": "What it is about, as the plugin named it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "description": "The plugin's own event type (`acme_sync.run.finished`).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "plugin",
+    "type",
+    "data"
+  ],
+  "title": "PluginEventPublishedV1",
+  "type": "object"
+}

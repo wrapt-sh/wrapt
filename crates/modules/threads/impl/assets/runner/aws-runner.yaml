@@ -1,0 +1,167 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Wrapt runner: one EC2 server that installs the Wrapt runner and pairs with Wrapt. By default
+  the server accepts no inbound connection; it dials Wrapt. When Wrapt runs on a computer without
+  its own address (WraptDials is "true"), the server opens one inbound port, 8097, and waits for
+  Wrapt to connect with the one-time pairing token. Wrapt opens this template from a quick-create
+  link with every parameter filled in, so press Create in the AWS console and nothing else. The
+  account needs a default VPC.
+
+Parameters:
+  WraptUrl:
+    Type: String
+    Default: ""
+    Description: Where Wrapt serves the installer (https://...). Empty when InstallerUrl is set.
+    AllowedPattern: '(https?://[A-Za-z0-9._~:/?&=@+,%-]+)?'
+  CoreUrl:
+    Type: String
+    Default: ""
+    Description: The address the runner dials Wrapt at. Empty when WraptDials is "true".
+    AllowedPattern: '(https?://[A-Za-z0-9._~:/?&=@+,%-]+)?'
+  WraptDials:
+    Type: String
+    Default: "false"
+    Description: >-
+      "true" when Wrapt has no address of its own: the server then waits for Wrapt on port 8097
+      instead of dialing it.
+    AllowedValues:
+      - "false"
+      - "true"
+  InstallerUrl:
+    Type: String
+    Default: ""
+    Description: Where the server downloads the installer when Wrapt has no public address (the operator's copy).
+    AllowedPattern: '(https://[A-Za-z0-9._~:/?&=@+,%-]+)?'
+  WraptKey:
+    Type: String
+    Default: ""
+    Description: Wrapt's public key (one ssh-ed25519 line); not a secret. Set when WraptDials is "true".
+    AllowedPattern: '(ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9._@-]+)?)?'
+  PairingToken:
+    Type: String
+    Description: The one-time pairing token. It works once, for 60 minutes.
+    AllowedPattern: 'wrpt_pair_[A-Za-z0-9_-]+'
+  InstallerSha256:
+    Type: String
+    Description: SHA-256 of the installer Wrapt serves; the server stops if the download differs.
+    AllowedPattern: '[0-9a-f]{64}'
+  RunnerBinaryUrl:
+    Type: String
+    Description: Where the server downloads the Wrapt runner program.
+    AllowedPattern: 'https?://[A-Za-z0-9._~:/?&=@+,%-]+'
+  RunnerBinarySha256:
+    Type: String
+    Description: SHA-256 of the runner program.
+    AllowedPattern: '[0-9a-f]{64}'
+  ThreadImage:
+    Type: String
+    Description: The thread image, pinned by digest.
+    AllowedPattern: '[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}'
+  InstanceType:
+    Type: String
+    Default: t3.large
+    Description: The instance type.
+    AllowedValues:
+      - t3.large
+      - t3.xlarge
+      - m6i.large
+      - m6i.xlarge
+      - m6i.2xlarge
+  RunnerName:
+    Type: String
+    Description: The name of the runner in Wrapt.
+    AllowedPattern: '[a-z][a-z0-9-]{0,39}'
+
+Conditions:
+  DialedByWrapt: !Equals [!Ref WraptDials, "true"]
+
+Resources:
+  RunnerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Wrapt runner. No inbound rule unless Wrapt dials the runner; then only the pairing port.
+      Tags:
+        - Key: wrapt-runner
+          Value: !Ref RunnerName
+        - Key: wrapt-server
+          Value: !Ref AWS::StackName
+
+  RunnerLinkIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: DialedByWrapt
+    Properties:
+      GroupId: !GetAtt RunnerSecurityGroup.GroupId
+      IpProtocol: tcp
+      FromPort: 8097
+      ToPort: 8097
+      CidrIp: 0.0.0.0/0
+      Description: Wrapt connects to the runner here with its one-time token.
+
+  RunnerLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+
+  RunnerInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}"
+      InstanceType: !Ref InstanceType
+      SecurityGroupIds:
+        - !GetAtt RunnerSecurityGroup.GroupId
+      LaunchTemplate:
+        LaunchTemplateId: !Ref RunnerLaunchTemplate
+        Version: !GetAtt RunnerLaunchTemplate.LatestVersionNumber
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 60
+            VolumeType: gp3
+            DeleteOnTermination: true
+            Encrypted: true
+      Tags:
+        - Key: Name
+          Value: !Sub "wrapt-runner-${RunnerName}"
+        - Key: wrapt-runner
+          Value: !Ref RunnerName
+        - Key: wrapt-server
+          Value: !Ref AWS::StackName
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # Wrapt runner: checks the installer against its checksum, then installs the runner and
+          # pairs it with Wrapt. The pairing token is written to a private file and nowhere else.
+          set -eu
+          umask 077
+          cat > /root/wrapt-pairing-token <<'WRAPT_PAIRING_TOKEN'
+          ${PairingToken}
+          WRAPT_PAIRING_TOKEN
+          chmod 0600 /root/wrapt-pairing-token
+          INSTALLER_URL='${InstallerUrl}'
+          if [ -z "$INSTALLER_URL" ]; then
+            INSTALLER_URL='${WraptUrl}/runner/install.sh'
+          fi
+          curl -fsSL --retry 5 --retry-connrefused "$INSTALLER_URL" -o /root/wrapt-install.sh
+          if ! printf '%s  %s\n' '${InstallerSha256}' /root/wrapt-install.sh | sha256sum -c - > /dev/null 2>&1; then
+            printf 'The installer does not match its checksum; stopping.\n' >&2
+            rm -f /root/wrapt-install.sh /root/wrapt-pairing-token
+            exit 1
+          fi
+          chmod 0700 /root/wrapt-install.sh
+          if [ '${WraptDials}' = 'true' ]; then
+            bash /root/wrapt-install.sh --runner --wait-for-wrapt --wrapt-key '${WraptKey}' --pairing-token-file /root/wrapt-pairing-token --sandbox-url '${RunnerBinaryUrl}' --sandbox-sha256 '${RunnerBinarySha256}' --thread-image '${ThreadImage}'
+          else
+            bash /root/wrapt-install.sh --runner --server '${CoreUrl}' --pairing-token-file /root/wrapt-pairing-token --sandbox-url '${RunnerBinaryUrl}' --sandbox-sha256 '${RunnerBinarySha256}' --thread-image '${ThreadImage}'
+          fi
+
+Outputs:
+  InstanceId:
+    Description: The EC2 instance.
+    Value: !Ref RunnerInstance
+  PublicIp:
+    Description: The server's public address.
+    Value: !GetAtt RunnerInstance.PublicIp

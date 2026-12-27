@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.flag.stale`: the daily check found a flag that looks finished. It is a signal\nfor the Inbox (\"remove the flag\"), raised once until the flag changes.",
+  "properties": {
+    "environment": {
+      "default": null,
+      "description": "The environment that serves everyone, for `at_100_percent`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "description": "`at_100_percent` or `untouched_30_days`.",
+      "type": "string"
+    },
+    "recipients": {
+      "default": [],
+      "description": "Who should hear about it: the owner, or the reviewers.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "FlagStaleV1",
+  "type": "object"
+}

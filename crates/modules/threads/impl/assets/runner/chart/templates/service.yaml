@@ -1,0 +1,18 @@
+# The two forwards the thread pods reach Wrapt through: core calls (8081) and the console (8091).
+apiVersion: v1
+kind: Service
+metadata:
+  name: wrapt-runner-forward
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app.kubernetes.io/name: wrapt-runner
+  ports:
+    - name: core
+      port: 8081
+      targetPort: 8081
+      protocol: TCP
+    - name: console
+      port: 8091
+      targetPort: 8091
+      protocol: TCP

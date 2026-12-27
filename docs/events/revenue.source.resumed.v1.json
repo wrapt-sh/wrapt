@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.source.resumed`.",
+  "properties": {
+    "key": {
+      "description": "Short key.",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "key"
+  ],
+  "title": "SourceResumedV1",
+  "type": "object"
+}

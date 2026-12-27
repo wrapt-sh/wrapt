@@ -1,0 +1,38 @@
+{
+  "_comment": "Artifact table for dev/licences/notices.mjs (OS1c, ADR-0114). Each artifact names its source and the committed notices file it produces.",
+  "ownPackages": ["@wrapt/*", "@workplace/*", "web", "github.com/wrapt-sh/*"],
+  "skipRustPackages": ["workspace-hack"],
+  "artifacts": [
+    { "id": "wrapt-server", "ecosystem": "rust", "package": "wrapt-server", "output": "crates/apps/server/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-worker", "ecosystem": "rust", "package": "wrapt-worker", "output": "crates/apps/worker/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-collect", "ecosystem": "rust", "package": "wrapt-collect", "output": "crates/apps/collect/THIRD_PARTY_NOTICES.md", "vendored": ["uap-core", "isbot"] },
+    { "id": "wrapt", "ecosystem": "rust", "package": "wrapt-cli", "output": "crates/apps/cli/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-sandbox", "ecosystem": "rust", "package": "wrapt-sandbox", "output": "crates/sandbox/sandbox/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-threadd", "ecosystem": "rust", "package": "wrapt-threadd", "output": "crates/sandbox/threadd/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-gateway", "ecosystem": "rust", "package": "wrapt-gateway", "output": "crates/sandbox/gateway/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "desktop", "ecosystem": "rust", "package": "wrapt-desktop", "manifest": "apps/desktop/src-tauri/Cargo.toml", "output": "apps/desktop/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    {
+      "id": "toolchain",
+      "ecosystem": "npm",
+      "lockfiles": [
+        { "path": "images/thread/agent-driver/package-lock.json" },
+        { "path": "images/thread/layers/anthropic/sdk/package-lock.json", "omit": ["dev", "optional"] }
+      ],
+      "node": { "name": "Node.js", "version": "24.22.1", "licence": "MIT", "source": "https://nodejs.org", "text": "images/thread/third-party/node/LICENSE" },
+      "output": "packaging/toolchain/THIRD_PARTY_NOTICES.md",
+      "vendored": []
+    },
+    { "id": "web", "ecosystem": "js", "filter": "web...", "output": "apps/web/THIRD_PARTY_NOTICES.md", "vendored": ["lobe-icons"], "fonts": ["inter", "jetbrains-mono"] },
+    { "id": "analytics-web", "ecosystem": "js", "filter": "@wrapt/analytics-web...", "output": "sdks/analytics-web/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "flags-web", "ecosystem": "js", "filter": "@wrapt/flags-web...", "output": "sdks/flags-web/THIRD_PARTY_NOTICES.md", "vendored": ["growthbook-js"] },
+    { "id": "analytics-node", "ecosystem": "js", "filter": "@wrapt/analytics-node...", "output": "sdks/analytics-node/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "flags-node", "ecosystem": "js", "filter": "@wrapt/flags-node...", "output": "sdks/flags-node/THIRD_PARTY_NOTICES.md", "vendored": ["growthbook-js"] },
+    { "id": "analytics-go", "ecosystem": "go", "dir": "sdks/analytics-go", "output": "sdks/analytics-go/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "flags-go", "ecosystem": "go", "dir": "sdks/flags-go", "output": "sdks/flags-go/THIRD_PARTY_NOTICES.md", "vendored": ["growthbook-go"] }
+  ],
+  "fonts": [
+    { "id": "inter", "name": "Inter", "version": "5.3.0", "package": "@fontsource-variable/inter", "licence": "OFL-1.1", "source": "https://github.com/rsms/inter", "text": "third_party/fonts/inter/OFL.txt" },
+    { "id": "jetbrains-mono", "name": "JetBrains Mono", "version": "5.3.0", "package": "@fontsource-variable/jetbrains-mono", "licence": "OFL-1.1", "source": "https://github.com/JetBrains/JetBrainsMono", "text": "third_party/fonts/jetbrains-mono/OFL.txt" }
+  ],
+  "root": "THIRD_PARTY_NOTICES.md"
+}

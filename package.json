@@ -1,0 +1,27 @@
+{
+  "name": "wrapt",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.22.0",
+  "engines": {
+    "node": ">=24.9.0 <25"
+  },
+  "scripts": {
+    "format": "prettier --write \"{apps,packages}/**/*.{ts,tsx,js,json,html,css,md}\" \"sdks/analytics-*/**/*.{ts,js,mjs,json,md}\" \"sdks/flags-*/**/*.{ts,js,mjs,json,md}\" \"sdks/conformance/**/*.{ts,js,mjs,json,md}\" package.json pnpm-workspace.yaml tsconfig.json prettier.config.js .github/workflows/web.yml --no-error-on-unmatched-pattern",
+    "format:check": "prettier --check \"{apps,packages}/**/*.{ts,tsx,js,json,html,css,md}\" \"sdks/analytics-*/**/*.{ts,js,mjs,json,md}\" \"sdks/flags-*/**/*.{ts,js,mjs,json,md}\" \"sdks/conformance/**/*.{ts,js,mjs,json,md}\" package.json pnpm-workspace.yaml tsconfig.json prettier.config.js .github/workflows/web.yml --no-error-on-unmatched-pattern",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=6144 tsc -b",
+    "test": "pnpm -r --if-present test",
+    "test:unit": "pnpm -r --if-present test:unit",
+    "test:browser": "pnpm -r --if-present test:browser",
+    "build": "pnpm -r --if-present build",
+    "dev:mock": "pnpm --filter web dev:mock",
+    "module-check": "pnpm --filter web module-check"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3"
+  }
+}

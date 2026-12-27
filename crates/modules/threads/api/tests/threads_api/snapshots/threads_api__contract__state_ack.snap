@@ -1,0 +1,9 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&StateAck\n{ generation: 3, desired: SandboxDesiredState::Running, duplicate: false })"
+---
+{
+  "desired": "running",
+  "duplicate": false,
+  "generation": 3
+}

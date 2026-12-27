@@ -1,0 +1,6 @@
+apiVersion: v2
+name: wrapt-runner
+description: Runs a Wrapt thread runner in this namespace of a Kubernetes cluster. It pairs with Wrapt with a one-time token, then starts thread pods in the same namespace.
+type: application
+version: "@VERSION@"
+appVersion: "@VERSION@"

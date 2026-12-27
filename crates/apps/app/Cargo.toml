@@ -1,0 +1,196 @@
+[package]
+name = "wrapt-app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-collab = { path = "../../platform/collab" }
+wrapt-db = { path = "../../platform/db" }
+wrapt-config = { path = "../../platform/config" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+wrapt-events = { path = "../../platform/events" }
+wrapt-graph = { path = "../../platform/graph" }
+wrapt-identity = { path = "../../platform/identity" }
+wrapt-jobs = { path = "../../platform/jobs" }
+wrapt-http = { path = "../../platform/http" }
+wrapt-mcp = { path = "../../services/mcp/impl" }
+wrapt-mcp-api = { path = "../../services/mcp/api" }
+wrapt-mail = { path = "../../services/mail/impl" }
+wrapt-mail-api = { path = "../../services/mail/api" }
+wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-search = { path = "../../services/search/impl" }
+wrapt-search-api = { path = "../../services/search/api" }
+wrapt-boards = { path = "../../modules/boards/impl" }
+wrapt-directory = { path = "../../modules/directory/impl" }
+wrapt-directory-api = { path = "../../modules/directory/api" }
+wrapt-boards-api = { path = "../../modules/boards/api" }
+wrapt-notes = { path = "../../modules/notes/impl" }
+wrapt-notes-api = { path = "../../modules/notes/api" }
+wrapt-files = { path = "../../services/files/impl" }
+wrapt-files-api = { path = "../../services/files/api" }
+wrapt-projects = { path = "../../services/projects/impl" }
+wrapt-projects-api = { path = "../../services/projects/api" }
+wrapt-console = { path = "../../services/console/impl" }
+wrapt-console-api = { path = "../../services/console/api" }
+wrapt-ai = { path = "../../services/ai/impl" }
+wrapt-ai-api = { path = "../../services/ai/api" }
+wrapt-egress-api = { path = "../../services/egress/api" }
+wrapt-tasks = { path = "../../modules/tasks/impl" }
+wrapt-ab = { path = "../../modules/ab/impl" }
+wrapt-ab-api = { path = "../../modules/ab/api" }
+wrapt-crm = { path = "../../modules/crm/impl" }
+wrapt-crm-api = { path = "../../modules/crm/api" }
+wrapt-campaigns = { path = "../../modules/campaigns/impl" }
+wrapt-campaigns-api = { path = "../../modules/campaigns/api" }
+wrapt-outreach = { path = "../../modules/outreach/impl" }
+wrapt-outreach-api = { path = "../../modules/outreach/api" }
+wrapt-loops = { path = "../../modules/loops/impl" }
+wrapt-loops-api = { path = "../../modules/loops/api" }
+wrapt-meetings = { path = "../../modules/meetings/impl" }
+wrapt-meetings-api = { path = "../../modules/meetings/api" }
+wrapt-tasks-api = { path = "../../modules/tasks/api" }
+wrapt-threads = { path = "../../modules/threads/impl" }
+wrapt-threads-api = { path = "../../modules/threads/api" }
+# LC1: the tunnel CA of the console gateway the server runs beside the managed local runner.
+wrapt-tunnel-api = { path = "../../services/tunnel/api" }
+wrapt-host-toolchain = { path = "../../sandbox/host-toolchain" }
+# The Lima VM setup steps and checks (OV4i): the pre-start of the Lima runner and the setup job.
+wrapt-lima = { path = "../../sandbox/lima" }
+wrapt-settings = { path = "../../platform/settings" }
+wrapt-clickhouse = { path = "../../platform/clickhouse" }
+wrapt-analytics = { path = "../../modules/analytics/impl" }
+wrapt-revenue = { path = "../../modules/revenue/impl" }
+wrapt-revenue-api = { path = "../../modules/revenue/api" }
+wrapt-revenue-clickhouse = { path = "../../modules/revenue/clickhouse" }
+wrapt-analytics-api = { path = "../../modules/analytics/api" }
+wrapt-web = { path = "../../modules/web/impl" }
+wrapt-web-api = { path = "../../modules/web/api" }
+wrapt-product = { path = "../../modules/product/impl" }
+wrapt-product-api = { path = "../../modules/product/api" }
+# Plain data (the analytics ClickHouse migrations); the adapter modules/analytics.rs maps it to a SchemaSpec.
+wrapt-analytics-clickhouse = { path = "../../modules/analytics/clickhouse" }
+# Plain data (the A/B tests ClickHouse migrations); modules/ab.rs maps it to a SchemaSpec.
+wrapt-ab-clickhouse = { path = "../../modules/ab/clickhouse" }
+# The exposure reader (modules/ab.rs) deserializes its rows with the raw client.
+clickhouse.workspace = true
+wrapt-authz = { path = "../../platform/authz" }
+wrapt-identifiers = { path = "../../platform/identifiers" }
+schemars.workspace = true
+wrapt-shell = { path = "../../modules/shell/impl" }
+# The Threads adapter resolves a removed bucket's Inbox alert through the shell API; MCP2 tests
+# (tests/mcp_notes.rs) also fake the Notes edit gate with its types.
+wrapt-shell-api = { path = "../../modules/shell/api" }
+wrapt-integrations = { path = "../../services/integrations/impl" }
+wrapt-integrations-api = { path = "../../services/integrations/api" }
+wrapt-integrations-github = { path = "../../services/integrations/github" }
+wrapt-integrations-digitalocean = { path = "../../services/integrations/digitalocean" }
+wrapt-integrations-google = { path = "../../services/integrations/google" }
+wrapt-integrations-google-ads = { path = "../../services/integrations/google_ads" }
+wrapt-integrations-linkedin-ads = { path = "../../services/integrations/linkedin_ads" }
+wrapt-integrations-meta-ads = { path = "../../services/integrations/meta_ads" }
+wrapt-integrations-stripe = { path = "../../services/integrations/stripe" }
+wrapt-privacy = { path = "../../services/privacy/impl" }
+wrapt-privacy-api = { path = "../../services/privacy/api" }
+wrapt-relocation = { path = "../../services/relocation/impl" }
+wrapt-relocation-api = { path = "../../services/relocation/api" }
+wrapt-plugins = { path = "../../services/plugins/impl" }
+wrapt-plugins-api = { path = "../../services/plugins/api" }
+wrapt-integrations-granola = { path = "../../services/integrations/granola" }
+wrapt-integrations-zoom = { path = "../../services/integrations/zoom" }
+sqlx.workspace = true
+sha2.workspace = true
+clap.workspace = true
+tokio = { workspace = true, features = ["signal", "net", "process", "fs"] }
+axum.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+tokio-util.workspace = true
+serde.workspace = true
+semver.workspace = true
+serde_json.workspace = true
+serde_norway.workspace = true
+garde.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+tracing.workspace = true
+url.workspace = true
+secrecy.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+dotenvy.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+futures-util.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+ed25519-dalek.workspace = true
+# The home network tests serve a target over TLS with its own self-signed certificate.
+rcgen.workspace = true
+tokio-rustls.workspace = true
+# The policy helpers (`ProtectedPaths`, `check_paths`) the runner tests use stay in the sandbox crate.
+# OV4g2: the end to end test runs the real runner agent over the fake Docker daemon.
+wrapt-sandbox = { path = "../../sandbox/sandbox", features = ["testing"] }
+# LC1: the managed console's gateway configuration is checked as TOML.
+toml.workspace = true
+# The reconciler tests (tests/analytics_reconciler.rs) write archive objects with the edge's codec.
+wrapt-analytics-ingest = { path = "../../modules/analytics/ingest" }
+# The fault-injection end-to-end test (tests/analytics_pipeline.rs) runs the ingestion edge in process.
+wrapt-collect = { path = "../collect", features = ["testing"] }
+wrapt-testkit = { path = "../../platform/testkit", features = ["events", "jobs"] }
+wrapt-clickhouse = { path = "../../platform/clickhouse", features = ["testing"] }
+# The analytics schema tests (tests/clickhouse_analytics.rs) insert rows through the raw client.
+clickhouse.workspace = true
+wrapt-integrations-granola = { path = "../../services/integrations/granola", features = ["fake"] }
+wrapt-integrations-zoom = { path = "../../services/integrations/zoom", features = ["fake"] }
+wrapt-integrations-stripe = { path = "../../services/integrations/stripe", features = ["fake"] }
+wrapt-fixture-widgets = { path = "../../fixtures/widgets", features = ["http"] }
+wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }
+wrapt-mail = { path = "../../services/mail/impl", features = ["testing"] }
+tempfile.workspace = true
+# SV3 G5: the integrations tests generate a GitHub App key at run time and sign webhook deliveries.
+aws-lc-rs.workspace = true
+hmac.workspace = true
+rstest.workspace = true
+http.workspace = true
+tower = { workspace = true, features = ["util"] }
+http-body-util.workspace = true
+bytes.workspace = true
+jsonschema.workspace = true
+insta.workspace = true
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-subscriber.workspace = true
+tokio-tungstenite.workspace = true
+wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
+wrapt-ai = { path = "../../services/ai/impl", features = ["testing"] }
+wrapt-ai-api = { path = "../../services/ai/api", features = ["testing"] }
+wiremock.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+# OV4d (Group E): the cloud-runner end-to-end tests run against the connector crate's fake
+# DigitalOcean on loopback.
+wrapt-integrations-digitalocean = { path = "../../services/integrations/digitalocean", features = ["fake"] }
+# SV3b G5: the Google end-to-end tests run against the connector crate's fake Google on loopback.
+wrapt-integrations-google = { path = "../../services/integrations/google", features = ["fake"] }
+# The end-to-end proof of the egress tier (AG3 G4, tests/egress_e2e.rs): the real app on its
+# sandbox listener with the egress tier in process. A dev-dependency edge from the app to an outside
+# binary's library is allowed by `arch-check` (the app may depend on anything).
+wrapt-egress = { path = "../../sandbox/egress" }
+# `testing` lets the e2e test reach local upstreams through the address guard's exemption.
+wrapt-egress-api = { path = "../../services/egress/api", features = ["testing"] }
+# The first-party plugin manifests are checked against the composed app (tests/plugin_manifests.rs).
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+# OV4b: the paired-runner test signs `Wrapt-Runner-Proof` headers with a machine key.
+wrapt-runner-pairing = { path = "../../sandbox/pairing" }
+# OV4c: the loopback link test builds the machine's end of the link.
+wrapt-runner-link = { path = "../../sandbox/link" }
+
+[lints]
+workspace = true

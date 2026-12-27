@@ -1,0 +1,14 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"account.plan\", &json!(\"team\"), &json!([\"team\", \"pro\"]),\n&[FilterOp::Eq, FilterOp::Neq, FilterOp::In, FilterOp::NotIn, FilterOp::IsSet,\nFilterOp::IsNotSet])"
+---
+eq: ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND ifNull(toString(properties.`plan`), '') = {p1:String}))
+    p1 = String("team")
+neq: NOT ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND ifNull(toString(properties.`plan`), '') = {p1:String}))
+    p1 = String("team")
+in: ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND ifNull(toString(properties.`plan`), '') IN {p1:Array(String)}))
+    p1 = StringArray(["team", "pro"])
+not_in: NOT ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND ifNull(toString(properties.`plan`), '') IN {p1:Array(String)}))
+    p1 = StringArray(["team", "pro"])
+is_set: ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND isNotNull(properties.`plan`)))
+is_not_set: NOT ((namespace, account_id) IN (SELECT namespace, account_id FROM t1_analytics.accounts FINAL WHERE is_deleted = 0 AND isNotNull(properties.`plan`)))

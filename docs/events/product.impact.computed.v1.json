@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "ImpactStatus": {
+      "description": "The state of a readout.",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "Asked for, not computed yet.",
+          "type": "string"
+        },
+        {
+          "const": "provisional",
+          "description": "Computed; the post window is still open.",
+          "type": "string"
+        },
+        {
+          "const": "final",
+          "description": "Frozen.",
+          "type": "string"
+        },
+        {
+          "const": "insufficient_data",
+          "description": "Too little data for numbers.",
+          "type": "string"
+        },
+        {
+          "const": "confounded",
+          "description": "Other changes overlap the windows.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.impact.computed`. It carries no readout numbers: consumers read estimates\nthrough `impact:query`, which applies the caller's metric checks. For a restricted source the\nmetric fields are absent.",
+  "properties": {
+    "annotation_id": {
+      "description": "The annotation id.",
+      "type": "string"
+    },
+    "final": {
+      "description": "Whether the readout is frozen.",
+      "type": "boolean"
+    },
+    "metric_key": {
+      "default": null,
+      "description": "The metric key; absent when restricted.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "metric_version": {
+      "default": null,
+      "description": "The metric version; absent when restricted.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "restricted": {
+      "default": false,
+      "description": "Whether the payload is a placeholder for a restricted source.",
+      "type": "boolean"
+    },
+    "status": {
+      "$ref": "#/$defs/ImpactStatus",
+      "description": "The readout's status."
+    }
+  },
+  "required": [
+    "annotation_id",
+    "status",
+    "final"
+  ],
+  "title": "ImpactComputedV1",
+  "type": "object"
+}

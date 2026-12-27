@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.lease.rotated`: the thread moved to another bucket (a limit hit, or a handover).",
+  "properties": {
+    "bucket": {
+      "description": "The bucket now in use.",
+      "type": "string"
+    },
+    "fence": {
+      "description": "The new fence.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "lease_id": {
+      "description": "The new lease id.",
+      "type": "string"
+    },
+    "previous_bucket": {
+      "description": "The bucket left.",
+      "type": "string"
+    },
+    "previous_lease_id": {
+      "description": "The lease it replaced.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why: `limit_hit` or `handover`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lease_id",
+    "previous_lease_id",
+    "bucket",
+    "previous_bucket",
+    "fence",
+    "reason"
+  ],
+  "title": "LeaseRotatedV1",
+  "type": "object"
+}

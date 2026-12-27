@@ -1,0 +1,124 @@
+{
+  "plugin": {
+    "id": "tasks",
+    "name": "Tasks",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/tasks",
+    "description": "The tracker for all work.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "crm": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/tasks/api",
+    "impl_crate": "crates/modules/tasks/impl",
+    "schema": "tasks",
+    "legacy_module": "tasks",
+    "migrations": "crates/modules/tasks/impl/migrations",
+    "web": "apps/web/src/modules/tasks",
+    "key_prefixes": [
+      "T"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "tasks:admin",
+      "tasks:read",
+      "tasks:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "tasks.code_link.added",
+      "tasks.code_link.attention_cleared",
+      "tasks.code_link.removed",
+      "tasks.code_link.state_changed",
+      "tasks.code_link.updated",
+      "tasks.relation.added",
+      "tasks.relation.removed",
+      "tasks.task.archived",
+      "tasks.task.assigned",
+      "tasks.task.created",
+      "tasks.task.deleted",
+      "tasks.task.due_cleared",
+      "tasks.task.due_soon",
+      "tasks.task.overdue",
+      "tasks.task.parent_changed",
+      "tasks.task.restored",
+      "tasks.task.status_changed",
+      "tasks.task.suggested",
+      "tasks.task.suggestion_accepted",
+      "tasks.task.suggestion_dismissed",
+      "tasks.task.suggestion_escalation_due",
+      "tasks.task.suggestion_reminder_due",
+      "tasks.task.suggestion_rerouted",
+      "tasks.task.unarchived",
+      "tasks.task.updated",
+      "tasks.task.visibility_changed"
+    ],
+    "events_consume": [
+      "comments.comment.created",
+      "crm.company.merged",
+      "directory.organization.merged",
+      "directory.organization.unmerged",
+      "directory.person.merged",
+      "directory.person.unmerged",
+      "graph.user.mentioned",
+      "integrations.github_branch.synced",
+      "integrations.github_pull_request.synced",
+      "projects.project.created",
+      "threads.pr.linked"
+    ],
+    "jobs": [
+      "tasks.directory_merged_reconcile",
+      "tasks.directory_unmerged_reconcile",
+      "tasks.due",
+      "tasks.housekeeping",
+      "tasks.project_backfill",
+      "tasks.suggestions"
+    ],
+    "mcp_tools": [
+      "tasks.branch_name",
+      "tasks.create",
+      "tasks.edit_description",
+      "tasks.get",
+      "tasks.link",
+      "tasks.search",
+      "tasks.update"
+    ],
+    "toolsets": [
+      "tasks",
+      "tasks-write"
+    ],
+    "search_providers": [
+      "tasks"
+    ],
+    "review_handlers": [
+      "tasks.edit_description",
+      "tasks.link",
+      "tasks.update"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "tasks.archive_after_days",
+      "tasks.enabled",
+      "tasks.github"
+    ]
+  }
+}

@@ -1,0 +1,270 @@
+# Local development stack (ADR-0092). One shared stack per machine: the project
+# name is fixed, so every worktree addresses the same containers.
+# Isolated copy for tests: docker compose -p <other-name> with other ports.
+#
+# Profiles: `core` (Postgres, Garage, Mailpit), `analytics` (ClickHouse; needs WRAPT_CH_PASSWORD
+# in .env) and `app` (migrate, server, worker, built from dev/app.Dockerfile). The SPA dev
+# server runs natively (pnpm --filter web dev).
+#
+# Start:     docker compose --profile core up -d --wait
+# Analytics: docker compose --profile core --profile analytics up -d --wait
+# App:       docker compose --profile core --profile app up -d --build --wait
+# Edge:      docker compose --profile core --profile analytics --profile collect up -d --build --wait
+# App with analytics (migrate also runs the ClickHouse schemas when WRAPT_CH_PASSWORD is set):
+#            docker compose --profile core --profile analytics --profile app up -d --build --wait
+name: harness
+
+x-app-env: &app-env
+  WRAPT_ENV: development
+  WRAPT__AI__ANTHROPIC__API_KEY: ${WRAPT__AI__ANTHROPIC__API_KEY-${WORKPLACE__AI__ANTHROPIC__API_KEY-${HARNESS__AI__ANTHROPIC__API_KEY-${ANTHROPIC_API_KEY:-}}}}
+  WRAPT_PG_USER: ${WRAPT_PG_USER:-${WORKPLACE_PG_USER:-${HARNESS_PG_USER:-}}}
+  WRAPT_PG_PASSWORD: ${WRAPT_PG_PASSWORD:-${WORKPLACE_PG_PASSWORD:-${HARNESS_PG_PASSWORD:-}}}
+  WRAPT_PG_DB: ${WRAPT_PG_DB:-${WORKPLACE_PG_DB:-${HARNESS_PG_DB:-}}}
+  WRAPT_PG_HOST: postgres
+  WRAPT_PG_PORT: "5432"
+  # The files service (ADR-0014): the server and the worker reach Garage on the Compose network;
+  # presigned URLs name the host port the browser reaches. The credentials are the Garage
+  # default key from .env.
+  WRAPT__FILES__S3__ENDPOINT: http://garage:3900
+  WRAPT__FILES__S3__PUBLIC_ENDPOINT: http://127.0.0.1:${WRAPT_S3_PORT:-${WORKPLACE_S3_PORT:-${HARNESS_S3_PORT:-3900}}}
+  WRAPT__FILES__S3__REGION: garage
+  WRAPT__FILES__S3__FORCE_PATH_STYLE: "true"
+  WRAPT__FILES__S3__ACCESS_KEY_ID: ${WRAPT_S3_ACCESS_KEY:-${WORKPLACE_S3_ACCESS_KEY:-${HARNESS_S3_ACCESS_KEY:-}}}
+  WRAPT__FILES__S3__SECRET_ACCESS_KEY: ${WRAPT_S3_SECRET_KEY:-${WORKPLACE_S3_SECRET_KEY:-${HARNESS_S3_SECRET_KEY:-}}}
+  WRAPT__MAIL__SMTP__HOST: mailpit
+  # ClickHouse (DT2, ADR-0061): the URL is empty, so the app runs without ClickHouse, unless
+  # WRAPT_CH_PASSWORD is set in .env. No `:?` here: Compose interpolates every service, and a
+  # required variable would break `--profile core` for anyone who does not use analytics.
+  WRAPT__CLICKHOUSE__URL: ${WRAPT_CH_PASSWORD:+http://analytics:8123}${WORKPLACE_CH_PASSWORD:+http://analytics:8123}${HARNESS_CH_PASSWORD:+http://analytics:8123}
+  WRAPT__CLICKHOUSE__USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-${HARNESS_CH_USER:-harness}}}
+  WRAPT__CLICKHOUSE__PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-${HARNESS_CH_PASSWORD:-}}}
+  WRAPT__IDENTITY__GOOGLE__CLIENT_ID: ${WRAPT__IDENTITY__GOOGLE__CLIENT_ID:-${WORKPLACE__IDENTITY__GOOGLE__CLIENT_ID:-${HARNESS__IDENTITY__GOOGLE__CLIENT_ID:-}}}
+  WRAPT__IDENTITY__GOOGLE__CLIENT_SECRET: ${WRAPT__IDENTITY__GOOGLE__CLIENT_SECRET:-${WORKPLACE__IDENTITY__GOOGLE__CLIENT_SECRET:-${HARNESS__IDENTITY__GOOGLE__CLIENT_SECRET:-}}}
+
+x-app: &app
+  profiles: ["app"]
+  build:
+    context: .
+    dockerfile: dev/app.Dockerfile
+  image: ${WRAPT_APP_IMAGE:-${WORKPLACE_APP_IMAGE:-${HARNESS_APP_IMAGE:-wrapt-app:dev}}}
+  environment: *app-env
+  volumes:
+    # Installed plugin content (plugins.store_dir, PL3b D6); the image creates the directory
+    # owned by the app user so the named volume starts writable.
+    - plugins-data:/var/lib/wrapt/plugins
+
+services:
+  postgres:
+    image: postgres:17.11
+    profiles: ["core"]
+    # An init process is PID 1 and reaps orphans. Without it the postmaster is PID 1, inherits
+    # processes orphaned by `docker exec` (a health check that timed out, a shell), and treats
+    # any child that exits with a code other than 0 or 1 as a crashed backend: it terminates
+    # every connection and runs crash recovery.
+    init: true
+    # Tuned for a development Mac (docs/dev-setup.md, "Tuned Postgres settings"; PF-32 baseline, adjusted). Not for production. Changing these recreates
+    # the container; the postgres-data volume is kept.
+    command:
+      - postgres
+      - -c
+      - max_connections=300
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - autovacuum_vacuum_scale_factor=0.05
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - track_io_timing=on
+      - -c
+      - jit=off
+    # Docker's default /dev/shm is 64 MB, too small for parallel query shared memory.
+    shm_size: 256mb
+    environment:
+      POSTGRES_USER: ${WRAPT_PG_USER:-${WORKPLACE_PG_USER:-${HARNESS_PG_USER:-}}}
+      POSTGRES_PASSWORD: ${WRAPT_PG_PASSWORD:-${WORKPLACE_PG_PASSWORD:-${HARNESS_PG_PASSWORD:-}}}
+      POSTGRES_DB: ${WRAPT_PG_DB:-${WORKPLACE_PG_DB:-${HARNESS_PG_DB:-}}}
+    ports:
+      - "127.0.0.1:${WRAPT_PG_PORT:-${WORKPLACE_PG_PORT:-${HARNESS_PG_PORT:-5432}}}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  garage:
+    image: dxflrs/garage:v2.4.1
+    profiles: ["core"]
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${WRAPT_S3_RPC_SECRET:-${WORKPLACE_S3_RPC_SECRET:-${HARNESS_S3_RPC_SECRET:-}}}
+      GARAGE_ADMIN_TOKEN: ${WRAPT_S3_ADMIN_TOKEN:-${WORKPLACE_S3_ADMIN_TOKEN:-${HARNESS_S3_ADMIN_TOKEN:-}}}
+      GARAGE_DEFAULT_ACCESS_KEY: ${WRAPT_S3_ACCESS_KEY:-${WORKPLACE_S3_ACCESS_KEY:-${HARNESS_S3_ACCESS_KEY:-}}}
+      GARAGE_DEFAULT_SECRET_KEY: ${WRAPT_S3_SECRET_KEY:-${WORKPLACE_S3_SECRET_KEY:-${HARNESS_S3_SECRET_KEY:-}}}
+      GARAGE_DEFAULT_BUCKET: ${WRAPT_S3_BUCKET:-${WORKPLACE_S3_BUCKET:-${HARNESS_S3_BUCKET:-}}}
+    ports:
+      - "127.0.0.1:${WRAPT_S3_PORT:-${WORKPLACE_S3_PORT:-${HARNESS_S3_PORT:-3900}}}:3900"
+      - "127.0.0.1:${WRAPT_S3_ADMIN_PORT:-${WORKPLACE_S3_ADMIN_PORT:-${HARNESS_S3_ADMIN_PORT:-3903}}}:3903"
+    volumes:
+      - ./dev/garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    profiles: ["core"]
+    ports:
+      - "127.0.0.1:${WRAPT_SMTP_PORT:-${WORKPLACE_SMTP_PORT:-${HARNESS_SMTP_PORT:-1025}}}:1025"
+      - "127.0.0.1:${WRAPT_MAILPIT_UI_PORT:-${WORKPLACE_MAILPIT_UI_PORT:-${HARNESS_MAILPIT_UI_PORT:-8025}}}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # ClickHouse for the analytics store (DT2, ADR-0061). The password comes from .env; the image
+  # would otherwise start a user without one, so the entrypoint refuses an empty password.
+  analytics:
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    profiles: ["analytics"]
+    init: true
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$CLICKHOUSE_PASSWORD" ]; then
+          echo "set WRAPT_CH_PASSWORD in .env" >&2
+          exit 1
+        fi
+        exec /entrypoint.sh
+    environment:
+      CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-${HARNESS_CH_USER:-harness}}}
+      CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-${HARNESS_CH_PASSWORD:-}}}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:${WRAPT_CH_PORT:-${WORKPLACE_CH_PORT:-${HARNESS_CH_PORT:-8123}}}:8123"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # One image, three services (plan D18). The binaries derive the database URL from the
+  # WRAPT_PG_* values; the host is the `postgres` service, never the container's loopback.
+  migrate:
+    <<: *app
+    command: ["wrapt-server", "migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # Only when the analytics profile is active; without it migrate does not wait.
+      analytics:
+        condition: service_healthy
+        required: false
+
+  server:
+    <<: *app
+    command: ["wrapt-server", "serve"]
+    environment:
+      <<: *app-env
+      WRAPT__SERVER__LISTEN: 0.0.0.0:8080
+    ports:
+      - "127.0.0.1:${WRAPT_API_PORT:-${WORKPLACE_API_PORT:-${HARNESS_API_PORT:-8080}}}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      garage:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["wrapt-worker", "run"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      garage:
+        condition: service_healthy
+
+  # The analytics ingestion edge (DT3, ADR-0060): `--profile collect` with the core and analytics
+  # profiles. Settings come from config/collect/development.toml; the container overrides what
+  # differs on the Compose network. The snapshot comes from the natively running app's internal
+  # listener (WRAPT__SERVER__SANDBOX_LISTEN=127.0.0.1:8081) through Docker Desktop's host name.
+  # The SDK `dist/` folders (pnpm --filter ... build) and dev/geo are mounted read-only.
+  collect:
+    <<: *app
+    profiles: ["collect"]
+    command: ["wrapt-collect", "serve"]
+    environment:
+      WRAPT_ENV: development
+      WRAPT_CONFIG_DIR: /app/config/collect
+      WRAPT__COLLECT__LISTEN: 0.0.0.0:8090
+      WRAPT__COLLECT__SNAPSHOT__URL: ${WRAPT_COLLECT_SNAPSHOT_URL:-${WORKPLACE_COLLECT_SNAPSHOT_URL:-${HARNESS_COLLECT_SNAPSHOT_URL:-http://host.docker.internal:8081/api/internal/analytics/collect/snapshot}}}
+      WRAPT__COLLECT__SNAPSHOT__TOKEN: ${WRAPT_COLLECT_TOKEN:-${WORKPLACE_COLLECT_TOKEN:-${HARNESS_COLLECT_TOKEN:-}}}
+      WRAPT__COLLECT__CLICKHOUSE__URL: http://analytics:8123
+      WRAPT__COLLECT__CLICKHOUSE__USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-${HARNESS_CH_USER:-harness}}}
+      WRAPT__COLLECT__CLICKHOUSE__PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-${HARNESS_CH_PASSWORD:-}}}
+      WRAPT__COLLECT__ARCHIVE__ENDPOINT: http://garage:3900
+      WRAPT__COLLECT__ARCHIVE__ACCESS_KEY_ID: ${WRAPT_S3_ACCESS_KEY:-${WORKPLACE_S3_ACCESS_KEY:-${HARNESS_S3_ACCESS_KEY:-}}}
+      WRAPT__COLLECT__ARCHIVE__SECRET_ACCESS_KEY: ${WRAPT_S3_SECRET_KEY:-${WORKPLACE_S3_SECRET_KEY:-${HARNESS_S3_SECRET_KEY:-}}}
+      WRAPT__COLLECT__POLICY__SIGNING_KEY: ${WRAPT_COLLECT_POLICY_KEY:-${WORKPLACE_COLLECT_POLICY_KEY:-${HARNESS_COLLECT_POLICY_KEY:-}}}
+      # The same pepper as the app's [analytics] email_pepper (keys the registry `hash` pii rule).
+      WRAPT__COLLECT__PII_PEPPER: ${WRAPT__ANALYTICS__EMAIL_PEPPER:-${WORKPLACE__ANALYTICS__EMAIL_PEPPER:-${HARNESS__ANALYTICS__EMAIL_PEPPER:-development-email-pepper-is-public-0001}}}
+    ports:
+      - "127.0.0.1:${WRAPT_COLLECT_PORT:-${WORKPLACE_COLLECT_PORT:-${HARNESS_COLLECT_PORT:-8090}}}:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./sdks/analytics-web/dist:/app/sdks/analytics-web/dist:ro
+      - ./sdks/flags-web/dist:/app/sdks/flags-web/dist:ro
+      - ./dev/geo:/app/dev/geo:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    depends_on:
+      analytics:
+        condition: service_healthy
+      garage:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  garage-meta:
+  garage-data:
+  clickhouse-data:
+  plugins-data:

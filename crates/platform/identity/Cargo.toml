@@ -1,0 +1,64 @@
+[package]
+name = "wrapt-identity"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../core", features = ["sqlx"] }
+wrapt-db = { path = "../db" }
+wrapt-authz = { path = "../authz" }
+wrapt-config = { path = "../config" }
+wrapt-jobs = { path = "../jobs" }
+wrapt-events = { path = "../events" }
+sqlx.workspace = true
+uuid.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures-core.workspace = true
+garde.workspace = true
+url.workspace = true
+moka.workspace = true
+http.workspace = true
+subtle.workspace = true
+crc32fast.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+# The sealed client secret of a database-sourced sign-in provider (OS6b): AES-256-GCM, as threads seats.
+ring.workspace = true
+argon2.workspace = true
+# Passkeys (OS6h): the ceremonies; the soft authenticator is a test fixture only.
+webauthn-rs.workspace = true
+jiff.workspace = true
+axum = { workspace = true, features = ["tokio"] }
+openidconnect.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+# Gateway tickets (ADR-0009, AG4 G2): EdDSA JWTs and their keys.
+jsonwebtoken.workspace = true
+ed25519-dalek.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-testkit = { path = "../testkit", features = ["jobs"] }
+wrapt-fixture-widgets = { path = "../../fixtures/widgets" }
+rstest.workspace = true
+tempfile.workspace = true
+tower = { workspace = true, features = ["util"] }
+http-body-util.workspace = true
+rsa.workspace = true
+rand.workspace = true
+axum = { workspace = true, features = ["tokio", "http1"] }
+toml.workspace = true
+tracing-subscriber.workspace = true
+wrapt-telemetry = { path = "../telemetry" }
+
+[lints]
+workspace = true

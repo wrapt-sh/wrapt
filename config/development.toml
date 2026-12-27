@@ -1,0 +1,62 @@
+# The development environment (WRAPT_ENV unset or `development`). The database URL comes from
+# WRAPT__DB__URL or is derived from the Compose variables in .env (see wrapt_app::env).
+
+[http]
+# Must equal [identity] public_origin: the browser reaches the SPA, /api and /auth through it.
+app_origin = "http://localhost:5173"
+
+[identity]
+public_origin = "http://localhost:5173"
+workspace_domains = ["wrapt.example"]
+bootstrap_admins = ["maya@wrapt.example"]
+
+[identity.password]
+enabled = true
+
+[telemetry]
+environment = "development"
+log_format = "pretty"
+log_filter = "info"
+
+[environment]
+data_mode = "sample"
+
+[files]
+# Buckets are "<prefix>-<purpose>": harness-dev-files. Files are enabled only when [files.s3]
+# resolves: wrapt_app::env derives WRAPT__FILES__S3__* from the Garage variables in .env
+# (WRAPT_S3_ACCESS_KEY and WRAPT_S3_SECRET_KEY); there is no S3 section and no secret here.
+bucket_prefix = "harness-dev"
+create_buckets = true
+
+# Media packaging runs ffmpeg in a throwaway container of the wrapt-media image (CC3, ADR-0014):
+# build it once with `docker build -t wrapt-media:dev images/media`. Without the image, packaging
+# reports toolchain_unavailable and recordings stay stored. The playback grant key is random per
+# process in development; it is required elsewhere.
+[files.media]
+toolchain = "docker"
+image = "wrapt-media:dev"
+
+# Mailpit from the Compose stack; the port follows WRAPT_SMTP_PORT.
+[mail]
+transport = "smtp"
+from = "Wrapt <wrapt@wrapt.example>"
+
+[mail.smtp]
+host = "127.0.0.1"
+port = 1025
+tls = "none"
+
+[console]
+gateway_url = "ws://localhost:8090"
+preview_domain = "preview.localhost:8090"
+preview_scheme = "http"
+
+[analytics]
+# A public, fictional development value (no real secret); other environments set
+# WRAPT__ANALYTICS__EMAIL_PEPPER (shared with CRM, ADR-0082).
+email_pepper = "development-email-pepper-is-public-0001"
+
+[revenue.archive]
+# A public, fictional development value (no real secret); other environments set
+# WRAPT__REVENUE__ARCHIVE__MASTER_KEY (32 random bytes as base64).
+master_key = "RFQ3Yy1kZXYtcHVibGljLWFyY2hpdmUta2V5LTAwMDE=" # gitleaks:allow (public, fictional)

@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "TaskStatus": {
+      "description": "The fixed workflow, in board order (ADR-0030).",
+      "oneOf": [
+        {
+          "const": "suggested",
+          "description": "Awaiting triage; entered only by suggestion creation or restoration.",
+          "type": "string"
+        },
+        {
+          "const": "backlog",
+          "description": "Planned but not ready to start.",
+          "type": "string"
+        },
+        {
+          "const": "todo",
+          "description": "Ready to start; people's default.",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "Work has started.",
+          "type": "string"
+        },
+        {
+          "const": "in_review",
+          "description": "Work is awaiting review.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Completed successfully.",
+          "type": "string"
+        },
+        {
+          "const": "canceled",
+          "description": "Closed with a cancellation reason.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.suggestion_rerouted`; resolves old Inbox items before raising new ones.",
+  "properties": {
+    "current": {
+      "description": "Current recipient, or none when privacy narrowing removed the last hint.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previous": {
+      "description": "Previous recipient (assignee hint, else owner hint).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Current workflow status. Older events lack it and describe suggestion routing."
+    }
+  },
+  "title": "SuggestionReroutedV1",
+  "type": "object"
+}

@@ -1,0 +1,59 @@
+[package]
+name = "wrapt-ab"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-ab-api = { path = "../api" }
+wrapt-ab-stats = { path = "../stats" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-tasks-api = { path = "../../tasks/api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-shell-api = { path = "../../shell/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+garde.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+rand.workspace = true
+regex.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+insta.workspace = true
+rstest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

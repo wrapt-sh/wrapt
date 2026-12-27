@@ -1,0 +1,4 @@
+{"data": [
+ {"campaign_id": "2200000000002", "campaign_name": "Brand Awareness", "spend": "1234.5", "impressions": "250000", "clicks": "900", "account_currency": "EUR", "date_start": "2026-11-27", "date_stop": "2026-11-27"}
+ ],
+ "paging": {"cursors": {"before": "b", "after": "c"}}}

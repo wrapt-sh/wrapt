@@ -1,0 +1,173 @@
+{
+  "$defs": {
+    "BillingInterval": {
+      "description": "The billing interval of the subscription behind a movement or a customer state.",
+      "oneOf": [
+        {
+          "const": "month",
+          "description": "Monthly.",
+          "type": "string"
+        },
+        {
+          "const": "quarter",
+          "description": "Quarterly.",
+          "type": "string"
+        },
+        {
+          "const": "year",
+          "description": "Yearly.",
+          "type": "string"
+        }
+      ]
+    },
+    "MovementType": {
+      "description": "The kind of a customer-level MRR movement (PRD-09 section 5).",
+      "oneOf": [
+        {
+          "const": "new",
+          "description": "First paid subscription.",
+          "type": "string"
+        },
+        {
+          "const": "expansion",
+          "description": "MRR went up.",
+          "type": "string"
+        },
+        {
+          "const": "contraction",
+          "description": "MRR went down.",
+          "type": "string"
+        },
+        {
+          "const": "churn",
+          "description": "MRR went to zero.",
+          "type": "string"
+        },
+        {
+          "const": "reactivation",
+          "description": "Paying again after a churn.",
+          "type": "string"
+        }
+      ]
+    },
+    "RestatementChange": {
+      "description": "How a restated movement differs from what was reported (D14).",
+      "oneOf": [
+        {
+          "const": "added",
+          "description": "A movement in the past that was not known before.",
+          "type": "string"
+        },
+        {
+          "const": "corrected",
+          "description": "A known movement changed its kind, time or amounts.",
+          "type": "string"
+        },
+        {
+          "const": "retracted",
+          "description": "A known movement is no longer in the build.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.movement.restated`: history changed; never alerts (REV-FR-29).",
+  "properties": {
+    "account_ref": {
+      "default": null,
+      "description": "`<namespace>:<account_id>` when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "billing_interval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BillingInterval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Interval of the subscription."
+    },
+    "change": {
+      "$ref": "#/$defs/RestatementChange",
+      "description": "How it differs from what was reported."
+    },
+    "company_ref": {
+      "default": null,
+      "description": "CRM company id (UUID text) when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "currency": {
+      "description": "Currency.",
+      "type": "string"
+    },
+    "effective_at": {
+      "description": "When it took effect.",
+      "type": "string"
+    },
+    "inferred": {
+      "description": "True for inferred churn.",
+      "type": "boolean"
+    },
+    "movement_id": {
+      "description": "Stable id of what caused the movement (D14).",
+      "type": "string"
+    },
+    "movement_type": {
+      "$ref": "#/$defs/MovementType",
+      "description": "The kind."
+    },
+    "mrr_after_cents": {
+      "description": "Customer MRR after, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "mrr_before_cents": {
+      "description": "Customer MRR before, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "mrr_delta_cents": {
+      "description": "MRR change in minor units (zero for a retraction).",
+      "format": "int64",
+      "type": "integer"
+    },
+    "revision_at": {
+      "description": "Ledger revision, monotonic per customer.",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "description": "Stripe customer id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "change",
+    "source_id",
+    "stripe_customer_id",
+    "movement_id",
+    "movement_type",
+    "mrr_delta_cents",
+    "mrr_before_cents",
+    "mrr_after_cents",
+    "currency",
+    "effective_at",
+    "inferred",
+    "revision_at"
+  ],
+  "title": "MovementRestatedV1",
+  "type": "object"
+}

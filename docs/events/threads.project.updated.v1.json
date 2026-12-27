@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "ProjectRepo": {
+      "description": "A repository of a project and the branch new work starts from.",
+      "properties": {
+        "base_branch": {
+          "description": "The branch new work starts from.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repository, one of `[threads] repos` (`acme/app`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "base_branch"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.project.created`, `threads.project.updated` and `threads.project.archived`: the\nproject as it is after the change. A project holds no content, so the events are\norganisation-visible.",
+  "properties": {
+    "actor": {
+      "description": "Who made the change.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The name.",
+      "type": "string"
+    },
+    "repos": {
+      "description": "The repositories.",
+      "items": {
+        "$ref": "#/$defs/ProjectRepo"
+      },
+      "type": "array"
+    },
+    "skills": {
+      "default": [],
+      "description": "The library skill names of the project, in order.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "repos",
+    "actor"
+  ],
+  "title": "ProjectEventV1",
+  "type": "object"
+}

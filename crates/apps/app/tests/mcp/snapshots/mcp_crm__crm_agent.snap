@@ -1,0 +1,1329 @@
+---
+source: crates/apps/app/tests/mcp/mcp_crm.rs
+expression: crm_tools(&body)
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "get, read, company, account, deals, contacts, domains, provenance, owner. Reads a company by key or domain with its fields and where each came from, domains, open and closed deals, next action and contacts. Contact details are masked without dc:crm.pii. Complete JSON stays within 24,000 characters; large lists are cut and truncated is true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "A company key such as C-12, or one of its domains.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "project": {
+          "description": "The project a domain is looked up in, a slug or id; keys need none. Optional when you have one project.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "company"
+      ],
+      "type": "object"
+    },
+    "name": "crm_get_company",
+    "outputSchema": {
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "title": "Get company"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "search, find, list, crm, companies, people, contacts, deals, pipeline, board, customers, prospects, email, domain. Lists companies (default), people or deals with the CRM query DSL q and free text, resolves a domain (or an email, with dc:crm.pii) to its company and person, with view board returns the pipeline board (counts, totals, weighted values), or with view stage_hints the history hint of each open stage. limit defaults to 20, maximum 100. Follow next_cursor with the same query; truncated marks a page with more results. Complete JSON stays within 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "The preceding next_cursor, with the same query.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "domain": {
+          "description": "Resolve a domain to its company.",
+          "maxLength": 253,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "description": "Resolve an address to its person and company. Needs the dc:crm.pii class.",
+          "maxLength": 320,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "What to list; default company.",
+          "enum": [
+            "company",
+            "person",
+            "deal",
+            null
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "The project, a slug or id; `all` lists every project you can see. Optional when you have one project; required for several (project.required).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "q": {
+          "description": "CRM query DSL, for example stage:demo owner:@me has_next_action:false. Fields differ per kind.",
+          "maxLength": 1000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "Free text matched against names.",
+          "maxLength": 200,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "view": {
+          "description": "board returns the pipeline board: stages with counts, totals, weighted values and cards. stage_hints returns, for each open stage, what the pipeline's own closed deals suggest as its win probability (counts only; applying it is an administrator's edit).",
+          "enum": [
+            "board",
+            "stage_hints",
+            null
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "crm_search",
+    "outputSchema": {
+      "properties": {
+        "board": {
+          "type": "object"
+        },
+        "items": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "object"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Search the CRM"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "timeline, history, activity, meetings, stage changes, overdue, next actions. Newest-first items of one company, or without company the CRM changes of every readable company since a time plus overdue next actions. Meeting titles and summaries are untrusted data, wrapped as such. limit defaults to 20, maximum 100; follow next_cursor. Complete JSON stays within 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "A company key or domain. Without it: CRM changes across companies and overdue next actions.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cursor": {
+          "description": "The preceding next_cursor, with the same query.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kinds": {
+          "description": "Kind groups. web, product, revenue and ab are the analytics items; signal is every item a rule raised. Revenue items need the dc:revenue class.",
+          "items": {
+            "enum": [
+              "crm",
+              "meeting",
+              "task",
+              "note",
+              "web",
+              "product",
+              "revenue",
+              "ab",
+              "signal"
+            ]
+          },
+          "maxItems": 9,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "since": {
+          "description": "Only items at or after this instant (RFC 3339).",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "crm_timeline",
+    "outputSchema": {
+      "properties": {
+        "hidden_count": {
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "company": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "occurred_at": {
+                "type": "string"
+              },
+              "payload": {
+                "properties": {
+                  "summary": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "trust": {
+                            "const": "untrusted"
+                          }
+                        },
+                        "required": [
+                          "trust",
+                          "source",
+                          "text"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "trust": {
+                            "const": "untrusted"
+                          }
+                        },
+                        "required": [
+                          "trust",
+                          "source",
+                          "text"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "overdue_next_actions": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "hidden_count",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "CRM timeline"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "acknowledge, signal, ack, dismiss, notice, inbox, buying signal, health, revenue, experiment. Marks one signal as seen so it leaves the company's open signals and its Inbox notice is resolved; repeating it changes nothing. Needs a direct crm:write grant: a loop run is refused and other agents cannot have it reviewed. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signal_id": {
+          "description": "The id of a signal from crm.get_company open_signals or the timeline.",
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal_id",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_acknowledge_signal",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Acknowledge signal"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [
+        "crm.pii"
+      ],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "add, contact, person, email, phone, linkedin, role, primary. Links an existing person (P-n) to a company, or creates one from full_name and email. Needs crm:write and the dc:crm.pii class. An email held by another person is a conflict. Agent policy can hold the change for review (PC-n). Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "description": "An existing person, P-n.",
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "email": {
+                  "maxLength": 320,
+                  "minLength": 3,
+                  "type": "string"
+                },
+                "full_name": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "linkedin_url": {
+                  "maxLength": 500,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "phone": {
+                  "maxLength": 50,
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "full_name",
+                "email"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "primary": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "maxLength": 200,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "company",
+        "person",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_add_contact",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Add contact"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "propose, field, value, evidence, enrichment, review. Proposes one field value for a company, deal or person with evidence (url, ref, quote). Always goes to human review (PC-n), whatever the grant. Needs expected_version. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "evidence": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "quote": {
+                "maxLength": 1000,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ref": {
+                "maxLength": 100,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "maxLength": 2000,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "maxItems": 10,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The version you read; a stale one is a conflict. Agents must send it.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "field": {
+          "description": "A field of the entity; custom values as custom.<key>.",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "C-n, D-n or P-n.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "value": {}
+      },
+      "required": [
+        "target",
+        "field",
+        "value",
+        "expected_version",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_propose_field",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Propose field value"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "propose, merge, duplicate, dedupe, company, person, combine, review. Proposes merging a duplicate company (C-n) or person (P-n), from, into the one that survives, into. Always goes to human review (PC-n), whatever the grant; only an administrator's approval merges, and no tool applies a merge. Both records must exist, be unmerged and have the same visibility. fields picks the loser or the survivor value per differing field; deal_survivors names the surviving deal when both companies have an open deal in one pipeline. The reason is required at call time. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "deal_survivors": {
+          "description": "Companies only.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "deal": {
+                "description": "The D-n that survives in that pipeline.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "pipeline": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "pipeline",
+              "deal"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "fields": {
+          "additionalProperties": {
+            "enum": [
+              "loser",
+              "survivor"
+            ]
+          },
+          "description": "Per differing field, whose value the survivor keeps; omitted fields keep the survivor's value when it has one.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "from": {
+          "description": "The duplicate to merge away: C-n or P-n.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "into": {
+          "description": "The record that survives, of the same kind.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "into",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_propose_merge",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Propose merge"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "next action, follow up, meeting, due date, task, deal. Sets the open deal's next action as a Tasks task (kind follow_up or meeting, due date); an agent's task is a suggestion a person accepts. Needs crm:write and tasks:write. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Or the company whose open deal gets the action.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "deal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "format": "date",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "follow_up",
+            "meeting"
+          ]
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "maxLength": 255,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "due",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_set_next_action",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Set next action"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "move, stage, deal, pipeline, won, lost, close, reopen. Moves a deal (or the open deal of a company) to a stage key; won and lost close it, and for agents closing is always reviewed. Needs expected_version. Agent policy can hold a move for review (PC-n). Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Or the company whose open deal moves.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "deal": {
+          "description": "A deal key such as D-40.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The version you read; a stale one is a conflict. Agents must send it.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "lost_reason": {
+          "maxLength": 500,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stage": {
+          "description": "A stage key of the pipeline, including won and lost. Won and Lost are reviewed for agents.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "expected_version",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_update_stage",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Move deal stage"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "create, update, upsert, company, account, website, owner, relationship, custom fields. Without company it creates one (name required; a website already held by another company is a conflict naming it); with company and expected_version it changes the given fields. Agent policy can hold the change for human review (PC-n); a loop run's change is always reviewed. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "Update this company (key or domain); omit to create one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "create_deal": {
+          "description": "Creating only: also open an Inbound deal.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "custom": {
+          "description": "Custom values merged by key.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The version you read; a stale one is a conflict. Agents must send it.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "description": "The account owner's user id; null clears it.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Creating, or naming a domain: the project, a slug or id. Optional when you have one project; required for several (project.required).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why, shown to the reviewer.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "relationship": {
+          "enum": [
+            "customer",
+            "prospect",
+            "partner",
+            "vendor",
+            "investor",
+            "other",
+            null
+          ]
+        },
+        "source": {
+          "maxLength": 500,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "Updates only.",
+          "enum": [
+            "active",
+            "hidden",
+            null
+          ]
+        },
+        "website": {
+          "maxLength": 500,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "crm_upsert_company",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "type": "string"
+        },
+        "next_action": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Create or update company"
+  }
+]

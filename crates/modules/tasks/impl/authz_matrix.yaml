@@ -1,0 +1,88 @@
+# Tasks base authorization (ADR-0009, ADR-0010). The service adds workflow and creator rules.
+# PAT comments require comments:write separately from tasks:write.
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "admin outside the ACL on an org task"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org task"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org task"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org task"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org task"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org task"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "admin outside the ACL on an restricted task"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "admin in the ACL on an restricted task"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an restricted task"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member in the ACL on an restricted task"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an restricted task"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an restricted task"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a member without the data class cannot read a classed task"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a member holding the data class can read and write a classed task"
+    principal: {"role": "member", "kind": "session", "data_classes": ["crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "an admin without the data class has no bypass"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "a read-only PAT reads but never writes"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["tasks:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-write PAT writes; comments need their own scope"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["tasks:read", "tasks:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "a PAT scoped to another module sees nothing"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["notes:read", "notes:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent in a restricted ACL reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent outside a restricted ACL sees nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "tasks", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}

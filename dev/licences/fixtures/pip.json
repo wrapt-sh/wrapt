@@ -1,0 +1,6 @@
+[
+  { "Name": "pkg-a", "Version": "1.0", "License": "MIT License" },
+  { "Name": "pkg-b", "Version": "2.0", "License": "Apache Software License" },
+  { "Name": "pkg-c", "Version": "3.0", "License": "UNKNOWN" },
+  { "Name": "pkg-d", "Version": "4.0", "License": "MIT License; BSD License" }
+]

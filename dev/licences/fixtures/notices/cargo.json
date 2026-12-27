@@ -1,0 +1,25 @@
+{
+  "workspace_members": ["path+file:///w/app#app@0.1.0", "path+file:///w/ours#ours@0.1.0"],
+  "packages": [
+    {"name":"app","version":"0.1.0","id":"path+file:///w/app#app@0.1.0","license":"Apache-2.0","source":null,"manifest_path":"crates/app/Cargo.toml","repository":null},
+    {"name":"ours","version":"0.1.0","id":"path+file:///w/ours#ours@0.1.0","license":"Apache-2.0","source":null,"manifest_path":"crates/ours/Cargo.toml","repository":null},
+    {"name":"dep-a","version":"1.0.0","id":"registry+x#dep-a@1.0.0","license":"MIT OR Apache-2.0","source":"registry+x","manifest_path":"crates/dep-a/Cargo.toml","repository":"https://example.test/dep-a"},
+    {"name":"shared-d","version":"2.0.0","id":"registry+x#shared-d@2.0.0","license":"MIT","source":"registry+x","manifest_path":"crates/shared-d/Cargo.toml","repository":null,"homepage":"https://example.test/shared-d"},
+    {"name":"dep-nolic","version":"0.3.0","id":"registry+x#dep-nolic@0.3.0","license":"Zlib","source":"registry+x","manifest_path":"crates/dep-nolic/Cargo.toml","repository":null},
+    {"name":"dep-dev","version":"0.2.0","id":"registry+x#dep-dev@0.2.0","license":"MIT","source":"registry+x","manifest_path":"crates/dep-dev/Cargo.toml","repository":null},
+    {"name":"dep-build","version":"0.2.0","id":"registry+x#dep-build@0.2.0","license":"MIT","source":"registry+x","manifest_path":"crates/dep-build/Cargo.toml","repository":null}
+  ],
+  "resolve": {"nodes": [
+    {"id":"path+file:///w/app#app@0.1.0","deps":[
+      {"pkg":"registry+x#dep-a@1.0.0","dep_kinds":[{"kind":null,"target":null}]},
+      {"pkg":"path+file:///w/ours#ours@0.1.0","dep_kinds":[{"kind":null,"target":null}]},
+      {"pkg":"registry+x#dep-dev@0.2.0","dep_kinds":[{"kind":"dev","target":null}]},
+      {"pkg":"registry+x#dep-build@0.2.0","dep_kinds":[{"kind":"build","target":null}]}]},
+    {"id":"path+file:///w/ours#ours@0.1.0","deps":[{"pkg":"registry+x#dep-nolic@0.3.0","dep_kinds":[{"kind":null,"target":null}]}]},
+    {"id":"registry+x#dep-a@1.0.0","deps":[{"pkg":"registry+x#shared-d@2.0.0","dep_kinds":[{"kind":null,"target":null},{"kind":"dev","target":null}]}]},
+    {"id":"registry+x#shared-d@2.0.0","deps":[]},
+    {"id":"registry+x#dep-nolic@0.3.0","deps":[]},
+    {"id":"registry+x#dep-dev@0.2.0","deps":[]},
+    {"id":"registry+x#dep-build@0.2.0","deps":[]}
+  ]}
+}

@@ -1,0 +1,38 @@
+{
+  "plugin": {
+    "id": "threads",
+    "name": "Threads",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/threads",
+    "removable": false,
+    "core": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "loops": ">=0.1, <1"
+    },
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/threads/api",
+    "impl_crate": "crates/modules/threads/impl",
+    "schema": "threads",
+    "legacy_module": "threads",
+    "migrations": "crates/modules/threads/impl/migrations",
+    "key_prefixes": [
+      "TH"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "threads:read"
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "name": "track-basic",
+  "description": "track with properties",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "signup_completed",
+        "properties": {
+          "plan": "pro",
+          "seats": 5
+        }
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "signup_completed",
+        "properties": {
+          "plan": "pro",
+          "seats": 5
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      }
+    ]
+  }
+}

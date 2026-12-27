@@ -1,0 +1,93 @@
+{
+  "$defs": {
+    "ActionReceiptRef": {
+      "description": "The stored receipt an `integrations.action.executed` event names.",
+      "properties": {
+        "external_id": {
+          "description": "The provider's id of what was created (Gmail message id).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "The receipt row id.",
+          "type": "string"
+        },
+        "thread_id": {
+          "description": "The provider's thread id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.action.executed` (version 1). The event's visibility is the\nsource's (ADR-0110 §11 B1): restricted to the sender and the source's readers, carrying the\nsource's data classes. Consumers (the CRM timeline, Campaigns partner history) resolve what\nthey show against the source at read time.",
+  "properties": {
+    "cc": {
+      "description": "Copied recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "description": "The action kind (`email`).",
+      "type": "string"
+    },
+    "proposal_ref": {
+      "description": "The C8 proposal that authorized it (`PC-12`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "description": "The provider (`google`).",
+      "type": "string"
+    },
+    "receipt": {
+      "$ref": "#/$defs/ActionReceiptRef",
+      "description": "The stored receipt."
+    },
+    "source_ref": {
+      "description": "What it was drafted from, `{kind, ref}`."
+    },
+    "subject": {
+      "description": "The subject.",
+      "type": "string"
+    },
+    "subject_refs": {
+      "description": "CRM keys the person sent from.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "to": {
+      "description": "Recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "provider",
+    "receipt",
+    "to",
+    "cc",
+    "subject",
+    "subject_refs"
+  ],
+  "title": "ActionExecutedV1",
+  "type": "object"
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.edited`: one editing burst, as one projection run saw it. Counts are\nby item type; no item content.",
+  "properties": {
+    "added": {
+      "additionalProperties": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Items added, by type.",
+      "type": "object"
+    },
+    "authors": {
+      "description": "The people and agents whose changes the burst holds.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "changed": {
+      "additionalProperties": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Items changed, by type.",
+      "type": "object"
+    },
+    "deleted": {
+      "additionalProperties": {
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Items deleted, by type.",
+      "type": "object"
+    },
+    "doc_seq": {
+      "description": "The document sequence the projection covers.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "item_count": {
+      "description": "How many items the board holds after the burst.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "authors",
+    "added",
+    "changed",
+    "deleted",
+    "item_count",
+    "doc_seq"
+  ],
+  "title": "BoardEditedV1",
+  "type": "object"
+}

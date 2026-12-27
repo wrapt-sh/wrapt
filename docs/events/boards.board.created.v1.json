@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "BoardRole": {
+      "description": "A role on a board, ordered from the least to the most powerful (PRD-11, ADR-0101).",
+      "oneOf": [
+        {
+          "const": "viewer",
+          "description": "Reads.",
+          "type": "string"
+        },
+        {
+          "const": "commenter",
+          "description": "Reads and comments.",
+          "type": "string"
+        },
+        {
+          "const": "editor",
+          "description": "Reads, comments and edits.",
+          "type": "string"
+        },
+        {
+          "const": "owner",
+          "description": "Edits and manages the board: sharing, archive, delete.",
+          "type": "string"
+        }
+      ]
+    },
+    "BoardVisibility": {
+      "description": "Who can see a board (ADR-0009): everyone in the organisation, or only the listed people.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "Every non-guest holds the board's `org_role`.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Only the owner and the members.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.created`: a snapshot without the document.",
+  "properties": {
+    "number": {
+      "description": "The number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "org_role": {
+      "$ref": "#/$defs/BoardRole",
+      "description": "The role of everyone on an `org` board."
+    },
+    "owner_id": {
+      "description": "The owner.",
+      "type": "string"
+    },
+    "source": {
+      "default": null,
+      "description": "Where the board came from (`copy`, `template`, `miro`, `agent`), when it has a source.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "description": "The title.",
+      "type": "string"
+    },
+    "visibility": {
+      "$ref": "#/$defs/BoardVisibility",
+      "description": "Who can see the board."
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "owner_id",
+    "visibility",
+    "org_role"
+  ],
+  "title": "BoardCreatedV1",
+  "type": "object"
+}

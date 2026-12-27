@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.handed_over`.",
+  "properties": {
+    "from_user": {
+      "description": "The previous owner, now a collaborator.",
+      "type": "string"
+    },
+    "handover_id": {
+      "description": "The handover id.",
+      "type": "string"
+    },
+    "to_user": {
+      "description": "The new owner.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "handover_id",
+    "from_user",
+    "to_user"
+  ],
+  "title": "ThreadHandedOverV1",
+  "type": "object"
+}

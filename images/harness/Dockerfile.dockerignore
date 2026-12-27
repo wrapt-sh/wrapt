@@ -1,0 +1,35 @@
+# Build context for images/harness/Dockerfile: what the Rust and JS builds read.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.cargo/
+!.config/
+!crates/
+!xtask/
+!workspace-hack/
+!seed-packs/
+!config/
+!fixtures/people.json
+!compose.selfhost.yaml
+!.env.selfhost.example
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!apps/
+!packages/
+!sdks/
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
+!LICENSES/
+!dev/licences/image-inventory.sh
+!images/harness/SOURCE-NOTICE.txt
+**/target/
+**/node_modules/
+**/dist/
+# The integrations key a development server creates in its configuration directory, and its
+# temporary files (crates/services/integrations): never in an image.
+**/integrations-master.key
+**/.integrations-master.key.*.tmp

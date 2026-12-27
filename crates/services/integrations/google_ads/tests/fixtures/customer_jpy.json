@@ -1,0 +1,1 @@
+[{"results": [{"customer": {"resourceName": "customers/2220000001", "id": "2220000001", "descriptiveName": "Client One", "currencyCode": "JPY", "timeZone": "Asia/Tokyo", "manager": false}}], "fieldMask": "customer.id", "requestId": "req-fictional-c1"}]

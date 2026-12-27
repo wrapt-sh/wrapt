@@ -1,0 +1,29 @@
+{
+  "plugin": {
+    "id": "acme-sandbox",
+    "name": "Acme sandbox",
+    "version": "1.0.0",
+    "kind": "runner",
+    "tier": "service",
+    "license": "Apache-2.0",
+    "description": "A fictional runner."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "runner": {
+    "id": "acme-sandbox",
+    "binary": "bin/acme-runner",
+    "args": [
+      "--stdio"
+    ],
+    "config_schema": "schema/config.schema.json",
+    "capabilities": {
+      "isolation": "vm",
+      "snapshots": false,
+      "persistence": "volume"
+    },
+    "colour": "red"
+  }
+}

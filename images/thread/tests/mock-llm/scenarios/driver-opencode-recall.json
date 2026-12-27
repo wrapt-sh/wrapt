@@ -1,0 +1,9 @@
+{
+  "name": "driver-opencode-recall",
+  "marker": "[[scenario:driver-opencode-recall]]",
+  "steps": [
+    {
+      "text": "The code word was {{code_word}}."
+    }
+  ]
+}

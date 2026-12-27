@@ -1,0 +1,18 @@
+[
+  {
+    "id": "0192f000-0000-7000-8000-00000000d001",
+    "email": "maya@wrapt.example",
+    "handle": "maya",
+    "name": "Maya Lind",
+    "role": "admin",
+    "password": "test-test-test-test-a"
+  },
+  {
+    "id": "0192f000-0000-7000-8000-00000000d002",
+    "email": "tom@wrapt.example",
+    "handle": "tom",
+    "name": "Tom Becker",
+    "role": "member",
+    "password": "test-test-test-test-b"
+  }
+]

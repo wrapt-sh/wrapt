@@ -1,0 +1,1212 @@
+---
+source: crates/apps/app/tests/mcp/mcp_notes.rs
+expression: tools
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "get, read, note, page, markdown, section, properties, comments, backlinks. Read a page's properties, owner and space names, attached refs, outline and untrusted Markdown window. section selects a heading text or block id; include_block_ids adds Markdown id markers. min_version follows the REST read-your-writes path. Optional include adds the first comment page and readable incoming links. Follow next_cursor for the exact next text from the same document version. The complete JSON, including escaping and included data, fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "include": {
+          "items": {
+            "enum": [
+              "comments",
+              "backlinks"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "include_block_ids": {
+          "default": false,
+          "type": "boolean"
+        },
+        "key": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "min_version": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "section": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_get",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attached_refs": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "backlinks": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "body": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "trust": {
+              "const": "untrusted"
+            }
+          },
+          "required": [
+            "trust",
+            "source",
+            "text"
+          ],
+          "type": "object"
+        },
+        "comments": {
+          "type": "object"
+        },
+        "data_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doc_version": {
+          "type": "integer"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outline": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "owner": {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "policy": {
+          "type": "string"
+        },
+        "space": {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "icon",
+        "space",
+        "parent",
+        "owner",
+        "policy",
+        "data_class",
+        "updated_at",
+        "version",
+        "doc_version",
+        "attached_refs",
+        "body",
+        "outline",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Get note"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "list, browse, notes, spaces, page tree, children. With space_id, list its readable page tree; with parent, list that page's readable children; with neither, list readable spaces and their agent policies. Page rows include key, title, icon, parent key and has_children. limit defaults to 20, maximum 100. Follow next_cursor with the same space or parent; truncated means another page is available. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "parent": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "space_id",
+          "parent"
+        ]
+      },
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "parent": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "With neither space_id nor parent: the project whose spaces to list, slug or id, or all. An agent bound to a project always works in that project.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "notes_list",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "properties": {
+              "has_children": {
+                "type": "boolean"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "policy": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List notes"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "search, find, notes, pages, sections, knowledge. Search readable Notes pages and sections through the search service, including section anchors. Requires notes:read and search:read. Titles are plain; snippets are untrusted data. Visibility, data classes and resource limits apply. limit defaults to 20, maximum 100. Follow next_cursor with the same query; complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Workspace project, slug or id, or all. An agent bound to a project always works in that project.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "query": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "notes_search",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "const": "untrusted"
+                      }
+                    },
+                    "required": [
+                      "trust",
+                      "source",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "title",
+              "kind",
+              "anchor",
+              "snippet"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Search notes"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "attach, detach, note, page, entity, reference. Supply key, op attach or detach, and a readable target ref. Agents obey the page's effective policy and their grant. Every direct request records its result, including a no-op; replaying an attachment after a later detach never attaches again. Reuse idempotency_key only for the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^N-[1-9][0-9]*$",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "attach",
+            "detach"
+          ]
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "op",
+        "target",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_attach",
+    "outputSchema": {
+      "properties": {
+        "agent_edit_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "already_reverted": {
+          "type": "boolean"
+        },
+        "changed_markdown": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Attach or detach note"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "create, note, page, markdown, attach. Create in exactly one destination: space_id or parent N-n. Agent writes obey the destination and grant policies: applied, proposed for review, or recorded. Ownership and attribution remain with the proposing agent's on-behalf-of person. Reuse idempotency_key only for the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "space_id"
+          ]
+        },
+        {
+          "required": [
+            "parent"
+          ]
+        }
+      ],
+      "properties": {
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attach_to": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "icon": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "markdown": {
+          "maxLength": 1048576,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent": {
+          "pattern": "^N-[1-9][0-9]*$",
+          "type": "string"
+        },
+        "project": {
+          "description": "Workspace project, slug or id. A page belongs to the project of its space; an agent bound to a project always works in that project.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_create",
+    "outputSchema": {
+      "properties": {
+        "agent_edit_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "already_reverted": {
+          "type": "boolean"
+        },
+        "changed_markdown": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Create note"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "edit, note, page, markdown, append, str_replace, insert, replace_section, replace_all. Up to 20 operations atomically, at most 200 KB per operation and 30 operations per minute per agent source. replace_all requires base_version and refuses while people edit. Policies can hold the edit for review; mode propose always requests review for an agent. Changed Markdown is untrusted data. Reuse idempotency_key only for the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base_version": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^N-[1-9][0-9]*$",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "auto",
+            "propose"
+          ]
+        },
+        "ops": {
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "new": {
+                    "type": "string"
+                  },
+                  "old": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "str_replace"
+                  }
+                },
+                "required": [
+                  "op",
+                  "old",
+                  "new"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "after_block": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "markdown": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "insert"
+                  },
+                  "section": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "op",
+                  "markdown"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "heading": {
+                    "type": "string"
+                  },
+                  "markdown": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "replace_section"
+                  }
+                },
+                "required": [
+                  "op",
+                  "heading",
+                  "markdown"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "markdown": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "append"
+                  }
+                },
+                "required": [
+                  "op",
+                  "markdown"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "markdown": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "replace_all"
+                  }
+                },
+                "required": [
+                  "op",
+                  "markdown"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "ops",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_edit",
+    "outputSchema": {
+      "properties": {
+        "agent_edit_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "already_reverted": {
+          "type": "boolean"
+        },
+        "changed_markdown": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Edit note"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "revert, undo, agent, note, edit. An agent may undo only its own source's edit and never on a read_only page. direct, direct_above and review revert directly; record_only records without changing the document; deny refuses. A new-key undo of an edit already reverted answers already_reverted. Reuse idempotency_key only for the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agent_edit_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_edit_id",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_revert_edit",
+    "outputSchema": {
+      "properties": {
+        "agent_edit_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "already_reverted": {
+          "type": "boolean"
+        },
+        "changed_markdown": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "summary": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Revert agent note edit"
+  }
+]

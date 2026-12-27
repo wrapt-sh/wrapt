@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.flag.killed`.",
+  "properties": {
+    "environment": {
+      "description": "The environment that was killed.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why.",
+      "type": "string"
+    },
+    "stopped_experiments": {
+      "default": [],
+      "description": "Keys of the experiments stopped by it.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "environment",
+    "reason"
+  ],
+  "title": "FlagKilledV1",
+  "type": "object"
+}

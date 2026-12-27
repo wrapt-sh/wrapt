@@ -1,0 +1,49 @@
+{
+  "name": "page-basic",
+  "description": "page with name and properties",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "page",
+      "args": {
+        "userId": "user-1",
+        "name": "Pricing",
+        "properties": {
+          "path": "/pricing"
+        }
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "page",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "name": "Pricing",
+        "properties": {
+          "path": "/pricing"
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      }
+    ]
+  }
+}

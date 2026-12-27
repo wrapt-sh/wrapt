@@ -1,0 +1,53 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.build.published`.",
+  "properties": {
+    "build_id": {
+      "description": "Row id.",
+      "type": "string"
+    },
+    "data_through": {
+      "description": "Raw data up to this instant is in the build.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "`incremental`, `nightly` or `manual`.",
+      "type": "string"
+    },
+    "models_ok": {
+      "description": "Models that ran.",
+      "format": "int32",
+      "type": "integer"
+    },
+    "number": {
+      "description": "Build number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "tests_passed": {
+      "description": "Passed tests.",
+      "format": "int32",
+      "type": "integer"
+    },
+    "tests_warned": {
+      "description": "Tests that warned.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "build_id",
+    "number",
+    "kind",
+    "data_through",
+    "models_ok",
+    "tests_passed",
+    "tests_warned"
+  ],
+  "title": "BuildPublishedV1",
+  "type": "object"
+}

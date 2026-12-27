@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.owner_changed`.",
+  "properties": {
+    "from": {
+      "default": null,
+      "description": "The previous owner.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to": {
+      "default": null,
+      "description": "The new owner.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "DealOwnerChangedV1",
+  "type": "object"
+}

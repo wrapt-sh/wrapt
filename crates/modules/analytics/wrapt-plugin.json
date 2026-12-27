@@ -1,0 +1,106 @@
+{
+  "plugin": {
+    "id": "analytics",
+    "name": "Analytics",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/analytics",
+    "description": "The analytics base: collector, metric catalog and identity.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "crm": ">=0.1, <1",
+      "directory": ">=0.1, <1",
+      "revenue": ">=0.1, <1",
+      "tasks": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/analytics/api",
+    "impl_crate": "crates/modules/analytics/impl",
+    "schema": "analytics",
+    "legacy_module": "analytics",
+    "migrations": "crates/modules/analytics/impl/migrations",
+    "key_prefixes": []
+  },
+  "permissions": {
+    "scopes": [],
+    "data_classes": [
+      "analytics.pii"
+    ],
+    "events_publish": [
+      "analytics.metric.certified",
+      "analytics.metric.created",
+      "analytics.metric.deprecated",
+      "analytics.metric.updated",
+      "analytics.metric.versioned"
+    ],
+    "events_consume": [
+      "crm.company.created",
+      "crm.company.deleted",
+      "crm.company.domain_added",
+      "crm.company.domain_removed",
+      "crm.company.merged",
+      "crm.company.restored",
+      "crm.company.updated",
+      "crm.company_account.linked",
+      "crm.company_account.unlinked",
+      "crm.person.created",
+      "crm.person.merged",
+      "crm.person.updated",
+      "tasks.code_link.state_changed",
+      "tasks.task.status_changed",
+      "tasks.task.visibility_changed"
+    ],
+    "jobs": [
+      "analytics.annotations_app_version",
+      "analytics.annotations_campaigns",
+      "analytics.compaction",
+      "analytics.crm_sync",
+      "analytics.dedupe_rate",
+      "analytics.directory_sync",
+      "analytics.erasure_delete",
+      "analytics.erasure_purge",
+      "analytics.identity",
+      "analytics.impact_refresh",
+      "analytics.metric_daily_backfill",
+      "analytics.metric_daily_nightly",
+      "analytics.metric_daily_today",
+      "analytics.optimize",
+      "analytics.peak_rates",
+      "analytics.pii_scan",
+      "analytics.project_backfill",
+      "analytics.property_project",
+      "analytics.reconcile",
+      "analytics.retention_logs",
+      "analytics.salts",
+      "analytics.sessions",
+      "analytics.sessions_nightly",
+      "analytics.tracking_health"
+    ],
+    "mcp_tools": [],
+    "toolsets": [],
+    "search_providers": [],
+    "review_handlers": [],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "analytics.attribution_readouts",
+      "analytics.enabled",
+      "analytics.metric_certifiers"
+    ]
+  }
+}

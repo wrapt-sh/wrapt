@@ -1,0 +1,38 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field of a sample.",
+      "properties": {
+        "from": {
+          "description": "The old value.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The new value.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `samples.sample.updated` (version 1): the changed fields only.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "The changed fields (`title`, `status`) with their old and new values.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "SampleUpdatedV1",
+  "type": "object"
+}

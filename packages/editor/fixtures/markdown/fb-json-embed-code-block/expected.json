@@ -1,0 +1,17 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "entityCard",
+      "attrs": {
+        "ref": "T-205"
+      }
+    },
+    {
+      "type": "childPage",
+      "attrs": {
+        "note_id": "N-12"
+      }
+    }
+  ]
+}

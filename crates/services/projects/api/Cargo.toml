@@ -1,0 +1,24 @@
+[package]
+name = "wrapt-projects-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The projects registry contract (ADR-0112, PJ1a): DTOs, errors, events, `ProjectsService`, the
+# currency guard contract and the module adoption contract of the rollout gate. Like every -api
+# crate it depends only on wrapt-core and pure crates (ADR-0002).
+[dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["utoipa"] }
+async-trait.workspace = true
+schemars.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[lints]
+workspace = true

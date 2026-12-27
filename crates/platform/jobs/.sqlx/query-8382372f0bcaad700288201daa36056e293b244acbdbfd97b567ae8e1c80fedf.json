@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.schedule SET last_fire_local = $2, last_run_at = CASE WHEN $3 THEN $4 ELSE last_run_at END, next_fire_local = $5, next_run_at = $6, updated_at = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool",
+        "Timestamptz",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8382372f0bcaad700288201daa36056e293b244acbdbfd97b567ae8e1c80fedf"
+}

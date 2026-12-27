@@ -1,0 +1,486 @@
+{
+  "affiliations": [
+    [
+      "P-2",
+      "C-1",
+      true
+    ],
+    [
+      "P-3",
+      "C-1",
+      true
+    ],
+    [
+      "P-6",
+      "C-1",
+      true
+    ],
+    [
+      "P-7",
+      "C-2",
+      true
+    ]
+  ],
+  "board": {
+    "pipeline": {
+      "lost_reasons": [
+        "No budget",
+        "Chose a competitor",
+        "Building in-house",
+        "No response",
+        "Not a fit"
+      ],
+      "name": "Sales",
+      "pricing": {
+        "counted_field": null,
+        "include_one_time": false,
+        "mode": "manual",
+        "offer": [],
+        "stage_probabilities": {
+          "contacted": 35,
+          "demo": 55,
+          "inbound": 10,
+          "pilot": 80
+        },
+        "unit_label": "unit",
+        "unit_label_plural": "units"
+      },
+      "slug": "sales",
+      "stages": [
+        {
+          "key": "inbound",
+          "kind": "open",
+          "name": "Inbound",
+          "position": 0
+        },
+        {
+          "key": "contacted",
+          "kind": "open",
+          "name": "Contacted",
+          "position": 1
+        },
+        {
+          "key": "demo",
+          "kind": "open",
+          "name": "Demo",
+          "position": 2
+        },
+        {
+          "key": "pilot",
+          "kind": "open",
+          "name": "Pilot",
+          "position": 3
+        },
+        {
+          "key": "won",
+          "kind": "won",
+          "name": "Won",
+          "position": 4
+        },
+        {
+          "key": "lost",
+          "kind": "lost",
+          "name": "Lost",
+          "position": 5
+        }
+      ],
+      "unit_field_key": null,
+      "value_mode": "manual"
+    },
+    "stages": [
+      {
+        "cards": [
+          {
+            "billed_cents": null,
+            "company": "C-1",
+            "company_name": "Kestrel Robotics",
+            "computed_one_time_cents": null,
+            "computed_value_cents": null,
+            "deal": "D-1",
+            "effective_quantity": null,
+            "existing_customer": false,
+            "lost_reason": null,
+            "meeting_count": 0,
+            "next_action": null,
+            "price": null,
+            "quantity": null,
+            "rank": "a0",
+            "revenue": null,
+            "seats": null,
+            "signal": null,
+            "stage": "inbound",
+            "status": "open",
+            "task_count": 0,
+            "use_cases": [],
+            "value_cents": null,
+            "value_one_time_cents": null,
+            "value_overridden": false,
+            "weighted_value_cents": null
+          }
+        ],
+        "count": 1,
+        "key": "inbound",
+        "kind": "open",
+        "name": "Inbound",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 1
+      },
+      {
+        "cards": [],
+        "count": 0,
+        "key": "contacted",
+        "kind": "open",
+        "name": "Contacted",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 0
+      },
+      {
+        "cards": [],
+        "count": 0,
+        "key": "demo",
+        "kind": "open",
+        "name": "Demo",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 0
+      },
+      {
+        "cards": [],
+        "count": 0,
+        "key": "pilot",
+        "kind": "open",
+        "name": "Pilot",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 0
+      },
+      {
+        "cards": [],
+        "count": 0,
+        "key": "won",
+        "kind": "won",
+        "name": "Won",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 0
+      },
+      {
+        "cards": [],
+        "count": 0,
+        "key": "lost",
+        "kind": "lost",
+        "name": "Lost",
+        "next_cursor": null,
+        "one_time_cents": 0,
+        "total_cents": 0,
+        "value_cents": 0,
+        "weighted_cents": 0,
+        "without_value": 0
+      }
+    ]
+  },
+  "companies": [
+    [
+      "C-1",
+      "Kestrel Robotics",
+      "active",
+      "manual"
+    ],
+    [
+      "C-2",
+      "Northwind Logistics",
+      "active",
+      "manual"
+    ]
+  ],
+  "decisions": [
+    [
+      "email",
+      "dex@mailinator.com",
+      "system",
+      "M-4",
+      "",
+      "disposable"
+    ],
+    [
+      "email",
+      "dex@mailinator.com",
+      "web",
+      "acme",
+      "",
+      "disposable"
+    ],
+    [
+      "email",
+      "finn@kestrel.example",
+      "web",
+      "acme",
+      "P-2",
+      "created"
+    ],
+    [
+      "email",
+      "gil@gmail.com",
+      "system",
+      "M-4",
+      "",
+      "free_mail"
+    ],
+    [
+      "email",
+      "ivo@wrapt.example",
+      "web",
+      "acme",
+      "",
+      "internal"
+    ],
+    [
+      "email",
+      "lena@form-new.example",
+      "system",
+      "M-1",
+      "form-new.example",
+      "email_exact"
+    ],
+    [
+      "email",
+      "lena@form-new.example",
+      "web",
+      "acme",
+      "P-1",
+      "email_exact"
+    ],
+    [
+      "email",
+      "lena@form-new.example",
+      "web",
+      "acme",
+      "P-1",
+      "unknown_business_domain"
+    ],
+    [
+      "email",
+      "mia@kestrel.example",
+      "system",
+      "M-1",
+      "P-6",
+      "created"
+    ],
+    [
+      "email",
+      "nia@northwind.example",
+      "web",
+      "acme",
+      "",
+      "no_match"
+    ],
+    [
+      "email",
+      "oli@wrapt.example",
+      "system",
+      "M-4",
+      "",
+      "internal"
+    ],
+    [
+      "email",
+      "pete@northwind.example",
+      "system",
+      "M-1",
+      "P-7",
+      "created"
+    ],
+    [
+      "email",
+      "sven@kestrel.example",
+      "web",
+      "acme",
+      "P-3",
+      "created"
+    ],
+    [
+      "email",
+      "ula@signup-unknown.example",
+      "web",
+      "acme",
+      "",
+      "unknown_business_domain"
+    ],
+    [
+      "meeting",
+      "M-2",
+      "system",
+      "M-2",
+      "",
+      "no_match"
+    ],
+    [
+      "meeting",
+      "M-3",
+      "system",
+      "M-3",
+      "",
+      "no_match"
+    ]
+  ],
+  "domains": [
+    [
+      "C-1",
+      "kestrel.example"
+    ],
+    [
+      "C-2",
+      "northwind.example"
+    ]
+  ],
+  "emails": [
+    [
+      "P-1",
+      "lena@form-new.example",
+      true
+    ],
+    [
+      "P-2",
+      "finn@kestrel.example",
+      true
+    ],
+    [
+      "P-3",
+      "sven@kestrel.example",
+      true
+    ],
+    [
+      "P-4",
+      "pat@blog.example",
+      true
+    ],
+    [
+      "P-5",
+      "quinn@kestrel.example",
+      true
+    ],
+    [
+      "P-6",
+      "mia@kestrel.example",
+      true
+    ],
+    [
+      "P-7",
+      "pete@northwind.example",
+      true
+    ]
+  ],
+  "keys": [
+    [
+      "C-1",
+      "active",
+      "Kestrel Robotics"
+    ],
+    [
+      "C-2",
+      "active",
+      "Northwind Logistics"
+    ],
+    [
+      "D-1",
+      "active",
+      "Kestrel Robotics"
+    ],
+    [
+      "P-1",
+      "active",
+      "Lena Form"
+    ],
+    [
+      "P-2",
+      "active",
+      "Finn Form"
+    ],
+    [
+      "P-3",
+      "active",
+      "Sven Signup"
+    ],
+    [
+      "P-4",
+      "active",
+      "Pat Partner"
+    ],
+    [
+      "P-5",
+      "active",
+      "Quinn Partner"
+    ],
+    [
+      "P-6",
+      "active",
+      "Mia"
+    ],
+    [
+      "P-7",
+      "active",
+      "Pete"
+    ]
+  ],
+  "people": [
+    [
+      "P-1",
+      "Lena Form",
+      "active",
+      "web_form"
+    ],
+    [
+      "P-2",
+      "Finn Form",
+      "active",
+      "web_form"
+    ],
+    [
+      "P-3",
+      "Sven Signup",
+      "active",
+      "web_form"
+    ],
+    [
+      "P-4",
+      "Pat Partner",
+      "active",
+      "manual"
+    ],
+    [
+      "P-5",
+      "Quinn Partner",
+      "active",
+      "manual"
+    ],
+    [
+      "P-6",
+      "Mia",
+      "active",
+      "meeting"
+    ],
+    [
+      "P-7",
+      "Pete",
+      "active",
+      "meeting"
+    ]
+  ]
+}

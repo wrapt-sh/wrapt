@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A thread has been idle with the agent's turn ended for five minutes and nobody is present\n(PRD-04 \"Waiting\"). Emitted once per wait; the Inbox item `threads.waiting_for_reply` goes\nto the owner.",
+  "properties": {
+    "owner_id": {
+      "description": "The thread's owner, who is told.",
+      "type": "string"
+    },
+    "title": {
+      "default": null,
+      "description": "The thread's title for the Inbox line; absent when the thread carries a restricted data\nclass (the line is then neutral).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "waiting_minutes": {
+      "description": "How long the thread has been waiting, in minutes.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "owner_id",
+    "waiting_minutes"
+  ],
+  "title": "ThreadWaitingForReplyV1",
+  "type": "object"
+}

@@ -1,0 +1,27 @@
+//! wrapt-app integration tests: threads. Each module is a former test binary.
+
+#[path = "../support/mod.rs"]
+mod support;
+
+mod api_sandbox;
+mod api_sandbox_internal;
+mod attachments_e2e;
+mod console;
+mod egress_directory;
+mod egress_e2e;
+mod lima_runner;
+mod local_runner;
+mod loops_sandbox;
+mod runner_admin;
+mod runner_cloud_app;
+mod runner_proxy;
+mod threads_e2e;
+mod threads_github;
+mod threads_inbox;
+mod threads_internal;
+mod threads_internet;
+mod threads_mcp;
+mod threads_pool_http;
+mod threads_repo_discovery;
+mod threads_sources;
+mod threads_stream;

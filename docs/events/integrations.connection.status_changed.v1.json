@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "ScopeKind": {
+      "description": "Whether an object is shared by the organization or belongs to one person.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "The organization's connection, managed by admins.",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "A person's own connection.",
+          "type": "string"
+        }
+      ]
+    },
+    "Status": {
+      "description": "The state of a connection (ADR-0015, D8).",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Working: webhooks are processed and sync runs.",
+          "type": "string"
+        },
+        {
+          "const": "needs_reauth",
+          "description": "The credentials no longer work; a person must reconnect.",
+          "type": "string"
+        },
+        {
+          "const": "paused",
+          "description": "Suspended on the provider's side (for example a suspended GitHub installation).",
+          "type": "string"
+        },
+        {
+          "const": "revoked",
+          "description": "Disconnected, or the provider deleted the installation. Never reactivated by a delivery.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "Failing for a reason that is not the credentials (for example a rejected App key).",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "The connection's lifetime ended.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.connection.status_changed` (version 1).",
+  "properties": {
+    "connection_id": {
+      "description": "The connection id.",
+      "type": "string"
+    },
+    "detail": {
+      "description": "Why, for people.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "display_name": {
+      "description": "The account's display name.",
+      "type": "string"
+    },
+    "from": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Status"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The status before; `None` when the connection was just created."
+    },
+    "provider": {
+      "description": "The provider id.",
+      "type": "string"
+    },
+    "scope_kind": {
+      "$ref": "#/$defs/ScopeKind",
+      "description": "Organization or user connection."
+    },
+    "to": {
+      "$ref": "#/$defs/Status",
+      "description": "The status after."
+    }
+  },
+  "required": [
+    "connection_id",
+    "provider",
+    "scope_kind",
+    "display_name",
+    "to"
+  ],
+  "title": "ConnectionStatusChangedV1",
+  "type": "object"
+}

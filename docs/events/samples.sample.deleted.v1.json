@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `samples.sample.deleted` (version 1): empty.",
+  "title": "SampleDeletedV1",
+  "type": "object"
+}

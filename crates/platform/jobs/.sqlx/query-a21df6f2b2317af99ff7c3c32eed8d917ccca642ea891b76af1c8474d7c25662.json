@@ -1,0 +1,208 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name, owner_ref, cron, timezone, kind, args, queue, misfire, overlap, enabled, next_run_at, next_fire_local, last_fire_local, last_run_at, created_at, updated_at FROM jobs.schedule WHERE source = 'dynamic' AND owner_ref = $1 ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "owner_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "cron",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "cron"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "args",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "args"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "queue",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "queue"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "misfire",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "misfire"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "overlap",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "overlap"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "next_run_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "next_run_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "next_fire_local",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "next_fire_local"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "last_fire_local",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "last_fire_local"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "last_run_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "last_run_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.schedule",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "a21df6f2b2317af99ff7c3c32eed8d917ccca642ea891b76af1c8474d7c25662"
+}

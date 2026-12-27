@@ -1,0 +1,452 @@
+[
+ {
+  "id": "typo-001",
+  "category": "typo",
+  "q": "Nortwind pilot",
+  "judgments": {
+   "N-8": 1,
+   "M-4": 1,
+   "T-205": 2,
+   "T-204": 2,
+   "N-7": 2,
+   "M-1": 3,
+   "M-3": 3,
+   "M-2": 3
+  },
+  "note": "missing letter; Southwind is a hard negative"
+ },
+ {
+  "id": "typo-002",
+  "category": "typo",
+  "q": "Norhtwind Traders",
+  "judgments": {
+   "D-1": 2,
+   "M-1": 2,
+   "M-3": 2,
+   "M-2": 2,
+   "C-1": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-003",
+  "category": "typo",
+  "q": "Bluefn Analytics",
+  "judgments": {
+   "T-207": 1,
+   "M-12": 2,
+   "T-201": 2,
+   "D-4": 2,
+   "C-4": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-004",
+  "category": "typo",
+  "q": "Skyhual Cargo",
+  "judgments": {
+   "M-19": 2,
+   "C-3": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-005",
+  "category": "typo",
+  "q": "Southwnd pilot",
+  "judgments": {
+   "T-203": 2,
+   "N-8": 2,
+   "D-2": 2,
+   "M-4": 3
+  },
+  "note": "Northwind is a hard negative"
+ },
+ {
+  "id": "typo-006",
+  "category": "typo",
+  "q": "ledgr migration",
+  "judgments": {
+   "T-231": 1,
+   "M-7": 2,
+   "T-112": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-007",
+  "category": "typo",
+  "q": "porartion bug",
+  "judgments": {
+   "N-3": 2,
+   "T-103": 3
+  },
+  "note": "transposed letters"
+ },
+ {
+  "id": "typo-008",
+  "category": "typo",
+  "q": "pricng experiment",
+  "judgments": {
+   "M-5": 2,
+   "T-129": 2,
+   "T-133": 2,
+   "T-137": 2,
+   "T-128": 3,
+   "N-5": 3,
+   "T-228": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-009",
+  "category": "typo",
+  "q": "onbaording checklist",
+  "judgments": {
+   "N-6": 1,
+   "M-9": 2,
+   "T-238": 2,
+   "T-117": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-010",
+  "category": "typo",
+  "q": "dunnig emails",
+  "judgments": {
+   "N-20": 2,
+   "M-24": 2,
+   "T-105": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-011",
+  "category": "typo",
+  "q": "sercurity review",
+  "judgments": {
+   "T-164": 1,
+   "M-10": 2,
+   "T-166": 2,
+   "N-4": 3
+  },
+  "note": "extra letter"
+ },
+ {
+  "id": "typo-012",
+  "category": "typo",
+  "q": "postgress upgrade",
+  "judgments": {
+   "N-10": 2,
+   "M-8": 2,
+   "T-140": 3
+  },
+  "note": "doubled letter"
+ },
+ {
+  "id": "typo-013",
+  "category": "typo",
+  "q": "Zurich offsite",
+  "judgments": {
+   "M-29": 2,
+   "T-158": 3,
+   "N-12": 3
+  },
+  "note": "accent dropped"
+ },
+ {
+  "id": "typo-014",
+  "category": "typo",
+  "q": "Munchner Verkehrsbetriebe",
+  "judgments": {
+   "N-108": 1,
+   "T-218": 2,
+   "N-31": 2,
+   "M-18": 2,
+   "D-5": 2,
+   "C-8": 3
+  },
+  "note": "accent dropped"
+ },
+ {
+  "id": "typo-015",
+  "category": "typo",
+  "q": "Cafe Lumiere",
+  "judgments": {
+   "T-216": 2,
+   "N-32": 2,
+   "N-105": 2,
+   "C-7": 3
+  },
+  "note": "accents dropped"
+ },
+ {
+  "id": "typo-016",
+  "category": "typo",
+  "q": "Café Lumiére",
+  "judgments": {
+   "T-216": 2,
+   "N-32": 2,
+   "N-105": 2,
+   "C-7": 3
+  },
+  "note": "wrong accent"
+ },
+ {
+  "id": "typo-017",
+  "category": "typo",
+  "q": "webhok signing",
+  "judgments": {
+   "T-193": 1,
+   "M-10": 2,
+   "T-166": 2,
+   "N-18": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-018",
+  "category": "typo",
+  "q": "refnd workflow",
+  "judgments": {
+   "N-19": 2,
+   "T-104": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-019",
+  "category": "typo",
+  "q": "hirng plan",
+  "judgments": {
+   "T-152": 1,
+   "M-13": 2,
+   "T-160": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-020",
+  "category": "typo",
+  "q": "interveiw loop",
+  "judgments": {
+   "N-11": 2,
+   "T-152": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-021",
+  "category": "typo",
+  "q": "penetraton test",
+  "judgments": {
+   "T-233": 2,
+   "T-162": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-022",
+  "category": "typo",
+  "q": "dashbord folders",
+  "judgments": {
+   "T-220": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-023",
+  "category": "typo",
+  "q": "sampel data workspace",
+  "judgments": {
+   "T-122": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-024",
+  "category": "typo",
+  "q": "Meridan Foods",
+  "judgments": {
+   "T-213": 2,
+   "D-8": 2,
+   "C-6": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-025",
+  "category": "typo",
+  "q": "Cobalt Dentel",
+  "judgments": {
+   "N-103": 1,
+   "T-208": 2,
+   "M-20": 2,
+   "D-10": 2,
+   "C-5": 3
+  },
+  "note": "wrong letter"
+ },
+ {
+  "id": "typo-026",
+  "category": "typo",
+  "q": "Sapphire Retial",
+  "judgments": {
+   "D-3": 2,
+   "M-17": 2,
+   "N-38": 2,
+   "C-22": 3
+  },
+  "note": "transposition"
+ },
+ {
+  "id": "typo-027",
+  "category": "typo",
+  "q": "Granit Peak",
+  "judgments": {
+   "D-7": 2,
+   "M-26": 2,
+   "C-16": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-028",
+  "category": "typo",
+  "q": "Alpenglo Outdoor",
+  "judgments": {
+   "D-9": 2,
+   "M-27": 2,
+   "C-14": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-029",
+  "category": "typo",
+  "q": "Tidewter Energy",
+  "judgments": {
+   "D-6": 2,
+   "M-28": 2,
+   "C-11": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-030",
+  "category": "typo",
+  "q": "Harborlin Shipping",
+  "judgments": {
+   "D-13": 2,
+   "C-9": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-031",
+  "category": "typo",
+  "q": "Umbra Securty",
+  "judgments": {
+   "M-11": 2,
+   "C-24": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-032",
+  "category": "typo",
+  "q": "mobil app crash",
+  "judgments": {
+   "N-106": 1,
+   "N-33": 2,
+   "T-175": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-033",
+  "category": "typo",
+  "q": "push notifcations android",
+  "judgments": {
+   "N-14": 2,
+   "M-15": 2,
+   "T-172": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-034",
+  "category": "typo",
+  "q": "backfil events",
+  "judgments": {
+   "M-16": 2,
+   "T-182": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-035",
+  "category": "typo",
+  "q": "invoce splitting",
+  "judgments": {
+   "T-109": 1,
+   "T-115": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-036",
+  "category": "typo",
+  "q": "reconcilation dashboard",
+  "judgments": {
+   "T-113": 2,
+   "T-234": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-037",
+  "category": "typo",
+  "q": "SSO login lop",
+  "judgments": {
+   "T-125": 1,
+   "T-165": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-038",
+  "category": "typo",
+  "q": "certifcate expired",
+  "judgments": {
+   "M-21": 2,
+   "N-26": 3,
+   "T-171": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-039",
+  "category": "typo",
+  "q": "usage metring",
+  "judgments": {
+   "D-6": 2,
+   "M-28": 2,
+   "T-110": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "typo-040",
+  "category": "typo",
+  "q": "annual discout banner",
+  "judgments": {
+   "M-5": 2,
+   "T-128": 3,
+   "N-24": 3
+  },
+  "note": "missing letter"
+ }
+]

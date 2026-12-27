@@ -1,0 +1,13 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "format!(\"{}{}{}\",\nrender(\"company.industry\", &json!(\"software\"), &json!([\"software\"]),\n&[FilterOp::Eq, FilterOp::NotIn]),\nrender(\"company.key\", &json!(\"C-4\"), &json!([]),\n&[FilterOp::Eq, FilterOp::Neq]),\nrender(\"company.id\", &json!(\"x\"), &json!([]), &[FilterOp::IsSet]))"
+---
+eq: (dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')) IN (SELECT company_id FROM t1_dim.crm_company_firmographics FINAL WHERE is_deleted = 0 AND industry = {p1:String}))
+    p1 = String("software")
+not_in: NOT (dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')) IN (SELECT company_id FROM t1_dim.crm_company_firmographics FINAL WHERE is_deleted = 0 AND industry IN {p1:Array(String)}))
+    p1 = StringArray(["software"])
+eq: (dictGetOrDefault('t1_dim.account_company_dict', 'company_key', (property_id, account_id), '') = {p1:String})
+    p1 = String("C-4")
+neq: NOT (dictGetOrDefault('t1_dim.account_company_dict', 'company_key', (property_id, account_id), '') = {p1:String})
+    p1 = String("C-4")
+is_set: (if(dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')) = toUUID('00000000-0000-0000-0000-000000000000'), '', toString(dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')))) != '')

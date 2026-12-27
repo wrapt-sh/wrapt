@@ -1,0 +1,50 @@
+[package]
+name = "wrapt-web"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-web-api = { path = "../api" }
+wrapt-analytics-api = { path = "../../analytics/api" }
+wrapt-crm-api = { path = "../../crm/api" }
+wrapt-directory-api = { path = "../../directory/api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-shell-api = { path = "../../shell/api" }
+async-trait.workspace = true
+schemars.workspace = true
+sha2.workspace = true
+form_urlencoded.workspace = true
+futures-core.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+axum.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+sqlx.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+proptest.workspace = true
+wrapt-testkit = { path = "../../../platform/testkit" }
+
+[lints]
+workspace = true

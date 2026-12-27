@@ -1,0 +1,38 @@
+{
+  "plugin": {
+    "id": "opt",
+    "name": "opt",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/opt",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "fnd": ">=0.1, <1"
+    }
+  },
+  "native": {
+    "api_crate": "crates/modules/opt/api",
+    "impl_crate": "crates/modules/opt/impl",
+    "schema": "fx_opt",
+    "legacy_module": "opt",
+    "migrations": "crates/modules/opt/impl/migrations",
+    "key_prefixes": [
+      "OP"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "fx_opt:read"
+    ]
+  }
+}

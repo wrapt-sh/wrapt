@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.token.revoked` (version 1).",
+  "properties": {
+    "reason": {
+      "description": "Why (`revoked`, `self_revoked`, `user_deactivated`, `user_suspended`).",
+      "type": "string"
+    },
+    "token_id": {
+      "description": "The token.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The token's user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "token_id",
+    "reason"
+  ],
+  "title": "TokenRevokedV1",
+  "type": "object"
+}

@@ -1,0 +1,20 @@
+# Build context for dev/app.Dockerfile: only what the Rust build needs.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.cargo/
+!.config/
+!crates/
+!seed-packs/
+!xtask/
+!sdks/plugin-sdk/
+!sdks/runner-api/
+!sdks/runner-sdk/
+!workspace-hack/
+!config/
+!fixtures/people.json
+# The integrations key a development server creates in its configuration directory, and its
+# temporary files (crates/services/integrations): never in an image.
+**/integrations-master.key
+**/.integrations-master.key.*.tmp

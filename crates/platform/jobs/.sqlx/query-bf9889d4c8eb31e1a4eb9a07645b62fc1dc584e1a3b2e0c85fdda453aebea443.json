@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.job SET state = 'available', run_at = $2, cancel_requested = false, finished_at = NULL, max_attempts = greatest(max_attempts, attempt + 1), ordering_seq = COALESCE($3, ordering_seq), updated_at = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf9889d4c8eb31e1a4eb9a07645b62fc1dc584e1a3b2e0c85fdda453aebea443"
+}

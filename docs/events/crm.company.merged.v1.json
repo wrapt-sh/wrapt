@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "DealRef": {
+      "description": "A deal named in a merge event.",
+      "properties": {
+        "id": {
+          "description": "The deal id.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The key, `D-n`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "MergedCompanyRef": {
+      "description": "A company named in `crm.company.merged`.",
+      "properties": {
+        "id": {
+          "description": "The company id.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name (company names are not personal data).",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The key, `C-n`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ref",
+        "name"
+      ],
+      "type": "object"
+    },
+    "MergedDeal": {
+      "description": "A deal that became `merged` into another deal of the survivor.",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DealRef",
+          "description": "The deal that is now merged."
+        },
+        "into": {
+          "$ref": "#/$defs/DealRef",
+          "description": "The deal it was merged into."
+        }
+      },
+      "required": [
+        "from",
+        "into"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.company.merged`; the subject is the surviving company (CC6 D7).",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/MergedCompanyRef",
+      "description": "The loser."
+    },
+    "into": {
+      "$ref": "#/$defs/MergedCompanyRef",
+      "description": "The survivor."
+    },
+    "merge_record": {
+      "description": "The `crm.merge_record` that holds the snapshot.",
+      "type": "string"
+    },
+    "merged_deals": {
+      "description": "Deals that became `merged` into a deal of the survivor.",
+      "items": {
+        "$ref": "#/$defs/MergedDeal"
+      },
+      "type": "array"
+    },
+    "moved_deals": {
+      "description": "Deals that changed company, including one that survived a pipeline conflict.",
+      "items": {
+        "$ref": "#/$defs/DealRef"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "from",
+    "into",
+    "moved_deals",
+    "merged_deals",
+    "merge_record"
+  ],
+  "title": "CompanyMergedV1",
+  "type": "object"
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.user.provisioned` (version 1).",
+  "properties": {
+    "role": {
+      "description": "The role the user was created with.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The new user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "role"
+  ],
+  "title": "UserProvisionedV1",
+  "type": "object"
+}

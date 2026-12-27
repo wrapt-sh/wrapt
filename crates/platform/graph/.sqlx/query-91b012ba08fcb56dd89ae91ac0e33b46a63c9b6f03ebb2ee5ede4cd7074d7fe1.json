@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT from_id, to_id FROM graph.link WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "graph.link",
+            "name": "from_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "to_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "graph.link",
+            "name": "to_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "91b012ba08fcb56dd89ae91ac0e33b46a63c9b6f03ebb2ee5ede4cd7074d7fe1"
+}

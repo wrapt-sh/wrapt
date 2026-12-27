@@ -1,0 +1,31 @@
+version: 2
+
+sources:
+  - name: stripe_raw
+    schema: revenue_raw
+    description: "Raw Stripe objects written by the revenue ingestion (ADR-0074)."
+    tables:
+      - name: stripe_customers
+        description: "Stripe customer objects (placeholder — materialized by ingester in Phase 1)"
+      - name: stripe_subscriptions
+      - name: stripe_subscription_items
+      - name: stripe_prices
+      - name: stripe_products
+      - name: stripe_invoices
+      - name: stripe_invoice_lines
+      - name: stripe_charges
+      - name: stripe_refunds
+      - name: stripe_balance_transactions
+      - name: stripe_credit_notes
+      - name: stripe_usage_records
+
+  # Disabled in MVP builds (ADR-0073 section 2): V1 re-points the enrichment marts to
+  # dim.crm_company_firmographics (ADR-0082).
+  - name: enrichment_raw
+    config:
+      enabled: false
+    schema: revenue_raw
+    description: "Raw company-enrichment rows mirrored from the worker. See services/worker/src/worker/enrichment_task.py."
+    tables:
+      - name: company_enrichment
+        description: "Per-tenant company firmographic data (one row per (tenant, email_domain, provider, _fetched_at))."

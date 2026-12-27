@@ -1,0 +1,49 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.sync.failed`.",
+  "properties": {
+    "consecutive_failures": {
+      "description": "Failures since the last success.",
+      "format": "int32",
+      "type": "integer"
+    },
+    "drift_ratio": {
+      "default": null,
+      "description": "Drift ratio, for `drift`.",
+      "format": "double",
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "key": {
+      "description": "Short key.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "`webhook`, `cursor`, `credentials` or `drift`.",
+      "type": "string"
+    },
+    "since": {
+      "description": "Since when it fails.",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "key",
+    "kind",
+    "consecutive_failures",
+    "since"
+  ],
+  "title": "SyncFailedV1",
+  "type": "object"
+}

@@ -1,0 +1,96 @@
+# Authorization matrix of the threads module (ADR-0009, ADR-0010, plan D9): one row per situation,
+# the expected outcome per action. Run by tests/matrix.rs through wrapt_testkit::authz::run_matrix.
+# Rows cover org, restricted (private or source-restricted) and data-classed (revenue) threads for
+# an administrator, a member, a guest in and outside the ACL, a scoped PAT and an agent. An
+# administrator gets no bypass of a restricted ACL or of a data class, and ACL membership never
+# bypasses a class.
+actions: [read, comment, write, admin]
+rows:
+  - name: "admin on an org thread: everything"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: allow }
+  - name: "member on an org thread: all but admin"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "guest outside the acl sees nothing on an org thread"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "guest in the acl of an org thread is capped below admin"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "agent on an org thread reads and writes but never administers"
+    principal: { role: member, kind: agent, data_classes: [], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "member outside a restricted (private) thread sees nothing"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "admin outside a restricted thread has no bypass"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "member in the acl of a restricted thread"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "admin in the acl of a restricted thread administers"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: allow }
+  - name: "guest in the acl of a restricted thread"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "agent in the acl of a restricted thread"
+    principal: { role: member, kind: agent, data_classes: [], scopes: null, agent: true, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "agent outside the acl of a restricted thread"
+    principal: { role: member, kind: agent, data_classes: [], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "member without the class sees a revenue thread as missing"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "admin without the class sees a revenue thread as missing"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "member holding the class works on a revenue thread"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "admin holding the class administers a revenue thread"
+    principal: { role: admin, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: allow, comment: allow, write: allow, admin: allow }
+  - name: "acl membership never bypasses the class"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: revenue }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "member holding the class and in the acl of a restricted revenue thread"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: restricted, data_class: revenue }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "guest without the class in the acl of a revenue thread"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "agent holding the class reads a revenue thread"
+    principal: { role: member, kind: agent, data_classes: [revenue], scopes: null, agent: true, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: revenue }
+    expect: { read: allow, comment: allow, write: allow, admin: forbidden }
+  - name: "pat scoped to tasks sees no thread"
+    principal: { role: member, kind: pat, data_classes: [], scopes: ["tasks:read", "tasks:write"], agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found, write: not_found, admin: not_found }
+  - name: "pat with threads:read can read and comment but not write"
+    principal: { role: member, kind: pat, data_classes: [], scopes: ["threads:read"], agent: false, in_acl: false, groups: 0 }
+    resource: { module: threads, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden, write: forbidden, admin: forbidden }

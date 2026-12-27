@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.import.object_mapped`: an ad object was mapped to a campaign, moved to\nanother or unmapped. The subject is the campaign it was mapped to (`mapped`) or left\n(`unmapped`).",
+  "properties": {
+    "action": {
+      "description": "`mapped` or `unmapped`.",
+      "type": "string"
+    },
+    "from": {
+      "description": "The campaign key it left, `MC-n`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "how": {
+      "description": "Who decided a mapping: `manual`, `utm` or `naming`; absent for `unmapped`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "object_id": {
+      "description": "The platform object id (the Campaigns id, not the platform's).",
+      "type": "string"
+    },
+    "object_kind": {
+      "description": "The object kind: `campaign` or `adset`.",
+      "type": "string"
+    },
+    "platform": {
+      "description": "The platform: `meta`, `google` or `linkedin`.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The campaign key it moved to, `MC-n`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "object_id",
+    "platform",
+    "object_kind",
+    "action"
+  ],
+  "title": "ImportObjectMappedV1",
+  "type": "object"
+}

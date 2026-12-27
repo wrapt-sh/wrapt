@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "CloseOutcome": {
+      "description": "The outcome of closing a deal.",
+      "oneOf": [
+        {
+          "const": "won",
+          "description": "Closed won.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "Closed lost.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.reopened`.",
+  "properties": {
+    "from_outcome": {
+      "$ref": "#/$defs/CloseOutcome",
+      "description": "The outcome it had."
+    },
+    "stage": {
+      "description": "The stage key the deal returned to.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stage",
+    "from_outcome"
+  ],
+  "title": "DealReopenedV1",
+  "type": "object"
+}

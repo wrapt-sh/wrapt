@@ -1,0 +1,24 @@
+#!/bin/sh
+# Best-effort guard for a thread session already owned by threadd. Never alters argv.
+wrapt_resume=
+wrapt_previous=
+for wrapt_arg do
+    [ "$wrapt_arg" = -- ] && break
+    if [ "$wrapt_previous" = --resume ]; then
+        wrapt_resume=$wrapt_arg
+        break
+    fi
+    case "$wrapt_arg" in
+        --resume=*) wrapt_resume=${wrapt_arg#--resume=}; break ;;
+    esac
+    wrapt_previous=$wrapt_arg
+done
+if [ -n "$wrapt_resume" ] && [ -r /run/wrapt/threadd/driver.json ] &&
+    jq -e --arg session "$wrapt_resume" '
+        .agent == "claude" and .session_id == $session and
+        (.driver | type == "string" and . != "none" and . != "")
+    ' /run/wrapt/threadd/driver.json >/dev/null 2>&1; then
+    printf '%s\n' 'This session is driven by Wrapt. Use the agent window to continue in console.' >&2
+    exit 2
+fi
+exec /usr/local/bin/claude "$@"

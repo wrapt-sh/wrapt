@@ -1,0 +1,57 @@
+.DS_Store
+*.swp
+
+# Local secrets
+.env
+.env.*
+!.env.example
+!.env.selfhost.example
+
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+apps/web/reports/
+packages/api-client/reports/
+packages/ui/reports/
+packages/charts/reports/
+packages/editor/reports/
+packages/plugin-panel-sdk/reports/
+apps/web/storybook-static/
+apps/web/.vitest-attachments/
+packages/ui/storybook-static/
+packages/charts/storybook-static/
+packages/editor/storybook-static/
+
+# Geo databases for the ingestion edge, downloaded by hand (docs/dev-setup.md)
+/dev/geo/
+
+# Rust build output
+/target
+
+# Plugin content a test or a local run stores (`plugins.store_dir` defaults to var/plugins, relative
+# to the working directory: the app tests run in crates/apps/app)
+**/var/plugins/
+
+# Playwright output (apps/web/e2e)
+apps/web/test-results/
+apps/web/playwright-report/
+apps/web/playwright-report-setup/
+
+# Tracker browser matrix output (sdks/analytics-web)
+sdks/analytics-web/test-results/
+sdks/analytics-web/playwright-report/
+sdks/flags-web/test-results/
+sdks/flags-web/playwright-report/
+
+# Desktop shell (its own Cargo workspace)
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/
+# The setup screens, built from apps/web (pnpm --filter web build:app)
+apps/desktop/shell-ui/setup/
+
+# The integrations key a development server creates in its configuration directory, and the
+# temporary files it writes beside it
+integrations-master.key
+.integrations-master.key.*.tmp

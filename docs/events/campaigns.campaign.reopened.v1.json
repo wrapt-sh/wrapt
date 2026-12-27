@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.reopened`: an audited administrator action.",
+  "properties": {
+    "reason": {
+      "description": "Why the campaign was reopened, at most 500 characters.",
+      "maxLength": 500,
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "CampaignReopenedV1",
+  "type": "object"
+}

@@ -1,0 +1,5 @@
+{"data": [
+ {"campaign_id": "2200000000001", "campaign_name": "MC-12 Spring Launch", "spend": "12.34", "impressions": "1000", "clicks": "20", "account_currency": "EUR", "date_start": "2026-11-27", "date_stop": "2026-11-27"},
+ {"campaign_id": "2200000000001", "campaign_name": "MC-12 Spring Launch", "spend": "0.07", "impressions": "10", "clicks": "0", "account_currency": "EUR", "date_start": "2026-11-28", "date_stop": "2026-11-28"}
+ ],
+ "paging": {"cursors": {"before": "a", "after": "b"}, "next": "{{BASE}}/v26.0/{{ACT}}/insights?after=b&level=campaign"}}

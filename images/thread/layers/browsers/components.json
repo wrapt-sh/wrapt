@@ -1,0 +1,34 @@
+{
+  "components": [
+    {
+      "id": "playwright-chromium",
+      "name": "Playwright Chromium build",
+      "versionKey": "playwright.version",
+      "licence": "BSD-3-Clause AND various",
+      "copyleft": "mixed",
+      "upstream": "https://chromium.googlesource.com/chromium/src",
+      "source": "https://chromium.googlesource.com/chromium/src",
+      "licenceFiles": [
+        "playwright-chromium/LICENSE"
+      ],
+      "note": "Installed only by the browsers layer (OS1c-4), which downloads Playwright's own Chromium build from Playwright's servers at the builder's side; the published base image does not contain it and the project does not redistribute it. Chromium bundles many third-party components under different licences (including FFmpeg code). The source field is a reference only: the exact revision is Playwright's browsers.json entry for this version.",
+      "installedFragment": "50-browsers",
+      "versionFrom": "base"
+    },
+    {
+      "id": "playwright-ffmpeg",
+      "name": "Playwright ffmpeg build",
+      "versionKey": "playwright.version",
+      "licence": "LGPL-2.1-or-later",
+      "copyleft": "weak",
+      "upstream": "https://github.com/FFmpeg/FFmpeg",
+      "source": "https://github.com/FFmpeg/FFmpeg",
+      "licenceFiles": [
+        "playwright-ffmpeg/COPYING.LGPLv2.1"
+      ],
+      "note": "Installed only by the browsers layer (OS1c-4), downloaded from Playwright's servers at the builder's side; the published base image does not contain it. Playwright's own small FFmpeg build for video recording (LGPL). The source field is a reference only. The licence text is FFmpeg's COPYING.LGPLv2.1 (from an FFmpeg 9.0.2 distribution), not necessarily the exact Playwright build's.",
+      "installedFragment": "50-browsers",
+      "versionFrom": "base"
+    }
+  ]
+}

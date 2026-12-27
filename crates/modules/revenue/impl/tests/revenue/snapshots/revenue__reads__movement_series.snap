@@ -1,0 +1,38 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: series
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "granularity": "month",
+  "items": [
+    {
+      "period": "2026-01-01",
+      "new_cents": 18000,
+      "expansion_cents": 0,
+      "reactivation_cents": 0,
+      "contraction_cents": 0,
+      "churn_cents": 0,
+      "net_cents": 18000
+    },
+    {
+      "period": "2026-02-01",
+      "new_cents": 6000,
+      "expansion_cents": 2000,
+      "reactivation_cents": 0,
+      "contraction_cents": -3000,
+      "churn_cents": -4000,
+      "net_cents": 1000
+    },
+    {
+      "period": "2026-03-01",
+      "new_cents": 5000,
+      "expansion_cents": 1000,
+      "reactivation_cents": 4000,
+      "contraction_cents": -1000,
+      "churn_cents": -7000,
+      "net_cents": 2000
+    }
+  ]
+}

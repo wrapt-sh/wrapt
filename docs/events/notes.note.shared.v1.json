@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "ShareRole": {
+      "description": "What a share lets a person do on the page and its sub-pages.",
+      "oneOf": [
+        {
+          "const": "viewer",
+          "description": "Reads.",
+          "type": "string"
+        },
+        {
+          "const": "commenter",
+          "description": "Reads and comments.",
+          "type": "string"
+        },
+        {
+          "const": "editor",
+          "description": "Reads, comments, edits and adds sub-pages.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.shared` and `notes.note.unshared` (NTS-FR-91). The subject carries no\nversion: sharing is not an edit, and every open client reads the page again.",
+  "properties": {
+    "role": {
+      "$ref": "#/$defs/ShareRole",
+      "description": "The role the share gives, or gave."
+    },
+    "user_id": {
+      "description": "The person who got the page, or lost it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "role"
+  ],
+  "title": "NoteSharedV1",
+  "type": "object"
+}

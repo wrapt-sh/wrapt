@@ -1,0 +1,55 @@
+[package]
+name = "wrapt-egress"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The sandbox egress tier (ADR-0055, AG3): a CONNECT and plain-HTTP forward proxy that allows only
+# a sandbox's effective policy, plus the injecting `mcp.` and named routes that put the agent
+# token (or a granted credential) on requests so no Wrapt token reaches the VM. An outside
+# binary: it links only wrapt-config, wrapt-telemetry and -api crates and talks to the core
+# over HTTP (ADR-0002).
+
+[lib]
+name = "wrapt_egress"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wrapt-egress"
+path = "src/main.rs"
+
+[dependencies]
+wrapt-core = { path = "../../platform/core" }
+wrapt-config = { path = "../../platform/config" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+wrapt-egress-api = { path = "../../services/egress/api" }
+bytes.workspace = true
+garde.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+jiff.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "signal"] }
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+# `testing` lets the tests reach fake upstreams on loopback through the guard's exemption; no
+# non-test build enables it.
+wrapt-egress-api = { path = "../../services/egress/api", features = ["testing"] }
+axum.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

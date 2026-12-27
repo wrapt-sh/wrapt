@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.cli_login SET used_at = $2 WHERE code_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "542d7b5d5dfa83cb71f084700511383f4753626b1f7c0eb5ba68eb1cfc9faf2e"
+}

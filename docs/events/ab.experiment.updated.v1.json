@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.updated`: changed fields.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "Changed fields.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "ExperimentUpdatedV1",
+  "type": "object"
+}

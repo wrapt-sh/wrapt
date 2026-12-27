@@ -1,0 +1,157 @@
+name: harness_revenue
+version: "0.1.0"
+config-version: 2
+
+profile: harness_revenue
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  harness_revenue:
+    staging:
+      +materialized: view
+      # Enrichment is removed from MVP builds (ADR-0073 section 2).
+      stg_enrichment__companies:
+        +enabled: false
+    marts:
+      +materialized: table
+      +engine: MergeTree()
+      +order_by: "(source_id)"
+      enriched_customer_snapshot:
+        +enabled: false
+      customer_feature_vectors:
+        +enabled: false
+      churn_by_enrichment_cohort:
+        +enabled: false
+
+# An installation may add tests that hold figures of its own data. Tag them `real_data`: the builds
+# on the synthetic seed leave that tag out (ADR-0073 section 7).
+# The tests tagged `critical` are the 18 invariants an incremental build runs before it publishes
+# (plan DT7c D12; `dbt test --select tag:critical`). The list is pinned by a unit test in
+# wrapt-revenue-dbt (CRITICAL_TESTS in src/lib.rs); change both together.
+data_tests:
+  harness_revenue:
+    mrr_events_sum_matches_current:
+      +tags: ["critical"]
+    mrr_events_running_non_negative:
+      +tags: ["critical"]
+    mrr_events_churned_sum_zero:
+      +tags: ["critical"]
+    churn_at_period_end_month:
+      +tags: ["critical"]
+    no_double_churn:
+      +tags: ["critical"]
+    first_event_per_customer_is_new:
+      +tags: ["critical"]
+    first_paid_event_is_new_or_reactivation:
+      +tags: ["critical"]
+    reactivation_requires_prior_churn:
+      +tags: ["critical"]
+    customer_mrr_monthly_non_negative:
+      +tags: ["critical"]
+    mrr_daily_latest_matches_subscription_mrr:
+      +tags: ["critical"]
+    subscription_mrr_no_null_currency:
+      +tags: ["critical"]
+    subscription_mrr_arr_consistency:
+      +tags: ["critical"]
+    cohort_m0_is_100pct:
+      +tags: ["critical"]
+    metered_revenue_non_negative:
+      +tags: ["critical"]
+    cashflow_daily_signs:
+      +tags: ["critical"]
+    invoice_lines_sum_equals_invoice_total:
+      +tags: ["critical"]
+    event_ts_is_monotonic_per_sub:
+      +tags: ["critical"]
+    subscription_update_events_sign_match:
+      +tags: ["critical"]
+
+vars:
+  default_currency: "USD"
+  # Frozen inputs (plan DT7c D11): rows of revenue_raw fetched after this instant (UTC) are invisible
+  # to every model (macro stripe_source). The build job passes the build's data_through; the default
+  # is far in the future, so CI and the seed see everything.
+  raw_cutoff: "2100-01-01 00:00:00"
+  # Which invoice field feeds the MRR event stream + customer_activity.
+  # 'plan_rate'              — per-line unit_amount × quantity / interval, scaled by
+  #                            invoice-level discount ratio. Matches ChartMogul's
+  #                            per-customer net-rate attribution. Requires a LEFT JOIN
+  #                            to stg_stripe__invoice_plan_rates (alias il_rates) in
+  #                            every model that calls invoice_monthly_mrr. The default.
+  # 'net_price'              — greatest(total_excluding_tax, total). Post-discount,
+  #                            robust to pre-2022 Stripe payloads where
+  #                            total_excluding_tax=0 (uses total as fallback).
+  # 'subtotal_excluding_tax' — pre-discount list-price (Baremetrics-style, legacy).
+  # 'total_excluding_tax'    — net-of-discount (post-2022 Stripe only, no fallback).
+  # Consumed by the invoice_monthly_mrr macro.
+  mrr_amount_source: "plan_rate"
+  # Which period defines the MRR divisor.
+  # 'invoice_with_fallback' (default, proration-aware): use invoice period days,
+  #                         falling back to subscription period when invoice has
+  #                         period_end == period_start (zero-length, common on
+  #                         subscription_create). Normalizes prorations to
+  #                         monthly rate.
+  # 'subscription'         : legacy — always divide by subscription period.
+  # Consumed by the invoice_monthly_mrr macro.
+  mrr_period_source: "invoice_with_fallback"
+  # Seat classification defaults. Phase C swaps these to per-tenant lookups
+  # from a ClickHouse Dictionary backed by the PostgreSQL tenant_seat_settings
+  # and price_overrides tables.
+  seat_metadata_key: "product_name"
+  unlimited_free_threshold: 10000
+  # Customer emails matching ANY pattern here are excluded from all MRR
+  # marts — internal/demo/test customers that ChartMogul and other
+  # external tools filter out. Uses ClickHouse `LIKE` syntax. Empty list
+  # disables the filter.
+  # Repository default only: the real per-source patterns are passed with `--vars` by the
+  # build job (DT7c, ADR-0073 §2) and are never committed.
+  excluded_email_patterns:
+    - "%@internal.example"
+    - "%+demo@%"
+    - "%+test@%"
+  # Revenue-based churn: fire an inferred churn event when a sub's last
+  # paid cycle period_end + N days has passed and Stripe hasn't marked
+  # the sub canceled. Matches ChartMogul's revenue-signal attribution.
+  use_inferred_churn: true
+  revenue_stopped_churn_days: 35  # 35 days to tolerate monthly-cycle jitter
+  # Pair-fire cycle movements: when true, every cycle renewal where the
+  # plan rate changed emits BOTH a contraction (-prev_rate) and an
+  # expansion (+new_rate). When false (default), only the net delta
+  # fires. CM uses pair-fire semantics; this var lets downstream
+  # dashboards decide whether to adopt it.
+  enable_pair_fire_cycles: false
+  # Decompose prorations embedded in subscription_cycle invoices (not just
+  # subscription_update) and fire them at line.period_start. Matches CM's
+  # behavior of booking mid-cycle seat/plan changes at their effective
+  # date regardless of which invoice carries the proration lines. Dedups
+  # cycle-invoice true-ups against subscription_update prorations at the
+  # same (sub, date) to avoid double-counting.
+  decompose_cycle_prorations: true
+  # Legacy inline customer-lifecycle flag. The shipped implementation is
+  # always-on in the split subscription_mrr_events wrapper over
+  # subscription_mrr_base_events; keeping this false prevents the old inline
+  # path from being re-enabled in the heavy base query.
+  use_customer_level_churn: false
+  # Select the raw movement event stream before customer-level ChartMogul
+  # labeling. Invoice-line replay is the ChartMogul-parity path: it preserves
+  # same-timestamp activity chains and carries active-state deltas for zero-MRR
+  # plan states.
+  # Allowed: legacy, invoice_line_replay.
+  mrr_event_source: "invoice_line_replay"
+  # MRR math basis for stg_stripe__invoice_line_states when replay is enabled.
+  # state_rate uses quantity x unit_amount / interval; proration_factor uses
+  # Stripe prorated line amount divided by the line's service-period fraction.
+  # Allowed: state_rate, proration_factor.
+  chartmogul_replay_mrr_basis: "proration_factor"

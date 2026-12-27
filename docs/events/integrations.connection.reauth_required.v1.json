@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "ScopeKind": {
+      "description": "Whether an object is shared by the organization or belongs to one person.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "The organization's connection, managed by admins.",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "A person's own connection.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.connection.reauth_required` (version 1).",
+  "properties": {
+    "connection_id": {
+      "description": "The connection id.",
+      "type": "string"
+    },
+    "display_name": {
+      "description": "The account's display name.",
+      "type": "string"
+    },
+    "provider": {
+      "description": "The provider id.",
+      "type": "string"
+    },
+    "recipients": {
+      "description": "Who is told: the owner of a user connection, the active admins for an org connection,\ncomputed when the event is emitted.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "scope_kind": {
+      "$ref": "#/$defs/ScopeKind",
+      "description": "Organization or user connection."
+    }
+  },
+  "required": [
+    "connection_id",
+    "provider",
+    "scope_kind",
+    "display_name",
+    "recipients"
+  ],
+  "title": "ConnectionReauthRequiredV1",
+  "type": "object"
+}

@@ -1,0 +1,37 @@
+---
+source: crates/services/egress/api/tests/egress_api/internal.rs
+expression: batch
+---
+{
+  "records": [
+    {
+      "id": "01934f5e-0000-7000-8000-000000000001",
+      "sandbox": "sb-1",
+      "subject": "TH-7",
+      "grant_id": "01934f5e-aaaa-7000-8000-000000000001",
+      "channel": "connect",
+      "host": "pypi.org",
+      "port": 443,
+      "decision": "allow",
+      "bytes_up": 120,
+      "bytes_down": 4096,
+      "duration_ms": 35,
+      "at": "2026-10-25T10:00:00Z"
+    },
+    {
+      "id": "01934f5e-0000-7000-8000-000000000001",
+      "sandbox": "sb-1",
+      "subject": "TH-7",
+      "grant_id": "01934f5e-aaaa-7000-8000-000000000001",
+      "channel": "fetch",
+      "host": "pypi.org",
+      "port": 443,
+      "decision": "deny",
+      "reason": "not_allowed",
+      "bytes_up": 120,
+      "bytes_down": 4096,
+      "duration_ms": 35,
+      "at": "2026-10-25T10:00:00Z"
+    }
+  ]
+}

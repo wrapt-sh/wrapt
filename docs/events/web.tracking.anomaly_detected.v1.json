@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `web.tracking.anomaly_detected` (version 1): a goal or key event whose count in the\nlast two complete hours is under 30% of the mean of the same two hours on the same weekday\nof the previous four weeks.",
+  "properties": {
+    "baseline": {
+      "description": "The mean of the same window on the same weekday over the previous four weeks.",
+      "format": "double",
+      "type": "number"
+    },
+    "current": {
+      "description": "The count in the window.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "property": {
+      "description": "The property's slug.",
+      "type": "string"
+    },
+    "property_name": {
+      "description": "The property's display name.",
+      "type": "string"
+    },
+    "recipients": {
+      "default": [],
+      "description": "The people to tell: the administrators (properties have no owner field).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "subject": {
+      "description": "The goal's slug, or the event's name.",
+      "type": "string"
+    },
+    "subject_kind": {
+      "description": "`goal` or `event`.",
+      "type": "string"
+    },
+    "subject_name": {
+      "description": "The goal's name, or the event's name.",
+      "type": "string"
+    },
+    "window_end": {
+      "description": "The window's end, exclusive (RFC 3339, UTC).",
+      "type": "string"
+    },
+    "window_start": {
+      "description": "The window's start (RFC 3339, UTC).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "property",
+    "property_name",
+    "subject_kind",
+    "subject",
+    "subject_name",
+    "current",
+    "baseline",
+    "window_start",
+    "window_end"
+  ],
+  "title": "TrackingAnomalyV1",
+  "type": "object"
+}

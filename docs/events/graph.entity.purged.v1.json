@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `graph.entity.purged` (version 1): empty, the subject is the purged entity.",
+  "title": "EntityPurgedV1",
+  "type": "object"
+}

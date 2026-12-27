@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.invite.revoked` (version 1).",
+  "properties": {
+    "by": {
+      "description": "The admin.",
+      "type": "string"
+    },
+    "email_sha256": {
+      "description": "SHA-256 of the lowercased invited address, hex.",
+      "type": "string"
+    },
+    "invite_id": {
+      "description": "The invite.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "`revoked` or `expired`.",
+      "type": "string"
+    },
+    "role": {
+      "description": "The role.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "invite_id",
+    "role",
+    "email_sha256",
+    "reason",
+    "by"
+  ],
+  "title": "InviteRevokedV1",
+  "type": "object"
+}

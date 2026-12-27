@@ -1,0 +1,1 @@
+{ "version": 1, "proxy": { "https": "http://proxyuser@proxy.sb.example:3128" } }

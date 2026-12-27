@@ -1,0 +1,22 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"country\", &json!(\"DE\"), &json!([\"DE\", \"FR\"]), &ALL_OPS)"
+---
+eq: (toString(country) = {p1:String})
+    p1 = String("DE")
+neq: NOT (toString(country) = {p1:String})
+    p1 = String("DE")
+in: (toString(country) IN {p1:Array(String)})
+    p1 = StringArray(["DE", "FR"])
+not_in: NOT (toString(country) IN {p1:Array(String)})
+    p1 = StringArray(["DE", "FR"])
+gt: ERROR /filters/0/value invalid_value
+gte: ERROR /filters/0/value invalid_value
+lt: ERROR /filters/0/value invalid_value
+lte: ERROR /filters/0/value invalid_value
+contains: (positionCaseInsensitive(toString(country), {p1:String}) > 0)
+    p1 = String("DE")
+not_contains: NOT (positionCaseInsensitive(toString(country), {p1:String}) > 0)
+    p1 = String("DE")
+is_set: (toString(country) != '')
+is_not_set: NOT (toString(country) != '')

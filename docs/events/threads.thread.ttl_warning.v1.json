@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A suspended thread reached 12 days: it is finished automatically at 14 (THR-FR-104).",
+  "properties": {
+    "finishes_at": {
+      "description": "When it will be finished if nobody resumes it.",
+      "type": "string"
+    },
+    "owner_id": {
+      "description": "The thread's owner, who is told.",
+      "type": "string"
+    },
+    "suspended_days": {
+      "description": "How many days it has been suspended.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "title": {
+      "default": null,
+      "description": "The thread's title for the Inbox line; absent for restricted-class threads.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "owner_id",
+    "suspended_days",
+    "finishes_at"
+  ],
+  "title": "ThreadTtlWarningV1",
+  "type": "object"
+}

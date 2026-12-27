@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "TaskStatus": {
+      "description": "The fixed workflow, in board order (ADR-0030).",
+      "oneOf": [
+        {
+          "const": "suggested",
+          "description": "Awaiting triage; entered only by suggestion creation or restoration.",
+          "type": "string"
+        },
+        {
+          "const": "backlog",
+          "description": "Planned but not ready to start.",
+          "type": "string"
+        },
+        {
+          "const": "todo",
+          "description": "Ready to start; people's default.",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "Work has started.",
+          "type": "string"
+        },
+        {
+          "const": "in_review",
+          "description": "Work is awaiting review.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Completed successfully.",
+          "type": "string"
+        },
+        {
+          "const": "canceled",
+          "description": "Closed with a cancellation reason.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.restored`; restoring a dismissed suggestion reopens its Inbox item.",
+  "properties": {
+    "assignee_hint": {
+      "default": null,
+      "description": "Suggested recipient, if restoring a suggestion.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "owner_hint": {
+      "default": null,
+      "description": "Fallback suggestion recipient.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/TaskStatus",
+      "description": "Restored workflow status."
+    }
+  },
+  "required": [
+    "status"
+  ],
+  "title": "TaskRestoredV1",
+  "type": "object"
+}

@@ -1,0 +1,75 @@
+{
+  "format": "harness-board",
+  "version": 1,
+  "items": [
+    {
+      "id": "frmEEEEEEEE1",
+      "t": "frame",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 270,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Problem" },
+      "text": "",
+      "z": "a0",
+      "pr": "a0"
+    },
+    {
+      "id": "frmEEEEEEEE2",
+      "t": "frame",
+      "x": 520,
+      "y": 0,
+      "w": 480,
+      "h": 270,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Solution" },
+      "text": "",
+      "z": "a1",
+      "pr": "a1"
+    },
+    {
+      "id": "frmEEEEEEEE3",
+      "t": "frame",
+      "x": 1040,
+      "y": 0,
+      "w": 480,
+      "h": 270,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Appendix (not presented)" },
+      "text": "",
+      "z": "a2"
+    },
+    {
+      "id": "frmEEEEEEEE4",
+      "t": "frame",
+      "x": 0,
+      "y": 320,
+      "w": 480,
+      "h": 270,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Ask" },
+      "text": "",
+      "z": "a3",
+      "pr": "a2"
+    },
+    {
+      "id": "stkEEEEEEEE1",
+      "t": "sticky",
+      "x": 24,
+      "y": 40,
+      "w": 160,
+      "h": 160,
+      "r": 0,
+      "s": { "color": "orange" },
+      "d": {},
+      "text": "Customers wait too long",
+      "z": "a4",
+      "p": "frmEEEEEEEE1"
+    }
+  ]
+}

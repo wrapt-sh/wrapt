@@ -1,0 +1,24 @@
+[package]
+name = "wrapt-mail-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The mail contract (ADR-0015 as built, SV4): `EmailSender`, its DTOs and errors, and the typed
+# template layer. Like every -api crate it depends only on wrapt-core and pure crates (ADR-0002).
+[dependencies]
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

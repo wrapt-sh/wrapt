@@ -1,0 +1,190 @@
+# Production-safe defaults (plan KR10a D2). Environment files and WRAPT__SECTION__KEY variables
+# layer over this file. Required and absent here, so a missing value fails at load:
+#   db.url (WRAPT__DB__URL), migrator.url (WRAPT__MIGRATOR__URL, outside development),
+#   identity.public_origin (WRAPT__IDENTITY__PUBLIC_ORIGIN),
+#   http.app_origin (WRAPT__HTTP__APP_ORIGIN; must equal identity.public_origin).
+# [mail] is absent on purpose: mail is disabled until production configures a transport, either
+# an SMTP relay or SES (transport = "ses" with [mail.ses] role_arn, region, session_tags and
+# configuration_set; ADR-0015 "SES transport").
+
+[server]
+listen = "127.0.0.1:8080"
+# The sandbox listener (agents in sandboxes reach POST /mcp and, later, /api/internal/* here) is
+# off unless `sandbox_listen` is set, for example WRAPT__SERVER__SANDBOX_LISTEN=127.0.0.1:8081.
+# It must differ from `listen`.
+# sandbox_listen = "127.0.0.1:8081"
+
+[identity]
+workspace_domains = []
+bootstrap_admins = []
+setup_token_ttl_hours = 24 # how long the first-admin setup link works (OS6c)
+
+[identity.invites]
+ttl_hours = 24 # how long an invite link works (ADR-0109)
+
+[identity.tickets]
+# PKCS#8 PEM Ed25519 private key: WRAPT__IDENTITY__TICKETS__SIGNING_KEY. Never store it here.
+# Without it, development uses an ephemeral key; other environments cannot issue tickets.
+previous_keys = [] # PEM public keys retained during signing-key rotation
+
+[console]
+preview_scheme = "https"
+recordings_retention_days = 365
+# Service-account ids, not token ids. Each must also hold sandbox:admin. Empty denies access
+# to the gateway's internal API, including ticket consumption and internal JWKS.
+gateway_accounts = []
+
+# [sandbox]
+# Service-account ids (not token ids) of the egress tier. Each must also hold sandbox:admin.
+# Only these accounts reach the egress routes of the sandbox listener; no runner's account does.
+# Empty refuses everyone. Environment variable: WRAPT__SANDBOX__EGRESS_ACCOUNTS (comma-separated).
+# egress_accounts = []
+
+# [analytics]
+# Service-account ids (not token ids) of the ingestion edge. Each must also hold web:admin.
+# Empty denies the internal snapshot route.
+# collect_accounts = []
+# The HMAC key of persons.email_hmac, shared with CRM (ADR-0082). Unset leaves email_hmac empty.
+# Set WRAPT__ANALYTICS__EMAIL_PEPPER outside development; never commit a real value.
+# email_pepper = ""
+# Free-mail domains that never identify a company (ADR-0066); replaces the built-in list when set.
+# free_mail_domains = ["gmail.com", "outlook.com"]
+
+# [revenue.archive]
+# The master key that wraps the per-customer data keys of the raw Stripe archive (plan DT7c D8):
+# 32 random bytes as base64. Set WRAPT__REVENUE__ARCHIVE__MASTER_KEY outside development;
+# never commit a real value. Unset: writes that need a data key are refused.
+# master_key = ""
+
+# [revenue.dbt]
+# The dbt runner of revenue builds (plan DT7c D12). `none` (the default) means builds cannot start:
+# POST /revenue/builds answers 503 runner_unavailable and the status reports builds not configured.
+# `docker` runs the wrapt-dbt image through the docker CLI (local development; ECS is GO1). The
+# ClickHouse password is read from the environment variable `password_env` names and passed to the
+# container by name; it is never written here.
+# runner = "docker"
+# image = "wrapt-dbt:<tag>"
+# network = "harness_default"
+# host = "clickhouse"
+# port = 8123
+# user = "revenue_build"
+# password_env = "WRAPT_REVENUE_DBT_CH_PASSWORD"
+
+[retention]
+# How many days each growth table keeps its rows (retention plan D1 to D6). 0 keeps the rows
+# for good, and so does a key a file leaves out. Each module's housekeeping job deletes in small batches; user-written content and
+# money are never deleted by age. Override with WRAPT__RETENTION__<KEY>=<days>.
+# D1, job-like rows: 30 days.
+jobs_workflow_run_days = 30 # `jobs.workflow_run` with its steps and signals.
+files_ingest_attempt_days = 30 # `files.ingest_attempt`.
+analytics_collector_seen_days = 30 # `analytics.collector_seen`.
+experiments_tool_request_days = 30 # `experiments.tool_request`.
+notes_create_request_days = 30 # `notes.create_request`.
+
+# D1, resolved failures and bookkeeping: 90 days.
+events_dead_letter_days = 90 # `events.dead_letter`, resolved rows only.
+revenue_stripe_event_days = 90 # `revenue.stripe_event`.
+revenue_fetch_request_days = 90 # `revenue.fetch_request`, served rows only.
+analytics_archive_ledger_days = 90 # `analytics.archive_ledger`, confirmed rows (the latest hour stays).
+analytics_archive_missing_days = 90 # `analytics.archive_missing`, loaded rows only.
+analytics_archive_pod_days = 90 # `analytics.archive_pod`, closed or repaired rows only.
+web_company_visit_day_days = 90 # `web.company_visit_day`.
+crm_feed_event_days = 90 # `crm.feed_event`, past the event replay bound.
+crm_web_day_asof_days = 90 # `crm.web_day_asof`, past the event replay bound.
+audit_processed_event_days = 90 # `audit.processed_event`, past the event replay bound.
+
+# D1, 180 days.
+campaigns_import_run_days = 180 # `campaigns.import_run`.
+analytics_tracking_alert_days = 180 # `analytics.tracking_alert`, resolved alerts only.
+web_tracking_alert_days = 180 # `web.tracking_alert`, resolved alerts only.
+threads_pool_lease_days = 180 # `threads.pool_lease`, released leases only.
+threads_processed_event_days = 180 # `threads.processed_event`, non-feed markers only.
+
+# D1, evidence and history: 365 days.
+privacy_sweep_days = 365 # `privacy.sweep`.
+console_tunnel_days = 365 # `console.tunnel`.
+console_preview_days = 365 # `console.preview`.
+crm_match_decision_days = 365 # `crm.match_decision`.
+web_session_rebuild_days = 365 # `web.session_rebuild`.
+analytics_dedupe_rate_days = 365 # `analytics.dedupe_rate`.
+analytics_usage_summary_day_days = 365 # `analytics.usage_summary_day`.
+
+# D2, credentials and sessions that are already dead.
+identity_session_days = 30 # `identity.session`, after it ended.
+identity_cli_login_days = 30 # `identity.cli_login`, after it ended.
+identity_pat_days = 180 # `identity.pat`, after it expired or was revoked.
+identity_agent_grant_days = 90 # `identity.agent_grant`, after it ended.
+threads_pool_credential_days = 30 # `threads.pool_credential` ciphertext, after the credential was removed.
+shell_push_vapid_key_days = 30 # `shell.push_vapid_key`, after it was replaced.
+
+# D3, soft-deleted content: how long the trash keeps it.
+threads_thread_trash_days = 30 # A trashed `threads.thread`, with its children.
+crm_person_trash_days = 30 # A trashed `crm.person`.
+
+# D4, histories nobody reads.
+loops_run_days = 365 # `loops.run` with its outputs and events.
+notes_version_days = 90 # `notes.version`, older than the current version.
+shell_inbox_occurrence_days = 90 # `shell.inbox_occurrence`, detached rows only.
+experiments_result_snapshot_days = 365 # `experiments.result_snapshot`, interim rows of an experiment finished this long ago; decision-grade and decision-referenced rows and the latest per phase and kind stay.
+experiments_payload_days = 90 # `experiments.payload`; the latest row of a test stays.
+campaigns_ad_spend_day_days = 365 # `campaigns.ad_spend_day`, superseded rows only.
+campaigns_ad_reach_window_days = 365 # `campaigns.ad_reach_window`, superseded rows only.
+ai_call_days = 30 # `ai.call`, after its daily summary row exists.
+
+# D6, privacy remainders.
+meetings_calendar_event_days = 180 # `meetings.calendar_event`, unlinked, after `ends_at`.
+
+[telemetry]
+service_name = "harness"
+environment = "production"
+log_format = "json"
+log_filter = "info"
+
+[worker]
+queues = []
+
+[release]
+version = "dev"
+min_client_version = "0"
+min_desktop_version = "0"
+
+[environment]
+data_mode = "real"
+
+# [runners.host] (OS4d, ADR-0117 section 4): the host-worktree runner runs agents as processes on
+# this machine with no container. Off by default, and written only here (or as
+# WRAPT__RUNNERS__HOST__*): no API, screen or profile setting can turn it on. The control
+# plane reads the same section. Uncomment to enable it on a personal instance.
+#
+# [runners.host]
+# enabled = false
+# allowed_users = []            # handles allowed to use it when the instance has several members
+# allow_loops = false           # unattended Loop runs
+# agent_user = ""               # OS user the agent runs as (sudo -n -u); empty runs as the server's user
+# acknowledge_server_user = false  # required when agent_user is empty
+# allow_host_daemon = false     # a container daemon of the host in a thread (single member only)
+# root = ""                     # default ~/.workplace/runner-host
+# toolchain_dir = ""
+#
+# [runners.managed] (OV2, ADR-0123 section 3): where the managed local runner keeps its files. It
+# runs only when an admin turns it on in onboarding (the guarded setting threads.local_runner).
+#
+# [runners.managed]
+# root = "var/runner"           # run root; made absolute at start
+# toolchain_dir = ""            # default: <server binary dir>/toolchain, then <root>/toolchain
+# extra_path = ""               # ":"-separated; tool lookups search it before PATH and the managed
+#                               # runner's child and its agents get it at the front of PATH
+# console_listen = "127.0.0.1:7305"  # LC1: the console gateway beside the runner (browser side);
+# tunnel_listen = "127.0.0.1:7306"   # and its tunnel side. Both or neither, loopback only; unset: no console
+#
+# [runners.lima] (OV4i, ADR-0125 section 3): where the Lima VM runner gets its thread image when an
+# admin sets it up from Admin -> Runners. Both keys are optional; nothing changes while they are
+# absent. The runner itself is the guarded setting threads.lima_runner.
+#
+# [runners.lima]
+# source_dir = ""               # a source tree with images/thread/build.sh; default: the workspace root the server was built from
+# thread_image = ""             # a published thread image pinned by digest: <reference>@sha256:<64 hex digits>
+
+[identity.local_access]
+enabled = true # setup and sign-in on this computer without a link or a password (OV1b)
+# published_bind = "127.0.0.1" # Compose: the address the ports are published on

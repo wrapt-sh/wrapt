@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.phase_started`.",
+  "properties": {
+    "phase": {
+      "description": "The new phase number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "reason": {
+      "description": "What changed: weights, targeting or unit.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "phase",
+    "reason"
+  ],
+  "title": "ExperimentPhaseStartedV1",
+  "type": "object"
+}

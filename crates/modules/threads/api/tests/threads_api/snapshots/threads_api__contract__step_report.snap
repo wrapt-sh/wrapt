@@ -1,0 +1,22 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&report)
+---
+{
+  "generation": 3,
+  "steps": [
+    {
+      "finished_at": "2026-10-25T09:00:09Z",
+      "key": "start_vm",
+      "started_at": "2026-10-25T09:00:01Z",
+      "state": "done"
+    },
+    {
+      "detail": "setup exited with 1",
+      "finished_at": "2026-10-25T09:00:30Z",
+      "key": "run_repo_setup",
+      "started_at": "2026-10-25T09:00:12Z",
+      "state": "failed"
+    }
+  ]
+}

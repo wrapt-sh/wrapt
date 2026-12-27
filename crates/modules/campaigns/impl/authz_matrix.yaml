@@ -1,0 +1,80 @@
+# Campaigns base authorization (ADR-0009, ADR-0104). Campaigns are `org` or `restricted` with no data
+# class: everyone in the organisation may read and create; `restricted`
+# campaigns are member-only. The service adds the module rules on top of `decide`: edit is the
+# owner, the team and administrators, delete and reopen are administrators only, `measure` and
+# `correct_verdict` are the owner and administrators, agents never delete and only propose
+# commitments. PAT comments require comments:write separately from campaigns:write.
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "admin outside the ACL on an org campaign"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org campaign"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org campaign"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org campaign"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org campaign"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org campaign"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "admin outside the ACL on a restricted campaign"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "admin in the ACL on a restricted campaign"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on a restricted campaign"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member in the ACL on a restricted campaign"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on a restricted campaign"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on a restricted campaign"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-only PAT reads but never writes"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["campaigns:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-write PAT writes; comments need their own scope"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["campaigns:read", "campaigns:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "a PAT scoped to another module sees nothing"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["notes:read", "notes:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent in a restricted ACL reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent outside a restricted ACL sees nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "campaigns", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}

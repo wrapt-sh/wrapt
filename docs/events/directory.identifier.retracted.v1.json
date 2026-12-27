@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.identifier.retracted`: a plugin withdrew its assertion.",
+  "properties": {
+    "closed": {
+      "description": "Whether the identifier closed with it (no other plugin supports it).",
+      "type": "boolean"
+    },
+    "entity_id": {
+      "description": "The entity it identified.",
+      "type": "string"
+    },
+    "entity_ref": {
+      "description": "The entity's key or external key.",
+      "type": "string"
+    },
+    "identifier_id": {
+      "description": "The identifier row.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "The kind.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin that withdrew its assertion.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "identifier_id",
+    "entity_id",
+    "entity_ref",
+    "kind",
+    "source_plugin",
+    "closed"
+  ],
+  "title": "IdentifierRetractedV1",
+  "type": "object"
+}

@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT blocked_until AS \"blocked_until: Timestamp\", input_tokens_limit,\n                input_tokens_remaining, input_tokens_reset AS \"input_tokens_reset: Timestamp\"\n                FROM ai.rate_gate WHERE provider = $1 AND model = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "blocked_until: Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ai.rate_gate",
+            "name": "blocked_until"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "input_tokens_limit",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai.rate_gate",
+            "name": "input_tokens_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "input_tokens_remaining",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai.rate_gate",
+            "name": "input_tokens_remaining"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "input_tokens_reset: Timestamp",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "ai.rate_gate",
+            "name": "input_tokens_reset"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a3798abcffb4fcac854380bfbd3843eb6bf4157910feaee0f9d25fdf6c8309d5"
+}

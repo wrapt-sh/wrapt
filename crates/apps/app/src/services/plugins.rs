@@ -1,0 +1,1266 @@
+//! Root-owned adapter of the plugins service (ADR-0115, PL1b): its schema and migrator, the
+//! `/api/v1/plugins` routes, the catalog of first-party manifests and the seams the service leaves
+//! to the composition (the purge safeguards, the purge handlers).
+//!
+//! The purge safeguards ask the privacy service; a plugin without a purge handler is refused
+//! (`plugin_purge_unsupported`) until its module registers one.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use wrapt_core::Ctx;
+use wrapt_db::Db;
+use wrapt_plugins::{PluginCatalog, Plugins, PluginsDeps};
+use wrapt_plugins_api::{
+    ContentBundle, ContentFilter, ContentRegistry, ContentSink, MintedAccount, PluginPref,
+    PluginPrefsStore, PluginPurges, PluginsError, PurgeBlocker, PurgeSafeguards,
+    ServiceAccountSpec, ServiceIdentity, ServiceTierDeps, ServiceVault, TemplateValidator,
+};
+use wrapt_shell::{StepSource, StepSpec, StepSpecKind};
+
+use wrapt_core::FieldError;
+use wrapt_settings::{SettingKey, SettingSpec, Settings};
+
+use crate::{AppBuilder, BuildError, Platform};
+
+/// `plugins.allow_local_sources` (default off): accept a marketplace or plugin source that is a
+/// path or `file://` URL on the server (PL3b D5). Off in production; tests and the template's
+/// walkthrough turn it on.
+pub const ALLOW_LOCAL_SOURCES: SettingKey<bool> =
+    SettingKey::new("plugins.allow_local_sources", || false);
+
+/// `plugins.store_dir`: where installed content lives, `<dir>/by-hash/<sha256>` (PL3b D6). The
+/// images mount a volume at `/var/lib/wrapt/plugins` and set the environment variable
+/// `WRAPT_PLUGINS_STORE_DIR` to it; `var/plugins` is a local run.
+pub const STORE_DIR: SettingKey<String> = SettingKey::new("plugins.store_dir", || {
+    store_dir_default(|n| std::env::var(n).ok())
+});
+
+/// The default of [`STORE_DIR`] from the process environment (a moved computer reads it with no
+/// app built).
+#[must_use]
+pub(crate) fn default_store_dir() -> String {
+    store_dir_default(|n| std::env::var(n).ok())
+}
+
+/// The default of [`STORE_DIR`] from the environment reader `get`: `WRAPT_PLUGINS_STORE_DIR`
+/// or its newer or older spelling (ADR-0124), else the built-in directory.
+fn store_dir_default(get: impl Fn(&str) -> Option<String>) -> String {
+    wrapt_core::legacy_env::lookup("WRAPT_PLUGINS_STORE_DIR", get)
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| wrapt_plugins::DEFAULT_STORE_DIR.to_owned())
+}
+
+/// `plugins.auto_approve_unwidened_upgrades` (default off): an upgrade that adds no permission
+/// needs no admin approval (PL3b D7, ADR-0115 section 5).
+pub const AUTO_APPROVE_UNWIDENED_UPGRADES: SettingKey<bool> =
+    SettingKey::new("plugins.auto_approve_unwidened_upgrades", || false);
+
+// The validator type is `fn(&T)`, and `T` is `String`.
+#[allow(clippy::ptr_arg)]
+fn store_dir_ok(value: &String) -> Result<(), Vec<FieldError>> {
+    let ok = !value.trim().is_empty() && value.len() <= 500 && !value.chars().any(char::is_control);
+    if ok {
+        Ok(())
+    } else {
+        Err(vec![FieldError::new(
+            "/value",
+            "invalid",
+            "The store directory is a path of 1 to 500 characters without control characters.",
+        )])
+    }
+}
+
+/// The settings of the plugins service, registered by [`register`].
+#[must_use]
+pub fn settings() -> Vec<SettingSpec> {
+    vec![
+        ALLOW_LOCAL_SOURCES
+            .spec()
+            .description("Allow marketplaces and plugins from a local path or file:// URL")
+            .build(),
+        STORE_DIR
+            .spec()
+            .description("Directory where installed plugin content is stored")
+            .validate(store_dir_ok)
+            .build(),
+        AUTO_APPROVE_UNWIDENED_UPGRADES
+            .spec()
+            .description(
+                "Upgrade plugins without admin approval when the upgrade adds no permission",
+            )
+            .build(),
+    ]
+}
+
+/// [`PluginsPolicy`] over the runtime settings: every call reads the cached value, so an admin's
+/// change applies to the next request.
+struct SettingsPolicy {
+    settings: Settings,
+    core_version: semver::Version,
+}
+
+impl wrapt_plugins::PluginsPolicy for SettingsPolicy {
+    fn allow_local_sources(&self) -> bool {
+        self.settings.get(&ALLOW_LOCAL_SOURCES)
+    }
+    fn store_dir(&self) -> std::path::PathBuf {
+        std::path::PathBuf::from(self.settings.get(&STORE_DIR))
+    }
+    fn auto_approve_unwidened_upgrades(&self) -> bool {
+        self.settings.get(&AUTO_APPROVE_UNWIDENED_UPGRADES)
+    }
+    fn core_version(&self) -> semver::Version {
+        self.core_version.clone()
+    }
+}
+
+/// The manifests of the first-party plugins, as `plugins.lock` lists them. A test compares this
+/// list with the lock and with the manifests on disk (`tests/plugin_manifests.rs`).
+const MANIFESTS: &[&str] = &[
+    include_str!("../../../../modules/shell/wrapt-plugin.json"),
+    include_str!("../../../../modules/notes/wrapt-plugin.json"),
+    include_str!("../../../../modules/tasks/wrapt-plugin.json"),
+    include_str!("../../../../modules/loops/wrapt-plugin.json"),
+    include_str!("../../../../modules/threads/wrapt-plugin.json"),
+    include_str!("../../../../modules/meetings/wrapt-plugin.json"),
+    include_str!("../../../../modules/crm/wrapt-plugin.json"),
+    include_str!("../../../../modules/analytics/wrapt-plugin.json"),
+    include_str!("../../../../modules/ab/wrapt-plugin.json"),
+    include_str!("../../../../modules/web/wrapt-plugin.json"),
+    include_str!("../../../../modules/product/wrapt-plugin.json"),
+    include_str!("../../../../modules/revenue/wrapt-plugin.json"),
+    include_str!("../../../../modules/boards/wrapt-plugin.json"),
+    include_str!("../../../../modules/directory/wrapt-plugin.json"),
+    include_str!("../../../../modules/campaigns/wrapt-plugin.json"),
+    include_str!("../../../../modules/outreach/wrapt-plugin.json"),
+    include_str!("../../../../services/integrations/meta_ads/wrapt-plugin.json"),
+    include_str!("../../../../services/integrations/google_ads/wrapt-plugin.json"),
+    include_str!("../../../../services/integrations/linkedin_ads/wrapt-plugin.json"),
+];
+
+/// What the first-party manifests say about each plugin: the `removable` and `core` flags and the
+/// `requires` lists the service enforces.
+///
+/// # Panics
+/// Never for a built binary: the manifests are embedded files that `plugin-check` validates in CI.
+#[must_use]
+pub fn first_party_catalog() -> PluginCatalog {
+    PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
+        .unwrap_or_else(|e| unreachable!("an embedded first-party manifest is invalid: {e}"))
+}
+
+/// The service's migrator and routes.
+pub(crate) fn register(app: &mut AppBuilder) {
+    app.service(wrapt_plugins_api::MODULE, wrapt_plugins::SCHEMA)
+        .migrations(wrapt_plugins::migrator_spec());
+    for spec in settings() {
+        app.setting(spec);
+    }
+    // The service tier (PL8): the events the service registers, the consumer that queues webhook
+    // deliveries on the public feed, and the jobs that deliver them and check health. The plugins
+    // schema holds no `jobs` grants, so deliveries are driven by a claim on the row (a scheduled
+    // sweep, and an eager task right after queueing), not one enqueued job per delivery.
+    app.events(wrapt_plugins::module_events());
+    let source_gate = app.plugin_gate.clone();
+    app.consumer(wrapt_plugins::webhook_consumer(Arc::new(move || {
+        source_gate.service().cloned()
+    })));
+    app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::CheckHealth));
+    app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::DeliverWebhooks));
+    app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::SweepDeliveries));
+    app.schedule(service_schedule(ServiceJob::CheckHealth, "* * * * *"))
+        .schedule(service_schedule(ServiceJob::DeliverWebhooks, "* * * * *"))
+        .schedule(service_schedule(ServiceJob::SweepDeliveries, "17 3 * * *"));
+    app.routes_with(|p| {
+        wrapt_plugins::routes(
+            Arc::new(p.plugins.clone()),
+            Arc::new(p.plugins.clone()),
+            Arc::new(p.plugins.clone()),
+        )
+        .merge(wrapt_plugins::service_routes(
+            Arc::new(p.plugins.clone()),
+            Arc::new(p.plugins.clone()),
+        ))
+    });
+    // The C15 handler of `plugins.plugin_data` (PL8 A3): registered whatever the plugins' states,
+    // until a plugin's purge deletes its documents.
+    app.privacy_with(|p| {
+        wrapt_plugins::privacy_entry(Arc::new(wrapt_plugins::PluginsPrivacy::new(p.db.clone())))
+    });
+    // `plugins:read` is a scope module of its own (ADR-0115 A3): the id is registered before the
+    // tool's scopes are validated.
+    let _ = wrapt_core::principal::register_plugin_module(wrapt_plugins_api::MODULE);
+    let gate = app.plugin_gate.clone();
+    app.mcp_tool(list_tool(gate));
+}
+
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ListedPlugin {
+    /// The plugin id.
+    id: String,
+    /// The display name.
+    name: String,
+    /// The installed version.
+    version: String,
+    /// `native`, `service` or `content`.
+    tier: String,
+    /// `module`, `skin`, ...
+    kind: String,
+    /// `enabled`, `disabled`, `maintenance` or `purged`.
+    state: String,
+    /// Whether the manifest allows removal.
+    removable: bool,
+}
+
+#[derive(serde::Serialize, schemars::JsonSchema)]
+struct ListOutput {
+    /// Every installed plugin.
+    plugins: Vec<ListedPlugin>,
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ListInput {}
+
+/// `plugins.list` (ADR-0115 A3): which plugins are installed and in which state, for people and
+/// agents (`plugins:read`). Administration is REST only and needs `plugins:admin`.
+fn list_tool(gate: crate::plugin_gate::PluginGate) -> wrapt_mcp_api::ToolSpec {
+    use wrapt_mcp_api::{Access, ToolError, ToolOutput, ToolSpec, Toolset};
+    ToolSpec {
+        name: "plugins.list",
+        title: "List plugins",
+        description: "plugins, modules, installed, enabled, disabled, state, capabilities, what \
+            is available. Lists the installed plugins with id, name, version, tier, kind, state \
+            (enabled, disabled, maintenance, purged) and whether each can be removed. A module \
+            that is not enabled has no routes or tools until an admin enables it.",
+        toolset: Toolset::Core,
+        access: Access::Read,
+        scopes: &["plugins:read"],
+        data_classes: &[],
+        external_channel: false,
+        untrusted_output: false,
+        input: || schemars::schema_for!(ListInput),
+        output: || schemars::schema_for!(ListOutput),
+        always_load: false,
+        expensive: false,
+        run_scoped: false,
+        handler: Arc::new(move |call| {
+            let gate = gate.clone();
+            Box::pin(async move {
+                let unavailable = || {
+                    ToolError::new(
+                        wrapt_core::ErrorCode::ServiceUnavailable,
+                        "plugins are unavailable",
+                    )
+                };
+                let plugins = gate.service().ok_or_else(unavailable)?;
+                let views = wrapt_plugins_api::PluginsService::list(plugins, &call.cx)
+                    .await
+                    .map_err(|e| match e {
+                        PluginsError::Forbidden => ToolError::new(
+                            wrapt_core::ErrorCode::Forbidden,
+                            "requires plugins:read",
+                        ),
+                        _ => unavailable(),
+                    })?;
+                let out = ListOutput {
+                    plugins: views
+                        .into_iter()
+                        .map(|v| ListedPlugin {
+                            id: v.id,
+                            name: v.name,
+                            version: v.version,
+                            tier: v.tier,
+                            kind: v.kind,
+                            state: v.state.as_str().to_owned(),
+                            removable: v.removable,
+                        })
+                        .collect(),
+                };
+                Ok(ToolOutput::ok(
+                    serde_json::to_value(out).map_err(|_| unavailable())?,
+                ))
+            })
+        }),
+    }
+}
+
+/// The purge preview's Directory counts over the Directory's read side (ADR-0126 section 11).
+struct DirectoryPurgePreviews {
+    directory: Arc<dyn wrapt_directory_api::DirectoryReads>,
+}
+
+#[async_trait]
+impl wrapt_plugins_api::PurgePreviews for DirectoryPurgePreviews {
+    async fn directory(
+        &self,
+        cx: &Ctx,
+        plugin: &str,
+    ) -> Result<wrapt_plugins_api::DirectoryPurgePreview, PluginsError> {
+        let counts = self.directory.purge_counts(cx, plugin).await.map_err(|e| {
+            tracing::warn!(plugin, error = %e, "the purge preview could not read the Directory");
+            PluginsError::Unavailable
+        })?;
+        Ok(wrapt_plugins_api::DirectoryPurgePreview {
+            people_deleted: counts.people_deleted,
+            organizations_deleted: counts.organizations_deleted,
+            people_kept: counts.people_kept,
+            organizations_kept: counts.organizations_kept,
+            kept_by: counts
+                .kept_by
+                .into_iter()
+                .map(|k| wrapt_plugins_api::KeptBy {
+                    name: k.plugin.clone(),
+                    plugin: k.plugin,
+                    people: k.people,
+                    organizations: k.organizations,
+                })
+                .collect(),
+        })
+    }
+}
+
+/// The purge safeguards over the privacy service (ADR-0115 A1): an open request that may touch the
+/// plugin's data, a legal hold on it and handler tasks still waiting for external deletions each
+/// keep the plugin in `maintenance`. A privacy failure refuses the purge: it never proceeds blind.
+struct PrivacySafeguards {
+    privacy: wrapt_privacy::Privacy,
+    /// The Directory's read side: people and organizations that a plugin asserts there count as
+    /// the plugin's data (ADR-0126 section 10).
+    directory: Arc<dyn wrapt_directory_api::DirectoryReads>,
+}
+
+/// What a plugin asserts in the Directory, as the safeguards ask for it.
+struct AssertedInDirectory<'a> {
+    directory: &'a dyn wrapt_directory_api::DirectoryReads,
+    cx: &'a Ctx,
+    plugin: &'a str,
+}
+
+#[async_trait]
+impl wrapt_privacy::AssertedEntities for AssertedInDirectory<'_> {
+    async fn among(&self, ids: &[uuid::Uuid]) -> Result<Vec<uuid::Uuid>, String> {
+        self.directory
+            .sourced_among(self.cx, self.plugin, ids)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn any(&self) -> Result<bool, String> {
+        self.directory
+            .has_source(self.cx, self.plugin)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[async_trait]
+impl PurgeSafeguards for PrivacySafeguards {
+    async fn blockers(&self, cx: &Ctx, plugin: &str) -> Result<Vec<PurgeBlocker>, PluginsError> {
+        let mut modules: Vec<String> = namespace_owners()
+            .into_iter()
+            .filter(|(_, owner)| owner == plugin)
+            .map(|(module, _)| module)
+            .collect();
+        // A plugin that owns no module of its own (a service or a content plugin) keeps its data
+        // with the shared `plugins` C15 handler: that handler's pending tasks block its purge
+        // like a native module's do.
+        if modules.is_empty() {
+            modules.push(wrapt_plugins_api::MODULE.to_owned());
+        }
+        // Analytics keeps its metrics, annotations and event definitions in the graph module
+        // `product`: holds on those entities (direct or inherited) block its purge (PL7).
+        let owned: Vec<wrapt_privacy::OwnedEntities<'_>> = if plugin == "analytics" {
+            vec![wrapt_privacy::OwnedEntities {
+                module: wrapt_analytics::GRAPH_MODULE,
+                entity_types: wrapt_analytics::OWNED_ENTITY_TYPES,
+            }]
+        } else {
+            Vec::new()
+        };
+        // The people and organizations other plugins asserted live in the Directory since release
+        // R2: what the purged plugin asserts there counts as its data (the Directory's own purge
+        // is covered by its graph module and handler).
+        let asserted = AssertedInDirectory {
+            directory: self.directory.as_ref(),
+            cx,
+            plugin,
+        };
+        let asserted =
+            (plugin != wrapt_directory_api::MODULE).then_some(wrapt_privacy::AssertedData {
+                task_module: wrapt_directory_api::MODULE,
+                entities: &asserted,
+            });
+        let Ok(pressure) = self
+            .privacy
+            .data_pressure_scoped(&modules, &owned, asserted)
+            .await
+        else {
+            return Ok(vec![PurgeBlocker::SafeguardsUnavailable]);
+        };
+        let mut out = Vec::new();
+        if pressure.open_requests > 0 {
+            out.push(PurgeBlocker::OpenPrivacyRequest {
+                count: pressure.open_requests,
+            });
+        }
+        if pressure.holds > 0 {
+            out.push(PurgeBlocker::LegalHold {
+                count: pressure.holds,
+            });
+        }
+        out.extend(
+            pressure
+                .waiting
+                .into_iter()
+                .map(|(store, count)| PurgeBlocker::PendingExternalDeletion { store, count }),
+        );
+        Ok(out)
+    }
+}
+
+/// The caller's plugin preferences over identity, which owns a person's data (PL2, D2).
+struct IdentityPrefs {
+    identity: wrapt_identity::Identity,
+}
+
+/// The token side of the service tier (PL8): identity's plugin accounts.
+struct IdentityServiceTier {
+    identity: wrapt_identity::Identity,
+}
+
+fn service_identity_error(e: &wrapt_identity::IdentityError) -> PluginsError {
+    use wrapt_identity::IdentityError as E;
+    match e {
+        E::Authz(_) => PluginsError::Forbidden,
+        E::NotFound => PluginsError::NotFound,
+        E::Invalid(msg) => PluginsError::Invalid(vec![wrapt_core::FieldError::new(
+            "/permissions",
+            "invalid",
+            *msg,
+        )]),
+        E::Db(wrapt_db::DbError::Unavailable { .. }) => PluginsError::Unavailable,
+        other => {
+            tracing::error!(error = %other, "plugin account failure");
+            PluginsError::Internal
+        }
+    }
+}
+
+fn identity_spec(
+    spec: &ServiceAccountSpec,
+) -> Result<wrapt_identity::PluginAccountSpec, PluginsError> {
+    let bad = |what: &str, value: &str| {
+        PluginsError::Invalid(vec![wrapt_core::FieldError::new(
+            "/permissions",
+            "invalid",
+            format!("{what} {value:?} is not a known {what}."),
+        )])
+    };
+    Ok(wrapt_identity::PluginAccountSpec {
+        plugin_id: spec.plugin_id.clone(),
+        scopes: spec
+            .scopes
+            .iter()
+            .map(|s| s.parse().map_err(|_| bad("scope", s)))
+            .collect::<Result<_, _>>()?,
+        data_classes: spec
+            .data_classes
+            .iter()
+            .map(|c| c.parse().map_err(|_| bad("data class", c)))
+            .collect::<Result<_, _>>()?,
+        projects: spec.projects.clone(),
+    })
+}
+
+#[async_trait]
+impl ServiceIdentity for IdentityServiceTier {
+    async fn create(
+        &self,
+        cx: &Ctx,
+        spec: &ServiceAccountSpec,
+    ) -> Result<MintedAccount, PluginsError> {
+        let made = self
+            .identity
+            .plugin_accounts()
+            .create(cx, &identity_spec(spec)?)
+            .await
+            .map_err(|e| service_identity_error(&e))?;
+        Ok(MintedAccount {
+            account_id: made.account_id,
+            token: made.token,
+            token_prefix: made.token_prefix,
+            expires_at: made.expires_at,
+        })
+    }
+
+    async fn renarrow(
+        &self,
+        cx: &Ctx,
+        account_id: uuid::Uuid,
+        spec: &ServiceAccountSpec,
+    ) -> Result<(), PluginsError> {
+        self.identity
+            .plugin_accounts()
+            .renarrow(cx, account_id, &identity_spec(spec)?)
+            .await
+            .map_err(|e| service_identity_error(&e))
+    }
+
+    async fn revoke(&self, cx: &Ctx, account_id: uuid::Uuid) -> Result<(), PluginsError> {
+        self.identity
+            .plugin_accounts()
+            .revoke(cx, account_id)
+            .await
+            .map_err(|e| service_identity_error(&e))
+    }
+}
+
+/// The secrets side of the service tier (PL8): a plugin's webhook signing secret is sealed with
+/// the integrations vault's envelope encryption (ADR-0015, ADR-0018) under a label of its own,
+/// bound to the plugin id; the sealed form is JSON of hex strings.
+struct IntegrationsVault {
+    integrations: wrapt_integrations::Integrations,
+}
+
+const SIGNING_LABEL: &str = "plugins.service_signing_secret";
+
+/// A stable id for the plugin, the vault's binding of the secret to it.
+fn vault_id(plugin_id: &str) -> uuid::Uuid {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(plugin_id.as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    uuid::Uuid::from_bytes(bytes)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    })
+}
+
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok())
+        .collect()
+}
+
+fn vault_error(e: &wrapt_integrations::CoreError) -> PluginsError {
+    match e {
+        wrapt_integrations::CoreError::KeyMissing => PluginsError::Unavailable,
+        other => {
+            tracing::error!(error = %other, "the plugin signing secret vault failed");
+            PluginsError::Internal
+        }
+    }
+}
+
+#[async_trait]
+impl ServiceVault for IntegrationsVault {
+    async fn seal(&self, plugin_id: &str, secret: &str) -> Result<String, PluginsError> {
+        let sealed = self
+            .integrations
+            .credentials()
+            .seal_aux(SIGNING_LABEL, vault_id(plugin_id), secret)
+            .await
+            .map_err(|e| vault_error(&e))?;
+        Ok(serde_json::json!({
+            "c": hex(&sealed.ciphertext),
+            "n": hex(&sealed.nonce),
+            "w": hex(&sealed.wrapped_dek),
+            "k": sealed.key_ref,
+            "v": sealed.enc_version,
+        })
+        .to_string())
+    }
+
+    async fn open(&self, plugin_id: &str, sealed: &str) -> Result<String, PluginsError> {
+        use secrecy::ExposeSecret as _;
+        let v: serde_json::Value =
+            serde_json::from_str(sealed).map_err(|_| PluginsError::Internal)?;
+        let field = |name: &str| v[name].as_str().and_then(unhex);
+        let (Some(ciphertext), Some(nonce), Some(wrapped_dek), Some(key_ref), Some(version)) = (
+            field("c"),
+            field("n"),
+            field("w"),
+            v["k"].as_str(),
+            v["v"].as_i64(),
+        ) else {
+            return Err(PluginsError::Internal);
+        };
+        let sealed = wrapt_integrations::crypto::Sealed {
+            ciphertext,
+            nonce,
+            wrapped_dek,
+            key_ref: key_ref.to_owned(),
+            enc_version: i32::try_from(version).map_err(|_| PluginsError::Internal)?,
+        };
+        let secret = self
+            .integrations
+            .credentials()
+            .open_aux(
+                SIGNING_LABEL,
+                vault_id(plugin_id),
+                &sealed,
+                "plugin_webhook_signing",
+            )
+            .await
+            .map_err(|e| vault_error(&e))?;
+        Ok(secret.expose_secret().to_owned())
+    }
+}
+
+fn pref_error(e: &wrapt_identity::IdentityError) -> PluginsError {
+    use wrapt_identity::IdentityError as E;
+    match e {
+        E::Invalid(msg) => {
+            PluginsError::Invalid(vec![wrapt_core::FieldError::new("/value", "invalid", *msg)])
+        }
+        E::Db(wrapt_db::DbError::Unavailable { .. }) => PluginsError::Unavailable,
+        other => {
+            tracing::error!(error = %other, "plugin preferences failure");
+            PluginsError::Internal
+        }
+    }
+}
+
+fn pref_view(p: wrapt_identity::PluginPref) -> PluginPref {
+    PluginPref {
+        key: p.key,
+        value: p.value,
+        updated_at: p.updated_at,
+    }
+}
+
+#[async_trait]
+impl PluginPrefsStore for IdentityPrefs {
+    async fn list(&self, cx: &Ctx, plugin: &str) -> Result<Vec<PluginPref>, PluginsError> {
+        let rows = self
+            .identity
+            .plugin_prefs_list(cx, plugin)
+            .await
+            .map_err(|e| pref_error(&e))?;
+        Ok(rows.into_iter().map(pref_view).collect())
+    }
+
+    async fn put(
+        &self,
+        cx: &Ctx,
+        plugin: &str,
+        key: &str,
+        value: serde_json::Value,
+    ) -> Result<PluginPref, PluginsError> {
+        self.identity
+            .plugin_pref_put(cx, plugin, key, value)
+            .await
+            .map(pref_view)
+            .map_err(|e| pref_error(&e))
+    }
+
+    async fn delete(&self, cx: &Ctx, plugin: &str, key: &str) -> Result<(), PluginsError> {
+        self.identity
+            .plugin_pref_delete(cx, plugin, key)
+            .await
+            .map(|_| ())
+            .map_err(|e| pref_error(&e))
+    }
+}
+
+/// Builds the service over the database and the first-party catalog, with the purge handler
+/// registry modules register into.
+pub(crate) fn build(
+    db: &Db,
+    privacy: &wrapt_privacy::Privacy,
+    identity: &wrapt_identity::Identity,
+    integrations: &wrapt_integrations::Integrations,
+    gate: &crate::plugin_gate::PluginGate,
+    settings: Settings,
+    content_steps: &Arc<ContentSteps>,
+) -> Result<(Plugins, PluginPurges), BuildError> {
+    let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied()).map_err(|e| {
+        BuildError::Registration {
+            problems: vec![format!("a first-party plugin manifest is invalid: {e}")],
+        }
+    })?;
+    let purges = PluginPurges::default();
+    let plugins = Plugins::new(PluginsDeps {
+        db: db.clone(),
+        catalog,
+        safeguards: Arc::new(PrivacySafeguards {
+            privacy: privacy.clone(),
+            directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
+        }),
+        purges: purges.clone(),
+        prefs: Arc::new(IdentityPrefs {
+            identity: identity.clone(),
+        }),
+        policy: Arc::new(SettingsPolicy {
+            settings,
+            core_version: semver::Version::parse(env!("CARGO_PKG_VERSION"))
+                .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
+        }),
+        on_change: Some(gate.on_change()),
+        service: Some(ServiceTierDeps {
+            identity: Arc::new(IdentityServiceTier {
+                identity: identity.clone(),
+            }),
+            vault: Arc::new(IntegrationsVault {
+                integrations: integrations.clone(),
+            }),
+        }),
+        template_validator: Some(Arc::new(LoopsTemplateValidator)),
+        sinks: vec![Arc::new(LoopsTemplateSink), content_steps.clone()],
+        core: core_inputs(),
+    });
+    plugins.bind_purge_previews(Arc::new(DirectoryPurgePreviews {
+        directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
+    }));
+    Ok((plugins, purges))
+}
+
+/// The providers the first-party connector plugins offer: the `legacy_module` of every manifest
+/// of kind `connector` (a harness credential naming another provider is unmet).
+pub(crate) fn connector_providers() -> Vec<String> {
+    MANIFESTS
+        .iter()
+        .filter_map(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .filter(|v| v["plugin"]["kind"] == "connector")
+        .filter_map(|v| v["native"]["legacy_module"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// What the core owns, so a harness piece with the same id or name is dropped (PL6): the thread
+/// provisioning steps (the keys, and their hyphenated form a manifest id can take), the
+/// first-run checklist items and the image's skills. The core owns no credential id (OS7d-1).
+fn core_inputs() -> wrapt_plugins_api::CoreInputs {
+    let step_ids = wrapt_threads_api::internal::step_keys::ALL
+        .iter()
+        .flat_map(|k| [(*k).to_owned(), k.replace('_', "-")])
+        .collect();
+    wrapt_plugins_api::CoreInputs {
+        step_ids,
+        credential_ids: Vec::new(),
+        onboarding_ids: wrapt_shell::onboarding_steps()
+            .iter()
+            .map(|s| s.id.to_owned())
+            .collect(),
+        skill_names: wrapt_threads::builtin_skill_names().into_iter().collect(),
+        satisfied_providers: connector_providers(),
+    }
+}
+
+/// The Loops rules for a plugin's loop templates, run by the installer before it publishes.
+struct LoopsTemplateValidator;
+
+impl TemplateValidator for LoopsTemplateValidator {
+    fn validate(&self, source: &str) -> Result<(), String> {
+        wrapt_loops::check_template(source).map_err(|e| e.to_string())
+    }
+
+    fn validate_all(&self, sources: &[String]) -> Result<(), String> {
+        wrapt_loops::check_plugin_templates(sources).map_err(|e| e.to_string())
+    }
+}
+
+/// Registers a plugin's loop templates with Loops while the plugin is enabled and unregisters
+/// them otherwise.
+struct LoopsTemplateSink;
+
+impl ContentSink for LoopsTemplateSink {
+    fn on_change(&self, plugin_id: &str, bundle: Option<&ContentBundle>) {
+        let sources: Vec<String> = bundle
+            .map(|b| {
+                b.pieces
+                    .loop_templates
+                    .iter()
+                    .map(|t| t.source.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Err(e) = wrapt_loops::register_plugin_templates(plugin_id, &sources) {
+            // The installer validated them; a failure here is a rule change between versions.
+            tracing::error!(plugin = plugin_id, error = %e, "a plugin's loop templates were not registered");
+            wrapt_loops::unregister_plugin_templates(plugin_id);
+        }
+    }
+}
+
+/// The runtime onboarding steps of the enabled content plugins: a [`ContentSink`] keeps them in
+/// memory and the first-run checklist reads them as a [`StepSource`].
+#[derive(Default)]
+pub struct ContentSteps {
+    by_plugin: std::sync::RwLock<std::collections::BTreeMap<String, Vec<StepSpec>>>,
+}
+
+impl ContentSteps {
+    /// The steps a bundle's harness block declares (`onboarding[]`): `connection` items need a
+    /// `provider`; an item that cannot be judged is left out.
+    fn specs(bundle: &ContentBundle) -> Vec<StepSpec> {
+        let Some(items) = bundle
+            .pieces
+            .harness
+            .as_ref()
+            .and_then(|h| h.get("onboarding"))
+            .and_then(|o| o.as_array())
+        else {
+            return Vec::new();
+        };
+        let text =
+            |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_owned);
+        items
+            .iter()
+            .filter_map(|item| {
+                let id = text(item, "id")?;
+                let kind = match text(item, "kind")?.as_str() {
+                    "connection" => StepSpecKind::Connection {
+                        provider: text(item, "provider")?,
+                    },
+                    "self_report" => StepSpecKind::SelfReport,
+                    _ => return None,
+                };
+                Some(StepSpec {
+                    plugin: bundle.plugin_id.clone(),
+                    title: text(item, "title").unwrap_or_else(|| id.clone()),
+                    description: text(item, "description").unwrap_or_default(),
+                    id,
+                    kind,
+                    action_label: text(item, "action_label"),
+                    hint: text(item, "hint"),
+                    waits_for: text(item, "waits_for"),
+                    icon: text(item, "icon"),
+                })
+            })
+            .collect()
+    }
+}
+
+impl ContentSink for ContentSteps {
+    fn on_change(&self, plugin_id: &str, bundle: Option<&ContentBundle>) {
+        let mut map = self
+            .by_plugin
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match bundle.map(Self::specs).filter(|s| !s.is_empty()) {
+            Some(specs) => {
+                map.insert(plugin_id.to_owned(), specs);
+            }
+            None => {
+                map.remove(plugin_id);
+            }
+        }
+    }
+}
+
+impl StepSource for ContentSteps {
+    fn dynamic_steps(&self) -> Vec<StepSpec> {
+        self.by_plugin
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .values()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+}
+
+impl Platform {
+    /// Rebuilds what the content sinks hold from the registry: at start-up the in-memory loop
+    /// templates and onboarding steps are empty while content plugins are already enabled. Safe
+    /// to repeat; a registry failure is logged and leaves things as they were.
+    pub async fn sync_content(&self) {
+        let cx = Ctx::system("plugins", self.clock.clone());
+        let bundles = match self.plugins.bundles(&cx, &ContentFilter::default()).await {
+            Ok(b) => b,
+            Err(error) => {
+                tracing::warn!(%error, "the plugin content could not be read at start-up");
+                return;
+            }
+        };
+        for sink in [
+            &LoopsTemplateSink as &dyn ContentSink,
+            self.content_steps.as_ref(),
+        ] {
+            for b in &bundles {
+                sink.on_change(&b.plugin_id, Some(b));
+            }
+        }
+    }
+}
+
+/// Which plugin owns each module namespace: `(legacy module, plugin id)` from the manifests, plus
+/// the shell's own namespaces. The gate maps a registration's origin or its name's first segment
+/// through it (ADR-0115 section 7); the manifest tests prove every name is owned by exactly one
+/// plugin or is a platform name.
+pub(crate) fn namespace_owners() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for text in MANIFESTS {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else {
+            continue;
+        };
+        let id = v["plugin"]["id"].as_str().unwrap_or_default().to_owned();
+        if let Some(module) = v["native"]["legacy_module"].as_str() {
+            out.push((module.to_owned(), id.clone()));
+        }
+        if id == "shell" {
+            for extra in ["inbox", "comments", "review"] {
+                out.push((extra.to_owned(), id.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// The ids of the first-party plugins that are opt-in (`plugin.opt_in`, CM6a D11): not installed
+/// by default, so the gate treats them as inactive until a state row exists.
+pub(crate) fn opt_in_plugins() -> Vec<String> {
+    MANIFESTS
+        .iter()
+        .filter_map(|text| serde_json::from_str::<serde_json::Value>(text).ok())
+        .filter(|v| v["plugin"]["opt_in"].as_bool() == Some(true))
+        .filter_map(|v| v["plugin"]["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_store_directory_is_read_newest_spelling_first() {
+        let from = |pairs: &'static [(&'static str, &'static str)]| {
+            move |n: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == n)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        assert_eq!(
+            store_dir_default(from(&[
+                ("HARNESS_PLUGINS_STORE_DIR", "/old"),
+                ("WRAPT_PLUGINS_STORE_DIR", "/new"),
+            ])),
+            "/new"
+        );
+        assert_eq!(
+            store_dir_default(from(&[("HARNESS_PLUGINS_STORE_DIR", "/old")])),
+            "/old"
+        );
+        assert_eq!(
+            store_dir_default(from(&[("WRAPT_PLUGINS_STORE_DIR", " ")])),
+            wrapt_plugins::DEFAULT_STORE_DIR
+        );
+    }
+
+    #[test]
+    fn the_marketplace_settings_default_as_the_plan_says() {
+        let specs = settings();
+        let default = |key: &str| {
+            specs
+                .iter()
+                .find(|s| s.key() == key)
+                .unwrap_or_else(|| panic!("{key} is registered"))
+                .default_json()
+                .clone()
+        };
+        // D5: local sources are refused unless the admin turns them on.
+        assert_eq!(default("plugins.allow_local_sources"), json!(false));
+        // D6: a local run stores content under var/plugins.
+        assert_eq!(default("plugins.store_dir"), json!("var/plugins"));
+        // D7: an upgrade without new permissions still needs approval unless the admin opts in.
+        assert_eq!(
+            default("plugins.auto_approve_unwidened_upgrades"),
+            json!(false)
+        );
+        assert!(specs.iter().all(SettingSpec::admin_only));
+    }
+
+    fn harness_with_a_step(item: &serde_json::Value) -> ContentBundle {
+        serde_json::from_value(json!({
+            "plugin_id": "acme-harness",
+            "version": "1.0.0",
+            "sha256": "0".repeat(64),
+            "kind": "harness",
+            "state": "enabled",
+            "shadowed": false,
+            "pieces": {
+                "skills": [],
+                "tokens": [],
+                "agent_config": [],
+                "settings": null,
+                "hooks": [],
+                "mcp_servers": [],
+                "templates": [],
+                "loop_templates": [],
+                "harness": {"onboarding": [item]},
+            },
+            "dropped": [],
+            "unmet": [],
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_step_specs_read_the_optional_checklist_copy() {
+        let mut item = json!({
+            "id": "acme",
+            "title": "Add your Acme key",
+            "kind": "connection",
+            "provider": "acme",
+            "required": true,
+            "action_label": "Add your key",
+            "hint": "You enter the base URL and a key.",
+            "waits_for": "google",
+            "icon": "key",
+        });
+        let full = &ContentSteps::specs(&harness_with_a_step(&item))[0];
+        assert_eq!(full.action_label.as_deref(), Some("Add your key"));
+        assert_eq!(
+            full.hint.as_deref(),
+            Some("You enter the base URL and a key.")
+        );
+        assert_eq!(full.waits_for.as_deref(), Some("google"));
+        assert_eq!(full.icon.as_deref(), Some("key"));
+        // An item without the keys leaves them empty.
+        for key in ["action_label", "hint", "waits_for", "icon"] {
+            item.as_object_mut().unwrap().remove(key);
+        }
+        let bare = &ContentSteps::specs(&harness_with_a_step(&item))[0];
+        assert_eq!(
+            (&bare.action_label, &bare.hint, &bare.waits_for, &bare.icon),
+            (&None, &None, &None, &None)
+        );
+    }
+
+    #[test]
+    fn the_core_inputs_name_no_connector_or_credential_of_a_vendor() {
+        // The core owns no credential id, and the providers an installed connector
+        // satisfies come from the connector manifests, not from a name in this file.
+        let core = core_inputs();
+        assert!(core.credential_ids.is_empty(), "{:?}", core.credential_ids);
+        assert!(core.onboarding_ids.iter().any(|id| id == "google"));
+        assert_eq!(core.satisfied_providers, connector_providers());
+        assert!(!core.satisfied_providers.is_empty());
+    }
+}
+
+/// The jobs of the service tier.
+#[derive(Clone, Copy)]
+enum ServiceJob {
+    /// `plugins.check_health`: every minute, calls each enabled service plugin's health path.
+    CheckHealth,
+    /// `plugins.deliver_webhooks`: every minute, attempts the deliveries that are due (the eager
+    /// task covers the common case; this one retries and recovers).
+    DeliverWebhooks,
+    /// `plugins.sweep_webhook_deliveries`: daily, deletes deliveries settled over 30 days ago.
+    SweepDeliveries,
+}
+
+impl ServiceJob {
+    const fn kind(self) -> &'static str {
+        match self {
+            Self::CheckHealth => "plugins.check_health",
+            Self::DeliverWebhooks => "plugins.deliver_webhooks",
+            Self::SweepDeliveries => "plugins.sweep_webhook_deliveries",
+        }
+    }
+}
+
+struct ServiceJobHandler {
+    plugins: Plugins,
+    job: ServiceJob,
+}
+
+impl wrapt_jobs::JobHandler for ServiceJobHandler {
+    fn run<'a>(
+        &'a self,
+        job: &'a wrapt_jobs::JobCtx,
+    ) -> futures_core::future::BoxFuture<'a, Result<(), wrapt_jobs::JobError>> {
+        Box::pin(async move {
+            let cx = job.cx();
+            let result = match self.job {
+                ServiceJob::CheckHealth => self.plugins.check_health(cx).await.map(|_| ()),
+                ServiceJob::DeliverWebhooks => self.plugins.deliver_due(cx).await.map(|_| ()),
+                ServiceJob::SweepDeliveries => self.plugins.sweep_deliveries(cx).await.map(|_| ()),
+            };
+            result.map_err(|e| wrapt_jobs::JobError::retryable(e.to_string()))
+        })
+    }
+}
+
+fn service_job(
+    plugins: &Plugins,
+    job: ServiceJob,
+) -> (wrapt_jobs::JobSpec, Arc<dyn wrapt_jobs::JobHandler>) {
+    (
+        wrapt_jobs::JobSpec {
+            kind: job.kind(),
+            queue: match job {
+                ServiceJob::DeliverWebhooks => "webhooks",
+                ServiceJob::CheckHealth | ServiceJob::SweepDeliveries => "maintenance",
+            },
+            max_attempts: 3,
+            timeout: std::time::Duration::from_secs(match job {
+                ServiceJob::SweepDeliveries => 300,
+                ServiceJob::CheckHealth | ServiceJob::DeliverWebhooks => 120,
+            }),
+            critical: false,
+        },
+        Arc::new(ServiceJobHandler {
+            plugins: plugins.clone(),
+            job,
+        }),
+    )
+}
+
+fn service_schedule(job: ServiceJob, cron: &'static str) -> wrapt_jobs::StaticSchedule {
+    wrapt_jobs::StaticSchedule {
+        name: job.kind(),
+        cron,
+        timezone: "UTC",
+        kind: job.kind(),
+        args: serde_json::json!({}),
+        queue: None,
+        misfire: wrapt_jobs::Misfire::Skip,
+        overlap: wrapt_jobs::Overlap::Skip,
+    }
+}
+
+/// Judges what a plugin may be told about (PL8 A7): the plugin's principal as it is now (its
+/// approved scopes, classes and projects, the agent ceiling) against the **current** ACL of the
+/// event's object. An object that no longer exists (a deleted entity, an event that has no graph
+/// entity such as a plugin event) falls back to the event's own ACL snapshot, judged by the same
+/// predicate the realtime feed uses.
+struct GraphWebhookAccess {
+    db: Db,
+    graph: wrapt_graph::Graph,
+    identity: wrapt_identity::Identity,
+    clock: Arc<dyn wrapt_core::time::Clock>,
+}
+
+/// A module name as a `&'static str` for the predicate (a bounded set: module names of event
+/// types; each distinct name is kept once).
+fn intern(name: &str) -> &'static str {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static NAMES: OnceLock<Mutex<HashMap<String, &'static str>>> = OnceLock::new();
+    let mut names = NAMES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(found) = names.get(name) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(name.to_owned().into_boxed_str());
+    names.insert(name.to_owned(), leaked);
+    leaked
+}
+
+#[async_trait]
+impl wrapt_plugins::WebhookAccess for GraphWebhookAccess {
+    async fn may_receive(
+        &self,
+        grant: &ServiceAccountSpec,
+        event: &wrapt_events::Event,
+    ) -> Result<bool, PluginsError> {
+        use wrapt_realtime::{VisInputs, can_see_content};
+        let principal = self
+            .identity
+            .plugin_accounts()
+            .principal_for(&identity_spec(grant)?)
+            .await
+            .map_err(|e| service_identity_error(&e))?;
+        let cx = Ctx::system("plugins.webhooks", self.clock.clone());
+        let unavailable = |e: &dyn std::fmt::Display| {
+            tracing::warn!(error = %e, "the ACL of a webhook event could not be read");
+            PluginsError::Unavailable
+        };
+        let mut tx = wrapt_db::Tx::begin(&self.db, wrapt_graph::SCHEMA, &cx)
+            .await
+            .map_err(|e| unavailable(&e))?;
+        let found = self
+            .graph
+            .entity_acl_any(&mut tx, &[event.subject.id])
+            .await;
+        let _ = tx.rollback().await;
+        let found = found.map_err(|e| unavailable(&e))?;
+        let live = found.get(&event.subject.id).filter(|e| {
+            matches!(
+                e.state,
+                wrapt_graph::EntityState::Active | wrapt_graph::EntityState::Archived
+            )
+        });
+        let (acl, module) = live.map_or_else(
+            || {
+                (
+                    event.acl.clone(),
+                    intern(event.event_type.split('.').next().unwrap_or_default()),
+                )
+            },
+            |entity| (entity.snapshot(), intern(&entity.module)),
+        );
+        let mut inputs = VisInputs::new(acl, module).with_id(event.subject.id);
+        // A plugin event or a registry event has no module a token's scopes could name.
+        if event.event_type.starts_with("plugins.") {
+            inputs = inputs.as_registry();
+        }
+        Ok(can_see_content(&principal, &inputs))
+    }
+}
+
+/// The real authorization of a webhook delivery (PL8 A7): the plugin's principal against the
+/// current ACL of the event's object, as [`bind_service_runtime`] binds it. Public so the app
+/// tests can judge events with it directly.
+#[must_use]
+pub fn graph_webhook_access(
+    db: &Db,
+    graph: &wrapt_graph::Graph,
+    identity: &wrapt_identity::Identity,
+    clock: Arc<dyn wrapt_core::time::Clock>,
+) -> Arc<dyn wrapt_plugins::WebhookAccess> {
+    Arc::new(GraphWebhookAccess {
+        db: db.clone(),
+        graph: graph.clone(),
+        identity: identity.clone(),
+        clock,
+    })
+}
+
+/// Binds what the service tier needs once the events registry, the graph and identity exist: the
+/// webhook delivery authorization and the events handle (PL8 T5, T6).
+pub(crate) fn bind_service_runtime(
+    plugins: &Plugins,
+    events: &wrapt_events::Events,
+    graph: &wrapt_graph::Graph,
+    identity: &wrapt_identity::Identity,
+    db: &Db,
+    clock: Arc<dyn wrapt_core::time::Clock>,
+    mode: wrapt_relocation::mode::ModeWatcher,
+) {
+    plugins.bind_service_runtime(
+        wrapt_plugins::ServiceRuntime::new(
+            events.clone(),
+            graph_webhook_access(db, graph, identity, clock),
+            true,
+        )
+        // An eager delivery task starts only while the instance is not moving and is counted for
+        // its life; the scheduled sweep delivers later (OV4f D2 step 5).
+        .with_delivery_gate(Arc::new(move || {
+            mode.admit()
+                .ok()
+                .map(|guard| Box::new(guard) as wrapt_plugins::DeliveryHold)
+        })),
+    );
+}

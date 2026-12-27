@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.project.archived` (version 1).",
+  "properties": {
+    "archived": {
+      "description": "`true` when archived, `false` when restored.",
+      "type": "boolean"
+    },
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The slug.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "slug",
+    "archived"
+  ],
+  "title": "ProjectArchivedV1",
+  "type": "object"
+}

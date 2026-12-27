@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.archived`: empty.",
+  "title": "BoardArchivedV1",
+  "type": "object"
+}

@@ -1,0 +1,30 @@
+{
+  "extends": "@wrapt/config/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/node-out",
+    "lib": ["es2023"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": [
+    "vite.config.ts",
+    "vite.app.config.ts",
+    "router-generator.config.ts",
+    "vite-font-preload.ts",
+    "vite-security-headers.ts",
+    "vite-pwa.ts",
+    "vite-proxy-errors.ts",
+    "vitest.config.ts",
+    ".storybook/main.ts",
+    ".storybook/vite-plugins.ts",
+    "scripts/**/*.ts",
+    "visual/serve.ts",
+    "playwright.visual.config.ts"
+  ],
+  "exclude": ["scripts/fixtures/**"]
+}

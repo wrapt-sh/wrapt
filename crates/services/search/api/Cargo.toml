@@ -1,0 +1,25 @@
+[package]
+name = "wrapt-search-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# No workspace-hack: this contract crate is pure (ADR-0002) and must never compile sqlx, axum,
+# reqwest or tokio. It is in `final-excludes` of .config/hakari.toml.
+[dependencies]
+wrapt-core = { path = "../../../platform/core" }
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+utoipa.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

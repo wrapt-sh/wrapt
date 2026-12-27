@@ -1,0 +1,16 @@
+{
+  "name": "codex-basic",
+  "marker": "[[scenario:codex-basic]]",
+  "steps": [
+    { "text": "I will write the file first.",
+      "tool": { "match": "^(exec_command|shell|shell_command)$",
+        "input_by_name": {
+          "exec_command": { "cmd": "printf 'wrapt-g4-codex\\n' > /data/workspace/codex-basic.txt" },
+          "shell": { "command": ["bash", "-lc", "printf 'wrapt-g4-codex\\n' > /data/workspace/codex-basic.txt"] },
+          "shell_command": { "command": "printf 'wrapt-g4-codex\\n' > /data/workspace/codex-basic.txt" }
+        } } },
+    { "text": "Now I ask Wrapt who I am.",
+      "tool": { "match": "wrapt_whoami$", "input": {} } },
+    { "text": "codex-basic finished: the file is written and Wrapt answered." }
+  ]
+}

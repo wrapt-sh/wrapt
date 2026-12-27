@@ -1,0 +1,9 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"schema_status\", &json!(\"planned\"), &json!([\"planned\"]),\n&[FilterOp::Eq, FilterOp::Neq, FilterOp::IsSet])"
+---
+eq: (toString(schema_status) = {p1:String})
+    p1 = String("planned")
+neq: NOT (toString(schema_status) = {p1:String})
+    p1 = String("planned")
+is_set: (toString(schema_status) != '')

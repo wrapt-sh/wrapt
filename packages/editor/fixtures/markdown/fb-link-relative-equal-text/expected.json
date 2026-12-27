@@ -1,0 +1,22 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "/notes/N-12",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "/notes/N-12"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

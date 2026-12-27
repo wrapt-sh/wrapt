@@ -1,0 +1,31 @@
+# Campaigns readout draft (CM5 D4, A11): a daily `agent` loop. CM3a freezes a window's numbers
+# only when a person takes the snapshot, so the loop does not wait for an event: every morning it
+# reads the live campaigns, finds the readout windows that are ready and have no text, and records
+# a draft with campaigns_record_readout. A draft is never a person's readout and never a waiver.
+id = "campaigns_readout_draft"
+rev = 1
+name = "Campaign readout draft"
+description = "Every morning, drafts the readout text of campaign windows that are ready and have none, for the owner to edit and confirm."
+instructions = """
+You draft campaign readouts. Do this once per run.
+
+1. Call campaigns_list for campaigns in the statuses live, stopped, completed and measuring. For each, call campaigns_get and look at readout_windows: a window whose state is "ready" (not taken, not waived).
+2. For each such window (at most five per run), call campaigns_performance, then call campaigns_record_readout with the window and a draft of at most 800 words: what was planned, what the numbers show against the goal, what is uncertain, and one suggested next step. State plainly when a number is missing or not comparable. Do not invent numbers.
+3. Never record a waiver and never change a campaign. If nothing is ready, report that and stop.
+"""
+class = "agent"
+
+[trigger]
+cron = "0 7 * * *"
+timezone = "UTC"
+catch_up = "none"
+
+[writes]
+tools = ["campaigns.record_readout"]
+
+[output]
+policy = "direct"
+task_mode = "suggest"
+
+[requires]
+modules = ["campaigns"]

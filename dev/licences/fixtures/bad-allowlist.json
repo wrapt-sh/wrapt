@@ -1,0 +1,5 @@
+{
+  "allowed": { "js": ["MIT"] },
+  "aliases": {},
+  "exceptions": [{ "ecosystem": "js", "name": "p", "licence": "X" }]
+}

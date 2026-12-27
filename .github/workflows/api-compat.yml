@@ -1,0 +1,65 @@
+name: API compatibility
+
+# oasdiff breaking on the server's OpenAPI document (ADR-0004, ADR-0010; KR10b plan D11).
+# It runs on label events too, so adding or removing `api-breaking` re-evaluates the verdict
+# without re-running the Rust and web suites. The report is always printed; the label waives
+# only the enforcing step.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-compat-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  OASDIFF_VERSION: 1.34.1
+  OASDIFF_SHA256: 75775f65b0adebd26a8e013af51a799342dfdc6262d89efa9e3b7bdf89657d90
+  DOCUMENT: crates/apps/server/openapi.json
+
+jobs:
+  oasdiff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install oasdiff
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 5 --retry-connrefused --retry-all-errors --output oasdiff.tar.gz \
+            "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  oasdiff.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          tar -xzf oasdiff.tar.gz -C "$RUNNER_TEMP/oasdiff" oasdiff
+          rm oasdiff.tar.gz
+          echo "$RUNNER_TEMP/oasdiff" >> "$GITHUB_PATH"
+      - name: Base document
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          if git cat-file -e "origin/$BASE_REF:$DOCUMENT" 2>/dev/null; then
+            git show "origin/$BASE_REF:$DOCUMENT" > "$RUNNER_TEMP/base.json"
+          else
+            echo "The base branch has no $DOCUMENT; nothing to compare." | tee -a "$GITHUB_STEP_SUMMARY"
+            cp "$DOCUMENT" "$RUNNER_TEMP/base.json"
+          fi
+      - name: Report (always)
+        run: |
+          oasdiff breaking "$RUNNER_TEMP/base.json" "$DOCUMENT"
+          {
+            echo "### oasdiff breaking"
+            echo
+            echo '```'
+            oasdiff breaking "$RUNNER_TEMP/base.json" "$DOCUMENT"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Enforce (waived by the api-breaking label)
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
+        run: oasdiff breaking "$RUNNER_TEMP/base.json" "$DOCUMENT" --fail-on ERR
+      - name: Waived
+        if: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
+        run: echo "The api-breaking label waives enforcement; the pull request must carry a migration note (ADR-0004)." | tee -a "$GITHUB_STEP_SUMMARY"

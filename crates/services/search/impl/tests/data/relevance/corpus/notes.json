@@ -1,0 +1,1653 @@
+[
+ {
+  "ref": "N-1",
+  "kind": "note",
+  "title": "LEGACY-42",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "LEGACY-42 was the internal name of the old export job that wrote invoice files to the shared drive every night.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-12-01T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "LEGACY-42",
+    "body": "LEGACY-42 was the internal name of the old export job that wrote invoice files to the shared drive every night."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Why it stays documented",
+    "body": "The job is gone, but finance still refers to the old file names in their spreadsheets, so keep this page."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "File name mapping",
+    "body": "The legacy file invoices_nightly.csv became ledger_export_daily.csv. Column order is unchanged."
+   }
+  ]
+ },
+ {
+  "ref": "N-2",
+  "kind": "note",
+  "title": "ORBITAL-FREIGHT",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Orbital Freight was renamed Skyhaul Cargo in 2025 after the merger. Contracts still carry the old name.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-08-20T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "ORBITAL-FREIGHT",
+    "body": "Orbital Freight was renamed Skyhaul Cargo in 2025 after the merger. Contracts still carry the old name."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Where the old name still appears",
+    "body": "Old invoices, the sandbox credentials and two webhook endpoints still say orbital-freight."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "What to say to the customer",
+    "body": "Use Skyhaul Cargo in all new documents and mention the former name only in legal text."
+   }
+  ]
+ },
+ {
+  "ref": "N-3",
+  "kind": "note",
+  "title": "BILL-2291 postmortem",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Customers upgrading mid-cycle were overcharged for eleven days before support noticed.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-03T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "BILL-2291 postmortem",
+    "body": "Customers upgrading mid-cycle were overcharged for eleven days before support noticed."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Timeline",
+    "body": "The change shipped on a Tuesday, the first ticket arrived Wednesday, the fix was released the next Monday."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Root cause",
+    "body": "The proration function used the plan period length instead of the days remaining in the current cycle."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Follow-ups",
+    "body": "Add a test clock scenario for every upgrade day and alert on invoices above the plan price."
+   }
+  ]
+ },
+ {
+  "ref": "N-4",
+  "kind": "note",
+  "title": "Security review checklist",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Collect the architecture diagram, data flows and the list of subprocessors.",
+  "keywords": [
+   "SEC-REV-7"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-15T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Security review checklist",
+    "body": "Collect the architecture diagram, data flows and the list of subprocessors."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Authentication",
+    "body": "Check single sign-on, session lifetime, two-factor for admins and password reset flow."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Data handling",
+    "body": "Confirm encryption at rest, backup retention and who can read personal data."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "After the review",
+    "body": "Record findings with an owner and a due date. Re-check high findings within two weeks."
+   }
+  ]
+ },
+ {
+  "ref": "N-5",
+  "kind": "note",
+  "title": "Pricing experiments playbook",
+  "subtitle": "Growth · Elena Petrova",
+  "body": "Run one when you have a hypothesis about willingness to pay, not because a competitor changed a price.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-12T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Pricing experiments playbook",
+    "body": "Run one when you have a hypothesis about willingness to pay, not because a competitor changed a price."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Sample size",
+    "body": "With a baseline conversion of four percent you need roughly eleven thousand visitors per variant to detect a one point change."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Guardrails",
+    "body": "Watch churn, refunds and support tickets. Stop early if refunds double."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "The readout",
+    "body": "Write the decision first, then the numbers. Decisions are kept in the A/B test registry."
+   }
+  ]
+ },
+ {
+  "ref": "N-6",
+  "kind": "note",
+  "title": "Onboarding principles",
+  "subtitle": "Product · Priya Nair",
+  "body": "Every onboarding screen asks the user to do one thing. Secondary actions move to the checklist.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-02T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Onboarding principles",
+    "body": "Every onboarding screen asks the user to do one thing. Secondary actions move to the checklist."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Show value before asking for data",
+    "body": "Offer sample data so the first dashboard appears in under two minutes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Invite early",
+    "body": "Workspaces with a second member in the first week retain twice as long."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Measure",
+    "body": "Track step views, completions and the time to the first saved dashboard."
+   }
+  ]
+ },
+ {
+  "ref": "N-7",
+  "kind": "note",
+  "title": "Northwind pilot learnings",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Weekly check-ins with Sofia Marchetti kept the pilot on track and surfaced permission problems early.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-19T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Northwind pilot learnings",
+    "body": "Weekly check-ins with Sofia Marchetti kept the pilot on track and surfaced permission problems early."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "What did not",
+    "body": "The seat import failed for users with accents in their names, which cost a week."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Reporting latency",
+    "body": "Scheduled reports took up to forty minutes at month end because the rollup shared a queue with exports."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Recommendation",
+    "body": "Fix the seat import and the report queue before expanding to the second warehouse."
+   }
+  ]
+ },
+ {
+  "ref": "N-8",
+  "kind": "note",
+  "title": "Southwind pilot plan",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Give warehouse supervisors a daily dashboard of late shipments.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-20T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Southwind pilot plan",
+    "body": "Give warehouse supervisors a daily dashboard of late shipments."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Users",
+    "body": "Ten supervisors in Lisbon, two analysts and one operations lead."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Success criteria",
+    "body": "Eight of ten supervisors open the dashboard at least four days a week after the second week."
+   }
+  ]
+ },
+ {
+  "ref": "N-9",
+  "kind": "note",
+  "title": "Infrastructure runbook: database failover",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Fail over when the primary has been unreachable for five minutes or replication lag exceeds ten minutes.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-01T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Infrastructure runbook: database failover",
+    "body": "Fail over when the primary has been unreachable for five minutes or replication lag exceeds ten minutes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Steps",
+    "body": "Promote the replica, update the connection alias, confirm writes, then page the data team."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "After failover",
+    "body": "Rebuild the old primary as a replica and write the incident note the same day."
+   }
+  ]
+ },
+ {
+  "ref": "N-10",
+  "kind": "note",
+  "title": "Postgres upgrade notes",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Use logical replication to a new cluster and switch over during a low traffic window.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Postgres upgrade notes",
+    "body": "Use logical replication to a new cluster and switch over during a low traffic window."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Rehearsal results",
+    "body": "The rehearsal switched in 94 seconds. Sequences had to be reset by hand."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Extensions",
+    "body": "Check every extension is available on the new version before starting."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Rollback",
+    "body": "Keep the old cluster read-only for seven days."
+   }
+  ]
+ },
+ {
+  "ref": "N-11",
+  "kind": "note",
+  "title": "Interview guide: backend engineers",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Four interviews: a coding exercise, a system design conversation, a debugging session and a values conversation.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Interview guide: backend engineers",
+    "body": "Four interviews: a coding exercise, a system design conversation, a debugging session and a values conversation."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Scoring",
+    "body": "Score each criterion from one to four and write one sentence of evidence."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Red flags",
+    "body": "Blaming former colleagues, no questions about the team, unable to explain a past mistake."
+   }
+  ]
+ },
+ {
+  "ref": "N-12",
+  "kind": "note",
+  "title": "Offsite plan: Zürich",
+  "subtitle": "People · Hana Kowalski",
+  "body": "The Zürich offsite runs from 11 to 13 March in a lakeside hotel.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-11T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Offsite plan: Zürich",
+    "body": "The Zürich offsite runs from 11 to 13 March in a lakeside hotel."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Agenda",
+    "body": "Day one is roadmap review, day two workshops, day three a hike and a retrospective."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Travel",
+    "body": "Book trains for the European team and flights for Lisbon and London."
+   }
+  ],
+  "lang": "german"
+ },
+ {
+  "ref": "N-13",
+  "kind": "note",
+  "title": "Mobile release process",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "A release every two weeks, with a hotfix path for crashes above one percent.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-18T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Mobile release process",
+    "body": "A release every two weeks, with a hotfix path for crashes above one percent."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Checklist",
+    "body": "Run the smoke tests, check screenshots in both languages and update the release notes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Rollout",
+    "body": "Release to ten percent, wait a day, then go to a hundred percent unless crash-free sessions drop below 99.5 percent."
+   }
+  ]
+ },
+ {
+  "ref": "N-14",
+  "kind": "note",
+  "title": "Push notification debugging",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Android 14 devices stop receiving pushes after the app has been in the background for an hour.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-07T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Push notification debugging",
+    "body": "Android 14 devices stop receiving pushes after the app has been in the background for an hour."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "What we tried",
+    "body": "Battery optimisation exemptions had no effect. Switching to high priority messages helped on some devices."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Open questions",
+    "body": "We do not know whether the vendor skins behave the same way."
+   }
+  ]
+ },
+ {
+  "ref": "N-15",
+  "kind": "note",
+  "title": "Data pipeline architecture",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Events arrive through the collector, land in object storage and are loaded into the warehouse every five minutes.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-10T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Data pipeline architecture",
+    "body": "Events arrive through the collector, land in object storage and are loaded into the warehouse every five minutes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Models",
+    "body": "dbt models build staging, core and mart layers. Marts are what dashboards read."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Failure handling",
+    "body": "A failed load retries three times, then pages the data engineer on call."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Freshness",
+    "body": "Dashboards should never show data older than two hours without a banner."
+   }
+  ]
+ },
+ {
+  "ref": "N-16",
+  "kind": "note",
+  "title": "Event tracking plan",
+  "subtitle": "Data · Mia Lindqvist",
+  "body": "Events are named object_action in snake case, for example report_exported.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-01T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Event tracking plan",
+    "body": "Events are named object_action in snake case, for example report_exported."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Properties",
+    "body": "Every event carries workspace id, user id and a plan property. Never send email addresses."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Review",
+    "body": "New events need a review from analytics before release."
+   }
+  ]
+ },
+ {
+  "ref": "N-17",
+  "kind": "note",
+  "title": "Partner integration guide",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Partners authenticate with OAuth and receive scoped tokens per customer.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-02T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Partner integration guide",
+    "body": "Partners authenticate with OAuth and receive scoped tokens per customer."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Webhooks",
+    "body": "We sign every webhook with a shared secret and include a timestamp. Reject requests older than five minutes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Rate limits",
+    "body": "Default is 600 requests per minute per partner with retry headers on every limited response."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Support",
+    "body": "Partner questions go to the shared partner channel, answered within one business day."
+   }
+  ]
+ },
+ {
+  "ref": "N-18",
+  "kind": "note",
+  "title": "Webhook signing and replay protection",
+  "subtitle": "Security · Noah Fischer",
+  "body": "The signature is an HMAC of the timestamp and the raw body.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-26T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Webhook signing and replay protection",
+    "body": "The signature is an HMAC of the timestamp and the raw body."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Replay window",
+    "body": "Receivers should reject any request whose timestamp differs from their clock by more than five minutes."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Secret rotation",
+    "body": "Support two active secrets during a rotation so deliveries never fail."
+   }
+  ]
+ },
+ {
+  "ref": "N-19",
+  "kind": "note",
+  "title": "Refund policy for annual plans",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Full refund, no questions asked.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-14T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Refund policy for annual plans",
+    "body": "Full refund, no questions asked."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "After 30 days",
+    "body": "Refund the unused full months at the monthly rate, minus any discount received."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Who decides",
+    "body": "Support can approve up to 500 euros. Above that goes to the finance lead."
+   }
+  ]
+ },
+ {
+  "ref": "N-20",
+  "kind": "note",
+  "title": "Dunning policy",
+  "subtitle": "Billing · Chloe Martin",
+  "body": "Retry on day 1, 4 and 9 after the first failure, then cancel on day 14.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-10T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Dunning policy",
+    "body": "Retry on day 1, 4 and 9 after the first failure, then cancel on day 14."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Emails",
+    "body": "Each retry has its own email. The last one warns about cancellation."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Exceptions",
+    "body": "Enterprise customers get a call from their account owner before cancellation."
+   }
+  ]
+ },
+ {
+  "ref": "N-21",
+  "kind": "note",
+  "title": "EU VAT reverse charge",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "A business customer in another EU country with a valid VAT number is invoiced without VAT.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-19T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "EU VAT reverse charge",
+    "body": "A business customer in another EU country with a valid VAT number is invoiced without VAT."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Validation",
+    "body": "Validate the VAT number against the official service when it is entered and again at invoicing."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Invoice text",
+    "body": "The invoice must state that the reverse charge applies."
+   }
+  ]
+ },
+ {
+  "ref": "N-22",
+  "kind": "note",
+  "title": "Customer interview template",
+  "subtitle": "Product · Liam Brandt",
+  "body": "Write down the three things you want to learn. Do not pitch.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-03-11T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Customer interview template",
+    "body": "Write down the three things you want to learn. Do not pitch."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "During",
+    "body": "Ask about the last time they did the task, not about what they would like."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "After",
+    "body": "Write notes within an hour and tag them with the customer and the theme."
+   }
+  ]
+ },
+ {
+  "ref": "N-23",
+  "kind": "note",
+  "title": "Churn analysis 2026",
+  "subtitle": "Analytics · Mia Lindqvist",
+  "body": "Logo churn was 2.1 percent a quarter, down from 2.9 percent.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-04T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Churn analysis 2026",
+    "body": "Logo churn was 2.1 percent a quarter, down from 2.9 percent."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Reasons",
+    "body": "Top reasons: budget cuts, switching to a competitor with a cheaper plan, and a champion leaving."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Cobalt Dental",
+    "body": "Cobalt Dental left after eleven months because only one person used the product."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b4"
+    },
+    "title": "Actions",
+    "body": "Run multi-user adoption campaigns in the first ninety days."
+   }
+  ]
+ },
+ {
+  "ref": "N-24",
+  "kind": "note",
+  "title": "Annual discount test design",
+  "subtitle": "Growth · Elena Petrova",
+  "body": "A banner offering two free months on annual plans raises annual conversion by at least a quarter.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Annual discount test design",
+    "body": "A banner offering two free months on annual plans raises annual conversion by at least a quarter."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Variants",
+    "body": "Control without banner, banner on the pricing page, banner in the app header."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Metrics",
+    "body": "Primary: annual plan starts. Guardrails: monthly starts, refunds, support tickets."
+   }
+  ]
+ },
+ {
+  "ref": "N-25",
+  "kind": "note",
+  "title": "Price increase FAQ",
+  "subtitle": "Pricing · Omar Haddad",
+  "body": "List prices rise eight percent from January for new and renewing customers.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-17T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Price increase FAQ",
+    "body": "List prices rise eight percent from January for new and renewing customers."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Who is protected",
+    "body": "Customers on annual contracts keep their price until renewal."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "What to tell upset customers",
+    "body": "Acknowledge, explain the added features, and offer an annual plan at the old monthly rate."
+   }
+  ]
+ },
+ {
+  "ref": "N-26",
+  "kind": "note",
+  "title": "Incident postmortem: expired certificate",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Thirty minutes of failed logins on a Sunday morning.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-05-02T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Incident postmortem: expired certificate",
+    "body": "Thirty minutes of failed logins on a Sunday morning."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Cause",
+    "body": "An internal certificate expired and the renewal job had been disabled during a migration."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Fixes",
+    "body": "Alert thirty days before expiry and list all certificates in one inventory."
+   }
+  ]
+ },
+ {
+  "ref": "N-27",
+  "kind": "note",
+  "title": "Alerting guidelines",
+  "subtitle": "Infrastructure · Daniel Okafor",
+  "body": "A page must mean that a customer is affected now or will be soon.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-06T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Alerting guidelines",
+    "body": "A page must mean that a customer is affected now or will be soon."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Everything else",
+    "body": "Create a ticket or send to the team channel. Review noisy alerts monthly."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Runbooks",
+    "body": "Every paging alert links to a runbook step."
+   }
+  ]
+ },
+ {
+  "ref": "N-28",
+  "kind": "note",
+  "title": "SOC 2 audit preparation",
+  "subtitle": "Security · Noah Fischer",
+  "body": "The audit covers security, availability and confidentiality for the production environment.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-13T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "SOC 2 audit preparation",
+    "body": "The audit covers security, availability and confidentiality for the production environment."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Evidence",
+    "body": "Screenshots are not enough; export access reviews and change tickets from the source systems."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Timeline",
+    "body": "Observation window runs until the end of December, auditor fieldwork in January."
+   }
+  ]
+ },
+ {
+  "ref": "N-29",
+  "kind": "note",
+  "title": "Customer success playbook",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Kickoff call, three goals, first dashboard and an invited second user.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-09-14T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Customer success playbook",
+    "body": "Kickoff call, three goals, first dashboard and an invited second user."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Quarterly business reviews",
+    "body": "Show usage, outcomes and the roadmap. Ask for one referral."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Risk signals",
+    "body": "Logins falling two weeks in a row, overdue invoices, a champion leaving."
+   }
+  ]
+ },
+ {
+  "ref": "N-30",
+  "kind": "note",
+  "title": "Support macros",
+  "subtitle": "Support · Daniel Okafor",
+  "body": "Explain that we retry automatically and share the link to update the card.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-06-03T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Support macros",
+    "body": "Explain that we retry automatically and share the link to update the card."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Data export",
+    "body": "Point to the export page and mention the ninety day retention."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Cancellation",
+    "body": "Offer a pause for three months before processing the cancellation."
+   }
+  ]
+ },
+ {
+  "ref": "N-31",
+  "kind": "note",
+  "title": "Münchner Verkehrsbetriebe requirements",
+  "subtitle": "Customers · Omar Haddad",
+  "body": "Show vehicle punctuality by line and hour on a shared dashboard.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Münchner Verkehrsbetriebe requirements",
+    "body": "Show vehicle punctuality by line and hour on a shared dashboard."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Data",
+    "body": "Daily extracts of arrival times from their systems, about two million rows a day."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Constraints",
+    "body": "Data must stay in the EU and personal data of drivers is excluded."
+   }
+  ]
+ },
+ {
+  "ref": "N-32",
+  "kind": "note",
+  "title": "Café Lumière loyalty import",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "A CSV export with 8,400 members and a column for consent.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-21T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Café Lumière loyalty import",
+    "body": "A CSV export with 8,400 members and a column for consent."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Mapping",
+    "body": "Members without consent are imported as anonymous counts only."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Result",
+    "body": "Import finished in four minutes with 213 rows rejected for missing dates."
+   }
+  ]
+ },
+ {
+  "ref": "N-33",
+  "kind": "note",
+  "title": "Mobile app crash analysis",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Opening a report shared via link crashes when the report has more than forty widgets.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-03T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Mobile app crash analysis",
+    "body": "Opening a report shared via link crashes when the report has more than forty widgets."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Second",
+    "body": "Out-of-memory on older tablets when rendering large maps."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Plan",
+    "body": "Lazy-load widgets and cap the map tile cache."
+   }
+  ]
+ },
+ {
+  "ref": "N-34",
+  "kind": "note",
+  "title": "Meeting notes: weekly product sync",
+  "subtitle": "Product · Liam Brandt",
+  "body": "Checklist redesign, annual discount test, seat import fix.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-21T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Meeting notes: weekly product sync",
+    "body": "Checklist redesign, annual discount test, seat import fix."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Decisions",
+    "body": "Ship the three-step checklist to ten percent of new workspaces on Monday."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Actions",
+    "body": "Priya to share final screens, Elena to confirm test dates, Chloe to ask Northwind about the import."
+   }
+  ]
+ },
+ {
+  "ref": "N-35",
+  "kind": "note",
+  "title": "Quarterly roadmap Q4",
+  "subtitle": "Product · Liam Brandt",
+  "body": "Ledger migration, usage metering and the new invoice flow.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-01T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Quarterly roadmap Q4",
+    "body": "Ledger migration, usage metering and the new invoice flow."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Theme: activation",
+    "body": "Checklist, sample data and the first-dashboard time target."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Theme: trust",
+    "body": "SOC 2, SSO fixes and audit log export."
+   }
+  ]
+ },
+ {
+  "ref": "N-36",
+  "kind": "note",
+  "title": "Technical debt register",
+  "subtitle": "Engineering · Tomas Novak",
+  "body": "Seven crontabs on two machines; move to the scheduler.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-22T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Technical debt register",
+    "body": "Seven crontabs on two machines; move to the scheduler."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Duplicated tax code",
+    "body": "Tax logic exists in billing and in the quote calculator; extract a shared package."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Flaky tests",
+    "body": "Twelve tests fail one run in twenty; quarantine and fix."
+   }
+  ]
+ },
+ {
+  "ref": "N-37",
+  "kind": "note",
+  "title": "A/B test registry guidelines",
+  "subtitle": "Growth · Mia Lindqvist",
+  "body": "Link the task, the hypothesis and the owner before launch.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-14T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "A/B test registry guidelines",
+    "body": "Link the task, the hypothesis and the owner before launch."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Decisions",
+    "body": "Record ship, iterate or stop, and the reason, within a week of the readout."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Naming",
+    "body": "Use area-feature-variant, for example pricing-annual-banner."
+   }
+  ]
+ },
+ {
+  "ref": "N-38",
+  "kind": "note",
+  "title": "Sapphire Retail deal notes",
+  "subtitle": "Sales · Omar Haddad",
+  "body": "Nadia Rahman sponsors the deal; Victor Okoye runs procurement.",
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "viewer"
+   ]
+  },
+  "updated_at": "2026-10-14T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Sapphire Retail deal notes",
+    "body": "Nadia Rahman sponsors the deal; Victor Okoye runs procurement."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Requirements",
+    "body": "One hundred and twenty store managers, single sign-on and a data processing agreement."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Risks",
+    "body": "Procurement wants a three-year price lock, which conflicts with the January increase."
+   }
+  ]
+ },
+ {
+  "ref": "N-39",
+  "kind": "note",
+  "title": "Southwind Logistics renewal notes",
+  "subtitle": "Sales · Omar Haddad",
+  "body": "The champion Rui Almeida left in September; Ines Carvalho now leads operations.",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Southwind Logistics renewal notes",
+    "body": "The champion Rui Almeida left in September; Ines Carvalho now leads operations."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b2"
+    },
+    "title": "Plan",
+    "body": "Call with Ines, repeat the value story with the new lead, offer a training session."
+   },
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b3"
+    },
+    "title": "Budget",
+    "body": "Their budget is set in November."
+   }
+  ],
+  "merged_from": [
+   "N-77"
+  ]
+ }
+]

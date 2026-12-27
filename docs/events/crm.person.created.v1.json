@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "Origin": {
+      "description": "How an entity entered the CRM.",
+      "oneOf": [
+        {
+          "const": "manual",
+          "description": "Created by a person in the UI or API.",
+          "type": "string"
+        },
+        {
+          "const": "meeting",
+          "description": "Suggested from a meeting.",
+          "type": "string"
+        },
+        {
+          "const": "loop",
+          "description": "Created by a loop run.",
+          "type": "string"
+        },
+        {
+          "const": "import",
+          "description": "Imported.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "Seen in product analytics.",
+          "type": "string"
+        },
+        {
+          "const": "stripe",
+          "description": "Seen in Stripe.",
+          "type": "string"
+        },
+        {
+          "const": "web_form",
+          "description": "A web form.",
+          "type": "string"
+        }
+      ]
+    },
+    "PersonStatus": {
+      "description": "Person status.",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "A live person.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged into another person (Phase 4).",
+          "type": "string"
+        },
+        {
+          "const": "erased",
+          "description": "Erased: a tombstone with no name, emails, phone or LinkedIn (ADR-0019).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.person.created`. The name is not included: it is erased with the person.",
+  "properties": {
+    "company": {
+      "default": null,
+      "description": "The company key the person was created for, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "email_count": {
+      "description": "How many emails the person has.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "How the person entered."
+    },
+    "status": {
+      "$ref": "#/$defs/PersonStatus",
+      "description": "The status."
+    }
+  },
+  "required": [
+    "number",
+    "status",
+    "origin",
+    "email_count"
+  ],
+  "title": "PersonCreatedV1",
+  "type": "object"
+}

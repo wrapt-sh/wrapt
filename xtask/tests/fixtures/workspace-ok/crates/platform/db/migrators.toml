@@ -1,0 +1,29 @@
+# Declared migrator order (ADR-0003). Platform crates in ADR-0003 order, then services,
+# then modules, then fixtures.
+
+[[migrator]]
+schema = "graph"
+crate = "wrapt-graph"
+path = "crates/platform/graph"
+
+[[migrator]]
+schema = "events"
+crate = "wrapt-events"
+path = "crates/platform/events"
+
+[[migrator]]
+schema = "audit"
+crate = "wrapt-events"
+path = "crates/platform/events"
+migrations = "migrations-audit"
+privileges = "append-only"
+
+[[migrator]]
+schema = "tasks"
+crate = "wrapt-tasks"
+path = "crates/modules/tasks/impl"
+
+[[migrator]]
+schema = "notes"
+crate = "wrapt-notes"
+path = "crates/modules/notes/impl"

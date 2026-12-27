@@ -1,0 +1,15 @@
+#!/bin/sh
+# gh wrapper (AG1 plan section 2): GitHub CLI with a token from the thread's credential helper. No
+# token lives in the machine: wrapt-threadd git-credential returns one for github.com when the
+# thread has a GitHub grant (the stub returns none). A token already in the environment wins. The
+# real gh is installed by provision.d/05-cli-tools.sh.
+real=/usr/local/libexec/wrapt/gh
+if [ -z "${GH_TOKEN:-}" ] && [ -z "${GITHUB_TOKEN:-}" ] && command -v wrapt-threadd >/dev/null 2>&1; then
+  answer="$(printf 'protocol=https\nhost=github.com\n\n' | wrapt-threadd git-credential get 2>/dev/null || true)"
+  password="$(printf '%s\n' "$answer" | sed -n 's/^password=//p' | head -n 1)"
+  if [ -n "$password" ]; then
+    GH_TOKEN="$password"
+    export GH_TOKEN
+  fi
+fi
+exec "$real" "$@"

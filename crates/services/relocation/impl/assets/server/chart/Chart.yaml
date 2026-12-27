@@ -1,0 +1,6 @@
+apiVersion: v2
+name: wrapt
+description: Runs Wrapt itself in a Kubernetes cluster, ready to receive a move from the computer that created it.
+type: application
+version: "@VERSION@"
+appVersion: "@VERSION@"

@@ -1,0 +1,241 @@
+[workspace]
+members = ["crates/platform/*", "crates/services/*/*", "crates/modules/*/*", "crates/fixtures/*", "crates/apps/*", "crates/sandbox/*", "sdks/plugin-sdk", "sdks/runner-api", "sdks/runner-sdk", "workspace-hack", "xtask"]
+exclude = ["xtask/tests/fixtures"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+uuid = { version = "1.28", features = ["v7", "serde"] }
+jiff = { version = "0.2.38", features = ["serde"] }
+thiserror = "2.0.21"
+rstest = "0.28"
+proptest = "1.12"
+# Three-way merge of task descriptions (ADR-0033); WK1a.
+diffy = "0.5.2"
+schemars = "1.2.3"
+regex = "1.13"
+config = { version = "0.15.27", default-features = false, features = ["toml"] }
+secrecy = "0.10.3"
+garde = { version = "0.23", features = ["derive"] }
+tempfile = "3.27"
+cargo_metadata = "0.23.1"
+clap = { version = "4.6.7", features = ["derive"] }
+anyhow = "1.0.104"
+toml = "1.1.8"
+syn = { version = "3.0.9", default-features = false, features = ["full", "parsing", "derive"] }
+proc-macro2 = "1"
+async-trait = "0.1.92"
+tracing = "0.1.44"
+sqlx = { version = "0.9.0", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls", "uuid", "json", "migrate", "sqlx-toml", "macros"] }
+tokio = { version = "1.54", features = ["rt", "rt-multi-thread", "macros", "sync", "time"] }
+pg_query = "6.2.1"
+sha2 = "0.10"
+# Password hashing (OS6a, ADR-0120 section 3): RustCrypto argon2id, PHC strings via the password-hash re-export.
+# Passkeys (OS6h, ADR-0120 section 3): WebAuthn registration and authentication ceremonies. Pure Rust
+# (RustCrypto through crypto-glue; no openssl, which deny.toml bans). `danger-allow-state-serialisation`
+# stores the single-use ceremony state in the database so any replica can finish a ceremony;
+# `conditional-ui` gates the discoverable-credential (usernameless) sign-in start.
+webauthn-rs = { version = "=0.6.2", default-features = false, features = ["danger-allow-state-serialisation", "conditional-ui"] }
+argon2 = { version = "0.5", default-features = false, features = ["std", "alloc", "password-hash"] }
+# Official ClickHouse HTTP client (ADR-0060). No default features: no native-tls/openssl; lz4 for
+# compression, uuid for UUID columns, rustls (ring + webpki roots) for https URLs (ClickHouse Cloud).
+clickhouse = { version = "0.15.3", default-features = false, features = ["lz4", "uuid", "rustls-tls-ring", "rustls-tls-webpki-roots"] }
+unicode-normalization = "0.1.26"
+base64 = { version = "0.22.1", default-features = false, features = ["std"] }
+croner = { version = "4.0.1", default-features = false, features = ["jiff"] }
+tokio-util = "0.7"
+fastrand = "2.5"
+futures-core = "0.3.34"
+utoipa = { version = "6.0.0", default-features = false, features = ["macros", "uuid"] }
+utoipa-axum = { version = "0.3.0", default-features = false }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "matched-path", "original-uri"] }
+tower = { version = "0.5.3", default-features = false }
+tower-http = { version = "0.6.11", default-features = false }
+serde_path_to_error = "0.1.20"
+http-body-util = "0.1.5"
+bytes = "1.11"
+flate2 = "1.1.1"
+# Skill zip import (ADR-0094): read only; flate2 for deflate, no encryption/bzip2/zstd/lzma.
+zip = { version = "9.2.0", default-features = false, features = ["deflate-flate2"] }
+form_urlencoded = "1.2"
+governor = { version = "0.10.4", default-features = false, features = ["std", "dashmap"] }
+jsonschema = { version = "0.59", default-features = false }
+# Plugin manifest version ranges (ADR-0115, PL1a); already in the lock.
+semver = { version = "1.0.28", features = ["serde"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "json", "registry", "std"] }
+serde_norway = "0.9.42"
+url = { version = "2.5.8", features = ["serde"] }
+moka = { version = "0.12", default-features = false, features = ["future"] }
+# OV4b: mDNS advertise and browse for runner pairing; pure Rust, MIT OR Apache-2.0.
+mdns-sd = { version = "0.22.0", default-features = false }
+maxminddb = "0.32.0"
+ua-parser = "0.2.2"
+siphasher = "1.0.4"
+ipnet = "2.12.2"
+fancy-regex = "0.19.2"
+http = "1"
+subtle = "2.6"
+crc32fast = "1.4"
+getrandom = "0.4"
+openidconnect = { version = "4.0.1", default-features = false }
+# ADR-0015: OAuth 2.0 types and PKCE for OAuth connectors (SV3b).
+oauth2 = { version = "5", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+rsa = "0.9.2"
+ring = "0.17.14"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+# AG4 G8: the CLI's `wss://` client trusts the platform store, like reqwest (already in the lock).
+rustls-platform-verifier = "0.7.1"
+# OV4b: the runner agent's thread-core forward opens verified TLS (ring provider, no aws-lc).
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+rand = "0.8.5"
+dotenvy = "0.15.7"
+tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["connect", "handshake"] }
+rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
+insta = { version = "1.49", features = ["json"] }
+keyring-core = "1.0.1"
+apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
+linux-keyutils-keyring-store = "1.0.0"
+open = "5"
+aws-sdk-s3 = { version = "1.155.0", default-features = false, features = ["rt-tokio", "http-1x"] }
+aws-smithy-http-client = { version = "1.5.1", default-features = false, features = ["rustls-ring"] }
+# ADR-0093: the default credential chain (EKS Pod Identity) and role chaining for SES.
+# No default features: the HTTPS client is the ring-backed one above, passed in explicitly.
+aws-config = { version = "1.13.0", default-features = false, features = ["rt-tokio"] }
+aws-credential-types = "1.3.1"
+aws-sdk-sesv2 = { version = "1.144.0", default-features = false, features = ["rt-tokio"] }
+infer = { version = "0.22", default-features = false, features = ["std"] }
+# Notes (WK2a, ADR-0032/0033/0034): CRDT, Markdown parser, block and character diff, compression.
+yrs = { version = "0.28.0", default-features = false, features = ["sync", "small-client"] }
+comrak = { version = "0.56.0", default-features = false }
+similar = "3.2.0"
+dissimilar = "1.0.11"
+zstd = "0.14.3"
+# SMTP for the mail service (SV4, ADR-0015 as built). No pool: a cancelled exchange must never
+# be reused; rustls with ring, no OpenSSL.
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }
+# Public Suffix List for independent-source guards (SV8b, ADR-0090 D7, ADR-0057 control 7); the list is
+# compiled in, no network.
+psl = "2.1.245"
+# Docker Engine API client for the `local` sandbox provider (AG2, ADR-0092): the Unix-socket transport
+# only (`pipe`); no TLS, SSH or buildkit.
+bollard = { version = "0.21.1", default-features = false, features = ["pipe"] }
+# Kubernetes API client for the `k8s` sandbox provider (ADR-0050):
+# rustls with ring, the `exec` API over WebSocket (`ws`); no runtime or derive. k8s-openapi pinned to EKS 1.35.
+kube = { version = "4.2.1", default-features = false, features = ["client", "rustls-tls", "ring", "ws"] }
+k8s-openapi = { version = "0.28.0", default-features = false, features = ["std", "v1_35"] }
+# The outside egress binary (AG3 G3): its own HTTP/1 server, client and upgrade handling.
+hyper = { version = "1.12", default-features = false, features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+http-body = "1"
+# HTML to Markdown for internet.fetch (AG3 G4, ADR-0012 item 6); pure Rust, no network.
+htmd = "0.5.6"
+# The console gateway and threadd (AG4, ADR-0053): the tunnel (gRPC over HTTP/2 with mTLS), its
+# CA and certificate parsing, gateway tickets (EdDSA JWTs, ADR-0009), SSH user certificates and PTYs.
+# The protobuf code is generated by protox (pure Rust): CI forbids protoc on PATH.
+tonic = { version = "0.14.6", default-features = false, features = ["codegen", "router", "server", "channel", "transport", "tls-ring"] }
+tonic-prost = "0.14.6"
+prost = "0.14.4"
+tonic-prost-build = "0.14.6"
+protox = "0.10.0"
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
+x509-parser = "0.18.1"
+# OV4c: the runner link multiplexer; already in the lock through hyper and tonic.
+h2 = "0.4.20"
+jsonwebtoken = { version = "11.1.0", default-features = false, features = ["rust_crypto", "use_pem"] }
+ssh-key = { version = "0.6.7", default-features = false, features = ["ed25519", "std", "rand_core"] }
+portable-pty = "0.9.0"
+# Ed25519 keys for gateway tickets (ADR-0009): 2.x because jsonwebtoken 11 and ssh-key 0.6 use it.
+ed25519-dalek = { version = "2.2.0", features = ["pkcs8", "pem"] }
+tokio-stream = { version = "0.1.19", default-features = false, features = ["net"] }
+# The preview cookie's HMAC-SHA256 in the console gateway (AG4 plan D12); RustCrypto, sha2 0.10 line.
+hmac = "0.12.1"
+# The `ai` crate (SV5, ADR-0013): prompt templates, the Messages API's server-sent events, and an
+# HTTP fake for the provider tests (dev-dependency only).
+minijinja = "3.0.3"
+eventsource-stream = "0.2.3"
+wiremock = "0.6.5"
+# The A/B statistics engine (DT8, ADR-0072): Normal, Student-t, chi-squared, ln_gamma.
+statrs = { version = "0.19.1", default-features = false, features = ["std"] }
+
+# Envelope encryption for the integrations credential store (SV3 D5, ADR-0015): AES-256-GCM from
+# AWS-LC; the GitHub connector adds RSA signing (D15). No default features: no ring-compatible I/O
+# or signature verification modules we do not use.
+aws-lc-rs = { version = "1.18.2", default-features = false, features = ["aws-lc-sys", "alloc"] }
+# Zeroing key material (SV3 D5); already in the lock through the RustCrypto crates.
+zeroize = "1.9"
+# Web Push (OS3f): the VAPID P-256 key pair; already in the lock through the RustCrypto crates.
+p256 = { version = "0.13.2", default-features = false, features = ["arithmetic", "ecdsa", "std"] }
+# O_NOFOLLOW for the root helper of a paired home (OV4g2); already in the lock.
+libc = "0.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+dbg_macro = "deny"
+todo = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+large_futures = "warn"
+# pedantic subset
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_lossless = "warn"
+manual_let_else = "warn"
+needless_pass_by_value = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+implicit_clone = "warn"
+match_wildcard_for_single_variants = "warn"
+unnested_or_patterns = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+# Third-party crates keep no line tables; workspace crates keep `line-tables-only` above. Measured
+# 2026-12-01: 223 app test binaries of about 60 MB each and 12 GB of caches.
+#
+# Lightly optimised, unlike the workspace crates: they compile once and then come from the cache,
+# and they are most of what a test executes. Measured 2026-12-26 on four groups of the app's `api`
+# tests: 41% to 44% less CPU time than with `opt-level = 0`.
+[profile.dev.package."*"]
+debug = false
+opt-level = 1
+
+[profile.dev.package.sqlx-macros]
+opt-level = 3
+
+# RSA key generation in the identity tests (the fake OIDC issuer) is slow without optimization.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+# argon2id (password sign-in, OS6a) takes seconds per hash at 19 MiB without optimization.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+# The wrapt-ab-stats simulation tests draw tens of millions of random numbers per test.
+[profile.dev.package.wrapt-ab-stats]
+opt-level = 3
+
+# No LTO: thin LTO made the last step of wrapt-server 268 s of a 465 s cold release build and
+# saved 2% of its size (ADR-0002, amendment 2026-11-02).
+[profile.release]
+lto = false
+codegen-units = 16

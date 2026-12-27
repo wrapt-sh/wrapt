@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-runner-prepare"
+description = "Enables the runner_prepare command without any pre-configured scope."
+commands.allow = ["runner_prepare"]
+
+[[permission]]
+identifier = "deny-runner-prepare"
+description = "Denies the runner_prepare command without any pre-configured scope."
+commands.deny = ["runner_prepare"]

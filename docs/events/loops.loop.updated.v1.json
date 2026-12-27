@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field of a loop.",
+      "properties": {
+        "from": {
+          "default": null,
+          "description": "The old value.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "default": null,
+          "description": "The new value.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `loops.loop.updated` (version 1): the changed fields (`name`, `owner`, `task`,\n`draft_version`).",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "The changed fields with old and new values.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "LoopUpdatedV1",
+  "type": "object"
+}

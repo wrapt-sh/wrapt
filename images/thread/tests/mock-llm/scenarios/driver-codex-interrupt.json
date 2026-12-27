@@ -1,0 +1,10 @@
+{
+  "name": "driver-codex-interrupt",
+  "marker": "[[scenario:driver-codex-interrupt]]",
+  "steps": [
+    {
+      "text": "Delayed answer must be interrupted.",
+      "delay_ms": 30000
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "AccountMemberDomain": {
+      "description": "One member's contribution to the account's company matching: the domain of the member's\nemail and whether the member administers the account. Never the email itself (ADR-0082).",
+      "properties": {
+        "email_domain": {
+          "description": "The email domain (`acme.example`); empty when the member's email is unknown.",
+          "type": "string"
+        },
+        "is_admin": {
+          "description": "Whether the member is an administrator of the account.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "email_domain",
+        "is_admin"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.account.updated` (version 1).",
+  "properties": {
+    "account_id": {
+      "description": "The account key the app passed to `group`.",
+      "type": "string"
+    },
+    "billing_source": {
+      "default": null,
+      "description": "`quince` or `toucan`, when a trait recorded it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "members": {
+      "default": [],
+      "description": "The members' email domains and admin flags.",
+      "items": {
+        "$ref": "#/$defs/AccountMemberDomain"
+      },
+      "type": "array"
+    },
+    "name": {
+      "default": null,
+      "description": "The account's name, when a trait gave one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "description": "The identity namespace (`acme.example`).",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "default": null,
+      "description": "The Stripe customer, when a trait recorded one (ADR-0075).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "namespace",
+    "account_id"
+  ],
+  "title": "AccountUpdatedV1",
+  "type": "object"
+}

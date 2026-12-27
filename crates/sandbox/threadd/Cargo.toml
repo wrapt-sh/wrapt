@@ -1,0 +1,62 @@
+[package]
+name = "wrapt-threadd"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The thread daemon in the VM (ADR-0053 "In the VM", AG4): the outbound mTLS tunnel to the console
+# gateway, the thread's tmux session, one PTY per viewer, the control-mode client, the recorder
+# (asciicast v2 chunks), ssh and tcp streams and listening-port detection; plus the AG1 stub's
+# `hook` and `git-credential` commands. An outside binary: it links only wrapt-core/config/
+# telemetry and -api crates (ADR-0002).
+
+[lib]
+name = "wrapt_threadd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wrapt-threadd"
+path = "src/main.rs"
+
+[dependencies]
+wrapt-core = { path = "../../platform/core" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+wrapt-tunnel-api = { path = "../../services/tunnel/api" }
+# AG6c G4b: the loopback MCP forwarder (axum server, reqwest client) and the seat/credential secrets.
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+clap.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+jiff.workspace = true
+portable-pty.workspace = true
+prost.workspace = true
+reqwest = { workspace = true, features = ["stream"] }
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# AG6c G6: `.workplace/thread.yaml` (the workspace YAML crate).
+serde_norway.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "signal", "process", "fs"] }
+tokio-stream.workspace = true
+# LC1: the host runner's Codex workspace trust is checked as TOML before it is written.
+toml.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+rstest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

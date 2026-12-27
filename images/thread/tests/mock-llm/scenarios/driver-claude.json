@@ -1,0 +1,57 @@
+{
+  "name": "driver-claude",
+  "marker": "[[scenario:driver-claude]]",
+  "steps": [
+    {
+      "text": "Driver text.",
+      "tool": {
+        "match": "^Bash$",
+        "input": {
+          "command": "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt",
+          "description": "Write the shell proof"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^Write$",
+        "input": {
+          "file_path": "/data/workspace/driver-edit.txt",
+          "content": "driver-edit\n"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^mcp__.*wrapt_whoami$",
+        "input": {}
+      }
+    },
+    {
+      "tool": {
+        "match": "^ToolSearch$",
+        "input": {
+          "query": "select:TodoWrite",
+          "max_results": 1
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^TodoWrite$",
+        "input": {
+          "todos": [
+            {
+              "content": "Verify driver",
+              "status": "completed",
+              "activeForm": "Verifying driver"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "text": "driver-claude finished."
+    }
+  ]
+}

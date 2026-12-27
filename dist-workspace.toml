@@ -1,0 +1,14 @@
+[workspace]
+members = ["cargo:."]
+
+# Config for 'dist' (cargo-dist). Configured and unreleased (ADR-0012 plan D18): there is no
+# `ci` key, so no release workflow exists and nothing is published.
+[dist]
+# The version of cargo-dist this file was written for.
+cargo-dist-version = "0.32.0"
+# Targets of the `wrapt` binary.
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+# Installers to generate.
+installers = ["shell"]
+# Where the installer would download from. Nothing is published yet.
+hosting = ["github"]

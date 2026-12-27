@@ -1,0 +1,1 @@
+[{"results": [{"customer": {"resourceName": "customers/1110000001", "id": "1110000001", "descriptiveName": "Acme Search", "currencyCode": "EUR", "timeZone": "Europe/Berlin", "manager": false}}], "fieldMask": "customer.id,customer.descriptiveName,customer.currencyCode,customer.timeZone,customer.manager", "requestId": "req-fictional-0001"}]

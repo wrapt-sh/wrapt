@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.paused`.",
+  "properties": {
+    "has_note": {
+      "default": false,
+      "description": "Whether a note was given (the note itself stays in the record).",
+      "type": "boolean"
+    }
+  },
+  "title": "CampaignPausedV1",
+  "type": "object"
+}

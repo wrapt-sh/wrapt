@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "PreviewAcl": {
+      "description": "An event ACL, mirroring `ThreadAcl` without changing the access contract.",
+      "properties": {
+        "data_class": {
+          "description": "The thread's optional data class.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principals": {
+          "description": "The principals allowed to read the thread.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "visibility": {
+          "$ref": "#/$defs/PreviewVisibility",
+          "description": "`org` or `restricted`, as in the Threads ACL."
+        }
+      },
+      "required": [
+        "visibility",
+        "principals"
+      ],
+      "type": "object"
+    },
+    "PreviewVisibility": {
+      "description": "Visibility in a preview event's Threads ACL snapshot.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "Visible throughout the organisation.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Restricted to listed principals.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`console.preview.opened` version 1: one new port per machine incarnation.",
+  "properties": {
+    "acl": {
+      "$ref": "#/$defs/PreviewAcl",
+      "description": "Threads' ACL snapshot at discovery."
+    },
+    "port": {
+      "description": "Non-system listening port.",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "thread_key": {
+      "description": "Canonical thread key.",
+      "type": "string"
+    },
+    "url": {
+      "description": "Private preview URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "thread_key",
+    "port",
+    "url",
+    "acl"
+  ],
+  "title": "PreviewOpenedV1",
+  "type": "object"
+}

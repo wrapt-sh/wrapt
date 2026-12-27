@@ -1,0 +1,85 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+assertion_line: 1185
+expression: "value[\"harnesses\"]"
+---
+[
+  {
+    "agent_config": [
+      {
+        "markdown": "# Acme rules\n",
+        "name": "AGENTS.md"
+      }
+    ],
+    "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "egress": [
+      "api.acme.example"
+    ],
+    "hooks": [
+      {
+        "command": "acme-hook start",
+        "event": "SessionStart"
+      }
+    ],
+    "mcp_servers": [
+      {
+        "args": [
+          "--stdio"
+        ],
+        "command": "acme-mcp",
+        "enabled_tools": [
+          "acme_search"
+        ],
+        "env": {
+          "ACME_KEY": {
+            "credential": "acme-key",
+            "field": "value"
+          },
+          "ACME_REGION": {
+            "literal": "eu"
+          }
+        },
+        "id": "acme-docs"
+      }
+    ],
+    "plugin": "acme-harness",
+    "repository": [
+      {
+        "description": "Use Acme",
+        "key": "acme",
+        "type": "bool"
+      }
+    ],
+    "settings": {
+      "env": {
+        "ACME_MODE": "on"
+      }
+    },
+    "skills": [
+      {
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "name": "triage-notes",
+        "size": 321
+      }
+    ],
+    "steps": [
+      {
+        "fatal": false,
+        "id": "bootstrap",
+        "phase": "before_agent",
+        "run": {
+          "argv": [
+            "acme",
+            "init"
+          ]
+        },
+        "timeout_secs": 120,
+        "title": "Bootstrap Acme",
+        "when": {
+          "repository_key": "acme"
+        }
+      }
+    ],
+    "version": "1.2.0"
+  }
+]

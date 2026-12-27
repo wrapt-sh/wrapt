@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "InboxClass": {
+      "description": "The class of an Inbox type: the tabs and the preferences key on it.",
+      "oneOf": [
+        {
+          "const": "assignment",
+          "description": "Something was assigned to the recipient.",
+          "type": "string"
+        },
+        {
+          "const": "mention",
+          "description": "The recipient was mentioned.",
+          "type": "string"
+        },
+        {
+          "const": "review_request",
+          "description": "A review is waiting for the recipient.",
+          "type": "string"
+        },
+        {
+          "const": "action_item",
+          "description": "Something the recipient should act on.",
+          "type": "string"
+        },
+        {
+          "const": "decision_due",
+          "description": "A decision is due.",
+          "type": "string"
+        },
+        {
+          "const": "alert",
+          "description": "Something went wrong or needs attention.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `inbox.item.reopened` (version 1).",
+  "properties": {
+    "class": {
+      "$ref": "#/$defs/InboxClass",
+      "description": "The class."
+    },
+    "id": {
+      "description": "The item.",
+      "type": "string"
+    },
+    "recipient_id": {
+      "description": "Whose Inbox.",
+      "type": "string"
+    },
+    "type_id": {
+      "description": "The item's type.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "recipient_id",
+    "type_id",
+    "class"
+  ],
+  "title": "InboxItemReopenedV1",
+  "type": "object"
+}

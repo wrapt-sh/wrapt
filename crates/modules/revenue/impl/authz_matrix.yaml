@@ -1,0 +1,201 @@
+# Base authorization matrix of the revenue module (ADR-0009, ADR-0010, PRD-09 section 11).
+# Every revenue number is `dc:revenue`; customer emails and addresses additionally `dc:crm.pii`.
+# Revenue admins are org admins holding dc:revenue. The service adds the 403 `data_class_required`
+# answer (the base rule says not_found) and refuses guests. Run by tests/revenue/matrix.rs.
+# Price and MRR overrides, exclusions, seat settings and the manual mapping writes (`:link`,
+# `:unlink`, `:acceptSuggestion`) are judged as `admin` (PRD-09 section 11, tests/revenue/admin.rs);
+# segments and the Unmapped queue are judged as `write`.
+actions: [read, write, admin]
+rows:
+  - name: "an admin holding dc:revenue reads, writes and administers"
+    principal: {"role": "admin", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "an admin without dc:revenue has no bypass"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a member holding dc:revenue reads and writes but does not administer"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "a member without dc:revenue sees nothing"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a guest holding dc:revenue is refused"
+    principal: {"role": "guest", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a guest without dc:revenue is refused"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a token with revenue:read and dc:revenue reads only"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "a token with revenue:write and dc:revenue reads and writes"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "a token with revenue:admin and dc:revenue on an admin administers"
+    principal: {"role": "admin", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:admin", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "a token with revenue:read but no dc:revenue scope sees nothing"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "a token for another module cannot read revenue"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["crm:read", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "an agent with revenue:read and dc:revenue reads only"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "an agent with revenue:write and dc:revenue writes but never administers"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "an agent whose token lacks the data class scope sees nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "customer emails and addresses: a member with only dc:revenue cannot see them"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "customer emails and addresses: a member with both classes can"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue", "crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  # Source administration (`POST /revenue/sources` and the `:pause|:resume|:pull|:backfill|:replay` methods
+  # are `admin`): an org admin holding dc:revenue; a token needs revenue:admin and an admin owner.
+  - name: "sources: a member token with revenue:admin cannot administer, the owner is not an admin"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:admin", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "sources: an admin's token with only revenue:write cannot administer"
+    principal: {"role": "admin", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "sources: an agent acting for an admin with revenue:admin and dc:revenue never administers"
+    principal: {"role": "admin", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:admin", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  # Read routes (`GET /revenue/summary|mrr|movements|movements/largest|movements/activities|cohorts|
+  # customers|customers/{source}/{customer_id}|cashflow|churn|metered`, also as text/csv) are `read`:
+  # revenue:read and dc:revenue; the same rule holds for the CSV. Customer emails in the customer
+  # list, the detail and their CSV need dc:crm.pii as well.
+  - name: "reads: a member with dc:revenue reads every figure"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "reads: a member without dc:revenue gets data_class_required from the service"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "reads: an admin with dc:revenue reads every figure"
+    principal: {"role": "admin", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "reads: a guest never reads, with or without the class"
+    principal: {"role": "guest", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "reads: an agent with revenue:read and dc:revenue reads, never writes"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "reads: an agent with revenue:read and dc:revenue sees no customer email without dc:crm.pii"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "reads: a member with both classes sees customer emails in the list, the detail and the CSV"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue", "crm.pii"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "crm.pii"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  # Mapping routes (`GET /revenue/mapping/unmapped`, `POST /revenue/customers/{source}/{id}:link`,
+  # `:unlink`, `:acceptSuggestion`) are `write`: revenue:write and dc:revenue. The base rule lets an
+  # agent with the scope through; the service refuses agents the manual link (they propose).
+  - name: "mapping: a member with dc:revenue reads the queue and links"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "mapping: a token with only revenue:read cannot link"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "mapping: a token with revenue:write and dc:revenue links"
+    principal: {"role": "member", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "mapping: an agent with revenue:write passes the base rule and is refused by the service"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "mapping: a member without dc:revenue cannot link"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "mapping: a guest cannot link"
+    principal: {"role": "guest", "kind": "session", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  # Configuration routes. `GET /revenue/seat-settings/{source}|price-overrides[/{id}]|mrr-overrides[/{id}]|
+  # exclusions|segments|methodology` are `read`. `PATCH /revenue/seat-settings/{source}`, `POST|PATCH|DELETE
+  # /revenue/price-overrides|exclusions|segments` and `/revenue/mrr-overrides` are `write` (the service refuses
+  # agents the MRR overrides: they propose). `GET /revenue/sources` and `POST /revenue/methodology/changes`
+  # are `admin`. A caller without dc:revenue gets the service's 403 data_class_required.
+  - name: "config: a member with dc:revenue reads and writes the configuration but records no methodology change"
+    principal: {"role": "member", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "config: an admin with dc:revenue also lists the sources and records methodology changes"
+    principal: {"role": "admin", "kind": "session", "data_classes": ["revenue"], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "config: a token with only revenue:read reads the configuration and cannot change it"
+    principal: {"role": "admin", "kind": "pat", "data_classes": ["revenue"], "scopes": ["revenue:read", "dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "config: a member without dc:revenue is refused every configuration route"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "config: an agent with revenue:write passes the base rule for prices and exclusions"
+    principal: {"role": "member", "kind": "agent", "data_classes": ["revenue"], "scopes": ["revenue:write", "dc:revenue"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": "revenue"}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  # The price catalog (CP0): list prices carry no data class, so the resource
+  # has none and `revenue:read` alone reads it. Judged as `read` by `Need::Catalog`.
+  - name: "catalog: a member without dc:revenue reads"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "catalog: an admin without dc:revenue reads"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "catalog: a token with revenue:read only reads"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["revenue:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "catalog: an agent with revenue:read only reads"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": ["revenue:read"], "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "forbidden", "admin": "forbidden"}
+  - name: "catalog: a guest is refused"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "catalog: a token for another module is refused"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["crm:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "catalog: a token without revenue:read is refused"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["dc:revenue"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "revenue", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}

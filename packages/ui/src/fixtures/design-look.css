@@ -1,0 +1,40 @@
+/* The look Home shares with setup: each value once, with `light-dark()`. See design-tokens.css. */
+:root {
+  --look-ink: light-dark(#191919, #f2f1ef);
+  --look-ink-h: light-dark(#3a3a3a, #ffffff);
+  --look-ink-off: light-dark(rgba(20, 20, 20, 0.22), rgba(255, 255, 255, 0.25));
+  --look-on: light-dark(#ffffff, #191919);
+  --look-soft: light-dark(rgba(20, 20, 20, 0.06), rgba(255, 255, 255, 0.1));
+  --look-soft-h: light-dark(rgba(20, 20, 20, 0.1), rgba(255, 255, 255, 0.16));
+  --look-tile: light-dark(#ffffff, #262628);
+  --look-line: light-dark(rgba(20, 20, 20, 0.1), rgba(255, 255, 255, 0.11));
+  --look-line-h: light-dark(rgba(20, 20, 20, 0.25), rgba(255, 255, 255, 0.28));
+  --look-sel: light-dark(#efeeec, #3a3a3d);
+  --look-sunk: light-dark(#f6f5f3, #1d1d1f);
+  --look-glow:
+    radial-gradient(
+      38% 100% at 12% 100%,
+      light-dark(rgba(133, 193, 255, 0.75), rgba(64, 120, 190, 0.5)),
+      transparent 72%
+    ),
+    radial-gradient(
+      36% 100% at 38% 100%,
+      light-dark(rgba(190, 160, 255, 0.7), rgba(112, 84, 190, 0.5)),
+      transparent 72%
+    ),
+    radial-gradient(
+      36% 100% at 64% 100%,
+      light-dark(rgba(255, 158, 190, 0.65), rgba(170, 72, 110, 0.45)),
+      transparent 72%
+    ),
+    radial-gradient(
+      38% 100% at 90% 100%,
+      light-dark(rgba(255, 196, 138, 0.7), rgba(180, 110, 60, 0.45)),
+      transparent 72%
+    );
+}
+
+.lp,
+.lp-ov {
+  --fg-3: light-dark(#737370, #90908c);
+}

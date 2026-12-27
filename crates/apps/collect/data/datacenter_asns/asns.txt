@@ -1,0 +1,41 @@
+# Autonomous systems of well-known cloud and hosting providers (AS number, then the name).
+# Traffic from these networks is not a person browsing: it is flagged `datacenter`.
+AS16509 Amazon (AWS)
+AS14618 Amazon (AWS)
+AS8987 Amazon
+AS15169 Google
+AS396982 Google Cloud
+AS19527 Google
+AS8075 Microsoft (Azure)
+AS8068 Microsoft
+AS14061 DigitalOcean
+AS16276 OVHcloud
+AS24940 Hetzner
+AS213230 Hetzner
+AS63949 Akamai Connected Cloud (Linode)
+AS20473 Vultr
+AS45102 Alibaba Cloud
+AS37963 Alibaba Cloud
+AS132203 Tencent Cloud
+AS45090 Tencent Cloud
+AS136907 Huawei Cloud
+AS31898 Oracle Cloud
+AS36351 IBM Cloud (SoftLayer)
+AS12876 Scaleway
+AS51167 Contabo
+AS60068 Datacamp (CDN77)
+AS9009 M247
+AS62240 Clouvider
+AS54825 Equinix Metal
+AS398101 GoDaddy hosting
+AS26496 GoDaddy hosting
+AS46606 Unified Layer (Bluehost, HostGator)
+AS14576 Hosting Solution
+AS49981 WorldStream
+AS50673 Serverius
+AS16265 LeaseWeb
+AS28753 LeaseWeb
+AS30633 LeaseWeb
+AS35540 OVH
+AS202053 UpCloud
+AS20454 SSASN2 (Secured Servers)

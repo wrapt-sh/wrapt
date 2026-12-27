@@ -1,0 +1,2 @@
+# The nested node_modules fixture is part of the test input.
+!node_modules/

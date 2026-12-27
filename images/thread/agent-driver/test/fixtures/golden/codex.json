@@ -1,0 +1,341 @@
+[
+  {
+    "t": "state",
+    "busy": true
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "turn.started",
+      "data": {}
+    }
+  },
+  {
+    "t": "session",
+    "session_id": "00000000-0000-4000-8000-000000000002"
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "system",
+      "data": {
+        "code": "session.started",
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "text": "Codex session started"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent.delta",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "Hel"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent.delta",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "lo"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "Hello"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "reasoning",
+      "data": {
+        "summary": "A safe summary"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "shell",
+        "family": "shell",
+        "name": "command_execution",
+        "input": {
+          "command": "echo fictional"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.output.delta",
+      "data": {
+        "call_id": "shell",
+        "chunk": "one\n"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.output.delta",
+      "data": {
+        "call_id": "shell",
+        "chunk": "two\n"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "shell",
+        "status": "ok",
+        "family": "shell",
+        "name": "command_execution",
+        "output": "one\ntwo\n",
+        "exit_code": 0
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "mcp",
+        "family": "mcp",
+        "name": "meetings.search",
+        "server": "harness",
+        "module": "meetings",
+        "input": {
+          "query": "fictional"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "mcp",
+        "status": "ok",
+        "family": "mcp",
+        "name": "meetings.search",
+        "output": "{\"content\":[{\"type\":\"text\",\"text\":\"Fictional meeting\"}],\"structured_content\":null}"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "web",
+        "family": "web",
+        "name": "web_search",
+        "input": {
+          "query": "fictional"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "web",
+        "status": "ok",
+        "family": "web",
+        "name": "web_search"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "file.changed",
+      "data": {
+        "path": "new.ts",
+        "change": "created"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "file.changed",
+      "data": {
+        "path": "old.ts",
+        "change": "deleted"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "file.changed",
+      "data": {
+        "path": "existing.ts",
+        "change": "modified"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "plan.updated",
+      "data": {
+        "items": [
+          {
+            "text": "Complete",
+            "status": "completed"
+          },
+          {
+            "text": "Next",
+            "status": "pending"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "system",
+      "data": {
+        "code": "agent.error",
+        "text": "Fictional warning"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "usage",
+      "data": {
+        "model": "fictional-model",
+        "input": 12,
+        "cache_read": 4,
+        "cache_write": 2,
+        "output": 8
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "turn.completed",
+      "data": {
+        "status": "done"
+      }
+    }
+  },
+  {
+    "t": "state",
+    "busy": false
+  },
+  {
+    "t": "stopped"
+  }
+]

@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "FlagType": {
+      "description": "The value type of a flag.",
+      "oneOf": [
+        {
+          "const": "boolean",
+          "description": "true or false.",
+          "type": "string"
+        },
+        {
+          "const": "string",
+          "description": "A string.",
+          "type": "string"
+        },
+        {
+          "const": "number",
+          "description": "A number.",
+          "type": "string"
+        },
+        {
+          "const": "json",
+          "description": "A JSON value.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.flag.created`.",
+  "properties": {
+    "flag_type": {
+      "$ref": "#/$defs/FlagType",
+      "description": "The value type."
+    },
+    "key": {
+      "description": "The unique slug.",
+      "type": "string"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "number",
+    "key",
+    "flag_type"
+  ],
+  "title": "FlagCreatedV1",
+  "type": "object"
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.person.erased`, `directory.organization.erased` and\n`directory.account.erased`: the entity's values were removed on request.",
+  "properties": {
+    "id": {
+      "description": "The entity id.",
+      "type": "string"
+    },
+    "ref": {
+      "description": "The key or external key.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin whose request erased it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "ref",
+    "source_plugin"
+  ],
+  "title": "EntityErasedV1",
+  "type": "object"
+}

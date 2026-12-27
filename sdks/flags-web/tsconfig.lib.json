@@ -1,0 +1,25 @@
+{
+  "extends": "@wrapt/config/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.lib.tsbuildinfo",
+    "emitDeclarationOnly": true,
+    "outDir": "./node_modules/.tmp/lib-out",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../analytics-core/tsconfig.lib.json"
+    },
+    {
+      "path": "../analytics-web/tsconfig.lib.json"
+    },
+    {
+      "path": "../flags-core/tsconfig.lib.json"
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id as \"id: WidgetId\", version as \"version: Version\", title, note, due_on,\n                  created_at, updated_at, number, status, priority,\n                  labels as \"labels!\", assignee, gadget_id, archived_at, deleted_at, visibility,\n                  acl_principals as \"acl_principals!\", data_class\n           FROM fx_widgets.widget WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: WidgetId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version: Version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "due_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "due_on"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "priority",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "labels!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "labels"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "assignee",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "assignee"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "gadget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "gadget_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "acl_principals!",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "acl_principals"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "data_class",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_widgets.widget",
+            "name": "data_class"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "56bedc15c54f7e29925cc1bb949f0ab3aa62e39d42fd2bd5854874ca1659aa26"
+}

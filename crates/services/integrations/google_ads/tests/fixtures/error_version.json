@@ -1,0 +1,1 @@
+{"error": {"code": 400, "message": "Version v26 is not supported or has been sunset.", "status": "INVALID_ARGUMENT", "details": [{"@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure", "errors": [{"errorCode": {"requestError": "UNSUPPORTED_VERSION"}, "message": "Version v26 is not supported."}]}]}}

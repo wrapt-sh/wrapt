@@ -1,0 +1,81 @@
+[package]
+name = "wrapt-shell"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-shell-api = { path = "../api" }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-realtime = { path = "../../../platform/realtime" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-integrations-api = { path = "../../../services/integrations/api" }
+wrapt-mail-api = { path = "../../../services/mail/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-ai-api = { path = "../../../services/ai/api" }
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+form_urlencoded.workspace = true
+garde.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+psl.workspace = true
+p256.workspace = true
+aws-lc-rs.workspace = true
+hmac.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+rand.workspace = true
+url.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[build-dependencies]
+# `wrapt_ai_api::prompts::verify_lock`: the Ask prompt versions are immutable (ADR-0013).
+wrapt-ai-api = { path = "../../../services/ai/api" }
+
+[dev-dependencies]
+wrapt-ai-api = { path = "../../../services/ai/api", features = ["testing"] }
+proptest.workspace = true
+axum.workspace = true
+schemars.workspace = true
+serde.workspace = true
+jiff.workspace = true
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-realtime = { path = "../../../platform/realtime" }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+jsonschema.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
+http-body-util.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

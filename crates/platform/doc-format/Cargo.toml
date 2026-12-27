@@ -1,0 +1,29 @@
+[package]
+name = "wrapt-doc-format"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Rust half of ADR-0033's document format: the `harness-doc` v1 schema, Wrapt Markdown
+# (parse and canonical serialize), the Yjs mapping of `@tiptap/y-tiptap`, projections and the
+# agent operation engine of ADR-0034. Pure: no IO, no tokio, no sqlx. Not on workspace-hack (it is
+# in `final-excludes` of .config/hakari.toml), like wrapt-core.
+[dependencies]
+comrak.workspace = true
+dissimilar.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+similar.workspace = true
+thiserror.workspace = true
+yrs.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

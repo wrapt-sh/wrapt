@@ -1,0 +1,452 @@
+{
+  "marketplace": {
+    "id": "wrapt-official",
+    "name": "Wrapt official plugins",
+    "description": "The first-party plugins that ship with Wrapt, pinned by commit. They are linked into the build and are not installed from this index.",
+    "owner": {
+      "name": "Wrapt",
+      "url": "https://github.com/wrapt-sh/wrapt"
+    }
+  },
+  "plugins": [
+    {
+      "id": "directory",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/directory",
+      "description": "People, organizations and accounts shared by the plugins that need them.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "ddd9478aedbd52b7a5d2162f7e6eddac64223fe9",
+          "sha256": "13df7478a7b9eeca92dfca253b1f15f19af26c2e309e9412b0f43962e2745333",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shell",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/shell",
+      "description": "The application shell: Home, Inbox, review queue, comments, notifications, onboarding and admin.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "PC"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "e50871c12cc8fcb12c9db3487249a83f135bb56470fc61c50c052a4396e0a672",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/notes",
+      "description": "A knowledge base; notes attach to anything.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "N"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "e1e7a0ff3567fcc6082e4c2f2a80a87355583756da3c5cb3286a020d32e6775a",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tasks",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/tasks",
+      "description": "The tracker for all work.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "T"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "12e736ca47ea4eeb887c5b14988aba5da8d5be61ccfa797078f391d7b216972a",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "loops",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/loops",
+      "description": "Repeating work done by agents, with human review.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "L"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "cd921097ae837fc07b31779fc920f1ab51f08573735103240192d0bdc0595373",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/threads",
+      "description": "Agentic sessions: Claude Code or Codex in a sandbox with the company context.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "TH"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "a82edcdc5e44e5c07b1144499bfd0a3142311e619bb5dfc5becac0f6032db458",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "meetings",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/meetings",
+      "description": "Zoom and Google Meet recordings, transcripts and summaries; action items become suggested tasks.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "M"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "2e3c620c6e91397d14c43d2da9270fcaa0111c764eebd361fd9225b979e1e51c",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "crm",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/crm",
+      "description": "A simple pipeline of companies, deals and people linked to every other module.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "C",
+        "D",
+        "P"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "96a9eea9698e2cd14abae1a3d84d78ab5d9d631c8ae839067ff3bc17860e9369",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "analytics",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/analytics",
+      "description": "The analytics base: collector, metric catalog and identity.",
+      "kind": "module",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "18dcf263aecf15cd0bc2af6f2d09660a6f7a07510745afb6a5914840ea618ab4",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ab-tests",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/ab",
+      "description": "Experiment registry, flags, statistics and decisions.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "AB",
+        "FF"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "00189856d645cfd545153f3106746710bfc37eb06d768a250732c810c1f4dd53",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "web-analytics",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/web",
+      "description": "First-party web tracker, consent and conversions.",
+      "kind": "module",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "ccf60b19a3d27b6edc89551a5a935652b8f49d19a43ce7a7b5a281f1f5036b3b",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "product-analytics",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/product",
+      "description": "Events, metric catalog, funnels and change attribution for the product.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "MET"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "ac8a7c9dd72f3712eec7e9255415d7cf6425a745c3649196fbf98749ea593a64",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "revenue",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/revenue",
+      "description": "Stripe to MRR, movements and cohorts.",
+      "kind": "module",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "0f8dd161831e43516c52148d4e70826316f9d74994e74486ca3269744238015e",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "boards",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/boards",
+      "description": "Infinite collaborative whiteboards that agents read and write.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "B"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "c9200d9bae5890f36713c799e274568e545035983268d0c3c6f538b284eed4e3",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "campaigns",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/campaigns",
+      "description": "Marketing campaigns with one owner, one goal, tracked links and lead attribution.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "MC"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "a60845551dc67e786db790f77ae25051525a3495298bed6e60fdfa5acd959e38",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mail",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/modules/outreach",
+      "description": "Sends mail through each person's own Gmail; agents draft, a person sends.",
+      "kind": "module",
+      "tier": "native",
+      "prefixes": [
+        "MD"
+      ],
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
+          "sha256": "4c64130c54769cea65464c438d5d4f2b11e85aa53c0f578ca19b850fccb99354",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "meta-ads-connector",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/services/integrations/meta_ads",
+      "description": "Read-only Meta Ads import: daily campaign and ad-set spend, impressions, clicks and reach for Campaigns, through the Graph API (ads_read only). Not installed by default.",
+      "kind": "connector",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "42accdbfb76a06cefbd457f8f0c310ad114bf234",
+          "sha256": "9da8d96c879d47b36649f4c819da3bece5cc3fde4836e945f5334a671034d2c7",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "linkedin-ads-connector",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/services/integrations/linkedin_ads",
+      "description": "Read-only LinkedIn Ads import: daily campaign spend, impressions, clicks and reach for Campaigns, through the Marketing API (r_ads_reporting and r_ads only). Not installed by default.",
+      "kind": "connector",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "c5dc4928ea40e7106ed169c7d71e1d8ef9b5231a",
+          "sha256": "9669bb94b64dc65210ac982cccfc59b7265c73f4fb1fc5da966c8beca0ff57de",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "google-ads-connector",
+      "repository": "https://github.com/wrapt-sh/wrapt",
+      "subdir": "crates/services/integrations/google_ads",
+      "description": "Read-only Google Ads import: daily campaign and ad-group spend, impressions and clicks for Campaigns, through the Google Ads API (read-only searchStream reads). Not installed by default.",
+      "kind": "connector",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "publisher": "Wrapt",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "commit": "703c3993e87feaa19ca0a5756d1de56b328c21da",
+          "sha256": "28aa3eba5b5d5fcfc24780ac79da74294af1d79b9668e04d0a95448590677555",
+          "compat": {
+            "wrapt": ">=0.1, <1",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

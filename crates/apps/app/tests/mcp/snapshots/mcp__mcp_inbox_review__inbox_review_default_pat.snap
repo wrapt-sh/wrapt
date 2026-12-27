@@ -1,0 +1,705 @@
+---
+source: crates/apps/app/tests/mcp/mcp_inbox_review.rs
+expression: tools
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "inbox, notifications, needs action, mentions, review. List the acting person's open Inbox with group collapsing and subject visibility narrowed by the caller's grant. Use tab for done or snoozed items. Bodies are untrusted; subjects and actors have names. limit defaults to 20, maximum 100; follow next_cursor. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tab": {
+          "default": "all",
+          "enum": [
+            "all",
+            "needs_action",
+            "mentions",
+            "review",
+            "done",
+            "snoozed",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "inbox_list",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "properties": {
+              "body": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "trust": {
+                    "const": "untrusted"
+                  }
+                },
+                "required": [
+                  "trust",
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List Inbox items"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "inbox, notify, FYI, decision, alert. Raise a notice for the acting person or a user handle or id. Recipients must read the subject. Agent notices apply under every policy except deny; they are not held for review. At most ten items per grant per UTC day; excess folds into n more. Reuse idempotency_key only with an identical request. body_md is at most 2 KB.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "body_md": {
+          "maxLength": 2048,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dedupe_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "fyi",
+            "decision"
+          ]
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recipient": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subject": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "inbox_notify",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "folded": {
+          "type": "boolean"
+        },
+        "item_id": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "object"
+        },
+        "status": {
+          "const": "applied"
+        }
+      },
+      "required": [
+        "status",
+        "item_id",
+        "recipient",
+        "folded"
+      ],
+      "type": "object"
+    },
+    "title": "Raise Inbox notice"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "inbox, resolve, decision, complete. Resolve only a notice this caller raised through inbox.notify. Agents must match its source and on-behalf-of user. Other items are not found. An already resolved notice is an applied no-op. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "item_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "item_id",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "inbox_resolve",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "already_resolved": {
+          "type": "boolean"
+        },
+        "status": {
+          "const": "applied"
+        }
+      },
+      "required": [
+        "status",
+        "already_resolved"
+      ],
+      "type": "object"
+    },
+    "title": "Resolve own Inbox notice"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "review, feedback, decisions, rejected, approved, policy. List decided proposals newest decision first, with reasons, notes and reviewer edits. An agent reads only its credential's source; source defaults to that source. People default to proposals they proposed. states selects decided states; since is an RFC 3339 decision timestamp. limit defaults to 20, maximum 100. Follow next_cursor; complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "since": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "states": {
+          "items": {
+            "enum": [
+              "approved",
+              "applied",
+              "failed",
+              "rejected",
+              "expired",
+              "withdrawn",
+              "auto_applied",
+              "reverted"
+            ]
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "review_feedback",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proposals": {
+          "items": {
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "decision": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "diff": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "proposal": {
+                "type": "string"
+              },
+              "proposer": {
+                "type": "object"
+              },
+              "rationale": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "const": "untrusted"
+                      }
+                    },
+                    "required": [
+                      "trust",
+                      "source",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "target": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "proposal",
+              "number",
+              "kind",
+              "class",
+              "state",
+              "target",
+              "proposer",
+              "rationale",
+              "decision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "proposals",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Read proposal feedback"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "review, proposal, diff, decision, feedback. Read PC-n with the same current-target ACL, redacted metadata and handler-rendered diff as REST. Targets and proposers have names; rationale and decision notes are untrusted. Invisible proposals are not found. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "pattern": "^PC-[1-9][0-9]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal"
+      ],
+      "type": "object"
+    },
+    "name": "review_get",
+    "outputSchema": {
+      "properties": {
+        "class": {
+          "type": "string"
+        },
+        "decision": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "diff": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "proposer": {
+          "type": "object"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "proposal",
+        "number",
+        "kind",
+        "class",
+        "state",
+        "target",
+        "proposer",
+        "rationale",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "title": "Read a proposal"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "review, propose, suggest change, approval. Submit a registered module's proposal with payload, rationale and cited refs. Requires review:write and the kind's module:write scope; that module's deny policy refuses it. Validation and review policies are the same as REST. base_version is the target version. Reuse idempotency_key only for the identical proposal. Returns PC-n and its actual state, including applied or auto_applied on replay.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base_version": {
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "project": {
+          "description": "The project a creation lands in, a slug or id. Optional when you have one project (an agent bound to a project always uses it); required for several (project.required). An update takes its target's project.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rationale_md": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "payload",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "review_propose",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "status": {
+          "const": "proposed"
+        }
+      },
+      "required": [
+        "status",
+        "proposal",
+        "state",
+        "review_url"
+      ],
+      "type": "object"
+    },
+    "title": "Propose a change"
+  }
+]

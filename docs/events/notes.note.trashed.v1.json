@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.trashed`, `notes.note.restored` and `notes.note.purged`.",
+  "properties": {
+    "batch": {
+      "description": "The trash batch.",
+      "type": "string"
+    },
+    "pages": {
+      "description": "How many pages the batch holds.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "batch",
+    "pages"
+  ],
+  "title": "NoteTrashBatchV1",
+  "type": "object"
+}

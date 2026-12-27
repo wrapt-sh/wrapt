@@ -1,0 +1,47 @@
+/* Base styles on top of the tokens. Components use token utilities, never dark: (ADR-0022). */
+/* Inside @layer base so that utilities (and component classes) win over these rules. */
+@layer base {
+  html {
+    box-sizing: border-box;
+    /* Focused content stays below the view bar (WCAG 2.4.11). */
+    scroll-padding-top: calc(2 * var(--bar-h));
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: inherit;
+  }
+  body {
+    margin: 0;
+    background: var(--chrome);
+    color: var(--fg);
+    font: var(--fs-base) / var(--lh) var(--font);
+    letter-spacing: var(--ls-body);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0;
+    font-weight: 600;
+    letter-spacing: var(--ls-heading);
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--selected);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

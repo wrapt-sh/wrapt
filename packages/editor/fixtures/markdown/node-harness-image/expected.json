@@ -1,0 +1,19 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "harnessImage",
+      "attrs": {
+        "file_id": "0190c5e0-aaaa-7bbb-8ccc-0123456789ab",
+        "alt": "A cat",
+        "caption": "The cat"
+      }
+    },
+    {
+      "type": "harnessImage",
+      "attrs": {
+        "file_id": "0190c5e0-aaaa-7bbb-8ccc-0123456789ab"
+      }
+    }
+  ]
+}

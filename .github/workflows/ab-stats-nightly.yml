@@ -1,0 +1,114 @@
+name: A/B statistics nightly
+
+# Nightly validation of wrapt-ab-stats (ADR-0072 "Validation", plan DT8 D9). Per-PR CI runs the
+# golden tests on the committed vectors and the fixed-seed simulations (rust.yml); this workflow
+# adds what is too slow or too network-dependent for every pull request:
+#   golden       regenerates the vectors from the pinned oracles (gbstats, ssrm-test, SciPy) into a
+#                temporary directory and runs the golden tests against them;
+#   simulations  runs the simulation tests in release mode with a fresh seed and 100,000 runs, and
+#                the hash uniformity test with 100 salts.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ab-stats-nightly-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  golden:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-cache hashes every installed toolchain into its key. The runner image's preinstalled
+      # `stable` changes between images, which split the cache (2026-10-21), so only the pinned
+      # toolchain stays.
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+          rustup toolchain list --quiet | { grep -vx "$pinned" || true; } | xargs -r -n1 rustup toolchain uninstall
+      - name: Show toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests restore main's caches but save none: their entries would evict main's
+          # from the repository's 10 GB cache store.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ab-stats-nightly-golden
+      - id: install_tools_1
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Pause before retrying the tool install
+        if: steps.install_tools_1.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools_1.outcome == 'failure'
+        with:
+          tool: cargo-nextest@0.9.148
+      # python3 with venv comes with the runner image; the script builds a throwaway virtualenv
+      # under target/, installs the pinned oracles into it and deletes it afterwards.
+      - name: Regenerate the golden vectors from the pinned oracles
+        run: crates/modules/ab/stats/golden/regenerate.sh --out "$RUNNER_TEMP/ab-golden"
+      - name: Golden tests against the fresh vectors
+        env:
+          AB_STATS_GOLDEN_DIR: ${{ runner.temp }}/ab-golden
+        run: cargo nextest run -p wrapt-ab-stats --test golden --locked --success-output immediate
+
+  simulations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # rust-cache hashes every installed toolchain into its key. The runner image's preinstalled
+      # `stable` changes between images, which split the cache (2026-10-21), so only the pinned
+      # toolchain stays.
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+          rustup toolchain list --quiet | { grep -vx "$pinned" || true; } | xargs -r -n1 rustup toolchain uninstall
+      - name: Show toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Pull requests restore main's caches but save none: their entries would evict main's
+          # from the repository's 10 GB cache store.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: ab-stats-nightly-simulations
+      - id: install_tools_2
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Pause before retrying the tool install
+        if: steps.install_tools_2.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools_2.outcome == 'failure'
+        with:
+          tool: cargo-nextest@0.9.148
+      # A fresh seed every run (the run id); the failure message and the "sim-rate" lines print
+      # the seed, so a failure can be replayed with AB_STATS_SIM_SEED.
+      - name: Simulation tests, 100,000 runs, release mode
+        env:
+          AB_STATS_SIM_SEED: ${{ github.run_id }}
+          AB_STATS_SIM_RUNS: "100000"
+          AB_STATS_HASH_SALTS: "100"
+        run: cargo nextest run -p wrapt-ab-stats --release --test simulation --test assign --locked --success-output immediate

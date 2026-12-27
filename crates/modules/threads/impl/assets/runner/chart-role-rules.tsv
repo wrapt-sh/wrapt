@@ -1,0 +1,11 @@
+# The rules of the runner chart's namespaced Role (chart/templates/rbac.yaml), one line per resource.
+# Columns, separated by a tab: API group (empty for the core group), resource, verbs (comma-separated).
+# Each line is what the Kubernetes provider's client (crates/sandbox/sandbox/src/k8s/api.rs, KubeOps)
+# calls on that resource. A test renders the Role and compares it with this list; the runner agent's
+# tests compare this list with the calls KubeOps makes.
+	pods	create,delete,get,list
+	pods/exec	create,get
+	pods/log	get
+	persistentvolumeclaims	create,delete,get,list,patch
+	configmaps	create,delete,get,list
+snapshot.storage.k8s.io	volumesnapshots	create,delete,get,list

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE graph.entity SET project_id = $1 WHERE id IN (SELECT id FROM graph.entity WHERE project_id IS NULL AND (cardinality($2::text[]) = 0 OR module = ANY($2)) ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efb1adecd2cf4b0c4853a3e5397b83bc9e7ec6b724dc42005a8f8e9b369dd5e4"
+}

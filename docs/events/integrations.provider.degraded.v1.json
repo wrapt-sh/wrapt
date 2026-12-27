@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.provider.degraded` (version 1).",
+  "properties": {
+    "consecutive_failures": {
+      "description": "Consecutive failures that opened it.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "provider": {
+      "description": "The provider id.",
+      "type": "string"
+    },
+    "until": {
+      "description": "When the breaker lets calls through again.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider",
+    "until",
+    "consecutive_failures"
+  ],
+  "title": "ProviderDegradedV1",
+  "type": "object"
+}

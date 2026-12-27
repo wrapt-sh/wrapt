@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.restored`.",
+  "properties": {
+    "from": {
+      "description": "Where it came back from: `archived` or `deleted`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from"
+  ],
+  "title": "BoardRestoredV1",
+  "type": "object"
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@wrapt/analytics-web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "First-party browser tracker for Wrapt.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run --maxWorkers=4",
+    "test:unit": "vitest run --maxWorkers=4 --project unit --project dom",
+    "build": "node scripts/build.mjs",
+    "size": "node scripts/size-report.mjs",
+    "test:e2e": "playwright test --project=chromium --workers=1"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "@playwright/test": "1.64.1",
+    "@wrapt/analytics-conformance": "workspace:*",
+    "@wrapt/analytics-core": "workspace:*",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "jsdom": "29.1.1",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./autocapture": "./src/modules/autocapture.ts",
+    "./forms": "./src/modules/forms.ts",
+    "./bootstrap": "./src/bootstrap.ts"
+  }
+}

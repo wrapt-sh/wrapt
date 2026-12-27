@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.reconcile (id, generation, reconciled_at, reconciled_by) VALUES (1, $1, $2, $3) ON CONFLICT (id) DO UPDATE SET generation = EXCLUDED.generation, reconciled_at = EXCLUDED.reconciled_at, reconciled_by = EXCLUDED.reconciled_by WHERE jobs.reconcile.generation <= EXCLUDED.generation RETURNING generation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "generation",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.reconcile",
+            "name": "generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a203ac5df8aa40229be17d8331e2a3eeb114dd62109d9051524e01356c7aa2f4"
+}

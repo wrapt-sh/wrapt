@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO audit.entry (id, occurred_at, category, action, actor, actor_user_id, agent_ref, subject_ref, subject_id, outcome, event_id, correlation_id, details) VALUES ($1, $2, 'domain_write', $3, $4, $5, $6, $7, $8, 'success', $9, $10, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abd8de7cdb36a0033e50d59b86246cb351e23ae58834feb3a32d6bb5ace23ec7"
+}

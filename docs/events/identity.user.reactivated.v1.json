@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.user.reactivated` (version 1).",
+  "properties": {
+    "by": {
+      "description": "Who changed it.",
+      "type": "string"
+    },
+    "from": {
+      "description": "The previous status.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "from",
+    "by"
+  ],
+  "title": "UserReactivatedV1",
+  "type": "object"
+}

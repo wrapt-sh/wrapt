@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "DealStatus": {
+      "description": "Deal status.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "On the board, in an open stage.",
+          "type": "string"
+        },
+        {
+          "const": "won",
+          "description": "Closed won.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "Closed lost.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged into another deal (Phase 4).",
+          "type": "string"
+        }
+      ]
+    },
+    "StageKind": {
+      "description": "What a stage means.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "A working stage.",
+          "type": "string"
+        },
+        {
+          "const": "won",
+          "description": "The won column.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "The lost column.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Bounded snapshot of a deal in `crm.deal.created`. It carries no next action.",
+  "properties": {
+    "company": {
+      "description": "The company key.",
+      "type": "string"
+    },
+    "company_id": {
+      "description": "The company id.",
+      "type": "string"
+    },
+    "custom": {
+      "additionalProperties": true,
+      "description": "Custom values.",
+      "type": "object"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The owner.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pipeline": {
+      "description": "The pipeline slug.",
+      "type": "string"
+    },
+    "rank": {
+      "description": "Fractional rank.",
+      "type": "string"
+    },
+    "source": {
+      "default": null,
+      "description": "Free source text.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stage": {
+      "description": "The stage key.",
+      "type": "string"
+    },
+    "stage_entered_at": {
+      "description": "When the deal entered its stage.",
+      "type": "string"
+    },
+    "stage_kind": {
+      "$ref": "#/$defs/StageKind",
+      "description": "The stage kind."
+    },
+    "status": {
+      "$ref": "#/$defs/DealStatus",
+      "description": "The status."
+    },
+    "value_cents": {
+      "default": null,
+      "description": "The value in minor units.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "number",
+    "company",
+    "company_id",
+    "pipeline",
+    "stage",
+    "stage_kind",
+    "status",
+    "rank",
+    "stage_entered_at",
+    "custom"
+  ],
+  "title": "DealCreatedV1",
+  "type": "object"
+}

@@ -1,0 +1,65 @@
+# Plugin id -> root-owned adapter module (ADR-0115, PL1b-2).
+#
+# `cargo xtask plugin-wiring` generates `src/plugins_gen.rs` from this file and the lock's frozen
+# `registration_order`: one `crate::<adapter>::register(app, &lates)` call per plugin, in that
+# order. A plugin may declare one `post` hook, a second phase that runs right after the plugin
+# named in `after` (the A/B tests' ClickHouse tables are chained on the raw exposure table
+# Analytics migrates, so they register after it).
+
+[plugins.tasks]
+adapter = "modules::tasks"
+
+[plugins.ab-tests]
+adapter = "modules::ab"
+post = { fn = "register_clickhouse", after = "analytics" }
+
+[plugins.notes]
+adapter = "modules::notes"
+
+[plugins.boards]
+adapter = "modules::boards"
+
+[plugins.directory]
+adapter = "modules::directory"
+
+[plugins.threads]
+adapter = "modules::threads"
+
+[plugins.loops]
+adapter = "modules::loops"
+
+[plugins.meetings]
+adapter = "modules::meetings"
+
+[plugins.crm]
+adapter = "modules::crm"
+
+[plugins.campaigns]
+adapter = "modules::campaigns"
+
+[plugins.mail]
+adapter = "modules::outreach"
+
+[plugins.shell]
+adapter = "modules::shell"
+
+[plugins.analytics]
+adapter = "modules::analytics"
+
+[plugins.web-analytics]
+adapter = "modules::web"
+
+[plugins.product-analytics]
+adapter = "modules::product"
+
+[plugins.revenue]
+adapter = "modules::revenue"
+
+[plugins.meta-ads-connector]
+adapter = "modules::meta_ads"
+
+[plugins.google-ads-connector]
+adapter = "modules::google_ads"
+
+[plugins.linkedin-ads-connector]
+adapter = "modules::linkedin_ads"

@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field.",
+      "properties": {
+        "from": {
+          "description": "The old value (`null` when there was none).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "description": "The new value (`null` when cleared).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.space.updated`: the changed fields only.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "`name`, `icon`, `default_role`, `default_agent_policy` with old and new values.",
+      "type": "object"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "SpaceUpdatedV1",
+  "type": "object"
+}

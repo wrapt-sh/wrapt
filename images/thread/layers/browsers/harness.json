@@ -1,0 +1,8 @@
+{
+  "name": "browsers",
+  "version": "0.1.0",
+  "description": "Browser testing layer (OS1c-4): Playwright's Chromium, headless shell and ffmpeg build plus the browsers' OS libraries and fonts. It has no downloaded tool of its own: post-install.sh runs `playwright install --with-deps chromium`, which downloads the browsers from Playwright's own servers. Not part of the published base image.",
+  "harness": {
+    "tools": []
+  }
+}

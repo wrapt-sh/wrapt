@@ -1,0 +1,189 @@
+[
+ {
+  "ref": "T-9001",
+  "kind": "task",
+  "title": "Pricing experiment: annual discount banner results draft",
+  "body": "Draft results of the annual discount banner pricing experiment, onboarding checklist numbers and Northwind pilot learnings for the billing ledger migration.",
+  "facets": {
+   "type": "experiment",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-23T10:00:00Z"
+ },
+ {
+  "ref": "T-9002",
+  "kind": "task",
+  "title": "Sofia Reyes performance review",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Private review notes for Sofia Reyes, Liam Brandt and Aiko Tanaka covering billing, onboarding and pricing work.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-22T10:00:00Z"
+ },
+ {
+  "ref": "N-9003",
+  "kind": "note",
+  "title": "Billing ledger migration board notes",
+  "subtitle": "Finance · Liam Brandt",
+  "body": "Board discussion of the billing ledger migration, pricing experiments and Northwind Traders revenue.",
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-21T09:00:00Z",
+  "parts": [
+   {
+    "part": "block",
+    "anchor": {
+     "type": "block",
+     "block_id": "b1"
+    },
+    "title": "Billing ledger migration board notes",
+    "body": "Onboarding checklist, pricing experiment results and Northwind pilot week 3 were discussed with the board. Sofia Reyes presented the billing ledger migration."
+   }
+  ]
+ },
+ {
+  "ref": "M-9004",
+  "kind": "meeting",
+  "title": "Pricing review: Northwind pilot week 3 and onboarding",
+  "subtitle": "2026-10-20 · Board",
+  "body": "Private recording.",
+  "data_class": "recordings.private",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-20T16:00:00Z",
+  "occurred_at": "2026-10-20T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 130000,
+     "end_ms": 205000,
+     "speaker": "P-1"
+    },
+    "title": "Pricing review",
+    "body": "Sofia Reyes: Pricing experiment review for the annual discount banner and the onboarding checklist, with Liam Brandt and the Northwind pilot week 3 numbers."
+   }
+  ]
+ },
+ {
+  "ref": "D-9005",
+  "kind": "deal",
+  "title": "Northwind scheduled reports expansion revenue forecast",
+  "subtitle": "Northwind Traders · negotiation",
+  "body": "Revenue forecast for the Northwind Traders expansion.",
+  "data_class": "revenue",
+  "facets": {
+   "stage": "negotiation"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-19T10:00:00Z"
+ },
+ {
+  "ref": "P-9006",
+  "kind": "person",
+  "title": "Sofia Reyes",
+  "subtitle": "Wrapt · Billing engineer (compensation file)",
+  "body": "Compensation and personal file for Sofia Reyes.",
+  "data_class": "crm.pii",
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "C-9007",
+  "kind": "company",
+  "title": "Northwind Traders contract terms",
+  "body": "Contract terms, discounts and invoice history for Northwind Traders, Southwind pilot comparison.",
+  "data_class": "revenue",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-17T10:00:00Z"
+ },
+ {
+  "ref": "M-9008",
+  "kind": "meeting",
+  "title": "Hiring sync: compensation for the senior backend role",
+  "subtitle": "2026-10-16 · People",
+  "body": "Confidential compensation discussion.",
+  "data_class": "recordings.private",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-16T16:00:00Z",
+  "occurred_at": "2026-10-16T14:00:00Z",
+  "parts": [
+   {
+    "part": "segment",
+    "anchor": {
+     "type": "segment",
+     "t_ms": 0,
+     "end_ms": 65000,
+     "speaker": "P-11"
+    },
+    "title": "Hiring sync",
+    "body": "Hana Kowalski: Salary band for the senior backend role, interview loop and offer for the Zürich offsite team."
+   }
+  ]
+ },
+ {
+  "ref": "T-9009",
+  "kind": "task",
+  "title": "Security review: Bluefin Analytics penetration findings",
+  "body": "Restricted penetration test findings for the security review, SOC 2 and the partner webhook endpoint.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "urgent"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-15T10:00:00Z"
+ },
+ {
+  "ref": "N-9010",
+  "kind": "note",
+  "title": "Northwind pilot interview recordings",
+  "body": "Raw interview recordings with Sofia Marchetti and Thijs de Vries about the pilot and onboarding.",
+  "data_class": "recordings.private",
+  "facets": {
+   "status": "pending"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T10:00:00Z"
+ }
+]

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Container entrypoint (plan D2): container fix-ups, then systemd as PID 1.
+# Run contract: docker run -d --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v <volume>:/data <image>
+set -euo pipefail
+
+# systemd decides it runs in a container from this variable (and cgroup/proc hints).
+export container="${container:-docker}"
+
+exec /sbin/init

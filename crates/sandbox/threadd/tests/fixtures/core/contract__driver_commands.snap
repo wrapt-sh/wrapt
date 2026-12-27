@@ -1,0 +1,60 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&DriverCommandsResponse { commands })"
+---
+{
+  "commands": [
+    {
+      "generation": 3,
+      "interrupt": false,
+      "kind": "send",
+      "refs": [
+        "T-205"
+      ],
+      "seq": 1,
+      "text": "run the tests"
+    },
+    {
+      "generation": 3,
+      "kind": "interrupt",
+      "seq": 2
+    },
+    {
+      "approval_id": "0190a1b2-0000-7000-8000-00000000001e",
+      "decision": "allow_thread",
+      "generation": 3,
+      "kind": "approve",
+      "message": "go ahead",
+      "seq": 3
+    },
+    {
+      "generation": 3,
+      "interrupt": true,
+      "kind": "switch_driver",
+      "seq": 4,
+      "to": "console"
+    },
+    {
+      "generation": 3,
+      "kind": "set_permission_mode",
+      "mode": "ask",
+      "seq": 5
+    },
+    {
+      "generation": 3,
+      "kind": "restart_driver",
+      "reason": "seat_rotated",
+      "seq": 6
+    },
+    {
+      "generation": 3,
+      "kind": "scrub_credentials",
+      "seq": 7
+    },
+    {
+      "generation": 3,
+      "kind": "stop",
+      "seq": 8
+    }
+  ]
+}

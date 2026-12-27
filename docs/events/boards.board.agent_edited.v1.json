@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.agent_edited`: an agent's write batch (or its undo) was applied to a\nboard. Counts only, no item content.",
+  "properties": {
+    "added": {
+      "description": "Items added.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "changed": {
+      "description": "Items changed or restored.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "doc_seq": {
+      "description": "The document sequence after the write.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "edit_id": {
+      "description": "The `boards.agent_edit` record (the revert token).",
+      "type": "string"
+    },
+    "kind": {
+      "description": "What the batch did: `add`, `update` or `revert`.",
+      "type": "string"
+    },
+    "on_behalf_of": {
+      "description": "The person the agent acted for.",
+      "type": "string"
+    },
+    "proposal": {
+      "description": "The proposal (`PC-n`) the batch applied, when a review or a policy applied it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "removed": {
+      "description": "Items removed (only an undo of the agent's own additions does).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "source_ref": {
+      "description": "The agent source (`TH-7`) the write is recorded under.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "edit_id",
+    "source_ref",
+    "kind",
+    "on_behalf_of",
+    "added",
+    "changed",
+    "removed",
+    "doc_seq"
+  ],
+  "title": "BoardAgentEditedV1",
+  "type": "object"
+}

@@ -1,0 +1,343 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shell.inbox_item i SET state = 'resolved', resolved_reason = $3, updated_at = $4, snoozed_until = NULL, version = i.version + 1, prior_state = NULL, prior_snoozed_until = NULL, prior_seen_at = NULL WHERE i.type_id = ANY($1) AND i.subject_ref = $2 AND i.lifecycle = 'condition' AND i.state IN ('open', 'snoozed') AND i.created_at <= $4 RETURNING i.id, i.recipient_id, i.type_id, i.class, i.severity, i.subject_ref, i.subject_id, i.source_ref, i.actor, i.title, i.body_md, i.group_key, i.dedupe_key, i.primary_action, i.lifecycle, i.state, i.snoozed_until, i.seen_at, i.due_at, i.resolved_reason, i.overflow, i.created_at, i.updated_at, i.version, i.prior_state, i.prior_snoozed_until, i.prior_seen_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recipient_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "recipient_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "type_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "class",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "class"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "severity",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "severity"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subject_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "source_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "source_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "actor",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "body_md",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "body_md"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "group_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "group_key"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "dedupe_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "dedupe_key"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "primary_action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "primary_action"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "lifecycle",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "lifecycle"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "snoozed_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "snoozed_until"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "due_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "due_at"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "resolved_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "resolved_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "overflow",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "overflow"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "prior_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "prior_state"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "prior_snoozed_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "prior_snoozed_until"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "prior_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "prior_seen_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "0fc595c260139fc33a8e0e0dc661d9143eacf4e1a09254059b38561ebe8f5c61"
+}

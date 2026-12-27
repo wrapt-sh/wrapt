@@ -1,0 +1,13 @@
+{
+  "name": "sdk-codex",
+  "marker": "[[scenario:sdk-codex]]",
+  "steps": [
+    { "tool": { "match": "^(exec_command|shell|shell_command)$",
+        "input_by_name": {
+          "exec_command": { "cmd": "printf 'wrapt-g4-sdk-codex\\n' > /data/workspace/sdk-codex.txt" },
+          "shell": { "command": ["bash", "-lc", "printf 'wrapt-g4-sdk-codex\\n' > /data/workspace/sdk-codex.txt"] },
+          "shell_command": { "command": "printf 'wrapt-g4-sdk-codex\\n' > /data/workspace/sdk-codex.txt" }
+        } } },
+    { "text": "sdk-codex finished." }
+  ]
+}

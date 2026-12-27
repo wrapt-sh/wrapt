@@ -1,0 +1,8 @@
+{
+  "name": "rotate-codex",
+  "marker": "[[scenario:rotate-codex]]",
+  "steps": [
+    { "tool": { "match": "wrapt_whoami$", "input": {} } },
+    { "text": "rotate-codex finished." }
+  ]
+}

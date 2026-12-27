@@ -1,0 +1,99 @@
+//! The errors of the contract.
+
+use wrapt_core::{ErrorCode, HasErrorCode};
+
+/// Why a [`SearchProvider`](crate::SearchProvider) could not answer.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ProviderError {
+    /// A transient failure (database timeout, restart): the caller may try again.
+    #[error("retryable: {0}")]
+    Retryable(String),
+    /// A failure a retry cannot fix.
+    #[error("permanent: {0}")]
+    Permanent(String),
+}
+
+/// Why a query failed. Messages name parameters and rules, never content.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SearchError {
+    /// The request is invalid; `pointer` is the JSON pointer of the offending parameter.
+    #[error("invalid query at {pointer}: {reason}")]
+    InvalidQuery {
+        /// The parameter, e.g. `/q`.
+        pointer: String,
+        /// The rule it broke.
+        reason: String,
+    },
+    /// A cursor was reused with a different query.
+    #[error("the cursor belongs to a different query")]
+    CursorMismatch,
+    /// The caller may not search (a scoped token without `search:read`).
+    #[error("forbidden: {0}")]
+    Forbidden(String),
+    /// The `project` is unknown or not reachable by the caller (never told apart, ADR-0112).
+    #[error("project not found")]
+    ProjectNotFound,
+    /// The query ran over its time budget.
+    #[error("search is unavailable")]
+    Unavailable,
+    /// A database or internal failure.
+    #[error("internal error: {0}")]
+    Internal(String),
+}
+
+impl SearchError {
+    /// An `invalid_query` error for `pointer`.
+    #[must_use]
+    pub fn invalid(pointer: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::InvalidQuery {
+            pointer: pointer.into(),
+            reason: reason.into(),
+        }
+    }
+}
+
+impl HasErrorCode for SearchError {
+    fn error_code(&self) -> ErrorCode {
+        match self {
+            Self::InvalidQuery { .. } => ErrorCode::InvalidQuery,
+            Self::CursorMismatch => ErrorCode::CursorMismatch,
+            Self::Forbidden(_) => ErrorCode::Forbidden,
+            Self::ProjectNotFound => ErrorCode::NotFound,
+            Self::Unavailable => ErrorCode::ServiceUnavailable,
+            Self::Internal(_) => ErrorCode::Internal,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_follow_the_plan() {
+        assert_eq!(
+            SearchError::invalid("/q", "x").error_code(),
+            ErrorCode::InvalidQuery
+        );
+        assert_eq!(
+            SearchError::CursorMismatch.error_code(),
+            ErrorCode::CursorMismatch
+        );
+        assert_eq!(
+            SearchError::Forbidden("x".into()).error_code(),
+            ErrorCode::Forbidden
+        );
+        assert_eq!(
+            SearchError::ProjectNotFound.error_code(),
+            ErrorCode::NotFound
+        );
+        assert_eq!(
+            SearchError::Unavailable.error_code(),
+            ErrorCode::ServiceUnavailable
+        );
+        assert_eq!(
+            SearchError::Internal("x".into()).error_code(),
+            ErrorCode::Internal
+        );
+    }
+}

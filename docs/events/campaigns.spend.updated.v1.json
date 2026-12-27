@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.spend.updated`.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "The changed fields.",
+      "type": "object"
+    },
+    "id": {
+      "description": "The entry id.",
+      "type": "string"
+    },
+    "imported_from": {
+      "description": "The ad platform the entry was imported from; absent for a hand entry.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "changes"
+  ],
+  "title": "SpendUpdatedV1",
+  "type": "object"
+}

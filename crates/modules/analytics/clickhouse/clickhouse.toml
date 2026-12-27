@@ -1,0 +1,12 @@
+# ClickHouse schema crate of the analytics module (DT2 plan, D5 and D8; read by `cargo xtask arch-check`).
+owner = "analytics"
+databases = ["analytics", "dim"]
+ledger = "analytics"
+
+# Objects that other owners' migrations may read (never alter, grant on or write).
+read_contract = [
+    "analytics.experiment_exposures",    # package G builds experiments.exposures_first from it (ADR-0061, ADR-0071)
+    "analytics.unit_account_v",          # Revenue: revenue per experiment arm (ADR-0075)
+    "analytics.person_overrides_dict",   # identity resolution for every analytics consumer (ADR-0062, ADR-0065)
+    "dim.crm_company_firmographics",     # Revenue: firmographics heatmap (ADR-0073, ADR-0082)
+]

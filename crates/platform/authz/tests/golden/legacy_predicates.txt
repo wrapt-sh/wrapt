@@ -1,0 +1,497 @@
+## member predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+  text[] []
+## member multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member predicate fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member classes fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member predicate fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member classes fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+  text[] []
+## member multi fixed-crm
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+## member predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+  text[] []
+## member multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+## member snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000011]
+  text[] []
+  text[] []
+## member-with-classes-and-group predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group predicate fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group classes fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group predicate fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group classes fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group multi fixed-crm
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+## member-with-classes-and-group predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+## member-with-classes-and-group snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000012, 00000000-0000-0000-0000-000000000077]
+  text[] ["crm.pii", "revenue"]
+  text[] ["crm.pii", "revenue"]
+## guest predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+  text[] []
+## guest multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest predicate fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest classes fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest predicate fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest classes fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+  text[] []
+## guest multi fixed-crm
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+## guest predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+  text[] []
+## guest multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+## guest snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool true
+  uuid[] [00000000-0000-0000-0000-000000000013]
+  text[] []
+  text[] []
+## admin predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+  text[] []
+## admin multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin predicate fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin classes fixed-crm existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin predicate fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin classes fixed-crm content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+  text[] []
+## admin multi fixed-crm
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+## admin predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+  text[] []
+## admin multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+## admin snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000014]
+  text[] []
+  text[] []
+## token predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+## token classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+## token predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["revenue"]
+## token classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and (e.data_class is null or e.data_class = any($3::text[])) and e.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["revenue"]
+  text[] ["revenue"]
+## token multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.data_classes <@ $3::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["revenue"]
+## token predicate fixed-crm existence
+(false)
+## token classes fixed-crm existence
+(false)
+## token predicate fixed-crm content
+(false)
+## token classes fixed-crm content
+(false)
+## token multi fixed-crm
+(false)
+## token predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["tasks", "notes"]
+## token classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["tasks", "notes"]
+## token predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.data_class is null or e.data_class = any($4::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["tasks", "notes"]
+  text[] ["revenue"]
+## token classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.data_class is null or e.data_class = any($4::text[])) and e.data_classes <@ $5::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["tasks", "notes"]
+  text[] ["revenue"]
+  text[] ["revenue"]
+## token multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.module = any($3::text[]) and d.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["tasks", "notes"]
+  text[] ["revenue"]
+## token snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000015]
+  text[] ["revenue"]
+  text[] ["revenue"]
+## limited-agent predicate fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.id = any($3::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+## limited-agent classes fixed-tasks existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.id = any($3::uuid[]))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+## limited-agent predicate fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.id = any($3::uuid[]) and (e.data_class is null or e.data_class = any($4::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+## limited-agent classes fixed-tasks content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.id = any($3::uuid[]) and (e.data_class is null or e.data_class = any($4::text[])) and e.data_classes <@ $5::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+  text[] []
+## limited-agent multi fixed-tasks
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.entity_id = any($3::uuid[]) and d.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+## limited-agent predicate fixed-crm existence
+(false)
+## limited-agent classes fixed-crm existence
+(false)
+## limited-agent predicate fixed-crm content
+(false)
+## limited-agent classes fixed-crm content
+(false)
+## limited-agent multi fixed-crm
+(false)
+## limited-agent predicate column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.module <> all($4::text[]) or e.id = any($5::uuid[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] ["tasks", "notes"]
+  text[] ["tasks"]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+## limited-agent classes column existence
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.module <> all($4::text[]) or e.id = any($5::uuid[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] ["tasks", "notes"]
+  text[] ["tasks"]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+## limited-agent predicate column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.module <> all($4::text[]) or e.id = any($5::uuid[])) and (e.data_class is null or e.data_class = any($6::text[])))
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] ["tasks", "notes"]
+  text[] ["tasks"]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+## limited-agent classes column content
+(((e.visibility = 'org' and not $1) or e.acl_principals && $2::uuid[]) and e.module = any($3::text[]) and (e.module <> all($4::text[]) or e.id = any($5::uuid[])) and (e.data_class is null or e.data_class = any($6::text[])) and e.data_classes <@ $7::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] ["tasks", "notes"]
+  text[] ["tasks"]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+  text[] []
+## limited-agent multi column
+(((d.visibility = 'org' and not $1) or d.acl_principals && $2::uuid[]) and d.module = any($3::text[]) and (d.module <> all($4::text[]) or d.entity_id = any($5::uuid[])) and d.data_classes <@ $6::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] ["tasks", "notes"]
+  text[] ["tasks"]
+  uuid[] [00000000-0000-0000-0000-000000000001, 00000000-0000-0000-0000-000000000002]
+  text[] []
+## limited-agent snapshot
+(((s.visibility = 'org' and not $1) or s.acl_principals && $2::uuid[]) and (s.data_class is null or s.data_class = any($3::text[])) and s.data_classes <@ $4::text[])
+  bool false
+  uuid[] [00000000-0000-0000-0000-000000000016]
+  text[] []
+  text[] []
+## system predicate fixed-tasks existence
+(true)
+## system classes fixed-tasks existence
+(true)
+## system predicate fixed-tasks content
+(true)
+## system classes fixed-tasks content
+(true)
+## system multi fixed-tasks
+(true)
+## system predicate fixed-crm existence
+(true)
+## system classes fixed-crm existence
+(true)
+## system predicate fixed-crm content
+(true)
+## system classes fixed-crm content
+(true)
+## system multi fixed-crm
+(true)
+## system predicate column existence
+(true)
+## system classes column existence
+(true)
+## system predicate column content
+(true)
+## system classes column content
+(true)
+## system multi column
+(true)
+## system snapshot
+(true)

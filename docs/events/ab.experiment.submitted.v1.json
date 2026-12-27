@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.submitted`.",
+  "properties": {
+    "by_agent": {
+      "default": false,
+      "description": "An agent submitted it on the owner's behalf.",
+      "type": "boolean"
+    },
+    "reviewers": {
+      "default": [],
+      "description": "The reviewer group the review request goes to (empty when the submission approved it).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "title": "ExperimentSubmittedV1",
+  "type": "object"
+}

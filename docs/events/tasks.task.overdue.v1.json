@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.overdue`, committed with its per-date marker.",
+  "properties": {
+    "assignee_id": {
+      "description": "Assignee whose local date was used.",
+      "type": "string"
+    },
+    "due_date": {
+      "description": "Due date that triggered this notice.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "assignee_id",
+    "due_date"
+  ],
+  "title": "OverdueV1",
+  "type": "object"
+}

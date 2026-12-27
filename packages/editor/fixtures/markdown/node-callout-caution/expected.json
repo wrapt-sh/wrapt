@@ -1,0 +1,22 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "callout",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "Be careful."
+            }
+          ]
+        }
+      ],
+      "attrs": {
+        "variant": "danger"
+      }
+    }
+  ]
+}

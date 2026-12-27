@@ -1,0 +1,24 @@
+[package]
+name = "wrapt-plugins-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The plugins service contract (ADR-0115, PL1b): the install-state DTOs, errors, `PluginsService`,
+# the purge contract a plugin registers (`PluginPurge`) and the narrow privacy-coordination trait
+# the purge safeguards are asked through (`PurgeSafeguards`). Like every -api crate it depends only
+# on wrapt-core and pure crates (ADR-0002).
+[dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["utoipa"] }
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[lints]
+workspace = true

@@ -1,0 +1,46 @@
+//! The shell contract (ADR-0090, C8 and C14): proposals, Inbox types, comments, events and time zones.
+//! Modules implement [`ApplyHandler`], [`InboxDescriber`] and [`ConditionCheck`] against this
+//! crate alone (ADR-0002).
+
+#![warn(missing_docs)]
+
+mod comments;
+mod error;
+pub mod events;
+mod inbox;
+mod names;
+pub mod proposals;
+mod views;
+mod zones;
+
+pub use comments::{
+    Comment, CommentAnchor, CommentId, CommentPage, CommentPolicy, CommentService, NewComment,
+};
+pub use error::ShellError;
+pub use inbox::{
+    ConditionCheck, ConditionItem, EventView, InboxDescriber, InboxDraft, InboxItemId,
+    InboxService, InboxTypeSpec, RaiseKind, RaiseOutcome, Raised,
+};
+pub use names::{
+    Channel, DiffValueType, InboxClass, ItemState, Lifecycle, Operation, ParseNameError,
+    PrimaryAction, ProposalClass, ProposalState, RejectReason, Severity,
+};
+pub use proposals::{
+    Applied, AppliedSummary, ApplyCall, ApplyError, ApplyHandler, Attempt, DiffDoc, DiffField,
+    DiffRow, DiffSender, DiffSource, GateOutcome, PolicyFloor, Proposal, ProposalAcl,
+    ProposalDecision, ProposalDraft, ProposalError, ProposalId, ProposalService, ProposalSource,
+    ProposalTransition, ProposalView, RevertCall, Reverted, SettleError, Settled, Submitted,
+    Target, Validated,
+};
+pub use views::{SavedView, SavedViewReader};
+pub use zones::TimeZones;
+
+/// Module short names the shell uses for events, scopes and REST (ADR-0090 "Names and states").
+pub mod module_names {
+    /// Inbox items.
+    pub const INBOX: &str = "inbox";
+    /// Comments.
+    pub const COMMENTS: &str = "comments";
+    /// Proposals and their review queue.
+    pub const REVIEW: &str = "review";
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-local-setup-step"
+description = "Enables the local_setup_step command without any pre-configured scope."
+commands.allow = ["local_setup_step"]
+
+[[permission]]
+identifier = "deny-local-setup-step"
+description = "Denies the local_setup_step command without any pre-configured scope."
+commands.deny = ["local_setup_step"]

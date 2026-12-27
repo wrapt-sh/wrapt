@@ -1,0 +1,38 @@
+{
+  "plugin": {
+    "id": "notes",
+    "name": "Notes",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/notes",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "loops": ">=0.1, <1"
+    }
+  },
+  "native": {
+    "api_crate": "crates/modules/notes/api",
+    "impl_crate": "crates/modules/notes/impl",
+    "schema": "notes",
+    "legacy_module": "notes",
+    "migrations": "crates/modules/notes/impl/migrations",
+    "key_prefixes": [
+      "N"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "notes:read"
+    ]
+  }
+}

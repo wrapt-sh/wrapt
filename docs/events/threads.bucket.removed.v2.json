@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "ThreadAgent": {
+      "description": "The agent CLI that works in the thread.",
+      "oneOf": [
+        {
+          "const": "claude",
+          "description": "Claude Code.",
+          "type": "string"
+        },
+        {
+          "const": "codex",
+          "description": "Codex (configured off until `threads.codex_enabled`, plan D14).",
+          "type": "string"
+        },
+        {
+          "const": "opencode",
+          "description": "OpenCode (ADR-0118 OS5c-1): models of Anthropic or OpenAI through API-key accounts,\nfull access only, chat only (`threads.opencode_enabled`).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.bucket.removed`, version 2: as version 1, and `agent` can be `opencode` (an API-key\nbucket, ADR-0118 OS5c-1). Version 1 events are upcast unchanged.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/ThreadAgent",
+      "description": "The provider's agent: `claude` for an Anthropic bucket, `codex` for an OpenAI one,\n`opencode` for an API-key bucket."
+    },
+    "bucket_id": {
+      "description": "The bucket id.",
+      "type": "string"
+    },
+    "by": {
+      "description": "The administrator who removed it.",
+      "type": "string"
+    },
+    "label": {
+      "description": "The bucket label.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bucket_id",
+    "label",
+    "agent",
+    "by"
+  ],
+  "title": "BucketRemovedV2",
+  "type": "object"
+}

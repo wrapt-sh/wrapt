@@ -1,0 +1,104 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: report
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "as_of": "2026-03-31",
+  "windows": [
+    {
+      "key": "today",
+      "label": "Today",
+      "from": "2026-03-31",
+      "to": "2026-03-31",
+      "gross_cents": 1500,
+      "refunds_cents": 0,
+      "fees_cents": 45,
+      "net_cents": 1500
+    },
+    {
+      "key": "d7",
+      "label": "Last 7 days",
+      "from": "2026-03-25",
+      "to": "2026-03-31",
+      "gross_cents": 61500,
+      "refunds_cents": 0,
+      "fees_cents": 1845,
+      "net_cents": 61500
+    },
+    {
+      "key": "d30",
+      "label": "Last 30 days",
+      "from": "2026-03-02",
+      "to": "2026-03-31",
+      "gross_cents": 68500,
+      "refunds_cents": 1000,
+      "fees_cents": 2055,
+      "net_cents": 67500
+    },
+    {
+      "key": "prev30",
+      "label": "Previous 30 days",
+      "from": "2026-01-31",
+      "to": "2026-03-01",
+      "gross_cents": 6000,
+      "refunds_cents": 0,
+      "fees_cents": 180,
+      "net_cents": 6000
+    },
+    {
+      "key": "all",
+      "label": "All time",
+      "from": null,
+      "to": "2026-03-31",
+      "gross_cents": 83500,
+      "refunds_cents": 1000,
+      "fees_cents": 2505,
+      "net_cents": 82500
+    }
+  ],
+  "series": [
+    {
+      "date": "2026-03-02",
+      "monthly_cents": 3000,
+      "prepayments_cents": 0,
+      "refunds_cents": 0,
+      "fees_cents": 90
+    },
+    {
+      "date": "2026-03-15",
+      "monthly_cents": 4000,
+      "prepayments_cents": 0,
+      "refunds_cents": 1000,
+      "fees_cents": 120
+    },
+    {
+      "date": "2026-03-25",
+      "monthly_cents": 0,
+      "prepayments_cents": 60000,
+      "refunds_cents": 0,
+      "fees_cents": 1800
+    },
+    {
+      "date": "2026-03-31",
+      "monthly_cents": 1500,
+      "prepayments_cents": 0,
+      "refunds_cents": 0,
+      "fees_cents": 45
+    }
+  ],
+  "prepayments": [
+    {
+      "date": "2026-03-25",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdE",
+        "name": "Ember Games",
+        "company": null
+      },
+      "what": "Business, billed yearly",
+      "amount_cents": 60000
+    }
+  ]
+}

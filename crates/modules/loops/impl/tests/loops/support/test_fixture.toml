@@ -1,0 +1,43 @@
+# A workflow template that exists only in tests: its body is the scriptable fixture. It has the
+# digest's shape so the engine tests can run a `workflow` loop without the real digest's rules.
+id = "test_fixture"
+rev = 1
+name = "Test fixture"
+description = "A scripted workflow used by the engine tests."
+class = "workflow"
+
+[trigger]
+cron = "0 8 * * 1"
+timezone = "UTC"
+catch_up = "none"
+
+[writes]
+tools = ["notes.create"]
+
+[output]
+policy = "direct"
+task_mode = "suggest"
+
+[requires]
+modules = ["tasks", "notes"]
+
+[[inputs]]
+name = "space"
+type = "string"
+required = true
+description = "A space id (unused)."
+
+[[inputs]]
+name = "parent"
+type = "string"
+required = false
+description = "A parent page (unused)."
+
+[[inputs]]
+name = "period_days"
+type = "integer"
+required = false
+default = 7
+min = 1
+max = 90
+description = "A period (unused)."

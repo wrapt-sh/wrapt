@@ -1,0 +1,180 @@
+# Tables that must carry a `project_id` column (ADR-0112, PJ1a T7). `cargo xtask arch-check`
+# fails when a listed table has no migration adding the column. PJ1a ships the graph, PJ1b the four
+# platform consumers; a module package adds its rows when it adopts projects, so unlisted tables are
+# never blocked.
+[[table]]
+name = "graph.entity"
+
+[[table]]
+name = "search.document"
+
+# PJ4S: the other projects a row is shared with (meetings); a defaulted `uuid[]`, expand only.
+[[table]]
+name = "graph.entity"
+column = "shared_project_ids"
+
+[[table]]
+name = "search.document"
+column = "shared_project_ids"
+
+[[table]]
+name = "events.activity"
+
+[[table]]
+name = "identity.agent_grant"
+
+[[table]]
+name = "shell.inbox_item"
+
+# `threads.thread` keeps its old `project_id` (a Threads project id) for the previous release; the
+# platform project is a second column (ADR-0112 "Absorbing the Threads projects", PJ5).
+[[table]]
+name = "threads.thread"
+column = "platform_project_id"
+
+# Loops (PJ5): the loop and its runs; versions, triggers, run events and outputs inherit.
+[[table]]
+name = "loops.loop"
+
+[[table]]
+name = "loops.run"
+
+# Boards (PJ5): the board and the folder; members, versions, the item index, agent edits and the
+# document tables inherit, and `boards.user_shortcut` stays workspace-level (per person).
+[[table]]
+name = "boards.board"
+
+[[table]]
+name = "boards.folder"
+
+# PJ3: Tasks. `tasks.task` keeps the Threads `project_id` (frozen), so its platform project is
+# `platform_project_id` (ADR-0112, "Absorbing the Threads projects").
+[[table]]
+name = "tasks.task"
+column = "platform_project_id"
+
+[[table]]
+name = "tasks.label"
+
+[[table]]
+name = "tasks.task_type"
+
+[[table]]
+name = "tasks.custom_field_def"
+
+# PJ3: Notes. A note carries its space's project (denormalised for the visibility predicate).
+[[table]]
+name = "notes.space"
+
+[[table]]
+name = "notes.note"
+
+[[table]]
+name = "crm.pipeline"
+
+[[table]]
+name = "crm.company"
+
+[[table]]
+name = "crm.company_domain"
+
+[[table]]
+name = "crm.person"
+
+[[table]]
+name = "crm.person_email"
+
+[[table]]
+name = "crm.custom_field_def"
+
+[[table]]
+name = "crm.web_day_asof"
+
+[[table]]
+name = "crm.signal_rule"
+
+[[table]]
+name = "campaigns.campaign"
+
+[[table]]
+name = "outreach.draft"
+
+[[table]]
+name = "outreach.send_request"
+
+[[table]]
+name = "analytics.property"
+
+[[table]]
+name = "analytics.annotation"
+
+[[table]]
+name = "product.dashboard"
+
+[[table]]
+name = "product.saved_insight"
+
+[[table]]
+name = "experiments.experiment"
+
+[[table]]
+name = "experiments.flag"
+
+[[table]]
+name = "experiments.layer"
+
+[[table]]
+name = "revenue.source"
+
+
+[[table]]
+name = "meetings.meeting"
+
+[[table]]
+name = "meetings.series"
+
+# PJ4S: meetings shared with other projects: the share table and its local mirror array.
+[[table]]
+name = "meetings.meeting_project"
+
+[[table]]
+name = "meetings.meeting"
+column = "shared_project_ids"
+
+[[table]]
+name = "shell.proposal"
+
+# PL8: documents of service plugins are scoped to one project (ADR-0115 section 7).
+[[table]]
+name = "plugins.plugin_data"
+
+# Directory (DR3): every table with a project; `account` is nullable until its source has one.
+[[table]]
+name = "directory.person"
+
+[[table]]
+name = "directory.organization"
+
+[[table]]
+name = "directory.identifier"
+
+[[table]]
+name = "directory.identifier_assertion"
+
+[[table]]
+name = "directory.relation"
+
+[[table]]
+name = "directory.relation_assertion"
+
+[[table]]
+name = "directory.attribute"
+
+[[table]]
+name = "directory.merge_record"
+
+[[table]]
+name = "directory.decision"
+
+[[table]]
+name = "directory.match_override"

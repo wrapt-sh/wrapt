@@ -1,0 +1,161 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$defs": {
+    "BillingInterval": {
+      "description": "The billing interval of the subscription behind a movement or a customer state.",
+      "oneOf": [
+        {
+          "const": "month",
+          "description": "Monthly.",
+          "type": "string"
+        },
+        {
+          "const": "quarter",
+          "description": "Quarterly.",
+          "type": "string"
+        },
+        {
+          "const": "year",
+          "description": "Yearly.",
+          "type": "string"
+        }
+      ]
+    },
+    "MovementType": {
+      "description": "The kind of a customer-level MRR movement (PRD-09 section 5).",
+      "oneOf": [
+        {
+          "const": "new",
+          "description": "First paid subscription.",
+          "type": "string"
+        },
+        {
+          "const": "expansion",
+          "description": "MRR went up.",
+          "type": "string"
+        },
+        {
+          "const": "contraction",
+          "description": "MRR went down.",
+          "type": "string"
+        },
+        {
+          "const": "churn",
+          "description": "MRR went to zero.",
+          "type": "string"
+        },
+        {
+          "const": "reactivation",
+          "description": "Paying again after a churn.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.movement.recorded`: a movement effective within the recorded window.",
+  "properties": {
+    "account_ref": {
+      "default": null,
+      "description": "`<namespace>:<account_id>` when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "billing_interval": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BillingInterval"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Interval of the subscription."
+    },
+    "company_ref": {
+      "default": null,
+      "description": "CRM company id (UUID text) when mapped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "currency": {
+      "description": "Currency.",
+      "type": "string"
+    },
+    "effective_at": {
+      "description": "When it took effect.",
+      "type": "string"
+    },
+    "inferred": {
+      "description": "True for revenue-stopped churn inferred from missing payments.",
+      "type": "boolean"
+    },
+    "l8_threshold_cents": {
+      "default": null,
+      "description": "Contraction threshold the CRM rule L-8 applies, minor units (`revenue.l8_threshold_cents`).",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "movement_id": {
+      "description": "Stable id of what caused the movement (D14).",
+      "type": "string"
+    },
+    "movement_type": {
+      "$ref": "#/$defs/MovementType",
+      "description": "The kind."
+    },
+    "mrr_after_cents": {
+      "description": "Customer MRR after, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "mrr_before_cents": {
+      "description": "Customer MRR before, minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "mrr_delta_cents": {
+      "description": "MRR change in minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "revision_at": {
+      "description": "Ledger revision, monotonic per customer (D15 `as_of`).",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "description": "Stripe customer id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "stripe_customer_id",
+    "movement_id",
+    "movement_type",
+    "mrr_delta_cents",
+    "mrr_before_cents",
+    "mrr_after_cents",
+    "currency",
+    "effective_at",
+    "inferred",
+    "revision_at"
+  ],
+  "title": "MovementRecordedV1",
+  "type": "object"
+}

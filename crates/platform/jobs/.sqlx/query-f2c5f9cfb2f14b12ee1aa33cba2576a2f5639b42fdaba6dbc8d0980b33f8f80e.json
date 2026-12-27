@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.workflow_run SET state=$2, step=$3, seq=$4, data=$5, waiting_for=$6, timeout_step=$7, wake_at=$8, resume=$9, current_job_id=$10, updated_at=$11 WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Jsonb",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2c5f9cfb2f14b12ee1aa33cba2576a2f5639b42fdaba6dbc8d0980b33f8f80e"
+}

@@ -1,0 +1,36 @@
+{
+  "plugin": {
+    "id": "thr",
+    "name": "thr",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/thr",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/thr/api",
+    "impl_crate": "crates/modules/thr/impl",
+    "schema": "fx_thr",
+    "legacy_module": "thr",
+    "migrations": "crates/modules/thr/impl/migrations",
+    "key_prefixes": [
+      "TH"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "fx_thr:read"
+    ]
+  }
+}

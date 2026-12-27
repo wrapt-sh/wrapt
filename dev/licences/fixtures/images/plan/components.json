@@ -1,0 +1,8 @@
+{
+  "components": [
+    { "id": "cargo-binstall", "version": "1.10.0", "licence": "GPL-3.0", "copyleft": "gpl", "source": "https://example.test/cargo-binstall/archive/v1.10.0.tar.gz" },
+    { "id": "bun", "version": "1.2.0", "licence": "MIT; LGPL-2.0 (JavaScriptCore)", "copyleft": "lgpl", "source": "https://example.test/bun/archive/v1.2.0.tar.gz" },
+    { "id": "mise", "version": "2025.1.0", "licence": "MIT", "copyleft": "none", "source": "https://example.test/mise" },
+    { "id": "claude-code", "version": "2.0.0", "licence": "proprietary", "copyleft": "proprietary-excluded" }
+  ]
+}

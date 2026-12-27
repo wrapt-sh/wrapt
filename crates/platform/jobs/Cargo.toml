@@ -1,0 +1,39 @@
+[package]
+name = "wrapt-jobs"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../core", features = ["sqlx"] }
+wrapt-db = { path = "../db" }
+wrapt-config = { path = "../config" }
+sqlx.workspace = true
+uuid.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+thiserror.workspace = true
+tracing.workspace = true
+futures-core.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+croner.workspace = true
+fastrand.workspace = true
+toml.workspace = true
+regex.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-testkit = { path = "../testkit", features = ["jobs"] }
+wrapt-fixture-widgets = { path = "../../fixtures/widgets" }
+wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }
+rstest.workspace = true
+proptest.workspace = true
+futures-util.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

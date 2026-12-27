@@ -1,0 +1,10 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&hit)
+---
+{
+  "generation": 3,
+  "lease_fence": 41,
+  "resets_at": "2026-10-25T14:00:00Z",
+  "signal": "limit_hit"
+}

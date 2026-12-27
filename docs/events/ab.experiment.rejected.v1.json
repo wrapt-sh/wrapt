@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.rejected`.",
+  "properties": {
+    "reason": {
+      "description": "Why it was sent back.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "ExperimentRejectedV1",
+  "type": "object"
+}

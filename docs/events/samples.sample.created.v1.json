@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "SampleStatus": {
+      "description": "The workflow status of a sample.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "Still to do (the default).",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Finished.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `samples.sample.created` (version 1): a snapshot of the new sample.",
+  "properties": {
+    "number": {
+      "description": "The number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/SampleStatus",
+      "description": "The status."
+    },
+    "title": {
+      "description": "The title.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "status"
+  ],
+  "title": "SampleCreatedV1",
+  "type": "object"
+}

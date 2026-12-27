@@ -1,0 +1,64 @@
+[package]
+name = "wrapt-http"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../core", features = ["sqlx", "utoipa"] }
+wrapt-authz = { path = "../authz" }
+wrapt-db = { path = "../db" }
+wrapt-graph = { path = "../graph" }
+axum.workspace = true
+tower = { workspace = true, features = ["util"] }
+tower-http = { workspace = true, features = ["compression-gzip", "compression-br"] }
+serde_path_to_error.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+http-body-util.workspace = true
+bytes.workspace = true
+form_urlencoded.workspace = true
+garde.workspace = true
+governor.workspace = true
+ipnet.workspace = true
+subtle.workspace = true
+sha2.workspace = true
+base64.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+jiff.workspace = true
+thiserror.workspace = true
+futures-util.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[features]
+# `testing::StaticAuthenticator` and test switches for other crates' tests. Off by default.
+testing = []
+
+[dev-dependencies]
+# The crate's own integration tests use the `testing` feature.
+wrapt-http = { path = ".", features = ["testing"] }
+wrapt-identity = { path = "../identity" }
+wrapt-testkit = { path = "../testkit", features = ["events"] }
+wrapt-events = { path = "../events" }
+wrapt-realtime = { path = "../realtime" }
+wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }
+schemars.workspace = true
+tokio-tungstenite.workspace = true
+wrapt-fixture-widgets = { path = "../../fixtures/widgets", features = ["http"] }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
+tracing-subscriber.workspace = true
+rstest.workspace = true
+flate2.workspace = true
+proptest.workspace = true
+jsonschema.workspace = true
+
+[lints]
+workspace = true

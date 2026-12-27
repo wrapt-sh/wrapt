@@ -1,0 +1,397 @@
+[
+  {
+    "t": "session",
+    "session_id": "ses_fictional0001"
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": null,
+      "origin": "chat",
+      "kind": "system",
+      "data": {
+        "code": "session.started",
+        "session_id": "ses_fictional0001",
+        "text": "OpenCode session started"
+      }
+    }
+  },
+  {
+    "t": "state",
+    "busy": true
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "turn.started",
+      "data": {}
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "reasoning",
+      "data": {
+        "summary": "A safe summary"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent.delta",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "Hel"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent.delta",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "lo"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent",
+      "data": {
+        "msg_id": "<msg_1>",
+        "text": "Hello"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "call-1",
+        "family": "shell",
+        "name": "shell",
+        "input": {
+          "command": "printf one"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "call-1",
+        "status": "ok",
+        "family": "shell",
+        "name": "shell",
+        "output": "one",
+        "exit_code": 0
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "call-2",
+        "family": "mcp",
+        "name": "meetings_search",
+        "server": "wrapt",
+        "module": "meetings",
+        "input": {
+          "code": "return await tools[\"wrapt\"].meetings_search({});"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "call-2",
+        "status": "ok",
+        "family": "mcp",
+        "name": "meetings_search",
+        "output": "{\"items\":[]}"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "call-3",
+        "family": "edit",
+        "name": "write",
+        "input": {
+          "path": "/data/workspace/new.ts",
+          "content": "x"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "call-3",
+        "status": "ok",
+        "family": "edit",
+        "name": "write"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "file.changed",
+      "data": {
+        "path": "new.ts",
+        "change": "created"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "call-4",
+        "family": "edit",
+        "name": "edit",
+        "input": {
+          "path": "/data/workspace/existing.ts"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "call-4",
+        "status": "ok",
+        "family": "edit",
+        "name": "edit"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "file.changed",
+      "data": {
+        "path": "existing.ts",
+        "change": "modified"
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.started",
+      "data": {
+        "call_id": "call-5",
+        "family": "shell",
+        "name": "shell",
+        "input": {
+          "command": "false"
+        }
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "tool.completed",
+      "data": {
+        "call_id": "call-5",
+        "status": "error",
+        "family": "shell",
+        "name": "shell",
+        "exit_code": 1
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "plan.updated",
+      "data": {
+        "items": [
+          {
+            "text": "Complete",
+            "status": "completed"
+          },
+          {
+            "text": "Next",
+            "status": "pending"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent.delta",
+      "data": {
+        "msg_id": "<msg_2>",
+        "text": "Done."
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "message.agent",
+      "data": {
+        "msg_id": "<msg_2>",
+        "text": "Done."
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "context.report",
+      "data": {
+        "used": 1500,
+        "window": 1000000
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "usage",
+      "data": {
+        "model": "anthropic/claude-opus-5-5",
+        "input": 12,
+        "cache_read": 4,
+        "cache_write": 2,
+        "output": 8
+      }
+    }
+  },
+  {
+    "t": "event",
+    "event": {
+      "event_id": "<event_id>",
+      "at": "<at>",
+      "turn": "<turn>",
+      "origin": "chat",
+      "kind": "turn.completed",
+      "data": {
+        "status": "done"
+      }
+    }
+  },
+  {
+    "t": "state",
+    "busy": false
+  },
+  {
+    "t": "stopped"
+  }
+]

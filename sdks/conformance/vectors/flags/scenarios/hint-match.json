@@ -1,0 +1,77 @@
+{
+  "name": "hint-match",
+  "targets": ["core", "web"],
+  "payload": {
+    "format": 1,
+    "client_key": "sdk-web-example",
+    "kind": "browser",
+    "payload_version": "17",
+    "features": {
+      "new-checkout": {
+        "defaultValue": false,
+        "rules": [
+          {
+            "key": "AB-1",
+            "seed": "0123456789abcdef",
+            "hashVersion": 2,
+            "hashAttribute": "visitor_id",
+            "variations": [false, true],
+            "weights": [0.5, 0.5],
+            "coverage": 1,
+            "meta": [
+              {
+                "key": "A"
+              },
+              {
+                "key": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "experiments": {
+      "AB-1": {
+        "id": "018f2b6c-1111-7000-8000-000000000001",
+        "unit_type": "visitor",
+        "phase": 2
+      }
+    }
+  },
+  "identity": {
+    "anonymousId": "018f2b6c-0000-7000-8000-000000000004"
+  },
+  "hint": {
+    "assigned": {
+      "AB-1": "B"
+    },
+    "source": "server"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": ["AB-1"]
+    }
+  ],
+  "expect": {
+    "exposures": [
+      {
+        "experiment_key": "AB-1",
+        "experiment_id": "018f2b6c-1111-7000-8000-000000000001",
+        "phase": 2,
+        "variation_key": "B",
+        "variation_index": 1,
+        "unit_type": "visitor",
+        "unit_id": "018f2b6c-0000-7000-8000-000000000004",
+        "flag_key": "new-checkout",
+        "hash_version": 2,
+        "sdk": "<any>",
+        "sdk_version": "<any>",
+        "source": "server"
+      }
+    ],
+    "stats": {
+      "exposures": 1
+    }
+  }
+}

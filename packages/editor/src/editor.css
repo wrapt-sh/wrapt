@@ -1,0 +1,1241 @@
+/*
+ * @wrapt/editor styles (ADR-0022, plan D12). Plain CSS over the design tokens of
+ * `@wrapt/ui/tokens.css`: no colour literals (`pnpm --filter @wrapt/ui colors:check` scans this
+ * file) and no Tailwind. Our own DOM uses `wrapt-` classes; the ProseMirror and TipTap DOM is
+ * styled through `.wrapt-prose`. Light and dark come from the tokens.
+ */
+
+/* ---------------------------------------------------------------- frame */
+
+.wrapt-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--fs-base);
+  line-height: var(--lh);
+  letter-spacing: var(--ls-body);
+}
+
+.wrapt-editor:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--ring-focus);
+}
+
+.wrapt-editor[data-readonly='true'] {
+  background: var(--bg);
+}
+
+.wrapt-editor__content {
+  min-width: 0;
+}
+
+.wrapt-editor__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 10px 6px;
+}
+
+/* Minimum heights per preset; the skeleton uses the same so nothing jumps when the editor loads. */
+.wrapt-editor[data-preset='comment'] .wrapt-prose,
+.wrapt-editor--loading[data-preset='comment'] .wrapt-skeleton {
+  min-height: 64px;
+}
+
+.wrapt-editor[data-preset='draft'] .wrapt-prose,
+.wrapt-editor--loading[data-preset='draft'] .wrapt-skeleton {
+  min-height: 40px;
+}
+
+.wrapt-editor[data-preset='description'] .wrapt-prose,
+.wrapt-editor--loading[data-preset='description'] .wrapt-skeleton {
+  min-height: 120px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose,
+.wrapt-editor--loading[data-preset='note'] .wrapt-skeleton {
+  min-height: 72px;
+}
+
+.wrapt-skeleton {
+  margin: 10px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
+.wrapt-editor--loading > .wrapt-skeleton {
+  animation: wrapt-pulse 1.4s var(--ease) infinite alternate;
+}
+
+@keyframes wrapt-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapt-editor--loading > .wrapt-skeleton {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.wrapt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wrapt-toolbar [aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Phone (OS3e): one scrolling row of 44 px targets. */
+@media (max-width: 767px) {
+  .wrapt-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .wrapt-toolbar button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- alert, counter, helpers */
+
+.wrapt-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--bad-ink);
+  font-size: var(--fs-md);
+}
+
+.wrapt-alert > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wrapt-counter {
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapt-counter[data-over='true'] {
+  color: var(--bad-ink);
+  font-weight: 500;
+}
+
+.wrapt-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------- the editable surface */
+
+.wrapt-prose {
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The focus indicator is kept (ADR-0022): the ring on the frame and an outline on the surface. */
+.wrapt-prose:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+
+.wrapt-prose > * + * {
+  margin-top: 0.6em;
+}
+
+.wrapt-prose p {
+  margin: 0;
+}
+
+/* placeholder text (TipTap's Placeholder puts the text in data-placeholder) */
+.wrapt-prose .is-empty::before {
+  float: left;
+  height: 0;
+  color: var(--fg-3);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.wrapt-prose h1,
+.wrapt-prose h2,
+.wrapt-prose h3 {
+  margin: 1.1em 0 0.4em;
+  font-weight: 600;
+  letter-spacing: var(--ls-heading);
+  line-height: 1.3;
+}
+
+.wrapt-prose > :first-child {
+  margin-top: 0;
+}
+
+.wrapt-prose h1 {
+  font-size: var(--fs-2xl);
+}
+
+.wrapt-prose h2 {
+  font-size: var(--fs-xl);
+}
+
+.wrapt-prose h3 {
+  font-size: var(--fs-lg);
+}
+
+.wrapt-prose ul,
+.wrapt-prose ol {
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+/* Tailwind's preflight sets `list-style: none` on lists; prose brings the markers back. */
+.wrapt-prose ul {
+  list-style: disc outside;
+}
+
+.wrapt-prose ol {
+  list-style: decimal outside;
+}
+
+.wrapt-prose ul ul {
+  list-style-type: circle;
+}
+
+.wrapt-prose ul ul ul {
+  list-style-type: square;
+}
+
+.wrapt-prose li > p + *,
+.wrapt-prose li > * + p {
+  margin-top: 0.3em;
+}
+
+.wrapt-prose ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.wrapt-prose ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.wrapt-prose ul[data-type='taskList'] > li > label {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.wrapt-prose ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.wrapt-prose ul[data-type='taskList'] > li[data-checked='true'] > div {
+  color: var(--fg-3);
+  text-decoration: line-through;
+}
+
+.wrapt-prose input[type='checkbox'] {
+  accent-color: var(--primary);
+}
+
+.wrapt-prose blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--line-2);
+  color: var(--fg-2);
+}
+
+.wrapt-prose hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.wrapt-prose a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wrapt-prose mark {
+  border-radius: var(--r-xs);
+  /* color-check-ignore: tint of a theme token; --warn is bright in both themes, so --fg on it fails in dark */
+  background: color-mix(in oklab, var(--warn) 35%, var(--surface));
+  color: var(--fg);
+}
+
+.wrapt-prose code {
+  padding: 1px 4px;
+  border-radius: var(--r-xs);
+  background: var(--sunken);
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+.wrapt-prose pre {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+}
+
+.wrapt-prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+/* tables: one paragraph per cell */
+.wrapt-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.wrapt-prose th,
+.wrapt-prose td {
+  min-width: 1em;
+  padding: 4px 8px;
+  border: 1px solid var(--line-2);
+  vertical-align: top;
+  text-align: left;
+}
+
+.wrapt-prose th {
+  background: var(--sunken);
+  font-weight: 600;
+}
+
+.wrapt-prose .selectedCell {
+  background: var(--selected);
+}
+
+/* toggles (TipTap Details: button, summary, content) */
+.wrapt-prose [data-type='details'] {
+  display: flex;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.wrapt-prose [data-type='details'] > button {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+}
+
+.wrapt-prose [data-type='details'] > button::before {
+  display: inline-block;
+  content: '\25B8';
+}
+
+.wrapt-prose [data-type='details'].is-open > button::before {
+  content: '\25BE';
+}
+
+.wrapt-prose [data-type='details'] > button:hover {
+  background: var(--hover);
+}
+
+.wrapt-prose [data-type='details'] > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.wrapt-prose [data-type='details'] summary {
+  display: block;
+  font-weight: 500;
+  list-style: none;
+}
+
+.wrapt-prose [data-type='detailsContent'] {
+  margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+.wrapt-prose [data-type='detailsContent'][hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Wrapt nodes */
+
+/* @mention keeps its plain rendering */
+.wrapt-prose [data-type='mention'] {
+  padding: 0 3px;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.wrapt-ref {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.wrapt-ref__chip {
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.wrapt-card,
+.wrapt-child-page,
+.harness-image,
+.harness-file {
+  margin: 0.6em 0;
+}
+
+.wrapt-card__body {
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+
+.wrapt-child-page__body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.wrapt-child-page__body:hover {
+  background: var(--hover);
+}
+
+.harness-image__figure {
+  display: block;
+  margin: 0;
+}
+
+.harness-image__img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-sm);
+}
+
+.harness-image__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 12px;
+  border: 1px dashed var(--line-control);
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  color: var(--fg-2);
+}
+
+.harness-image figcaption {
+  margin-top: 4px;
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.harness-file__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+
+.harness-file__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.harness-file__size {
+  margin-left: auto;
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+}
+
+/* callouts: an icon and a hidden label say the variant, the colour backs it up */
+.wrapt-callout {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-left-width: 4px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+}
+
+.wrapt-callout__icon {
+  position: relative;
+  flex: none;
+  margin-top: 2px;
+}
+
+.wrapt-callout__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.wrapt-callout[data-variant='info'] {
+  border-left-color: var(--accent);
+}
+
+.wrapt-callout[data-variant='info'] .wrapt-callout__icon {
+  color: var(--accent-ink);
+}
+
+.wrapt-callout[data-variant='success'] {
+  border-left-color: var(--good);
+}
+
+.wrapt-callout[data-variant='success'] .wrapt-callout__icon {
+  color: var(--good-ink);
+}
+
+.wrapt-callout[data-variant='warning'] {
+  border-left-color: var(--warn);
+}
+
+.wrapt-callout[data-variant='warning'] .wrapt-callout__icon {
+  color: var(--warn-ink);
+}
+
+.wrapt-callout[data-variant='danger'] {
+  border-left-color: var(--bad);
+}
+
+.wrapt-callout[data-variant='danger'] .wrapt-callout__icon {
+  color: var(--bad-ink);
+}
+
+.ProseMirror-selectednode > .wrapt-card__body,
+.ProseMirror-selectednode > .harness-file__row,
+.ProseMirror-selectednode > .harness-image__figure,
+.ProseMirror-selectednode > .wrapt-child-page__body,
+.wrapt-ref.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ProseMirror-gapcursor::after {
+  border-top-color: var(--fg);
+}
+
+/* ---------------------------------------------------------------- collaboration */
+
+/* A remote caret: a bar in the person's slot colour (inline border-color) with their name above. */
+.wrapt-caret {
+  position: relative;
+  margin-right: -1px;
+  margin-left: -1px;
+  border-right: 2px solid;
+  border-color: var(--s1);
+  pointer-events: none;
+  word-break: normal;
+}
+
+/*
+ * The name tag keeps its contrast in every slot: the text is --fg on --surface (the inline
+ * background-color the caret provider sets is overridden), and the slot colour is the border,
+ * inherited from the caret's inline border-color.
+ */
+.wrapt-caret__label {
+  position: absolute;
+  top: -1.7em;
+  left: -2px;
+  padding: 0 4px;
+  border: 2px solid;
+  border-color: inherit;
+  border-radius: var(--r-xs);
+  background-color: var(--surface) !important;
+  color: var(--fg);
+  font-size: var(--fs-2xs);
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* A remote selection: the slot colour as a tint behind the text. */
+.wrapt-selection {
+  /* color-check-ignore: tint of a theme token; a plain token has no alpha */
+  background: color-mix(in oklab, var(--collab-slot, var(--s1)) 25%, transparent);
+}
+
+/* ---------------------------------------------------------------- the [[ and @ picker */
+
+.wrapt-ref-picker {
+  position: fixed;
+  z-index: var(--z-popover);
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  overflow: hidden;
+}
+
+.wrapt-ref-picker__list {
+  margin: 0;
+  padding: var(--s1);
+  list-style: none;
+}
+
+.wrapt-ref-picker__list:empty {
+  display: none;
+}
+
+.wrapt-ref-picker__option {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+/* A person row: the small decorative avatar, the name, then the handle. */
+.wrapt-ref-picker__option--person {
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+}
+
+.wrapt-ref-picker__option[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.wrapt-ref-picker__ref {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapt-ref-picker__kind {
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+}
+
+.wrapt-ref-picker__option[aria-selected='true'] .wrapt-ref-picker__kind {
+  /* The selected row's accent foreground: the muted tone fails 4.5:1 on accent-soft. */
+  color: inherit;
+}
+
+.wrapt-ref-picker__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrapt-ref-picker__status {
+  padding: 6px 12px;
+  color: var(--fg-3);
+}
+
+/* A person row: name, then @handle; the reason a handle cannot be chosen sits under both. */
+.wrapt-ref-picker__option[aria-disabled='true'] {
+  color: var(--fg-3);
+  cursor: default;
+}
+
+.wrapt-ref-picker__reason {
+  grid-column: 1 / -1;
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+}
+
+/* ---------------------------------------------------------------- uploads (note preset) */
+
+.wrapt-upload {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px dashed var(--line-control);
+  border-radius: var(--r-xs);
+  background: var(--sunken);
+  color: var(--fg-3);
+  font-size: var(--fs-sm);
+  user-select: none;
+}
+
+.wrapt-alert__text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- note preset: the page body */
+
+/*
+ * The Notes page body is the mockup's `.blocks` (mockup/styles.css, UI5): no frame, no
+ * background, a 16px reading size at 1.62, Notion-like blocks one pixel apart. The selection
+ * toolbar and the slash menu are popovers (below); there is no formatting dock. Other presets
+ * keep their frame.
+ */
+.wrapt-editor[data-preset='note'] {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1.62;
+  letter-spacing: normal;
+}
+
+.wrapt-editor[data-preset='note']:focus-within {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.wrapt-editor[data-preset='note'][data-readonly='true'] {
+  background: none;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  /* The bottom padding is part of the editable area: a click just below the last block lands here. */
+  padding: 0 0 28px;
+  border-radius: 3px;
+}
+
+/* The caret is the focus indicator, as in the mockup: no box round the body. */
+.wrapt-editor[data-preset='note'] .wrapt-prose:focus-visible {
+  outline: none;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose > * + * {
+  margin-top: 0;
+}
+
+/* The empty-block hint (the mockup's `[contenteditable]:empty:focus::before`). */
+.wrapt-editor[data-preset='note'] .wrapt-prose .is-empty::before {
+  color: var(--fg-3);
+  opacity: 0.8;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose p {
+  margin: 1px 0;
+  padding: 2px 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose h1,
+.wrapt-editor[data-preset='note'] .wrapt-prose h2,
+.wrapt-editor[data-preset='note'] .wrapt-prose h3 {
+  padding: 2px 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose h1 {
+  margin: 30px 0 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose h2 {
+  margin: 24px 0 0;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose h3 {
+  margin: 16px 0 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.35;
+}
+
+/* Lists: the mockup's `.bli`, `.bol` and `.btodo` (a marker column, then the text). */
+.wrapt-editor[data-preset='note'] .wrapt-prose ul,
+.wrapt-editor[data-preset='note'] .wrapt-prose ol {
+  padding: 0;
+  list-style: none;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ol {
+  counter-reset: wrapt-item;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 2px 0 2px 4px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose li > * {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose li > p {
+  margin: 0;
+  padding: 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose li::before {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ul:not([data-type='taskList']) > li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: 11px;
+  border-radius: 50%;
+  background: var(--fg);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ol > li {
+  counter-increment: wrapt-item;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ol > li::before {
+  content: counter(wrapt-item) '.';
+  min-width: 16px;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tasks: the mockup's `.btodo .box`. */
+.wrapt-editor[data-preset='note'] .wrapt-prose ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 2px 0 2px 2px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ul[data-type='taskList'] > li > * {
+  grid-column: auto;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ul[data-type='taskList'] > li > label {
+  display: inline-grid;
+  margin-top: 5px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose ul[data-type='taskList'] > li > div > p {
+  margin: 0;
+  padding: 0;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose input[type='checkbox'] {
+  display: grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--line-2);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose input[type='checkbox']:checked::after {
+  width: 9px;
+  height: 5px;
+  margin-top: -2px;
+  border-bottom: 2px solid var(--on-primary);
+  border-left: 2px solid var(--on-primary);
+  content: '';
+  transform: rotate(-45deg);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Callouts: the mockup's `.callout`; the icon says the variant, there is no coloured bar. */
+.wrapt-editor[data-preset='note'] .wrapt-callout {
+  gap: 12px;
+  margin: 6px 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sunken);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-callout__icon,
+.wrapt-editor[data-preset='note'] .wrapt-callout[data-variant] .wrapt-callout__icon {
+  margin-top: 4px;
+  color: var(--accent);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-callout__content > p {
+  margin: 0;
+  padding: 0;
+}
+
+/* Quote: the mockup's `.bquote`. */
+.wrapt-editor[data-preset='note'] .wrapt-prose blockquote {
+  margin: 4px 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--fg);
+  color: inherit;
+  font-size: 17px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose blockquote > p {
+  margin: 0;
+  padding: 0;
+}
+
+/* Code: the mockup's `.bcode`. */
+.wrapt-editor[data-preset='note'] .wrapt-prose pre {
+  margin: 6px 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sunken);
+  font: 13.5px/1.6 var(--mono);
+  white-space: pre-wrap;
+}
+
+/* Inline code: the mockup's `code.mono` (styles.css 89), plain mono text with no pill. */
+.wrapt-editor[data-preset='note'] .wrapt-prose code {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose pre code {
+  font-size: inherit;
+}
+
+/* Inline references: the mockup's `.chip` (styles.css 230 to 239), a bordered pill, not a link. */
+.wrapt-editor[data-preset='note'] .wrapt-prose a[data-ref] {
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-prose a[data-ref] .tabular-nums {
+  font: 500 11px var(--mono);
+  color: var(--fg-2);
+}
+
+/* Divider: the mockup's `.bhr`. */
+.wrapt-editor[data-preset='note'] .wrapt-prose hr {
+  margin: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.wrapt-editor[data-preset='note'] .wrapt-card,
+.wrapt-editor[data-preset='note'] .wrapt-child-page,
+.wrapt-editor[data-preset='note'] .harness-image,
+.wrapt-editor[data-preset='note'] .harness-file {
+  margin: 6px 0;
+}
+
+/* ---------------------------------------------------------------- note preset: gutter, slash menu, selection toolbar */
+
+/* The block gutter (the mockup's `.blk-gutter`): "+" and the grip, 24px each, left of the block. */
+.blk-gutter {
+  z-index: 3;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0;
+  width: 50px;
+  padding-right: 2px;
+  color: var(--fg-3);
+}
+
+.blk-gutter-in {
+  display: flex;
+  gap: 0;
+}
+
+.blk-gutter button,
+.blk-gutter .grip {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-3);
+}
+
+.blk-gutter button:hover,
+.blk-gutter .grip:hover {
+  background: var(--hover);
+  color: var(--fg-2);
+}
+
+.blk-gutter .grip {
+  cursor: grab;
+}
+
+/* Slash menu and selection toolbar: the mockup's `.slash` and `.fmt` popovers. */
+.slash,
+.fmt {
+  z-index: 60;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--fg);
+  font-family: var(--font);
+  letter-spacing: normal;
+}
+
+.slash {
+  position: fixed;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 6px;
+  font-size: 14px;
+  line-height: 1.5; /* mockup body: 13px/1.5 */
+}
+
+.slash .sl-h {
+  padding: 10px 10px 4px;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.slash .sl-it {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash .sl-it.sel,
+.slash .sl-it:hover {
+  background: var(--hover);
+}
+
+.slash .gl {
+  flex: none;
+  width: 22px;
+  color: var(--fg-2);
+  font: 600 12px var(--mono);
+  text-align: center;
+}
+
+.slash .kb {
+  margin-left: auto;
+  color: var(--fg-3);
+  font: 11.5px var(--mono);
+}
+
+.slash .sl-none {
+  padding: 10px;
+  color: var(--fg-3);
+}
+
+.slash .sl-foot {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  padding: 10px 10px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--fg-2);
+  font-size: 13.5px;
+}
+
+.fmt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 268px;
+  padding: 8px;
+  font-size: 14px;
+  line-height: 1.5; /* mockup body: 13px/1.5 */
+}
+
+.fmt button {
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fmt button:hover {
+  background: var(--hover);
+}
+
+.fmt .fmt-type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  text-align: left;
+}
+
+.fmt .fmt-type .chev {
+  margin-left: auto;
+  color: var(--fg-3);
+}
+
+.fmt .fmt-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.fmt .fmt-row button {
+  display: grid;
+  height: 30px;
+  place-items: center;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.fmt .fmt-row button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.fmt .fmt-row button.mono {
+  font: 11px var(--mono);
+}
+
+.fmt .fmt-row sub {
+  font-size: 9px;
+  vertical-align: -1px;
+}
+
+.fmt .fmt-a {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.fmt .fmt-sep {
+  display: none;
+}
+
+.fmt .fmt-wide {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  text-align: left;
+}
+
+/* The link field replaces the mark row while a link is typed. */
+.fmt .fmt-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.fmt .fmt-link input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+
+.fmt .fmt-link input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.fmt .fmt-link [role='alert'] {
+  color: var(--bad-ink);
+  font-size: 12px;
+}

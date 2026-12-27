@@ -1,0 +1,55 @@
+{
+  "name": "driver-codex",
+  "marker": "[[scenario:driver-codex]]",
+  "steps": [
+    {
+      "text": "Driver text.",
+      "tool": {
+        "match": "^(exec_command|shell|shell_command)$",
+        "input_by_name": {
+          "exec_command": {
+            "cmd": "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt"
+          },
+          "shell": {
+            "command": [
+              "bash",
+              "-lc",
+              "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt"
+            ]
+          },
+          "shell_command": {
+            "command": "printf 'driver-shell\\n' > /data/workspace/driver-shell.txt"
+          }
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^apply_patch$",
+        "input": "*** Begin Patch\n*** Add File: /data/workspace/driver-edit.txt\n+driver-edit\n*** End Patch\n"
+      }
+    },
+    {
+      "tool": {
+        "match": "wrapt_whoami$",
+        "input": {}
+      }
+    },
+    {
+      "tool": {
+        "match": "^update_plan$",
+        "input": {
+          "plan": [
+            {
+              "step": "Verify driver",
+              "status": "completed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "text": "driver-codex finished."
+    }
+  ]
+}

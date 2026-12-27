@@ -1,0 +1,11 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&window)
+---
+{
+  "five_hour_pct": 62.5,
+  "generation": 3,
+  "lease_fence": 41,
+  "signal": "window_report",
+  "weekly_pct": 18.0
+}

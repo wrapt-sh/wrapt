@@ -1,0 +1,47 @@
+//! Integration tests of the Notes module on a real Postgres database (`WRAPT_TEST_DATABASE_URL`):
+//! one test binary, one module per topic.
+
+mod agent_create;
+mod attach;
+mod audit_database_indexes;
+mod changed_since;
+mod child_page;
+mod collab_actor;
+mod collab_compaction;
+mod collab_election;
+mod collab_load_lock;
+mod collab_ops;
+mod collab_recovery;
+mod collab_shutdown;
+mod content;
+mod demo;
+mod edits;
+mod events;
+mod files;
+mod g4;
+mod handler;
+mod inbox;
+mod kill_switch;
+mod matrix;
+mod n1_project;
+mod pages;
+mod parents;
+mod plugin;
+mod principals_batch;
+mod privacy;
+mod project_backfill;
+mod project_scope;
+mod projection_job;
+mod purge;
+mod query_plans;
+mod read_statements;
+mod retention_logs;
+mod schema;
+mod search;
+mod settings;
+mod sharing;
+mod spaces;
+mod support;
+mod trash;
+mod tree;
+mod tree_statements;

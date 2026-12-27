@@ -1,0 +1,110 @@
+{
+  "plugin": {
+    "id": "loops",
+    "name": "Loops",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/loops",
+    "description": "Repeating work done by agents, with human review.",
+    "removable": false,
+    "core": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "notes": ">=0.1, <1",
+      "tasks": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/loops/api",
+    "impl_crate": "crates/modules/loops/impl",
+    "schema": "loops",
+    "legacy_module": "loops",
+    "migrations": "crates/modules/loops/impl/migrations",
+    "web": "apps/web/src/modules/loops",
+    "key_prefixes": [
+      "L"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "loops:admin",
+      "loops:read",
+      "loops:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "loops.loop.archived",
+      "loops.loop.created",
+      "loops.loop.paused",
+      "loops.loop.resumed",
+      "loops.loop.updated",
+      "loops.loop.version_published",
+      "loops.run.cancelled",
+      "loops.run.failed",
+      "loops.run.needs_review",
+      "loops.run.queued",
+      "loops.run.skipped",
+      "loops.run.started",
+      "loops.run.succeeded"
+    ],
+    "events_consume": [
+      "*",
+      "review.proposal.applied",
+      "review.proposal.approved",
+      "review.proposal.auto_applied",
+      "review.proposal.expired",
+      "review.proposal.failed",
+      "review.proposal.rejected",
+      "review.proposal.reverted",
+      "review.proposal.withdrawn",
+      "tasks.task.suggestion_accepted",
+      "tasks.task.suggestion_dismissed"
+    ],
+    "jobs": [
+      "loops.execute.agent",
+      "loops.execute.campaigns_pacing_digest",
+      "loops.execute.sandbox",
+      "loops.execute.weekly_digest",
+      "loops.fire",
+      "loops.projects_backfill",
+      "loops.reconcile_runs",
+      "loops.stop_host",
+      "loops.sync_schedules"
+    ],
+    "mcp_tools": [
+      "loops.create",
+      "loops.get",
+      "loops.get_run",
+      "loops.list",
+      "loops.list_runs",
+      "loops.report_run",
+      "loops.run",
+      "loops.update"
+    ],
+    "toolsets": [
+      "loops",
+      "loops-write"
+    ],
+    "search_providers": [
+      "loops"
+    ],
+    "review_handlers": [],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "loops.enabled"
+    ]
+  }
+}

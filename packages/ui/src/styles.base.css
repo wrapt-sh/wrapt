@@ -1,0 +1,18 @@
+/* Storybook's entry: scans everything in src/, stories included. The app uses styles.css. */
+@import 'tailwindcss';
+@import './fonts.css';
+@import './tokens.css';
+@import './theme.gen.css';
+@import './base.css';
+@source ".";
+/* Forced dark and System dark. Components do not use dark:; the tokens change, the classes don't. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}

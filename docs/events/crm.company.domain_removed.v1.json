@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.company.domain_removed`.",
+  "properties": {
+    "domain": {
+      "description": "The registrable domain.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "domain"
+  ],
+  "title": "CompanyDomainRemovedV1",
+  "type": "object"
+}

@@ -1,0 +1,158 @@
+# The demo pack's metric catalog (PRD-07 PA-FR-25), DRAFTS in the neutral namespace `demo`: a
+# person confirms them before anything is certified. Fictional-product events; revenue metrics
+# live with the Revenue module. Several YAML documents, one metric each; the Analytics development
+# seed and `wrapt seed apply demo` create the ones that are missing. The metrics carry no `owner`, so
+# the catalog assigns the caller.
+slug: visitors
+name: Visitors
+description: Distinct visitors with a pageview on the marketing sites (internal traffic left out).
+source: web
+namespace: demo
+type: unique
+unit: visitor
+event: $pageview
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: day
+format: number
+direction: increase
+tags: [web, home-tile]
+---
+slug: signups
+name: Signups
+description: Completed signups, emitted by the app backend (WEB-FR-43).
+source: web
+namespace: demo
+type: count
+unit: user
+event: signup_completed
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: day
+format: number
+direction: increase
+tags: [web, home-tile]
+---
+slug: signup_rate
+name: Signup rate
+description: Signups divided by visitors.
+source: web
+namespace: demo
+type: ratio
+unit: visitor
+numerator: { type: unique, event: signup_completed }
+denominator: { type: unique, event: $pageview }
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: day
+format: percent
+direction: increase
+tags: [web, home-tile]
+---
+slug: weekly_active_workspaces
+name: Weekly active workspaces
+description: Workspaces with at least one core action in the week.
+source: product
+namespace: demo
+type: unique
+unit: account
+event: { any_of: [project_created, item_created, item_completed, teammate_invited] }
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: week
+format: number
+direction: increase
+tags: [product, engagement]
+---
+slug: activation_7d
+name: Activation rate
+description: Share of new workspaces that create an item within 7 days of creation.
+source: product
+namespace: demo
+type: conversion
+unit: account
+population:
+  anchor: { event: workspace_created }
+outcome:
+  event: item_created
+  filters: [{ field: properties.source, op: neq, value: demo }]
+window: { from: anchor, length: 7d }
+filters:
+  - { field: is_internal, op: eq, value: false }
+  - { field: account.properties.plan, op: neq, value: internal }
+grain: week
+format: percent
+direction: increase
+experiment:
+  window: { from: exposure, length: 7d }
+  require_full_window: true
+tags: [product, activation]
+---
+slug: items_created_per_week
+name: Items created per week
+description: Items created in the week.
+source: product
+namespace: demo
+type: count
+unit: account
+event: item_created
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: week
+format: number
+direction: increase
+tags: [product, engagement]
+---
+slug: item_completion_rate
+name: Item completion rate
+description: Items completed in the week, over items created in the same week.
+source: product
+namespace: demo
+type: ratio
+unit: account
+numerator: { type: count, event: item_completed }
+denominator: { type: count, event: item_created }
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: week
+format: percent
+direction: increase
+tags: [product, engagement]
+---
+slug: two_member_workspaces_d14
+name: Workspaces with 2+ members at day 14
+description: Share of new workspaces where a second member has joined within 14 days (counted by the second_member_joined event).
+source: product
+namespace: demo
+type: conversion
+unit: account
+population:
+  anchor: { event: workspace_created }
+outcome:
+  event: second_member_joined
+window: { from: anchor, length: 14d }
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: week
+format: percent
+direction: increase
+tags: [product, activation]
+---
+slug: app_installs_per_quickstart_visitor
+name: App installs per quickstart visitor
+description: Visitors who installed the app, over visitors of the quickstart page.
+source: web
+namespace: demo
+type: ratio
+unit: visitor
+numerator: { type: unique, event: app_installed }
+denominator:
+  type: unique
+  event: $pageview
+  filters: [{ field: path, op: eq, value: /quickstart }]
+filters:
+  - { field: is_internal, op: eq, value: false }
+grain: week
+format: percent
+direction: increase
+tags: [web, growth]

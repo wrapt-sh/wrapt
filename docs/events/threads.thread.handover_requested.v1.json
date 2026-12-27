@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.handover_requested`.",
+  "properties": {
+    "from_user": {
+      "description": "The current owner.",
+      "type": "string"
+    },
+    "handover_id": {
+      "description": "The handover id.",
+      "type": "string"
+    },
+    "title": {
+      "description": "The thread's title for the Inbox line; absent when the thread carries a restricted data\nclass (the line is then neutral).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to_user": {
+      "description": "The proposed owner, who is asked to accept.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "handover_id",
+    "from_user",
+    "to_user"
+  ],
+  "title": "ThreadHandoverRequestedV1",
+  "type": "object"
+}

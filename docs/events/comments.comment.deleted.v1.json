@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `comments.comment.created`, `.edited`, `.deleted`, `.closed` and `.reopened`\n(version 1). The event's\nsubject is the commented entity; there is no body.",
+  "properties": {
+    "author_user_id": {
+      "description": "The author.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The comment.",
+      "type": "string"
+    },
+    "mentioned_user_ids": {
+      "description": "People mentioned by `@handle`.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "parent_id": {
+      "description": "The root comment it replies to.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reply_recipient_ids": {
+      "description": "People a reply notifies: the parent's author and the thread's other participants.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "subject_recipient_ids": {
+      "default": [],
+      "description": "People the subject's module wants told of a new root comment (for a board, its owner),\nminus the author and the mentioned. Empty on events written before 2026-11-01.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "author_user_id",
+    "mentioned_user_ids",
+    "reply_recipient_ids"
+  ],
+  "title": "CommentEventV1",
+  "type": "object"
+}

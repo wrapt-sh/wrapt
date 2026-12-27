@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT from_id AS \"from_id!\" FROM graph.link\n               WHERE to_id = ANY($1) AND source LIKE 'mention:%' AND NOT (from_id = ANY($2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "graph.link",
+            "name": "from_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f9c07e4f347af4834f40f1dc961704d8b2f460d7546caca3c2cefe91d1bfe59f"
+}

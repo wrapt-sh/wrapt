@@ -1,0 +1,16 @@
+#cloud-config
+# Wrapt: installs Wrapt on this server and starts it, waiting for the computer that created it.
+# The only secret here is the hash of the setup code (its SHA-256, not the code itself). It goes
+# to a private file the installer reads; the installer never prints it or puts it on a command line.
+write_files:
+  - path: /root/install-server.sh
+    owner: root:root
+    permissions: '0700'
+    encoding: b64
+    content: {{installer_b64}}
+  - path: /etc/wrapt/setup-token.sha256
+    owner: root:root
+    permissions: '0600'
+    content: {{setup_token_sha256}}
+runcmd:
+  - [sh, /root/install-server.sh, --domain, {{domain}}, --files-domain, {{files_domain}}, --setup-token-sha256-file, /etc/wrapt/setup-token.sha256, --cli-url, {{cli_url}}, --cli-sha256, {{cli_sha256}}{{extra_args}}]

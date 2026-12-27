@@ -1,0 +1,890 @@
+/*
+ * Home "Focus" in the look of the new onboarding (PRD-00 SHL-FR-140; ADR-0130 section 14), ported rule for rule from `mockup/home.css` with the
+ * mockup's class names, so the two compare. Its colours are the `--look-*` tokens of
+ * `packages/ui/src/tokens.css` (the mockup's `look.css`). HomeScreen and the Ask overlay (⌘J) load it.
+ *
+ * Plain CSS outside Tailwind's layers, so a rule here wins over the utility classes the shared parts
+ * carry: that is how `.lp .btn` restyles the app's Button. So every rule is scoped: `.lp` (Home's
+ * column), `.lp-ov` (the ⌘J dialog), `.lp-pop` (a menu that opens from the box: it is portalled, so
+ * no `.lp` reaches it), `.prj-ro` (the archived project's wrapper) or `main:has(.lp-outer)`.
+ * Where the app's element is not the mockup's, the selector names both: the mockup's `.btn` is the
+ * app's `[data-slot='button']`, `.ghost` and `.primary` its `data-variant`.
+ *
+ * Intended differences from the mockup: the grey text of a row or chip turns --fg-2 on hover and
+ * focus (4.5:1 on the hover colour in dark, SHL-FR-103); the box's menus are placed by the app's
+ * popover, not by absolute positions.
+ */
+
+/* ---------------------------------------------------------------- the page: at least as tall as the main area, so the row of words can stand at its bottom */
+/* The glow at the bottom (mockup `.main::before`) hangs past the page's edges and is clipped: by main
+   on a wide screen, where main does not scroll, so the glow stays at the bottom while Home scrolls;
+   on a phone main is the scroll container, so Home's own page draws and clips it and it adds no
+   scrolling. */
+@media (min-width: 768px) {
+  main:has(.lp-outer) {
+    position: relative;
+    isolation: isolate;
+  }
+  main:has(.lp-outer)::before {
+    content: '';
+  }
+}
+@media (max-width: 767px) {
+  .lp-outer {
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+  }
+  .lp-outer::before {
+    content: '';
+  }
+}
+main:has(.lp-outer)::before,
+.lp-outer::before {
+  position: absolute;
+  z-index: -1;
+  left: -8%;
+  right: -8%;
+  bottom: -110px;
+  height: 250px;
+  pointer-events: none;
+  filter: blur(44px);
+  background:
+    radial-gradient(38% 100% at 12% 100%, var(--look-glow-1), transparent 72%),
+    radial-gradient(36% 100% at 38% 100%, var(--look-glow-2), transparent 72%),
+    radial-gradient(36% 100% at 64% 100%, var(--look-glow-3), transparent 72%),
+    radial-gradient(38% 100% at 90% 100%, var(--look-glow-4), transparent 72%);
+}
+main:has(> .lp-outer),
+main:has(> .prj-ro > .lp-outer),
+.prj-ro:has(> .lp-outer),
+.lp-outer {
+  display: flex;
+  flex-direction: column;
+}
+main > .lp-outer,
+main > .prj-ro:has(> .lp-outer),
+.prj-ro > .lp-outer {
+  flex: 1 0 auto;
+}
+.lp {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: 14px;
+  width: 100%;
+  max-width: 776px;
+  margin: 0 auto;
+  padding: max(40px, 25vh) 24px 18px;
+}
+.lp.asked {
+  padding-top: 44px;
+}
+.lp.nobox {
+  padding-top: 14vh;
+} /* a guest without the box: the list leads, right under the greeting */
+.lp,
+.lp-ov,
+.lp-pop {
+  /* the app's grey, a touch lighter in dark (mockup `.lp { --fg-3 }`): 4.5:1 on a card */
+  --fg-3: var(--look-fg-3);
+  --color-fg-3: var(--look-fg-3);
+}
+.lp svg[data-slot='icon'],
+.lp-ov svg[data-slot='icon'],
+.lp-pop svg[data-slot='icon'] {
+  stroke-width: 1.5;
+}
+.lp .lp-hello {
+  margin-bottom: 14px;
+  text-align: center;
+}
+.lp .lp-hello h2 {
+  font-size: 36px;
+  font-weight: 500;
+  letter-spacing: -0.034em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.lp .lp-ell,
+.lp-ov .lp-ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- the parts: card, label, button */
+.lp .panel,
+.lp-ov .panel {
+  border: 0;
+  border-radius: 20px;
+  background: var(--look-tile);
+  box-shadow: 0 0 0 1px var(--look-line);
+}
+.lp .eyebrow,
+.lp-ov .eyebrow {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg-2);
+}
+:is(.lp, .lp-ov) :is(.btn, [data-slot='button']) {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--look-soft);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+}
+:is(.lp, .lp-ov) :is(.btn, [data-slot='button']):hover {
+  background: var(--look-soft-h);
+}
+:is(.lp, .lp-ov) :is(.btn.ghost, [data-slot='button'][data-variant='ghost']) {
+  background: none;
+  color: var(--fg-2);
+}
+:is(.lp, .lp-ov) :is(.btn.ghost, [data-slot='button'][data-variant='ghost']):hover {
+  background: var(--look-soft);
+  color: var(--fg);
+}
+:is(.lp, .lp-ov) :is(.btn.primary, [data-slot='button'][data-variant='primary']) {
+  background: var(--look-ink);
+  color: var(--look-on);
+}
+:is(.lp, .lp-ov) :is(.btn.primary, [data-slot='button'][data-variant='primary']):hover {
+  background: var(--look-ink-h);
+}
+:is(.lp, .lp-ov) :is(.btn.primary, [data-slot='button'][data-variant='primary']):disabled {
+  background: var(--look-ink-off);
+  opacity: 1;
+}
+:is(.lp, .lp-ov) :is(.btn, [data-slot='button'])[aria-label]:has(> svg:only-child) {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.lp :focus-visible,
+.lp-ov :focus-visible {
+  outline: 2px solid var(--look-ink);
+  outline-offset: 2px;
+}
+:is(.lp, .lp-ov) :is(.btn, [data-slot='button']):focus-visible,
+.lp-box .seg button:focus-visible {
+  border-radius: 99px;
+}
+.lp .lp-box textarea:focus-visible,
+.lp-ov .lp-box textarea:focus-visible,
+.lp-pop .thp-search input:focus-visible {
+  outline: 0;
+} /* the box and the search line show it */
+.lp .lp-x,
+.lp-ov .lp-x {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--fg-3);
+}
+.lp .lp-x:hover,
+.lp-ov .lp-x:hover {
+  background: var(--look-soft);
+  color: var(--fg);
+}
+.lp .lp-n {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lp .lp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.lp .lp-dot.bad {
+  background: var(--bad);
+}
+.lp .lp-dot.good {
+  background: var(--good);
+}
+.lp .lp-dot.info {
+  background: var(--s1);
+}
+.lp .lp-dot.quiet {
+  background: var(--fg-3);
+}
+
+/* ---------------------------------------------------------------- the box: ask, or start a thread (Home and ⌘J) */
+.lp .lp-box,
+.lp-ov .lp-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 18px 12px 20px;
+  transition: box-shadow 0.15s;
+}
+.lp .lp-box:hover,
+.lp-ov .lp-box:hover {
+  box-shadow: 0 0 0 1px var(--look-line-h);
+}
+.lp .lp-box:has(textarea:focus),
+.lp-ov .lp-box:has(textarea:focus) {
+  box-shadow: 0 0 0 1.5px var(--look-ink);
+}
+:is(.lp, .lp-ov) .lp-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  max-height: 260px;
+  field-sizing: content;
+  resize: none;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  padding: 0;
+}
+:is(.lp, .lp-ov) .lp-box textarea::placeholder {
+  color: var(--fg-3);
+}
+:is(.lp, .lp-ov) .lp-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: -6px;
+}
+:is(.lp, .lp-ov) .lp-ctl .spacer {
+  flex: 1;
+}
+:is(.lp, .lp-ov) .lp-ctl :is(.btn.primary, [data-slot='button'][data-variant='primary']) {
+  height: 34px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+:is(.lp, .lp-ov) .lp-box .seg {
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--look-line);
+}
+:is(.lp, .lp-ov) .lp-box .seg button {
+  height: 28px;
+  padding: 0 13px;
+  border-radius: 99px;
+  font-size: 13px;
+}
+:is(.lp, .lp-ov) .lp-box .seg button.on {
+  background: var(--look-sel);
+}
+:is(.lp, .lp-ov) .lp-ctl .nc-tag {
+  height: 32px;
+  max-width: 260px;
+  padding: 0 6px 0 12px;
+  border-radius: 99px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--look-line);
+  font-size: 13px;
+}
+:is(.lp, .lp-ov) .lp-ctl .nc-tag .mono {
+  font: inherit;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+:is(.lp, .lp-ov) .lp-ctl .nc-tag button {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+.lp .lp-cfg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  margin: 2px -4px 0 -10px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--look-line);
+}
+.lp .lp-cfg .spacer {
+  flex: 1;
+}
+.lp .lp-cfg .nc-chip {
+  border-radius: 99px;
+  padding: 0 12px;
+}
+.lp .lp-cfg .nc-chip b {
+  font-weight: 500;
+}
+/* a menu that opens from the box (+ Context; Model, Machine and Permission): `.lp .thp` in the mockup */
+.lp-pop {
+  border-radius: 16px;
+  padding: 6px;
+}
+.lp-pop .thp-opt {
+  border-radius: 10px;
+}
+.lp-pop.lp-ctxp {
+  width: 340px;
+}
+
+/* ---------------------------------------------------------------- the suggestions: one line each, under the box */
+.lp .lp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.lp .lp-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding-right: 5px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--look-line);
+  transition: background 0.15s;
+}
+.lp .lp-chip:hover {
+  background: var(--look-soft);
+}
+.lp .lp-chip-b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 13px;
+  border-radius: 99px;
+  font-size: 13.5px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.lp .lp-chip-b > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--fg-2);
+}
+.lp .lp-chip-b:focus-visible {
+  border-radius: 99px;
+  outline-offset: -2px;
+}
+.lp .lp-chip-w {
+  color: var(--fg-3);
+  font-size: 13px;
+}
+.lp .lp-chip:hover .lp-chip-w,
+.lp .lp-chip:focus-within .lp-chip-w {
+  color: var(--fg-2);
+} /* 4.5:1 on the hover colour */
+.lp .lp-chip .lp-x {
+  width: 22px;
+  height: 22px;
+}
+.lp .lp-chips-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--fg-2);
+}
+
+/* ---------------------------------------------------------------- the row of words at the bottom, and the list a word opens above it */
+.lp .lp-low {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 18px;
+}
+.lp.nobox > .lp-low {
+  flex: 1;
+  margin-top: 0;
+  padding-top: 0;
+}
+.lp.nobox .lp-words {
+  margin-top: auto;
+}
+.lp .lp-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 2px;
+  margin-inline: -20px;
+}
+.lp .lp-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 14px;
+  color: var(--fg-2);
+}
+.lp .lp-word .lp-n {
+  color: var(--fg-2);
+} /* not the lighter grey: it stands on the glow */
+.lp .lp-word:hover,
+.lp .lp-word[aria-expanded='true'] {
+  background: var(--look-soft);
+  color: var(--fg);
+}
+.lp .lp-word:focus-visible {
+  border-radius: 99px;
+}
+.lp .lp-fold {
+  padding: 7px;
+}
+.lp .lp-fold-f {
+  display: flex;
+  align-items: center;
+  padding-top: 3px;
+}
+.lp .lp-fold-f .spacer {
+  flex: 1;
+}
+.lp .lp-none {
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  color: var(--fg-3);
+}
+.lp .lp-link {
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.lp .lp-link:hover {
+  background: var(--look-soft);
+  color: var(--fg);
+}
+.lp .lp-link .lp-n {
+  margin-left: 6px;
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.lp .lp-link:hover .lp-n {
+  color: var(--fg-2);
+} /* 4.5:1 on the hover colour */
+.lp .lp-fold-state {
+  padding: 6px 10px;
+}
+
+/* ---------- a row: the item, then its action */
+.lp .lp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lp .lp-it {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 11px;
+}
+.lp .lp-it:hover {
+  background: var(--look-soft);
+}
+.lp .lp-it-m {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 5px 10px;
+  border-radius: 11px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--fg);
+}
+.lp .lp-it-m:focus-visible {
+  border-radius: 11px;
+  outline-offset: -2px;
+}
+.lp .lp-it-m > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--fg-2);
+}
+.lp .lp-it-m .sev {
+  align-self: center;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--fg-3);
+}
+.lp .lp-it-m .sev.bad {
+  background: var(--bad);
+}
+.lp .lp-it-m .sev.warn {
+  background: var(--warn);
+}
+.lp .lp-it-w {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.lp .lp-it-t {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp .lp-it-s {
+  flex: 1 1000 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.lp .lp-it:hover .lp-it-s,
+.lp .lp-it:focus-within .lp-it-s {
+  color: var(--fg-2);
+} /* 4.5:1 on the hover colour */
+.lp .lp-it-w:not(:has(> .end)) {
+  flex-wrap: wrap;
+  height: 1.55em;
+  line-height: 1.55;
+  overflow: hidden;
+} /* the second text wraps out of sight rather than end after two words; the whole of it is in the tooltip */
+.lp .lp-it-w:not(:has(> .end)) .lp-it-s {
+  flex: 1 1 150px;
+}
+.lp .lp-it-s.end {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 7px;
+  flex: 1 0 auto;
+}
+.lp .lp-it-s.end .lp-dot {
+  align-self: center;
+}
+.lp .lp-it-s.end .lp-it-k {
+  margin-right: -3px;
+  white-space: pre;
+}
+.lp .lp-it-v {
+  flex: none;
+  font-size: 13px;
+  color: var(--fg-3);
+}
+.lp .lp-it:hover .lp-it-v {
+  color: var(--fg);
+}
+.lp .lp-it .prj-chip {
+  flex: none;
+  margin-right: 0;
+  height: 20px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--look-line);
+}
+.lp .lp-it-a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding-right: 5px;
+}
+.lp .lp-it-a :is(.btn, [data-slot='button']) {
+  height: 28px;
+}
+.lp .lp-it .lp-x {
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.lp .lp-it:hover .lp-x,
+.lp .lp-it:focus-within .lp-x {
+  opacity: 1;
+}
+.lp .lp-todo {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 2px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--fg-3);
+}
+.lp .lp-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
+}
+.lp .lp-skel > div {
+  height: 16px;
+  border-radius: 6px;
+  background: var(--look-sunk);
+}
+
+/* ---------------------------------------------------------------- the Ask answer */
+.lp .panel-h {
+  min-height: 44px;
+}
+.lp .lp-ans .panel-h,
+.lp-ov .lp-ans .panel-h {
+  padding: 12px 12px 4px 20px;
+}
+.lp .lp-ans .panel-b,
+.lp-ov .lp-ans .panel-b {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 20px 14px;
+}
+:is(.lp, .lp-ov) .lp-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--look-line);
+}
+:is(.lp, .lp-ov) .lp-q {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+:is(.lp, .lp-ov) .lp-q svg {
+  margin-top: 4px;
+  color: var(--fg-3);
+  flex: none;
+}
+:is(.lp, .lp-ov) .lp-a {
+  font-size: 14.5px;
+}
+/* the app's Markdown wraps the answer in a div of its own size: the answer's size reaches the text */
+:is(.lp, .lp-ov) .lp-a > div {
+  font-size: inherit;
+}
+:is(.lp, .lp-ov) .lp-a p,
+:is(.lp, .lp-ov) .lp-a ol {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+:is(.lp, .lp-ov) .lp-a ol {
+  padding-left: 20px;
+}
+:is(.lp, .lp-ov) .lp-a > :last-child,
+:is(.lp, .lp-ov) .lp-a > div > :last-child {
+  margin-bottom: 0;
+}
+:is(.lp, .lp-ov) .lp-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--fg-2);
+  font-size: 14px;
+}
+:is(.lp, .lp-ov) .lp-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+:is(.lp, .lp-ov) .lp-step > svg {
+  color: var(--good-ink);
+}
+:is(.lp, .lp-ov) .lp-step.cur {
+  color: var(--fg);
+}
+:is(.lp, .lp-ov) .lp-src {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+:is(.lp, .lp-ov) .lp-src .eyebrow {
+  margin-right: 4px;
+}
+:is(.lp, .lp-ov) .lp-src .chip {
+  border-radius: 99px;
+  border-color: var(--look-line);
+  background: none;
+}
+:is(.lp, .lp-ov) .lp-src .chip:hover {
+  background: var(--look-soft);
+}
+:is(.lp, .lp-ov) .lp-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--look-line);
+}
+:is(.lp, .lp-ov) .lp-foot .spacer {
+  flex: 1;
+}
+:is(.lp, .lp-ov) .lp-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+:is(.lp, .lp-ov) .lp-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 10px 10px 14px;
+  border-radius: 13px;
+  background: var(--look-sunk);
+  box-shadow: none;
+  color: var(--fg-2);
+  font-size: 13.5px;
+}
+:is(.lp, .lp-ov) .lp-note > svg {
+  flex: none;
+}
+:is(.lp, .lp-ov) .lp-note > span {
+  flex: 1;
+  min-width: 180px;
+}
+:is(.lp, .lp-ov) .lp-note.bad > svg {
+  color: var(--bad-ink);
+}
+
+/* ---------------------------------------------------------------- the ⌘J overlay */
+.lp-ov {
+  width: min(660px, calc(100% - 32px));
+  border: 0;
+  border-radius: 24px;
+}
+.lp-ov .modal-h {
+  padding: 18px 20px 0 22px;
+}
+.lp-ov .modal-h h2 {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+@media (hover: none) {
+  .lp .lp-it .lp-x {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp .lp-box,
+  .lp-ov .lp-box,
+  .lp .lp-chip,
+  .lp .lp-it .lp-x {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------- phone: the same order; an item keeps two lines, its action goes under it */
+@media (max-width: 767px) {
+  .lp {
+    padding: max(28px, 17vh) 16px 12px;
+  }
+  .lp .lp-hello h2 {
+    font-size: 28px;
+  }
+  .lp .lp-box,
+  .lp-ov .lp-box {
+    padding: 14px 14px 12px 16px;
+  }
+  .lp .lp-cfg .spacer {
+    display: none;
+  }
+  .lp-pop.lp-ctxp {
+    width: min(340px, calc(100vw - 56px));
+  } /* + Context fits the screen */
+  .lp .lp-ctl {
+    gap: 4px 2px;
+  }
+  .lp .lp-box .seg button {
+    padding: 0 11px;
+  }
+  .lp .lp-ctl :is(.btn.ghost, [data-variant='ghost']):not([aria-label]) {
+    padding: 0 9px;
+  }
+  .lp .lp-ctl :is(.btn.primary, [data-slot='button'][data-variant='primary']) {
+    margin-left: auto;
+    padding: 0 16px;
+  } /* one line down to 412 px */
+  .lp .lp-chip {
+    height: 38px;
+  }
+  .lp .lp-words {
+    margin-inline: -8px;
+  }
+  .lp .lp-word {
+    height: 38px;
+  }
+  .lp .lp-it-m {
+    min-height: 44px;
+  }
+  .lp .lp-it:not(.set):has(> .lp-it-a) {
+    flex-wrap: wrap;
+  }
+  .lp .lp-it:not(.set):has(> .lp-it-a) .lp-it-m {
+    flex-basis: 100%;
+  }
+  .lp .lp-it:not(.set) > .lp-it-a {
+    padding: 0 8px 8px 39px;
+    flex-direction: row-reverse;
+  }
+  .lp .lp-it-a :is(.btn, [data-slot='button']) {
+    height: 32px;
+  }
+  .lp .lp-it .lp-x {
+    opacity: 1;
+  }
+  .lp .lp-it .lp-it-w:not(:has(> .end)) {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: 0;
+    height: auto;
+    line-height: 1.4;
+  }
+  .lp .lp-it .lp-it-w:not(:has(> .end)) .lp-it-t {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .lp .lp-it .lp-it-w:not(:has(> .end)) .lp-it-s {
+    flex: none;
+  }
+  .lp .lp-it-v {
+    display: none;
+  }
+}
+@media (max-width: 411px) {
+  /* + Context is only its plus here, still read out, so the box keeps one line down to 360 px */
+  .lp .lp-ctxl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

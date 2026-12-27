@@ -1,0 +1,58 @@
+{
+  "$defs": {
+    "SnapshotKind": {
+      "description": "Kind of a result snapshot.",
+      "oneOf": [
+        {
+          "const": "scheduled",
+          "description": "The six-hourly refresh.",
+          "type": "string"
+        },
+        {
+          "const": "on_demand",
+          "description": "A person asked for a refresh.",
+          "type": "string"
+        },
+        {
+          "const": "final",
+          "description": "Frozen at stop.",
+          "type": "string"
+        },
+        {
+          "const": "decision_grade",
+          "description": "The frozen, authoritative look.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "Entered by hand or imported.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.result.refreshed`.",
+  "properties": {
+    "decision_grade": {
+      "description": "The snapshot is decision-grade.",
+      "type": "boolean"
+    },
+    "kind": {
+      "$ref": "#/$defs/SnapshotKind",
+      "description": "Which snapshot kind was written."
+    },
+    "phase": {
+      "description": "The phase it covers.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "phase",
+    "decision_grade"
+  ],
+  "title": "ResultRefreshedV1",
+  "type": "object"
+}

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.code_link.state_changed`.",
+  "properties": {
+    "base_ref": {
+      "description": "The branch a pull request merges into.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "branch": {
+      "description": "Branch name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "by_login": {
+      "description": "GitHub login of whoever caused it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "closed_unmerged_notice": {
+      "default": false,
+      "description": "True when this closed-unmerged pull request raises the R4 notice (ADR-0035 Decision 5).",
+      "type": "boolean"
+    },
+    "delivery_id": {
+      "description": "`X-GitHub-Delivery`, for webhook causes.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from": {
+      "description": "State before.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "`pr` or `branch`.",
+      "type": "string"
+    },
+    "link_id": {
+      "description": "Link id.",
+      "type": "string"
+    },
+    "number": {
+      "description": "Pull-request number.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "repo_full_name": {
+      "description": "`owner/name`.",
+      "type": "string"
+    },
+    "title": {
+      "description": "Title.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to": {
+      "description": "State after.",
+      "type": "string"
+    },
+    "url": {
+      "description": "Web URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "link_id",
+    "kind",
+    "repo_full_name",
+    "url",
+    "from",
+    "to"
+  ],
+  "title": "CodeLinkStateChangedV1",
+  "type": "object"
+}

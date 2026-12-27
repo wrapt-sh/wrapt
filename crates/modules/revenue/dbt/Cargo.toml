@@ -1,0 +1,19 @@
+[package]
+name = "wrapt-revenue-dbt"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+autotests = false
+autobenches = false
+autoexamples = false
+
+# The revenue module's dbt project (ADR-0073, plan DT7b D0): models, macros and tests are data
+# files next to this crate; the crate itself has no code. No dependencies and no IO. Not on
+# workspace-hack (it is in `final-excludes` of .config/hakari.toml), like
+# wrapt-analytics-clickhouse.
+[dependencies]
+
+[lints]
+workspace = true

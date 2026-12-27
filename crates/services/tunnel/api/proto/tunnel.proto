@@ -1,0 +1,159 @@
+syntax = "proto3";
+
+package harness.tunnel.v1;
+
+// One outbound mTLS connection carries control and independently flow-controlled data streams.
+service Tunnel {
+  rpc Control(stream ControlMsg) returns (stream ControlMsg);
+  rpc Data(stream Chunk) returns (stream Chunk);
+}
+
+enum StreamKind {
+  STREAM_KIND_UNSPECIFIED = 0;
+  PTY = 1;
+  SSH = 2;
+  TCP = 3;
+  RECORDING = 4;
+  // Reserved for AG6c's driver and hook events; AG4 does not open EVENTS streams.
+  EVENTS = 5;
+}
+
+message ControlMsg {
+  oneof msg {
+    Hello hello = 1;
+    Heartbeat heartbeat = 2;
+    OpenStream open_stream = 3;
+    CloseStream close_stream = 4;
+    Resize resize = 5;
+    SelectWindow select_window = 6;
+    StreamExit stream_exit = 7;
+    Status status = 8;
+    Ports ports = 9;
+    RecordingAck recording_ack = 10;
+    RenewCert renew_cert = 11;
+    CertIssued cert_issued = 12;
+    Error error = 13;
+    // Console tabs (OS5c-3): a viewer asks for a new shell window or closes one; threadd tells
+    // that one viewer which window it now shows.
+    OpenWindow open_window = 14;
+    CloseWindow close_window = 15;
+    Selected selected = 16;
+  }
+}
+
+message Hello {
+  string sandbox_id = 1;
+  string thread_key = 2;
+  string machine_id = 3;
+  string version = 4;
+  string boot_id = 5;
+}
+
+message Heartbeat { uint64 seq = 1; }
+
+message OpenStream {
+  uint64 stream_id = 1;
+  StreamKind kind = 2;
+  oneof params {
+    PtyParams pty = 3;
+    TcpParams tcp = 4;
+  }
+}
+
+message PtyParams {
+  string window = 1;
+  bool read_only = 2;
+  uint32 cols = 3;
+  uint32 rows = 4;
+  string viewer = 5;
+}
+
+message TcpParams { uint32 port = 1; }
+message CloseStream { uint64 stream_id = 1; }
+message Resize {
+  uint64 stream_id = 1;
+  uint32 cols = 2;
+  uint32 rows = 3;
+}
+message SelectWindow {
+  uint64 stream_id = 1;
+  string name = 2;
+}
+message StreamExit {
+  uint64 stream_id = 1;
+  int32 code = 2;
+}
+message Status {
+  repeated string windows = 1;
+  string driver = 2;
+  // This threadd opens and closes tabs (OpenWindow, CloseWindow); false from an older threadd.
+  bool tabs = 3;
+  // "running" while a setup run is in progress, "failed" while a failed run's window is open,
+  // else empty.
+  string setup = 4;
+}
+// Open a new shell window for the viewer of this PTY stream; threadd names it.
+message OpenWindow { uint64 stream_id = 1; }
+// Close a shell or setup window, asked by the viewer of this PTY stream.
+message CloseWindow {
+  uint64 stream_id = 1;
+  string name = 2;
+}
+// The window the viewer of this PTY stream now shows (threadd to the gateway, for that one viewer).
+message Selected {
+  uint64 stream_id = 1;
+  string window = 2;
+}
+message Ports { repeated Port ports = 1; }
+message Port {
+  uint32 port = 1;
+  string process = 2;
+}
+message RecordingAck {
+  string recording_id = 1;
+  uint64 seq = 2;
+  bool ok = 3;
+  bool retry = 4;
+}
+message RenewCert {}
+message CertIssued {
+  string cert_pem = 1;
+  string key_pem = 2;
+  int64 not_after_unix = 3;
+}
+message Error {
+  string code = 1;
+  string message = 2;
+}
+
+message Chunk {
+  oneof msg {
+    // The first message on each Data stream binds the following bytes to a logical stream.
+    Open open = 1;
+    bytes data = 2;
+    End end = 3;
+  }
+}
+message Open {
+  uint64 stream_id = 1;
+  StreamKind kind = 2;
+  // Present only for RECORDING streams.
+  RecordingMeta recording = 3;
+}
+message End { int32 code = 1; }
+message RecordingMeta {
+  string recording_id = 1;
+  string thread_key = 2;
+  string window = 3;
+  string pane = 4;
+  uint64 seq = 5;
+  int64 started_at_unix_ms = 6;
+  int64 ended_at_unix_ms = 7;
+  bytes sha256 = 8;
+  uint32 width = 9;
+  uint32 height = 10;
+}
+
+// Dial-out guest relay (ADR-0117, OS4c): the guest connects out; the control plane never execs in.
+// `data` carries the control-relay bytes (JSON lines) in chunks of any size; `end` closes.
+service GuestRelay { rpc Attach(stream Chunk) returns (stream Chunk); }

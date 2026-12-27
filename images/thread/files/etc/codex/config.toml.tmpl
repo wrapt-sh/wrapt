@@ -1,0 +1,42 @@
+# Codex system configuration of the wrapt-thread image (ADR-0051, ADR-0052 section 6).
+# This file is a template: wrapt-apply-environment renders it to /etc/codex/config.toml at every
+# start (a block between the if and end directive comments below is kept only when its variable has
+# a value, and a placeholder in double braces is replaced by it), and the image bakes the rendering
+# without the optional blocks, so Codex is configured
+# even before an environment is applied. Nothing here is a credential or a model endpoint: Codex
+# keeps its default provider and logs in with the seat file that wrapt-threadd places on tmpfs
+# (ADR-0054); the file is reached through ~/.codex/auth.json.
+
+# Threads run unattended inside the VM, which is the boundary (ADR-0057).
+sandbox_mode = "danger-full-access"
+approval_policy = "never"
+check_for_update_on_startup = false
+
+# Read the login from ~/.codex/auth.json (a symlink to tmpfs), never from a keyring.
+cli_auth_credentials_store = "file"
+
+# Codex runs this program with the event JSON as its last argument (the hook spooler of the thread).
+notify = ["wrapt-threadd", "hook", "codex-notify"]
+
+[projects."/data/workspace"]
+trust_level = "trusted"
+
+[analytics]
+enabled = false
+
+[feedback]
+enabled = false
+
+# Wrapt: threadd's loopback forwarder holds and refreshes the bearer in memory. Agents send
+# no Wrapt MCP credentials. Configure it only when the start environment names an upstream.
+# The wrapt CLI wrapper reads the refreshed tmpfs credentials file at each invocation.
+# {{if WRAPT_MCP_URL}}
+[mcp_servers.wrapt]
+url = "http://127.0.0.1:874/mcp"
+# {{end}}
+
+# Telemetry goes out only when a collector endpoint is supplied at start (ADR-0017).
+# {{if OTEL_ENDPOINT}}
+[otel]
+exporter = { otlp-http = { endpoint = "{{OTEL_ENDPOINT}}", protocol = "binary" } }
+# {{end}}

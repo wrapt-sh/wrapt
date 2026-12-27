@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.agent_epoch\n             SET epoch = CASE WHEN $1 THEN epoch + 1 ELSE epoch END, frozen = $1,\n                 changed_at = $2, changed_by = $3, reason = $4\n             RETURNING epoch",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "epoch",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_epoch",
+            "name": "epoch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fb5450c5521cfe16dd04e012314b012a37353207517bd307670349a85f40f3fc"
+}

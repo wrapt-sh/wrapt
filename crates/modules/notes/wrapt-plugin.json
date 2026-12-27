@@ -1,0 +1,104 @@
+{
+  "plugin": {
+    "id": "notes",
+    "name": "Notes",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/notes",
+    "description": "A knowledge base; notes attach to anything.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/notes/api",
+    "impl_crate": "crates/modules/notes/impl",
+    "schema": "notes",
+    "legacy_module": "notes",
+    "migrations": "crates/modules/notes/impl/migrations",
+    "web": "apps/web/src/modules/notes",
+    "key_prefixes": [
+      "N"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "notes:admin",
+      "notes:read",
+      "notes:write",
+      "search:read"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "notes.edit.reverted",
+      "notes.note.attached",
+      "notes.note.created",
+      "notes.note.detached",
+      "notes.note.edited",
+      "notes.note.moved",
+      "notes.note.purged",
+      "notes.note.renamed",
+      "notes.note.restored",
+      "notes.note.share_role_changed",
+      "notes.note.shared",
+      "notes.note.trashed",
+      "notes.note.unshared",
+      "notes.note.updated",
+      "notes.space.archived",
+      "notes.space.created",
+      "notes.space.member_added",
+      "notes.space.member_removed",
+      "notes.space.member_role_changed",
+      "notes.space.updated",
+      "notes.version.created"
+    ],
+    "events_consume": [],
+    "jobs": [
+      "notes.child_block",
+      "notes.compact",
+      "notes.housekeeping",
+      "notes.project",
+      "notes.project_backfill",
+      "notes.retention_logs"
+    ],
+    "mcp_tools": [
+      "notes.attach",
+      "notes.create",
+      "notes.edit",
+      "notes.get",
+      "notes.list",
+      "notes.revert_edit",
+      "notes.search"
+    ],
+    "toolsets": [
+      "notes",
+      "notes-write"
+    ],
+    "search_providers": [
+      "notes"
+    ],
+    "review_handlers": [
+      "notes.attach",
+      "notes.create",
+      "notes.edit"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "notes.enabled"
+    ]
+  }
+}

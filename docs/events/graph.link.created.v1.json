@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "EntityRefV1": {
+      "description": "An entity named in an event payload: its id and its canonical reference (`PREFIX-n`,\n`PREFIX-n/kind-m` or `ns:key`).",
+      "properties": {
+        "id": {
+          "description": "The entity's id.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The entity's reference.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `graph.link.created` (version 1).",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/EntityRefV1",
+      "description": "The source entity."
+    },
+    "kind": {
+      "description": "The link kind.",
+      "type": "string"
+    },
+    "link_id": {
+      "description": "The link.",
+      "type": "string"
+    },
+    "source": {
+      "description": "`user`, `agent`, `system`, `mention:<field>` or `fk:<field>`.",
+      "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/EntityRefV1",
+      "description": "The target entity."
+    }
+  },
+  "required": [
+    "link_id",
+    "from",
+    "to",
+    "kind",
+    "source"
+  ],
+  "title": "LinkCreatedV1",
+  "type": "object"
+}

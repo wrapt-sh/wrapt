@@ -1,0 +1,1135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wrapt.example/wrapt-plugin.schema.json",
+  "title": "Wrapt plugin manifest",
+  "description": "workplace-plugin.json (ADR-0115 section 4). `compat` takes exactly one of the keys `wrapt` and `workplace` (the wire key before the Wrapt rename, ADR-0124). Reserved first-party ids are refused by the SDK validator unless it is told the manifest is first-party; the schema cannot express that flag.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "plugin",
+    "compat"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "plugin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+        },
+        "kind": {
+          "enum": [
+            "module",
+            "harness",
+            "skin",
+            "template-pack",
+            "skill-pack",
+            "connector",
+            "runner",
+            "provider"
+          ]
+        },
+        "tier": {
+          "enum": [
+            "native",
+            "service",
+            "content"
+          ]
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        },
+        "removable": {
+          "type": "boolean",
+          "default": false,
+          "description": "true only when dependents are all optional, or the plugin is a foundation, and core callers are decoupled"
+        },
+        "foundation": {
+          "type": "boolean",
+          "default": false,
+          "description": "A first-party native module that holds shared records other plugins build on (ADR-0126); only for tier native and kind module."
+        },
+        "core": {
+          "type": "boolean",
+          "default": false
+        },
+        "opt_in": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "kind",
+        "tier",
+        "license"
+      ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "connector"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "else": {
+        "properties": {
+          "opt_in": {
+            "const": false
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "foundation": {
+                "const": true
+              }
+            },
+            "required": [
+              "foundation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "module"
+              },
+              "tier": {
+                "const": "native"
+              }
+            },
+            "required": [
+              "kind",
+              "tier"
+            ]
+          }
+        }
+      ]
+    },
+    "compat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wrapt": {
+          "$ref": "#/$defs/range"
+        },
+        "workplace": {
+          "$ref": "#/$defs/range"
+        },
+        "plugin_api": {
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
+      },
+      "required": [
+        "plugin_api"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "wrapt"
+          ]
+        },
+        {
+          "required": [
+            "workplace"
+          ]
+        }
+      ]
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requires": {
+          "$ref": "#/$defs/rangeMap"
+        },
+        "optional": {
+          "$ref": "#/$defs/rangeMap"
+        }
+      }
+    },
+    "extends": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "point": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "point",
+          "version"
+        ]
+      }
+    },
+    "provides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extension_points": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "version"
+            ]
+          }
+        },
+        "capabilities": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "native": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "api_crate": {
+          "type": "string"
+        },
+        "impl_crate": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "legacy_module": {
+          "type": "string"
+        },
+        "migrations": {
+          "type": "string"
+        },
+        "web": {
+          "type": "string"
+        },
+        "key_prefixes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,4}$"
+          }
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^[hH][tT][tT][pP][sS]?://[^\\s/?#@\\\\]+(/[^\\s?#\\\\]*)?$"
+        },
+        "health": {
+          "type": "string",
+          "pattern": "^/\\S*$"
+        },
+        "mcp": {
+          "type": "string",
+          "pattern": "^/\\S*$"
+        },
+        "webhooks": {
+          "type": "string",
+          "pattern": "^/\\S*$"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "panels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "path": {
+                "type": "string",
+                "pattern": "^/\\S*$"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "path"
+            ]
+          }
+        }
+      },
+      "required": [
+        "endpoint"
+      ]
+    },
+    "runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "binary": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "anyOf": [
+              {
+                "pattern": "^[/\\\\]"
+              },
+              {
+                "pattern": "^[A-Za-z]:"
+              },
+              {
+                "pattern": "(^|[/\\\\])\\.\\.([/\\\\]|$)"
+              }
+            ]
+          }
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "config_schema": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "anyOf": [
+              {
+                "pattern": "^[/\\\\]"
+              },
+              {
+                "pattern": "^[A-Za-z]:"
+              },
+              {
+                "pattern": "(^|[/\\\\])\\.\\.([/\\\\]|$)"
+              }
+            ]
+          }
+        },
+        "capabilities": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "binary"
+      ]
+    },
+    "content": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skills": {
+          "$ref": "#/$defs/stringList"
+        },
+        "agent_config": {
+          "$ref": "#/$defs/stringList"
+        },
+        "hooks": {
+          "$ref": "#/$defs/stringList"
+        },
+        "mcp_servers": {
+          "$ref": "#/$defs/stringList"
+        },
+        "templates": {
+          "$ref": "#/$defs/stringList"
+        },
+        "tokens": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scopes": {
+          "$ref": "#/$defs/stringList"
+        },
+        "data_classes": {
+          "$ref": "#/$defs/stringList"
+        },
+        "events_publish": {
+          "$ref": "#/$defs/stringList"
+        },
+        "events_consume": {
+          "$ref": "#/$defs/stringList"
+        },
+        "jobs": {
+          "$ref": "#/$defs/stringList"
+        },
+        "mcp_tools": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "access": { "enum": ["read", "write"] }
+                }
+              }
+            ]
+          }
+        },
+        "toolsets": {
+          "$ref": "#/$defs/stringList"
+        },
+        "search_providers": {
+          "$ref": "#/$defs/stringList"
+        },
+        "review_handlers": {
+          "$ref": "#/$defs/stringList"
+        },
+        "egress": {
+          "$ref": "#/$defs/stringList"
+        },
+        "secrets": {
+          "$ref": "#/$defs/stringList"
+        },
+        "settings": {
+          "$ref": "#/$defs/stringList"
+        },
+        "data_collections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9_.-]{1,64}$"
+              },
+              "data_class": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "name",
+              "data_class"
+            ]
+          }
+        }
+      }
+    },
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessStep"
+          }
+        },
+        "repository": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessRepositoryKey"
+          }
+        },
+        "credentials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessCredential"
+          }
+        },
+        "onboarding": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessOnboarding"
+          }
+        },
+        "egress": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessEgress"
+          }
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessMcpServer"
+          }
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessHook"
+          }
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/harnessTool"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "tier": {
+                "const": "native"
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {},
+      "else": {
+        "not": {
+          "required": [
+            "native"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "tier": {
+                "const": "service"
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {},
+      "else": {
+        "not": {
+          "required": [
+            "service"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "tier": {
+                "const": "service"
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {},
+      "else": {
+        "not": {
+          "required": [
+            "runner"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "kind": {
+                "const": "runner"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {},
+      "else": {
+        "not": {
+          "required": [
+            "runner"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "kind": {
+                "const": "harness"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {},
+      "else": {
+        "not": {
+          "required": [
+            "harness"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "kind": {
+                "const": "harness"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "tier": {
+                "const": "content"
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "stringList": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "range": {
+      "type": "string",
+      "pattern": "^\\s*(?:[=<>~^]|<=|>=)?\\s*(?:\\*|\\d+(?:\\.(?:\\d+|\\*)(?:\\.(?:\\d+|\\*))?)?(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)(?:\\s*,\\s*(?:[=<>~^]|<=|>=)?\\s*(?:\\*|\\d+(?:\\.(?:\\d+|\\*)(?:\\.(?:\\d+|\\*))?)?(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?))*\\s*$"
+    },
+    "rangeMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/range"
+      }
+    },
+    "harnessEnvValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "credential",
+            "field"
+          ],
+          "properties": {
+            "credential": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 63
+            },
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "literal"
+          ],
+          "properties": {
+            "literal": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "harnessHost": {
+      "type": "string",
+      "pattern": "^(\\*\\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$",
+      "maxLength": 253
+    },
+    "harnessStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "phase",
+        "title",
+        "run"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "phase": {
+          "enum": [
+            "after_fetch_repos",
+            "before_agent"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "when": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository_key"
+          ],
+          "properties": {
+            "repository_key": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]*$"
+            }
+          }
+        },
+        "run": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "builtin"
+              ],
+              "properties": {
+                "builtin": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "argv"
+              ],
+              "properties": {
+                "argv": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "timeout_secs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "fatal": {
+          "type": "boolean"
+        }
+      }
+    },
+    "harnessRepositoryKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "type",
+        "description"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "type": {
+          "enum": [
+            "bool",
+            "string"
+          ]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "harnessCredential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "level",
+        "env"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "enum": [
+            "api_key"
+          ]
+        },
+        "level": {
+          "enum": [
+            "person",
+            "organisation"
+          ]
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        }
+      }
+    },
+    "harnessOnboarding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "description",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "enum": [
+            "connection",
+            "self_report"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "credential": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        }
+      }
+    },
+    "harnessEgress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host"
+      ],
+      "properties": {
+        "host": {
+          "$ref": "#/$defs/harnessHost"
+        },
+        "credential": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "header": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "harnessMcpServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://\\S+$"
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/harnessEnvValue"
+          }
+        },
+        "enabled_tools": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+$"
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "command"
+          ],
+          "not": {
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "required": [
+            "url"
+          ],
+          "not": {
+            "required": [
+              "command"
+            ]
+          }
+        }
+      ]
+    },
+    "harnessHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "command"
+      ],
+      "properties": {
+        "event": {
+          "enum": [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PreToolUse",
+            "PostToolUse",
+            "Notification",
+            "Stop"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "harnessTool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "url",
+        "sha256",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https://\\S+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "arch": {
+          "enum": [
+            "arm64",
+            "amd64"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*$"
+        },
+        "member": {
+          "type": "string",
+          "pattern": "^[^/\\s]+(/[^/\\s]+)*$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.action_item.extracted`.",
+  "properties": {
+    "action_item_id": {
+      "description": "The action item's id.",
+      "type": "string"
+    },
+    "due_date": {
+      "default": null,
+      "description": "The due date, `2026-10-23`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The suggested owner, when known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "description": "`suggested` for our side, `external` for a customer's commitment.",
+      "type": "string"
+    },
+    "text": {
+      "default": null,
+      "description": "The text, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "action_item_id",
+    "state",
+    "kind",
+    "visibility"
+  ],
+  "title": "ActionItemExtractedV1",
+  "type": "object"
+}

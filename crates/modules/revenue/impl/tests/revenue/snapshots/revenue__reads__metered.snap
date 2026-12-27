@@ -1,0 +1,38 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: report
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "from": "2026-03-01",
+  "to": "2026-03-31",
+  "paid_cents": 2500,
+  "open_cents": 400,
+  "items": [
+    {
+      "date": "2026-03-10",
+      "plan_key": "api",
+      "product_name": "API calls",
+      "paid_cents": 1200,
+      "open_cents": 300,
+      "lines": 3
+    },
+    {
+      "date": "2026-03-11",
+      "plan_key": "api",
+      "product_name": "API calls",
+      "paid_cents": 800,
+      "open_cents": 0,
+      "lines": 2
+    },
+    {
+      "date": "2026-03-11",
+      "plan_key": "batch",
+      "product_name": "Batch jobs",
+      "paid_cents": 500,
+      "open_cents": 100,
+      "lines": 1
+    }
+  ]
+}

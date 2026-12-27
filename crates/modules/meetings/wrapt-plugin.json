@@ -1,0 +1,160 @@
+{
+  "plugin": {
+    "id": "meetings",
+    "name": "Meetings",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/meetings",
+    "description": "Zoom and Google Meet recordings, transcripts and summaries; action items become suggested tasks.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "crm": ">=0.1, <1",
+      "tasks": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/meetings/api",
+    "impl_crate": "crates/modules/meetings/impl",
+    "schema": "meetings",
+    "legacy_module": "meetings",
+    "migrations": "crates/modules/meetings/impl/migrations",
+    "web": "apps/web/src/modules/meetings",
+    "key_prefixes": [
+      "M"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "meetings:admin",
+      "meetings:read",
+      "meetings:write",
+      "search:read"
+    ],
+    "data_classes": [
+      "recordings.private"
+    ],
+    "events_publish": [
+      "meetings.action_item.extracted",
+      "meetings.action_item.superseded",
+      "meetings.calendar.connect_needed",
+      "meetings.capture.failed",
+      "meetings.capture.imported",
+      "meetings.consent.objected",
+      "meetings.decision.recorded",
+      "meetings.meeting.acl_changed",
+      "meetings.meeting.cancelled",
+      "meetings.meeting.deleted",
+      "meetings.meeting.held",
+      "meetings.meeting.recorded",
+      "meetings.meeting.recording_skipped",
+      "meetings.meeting.scheduled",
+      "meetings.meeting.summarized",
+      "meetings.meeting.transcribed",
+      "meetings.meeting.updated"
+    ],
+    "events_consume": [
+      "crm.company.created",
+      "crm.company.domain_added",
+      "crm.company.domain_removed",
+      "directory.organization.merged",
+      "directory.organization.unmerged",
+      "directory.person.merged",
+      "directory.person.unmerged",
+      "integrations.connection.connected",
+      "integrations.google_calendar.resynced",
+      "integrations.google_calendar_event.synced",
+      "integrations.google_meet_recording.synced",
+      "integrations.granola_note.synced",
+      "integrations.zoom_recording.synced",
+      "meetings.meeting.acl_changed",
+      "meetings.meeting.cancelled",
+      "meetings.meeting.deleted",
+      "meetings.meeting.held",
+      "meetings.meeting.recorded",
+      "meetings.meeting.scheduled",
+      "meetings.meeting.summarized",
+      "meetings.meeting.updated",
+      "projects.project.archived",
+      "tasks.task.restored",
+      "tasks.task.status_changed",
+      "tasks.task.suggestion_accepted",
+      "tasks.task.suggestion_dismissed"
+    ],
+    "jobs": [
+      "meetings.calendar_event",
+      "meetings.classify",
+      "meetings.crm_match",
+      "meetings.crm_merged_repoint",
+      "meetings.crm_rematch",
+      "meetings.crm_rematch_domain",
+      "meetings.crm_sweep",
+      "meetings.directory_merged_reconcile",
+      "meetings.directory_unmerged_reconcile",
+      "meetings.expand_series",
+      "meetings.fetch_recording",
+      "meetings.held",
+      "meetings.import_note",
+      "meetings.package_recording",
+      "meetings.process",
+      "meetings.project_backfill",
+      "meetings.reconnect_google",
+      "meetings.recordings_sweep",
+      "meetings.restrict_tasks",
+      "meetings.revoke_media",
+      "meetings.series_horizon",
+      "meetings.shared_projects_sync",
+      "meetings.task_status_backfill",
+      "meetings.zoom_host_check"
+    ],
+    "mcp_tools": [
+      "meetings.add_draft",
+      "meetings.get",
+      "meetings.get_transcript",
+      "meetings.list",
+      "meetings.list_action_items",
+      "meetings.list_decisions",
+      "meetings.search",
+      "meetings.set_recording",
+      "meetings.share"
+    ],
+    "toolsets": [
+      "meetings",
+      "meetings-write"
+    ],
+    "search_providers": [
+      "meetings"
+    ],
+    "review_handlers": [
+      "meetings.add_draft",
+      "meetings.set_recording",
+      "meetings.share"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "meetings.enabled",
+      "meetings.recordings.max_bytes",
+      "meetings.recordings.unmatched_days",
+      "meetings.rules.import_hosted_by_others",
+      "meetings.rules.keywords",
+      "meetings.rules.opt_out_action",
+      "meetings.rules.opt_out_markers"
+    ]
+  }
+}

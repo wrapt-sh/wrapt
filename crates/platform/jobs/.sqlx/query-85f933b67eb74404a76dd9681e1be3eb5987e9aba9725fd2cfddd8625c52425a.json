@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.job SET progress = $1, updated_at = $2 WHERE id = $3 AND worker_id = $4 AND attempt = $5 AND state = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Jsonb",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85f933b67eb74404a76dd9681e1be3eb5987e9aba9725fd2cfddd8625c52425a"
+}

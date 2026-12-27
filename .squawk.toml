@@ -1,0 +1,7 @@
+# squawk configuration (ADR-0003, plan D7). `cargo xtask squawk` passes this file to squawk.
+pg_version = "17.0"
+# sqlx runs each migration in a transaction unless the file starts with `-- no-transaction`.
+assume_in_transaction = true
+# Applied migrations cannot be edited. If a deliberate squawk upgrade starts flagging one that
+# is already applied, list its path here instead of changing the file.
+excluded_paths = []

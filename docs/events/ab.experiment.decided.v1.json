@@ -1,0 +1,115 @@
+{
+  "$defs": {
+    "DecisionOutcome": {
+      "description": "What was decided.",
+      "oneOf": [
+        {
+          "const": "ship",
+          "description": "Roll out the variant.",
+          "type": "string"
+        },
+        {
+          "const": "rollback",
+          "description": "Keep the control.",
+          "type": "string"
+        },
+        {
+          "const": "iterate",
+          "description": "Run a follow-up test.",
+          "type": "string"
+        }
+      ]
+    },
+    "PrimaryResult": {
+      "description": "The primary result carried by a decision.",
+      "properties": {
+        "ci_high": {
+          "default": null,
+          "description": "Upper bound of the 95% interval.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ci_low": {
+          "default": null,
+          "description": "Lower bound of the 95% interval.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "decision_grade": {
+          "description": "The snapshot was decision-grade.",
+          "type": "boolean"
+        },
+        "lift": {
+          "default": null,
+          "description": "Relative lift of the decided variant against control.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "description": "The metric name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "decision_grade"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.decided`.",
+  "properties": {
+    "origin_task": {
+      "default": null,
+      "description": "The task that proposed it, `T-n`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "$ref": "#/$defs/DecisionOutcome",
+      "description": "What was decided."
+    },
+    "primary_result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PrimaryResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The primary result at decision time."
+    },
+    "rationale_excerpt": {
+      "description": "The first 280 characters of the rationale.",
+      "type": "string"
+    },
+    "variant_key": {
+      "default": null,
+      "description": "The variant key (`A` to `D`) for a ship.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "outcome",
+    "rationale_excerpt"
+  ],
+  "title": "ExperimentDecidedV1",
+  "type": "object"
+}

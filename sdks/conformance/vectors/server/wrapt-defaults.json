@@ -1,0 +1,76 @@
+{
+  "name": "wrapt-defaults",
+  "description": "context.wrapt comes from config with source server; a call may extend it",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "a"
+      }
+    },
+    {
+      "method": "track",
+      "args": {
+        "userId": "user-1",
+        "event": "b",
+        "context": {
+          "harness": {
+            "source": "server",
+            "debug": true
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "a",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      },
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "event": "b",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop",
+            "debug": true
+          }
+        }
+      }
+    ]
+  }
+}

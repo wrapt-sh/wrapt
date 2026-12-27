@@ -1,0 +1,98 @@
+---
+source: crates/services/integrations/api/tests/integrations_api/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ZoomRecordingSyncedV1",
+  "description": "Payload of `integrations.zoom_recording.synced` (version 1, CC1b D7): one meeting instance of\nthe Zoom account whose MP4 files are all `completed`. Ids, sizes and times only: no topic, no\nhost id or email, no download URL. Meetings reads the details and the bytes through\n`ZoomRecordings`.",
+  "type": "object",
+  "properties": {
+    "connection_id": {
+      "description": "The connection the recording was found through.",
+      "type": "string"
+    },
+    "files": {
+      "description": "The completed files of the instance.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ZoomRecordingFileV1"
+      }
+    },
+    "meeting_id": {
+      "description": "The meeting's numeric id, shared by the instances of a recurring meeting.",
+      "type": "integer",
+      "format": "int64"
+    },
+    "meeting_uuid": {
+      "description": "The meeting instance's UUID (Zoom's `uuid`, case-sensitive; it may start with `/` or\ncontain `//`).",
+      "type": "string"
+    },
+    "start_time": {
+      "description": "When the meeting instance started.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "meeting_uuid",
+    "meeting_id",
+    "start_time",
+    "files"
+  ],
+  "$defs": {
+    "ZoomRecordingFileV1": {
+      "description": "One file of a Zoom cloud recording as the event carries it: ids, types, sizes and times.\nNo download URL (Meetings reads a fresh one through `ZoomRecordings`).",
+      "type": "object",
+      "properties": {
+        "file_extension": {
+          "description": "Zoom's `file_extension` (`MP4`, `VTT`, ...), when Zoom says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file_size": {
+          "description": "The size in bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "file_type": {
+          "description": "Zoom's `file_type` (`MP4`, `M4A`, `TRANSCRIPT`, ...).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Zoom's file id.",
+          "type": "string"
+        },
+        "recording_end": {
+          "description": "When the file's recording ended, when Zoom says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recording_start": {
+          "description": "When the file's recording started, when Zoom says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recording_type": {
+          "description": "Zoom's `recording_type` (`shared_screen_with_speaker_view`, `audio_only`, ...), when\nZoom says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "file_type",
+        "file_size"
+      ]
+    }
+  }
+}

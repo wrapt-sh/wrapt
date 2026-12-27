@@ -1,0 +1,18 @@
+{{- if .Values.linkService }}
+# Where Wrapt reaches the runner (Wrapt on a computer without a stable address dials the runner).
+# One port, the runner pod only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: wrapt-runner-link
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: {{ .Values.linkService | quote }}
+  selector:
+    app.kubernetes.io/name: wrapt-runner
+  ports:
+    - name: link
+      port: 8097
+      targetPort: 8097
+      protocol: TCP
+{{- end }}

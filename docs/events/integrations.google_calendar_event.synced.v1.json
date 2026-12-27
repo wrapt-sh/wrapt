@@ -1,0 +1,396 @@
+{
+  "$defs": {
+    "GoogleAttendee": {
+      "description": "An attendee of a Google Calendar event.",
+      "properties": {
+        "display_name": {
+          "description": "The display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "description": "The email address.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_self": {
+          "description": "Whether this is the connected account.",
+          "type": "boolean"
+        },
+        "optional": {
+          "description": "Whether attendance is optional.",
+          "type": "boolean"
+        },
+        "organizer": {
+          "description": "Whether the attendee is the organizer.",
+          "type": "boolean"
+        },
+        "resource": {
+          "description": "Whether the attendee is a resource such as a room.",
+          "type": "boolean"
+        },
+        "response_status": {
+          "description": "`needsAction`, `declined`, `tentative` or `accepted`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GoogleCalendarEvent": {
+      "description": "One Google Calendar event as the events carry it. A private event (or one the connector\nminimises, D12) has only ids, times and visibility; content members are absent, not empty.\n`Debug` prints no content.",
+      "properties": {
+        "attendees": {
+          "description": "The attendees, up to a limit.",
+          "items": {
+            "$ref": "#/$defs/GoogleAttendee"
+          },
+          "type": "array"
+        },
+        "attendees_omitted": {
+          "description": "Whether attendees beyond the limit were left out.",
+          "type": "boolean"
+        },
+        "conference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoogleConference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The conference."
+        },
+        "creator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GooglePerson"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The creator."
+        },
+        "description": {
+          "description": "The description, cut to a limit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description_truncated": {
+          "description": "Whether `description` was cut.",
+          "type": "boolean"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoogleEventTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The end."
+        },
+        "etag": {
+          "description": "Google's `etag`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event_type": {
+          "description": "Google's `eventType` (`default`, `outOfOffice`, `focusTime`, ...).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hangout_link": {
+          "description": "The classic Hangouts/Meet link.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ical_uid": {
+          "description": "The iCalendar UID.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Google's event id (an instance of a series has its own id).",
+          "type": "string"
+        },
+        "location": {
+          "description": "The location.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "minimized": {
+          "description": "Whether the content members were dropped (a private event, or by the oversize rule).",
+          "type": "boolean"
+        },
+        "organizer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GooglePerson"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The organizer."
+        },
+        "original_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoogleEventTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For an instance, its start in the series' schedule."
+        },
+        "oversized": {
+          "description": "Whether the event was too large and its content was dropped.",
+          "type": "boolean"
+        },
+        "recurrence": {
+          "description": "The recurrence rules of a series (`RRULE:...`, `EXDATE:...`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "recurring_event_id": {
+          "description": "The id of the series this event is an instance of.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sequence": {
+          "description": "Google's `sequence`.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoogleEventTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The start."
+        },
+        "status": {
+          "description": "`confirmed`, `tentative` or `cancelled`.",
+          "type": "string"
+        },
+        "summary": {
+          "description": "The title.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transparency": {
+          "description": "`opaque` (busy) or `transparent` (free).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated": {
+          "description": "Google's `updated`; the item's version (in milliseconds).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visibility": {
+          "description": "`default`, `public`, `private` or `confidential`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "visibility"
+      ],
+      "type": "object"
+    },
+    "GoogleConference": {
+      "description": "The conference of a Google Calendar event (Meet, Zoom add-on, ...).",
+      "properties": {
+        "conference_id": {
+          "description": "The conference id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry_points": {
+          "description": "How to join.",
+          "items": {
+            "$ref": "#/$defs/GoogleEntryPoint"
+          },
+          "type": "array"
+        },
+        "solution_type": {
+          "description": "The solution type, for example `hangoutsMeet`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GoogleEntryPoint": {
+      "description": "One way to join a conference.",
+      "properties": {
+        "entry_point_type": {
+          "description": "`video`, `phone`, `sip` or `more`.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The label to show.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "meeting_code": {
+          "description": "The meeting code.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "uri": {
+          "description": "The URI to join with.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry_point_type",
+        "uri"
+      ],
+      "type": "object"
+    },
+    "GoogleEventTime": {
+      "description": "A start or end of a Google Calendar event: a moment, or a date for an all-day event.",
+      "properties": {
+        "date": {
+          "description": "`YYYY-MM-DD`, for an all-day event.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_time": {
+          "description": "The moment, for a timed event.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "time_zone": {
+          "description": "The IANA time zone the event is shown in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GooglePerson": {
+      "description": "An organizer or creator of a Google Calendar event.",
+      "properties": {
+        "display_name": {
+          "description": "The display name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "email": {
+          "description": "The email address.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_self": {
+          "description": "Whether this is the connected account.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.google_calendar_event.synced` (version 1, SV3b D12): the provider's\nstate of one event of one calendar of a user's connection.",
+  "properties": {
+    "account_email": {
+      "description": "The Google account's email address.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "calendar_id": {
+      "description": "The calendar id (`primary` or an address).",
+      "type": "string"
+    },
+    "connection_id": {
+      "description": "The connection the event was read through.",
+      "type": "string"
+    },
+    "event": {
+      "$ref": "#/$defs/GoogleCalendarEvent",
+      "description": "The event."
+    },
+    "listing_id": {
+      "description": "The calendar listing the event belongs to, when known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "owner_user_id": {
+      "description": "The user who owns the connection.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "owner_user_id",
+    "calendar_id",
+    "event"
+  ],
+  "title": "GoogleCalendarEventSyncedV1",
+  "type": "object"
+}

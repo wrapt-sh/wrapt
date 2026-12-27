@@ -1,0 +1,216 @@
+{
+  "cards": [
+    {
+      "deal": "D-7",
+      "effective_quantity": 16,
+      "quantity": null,
+      "value_cents": 90000,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": 9000
+    },
+    {
+      "deal": "D-4",
+      "effective_quantity": null,
+      "quantity": null,
+      "value_cents": null,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": null
+    },
+    {
+      "billed_cents": 250000,
+      "computed_one_time_cents": 250000,
+      "computed_value_cents": null,
+      "deal": "D-3",
+      "effective_quantity": 1,
+      "quantity": null,
+      "value_cents": null,
+      "value_one_time_cents": 250000,
+      "value_overridden": false,
+      "weighted_value_cents": null
+    },
+    {
+      "deal": "D-2",
+      "effective_quantity": null,
+      "quantity": null,
+      "value_cents": 1005,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": 101
+    },
+    {
+      "billed_cents": 425000,
+      "computed_one_time_cents": null,
+      "computed_value_cents": 425000,
+      "deal": "D-1",
+      "effective_quantity": 85,
+      "quantity": null,
+      "value_cents": 425000,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": 42500
+    },
+    {
+      "deal": "D-5",
+      "effective_quantity": null,
+      "quantity": null,
+      "value_cents": 700,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": null
+    },
+    {
+      "deal": "D-6",
+      "effective_quantity": null,
+      "quantity": null,
+      "value_cents": 900,
+      "value_one_time_cents": null,
+      "value_overridden": false,
+      "weighted_value_cents": null
+    }
+  ],
+  "pipeline": {
+    "lead_user_id": null,
+    "lost_reasons": [
+      "No budget",
+      "Chose a competitor",
+      "Building in-house",
+      "No response",
+      "Not a fit"
+    ],
+    "name": "Sales",
+    "pricing": {
+      "counted_field": {
+        "entity": "company",
+        "key": "seats"
+      },
+      "include_one_time": true,
+      "mode": "stripe",
+      "offer": [
+        {
+          "price_id": null,
+          "product_id": "prod_setup",
+          "quantity_one": true
+        },
+        {
+          "price_id": null,
+          "product_id": "prod_team",
+          "quantity_one": false
+        }
+      ],
+      "stage_probabilities": {
+        "contacted": 35,
+        "demo": 55,
+        "inbound": 10,
+        "pilot": 80
+      },
+      "unit_label": "seat",
+      "unit_label_plural": "seats"
+    },
+    "slug": "sales",
+    "stages": [
+      {
+        "id": "019a1000-0000-7000-8000-000000000011",
+        "key": "inbound",
+        "kind": "open",
+        "name": "Inbound",
+        "position": 0
+      },
+      {
+        "id": "019a1000-0000-7000-8000-000000000012",
+        "key": "contacted",
+        "kind": "open",
+        "name": "Contacted",
+        "position": 1
+      },
+      {
+        "id": "019a1000-0000-7000-8000-000000000013",
+        "key": "demo",
+        "kind": "open",
+        "name": "Demo",
+        "position": 2
+      },
+      {
+        "id": "019a1000-0000-7000-8000-000000000014",
+        "key": "pilot",
+        "kind": "open",
+        "name": "Pilot",
+        "position": 3
+      },
+      {
+        "id": "019a1000-0000-7000-8000-000000000015",
+        "key": "won",
+        "kind": "won",
+        "name": "Won",
+        "position": 4
+      },
+      {
+        "id": "019a1000-0000-7000-8000-000000000016",
+        "key": "lost",
+        "kind": "lost",
+        "name": "Lost",
+        "position": 5
+      }
+    ],
+    "unit_field_key": "seats",
+    "value_mode": "stripe",
+    "version": 3
+  },
+  "stages": [
+    {
+      "count": 5,
+      "key": "inbound",
+      "one_time_cents": 250000,
+      "total_cents": 516005,
+      "value_cents": 516005,
+      "weighted_cents": 51601,
+      "without_value": 1
+    },
+    {
+      "count": 0,
+      "key": "contacted",
+      "one_time_cents": 0,
+      "total_cents": 0,
+      "value_cents": 0,
+      "weighted_cents": 0,
+      "without_value": 0
+    },
+    {
+      "count": 0,
+      "key": "demo",
+      "one_time_cents": 0,
+      "total_cents": 0,
+      "value_cents": 0,
+      "weighted_cents": 0,
+      "without_value": 0
+    },
+    {
+      "count": 0,
+      "key": "pilot",
+      "one_time_cents": 0,
+      "total_cents": 0,
+      "value_cents": 0,
+      "weighted_cents": 0,
+      "without_value": 0
+    },
+    {
+      "count": 1,
+      "key": "won",
+      "one_time_cents": 0,
+      "total_cents": 700,
+      "value_cents": 700,
+      "weighted_cents": 700,
+      "without_value": 0
+    },
+    {
+      "count": 1,
+      "key": "lost",
+      "one_time_cents": 0,
+      "total_cents": 0,
+      "value_cents": 0,
+      "weighted_cents": 0,
+      "without_value": 0
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# Sample dev stack for the Docker-in-Docker case. The image is pulled through the test registry
+# mirror (Docker Hub pull-through); pinned by digest so the case is reproducible.
+name: wrapt-sample
+services:
+  web:
+    image: busybox@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+    command: ["sh", "-c", "echo sample-ready; sleep 3600"]

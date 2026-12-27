@@ -1,0 +1,254 @@
+---
+source: crates/apps/app/tests/mcp/mcp_comments.rs
+expression: tools
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as T-205 or N-4, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "description": "Where in the subject a new thread attaches: {item: \"<item id>\"} (1 to 32 letters, digits, _ or -) or a point {x, y}. Not for replies.",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "item": {
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "item"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "body_md": {
+          "maxLength": 65536,
+          "minLength": 1,
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parent_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "subject": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "body_md",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "comments_create",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comment_id": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "recorded"
+          ]
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Create comment"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "comments, discussion, replies, read, list. Read a subject's comment thread, oldest first, with named authors and untrusted bodies. The caller must be able to read the subject. limit defaults to 20, maximum 100. Follow next_cursor to continue after the last returned comment. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "subject": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject"
+      ],
+      "type": "object"
+    },
+    "name": "comments_list",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "comments": {
+          "items": {
+            "properties": {
+              "anchor": {
+                "description": "{item}, a point {x, y}, or null",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "body": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "trust": {
+                    "const": "untrusted"
+                  }
+                },
+                "required": [
+                  "trust",
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "resolved": {
+                "type": "boolean"
+              },
+              "resolved_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author",
+              "created_at",
+              "edited_at",
+              "resolved",
+              "thread_id",
+              "parent_id",
+              "body"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "comments",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List comments"
+  }
+]

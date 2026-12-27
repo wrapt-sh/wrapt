@@ -1,0 +1,9 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&LimitAck\n{\n    cooling: true, rotated: false, waiting_until:\n    Some(ts(\"2026-10-25T14:00:00Z\"))\n})"
+---
+{
+  "cooling": true,
+  "rotated": false,
+  "waiting_until": "2026-10-25T14:00:00Z"
+}

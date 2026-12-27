@@ -1,0 +1,1 @@
+[{"fieldMask": "campaign.id,campaign.name,campaign.trackingUrlTemplate,campaign.finalUrlSuffix,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks", "requestId": "req-fictional-r3"}]

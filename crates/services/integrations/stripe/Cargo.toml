@@ -1,0 +1,54 @@
+[package]
+name = "wrapt-integrations-stripe"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Stripe connector crate (ADR-0074, DT7a; connector crates per ADR-0015 "As built (SV3)"):
+# the pinned-version client, error mapping, webhook signature verification as the SDK's
+# `WebhookSource`, a deterministic fake and fictional fixtures. It implements nothing of the
+# database or events; Revenue (DT7c) composes it.
+
+[features]
+# The deterministic fake Stripe, its fictional fixtures and the test clock. Off by default.
+fake = ["dep:axum", "tokio/net"]
+
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+axum = { workspace = true, optional = true }
+bytes.workspace = true
+fastrand.workspace = true
+futures-util.workspace = true
+form_urlencoded.workspace = true
+governor.workspace = true
+hmac.workspace = true
+http.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+# The crate's own integration tests use the `fake` feature.
+wrapt-integrations-stripe = { path = ".", features = ["fake"] }
+proptest.workspace = true
+rstest.workspace = true
+tokio = { workspace = true, features = ["test-util", "macros", "rt"] }
+wiremock.workspace = true
+
+[lints]
+workspace = true

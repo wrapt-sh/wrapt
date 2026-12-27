@@ -1,0 +1,11 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "serde_json::to_value(&write_back).unwrap()"
+---
+{
+  "content": "{\"tokens\":\"fictional-refresh\"}",
+  "fence": 41,
+  "generation": 3,
+  "login_revision": 2,
+  "sandbox": "th-12"
+}

@@ -1,0 +1,87 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$defs": {
+    "OverrideChange": {
+      "description": "One changed field of an override: `{from, to}`.",
+      "properties": {
+        "from": {
+          "default": null,
+          "description": "Before.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "default": null,
+          "description": "After.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "OverrideKind": {
+      "description": "What an override overrides (PRD-09 REV-FR-23, D17).",
+      "oneOf": [
+        {
+          "const": "price",
+          "description": "A per-price classification override.",
+          "type": "string"
+        },
+        {
+          "const": "mrr",
+          "description": "An effective-dated MRR override of one subscription.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.override.changed`.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/OverrideChange"
+      },
+      "description": "Changed fields by name (`override_category`, `override_kind`, `override_unlimited` for a\nprice; `mrr_cents`, `effective_from`, `effective_to`, `reason` for an MRR override).",
+      "type": "object"
+    },
+    "kind": {
+      "$ref": "#/$defs/OverrideKind",
+      "description": "Which kind of override."
+    },
+    "price_id": {
+      "default": null,
+      "description": "Stripe price id (`price`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "stripe_subscription_id": {
+      "default": null,
+      "description": "Stripe subscription id (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "kind",
+    "source_id",
+    "changes"
+  ],
+  "title": "OverrideChangedV1",
+  "type": "object"
+}

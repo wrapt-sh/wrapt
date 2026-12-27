@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.workflow_signal SET consumed_at=$2, consumed_seq=$3 WHERE id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b4c915420dd36fc79a182d49c6303e9c038593c85fbe3541de531b03a5dd4ea"
+}

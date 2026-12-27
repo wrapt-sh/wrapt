@@ -1,0 +1,3 @@
+[{"results": [
+  {"adGroup": {"resourceName": "customers/1110000001/adGroups/4400000001", "id": "4400000001", "name": "Spring Brand Terms", "trackingUrlTemplate": "{lpurl}?utm_campaign=spring-brand"}, "campaign": {"resourceName": "customers/1110000001/campaigns/3300000001", "id": "3300000001"}, "metrics": {"clicks": "12", "costMicros": "5000000", "impressions": "600"}, "segments": {"date": "2026-11-27"}}
+ ], "fieldMask": "adGroup.id", "requestId": "req-fictional-r4"}]

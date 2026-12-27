@@ -1,0 +1,8 @@
+# Authorization matrix of the notes fixture module (ADR-0009, ADR-0010): format of
+# wrapt_testkit::authz::run_matrix.
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "member on an org notes resource"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: notes, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow, write: allow, delete: allow, share: allow, admin: forbidden }

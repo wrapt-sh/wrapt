@@ -1,0 +1,5 @@
+{
+  "plugin": {"id": "fixture-pack", "name": "Fixture", "version": "1.0.0", "kind": "skin", "tier": "content", "license": "Apache-2.0"},
+  "compat": {"wrapt": ">=1.0, <2", "plugin_api": "1"},
+  "content": {"tokens":["../tokens/*.css"]}
+}

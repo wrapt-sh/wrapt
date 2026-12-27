@@ -1,0 +1,102 @@
+{
+  "plugin": {
+    "id": "product-analytics",
+    "name": "Product Analytics",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/product-analytics",
+    "description": "Events, metric catalog, funnels and change attribution for the product.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "analytics": ">=0.1, <1",
+      "crm": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/product/api",
+    "impl_crate": "crates/modules/product/impl",
+    "schema": "product",
+    "legacy_module": "product",
+    "migrations": "crates/modules/product/impl/migrations",
+    "web": "apps/web/src/modules/product",
+    "key_prefixes": [
+      "MET"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "dc:analytics.pii",
+      "product:admin",
+      "product:read",
+      "product:write"
+    ],
+    "data_classes": [
+      "analytics.pii"
+    ],
+    "events_publish": [
+      "product.account.created",
+      "product.account.updated",
+      "product.account.usage_summarized",
+      "product.annotation.created",
+      "product.event_definition.created",
+      "product.event_definition.deprecated",
+      "product.event_definition.updated",
+      "product.impact.computed",
+      "product.tracking.health_degraded"
+    ],
+    "events_consume": [
+      "product.account.created",
+      "product.account.updated",
+      "product.account.usage_summarized"
+    ],
+    "jobs": [
+      "product.account_usage_daily",
+      "product.project_backfill"
+    ],
+    "mcp_tools": [
+      "product.account_usage",
+      "product.create_annotation",
+      "product.describe",
+      "product.funnel",
+      "product.impact",
+      "product.propose_event",
+      "product.query",
+      "product.query_metric",
+      "product.retention",
+      "product.user_activity"
+    ],
+    "toolsets": [
+      "product",
+      "product-write"
+    ],
+    "search_providers": [
+      "product"
+    ],
+    "review_handlers": [
+      "product.event_definition"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "product.default_dashboard",
+      "product.enabled",
+      "product.workspaces"
+    ]
+  }
+}

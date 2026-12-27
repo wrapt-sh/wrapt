@@ -1,0 +1,551 @@
+{
+  "schema": "harness-doc",
+  "version": 1,
+  "nodes": [
+    {
+      "name": "doc",
+      "group": null,
+      "content": "block+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {},
+      "markdown": "the document",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "text",
+      "group": "inline",
+      "content": "",
+      "inline": true,
+      "atom": true,
+      "marks": null,
+      "attrs": {},
+      "markdown": "text",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "paragraph",
+      "group": "block",
+      "content": "inline*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "text",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "heading",
+      "group": "block",
+      "content": "inline*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "level": {
+          "type": "number",
+          "default": 1
+        }
+      },
+      "markdown": "`#` to `###`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "blockquote",
+      "group": "block",
+      "content": "block+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`> `",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "bulletList",
+      "group": "block list",
+      "content": "listItem+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`- `",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "orderedList",
+      "group": "block list",
+      "content": "listItem+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "start": {
+          "type": "number",
+          "default": 1
+        }
+      },
+      "markdown": "`1. `",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "listItem",
+      "group": null,
+      "content": "paragraph block*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "list item",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "taskList",
+      "group": "block list",
+      "content": "taskItem+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`- [ ] ` / `- [x] `",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "taskItem",
+      "group": null,
+      "content": "paragraph block*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "checked": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "markdown": "task item",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "codeBlock",
+      "group": "block",
+      "content": "text*",
+      "inline": false,
+      "atom": false,
+      "marks": "",
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "language": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "backtick fence",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "horizontalRule",
+      "group": "block",
+      "content": "",
+      "inline": false,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`---`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "hardBreak",
+      "group": "inline",
+      "content": "",
+      "inline": true,
+      "atom": true,
+      "marks": null,
+      "attrs": {},
+      "markdown": "`\\` + newline; `<br>` in table cells",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "table",
+      "group": "block",
+      "content": "tableRow+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "GFM table",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "tableRow",
+      "group": null,
+      "content": "(tableCell | tableHeader)*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {},
+      "markdown": "GFM table row",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "tableHeader",
+      "group": null,
+      "content": "paragraph",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "colspan": {
+          "type": "number",
+          "default": 1
+        },
+        "rowspan": {
+          "type": "number",
+          "default": 1
+        },
+        "colwidth": {
+          "type": "array|null",
+          "default": null
+        },
+        "align": {
+          "type": "string|null",
+          "default": null,
+          "values": ["left", "center", "right", null]
+        }
+      },
+      "markdown": "GFM header row cell; `align` as `:---` `:---:` `---:`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "tableCell",
+      "group": null,
+      "content": "paragraph",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "colspan": {
+          "type": "number",
+          "default": 1
+        },
+        "rowspan": {
+          "type": "number",
+          "default": 1
+        },
+        "colwidth": {
+          "type": "array|null",
+          "default": null
+        },
+        "align": {
+          "type": "string|null",
+          "default": null,
+          "values": ["left", "center", "right", null]
+        }
+      },
+      "markdown": "GFM body cell; `align` as `:---` `:---:` `---:`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "details",
+      "group": "block",
+      "content": "detailsSummary detailsContent",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`<details>`",
+      "presets": ["note"]
+    },
+    {
+      "name": "detailsSummary",
+      "group": null,
+      "content": "text*",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {},
+      "markdown": "`<summary>`",
+      "presets": ["note"]
+    },
+    {
+      "name": "detailsContent",
+      "group": null,
+      "content": "block+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {},
+      "markdown": "body between `</summary>` and `</details>`",
+      "presets": ["note"]
+    },
+    {
+      "name": "callout",
+      "group": "block",
+      "content": "block+",
+      "inline": false,
+      "atom": false,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "variant": {
+          "type": "string",
+          "default": "info",
+          "values": ["info", "success", "warning", "danger"]
+        }
+      },
+      "markdown": "`> [!NOTE]` info, `> [!TIP]` success, `> [!WARNING]` warning, `> [!CAUTION]` danger",
+      "presets": ["note"]
+    },
+    {
+      "name": "entityRef",
+      "group": "inline",
+      "content": "",
+      "inline": true,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "ref": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string|null",
+          "default": null
+        }
+      },
+      "markdown": "`[[T-205]]`, `[[T-205|label]]`",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "mention",
+      "group": "inline",
+      "content": "",
+      "inline": true,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "user_id": {
+          "type": "string|null",
+          "default": null
+        },
+        "handle": {
+          "type": "string"
+        }
+      },
+      "markdown": "`@maya`",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "entityCard",
+      "group": "block",
+      "content": "",
+      "inline": false,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "ref": {
+          "type": "string"
+        },
+        "display": {
+          "type": "string",
+          "default": "card"
+        }
+      },
+      "markdown": "`harness-embed` fence, body the ref",
+      "presets": ["note"]
+    },
+    {
+      "name": "childPage",
+      "group": "block",
+      "content": "",
+      "inline": false,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "note_id": {
+          "type": "string"
+        }
+      },
+      "markdown": "`harness-subpage` fence, body `N-12`",
+      "presets": ["note"]
+    },
+    {
+      "name": "harnessImage",
+      "group": "block",
+      "content": "",
+      "inline": false,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "file_id": {
+          "type": "string"
+        },
+        "alt": {
+          "type": "string|null",
+          "default": null
+        },
+        "caption": {
+          "type": "string|null",
+          "default": null
+        },
+        "width": {
+          "type": "number|null",
+          "default": null
+        }
+      },
+      "markdown": "`![alt](harness-file:<uuid> \"caption\")` alone in a paragraph",
+      "presets": ["note"]
+    },
+    {
+      "name": "harnessFile",
+      "group": "block",
+      "content": "",
+      "inline": false,
+      "atom": true,
+      "marks": null,
+      "attrs": {
+        "id": {
+          "type": "string|null",
+          "default": null
+        },
+        "file_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "number|null",
+          "default": null
+        }
+      },
+      "markdown": "`[name](harness-file:<uuid>)` alone in a paragraph",
+      "presets": ["note"]
+    }
+  ],
+  "marks": [
+    {
+      "name": "link",
+      "excludes": ["link"],
+      "attrs": {
+        "href": {
+          "type": "string"
+        }
+      },
+      "markdown": "`[text](href)` or `<href>`",
+      "presets": ["comment", "description", "draft", "note"]
+    },
+    {
+      "name": "bold",
+      "excludes": ["bold"],
+      "attrs": {},
+      "markdown": "`**x**`",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "italic",
+      "excludes": ["italic"],
+      "attrs": {},
+      "markdown": "`*x*`",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "underline",
+      "excludes": ["underline"],
+      "attrs": {},
+      "markdown": "`<u>x</u>`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "strike",
+      "excludes": ["strike"],
+      "attrs": {},
+      "markdown": "`~~x~~`",
+      "presets": ["comment", "description", "note"]
+    },
+    {
+      "name": "highlight",
+      "excludes": ["highlight"],
+      "attrs": {},
+      "markdown": "`==x==`",
+      "presets": ["description", "note"]
+    },
+    {
+      "name": "code",
+      "excludes": ["code"],
+      "attrs": {},
+      "markdown": "backtick span",
+      "presets": ["comment", "description", "note"]
+    }
+  ]
+}

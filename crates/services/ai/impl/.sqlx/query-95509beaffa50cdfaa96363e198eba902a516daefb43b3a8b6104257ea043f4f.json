@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai.batch_item SET state=$3 WHERE batch_id=$1 AND custom_id=$2 AND state='pending'\n        RETURNING input_refs,data_classes,subject_ref,run_ref,thread_ref,state,ai_call_id AS \"ai_call_id: AiCallId\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "input_refs",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "input_refs"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "data_classes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "data_classes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "run_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "run_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "thread_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "thread_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ai_call_id: AiCallId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai.batch_item",
+            "name": "ai_call_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "95509beaffa50cdfaa96363e198eba902a516daefb43b3a8b6104257ea043f4f"
+}

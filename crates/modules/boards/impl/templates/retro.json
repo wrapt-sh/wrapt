@@ -1,0 +1,199 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "retro",
+  "title": "Retrospective",
+  "description": "Start, Stop, Continue columns with room for stickies.",
+  "category": "Retrospectives"
+ },
+ "items": [
+  {
+   "id": "rt0000000001",
+   "t": "text",
+   "x": 0,
+   "y": -140,
+   "w": 900,
+   "h": 80,
+   "z": "a01",
+   "text": "Sprint retrospective",
+   "s": {
+    "fs": "xl"
+   }
+  },
+  {
+   "id": "rt0000000002",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 540,
+   "h": 700,
+   "z": "a02",
+   "d": {
+    "title": "Start"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "rt0000000003",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a03",
+   "text": "Pair on the flaky checkout test",
+   "p": "rt0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "rt0000000004",
+   "t": "sticky",
+   "x": 280,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a04",
+   "text": "Share demo notes the day before",
+   "p": "rt0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "rt0000000005",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a05",
+   "text": "Try a shared sprint goal",
+   "p": "rt0000000002",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "rt0000000006",
+   "t": "frame",
+   "x": 600,
+   "y": 0,
+   "w": 540,
+   "h": 700,
+   "z": "a06",
+   "d": {
+    "title": "Stop"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "rt0000000007",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a07",
+   "text": "Pinging the whole channel for small questions",
+   "p": "rt0000000006",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "rt0000000008",
+   "t": "sticky",
+   "x": 280,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a08",
+   "text": "Starting work without a ticket",
+   "p": "rt0000000006",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "rt0000000009",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a09",
+   "text": "Skipping the review checklist",
+   "p": "rt0000000006",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "rt0000000010",
+   "t": "frame",
+   "x": 1200,
+   "y": 0,
+   "w": 540,
+   "h": 700,
+   "z": "a10",
+   "d": {
+    "title": "Continue"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "rt0000000011",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a11",
+   "text": "Friday demo call",
+   "p": "rt0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "rt0000000012",
+   "t": "sticky",
+   "x": 280,
+   "y": 80,
+   "w": 160,
+   "h": 140,
+   "z": "a12",
+   "text": "Short design reviews",
+   "p": "rt0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "rt0000000013",
+   "t": "sticky",
+   "x": 30,
+   "y": 260,
+   "w": 160,
+   "h": 140,
+   "z": "a13",
+   "text": "Writing decisions down",
+   "p": "rt0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  }
+ ]
+}

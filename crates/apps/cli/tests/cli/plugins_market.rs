@@ -1,0 +1,563 @@
+//! `wrapt marketplace ...` and `wrapt plugin ...`: the requests each verb sends, the approval gates
+//! (nothing is added or installed without the reviewed fingerprint or digest), the output and the
+//! module code kept in errors.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use crate::support;
+
+use clap::Parser;
+use serde_json::{Value, json};
+use support::tools::ToolServer;
+use wrapt_cli::cli::Cli;
+
+const FP: &str = "SHA256:abc123fictional";
+
+fn preview(keys: bool) -> Value {
+    json!({
+        "id": "acme-market", "name": "Acme Market", "url": "https://git.example/acme/market.git",
+        "local": false, "index_commit": "c0ffee", "signed": keys,
+        "keys": if keys { json!([{"fingerprint": FP, "key": "ssh-ed25519 AAAA"}]) } else { json!([]) },
+        "plugins": [{"id": "notes-pack", "latest_version": "1.2.0", "kind": "skill-pack", "tier": "content"}],
+    })
+}
+
+fn view() -> Value {
+    json!({"id": "acme-market", "name": "Acme Market", "url": "https://git.example/acme/market.git",
+        "trust": "verified", "signed": true, "plugin_count": 1})
+}
+
+fn plan() -> Value {
+    json!({"marketplace": "acme-market", "plugin_id": "notes-pack", "version": "1.2.0",
+        "plan_digest": "digest-1", "requires_approval": true, "widened": false})
+}
+
+fn problem(module_code: &str, details: &Value) -> Vec<u8> {
+    serde_json::to_vec(
+        &json!({"code": "conflict", "status": 409, "title": "Conflict",
+        "module_code": module_code, "details": details}),
+    )
+    .unwrap()
+}
+
+fn parses(args: &[&str]) -> bool {
+    Cli::try_parse_from(std::iter::once("harness").chain(args.iter().copied())).is_ok()
+}
+
+#[test]
+fn parsing_and_required_arguments() {
+    for args in [
+        vec!["marketplace", "add", "https://git.example/m.git"],
+        vec![
+            "marketplace",
+            "add",
+            "u",
+            "--ref",
+            "main",
+            "--subdir",
+            "d",
+            "--approve-key",
+            "a",
+            "--approve-key",
+            "b",
+            "--accept-unsigned",
+        ],
+        vec!["marketplace", "list"],
+        vec!["marketplace", "refresh", "m", "--approve-key", "a"],
+        vec!["marketplace", "remove", "m"],
+        vec!["plugin", "list"],
+        vec!["plugin", "plan", "p@1.0.0", "--marketplace", "m"],
+        vec![
+            "plugin",
+            "install",
+            "p",
+            "--marketplace",
+            "m",
+            "--approve",
+            "d",
+        ],
+        vec!["plugin", "upgrade", "p@2.0.0", "--approve", "d"],
+        vec!["plugin", "remove", "p"],
+        vec!["plugin", "content", "p"],
+    ] {
+        assert!(parses(&args), "{args:?}");
+    }
+    for args in [
+        vec!["marketplace", "add"],
+        vec!["plugin", "plan", "p"],
+        vec!["plugin", "install", "p"],
+        vec!["plugin", "remove"],
+        vec!["plugin", "content"],
+    ] {
+        assert!(!parses(&args), "{args:?}");
+    }
+}
+
+#[tokio::test]
+async fn new_verbs_are_in_help_and_the_tools_listing_is_unchanged() {
+    let server = ToolServer::start().await;
+    let out = server.run(&["--help"]).await;
+    assert_eq!(out.code, 0);
+    assert!(out.stdout.contains("marketplace") && out.stdout.contains("plugin"));
+    assert!(server.seen().is_empty());
+}
+
+#[tokio::test]
+async fn add_without_approval_shows_the_preview_and_exits_6() {
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&preview(true)).unwrap());
+    let out = server
+        .run(&[
+            "marketplace",
+            "add",
+            "https://git.example/acme/market.git",
+            "--ref",
+            "v1",
+            "--subdir",
+            "idx",
+        ])
+        .await;
+    assert_eq!(out.code, 6, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].target, "/api/v1/marketplaces:preview");
+    assert_eq!(
+        seen[0].body,
+        json!({"url": "https://git.example/acme/market.git", "ref_name": "v1", "subdir": "idx"})
+    );
+    assert!(
+        out.stderr.contains(FP) && out.stderr.contains("notes-pack"),
+        "{out:?}"
+    );
+    assert!(
+        out.stderr.contains(&format!("--approve-key {FP}")),
+        "{out:?}"
+    );
+    assert!(out.stderr.contains("approval_required"), "{out:?}");
+
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&preview(false)).unwrap());
+    let out = server.run(&["marketplace", "add", "u"]).await;
+    assert_eq!(out.code, 6);
+    assert!(out.stderr.contains("--accept-unsigned"), "{out:?}");
+}
+
+#[tokio::test]
+async fn add_with_the_fingerprint_or_accept_unsigned_posts() {
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&preview(true)).unwrap());
+    server.raw(200, &serde_json::to_vec(&view()).unwrap());
+    let out = server
+        .run(&["marketplace", "add", "u", "--approve-key", FP])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[1].target, "/api/v1/marketplaces");
+    assert_eq!(seen[1].method, "POST");
+    assert_eq!(seen[1].body["url"], "u");
+    assert_eq!(seen[1].body["approved_fingerprints"], json!([FP]));
+    assert_eq!(seen[1].body["accept_unsigned"], false);
+    assert!(seen[1].headers.contains_key("idempotency-key"));
+    assert_eq!(out.json()["id"], "acme-market");
+
+    // A key the index does not list is not enough: every fingerprint must be approved.
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&preview(true)).unwrap());
+    let out = server
+        .run(&["marketplace", "add", "u", "--approve-key", "SHA256:other"])
+        .await;
+    assert_eq!(out.code, 6, "{out:?}");
+    assert_eq!(server.seen().len(), 1);
+
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&preview(false)).unwrap());
+    server.raw(200, &serde_json::to_vec(&view()).unwrap());
+    let out = server
+        .run(&["marketplace", "add", "u", "--accept-unsigned"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[1].body["accept_unsigned"], true);
+    assert_eq!(seen[1].body["approved_fingerprints"], json!([]));
+}
+
+#[tokio::test]
+async fn list_refresh_and_remove() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"items": [view()]})).unwrap(),
+    );
+    let out = server
+        .run(&["--format", "table", "marketplace", "list"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(server.seen()[0].method, "GET");
+    assert_eq!(server.seen()[0].target, "/api/v1/marketplaces");
+    assert!(
+        out.stdout.contains("acme-market") && out.stdout.contains("verified"),
+        "{out:?}"
+    );
+
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&view()).unwrap());
+    let out = server
+        .run(&["marketplace", "refresh", "acme-market", "--approve-key", FP])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].target, "/api/v1/marketplaces/acme-market:refresh");
+    assert_eq!(seen[0].body, json!({"approved_fingerprints": [FP]}));
+
+    let server = ToolServer::start().await;
+    server.raw(204, b"");
+    let out = server.run(&["marketplace", "remove", "acme-market"]).await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/marketplaces/acme-market:remove"
+    );
+}
+
+#[tokio::test]
+async fn refresh_with_changed_keys_keeps_the_module_code() {
+    let server = ToolServer::start().await;
+    server.raw(
+        409,
+        &problem(
+            "marketplace_keys_changed",
+            &json!({"keys": [{"fingerprint": FP}]}),
+        ),
+    );
+    let out = server.run(&["marketplace", "refresh", "m"]).await;
+    assert_eq!(out.code, 6);
+    assert!(
+        out.stderr.contains("marketplace_keys_changed") && out.stderr.contains(FP),
+        "{out:?}"
+    );
+}
+
+#[tokio::test]
+async fn plugin_list_plan_and_remove() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"items": [
+        {"id": "notes-pack", "name": "Notes pack", "version": "1.2.0", "state": "enabled",
+         "tier": "content", "marketplace": "acme-market"}]}))
+        .unwrap(),
+    );
+    let out = server.run(&["--format", "table", "plugin", "list"]).await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(server.seen()[0].target, "/api/v1/plugins");
+    assert!(
+        out.stdout.contains("notes-pack") && out.stdout.contains("enabled"),
+        "{out:?}"
+    );
+
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&plan()).unwrap());
+    let out = server
+        .run(&[
+            "plugin",
+            "plan",
+            "notes-pack@1.2.0",
+            "--marketplace",
+            "acme-market",
+        ])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].target, "/api/v1/plugins:plan");
+    assert_eq!(
+        seen[0].body,
+        json!({"marketplace": "acme-market", "id": "notes-pack", "version": "1.2.0"})
+    );
+    assert_eq!(out.json()["plan_digest"], "digest-1");
+
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"id": "notes-pack", "state": "removed"})).unwrap(),
+    );
+    let out = server.run(&["plugin", "remove", "notes-pack"]).await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(server.seen()[0].target, "/api/v1/plugins/notes-pack:remove");
+}
+
+#[tokio::test]
+async fn plugin_content_reads_the_registered_pieces() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"plugin_id": "acme-harness", "shadowed": false,
+            "pieces": {"skills": []}, "dropped": [], "unmet": []}))
+        .unwrap(),
+    );
+    let out = server.run(&["plugin", "content", "acme-harness"]).await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].method, reqwest::Method::GET);
+    assert_eq!(seen[0].target, "/api/v1/plugins/acme-harness/content");
+    assert_eq!(out.json()["shadowed"], false);
+}
+
+#[tokio::test]
+async fn install_without_approve_prints_the_plan_and_exits_6() {
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&plan()).unwrap());
+    let out = server
+        .run(&[
+            "plugin",
+            "install",
+            "notes-pack",
+            "--marketplace",
+            "acme-market",
+        ])
+        .await;
+    assert_eq!(out.code, 6, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].target, "/api/v1/plugins:plan");
+    assert_eq!(
+        seen[0].body,
+        json!({"marketplace": "acme-market", "id": "notes-pack"})
+    );
+    assert!(out.stderr.contains("digest-1"), "{out:?}");
+    assert!(
+        out.stderr.contains(
+            "wrapt plugin install notes-pack --marketplace acme-market --approve digest-1"
+        ),
+        "{out:?}"
+    );
+}
+
+#[tokio::test]
+async fn install_with_approve_posts_the_digest() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"outcome": "installed", "plugin": {"id": "notes-pack"}}))
+            .unwrap(),
+    );
+    let out = server
+        .run(&[
+            "plugin",
+            "install",
+            "notes-pack@1.2.0",
+            "--marketplace",
+            "acme-market",
+            "--approve",
+            "digest-1",
+        ])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].target, "/api/v1/plugins:install");
+    assert_eq!(
+        seen[0].body,
+        json!({"marketplace": "acme-market", "id": "notes-pack", "version": "1.2.0", "approve": "digest-1"})
+    );
+    assert!(seen[0].headers.contains_key("idempotency-key"));
+}
+
+#[tokio::test]
+async fn upgrade_review_required_prints_the_plan_and_the_hint() {
+    let server = ToolServer::start().await;
+    server.raw(409, &problem("permission_review_required", &plan()));
+    let out = server.run(&["plugin", "upgrade", "notes-pack@1.2.0"]).await;
+    assert_eq!(out.code, 6, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/plugins/notes-pack:upgrade"
+    );
+    assert_eq!(server.seen()[0].body, json!({"version": "1.2.0"}));
+    assert!(
+        out.stderr.contains("permission_review_required") && out.stderr.contains("digest-1"),
+        "{out:?}"
+    );
+    assert!(
+        out.stderr
+            .contains("wrapt plugin upgrade notes-pack@1.2.0 --approve digest-1"),
+        "{out:?}"
+    );
+
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"outcome": "installed"})).unwrap(),
+    );
+    let out = server
+        .run(&["plugin", "upgrade", "notes-pack", "--approve", "digest-1"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(server.seen()[0].body, json!({"approve": "digest-1"}));
+}
+
+#[tokio::test]
+async fn other_refusals_keep_their_module_code() {
+    let server = ToolServer::start().await;
+    server.raw(409, &problem("plugin_not_removable", &Value::Null));
+    let out = server.run(&["plugin", "remove", "notes"]).await;
+    assert_eq!(out.code, 6);
+    assert!(out.stderr.contains("plugin_not_removable"), "{out:?}");
+}
+
+// ---- wrapt plugin service (PL8) ----
+
+#[test]
+fn service_verbs_parse_and_need_their_arguments() {
+    for args in [
+        vec!["plugin", "service", "credentials", "acme-sync"],
+        vec!["plugin", "service", "health", "acme-sync"],
+        vec!["plugin", "service", "deliveries", "acme-sync"],
+        vec![
+            "plugin",
+            "service",
+            "deliveries",
+            "acme-sync",
+            "--status",
+            "dead",
+            "--cursor",
+            "c",
+            "--limit",
+            "5",
+        ],
+        vec!["plugin", "service", "retry", "acme-sync", "0192-delivery"],
+        vec!["plugin", "service", "refresh-tools", "acme-sync"],
+    ] {
+        assert!(parses(&args), "{args:?}");
+    }
+    for args in [
+        vec!["plugin", "service"],
+        vec!["plugin", "service", "credentials"],
+        vec!["plugin", "service", "retry", "acme-sync"],
+        vec![
+            "plugin",
+            "service",
+            "deliveries",
+            "acme-sync",
+            "--limit",
+            "x",
+        ],
+    ] {
+        assert!(!parses(&args), "{args:?}");
+    }
+}
+
+#[tokio::test]
+async fn service_credentials_health_and_refresh_send_the_routes() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(
+            &json!({"id": "acme-sync", "credentials": {"token": "hrn_plg_fictional"}}),
+        )
+        .unwrap(),
+    );
+    let out = server
+        .run(&["plugin", "service", "credentials", "acme-sync"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].method, reqwest::Method::POST);
+    assert_eq!(
+        seen[0].target,
+        "/api/v1/plugins/acme-sync:rotateCredentials"
+    );
+    assert!(seen[0].headers.contains_key("idempotency-key"));
+    assert_eq!(out.json()["credentials"]["token"], "hrn_plg_fictional");
+
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(
+            &json!({"status": "healthy", "endpoint": "http://127.0.0.1:9", "warnings": []}),
+        )
+        .unwrap(),
+    );
+    let out = server
+        .run(&["plugin", "service", "health", "acme-sync"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].method, reqwest::Method::GET);
+    assert_eq!(seen[0].target, "/api/v1/plugins/acme-sync/service");
+    assert_eq!(out.json()["status"], "healthy");
+
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"tools": ["acme-sync.lookup"], "warnings": []})).unwrap(),
+    );
+    let out = server
+        .run(&["plugin", "service", "refresh-tools", "acme-sync"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].method, reqwest::Method::POST);
+    assert_eq!(seen[0].target, "/api/v1/plugins/acme-sync:refreshTools");
+    assert!(seen[0].headers.contains_key("idempotency-key"));
+}
+
+#[tokio::test]
+async fn service_deliveries_filter_and_retry() {
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"items": [
+            {"id": "d-1", "event_type": "gadgets.gadget.updated", "status": "dead", "attempts": 6,
+             "last_status": 500, "next_attempt_at": null}], "next_cursor": null}))
+        .unwrap(),
+    );
+    let out = server
+        .run(&[
+            "--format",
+            "table",
+            "plugin",
+            "service",
+            "deliveries",
+            "acme-sync",
+            "--status",
+            "dead",
+            "--limit",
+            "5",
+        ])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/plugins/acme-sync/deliveries?status=dead&limit=5"
+    );
+    assert!(
+        out.stdout.contains("d-1") && out.stdout.contains("dead"),
+        "{out:?}"
+    );
+
+    let server = ToolServer::start().await;
+    server.raw(
+        200,
+        &serde_json::to_vec(&json!({"id": "d-1", "status": "pending"})).unwrap(),
+    );
+    let out = server
+        .run(&["plugin", "service", "retry", "acme-sync", "d-1"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].method, reqwest::Method::POST);
+    assert_eq!(
+        seen[0].target,
+        "/api/v1/plugins/acme-sync/deliveries/d-1:retry"
+    );
+    assert_eq!(out.json()["status"], "pending");
+
+    // No filter, no query string.
+    let server = ToolServer::start().await;
+    server.raw(200, &serde_json::to_vec(&json!({"items": []})).unwrap());
+    let out = server
+        .run(&["plugin", "service", "deliveries", "acme-sync"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/plugins/acme-sync/deliveries"
+    );
+}

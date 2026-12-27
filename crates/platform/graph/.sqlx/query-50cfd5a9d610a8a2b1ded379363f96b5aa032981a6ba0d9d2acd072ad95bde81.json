@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE graph.entity SET shared_project_ids = $2, updated_at = now() WHERE id = $1 AND shared_project_ids IS DISTINCT FROM $2 RETURNING true",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "?column?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "50cfd5a9d610a8a2b1ded379363f96b5aa032981a6ba0d9d2acd072ad95bde81"
+}

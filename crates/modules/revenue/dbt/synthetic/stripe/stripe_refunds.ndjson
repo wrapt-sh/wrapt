@@ -1,0 +1,1 @@
+{"fetched_at":"2024-08-20 12:00:00.000","object":{"id":"re_DT7bSeed0001","object":"refund","amount":500,"balance_transaction":"txn_DT7bSeed0021","charge":"ch_DT7bSeed0004","created":1724155200,"currency":"usd","reason":"requested_by_customer","status":"succeeded"}}

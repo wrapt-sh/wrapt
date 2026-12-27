@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "FailureClass": {
+      "description": "The fatal failure classes (THR-FR-13). `other` covers an unexpected loss of the sandbox.",
+      "oneOf": [
+        {
+          "const": "boot",
+          "description": "The VM could not be created or booted.",
+          "type": "string"
+        },
+        {
+          "const": "repo_access",
+          "description": "A repository could not be cloned or fetched.",
+          "type": "string"
+        },
+        {
+          "const": "driver_failed",
+          "description": "The agent driver could not be started or kept alive.",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
+          "description": "A provisioning step timed out.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else, such as a sandbox that disappeared.",
+          "type": "string"
+        }
+      ]
+    },
+    "ThreadStatus": {
+      "description": "The thread status of PRD-04 section 6 (plan D2).",
+      "oneOf": [
+        {
+          "const": "queued",
+          "description": "Waiting for a free VM slot or seat.",
+          "type": "string"
+        },
+        {
+          "const": "provisioning",
+          "description": "The sandbox is being created (pill: Starting).",
+          "type": "string"
+        },
+        {
+          "const": "idle",
+          "description": "The agent is started and not working on a turn.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The agent is working on a turn.",
+          "type": "string"
+        },
+        {
+          "const": "suspended",
+          "description": "The sandbox is suspended (hot or cold) or being suspended.",
+          "type": "string"
+        },
+        {
+          "const": "resuming",
+          "description": "The sandbox is being resumed (pill: Starting).",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Finished by a person, the 14-day rule or a loop.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Ended by a fatal failure; the failure class says why.",
+          "type": "string"
+        }
+      ]
+    },
+    "WaitingReason": {
+      "description": "Why a thread waits: for the person (a reply or a timed-out approval) or for capacity.",
+      "oneOf": [
+        {
+          "const": "reply",
+          "description": "The agent finished a turn and awaits the person.",
+          "type": "string"
+        },
+        {
+          "const": "approval",
+          "description": "A tool or question approval is pending.",
+          "type": "string"
+        },
+        {
+          "const": "capacity",
+          "description": "Every eligible seat is cooling; resumes when one is available.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.status_changed`.",
+  "properties": {
+    "failure_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailureClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The failure class, for `failed`."
+    },
+    "from": {
+      "$ref": "#/$defs/ThreadStatus",
+      "description": "The previous status."
+    },
+    "to": {
+      "$ref": "#/$defs/ThreadStatus",
+      "description": "The new status."
+    },
+    "waiting_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaitingReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Why the thread waits, if it does."
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "title": "ThreadStatusChangedV1",
+  "type": "object"
+}

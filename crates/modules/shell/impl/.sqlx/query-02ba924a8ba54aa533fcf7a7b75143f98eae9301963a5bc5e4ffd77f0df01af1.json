@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shell.inbox_item SET state = $2, snoozed_until = $3, seen_at = $4, updated_at = $5, version = version + 1, prior_state = NULL, prior_snoozed_until = NULL, prior_seen_at = NULL WHERE id = $1 AND (state IS DISTINCT FROM $2 OR snoozed_until IS DISTINCT FROM $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02ba924a8ba54aa533fcf7a7b75143f98eae9301963a5bc5e4ffd77f0df01af1"
+}

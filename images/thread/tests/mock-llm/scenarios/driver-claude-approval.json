@@ -1,0 +1,27 @@
+{
+  "name": "driver-claude-approval",
+  "marker": "[[scenario:driver-claude-approval]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^Bash$",
+        "input": {
+          "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-allowed.txt','allowed')\"",
+          "description": "Approval allowed"
+        }
+      }
+    },
+    {
+      "tool": {
+        "match": "^Bash$",
+        "input": {
+          "command": "node -e \"require('fs').writeFileSync('/data/workspace/driver-denied.txt','denied')\"",
+          "description": "Approval denied"
+        }
+      }
+    },
+    {
+      "text": "driver approvals finished."
+    }
+  ]
+}

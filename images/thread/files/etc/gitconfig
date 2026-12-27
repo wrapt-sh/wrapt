@@ -1,0 +1,22 @@
+# System git configuration of the wrapt-thread image. Credentials come from the thread's helper
+# (wrapt-threadd git-credential, ADR-0055); nothing is stored on disk.
+[credential]
+	helper = !wrapt-threadd git-credential
+[core]
+	# The dispatcher stamps `Wrapt-Thread: <key>` on commits and still runs a repository's own
+	# .git/hooks (SV3 D22).
+	hooksPath = /usr/local/lib/wrapt/git-hooks
+[init]
+	defaultBranch = main
+[pull]
+	ff = only
+[push]
+	autoSetupRemote = true
+[fetch]
+	prune = true
+# What `git lfs install --system` writes (the upstream git-lfs binary does not run it at install time).
+[filter "lfs"]
+	clean = git-lfs clean -- %f
+	smudge = git-lfs smudge -- %f
+	process = git-lfs filter-process
+	required = true

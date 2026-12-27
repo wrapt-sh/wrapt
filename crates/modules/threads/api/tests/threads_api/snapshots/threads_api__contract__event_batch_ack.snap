@@ -1,0 +1,17 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&ack)
+---
+{
+  "assigned": [
+    {
+      "event_id": "0190a1b2-0000-7000-8000-000000000014",
+      "seq": 1042
+    },
+    {
+      "event_id": "0190a1b2-0000-7000-8000-000000000016",
+      "seq": null
+    }
+  ],
+  "stale": false
+}

@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "order": [
+    "directory",
+    "shell",
+    "notes",
+    "tasks",
+    "loops",
+    "threads",
+    "meetings",
+    "crm",
+    "analytics",
+    "ab-tests",
+    "web-analytics",
+    "product-analytics",
+    "revenue",
+    "boards",
+    "campaigns",
+    "mail",
+    "google-ads-connector",
+    "linkedin-ads-connector",
+    "meta-ads-connector"
+  ],
+  "migration_order": [
+    "identity",
+    "projects",
+    "graph",
+    "events",
+    "audit",
+    "jobs",
+    "settings",
+    "api",
+    "files",
+    "mail",
+    "search",
+    "ai",
+    "console",
+    "integrations",
+    "privacy",
+    "plugins",
+    "relocation",
+    "directory",
+    "shell",
+    "notes",
+    "threads",
+    "tasks",
+    "loops",
+    "meetings",
+    "crm",
+    "analytics",
+    "experiments",
+    "web",
+    "product",
+    "revenue",
+    "boards",
+    "campaigns",
+    "outreach",
+    "fx_widgets",
+    "fx_gadgets"
+  ],
+  "registration_order": [
+    "directory",
+    "tasks",
+    "ab-tests",
+    "notes",
+    "boards",
+    "threads",
+    "loops",
+    "meetings",
+    "crm",
+    "campaigns",
+    "mail",
+    "shell",
+    "analytics",
+    "web-analytics",
+    "product-analytics",
+    "revenue",
+    "google-ads-connector",
+    "linkedin-ads-connector",
+    "meta-ads-connector"
+  ],
+  "plugins": [
+    {
+      "id": "directory",
+      "version": "0.1.0",
+      "path": "crates/modules/directory",
+      "manifest_sha256": "7bf7459c3be81cbb5cd8e3618b8d21245fe9645173e92a1be6d0c0447cd10327"
+    },
+    {
+      "id": "shell",
+      "version": "0.1.0",
+      "path": "crates/modules/shell",
+      "manifest_sha256": "27ddfff8abad0e11029c5c62b2c527606541ffcf31b09ba0f2c5342654041b60"
+    },
+    {
+      "id": "notes",
+      "version": "0.1.0",
+      "path": "crates/modules/notes",
+      "manifest_sha256": "fceefba23ff3e9faf2f5b37e9952735036ccf2542b81c69179481d581d76c523"
+    },
+    {
+      "id": "tasks",
+      "version": "0.1.0",
+      "path": "crates/modules/tasks",
+      "manifest_sha256": "198cb9ec49171b1417df79d2a9a591eb9c2838b33dba540dba202a367a60b5c5"
+    },
+    {
+      "id": "loops",
+      "version": "0.1.0",
+      "path": "crates/modules/loops",
+      "manifest_sha256": "4b755542ee051bba63465ac4c50e7d2c9b0e1b863a2457408b244494108800bf"
+    },
+    {
+      "id": "threads",
+      "version": "0.1.0",
+      "path": "crates/modules/threads",
+      "manifest_sha256": "5df298c4f6c50488e96b7af6ab1f7db04575d00af73f036bc2da2be17bb38001"
+    },
+    {
+      "id": "meetings",
+      "version": "0.1.0",
+      "path": "crates/modules/meetings",
+      "manifest_sha256": "779395088a532c86744112482e89fc21471574634885a94a339785468d9b7c88"
+    },
+    {
+      "id": "crm",
+      "version": "0.1.0",
+      "path": "crates/modules/crm",
+      "manifest_sha256": "7f9e9b8495aff2cefb63453847ef033586965513e8b6f125f64e16ff7fd38f80"
+    },
+    {
+      "id": "analytics",
+      "version": "0.1.0",
+      "path": "crates/modules/analytics",
+      "manifest_sha256": "5fb4379092304c6d8209e7db38bccf7a523bb09d7608206ae60a6d8fff81b064"
+    },
+    {
+      "id": "ab-tests",
+      "version": "0.1.0",
+      "path": "crates/modules/ab",
+      "manifest_sha256": "9a164602d6e338cd55302bee73298e957a53fc5b1b83edd574159fce5d841379"
+    },
+    {
+      "id": "web-analytics",
+      "version": "0.1.0",
+      "path": "crates/modules/web",
+      "manifest_sha256": "f78553b3e2bda979d8db90dd8c86aadd72268735999a15762be91fc35a7697fb"
+    },
+    {
+      "id": "product-analytics",
+      "version": "0.1.0",
+      "path": "crates/modules/product",
+      "manifest_sha256": "d21f7fa87f9b3165f44cf18550d301f968c73142c4a545018e188f5a857de99e"
+    },
+    {
+      "id": "revenue",
+      "version": "0.1.0",
+      "path": "crates/modules/revenue",
+      "manifest_sha256": "35b2fa721e864b48762b6387e949d1b3f65a05e8c1905a8233b1fc85a8b47c80"
+    },
+    {
+      "id": "boards",
+      "version": "0.1.0",
+      "path": "crates/modules/boards",
+      "manifest_sha256": "ba80eee0a1719471303592bea44a01b0e88eacf77b9aca563cfb42f718a6e330"
+    },
+    {
+      "id": "campaigns",
+      "version": "0.1.0",
+      "path": "crates/modules/campaigns",
+      "manifest_sha256": "881fc9a2604d52a657e79e7bf9013fa76f9c4a1bcb4148cf4eee585acd76a38c"
+    },
+    {
+      "id": "mail",
+      "version": "0.1.0",
+      "path": "crates/modules/outreach",
+      "manifest_sha256": "5a8502f72296f08964ff1f98ba0647a84cc9b27fcd22e24ccf995d2164bd1390"
+    },
+    {
+      "id": "google-ads-connector",
+      "version": "0.1.0",
+      "path": "crates/services/integrations/google_ads",
+      "manifest_sha256": "6e631e348e1c6f832f639974fe2e4cb7dfd9696d072e619fde20d4fc4f60f68c"
+    },
+    {
+      "id": "linkedin-ads-connector",
+      "version": "0.1.0",
+      "path": "crates/services/integrations/linkedin_ads",
+      "manifest_sha256": "d47bb7c5afdf4c7c16926ff265b15d158ca032057d7d342715aaac51426ff0a4"
+    },
+    {
+      "id": "meta-ads-connector",
+      "version": "0.1.0",
+      "path": "crates/services/integrations/meta_ads",
+      "manifest_sha256": "4aad9dbb0c11268edf0028fa559ce1ba412a395e1350eb8c189d9ee517d30be6"
+    }
+  ]
+}

@@ -1,0 +1,439 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "journey",
+  "title": "Customer journey map",
+  "description": "Five stages with touchpoints, feelings and pain points joined by connectors.",
+  "category": "Flows"
+ },
+ "items": [
+  {
+   "id": "cj0000000001",
+   "t": "text",
+   "x": 0,
+   "y": -140,
+   "w": 1200,
+   "h": 80,
+   "z": "a01",
+   "text": "Customer journey: a new team signs up",
+   "s": {
+    "fs": "xl"
+   }
+  },
+  {
+   "id": "cj0000000002",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 340,
+   "h": 760,
+   "z": "a02",
+   "d": {
+    "title": "Discover"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "cj0000000003",
+   "t": "sticky",
+   "x": 30,
+   "y": 100,
+   "w": 280,
+   "h": 180,
+   "z": "a03",
+   "text": "Touchpoint: a search result and the pricing page",
+   "p": "cj0000000002",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "cj0000000004",
+   "t": "sticky",
+   "x": 30,
+   "y": 320,
+   "w": 280,
+   "h": 180,
+   "z": "a04",
+   "text": "Feeling: curious, a little unsure",
+   "p": "cj0000000002",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "cj0000000005",
+   "t": "sticky",
+   "x": 30,
+   "y": 540,
+   "w": 280,
+   "h": 180,
+   "z": "a05",
+   "text": "Pain: hard to compare plans",
+   "p": "cj0000000002",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "cj0000000006",
+   "t": "frame",
+   "x": 380,
+   "y": 0,
+   "w": 340,
+   "h": 760,
+   "z": "a06",
+   "d": {
+    "title": "Sign up"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "cj0000000007",
+   "t": "sticky",
+   "x": 30,
+   "y": 100,
+   "w": 280,
+   "h": 180,
+   "z": "a07",
+   "text": "Touchpoint: the sign-up form and a welcome email",
+   "p": "cj0000000006",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "cj0000000008",
+   "t": "sticky",
+   "x": 30,
+   "y": 320,
+   "w": 280,
+   "h": 180,
+   "z": "a08",
+   "text": "Feeling: hopeful, wants it quick",
+   "p": "cj0000000006",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "cj0000000009",
+   "t": "sticky",
+   "x": 30,
+   "y": 540,
+   "w": 280,
+   "h": 180,
+   "z": "a09",
+   "text": "Pain: too many fields on the form",
+   "p": "cj0000000006",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "cj0000000010",
+   "t": "frame",
+   "x": 760,
+   "y": 0,
+   "w": 340,
+   "h": 760,
+   "z": "a10",
+   "d": {
+    "title": "First use"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "cj0000000011",
+   "t": "sticky",
+   "x": 30,
+   "y": 100,
+   "w": 280,
+   "h": 180,
+   "z": "a11",
+   "text": "Touchpoint: the empty workspace and a short tour",
+   "p": "cj0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "cj0000000012",
+   "t": "sticky",
+   "x": 30,
+   "y": 320,
+   "w": 280,
+   "h": 180,
+   "z": "a12",
+   "text": "Feeling: excited, then lost",
+   "p": "cj0000000010",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "cj0000000013",
+   "t": "sticky",
+   "x": 30,
+   "y": 540,
+   "w": 280,
+   "h": 180,
+   "z": "a13",
+   "text": "Pain: no sample data to try",
+   "p": "cj0000000010",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "cj0000000014",
+   "t": "frame",
+   "x": 1140,
+   "y": 0,
+   "w": 340,
+   "h": 760,
+   "z": "a14",
+   "d": {
+    "title": "Get help"
+   },
+   "pr": "a04",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "cj0000000015",
+   "t": "sticky",
+   "x": 30,
+   "y": 100,
+   "w": 280,
+   "h": 180,
+   "z": "a15",
+   "text": "Touchpoint: chat and the help center",
+   "p": "cj0000000014",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "cj0000000016",
+   "t": "sticky",
+   "x": 30,
+   "y": 320,
+   "w": 280,
+   "h": 180,
+   "z": "a16",
+   "text": "Feeling: impatient",
+   "p": "cj0000000014",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "cj0000000017",
+   "t": "sticky",
+   "x": 30,
+   "y": 540,
+   "w": 280,
+   "h": 180,
+   "z": "a17",
+   "text": "Pain: answers take a day",
+   "p": "cj0000000014",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "cj0000000018",
+   "t": "frame",
+   "x": 1520,
+   "y": 0,
+   "w": 340,
+   "h": 760,
+   "z": "a18",
+   "d": {
+    "title": "Renew"
+   },
+   "pr": "a05",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "cj0000000019",
+   "t": "sticky",
+   "x": 30,
+   "y": 100,
+   "w": 280,
+   "h": 180,
+   "z": "a19",
+   "text": "Touchpoint: the renewal reminder email",
+   "p": "cj0000000018",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "cj0000000020",
+   "t": "sticky",
+   "x": 30,
+   "y": 320,
+   "w": 280,
+   "h": 180,
+   "z": "a20",
+   "text": "Feeling: confident if it saved time",
+   "p": "cj0000000018",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "cj0000000021",
+   "t": "sticky",
+   "x": 30,
+   "y": 540,
+   "w": 280,
+   "h": 180,
+   "z": "a21",
+   "text": "Pain: unclear what the team used",
+   "p": "cj0000000018",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "cj0000000022",
+   "t": "connector",
+   "x": 0,
+   "y": 0,
+   "w": 0,
+   "h": 0,
+   "z": "a22",
+   "c": {
+    "a": {
+     "i": "cj0000000003",
+     "s": "r",
+     "o": 0.5,
+     "pt": [
+      310,
+      190
+     ]
+    },
+    "b": {
+     "i": "cj0000000007",
+     "s": "l",
+     "o": 0.5,
+     "pt": [
+      410,
+      190
+     ]
+    },
+    "shape": "elbow",
+    "bh": "arrow"
+   }
+  },
+  {
+   "id": "cj0000000023",
+   "t": "connector",
+   "x": 0,
+   "y": 0,
+   "w": 0,
+   "h": 0,
+   "z": "a23",
+   "c": {
+    "a": {
+     "i": "cj0000000007",
+     "s": "r",
+     "o": 0.5,
+     "pt": [
+      690,
+      190
+     ]
+    },
+    "b": {
+     "i": "cj0000000011",
+     "s": "l",
+     "o": 0.5,
+     "pt": [
+      790,
+      190
+     ]
+    },
+    "shape": "elbow",
+    "bh": "arrow"
+   }
+  },
+  {
+   "id": "cj0000000024",
+   "t": "connector",
+   "x": 0,
+   "y": 0,
+   "w": 0,
+   "h": 0,
+   "z": "a24",
+   "c": {
+    "a": {
+     "i": "cj0000000011",
+     "s": "r",
+     "o": 0.5,
+     "pt": [
+      1070,
+      190
+     ]
+    },
+    "b": {
+     "i": "cj0000000015",
+     "s": "l",
+     "o": 0.5,
+     "pt": [
+      1170,
+      190
+     ]
+    },
+    "shape": "elbow",
+    "bh": "arrow"
+   }
+  },
+  {
+   "id": "cj0000000025",
+   "t": "connector",
+   "x": 0,
+   "y": 0,
+   "w": 0,
+   "h": 0,
+   "z": "a25",
+   "c": {
+    "a": {
+     "i": "cj0000000015",
+     "s": "r",
+     "o": 0.5,
+     "pt": [
+      1450,
+      190
+     ]
+    },
+    "b": {
+     "i": "cj0000000019",
+     "s": "l",
+     "o": 0.5,
+     "pt": [
+      1550,
+      190
+     ]
+    },
+    "shape": "elbow",
+    "bh": "arrow"
+   }
+  }
+ ]
+}

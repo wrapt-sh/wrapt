@@ -1,0 +1,431 @@
+name: images-thread
+
+# wrapt-thread image (ADR-0051, AG1 plan D15-D17).
+#   changes     which path set changed (git diff, no third-party action). The image's crates are the
+#               packages of the Dockerfile's `RUN cargo build` line and their path dependencies
+#               (cargo metadata), so the list never goes stale. On main, a change to the shared Cargo
+#               inputs also counts as an image change, because it can change the binaries.
+#   lint        agent driver and contract peers, shellcheck and versions.toml checks
+#   build-test  builds the image natively for arm64 and for amd64 (one matrix leg per runner architecture;
+#               amd64 serves a remote x86 threads host, ADR-0092 amendment 2026-10-28), runs every contract case (u- and p-; the runner is an
+#               isolated ephemeral VM, so the privileged p- cases are allowed here, plan D14; u-51 is the
+#               gitleaks scan gate), then the Syft SBOM and the Grype gate, and records the image size, peak disk
+#               use and per-case results in the job summary. Two images per architecture (OS7d-3b): canary, the
+#               default of build.sh with the anthropic fragment (Claude Code and the Claude Agent SDK) and the browsers
+#               layer (Playwright's Chromium), is the image
+#               of record and runs the whole suite; canary-base is the plain base (no manifest, no browsers: OS1c-4) and runs u-47 and u-48 only.
+#               On main it is skipped when the identical tree passed the full suite on its pull request.
+#   cli-stage   only when the CLI's shared Cargo inputs changed and the image inputs did not: builds the
+#               Dockerfile's wrapt-cli stage for arm64 and amd64 and runs the binary
+# Nothing here publishes an image.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # What images/thread/Dockerfile COPYs (after its .dockerignore). The changes job narrows crates/
+      # to the crates the wrapt-cli stage builds; xtask/ counts only through its manifest.
+      - "images/thread/**"
+      - "sdks/agent-plugin/**"
+      # Rust crates that the CLI in the image is built from.
+      - "sdks/plugin-sdk/**"
+      - "sdks/runner-api/**"
+      - "sdks/runner-sdk/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - ".config/**"
+      - "crates/**"
+      - "compose.selfhost.yaml"
+      - ".env.selfhost.example"
+      - "workspace-hack/**"
+      - "xtask/Cargo.toml"
+      - ".github/workflows/images-thread.yml"
+      - "dev/licences/**"
+      - "LICENSE"
+      - "NOTICE"
+      - "THIRD_PARTY_NOTICES.md"
+      - "LICENSES/**"
+  # Pull requests: ci.yml calls this workflow in its full tier, when a path of `push` above changed
+  # (THREAD_PATHS in dev/ci-scope/scope.mjs; a static test keeps the two lists equal).
+  workflow_call:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only pull requests share a group. On main every run is its own group: a queued run in a shared
+# group is cancelled by the next push, and that push's diff would no longer see the image change.
+concurrency:
+  group: images-thread-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      image: ${{ steps.diff.outputs.image }}
+      # Whether build-test runs: the image inputs changed, and no pull request run built this tree.
+      build: ${{ steps.diff.outputs.build }}
+      cli: ${{ steps.diff.outputs.cli }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: rustup toolchain install
+      # On main: whether the identical tree passed the full suite on its pull request (the output
+      # `reused`). An error means "no", so the image is built.
+      - id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node dev/ci-scope/decide.mjs
+      - id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REUSED: ${{ steps.tested.outputs.reused }}
+          REF: ${{ github.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # Nightly runs and manual runs always build the image (the nightly run catches upstream drift).
+          if [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
+            {
+              echo "image=true"
+              echo "build=true"
+              echo "cli=false"
+            } >>"$GITHUB_OUTPUT"
+            echo "$EVENT_NAME: image build" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base="$PR_BASE_SHA"
+          elif [ -n "$PUSH_BEFORE" ] && ! [[ "$PUSH_BEFORE" =~ ^0+$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            base="$PUSH_BEFORE"
+          else
+            # A new branch or a rewritten history: compare with where the branch left main.
+            base="$(git merge-base origin/main HEAD)"
+          fi
+          git diff --name-only "$base" HEAD >"$RUNNER_TEMP/changed.txt"
+          changed() { # <path prefixes...>: whether a changed file starts with one of them
+            awk -v list="$*" 'BEGIN { n = split(list, p, " ") }
+              { for (i = 1; i <= n; i++) if (index($0, p[i]) == 1) found = 1 }
+              END { exit !found }' "$RUNNER_TEMP/changed.txt"
+          }
+          # The workspace crates the wrapt-cli stage builds: its -p packages and their path
+          # dependencies, without dev-dependencies.
+          packages="$(grep -E '^RUN cargo build ' images/thread/Dockerfile | grep -oE -- ' -p [a-z0-9_-]+' | awk '{print $2}' | sort -u | jq -Rn '[inputs]')"
+          [ "$(jq length <<<"$packages")" -gt 0 ] || { echo "no -p packages on the Dockerfile's RUN cargo build line" >&2; exit 1; }
+          crates="$(cargo metadata --no-deps --format-version 1 | jq -r --argjson roots "$packages" --arg root "$PWD/" '
+            (.packages | map({key: .name, value: .}) | from_entries) as $p
+            | def grow: [.[], (.[] | ($p[.] // {dependencies: []}).dependencies[] | select(.path != null and .kind != "dev") | .name)] | unique;
+            $roots | until(grow == .; grow) | .[] | $p[.].manifest_path // empty | ltrimstr($root) | rtrimstr("Cargo.toml")')"
+          image=false
+          cli=false
+          # shellcheck disable=SC2086  # $crates is a newline-separated list of path prefixes
+          changed images/thread/ compose.selfhost.yaml .env.selfhost.example sdks/agent-plugin/ .github/workflows/images-thread.yml dev/licences/ LICENSE NOTICE THIRD_PARTY_NOTICES.md LICENSES/ $crates && image=true
+          grep -Eq '^(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|\.cargo/|\.config/|workspace-hack/|xtask/Cargo\.toml$|crates/.*Cargo\.toml$)' "$RUNNER_TEMP/changed.txt" && cli=true
+          # The pull request of a tested tree ran build-test for exactly these inputs. The shared Cargo
+          # inputs below count as an image change on main only, so they are always built here.
+          built="$image"
+          if [ "$EVENT_NAME" = push ] && [ "$REF" = refs/heads/main ]; then
+            # These can change the binaries; the other cli inputs change them only through Cargo.lock.
+            changed Cargo.toml Cargo.lock rust-toolchain.toml .cargo/ && image=true
+          fi
+          build="$image"
+          if [ "$REUSED" = true ] && [ "$built" = true ]; then build=false; fi
+          {
+            echo "image=$image"
+            echo "build=$build"
+            echo "cli=$cli"
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo "Changed files since $base: $(wc -l <"$RUNNER_TEMP/changed.txt")"
+            echo "Image crates: ${crates//$'\n'/ }"
+            echo "image inputs changed: $image; build and test it: $build; CLI build inputs changed: $cli"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      # The Claude Agent SDK is no longer in the driver's lock (OS7d-3b): the driver is type-checked against the
+      # fragment's SDK tree (tsconfig `paths`), so both trees are installed (types only; platform packages stay out).
+      - name: Anthropic fragment SDK tree (for the driver's types)
+        run: cd images/thread/layers/anthropic/sdk && npm ci --ignore-scripts --omit=optional
+      - name: Agent driver (types and unit tests)
+        run: cd images/thread/agent-driver && npm ci --ignore-scripts --omit=optional && npx tsc --noEmit -p tsconfig.json && node --test 'test/*.test.ts'
+      - name: Contract-test peers (no image required)
+        run: node --test images/thread/tests/driver/threadd-standin.test.mjs images/thread/tests/mock-llm/server.test.mjs
+      - name: Agent environment (offline credential parser and document validation)
+        run: node --test images/thread/tests/driver/agent-environment.test.mjs
+      - run: node --test images/thread/tests/driver/model-catalog.test.mjs images/thread/tests/driver/cli-wrapper.test.mjs images/thread/tests/driver/mcp-forwarder.test.mjs images/thread/tests/driver/composer-ready.test.mjs images/thread/tests/driver/shims.test.mjs images/thread/tests/driver/control-standin.test.mjs
+      - name: Harness-tools builder and base-image rules (host tests, no image required)
+        run: node --test images/thread/tests/driver/harness-tools.test.mjs
+      - name: apt retry loop and settings, download retries (host tests, fake apt-get, local HTTP server)
+        run: node --test images/thread/tests/driver/apt-retries.test.mjs images/thread/tests/driver/fetch-retries.test.mjs
+      - name: versions.toml and layer manifests (both architectures checksummed, base matches the Dockerfile)
+        run: images/thread/check-versions.sh
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          mapfile -t files < <(
+            { git ls-files 'images/thread/**/*.sh' 'images/thread/*.sh' 'sdks/agent-plugin/bin/*'
+              git ls-files 'images/thread/files/usr/local/*bin/*' 'images/thread/files/usr/local/lib/wrapt/ssh-session' 'images/thread/files/usr/local/lib/wrapt/shims/*' 'images/thread/files/usr/local/lib/wrapt/git-hooks/dispatch'; } | sort -u)
+          printf 'shellcheck: %s\n' "${files[@]}"
+          shellcheck -x --source-path=SCRIPTDIR "${files[@]}"
+
+  build-test:
+    name: build-test (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+    runs-on: ${{ matrix.runner }}
+    # Every run is a cold build (no layer cache), and its apt steps fetch from snapshot.ubuntu.com. With a healthy
+    # snapshot a full run takes 30-40 minutes; while the snapshot answered slowly and with 503s (9 Dec) the build step
+    # alone took 69-150+ minutes, every pull request was cancelled at the former 150, and the slowest run needed an
+    # estimated 240-274 minutes. GitHub stops a hosted job at 360.
+    # A static test pins this floor.
+    timeout-minutes: 300
+    env:
+      # The runner is isolated (plan D5): no free-space guard.
+      WRAPT_THREAD_MIN_FREE_GB: "0"
+      # Native build on each runner; never emulated.
+      WRAPT_THREAD_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The x86 runner has less free disk than the arm64 one: its first run built and passed every
+      # contract case, then `docker save` hit ENOSPC. Free the preinstalled toolchains first (the same
+      # list as rust.yml); the arm64 leg is unchanged.
+      - name: Free runner disk (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          df -h /
+          pids=""
+          for d in /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost; do
+            sudo rm -rf "$d" & pids="$pids $!"
+          done
+          docker image prune -af > /dev/null & pids="$pids $!"
+          status=0
+          for p in $pids; do wait "$p" || status=1; done
+          df -h /
+          exit "$status"
+      - name: Baseline disk
+        run: |
+          df -B1 --output=used / | tail -1 | tr -d ' ' > "$RUNNER_TEMP/used-before"
+          docker system df | tee "$RUNNER_TEMP/df-before.txt"
+          df -h /
+      - name: Build (peak disk is sampled every 5 s)
+        run: |
+          : > "$RUNNER_TEMP/used-samples"
+          ( while true; do df -B1 --output=used / | tail -1 | tr -d ' ' >> "$RUNNER_TEMP/used-samples"; sleep 5; done ) &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          # pipefail: a failed build must fail this step, not be masked by tee.
+          set -o pipefail
+          images/thread/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log"
+      - name: Image size and peak disk use
+        run: |
+          size=$(docker image inspect -f '{{.Size}}' wrapt-thread:canary)
+          before=$(cat "$RUNNER_TEMP/used-before")
+          peak=$(sort -n "$RUNNER_TEMP/used-samples" | tail -1)
+          docker system df | tee "$RUNNER_TEMP/df-after.txt"
+          {
+            echo "## wrapt-thread image (${{ matrix.arch }})"
+            echo
+            echo "| Measure | Value |"
+            echo "|---|---|"
+            echo "| Image size (docker image inspect) | $((size / 1000000)) MB |"
+            echo "| Disk used before the build | $((before / 1000000)) MB |"
+            echo "| Peak disk used during the build | $((peak / 1000000)) MB |"
+            echo "| Peak growth over the baseline | $(((peak - before) / 1000000)) MB |"
+            echo
+            echo '```'
+            echo "docker system df, before:"; cat "$RUNNER_TEMP/df-before.txt"
+            echo "docker system df, after:"; cat "$RUNNER_TEMP/df-after.txt"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Contract tests (u- and p- cases; u-51 is the gitleaks scan of the image)
+        run: images/thread/tests/run.sh --results "$RUNNER_TEMP/results.tsv"
+      - name: Per-case results
+        if: always()
+        run: |
+          {
+            echo "## Contract test results (${{ matrix.arch }})"
+            echo
+            echo "| Case | Result | Seconds |"
+            echo "|---|---|---|"
+            if [ -f "$RUNNER_TEMP/results.tsv" ]; then
+              while IFS=$'\t' read -r name status secs; do echo "| $name | $status | $secs |"; done < "$RUNNER_TEMP/results.tsv"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The plain base (OS7d-3b): the same Dockerfile with no manifest, so no Claude Code, no Claude Agent SDK and no
+      # tool of a layer. The base layers come from the build cache, only the harness-tools step and what follows it are
+      # built again. Only the case that asserts the absence (and agent_unavailable) runs on it.
+      - name: Build the plain base image (WRAPT_THREAD_HARNESS_MANIFESTS="")
+        run: |
+          set -o pipefail
+          WRAPT_THREAD_CHANNEL=canary-base \
+          WRAPT_THREAD_HARNESS_MANIFESTS="" \
+            images/thread/build.sh 2>&1 | tee "$RUNNER_TEMP/build-base.log"
+      - name: Base image contract tests (u-47, u-48 with no browsers)
+        run: WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:canary-base --only u-47-agent-fragment,u-48-browsers --results "$RUNNER_TEMP/results-base.tsv"
+      - name: Base image result
+        if: always()
+        run: |
+          {
+            echo "## Base image contract test (${{ matrix.arch }})"
+            echo
+            echo "| Case | Result | Seconds |"
+            echo "|---|---|---|"
+            if [ -f "$RUNNER_TEMP/results-base.tsv" ]; then
+              while IFS=$'\t' read -r name status secs; do echo "| $name | $status | $secs |"; done < "$RUNNER_TEMP/results-base.tsv"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Syft and Grype are CI-only (plan D17): pinned in versions.toml, verified against its sha256 values.
+      - name: Install Syft and Grype (pinned, checksummed)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          export VERSIONS_TOML="$PWD/images/thread/versions.toml"
+          # shellcheck source=/dev/null
+          source images/thread/lib/common.sh
+          d="$RUNNER_TEMP/scanners"
+          mkdir -p "$d"
+          for t in syft grype; do
+            v="$(version "tools.$t.version")"
+            fetch "https://github.com/anchore/$t/releases/download/v$v/${t}_${v}_linux_$(arch).tar.gz" "$(tool_sha256 "$t")" "$d/$t.tgz"
+            tar -xzf "$d/$t.tgz" -C "$d" "$t"
+            "$d/$t" version | head -3
+          done
+      - name: Save the image for the scanners
+        if: ${{ !cancelled() }}
+        run: docker save wrapt-thread:canary -o "$RUNNER_TEMP/image.tar"
+      # The second output is for Grype, which would otherwise catalogue the image once more (7 minutes).
+      # Grype drops an advisory for a Go program that does not contain the vulnerable function, and
+      # needs the symbols for that; Syft leaves them out by default. With them the findings are the
+      # same as from the image itself: 1,334 and 6,540 ignored.
+      - name: SBOM (Syft, SPDX JSON)
+        if: ${{ !cancelled() }}
+        env:
+          SYFT_GOLANG_CAPTURE_SYMBOLS: all
+        run: |
+          "$RUNNER_TEMP/scanners/syft" "docker-archive:$RUNNER_TEMP/image.tar" \
+            -o "spdx-json=$RUNNER_TEMP/wrapt-thread.spdx.json" -o "syft-json=$RUNNER_TEMP/wrapt-thread.syft.json"
+          jq '{spdx: .spdxVersion, packages: (.packages | length)}' "$RUNNER_TEMP/wrapt-thread.spdx.json"
+      - name: Upload the SBOM
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrapt-thread-sbom-${{ matrix.arch }}
+          path: ${{ runner.temp }}/wrapt-thread.spdx.json
+          if-no-files-found: error
+      - name: Vulnerability gate (Grype, critical with a fix fails)
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/scanners/grype" "sbom:$RUNNER_TEMP/wrapt-thread.syft.json" -c images/thread/grype.yaml \
+            -o table -o "json=$RUNNER_TEMP/grype.json" 2>&1 | tee "$RUNNER_TEMP/grype.log"
+          rc=${PIPESTATUS[0]}
+          {
+            echo "## Grype (${{ matrix.arch }})"
+            echo
+            echo "| Severity | Matches |"
+            echo "|---|---|"
+            jq -r '[.matches[].vulnerability.severity] | group_by(.) | map("| \(.[0]) | \(length) |") | .[]' "$RUNNER_TEMP/grype.json" || true
+            echo
+            echo
+            echo "Critical findings with a fix (package, version, fixed in, location):"
+            echo '```'
+            jq -r '.matches[] | select(.vulnerability.severity == "Critical" and (.vulnerability.fix.state == "fixed")) | "\(.vulnerability.id)  \(.artifact.name) \(.artifact.version)  fix \(.vulnerability.fix.versions | join(","))  \(.artifact.locations[0].path)"' "$RUNNER_TEMP/grype.json" | sort -u || true
+            echo '```'
+            echo "Gate: fail-on-severity critical, only-fixed (images/thread/grype.yaml); exit status $rc"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - name: Upload the Grype report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrapt-thread-grype-${{ matrix.arch }}
+          path: ${{ runner.temp }}/grype.json
+          if-no-files-found: ignore
+      - name: Disk at the end
+        if: always()
+        run: |
+          {
+            echo "## Disk at the end of the job (${{ matrix.arch }})"
+            echo '```'
+            df -h /
+            docker system df
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build log tail on failure
+        if: failure()
+        run: tail -80 "$RUNNER_TEMP/build.log" || true; tail -80 "$RUNNER_TEMP/build-base.log" 2>/dev/null || true
+
+  cli-stage:
+    name: cli-stage (${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.cli == 'true' && needs.changes.outputs.image != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the wrapt-cli stage for ${{ matrix.arch }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker build --platform "$PLATFORM" --file images/thread/Dockerfile --target wrapt-cli \
+            --tag wrapt-cli-stage .
+      - name: The built binary reports the pinned version
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          out="$(docker run --rm --platform "$PLATFORM" --entrypoint /out/wrapt wrapt-cli-stage --version)"
+          echo "$out"
+          want="$(sed -n 's/^cli = "\(.*\)"$/\1/p' images/thread/versions.toml)"
+          grep -qF "$want" <<<"$out"
+          echo "wrapt --version (${{ matrix.arch }}): $out (versions.toml wrapt.cli = $want)" >> "$GITHUB_STEP_SUMMARY"

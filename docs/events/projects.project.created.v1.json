@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.project.created` (version 1).",
+  "properties": {
+    "currency": {
+      "description": "The currency.",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The slug.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "slug",
+    "currency"
+  ],
+  "title": "ProjectCreatedV1",
+  "type": "object"
+}

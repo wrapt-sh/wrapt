@@ -1,0 +1,36 @@
+{
+  "plugin": {
+    "id": "fnd",
+    "name": "fnd",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/fnd",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/fnd/api",
+    "impl_crate": "crates/modules/fnd/impl",
+    "schema": "fx_fnd",
+    "legacy_module": "fnd",
+    "migrations": "crates/modules/fnd/impl/migrations",
+    "key_prefixes": [
+      "FN"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "fx_fnd:read"
+    ]
+  }
+}

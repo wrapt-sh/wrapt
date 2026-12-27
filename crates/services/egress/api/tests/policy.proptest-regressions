@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7091fb02e5c15264b9aa021854d539ad2faa3a026b1d03bd58096c61bb0fbf5e # shrinks to host = "0.x", inputs = PolicyInputs { repo_entries: [], driver_entries: [], exceptions: [], restricted: DataClassSet([]), open_web_requested: true }

@@ -1,0 +1,12 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"property\", &json!(\"shop\"), &json!([\"shop\", \"unknown\"]),\n&[FilterOp::Eq, FilterOp::Neq, FilterOp::In, FilterOp::NotIn])"
+---
+eq: (property_id IN {p1:Array(UInt16)})
+    p1 = UInt16Array([7])
+neq: NOT (property_id IN {p1:Array(UInt16)})
+    p1 = UInt16Array([7])
+in: (property_id IN {p1:Array(UInt16)})
+    p1 = UInt16Array([7])
+not_in: NOT (property_id IN {p1:Array(UInt16)})
+    p1 = UInt16Array([7])

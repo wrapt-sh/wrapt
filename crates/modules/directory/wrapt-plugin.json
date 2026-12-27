@@ -1,0 +1,75 @@
+{
+  "plugin": {
+    "id": "directory",
+    "name": "Directory",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/directory",
+    "description": "People, organizations and accounts shared by the plugins that need them.",
+    "removable": true,
+    "core": false,
+    "foundation": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/directory/api",
+    "impl_crate": "crates/modules/directory/impl",
+    "schema": "directory",
+    "legacy_module": "directory",
+    "migrations": "crates/modules/directory/impl/migrations",
+    "key_prefixes": [
+      "C",
+      "P"
+    ]
+  },
+  "permissions": {
+    "scopes": [],
+    "data_classes": [],
+    "events_publish": [
+      "directory.account.created",
+      "directory.account.erased",
+      "directory.account.merged",
+      "directory.account.updated",
+      "directory.identifier.asserted",
+      "directory.identifier.retracted",
+      "directory.organization.created",
+      "directory.organization.erased",
+      "directory.organization.merged",
+      "directory.organization.unmerged",
+      "directory.organization.updated",
+      "directory.person.created",
+      "directory.person.erased",
+      "directory.person.merged",
+      "directory.person.unmerged",
+      "directory.person.updated",
+      "directory.relation.asserted",
+      "directory.relation.retracted"
+    ],
+    "events_consume": [],
+    "jobs": [
+      "directory.drift_check"
+    ],
+    "mcp_tools": [],
+    "toolsets": [],
+    "search_providers": [
+      "directory"
+    ],
+    "review_handlers": [],
+    "egress": [],
+    "secrets": [],
+    "settings": []
+  }
+}

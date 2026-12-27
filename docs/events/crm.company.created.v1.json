@@ -1,0 +1,180 @@
+{
+  "$defs": {
+    "CompanyStatus": {
+      "description": "Company status; deletion is `deleted_at`, not a status.",
+      "oneOf": [
+        {
+          "const": "active",
+          "description": "Shown in views and on the board.",
+          "type": "string"
+        },
+        {
+          "const": "hidden",
+          "description": "Dropped from the Relevant and All views, the board and the Inbox (CRM-FR-10).",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged into another company (Phase 4).",
+          "type": "string"
+        }
+      ]
+    },
+    "Origin": {
+      "description": "How an entity entered the CRM.",
+      "oneOf": [
+        {
+          "const": "manual",
+          "description": "Created by a person in the UI or API.",
+          "type": "string"
+        },
+        {
+          "const": "meeting",
+          "description": "Suggested from a meeting.",
+          "type": "string"
+        },
+        {
+          "const": "loop",
+          "description": "Created by a loop run.",
+          "type": "string"
+        },
+        {
+          "const": "import",
+          "description": "Imported.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "Seen in product analytics.",
+          "type": "string"
+        },
+        {
+          "const": "stripe",
+          "description": "Seen in Stripe.",
+          "type": "string"
+        },
+        {
+          "const": "web_form",
+          "description": "A web form.",
+          "type": "string"
+        }
+      ]
+    },
+    "Relationship": {
+      "description": "Company relationship; null means unknown (ADR-0080 decision 6).",
+      "oneOf": [
+        {
+          "const": "customer",
+          "description": "A paying customer.",
+          "type": "string"
+        },
+        {
+          "const": "prospect",
+          "description": "A company with an open deal, or set by hand.",
+          "type": "string"
+        },
+        {
+          "const": "partner",
+          "description": "A partner.",
+          "type": "string"
+        },
+        {
+          "const": "vendor",
+          "description": "A vendor.",
+          "type": "string"
+        },
+        {
+          "const": "investor",
+          "description": "An investor.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Bounded snapshot of a company in `crm.company.created`.",
+  "properties": {
+    "custom": {
+      "additionalProperties": true,
+      "description": "Custom values, at most 16 KiB as stored JSON.",
+      "type": "object"
+    },
+    "domains": {
+      "default": [],
+      "description": "The company's domains.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "name": {
+      "description": "The name.",
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "How the company entered."
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The account owner.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relationship": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relationship"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The hand-set relationship."
+    },
+    "source": {
+      "default": null,
+      "description": "Free source text.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/CompanyStatus",
+      "description": "The status."
+    },
+    "website": {
+      "default": null,
+      "description": "The website.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "number",
+    "name",
+    "status",
+    "origin",
+    "custom"
+  ],
+  "title": "CompanyCreatedV1",
+  "type": "object"
+}

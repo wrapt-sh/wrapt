@@ -1,0 +1,90 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: all
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "total": 4,
+  "items": [
+    {
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdC",
+        "name": "Cedar Systems",
+        "company": {
+          "key": "C-7",
+          "name": "Cedar Systems Inc"
+        }
+      },
+      "email": null,
+      "plan": "Team",
+      "billing_interval": "month",
+      "seats": 7,
+      "mrr_cents": 7000,
+      "currency": "usd",
+      "paying_since": "2026-01-20",
+      "status": "paying",
+      "cohort": "2026-01-01"
+    },
+    {
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdD",
+        "name": "Dune Analytics",
+        "company": null
+      },
+      "email": null,
+      "plan": "Pilot",
+      "billing_interval": "month",
+      "seats": 5,
+      "mrr_cents": 5000,
+      "currency": "usd",
+      "paying_since": "2026-02-25",
+      "status": "paying",
+      "cohort": "2026-02-01"
+    },
+    {
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdE",
+        "name": "Ember Games",
+        "company": null
+      },
+      "email": null,
+      "plan": "Business",
+      "billing_interval": "year",
+      "seats": 4,
+      "mrr_cents": 5000,
+      "currency": "usd",
+      "paying_since": "2026-03-25",
+      "status": "paying",
+      "cohort": "2026-03-01"
+    },
+    {
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdB",
+        "name": "birch.example",
+        "company": null
+      },
+      "email": null,
+      "plan": "Team",
+      "billing_interval": "month",
+      "seats": 4,
+      "mrr_cents": 4000,
+      "currency": "usd",
+      "paying_since": "2026-01-15",
+      "status": "paying",
+      "cohort": "2026-01-01"
+    }
+  ],
+  "seats": {
+    "total": 20,
+    "paid": 19,
+    "free": 1,
+    "unlimited_customers": 1,
+    "average_paid_per_customer": 5.0
+  },
+  "next_cursor": null
+}

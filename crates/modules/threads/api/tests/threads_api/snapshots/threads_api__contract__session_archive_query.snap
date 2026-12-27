@@ -1,0 +1,7 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&SessionArchiveQuery { session_id: upload.session_id.clone(), })"
+---
+{
+  "session_id": "fictional-session"
+}

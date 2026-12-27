@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shell.inbox_occurrence SET item_id = $4, folded = $5 WHERE event_id = $1 AND recipient_id = $2 AND type_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85d4f36047ecc94972fd335e4bacdcb5e8182f38c228f1c4104173c3f0924699"
+}

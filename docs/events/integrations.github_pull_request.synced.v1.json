@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "GithubHeadRepository": {
+      "description": "The repository a pull request's head branch is in (GitHub's `head.repo`): the base repository\nitself, or a fork (TC9a).",
+      "properties": {
+        "full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "GitHub's numeric repository id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "full_name"
+      ],
+      "type": "object"
+    },
+    "GithubRepository": {
+      "description": "A GitHub repository as the events name it.",
+      "properties": {
+        "default_branch": {
+          "description": "The default branch.",
+          "type": "string"
+        },
+        "full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "GitHub's numeric repository id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "private": {
+          "description": "Whether the repository is private.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "default_branch",
+        "private"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "description": "Where a synced item came from.",
+      "oneOf": [
+        {
+          "const": "webhook",
+          "description": "A webhook delivery.",
+          "type": "string"
+        },
+        {
+          "const": "backfill",
+          "description": "A backfill run after connecting.",
+          "type": "string"
+        },
+        {
+          "const": "reconcile",
+          "description": "The daily reconcile.",
+          "type": "string"
+        },
+        {
+          "const": "fetch",
+          "description": "A direct read through `GithubApi`: a manual link (WK3), or a linked head's check suites\n(threads-composer TC9b).",
+          "type": "string"
+        }
+      ]
+    },
+    "PullRequestState": {
+      "description": "State of a pull request.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "Open.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Closed, merged or not (see `merged`).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.github_pull_request.synced` (version 1, D17): the provider's state\nof one pull request.",
+  "properties": {
+    "action": {
+      "description": "The delivery's action (`opened`, `closed`, ...); `None` for backfill and reconcile, so\nlinks are created without applying status rules (ADR-0035).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "author_login": {
+      "description": "The author's GitHub login.",
+      "type": "string"
+    },
+    "base_ref": {
+      "description": "The base branch.",
+      "type": "string"
+    },
+    "body": {
+      "description": "The description, cut to 32 KiB.",
+      "type": "string"
+    },
+    "body_truncated": {
+      "description": "Whether `body` was cut.",
+      "type": "boolean"
+    },
+    "closed_at": {
+      "description": "When it was closed.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "connection_id": {
+      "description": "The connection the pull request was read through.",
+      "type": "string"
+    },
+    "delivery_id": {
+      "description": "`X-GitHub-Delivery` for a webhook.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "draft": {
+      "description": "Whether it is a draft.",
+      "type": "boolean"
+    },
+    "head_ref": {
+      "description": "The head branch.",
+      "type": "string"
+    },
+    "head_repo": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GithubHeadRepository"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The repository the head branch is in: `repository` itself, or a fork when the ids differ.\n`None` when GitHub names none (the fork was deleted) and in events written before TC9a."
+    },
+    "head_sha": {
+      "description": "The head commit.",
+      "type": "string"
+    },
+    "installation_id": {
+      "description": "The GitHub App installation id.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "merged": {
+      "description": "Whether it was merged.",
+      "type": "boolean"
+    },
+    "merged_at": {
+      "description": "When it was merged.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "description": "The pull request number.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "Where this came from."
+    },
+    "repository": {
+      "$ref": "#/$defs/GithubRepository",
+      "description": "The repository."
+    },
+    "sender_login": {
+      "description": "The login of whoever caused a webhook.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "state": {
+      "$ref": "#/$defs/PullRequestState",
+      "description": "Open or closed."
+    },
+    "title": {
+      "description": "The title.",
+      "type": "string"
+    },
+    "updated_at": {
+      "description": "GitHub's `updated_at`; the item's version (in milliseconds).",
+      "type": "string"
+    },
+    "url": {
+      "description": "The pull request's web URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "installation_id",
+    "repository",
+    "number",
+    "url",
+    "title",
+    "body",
+    "body_truncated",
+    "state",
+    "draft",
+    "merged",
+    "head_ref",
+    "head_sha",
+    "base_ref",
+    "author_login",
+    "updated_at",
+    "origin"
+  ],
+  "title": "GithubPullRequestSyncedV1",
+  "type": "object"
+}

@@ -1,0 +1,202 @@
+---
+source: crates/modules/threads/impl/tests/threads/lifecycle.rs
+expression: json
+---
+{
+  "agent": "claude",
+  "autonomy": "autonomous",
+  "bucket": null,
+  "bucket_label": null,
+  "capacity_resumes_at": null,
+  "classes": [],
+  "context": [
+    {
+      "added_at": "[time]",
+      "added_by": "[uuid]",
+      "entity": {
+        "chip_state": "todo",
+        "ref": "T-205",
+        "state": "active",
+        "title": "Fix login redirect"
+      },
+      "id": "[uuid]",
+      "note": ""
+    },
+    {
+      "added_at": "[time]",
+      "added_by": "[uuid]",
+      "entity": {
+        "chip_state": "todo",
+        "ref": "N-9",
+        "state": "active",
+        "title": "Auth notes"
+      },
+      "id": "[uuid]",
+      "note": ""
+    }
+  ],
+  "context_usage": null,
+  "created_at": "[time]",
+  "created_by": "[uuid]",
+  "driver": "none",
+  "effort": null,
+  "failure": null,
+  "fast": false,
+  "finished_at": null,
+  "git": null,
+  "goal": "Fix login redirect",
+  "handover": null,
+  "harness": null,
+  "id": "[uuid]",
+  "image_channel": "stable",
+  "keep_awake_until": "[time]",
+  "key": "TH-1",
+  "kind": "interactive",
+  "last_activity_at": "[time]",
+  "loop_run": null,
+  "machine": null,
+  "members": [
+    {
+      "added_at": "[time]",
+      "role": "owner",
+      "user_id": "[uuid]"
+    }
+  ],
+  "model": "claude-opus-5-5",
+  "model_controls": true,
+  "owner_id": "[uuid]",
+  "pending_approvals": 0,
+  "pill": "starting",
+  "plan_mode": true,
+  "private": false,
+  "project": {
+    "id": "[uuid]",
+    "name": "App",
+    "slug": "app"
+  },
+  "pull_requests": [],
+  "queue_estimate": null,
+  "queue_position": null,
+  "queue_reason": null,
+  "queue_runner": null,
+  "repos": [
+    {
+      "base_branch": "main",
+      "branch": "t-205/fix-login-redirect",
+      "created_branch": true,
+      "repo": "acme/app"
+    }
+  ],
+  "result": null,
+  "runner": {
+    "agent_console": true,
+    "docker_in_thread": "unprivileged",
+    "egress": "open",
+    "kind": "k8s",
+    "last_seen": "[time]",
+    "name": "default",
+    "running": 1,
+    "state": "online"
+  },
+  "sandbox": {
+    "attempt": 0,
+    "desired_state": "running",
+    "dirty": false,
+    "generation": 1,
+    "id": "th-1",
+    "state": "pending"
+  },
+  "size": "4x16",
+  "skills": [
+    {
+      "builtin": true,
+      "name": "wrapt-context",
+      "version": null
+    },
+    {
+      "builtin": true,
+      "name": "wrapt-writes",
+      "version": null
+    },
+    {
+      "builtin": true,
+      "name": "campaigns-plan",
+      "version": null
+    }
+  ],
+  "status": "provisioning",
+  "steps": [
+    {
+      "detail": null,
+      "finished_at": "[time]",
+      "key": "reserve_capacity",
+      "label": "Reserving capacity",
+      "started_at": "[time]",
+      "state": "done"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "start_vm",
+      "label": "Starting VM",
+      "started_at": null,
+      "state": "pending"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "attach_workspace",
+      "label": "Attaching workspace",
+      "started_at": null,
+      "state": "pending"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "fetch_repos",
+      "label": "Fetching repos",
+      "started_at": null,
+      "state": "pending"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "run_repo_setup",
+      "label": "Running repo setup",
+      "started_at": null,
+      "state": "pending"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "start_agent",
+      "label": "Starting Claude Code",
+      "started_at": null,
+      "state": "pending"
+    },
+    {
+      "detail": null,
+      "finished_at": null,
+      "key": "connect_company_data",
+      "label": "Connecting company data",
+      "started_at": null,
+      "state": "pending"
+    }
+  ],
+  "subagent_count": 0,
+  "subagents": [],
+  "task": {
+    "chip_state": "todo",
+    "ref": "T-205",
+    "state": "active",
+    "title": "Fix login redirect"
+  },
+  "title": "Fix login redirect",
+  "updated_at": "[time]",
+  "usage": {
+    "machine_seconds": 0,
+    "models": []
+  },
+  "version": 2,
+  "waiting_reason": null
+}

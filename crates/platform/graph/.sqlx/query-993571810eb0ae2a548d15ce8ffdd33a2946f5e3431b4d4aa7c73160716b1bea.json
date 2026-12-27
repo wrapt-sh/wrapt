@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO graph.alias (alias, entity_id, reason) VALUES ($1, $2, 'merged')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "993571810eb0ae2a548d15ce8ffdd33a2946f5e3431b4d4aa7c73160716b1bea"
+}

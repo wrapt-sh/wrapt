@@ -1,0 +1,34 @@
+# Campaigns pacing digest (CM5 D4): a coded `workflow` that writes one note per week with the
+# live campaigns' spend against their calendar. The body is `CampaignsPacingDigest`.
+id = "campaigns_pacing_digest"
+rev = 1
+name = "Campaign pacing digest"
+description = "Every Monday morning, writes a note that shows which live campaigns spend ahead of or behind their calendar."
+class = "workflow"
+
+[trigger]
+cron = "0 8 * * 1"
+timezone = "UTC"
+catch_up = "none"
+
+[writes]
+tools = ["notes.create"]
+
+[output]
+policy = "direct"
+task_mode = "suggest"
+
+[requires]
+modules = ["campaigns", "notes"]
+
+[[inputs]]
+name = "space"
+type = "string"
+required = true
+description = "The id of the Notes space the digest note is created in."
+
+[[inputs]]
+name = "parent"
+type = "string"
+required = false
+description = "An optional parent page for the digest note."

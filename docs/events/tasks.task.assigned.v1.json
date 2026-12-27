@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.assigned`, also used when privacy narrowing clears an assignee.",
+  "properties": {
+    "from": {
+      "description": "Previous assignee.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to": {
+      "description": "Current assignee.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "TaskAssignedV1",
+  "type": "object"
+}

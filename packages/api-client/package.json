@@ -1,0 +1,51 @@
+{
+  "name": "@wrapt/api-client",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.ts",
+    "./refs": "./src/refs/index.ts",
+    "./query": "./src/query/index.ts",
+    "./platform": "./src/platform/index.ts",
+    "./files": "./src/files/index.ts",
+    "./realtime": "./src/realtime/index.ts",
+    "./realtime/react": "./src/realtime/react.ts",
+    "./realtime/testing": "./src/realtime/testing/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "openapi:gen": "node scripts/openapi.ts",
+    "openapi:check": "node scripts/openapi.ts --check",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit --project dom"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "@tanstack/query-core": "5.104.4",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "eslint": "9.39.5",
+    "jsdom": "29.1.1",
+    "openapi-typescript": "7.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "peerDependencies": {
+    "@tanstack/query-core": "5.104.4",
+    "react": "19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

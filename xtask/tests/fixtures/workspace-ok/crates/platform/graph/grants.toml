@@ -1,0 +1,17 @@
+# What a module role needs to call wrapt-graph (KR4 plan D4).
+[[schema]]
+name = "graph"
+privileges = ["USAGE"]
+
+[[table]]
+name = "graph.entity"
+privileges = ["SELECT", "INSERT", "UPDATE"]
+
+[[table]]
+name = "graph.link"
+privileges = ["SELECT", "INSERT", "UPDATE", "DELETE"]
+
+[[sequence]]
+pattern = "graph.key_seq_*"
+privileges = ["USAGE"]
+scope = "owned-prefix"

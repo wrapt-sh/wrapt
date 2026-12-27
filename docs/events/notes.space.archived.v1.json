@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.space.archived`: empty.",
+  "title": "SpaceArchivedV1",
+  "type": "object"
+}

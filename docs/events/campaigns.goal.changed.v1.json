@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.goal.changed`: a later version.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "The changed fields.",
+      "type": "object"
+    },
+    "version": {
+      "description": "The new goal version.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "changes"
+  ],
+  "title": "GoalChangedV1",
+  "type": "object"
+}

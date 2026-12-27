@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai.batch SET collected_at=$2 WHERE id=$1 AND NOT EXISTS (SELECT 1 FROM ai.batch_item WHERE batch_id=$1 AND state='pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "585c0dd48c494064885b1b5ff551bcef84989ece5cc625cb917a4a203c3bb759"
+}

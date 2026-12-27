@@ -1,0 +1,204 @@
+{
+ "description": "pinned: new function. company_name_key is new in DR2a; it has no predecessor and no caller yet. Expected values come from an independent reference implementation of the rule, not from Rust.",
+ "used_by": {
+  "company_name_key": "none yet (DR5 and later)"
+ },
+ "vectors": [
+  {
+   "input": "Kestrel Robotics Inc",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics, Inc.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "KESTREL ROBOTICS LLC",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel-Robotics Ltd.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Limited",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics GmbH",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Corp",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Corporation",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Co.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Company",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics PLC",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics AG",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics S.A.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics B.V.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Oy",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics AB",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Pty Ltd",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics S.r.l.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics SpA",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Co Ltd",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics Inc Ltd Co",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Inc",
+   "company_name_key": "inc"
+  },
+  {
+   "input": "Inc.",
+   "company_name_key": "inc"
+  },
+  {
+   "input": "LLC Ltd",
+   "company_name_key": "llc ltd"
+  },
+  {
+   "input": "Co Inc",
+   "company_name_key": "co inc"
+  },
+  {
+   "input": "Ltd Inc Corp",
+   "company_name_key": "ltd inc corp"
+  },
+  {
+   "input": "Incorporated",
+   "company_name_key": "incorporated"
+  },
+  {
+   "input": "  Kestrel   Robotics  ",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel & Sons, Inc.",
+   "company_name_key": "kestrel sons"
+  },
+  {
+   "input": "Nordwind AG",
+   "company_name_key": "nordwind"
+  },
+  {
+   "input": "AG Nordwind",
+   "company_name_key": "ag nordwind"
+  },
+  {
+   "input": "Müller GmbH",
+   "company_name_key": "müller"
+  },
+  {
+   "input": "Café Société S.A.",
+   "company_name_key": "café société"
+  },
+  {
+   "input": "日本 株式会社",
+   "company_name_key": "日本 株式会社"
+  },
+  {
+   "input": "Acme (Holdings) Ltd.",
+   "company_name_key": "acme holdings"
+  },
+  {
+   "input": "O'Brien and Daughters",
+   "company_name_key": "o brien and daughters"
+  },
+  {
+   "input": "",
+   "company_name_key": ""
+  },
+  {
+   "input": "   ",
+   "company_name_key": ""
+  },
+  {
+   "input": "!!!",
+   "company_name_key": ""
+  },
+  {
+   "input": "Kestrel_Robotics_Inc",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Group 7 Inc",
+   "company_name_key": "group 7"
+  },
+  {
+   "input": "Company Co",
+   "company_name_key": "company co"
+  },
+  {
+   "input": "Sa",
+   "company_name_key": "sa"
+  },
+  {
+   "input": "Kestrel Robotics SAS",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Group Holding",
+   "company_name_key": "kestrel"
+  },
+  {
+   "input": "Kestrel Robotics Group",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "Kestrel Robotics S.A.S.",
+   "company_name_key": "kestrel robotics"
+  },
+  {
+   "input": "acme.io",
+   "company_name_key": "acme io"
+  },
+  {
+   "input": "The Company",
+   "company_name_key": "the"
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fx_widgets.widget\n            (id, title, note, due_on, created_at, updated_at, number, status, priority, labels,\n             assignee, gadget_id, visibility, acl_principals, data_class)\n         VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Timestamptz",
+        "Int8",
+        "Text",
+        "Int8",
+        "TextArray",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22604dd30283b6eac75cb2be1ce51ba6c8f963e30329a681ce3c661254ef4ba8"
+}

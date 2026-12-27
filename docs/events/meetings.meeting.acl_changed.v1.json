@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.acl_changed`.",
+  "properties": {
+    "changed_by": {
+      "description": "Who changed it.",
+      "type": "string"
+    },
+    "from": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "The visibility before."
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "The visibility now."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "from",
+    "to",
+    "changed_by",
+    "kind"
+  ],
+  "title": "MeetingAclChangedV1",
+  "type": "object"
+}

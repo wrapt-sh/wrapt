@@ -1,0 +1,113 @@
+{
+  "format": "harness-board",
+  "version": 1,
+  "items": [
+    {
+      "id": "aaaCCCCCCCC1",
+      "t": "shape",
+      "x": 0,
+      "y": 0,
+      "w": 120,
+      "h": 80,
+      "r": 0,
+      "s": {},
+      "d": { "kind": "rect" },
+      "text": "Start",
+      "z": "a0"
+    },
+    {
+      "id": "bbbCCCCCCCC1",
+      "t": "shape",
+      "x": 400,
+      "y": 200,
+      "w": 120,
+      "h": 80,
+      "r": 0,
+      "s": {},
+      "d": { "kind": "rect" },
+      "text": "End",
+      "z": "a1"
+    },
+    {
+      "id": "c1CCCCCCCCC1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "a2",
+      "c": {
+        "a": { "i": "aaaCCCCCCCC1", "s": "auto", "o": 0.5 },
+        "b": { "i": "bbbCCCCCCCC1", "s": "auto", "o": 0.5 },
+        "shape": "curved",
+        "ah": "none",
+        "bh": "arrow"
+      }
+    },
+    {
+      "id": "c2CCCCCCCCC1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "a3",
+      "c": {
+        "a": { "i": "aaaCCCCCCCC1", "s": "b", "o": 0.25, "pt": [30, 80] },
+        "b": { "x": 60, "y": 320 },
+        "shape": "elbow",
+        "ah": "dot",
+        "bh": "arrow",
+        "wp": [[60, 160]]
+      }
+    },
+    {
+      "id": "c3CCCCCCCCC1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "a4",
+      "c": {
+        "a": { "x": 600, "y": 40 },
+        "b": { "x": 760, "y": 120 },
+        "shape": "straight",
+        "ah": "none",
+        "bh": "none"
+      }
+    },
+    {
+      "id": "c4CCCCCCCCC1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "a5",
+      "c": {
+        "a": { "x": 300, "y": 400, "was": { "i": "bbbCCCCCCCC1", "s": "b", "o": 0.5 } },
+        "b": { "i": "aaaCCCCCCCC1", "s": "t", "o": 0.5 },
+        "shape": "straight",
+        "ah": "none",
+        "bh": "arrow"
+      }
+    }
+  ]
+}

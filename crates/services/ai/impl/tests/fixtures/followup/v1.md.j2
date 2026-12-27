@@ -1,0 +1,10 @@
++++
+id = "tasks.followup"
+version = 1
+description = "Answer a fictional sample query and its follow-up questions."
+variables = ["query"]
+follow_up_variables = ["question"]
++++
+{% block system %}Answer the fictional query exactly as written.{% endblock %}
+{% block user %}{{ query }}{% endblock %}
+{% block follow_up %}Follow-up question: {{ question }}{% endblock %}

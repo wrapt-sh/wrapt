@@ -1,0 +1,46 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "see "
+        },
+        {
+          "type": "text",
+          "text": "report.pdf",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "harness-file:0190c5e0-aaaa-7bbb-8ccc-0123456789ab"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " and "
+        },
+        {
+          "type": "text",
+          "text": "cat",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "harness-file:0190c5e0-aaaa-7bbb-8ccc-0123456789ab"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " here"
+        }
+      ]
+    }
+  ]
+}

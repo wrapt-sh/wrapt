@@ -1,0 +1,24 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"screen_width\", &json!(1440), &json!([1440, 1024]), &ALL_OPS)"
+---
+eq: (toFloat64(screen_width) = {p1:Float64})
+    p1 = Float64(1440.0)
+neq: NOT (toFloat64(screen_width) = {p1:Float64})
+    p1 = Float64(1440.0)
+in: (toFloat64(screen_width) IN {p1:Array(Float64)})
+    p1 = Float64Array([1440.0, 1024.0])
+not_in: NOT (toFloat64(screen_width) IN {p1:Array(Float64)})
+    p1 = Float64Array([1440.0, 1024.0])
+gt: (toFloat64(screen_width) > {p1:Float64})
+    p1 = Float64(1440.0)
+gte: (toFloat64(screen_width) >= {p1:Float64})
+    p1 = Float64(1440.0)
+lt: (toFloat64(screen_width) < {p1:Float64})
+    p1 = Float64(1440.0)
+lte: (toFloat64(screen_width) <= {p1:Float64})
+    p1 = Float64(1440.0)
+contains: ERROR /filters/0/value invalid_value
+not_contains: ERROR /filters/0/value invalid_value
+is_set: (screen_width != 0)
+is_not_set: NOT (screen_width != 0)

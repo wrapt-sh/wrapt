@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai.batch_item (batch_id,custom_id,input_refs,data_classes,subject_ref,run_ref,thread_ref,state) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cb6f14ce21842b21680eaa1992f79214bd5f4b1cb7c409d869e5edd6ecda720"
+}

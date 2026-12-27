@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "PersonTouchV1": {
+      "description": "A marketing touch in [`PersonTouchRecordedV1`]: channel, source, medium, campaign and time.",
+      "properties": {
+        "at": {
+          "default": null,
+          "description": "When the touch happened.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "campaign": {
+          "default": null,
+          "description": "The campaign slug.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "channel": {
+          "description": "The channel, for example `Paid Search`.",
+          "type": "string"
+        },
+        "medium": {
+          "default": null,
+          "description": "The medium.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "default": null,
+          "description": "The source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "channel"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.person.touch_recorded` (CM3a, ADR-0105): an identified visitor's first and\nlast touch and the self-reported answer, recorded for a CRM person. The subject is the person.\n\nThe event holds no email and no name, but `self_reported` is free text the visitor typed, so\nit is personal: the event is emitted with the `crm.pii` data class and the privacy erasure\nredacts the stored outbox payload (the person key and any mention of the subject).",
+  "properties": {
+    "event_id": {
+      "description": "The `web.visitor.identified` event id that carried this intake.",
+      "type": "string"
+    },
+    "first_touch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PersonTouchV1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The earliest first touch the CRM holds for the person."
+    },
+    "last_touch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PersonTouchV1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The newest last touch the CRM holds for the person."
+    },
+    "person": {
+      "description": "The person key, `P-n`.",
+      "type": "string"
+    },
+    "person_id": {
+      "description": "The person id.",
+      "type": "string"
+    },
+    "self_reported": {
+      "default": null,
+      "description": "The answer to \"how did you hear about us\", personal text.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "person",
+    "person_id",
+    "event_id"
+  ],
+  "title": "PersonTouchRecordedV1",
+  "type": "object"
+}

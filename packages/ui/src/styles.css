@@ -1,0 +1,4 @@
+/* The app's entry (exported as @wrapt/ui/styles.css): styles.base.css without story-only utilities.
+   `@source not` applies to whoever imports the file, so the exclusion lives here and not in the base. */
+@import './styles.base.css';
+@source not "./**/*.stories.tsx";

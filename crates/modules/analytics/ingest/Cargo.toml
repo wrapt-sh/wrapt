@@ -1,0 +1,28 @@
+[package]
+name = "wrapt-analytics-ingest"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Pure code shared by the ingestion edge (wrapt-collect) and the module impl (the reconciler):
+# row structs, the archive codec, manifests, person-ID derivation and the PII detectors. No
+# tokio, axum, sqlx or reqwest (arch-check, ADR-0002). The `clickhouse` crate is used only for
+# its `Row` derive and serde helpers.
+[dependencies]
+clickhouse.workspace = true
+jiff.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { workspace = true, features = ["v4", "v5"] }
+zstd.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true

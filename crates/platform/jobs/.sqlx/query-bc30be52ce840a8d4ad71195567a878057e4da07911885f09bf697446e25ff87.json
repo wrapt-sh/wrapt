@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.schedule SET owner_ref = $2, cron = $3, timezone = $4, kind = $5, args = $6, queue = $7, misfire = $8, overlap = $9, enabled = $10, next_run_at = $11, next_fire_local = $12, actor = $13, updated_at = $14 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz",
+        "Text",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc30be52ce840a8d4ad71195567a878057e4da07911885f09bf697446e25ff87"
+}

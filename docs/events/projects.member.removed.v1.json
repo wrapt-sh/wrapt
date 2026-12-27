@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.member.removed` (version 1).",
+  "properties": {
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The removed member.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "user_id"
+  ],
+  "title": "MemberRemovedV1",
+  "type": "object"
+}

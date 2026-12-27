@@ -1,0 +1,251 @@
+version: 2
+
+models:
+  - name: stg_stripe__customers
+    columns:
+      - name: customer_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: email_domain
+        description: "Lowercased @-suffix of email, or empty string for malformed rows."
+
+  - name: stg_enrichment__companies
+    description: "Latest enrichment row per (tenant, email_domain)."
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: email_domain
+        tests:
+          - not_null
+      - name: provider
+        tests:
+          - not_null
+
+  - name: stg_stripe__subscriptions
+    columns:
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+      - name: status
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['active', 'canceled', 'incomplete', 'incomplete_expired',
+                         'past_due', 'paused', 'trialing', 'unpaid']
+
+  - name: stg_stripe__subscription_items
+    columns:
+      - name: item_id
+        tests:
+          - not_null
+      - name: subscription_id
+        tests:
+          - not_null
+
+  - name: stg_stripe__prices
+    columns:
+      - name: price_id
+        tests:
+          - not_null
+      - name: unit_amount
+        tests:
+          - not_null
+      - name: usage_type
+        description: "Stripe price.recurring.usage_type: 'licensed' or 'metered'. Empty for one-off prices."
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['licensed', 'metered', '']
+      - name: billing_scheme
+        description: "Stripe price.billing_scheme: 'per_unit' or 'tiered'."
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['per_unit', 'tiered', '']
+      - name: price_type
+        description: "Stripe price.type: 'recurring' or 'one_time'."
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['recurring', 'one_time', '']
+
+  - name: stg_stripe__products
+    columns:
+      - name: product_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: product_name
+        description: "Human-readable product name from Stripe."
+
+  - name: stg_stripe__invoices
+    columns:
+      - name: invoice_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: billing_reason
+        description: "Stripe billing_reason field: subscription_cycle, subscription_create, subscription_update, manual, etc."
+      - name: total_excluding_tax
+        description: "Post-discount, pre-tax invoice total in cents. Preferred over `total` for MRR metrics."
+      - name: subtotal_excluding_tax
+        description: >
+          Pre-discount invoice amount in cents for list-price MRR derivation,
+          via fallback chain subtotal_excluding_tax (Stripe 2022-11-15+) →
+          subtotal → total_excluding_tax. Returns 0 only if all three source
+          fields are 0 (zero-amount invoice).
+
+  - name: stg_stripe__invoice_lines
+    description: |
+      One row per Stripe invoice line item. Preferred source is raw
+      stripe_invoice_lines, with a migration fallback to embedded
+      stripe_invoices.payload.lines.data[] for invoices that have not been
+      seeded yet. Kept unfiltered at this layer; mart consumers apply
+      invoice_status / billing_reason / usage_type filters.
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: invoice_id
+        tests:
+          - not_null
+      - name: line_id
+        tests:
+          - not_null
+      - name: discount_amount
+        description: Sum of line.discount_amounts[].amount (cents). 0 when no discount applied.
+        tests:
+          - not_null
+      - name: line_order
+        description: Stable 1-based line order within the invoice as returned by Stripe or embedded payload order.
+        tests:
+          - not_null
+      - name: mrr_discount_amount
+        description: >
+          Discount amount used for MRR state math. Equals line.discount_amounts
+          when present; otherwise allocates invoice-level discount across
+          positive recurring lines for legacy Stripe invoices.
+      - name: invoice_period_start
+        description: Invoice-level billing period start from Stripe, distinct from the line service-period start.
+      - name: invoice_period_end
+        description: Invoice-level billing period end from Stripe, distinct from the line service-period end.
+      - name: is_full_line_source
+        description: 1 when sourced from stripe_invoice_lines, 0 when sourced from embedded invoice fallback.
+      - name: is_proration
+        description: True when Stripe marks line.proration=true. Set for mid-cycle seat/plan changes.
+        tests:
+          - not_null
+
+  - name: stg_stripe__invoice_line_states
+    description: |
+      ChartMogul-style state declarations derived from invoice lines. A state
+      row represents the MRR state for one subscription item at a specific
+      line/event order, before item-level deltas are emitted.
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: invoice_id
+        tests:
+          - not_null
+      - name: line_id
+        tests:
+          - not_null
+      - name: state_kind
+        tests:
+          - not_null
+      - name: net_state_mrr_cents
+        tests:
+          - not_null
+
+  - name: stg_stripe__charges
+    columns:
+      - name: charge_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+
+  - name: stg_stripe__refunds
+    description: "Authoritative per-refund record. Cashflow reads this, NOT charges.amount_refunded."
+    columns:
+      - name: refund_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: charge_id
+        description: "Stripe charge the refund was issued against. May be empty for credit-note refunds."
+
+  - name: stg_stripe__balance_transactions
+    description: "Stripe balance transactions. Source of truth for fees and adjustments; payouts/transfers are excluded from cashflow."
+    columns:
+      - name: balance_transaction_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: type
+        description: "charge | refund | application_fee | stripe_fee | adjustment | payout | transfer | ..."
+
+  - name: stg_stripe__invoice_item_states
+    description: |
+      Per-(tenant, invoice, subscription_item_id) final state and monthly MRR,
+      derived via argMax(x, line_id) over non-proration + positive-amount
+      proration lines. Exposed so subscription_mrr_events pair-fire (Phase 5C)
+      can compare per-item deltas across cycles without collapsing through
+      plan_rate_cents.
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: invoice_id
+        tests:
+          - not_null
+      - name: subscription_item_id
+        tests:
+          - not_null
+      - name: item_monthly_mrr_cents
+        description: Per-item monthly MRR in cents after MRR-applicable discounts.
+        tests:
+          - not_null
+
+  - name: stg_stripe__invoice_plan_rates
+    description: |
+      Per-(tenant, invoice) pre-aggregated plan-rate monthly MRR in cents,
+      computed from invoice line payloads (unit_amount × quantity /
+      months_per_interval, summed across recurring lines with unit_amount > 0).
+      Consumed by invoice_monthly_mrr macro in plan_rate mode.
+
+      IMPORTANT: callers using plan_rate mode must LEFT JOIN this model
+      in their FROM clause using alias `il_rates`:
+
+        LEFT JOIN stg_stripe__invoice_plan_rates il_rates
+          ON i.source_id = il_rates.source_id
+         AND i.invoice_id = il_rates.invoice_id
+
+      Tiered-pricing invoices (all lines unit_amount=0) produce NULL
+      plan_rate_cents; the invoice_plan_rate_mrr macro coalesces to a
+      net_price fallback for those cases.
+    columns:
+      - name: source_id
+        description: Revenue source id (`acme`, `beta`), ADR-0074
+      - name: invoice_id
+        description: Stripe invoice id
+      - name: plan_rate_cents
+        description: Monthly MRR in cents; NULL for invoices with only tiered-pricing lines

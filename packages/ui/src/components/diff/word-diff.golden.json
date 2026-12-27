@@ -1,0 +1,297 @@
+[
+  {
+    "name": "insertion",
+    "before": "A clear proposal.",
+    "after": "A very clear proposal.",
+    "parts": [
+      {
+        "value": "A ",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "very ",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "clear proposal.",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "deletion",
+    "before": "A very clear proposal.",
+    "after": "A clear proposal.",
+    "parts": [
+      {
+        "value": "A ",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "very ",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "clear proposal.",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "replacement",
+    "before": "Review the old title.",
+    "after": "Review the new title.",
+    "parts": [
+      {
+        "value": "Review the ",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "old",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "new",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": " title.",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "whitespace-only change",
+    "before": "First line\nSecond  line\tend",
+    "after": "First  line\n\nSecond line end",
+    "parts": [
+      {
+        "value": "First",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": " ",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "  ",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "line\n",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "\n",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "Second",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "  ",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": " ",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "line",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "\t",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": " ",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "end",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "Markdown punctuation",
+    "before": "**bold** [[T-205]]\n- Keep\n- Old",
+    "after": "*bold* [[T-206]]\n- Keep\n+ New",
+    "parts": [
+      {
+        "value": "*",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "*",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "bold*",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "*",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": " [[T-",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "205",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "206",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "]]\n- Keep\n",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "-",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "+",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": " ",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "Old",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "New",
+        "added": true,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "CJK",
+    "before": "请审阅旧标题。",
+    "after": "请审阅新标题。",
+    "parts": [
+      {
+        "value": "请审阅",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "旧",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "新",
+        "added": true,
+        "removed": false
+      },
+      {
+        "value": "标题。",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "emoji",
+    "before": "Ready 👩🏽‍💻 ✅",
+    "after": "Ready 👩🏽‍💻 🚀",
+    "parts": [
+      {
+        "value": "Ready 👩🏽‍💻 ",
+        "added": false,
+        "removed": false
+      },
+      {
+        "value": "✅",
+        "added": false,
+        "removed": true
+      },
+      {
+        "value": "🚀",
+        "added": true,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "identical texts",
+    "before": "Same **source**\n",
+    "after": "Same **source**\n",
+    "parts": [
+      {
+        "value": "Same **source**\n",
+        "added": false,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "empty before",
+    "before": "",
+    "after": "New text\n",
+    "parts": [
+      {
+        "value": "New text\n",
+        "added": true,
+        "removed": false
+      }
+    ]
+  },
+  {
+    "name": "empty after",
+    "before": "Old text\n",
+    "after": "",
+    "parts": [
+      {
+        "value": "Old text\n",
+        "added": false,
+        "removed": true
+      }
+    ]
+  }
+]

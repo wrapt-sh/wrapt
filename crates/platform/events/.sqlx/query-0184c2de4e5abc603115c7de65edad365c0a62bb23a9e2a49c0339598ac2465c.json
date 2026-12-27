@@ -1,0 +1,197 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, occurred_at, type AS event_type, schema_version, actor, subject_ref,\n                      subject_id, subject_version, acl, causation_id, facets, client_key,\n                      traceparent, correlation_id, feed_seq AS \"feed_seq!\"\n               FROM events.outbox WHERE feed_seq > $1 ORDER BY feed_seq LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "schema_version",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "schema_version"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "actor",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subject_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "subject_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "subject_version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "subject_version"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "acl",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "acl"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "causation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "causation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "facets",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "facets"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "client_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "client_key"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "traceparent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "traceparent"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "feed_seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "feed_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "0184c2de4e5abc603115c7de65edad365c0a62bb23a9e2a49c0339598ac2465c"
+}

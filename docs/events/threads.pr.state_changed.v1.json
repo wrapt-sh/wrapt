@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "PrState": {
+      "description": "State of a linked pull request, as GitHub last reported it.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "Open.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Closed unmerged.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.pr.state_changed`: GitHub reported a new state or draft flag for a pull request linked\nto a thread.",
+  "properties": {
+    "draft": {
+      "description": "Whether it is a draft now.",
+      "type": "boolean"
+    },
+    "number": {
+      "description": "The pull request number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "pr_id": {
+      "description": "The link's id.",
+      "type": "string"
+    },
+    "previous_draft": {
+      "description": "Whether it was a draft before.",
+      "type": "boolean"
+    },
+    "previous_state": {
+      "$ref": "#/$defs/PrState",
+      "description": "Its state before."
+    },
+    "repo": {
+      "description": "The repository.",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/PrState",
+      "description": "Its state now."
+    },
+    "url": {
+      "description": "Its URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pr_id",
+    "repo",
+    "number",
+    "url",
+    "state",
+    "draft",
+    "previous_state",
+    "previous_draft"
+  ],
+  "title": "PrStateChangedV1",
+  "type": "object"
+}

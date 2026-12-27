@@ -1,0 +1,131 @@
+{{- if eq .Values.database.mode "cluster" }}
+{{- $full := include "wrapt.fullname" . }}
+# The two logins the server and the migration use, made on the database's first start: the
+# provision part of compose.selfhost.yaml's `pg-roles` script, same SQL.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $full }}-postgres-init
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+data:
+  10-wrapt-roles.sh: |
+    #!/bin/sh
+    set -eu
+    if [ -z "${WRAPT_PG_APP_PASSWORD:-}" ] || [ -z "${WRAPT_PG_MIGRATOR_PASSWORD:-}" ]; then
+      echo "wrapt-pg-roles: set WRAPT_PG_APP_PASSWORD and WRAPT_PG_MIGRATOR_PASSWORD" >&2
+      exit 1
+    fi
+    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+      -v db="$POSTGRES_DB" <<'SQL'
+    \getenv app_pw WRAPT_PG_APP_PASSWORD
+    \getenv mig_pw WRAPT_PG_MIGRATOR_PASSWORD
+    SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'harness_migrator') AS mig_new \gset
+    \if :mig_new
+    CREATE ROLE harness_migrator LOGIN CREATEROLE PASSWORD :'mig_pw';
+    \else
+    ALTER ROLE harness_migrator LOGIN CREATEROLE PASSWORD :'mig_pw';
+    \endif
+    SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'harness_app') AS app_new \gset
+    \if :app_new
+    CREATE ROLE harness_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_pw';
+    \else
+    ALTER ROLE harness_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_pw';
+    \endif
+    GRANT CREATE ON DATABASE :"db" TO harness_migrator;
+    GRANT CREATE ON SCHEMA public TO harness_migrator;
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}-postgres
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "wrapt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+  ports:
+    - name: postgres
+      port: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $full }}-postgres
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres
+spec:
+  serviceName: {{ $full }}-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "wrapt.labels" . | nindent 6 }}
+      app.kubernetes.io/component: postgres
+  template:
+    metadata:
+      labels:
+        {{- include "wrapt.labels" . | nindent 8 }}
+        app.kubernetes.io/component: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: {{ .Values.postgres.image | quote }}
+          env:
+            - name: POSTGRES_USER
+              value: {{ .Values.database.user | quote }}
+            - name: POSTGRES_DB
+              value: {{ .Values.database.name | quote }}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $full }}-keys
+                  key: WRAPT_PG_PASSWORD
+            - name: WRAPT_PG_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $full }}-keys
+                  key: WRAPT_PG_APP_PASSWORD
+            - name: WRAPT_PG_MIGRATOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $full }}-keys
+                  key: WRAPT_PG_MIGRATOR_PASSWORD
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+            periodSeconds: 5
+            failureThreshold: 20
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: init
+          configMap:
+            name: {{ $full }}-postgres-init
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.postgres.storage.className }}
+        storageClassName: {{ .Values.postgres.storage.className | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage.size }}
+{{- end }}

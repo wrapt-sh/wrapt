@@ -1,0 +1,37 @@
+{
+  "marketplace": {
+    "id": "example-community",
+    "name": "Example Community Plugins"
+  },
+  "plugins": [
+    {
+      "id": "acme-skin",
+      "repository": "https://git.example/wrapt-plugins/acme-skin",
+      "kind": "skin",
+      "tier": "content",
+      "license": "Apache-2.0",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "tag": "v1.0.0",
+          "commit": "9f2c1c0d3b8a4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "compat": {
+            "wrapt": ">=1.0, <2",
+            "plugin_api": "1"
+          }
+        },
+        {
+          "version": "1.0.0",
+          "tag": "v1.0.0",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "compat": {
+            "wrapt": ">=1.0, <2",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

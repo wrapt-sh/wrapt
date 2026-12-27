@@ -1,0 +1,164 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Wrapt server: one EC2 instance that installs Wrapt and waits for the computer that created it
+  to move there. It has a fixed public address (an Elastic IP) and accepts web traffic on ports 80
+  and 443. Wrapt opens this template from a quick-create link with every parameter filled in, so
+  press Create in the AWS console and nothing else. When the stack is ready, point your app name
+  and your files name at the PublicIp output. The account needs a default VPC.
+
+Parameters:
+  Domain:
+    Type: String
+    Description: The app's host name, for example wrapt.example.com.
+    AllowedPattern: '[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?'
+  FilesDomain:
+    Type: String
+    Description: The files host name, for example files.wrapt.example.com.
+    AllowedPattern: '[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?'
+  SetupTokenSha256:
+    Type: String
+    Description: >-
+      The hash of the move key's public key, never the key. A plain parameter on purpose: a
+      quick-create link does not fill hidden (NoEcho) parameters, and anyone may read it. Only the
+      Wrapt that holds the key can move into the server: it signs the move's handshake.
+    AllowedPattern: '[0-9a-f]{64}'
+  InstallerUrl:
+    Type: String
+    Description: Where the server installer is served (https://...).
+    AllowedPattern: 'https://[A-Za-z0-9._~:/?&=@+,%-]+'
+  InstallerSha256:
+    Type: String
+    Description: SHA-256 of the installer; the server stops if the download differs.
+    AllowedPattern: '[0-9a-f]{64}'
+  CliUrl:
+    Type: String
+    Description: Where the server downloads the wrapt program (https://...).
+    AllowedPattern: 'https://[A-Za-z0-9._~:/?&=@+,%-]+'
+  CliSha256:
+    Type: String
+    Description: SHA-256 of the wrapt program.
+    AllowedPattern: '[0-9a-f]{64}'
+  Image:
+    Type: String
+    Default: ''
+    Description: Optional. The Wrapt image to run instead of the default.
+    AllowedPattern: '([A-Za-z0-9._/:@-]+)?'
+  InstanceType:
+    Type: String
+    Default: t3.large
+    Description: The instance type.
+    AllowedValues:
+      - t3.large
+      - t3.xlarge
+      - m6i.large
+      - m6i.xlarge
+      - m6i.2xlarge
+  VolumeSize:
+    Type: Number
+    Default: 40
+    MinValue: 20
+    MaxValue: 2000
+    Description: The disk size in GB.
+  ServerName:
+    Type: String
+    Description: A name for this server.
+    AllowedPattern: '[a-z][a-z0-9-]{0,39}'
+
+Conditions:
+  HasImage: !Not [!Equals [!Ref Image, '']]
+
+Resources:
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Wrapt server. Web traffic on 80 and 443.
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: wrapt-server
+          Value: !Ref ServerName
+
+  ServerLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+
+  ServerInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}"
+      InstanceType: !Ref InstanceType
+      SecurityGroupIds:
+        - !GetAtt ServerSecurityGroup.GroupId
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ServerLaunchTemplate
+        Version: !GetAtt ServerLaunchTemplate.LatestVersionNumber
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: !Ref VolumeSize
+            VolumeType: gp3
+            DeleteOnTermination: true
+            Encrypted: true
+      Tags:
+        - Key: Name
+          Value: !Sub "wrapt-${ServerName}"
+        - Key: wrapt-server
+          Value: !Ref ServerName
+        - Key: wrapt-stack
+          Value: !Ref AWS::StackName
+      UserData:
+        Fn::Base64: !Sub
+          - |
+            #!/bin/bash
+            # Wrapt server: checks the installer against its checksum, then installs Wrapt. The
+            # hash of the setup code is written to a private file and nowhere else.
+            set -eu
+            umask 077
+            mkdir -p /etc/wrapt
+            chmod 0700 /etc/wrapt
+            printf '%s\n' '${SetupTokenSha256}' > /etc/wrapt/setup-token.sha256
+            curl -fsSL --retry 5 --retry-connrefused '${InstallerUrl}' -o /root/install-server.sh
+            if ! printf '%s  %s\n' '${InstallerSha256}' /root/install-server.sh | sha256sum -c - > /dev/null 2>&1; then
+              printf 'The installer does not match its checksum; stopping.\n' >&2
+              rm -f /root/install-server.sh /etc/wrapt/setup-token.sha256
+              exit 1
+            fi
+            chmod 0700 /root/install-server.sh
+            sh /root/install-server.sh --domain '${Domain}' --files-domain '${FilesDomain}' --setup-token-sha256-file /etc/wrapt/setup-token.sha256 --cli-url '${CliUrl}' --cli-sha256 '${CliSha256}'${ImageArgs}
+          - ImageArgs: !If [HasImage, !Sub " --image '${Image}'", ""]
+
+  ServerAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: wrapt-server
+          Value: !Ref ServerName
+
+  ServerAddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ServerAddress.AllocationId
+      InstanceId: !Ref ServerInstance
+
+Outputs:
+  InstanceId:
+    Description: The EC2 instance.
+    Value: !Ref ServerInstance
+  PublicIp:
+    Description: >-
+      The server's fixed public address. Point both your app name and your files name at it
+      (two DNS A records); Wrapt waits until they answer.
+    Value: !Ref ServerAddress

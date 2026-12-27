@@ -1,0 +1,28 @@
+#!/bin/sh
+# System core.hooksPath of the wrapt-thread image (SV3 D22, ADR-0051). Every standard client
+# hook name in this directory is a symlink to this file.
+#
+# * commit-msg first stamps the commit with `Wrapt-Thread: <key>` when the binding wrote
+#   `harness.thread` into the dev user's git config, so a commit is traceable to its thread even
+#   when the agent never mentions it.
+# * Then the repository's own hook of the same name runs (arguments and stdin untouched), so a
+#   hook that lives in `.git/hooks` keeps working although the system config moves hooksPath.
+#   A repository-level core.hooksPath (husky, lefthook) overrides this directory altogether.
+set -u
+
+name=${0##*/}
+
+if [ "$name" = commit-msg ] && [ $# -ge 1 ]; then
+  thread=$(git config --get harness.thread 2>/dev/null || true)
+  if [ -n "$thread" ]; then
+    git interpret-trailers --in-place --if-exists replace --trailer "Wrapt-Thread: $thread" "$1" ||
+      echo "wrapt: could not add the Wrapt-Thread trailer" >&2
+  fi
+fi
+
+common=$(git rev-parse --git-common-dir 2>/dev/null || true)
+hook="$common/hooks/$name"
+if [ -n "$common" ] && [ -f "$hook" ] && [ -x "$hook" ]; then
+  exec "$hook" "$@"
+fi
+exit 0

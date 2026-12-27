@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM api.idempotency WHERE principal_id = $1 AND key = $2 AND attempt = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42d3f975b829f3ad8cee592e05e7e46573cae02102d9ae66b38ac6c3a495f05d"
+}

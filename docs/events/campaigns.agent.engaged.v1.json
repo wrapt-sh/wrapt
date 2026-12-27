@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.agent.engaged`: an agent made its first write to the campaign. The\nsource is the thread, loop-run or `pat` reference; no content.",
+  "properties": {
+    "source": {
+      "description": "The agent source, `TH-n`, `L-n/run-m` or `pat`.",
+      "type": "string"
+    },
+    "tool": {
+      "description": "The tool that wrote first, `campaigns.update` and the like.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "tool"
+  ],
+  "title": "AgentEngagedV1",
+  "type": "object"
+}

@@ -1,0 +1,260 @@
+[
+  {
+    "payload": {
+      "custom": {},
+      "domains": [
+        "kestrel-robotics.example"
+      ],
+      "name": "Kestrel Robotics",
+      "number": 1,
+      "origin": "manual",
+      "owner_id": null,
+      "relationship": null,
+      "source": null,
+      "status": "active",
+      "website": "https://kestrel-robotics.example"
+    },
+    "subject": "C-1",
+    "type": "crm.company.created"
+  },
+  {
+    "payload": {
+      "company": "C-1",
+      "company_id": "<uuid>",
+      "custom": {},
+      "number": 1,
+      "owner_id": null,
+      "pipeline": "sales",
+      "rank": "a0",
+      "source": null,
+      "stage": "inbound",
+      "stage_entered_at": "<timestamp>",
+      "stage_kind": "open",
+      "status": "open",
+      "value_cents": null
+    },
+    "subject": "D-1",
+    "type": "crm.deal.created"
+  },
+  {
+    "payload": {
+      "custom": {},
+      "domains": [
+        "northwind.example"
+      ],
+      "name": "Northwind Logistics",
+      "number": 2,
+      "origin": "manual",
+      "owner_id": null,
+      "relationship": null,
+      "source": null,
+      "status": "active",
+      "website": "https://northwind.example"
+    },
+    "subject": "C-2",
+    "type": "crm.company.created"
+  },
+  {
+    "payload": {
+      "company": "C-2",
+      "company_id": "<uuid>",
+      "custom": {},
+      "number": 2,
+      "owner_id": null,
+      "pipeline": "sales",
+      "rank": "Zz",
+      "source": null,
+      "stage": "inbound",
+      "stage_entered_at": "<timestamp>",
+      "stage_kind": "open",
+      "status": "open",
+      "value_cents": null
+    },
+    "subject": "D-2",
+    "type": "crm.deal.created"
+  },
+  {
+    "payload": {
+      "changes": {
+        "domains": {
+          "from": [
+            "kestrel-robotics.example"
+          ],
+          "to": [
+            "kestrel-robotics.example",
+            "kestrel-two.example"
+          ]
+        }
+      }
+    },
+    "subject": "C-1",
+    "type": "crm.company.updated"
+  },
+  {
+    "payload": {
+      "domain": "kestrel-two.example",
+      "primary": false
+    },
+    "subject": "C-1",
+    "type": "crm.company.domain_added"
+  },
+  {
+    "payload": {
+      "changes": {
+        "domains": {
+          "from": [
+            "kestrel-robotics.example",
+            "kestrel-two.example"
+          ],
+          "to": [
+            "kestrel-robotics.example"
+          ]
+        }
+      }
+    },
+    "subject": "C-1",
+    "type": "crm.company.updated"
+  },
+  {
+    "payload": {
+      "domain": "kestrel-two.example"
+    },
+    "subject": "C-1",
+    "type": "crm.company.domain_removed"
+  },
+  {
+    "payload": {
+      "company": null,
+      "email_count": 1,
+      "number": 1,
+      "origin": "manual",
+      "status": "active"
+    },
+    "subject": "P-1",
+    "type": "crm.person.created"
+  },
+  {
+    "payload": {
+      "company": null,
+      "email_count": 1,
+      "number": 2,
+      "origin": "manual",
+      "status": "active"
+    },
+    "subject": "P-2",
+    "type": "crm.person.created"
+  },
+  {
+    "payload": {
+      "changes": {
+        "contacts": {
+          "from": [],
+          "to": [
+            "P-1"
+          ]
+        }
+      }
+    },
+    "subject": "C-1",
+    "type": "crm.company.updated"
+  },
+  {
+    "payload": {
+      "account_ref": "quince:ws-1",
+      "company": "C-1",
+      "link_source": "auto"
+    },
+    "subject": "C-1",
+    "type": "crm.company_account.linked"
+  },
+  {
+    "payload": {
+      "account_ref": "quince:ws-1",
+      "company": "C-1",
+      "link_source": "auto"
+    },
+    "subject": "C-1",
+    "type": "crm.company_account.unlinked"
+  },
+  {
+    "payload": {
+      "account_ref": "quince:ws-1",
+      "company": "C-2",
+      "link_source": "manual"
+    },
+    "subject": "C-2",
+    "type": "crm.company_account.linked"
+  },
+  {
+    "payload": {
+      "changes": {
+        "companies": null,
+        "custom_keys": [],
+        "emails": null,
+        "linkedin_changed": false,
+        "name_changed": false,
+        "phone_changed": true,
+        "status": null
+      }
+    },
+    "subject": "P-1",
+    "type": "crm.person.updated"
+  },
+  {
+    "payload": {
+      "changes": {
+        "source": {
+          "from": null,
+          "to": "referral"
+        }
+      }
+    },
+    "subject": "C-2",
+    "type": "crm.company.updated"
+  },
+  {
+    "payload": {
+      "from": {
+        "id": "<uuid>",
+        "ref": "P-2"
+      },
+      "into": {
+        "id": "<uuid>",
+        "ref": "P-1"
+      },
+      "merge_record": "<uuid>"
+    },
+    "subject": "P-1",
+    "type": "crm.person.merged"
+  },
+  {
+    "payload": {
+      "from": {
+        "id": "<uuid>",
+        "name": "Northwind Logistics",
+        "ref": "C-2"
+      },
+      "into": {
+        "id": "<uuid>",
+        "name": "Kestrel Robotics",
+        "ref": "C-1"
+      },
+      "merge_record": "<uuid>",
+      "merged_deals": [
+        {
+          "from": {
+            "id": "<uuid>",
+            "ref": "D-2"
+          },
+          "into": {
+            "id": "<uuid>",
+            "ref": "D-1"
+          }
+        }
+      ],
+      "moved_deals": []
+    },
+    "subject": "C-1",
+    "type": "crm.company.merged"
+  }
+]

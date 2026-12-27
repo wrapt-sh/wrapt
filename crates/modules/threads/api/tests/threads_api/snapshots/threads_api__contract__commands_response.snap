@@ -1,0 +1,115 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: json
+---
+{
+  "commands": [
+    {
+      "attempt": 0,
+      "binding": {
+        "agent": "claude",
+        "autonomy": "autonomous",
+        "context_md": "# Goal\nFix checkout\n",
+        "data_sources": [
+          {
+            "enabled": true,
+            "source": "tasks"
+          },
+          {
+            "enabled": false,
+            "source": "revenue"
+          }
+        ],
+        "driver": "none",
+        "generation": 3,
+        "image_channel": "stable",
+        "kind": "interactive",
+        "model": "claude-opus-5-5",
+        "open_web": false,
+        "owner": {
+          "display_name": "Maya Example",
+          "git_email": "maya@wrapt.example",
+          "handle": "maya",
+          "id": "0190a1b2-0000-7000-8000-00000000000a"
+        },
+        "repos": [
+          {
+            "base_branch": "main",
+            "branch": "t-205/fix-checkout",
+            "created_branch": true,
+            "repo": "wrapt-example/shop"
+          }
+        ],
+        "resume": false,
+        "sandbox": "th-12",
+        "schema": 1,
+        "seat": {
+          "credential_type": "claude_oauth_token",
+          "fence": 41,
+          "lease_id": "0190a1b2-0000-7000-8000-00000000000c"
+        },
+        "session_id": "0190a1b2-0000-7000-8000-00000000000b",
+        "size": "4x16",
+        "skills": [],
+        "thread": "TH-12",
+        "thread_id": "0190a1b2-0000-7000-8000-0000000000aa"
+      },
+      "desired": "running",
+      "generation": 3,
+      "image_channel": "stable",
+      "repos": [
+        {
+          "base_branch": "main",
+          "branch": "t-205/fix-checkout",
+          "created_branch": true,
+          "repo": "wrapt-example/shop"
+        }
+      ],
+      "sandbox": "th-12",
+      "size": "4x16",
+      "state": "pending",
+      "thread": "TH-12"
+    },
+    {
+      "attempt": 0,
+      "desired": "suspended",
+      "generation": 4,
+      "image_channel": "stable",
+      "machine": {
+        "address": "172.30.4.9",
+        "harness": {
+          "skills": [
+            "wrapt-company",
+            "acme"
+          ],
+          "tools": [
+            "harness",
+            "gh"
+          ]
+        },
+        "id": "harness-m-th-12-g1-claim-a1",
+        "image": "wrapt-thread:wrapt-2026.10.18",
+        "limits": {
+          "cpus": 4,
+          "memory_mib": 16384
+        },
+        "started_at": "2026-10-25T09:00:00Z",
+        "zone": "local"
+      },
+      "repos": [
+        {
+          "base_branch": "main",
+          "branch": "t-205/fix-checkout",
+          "created_branch": true,
+          "repo": "wrapt-example/shop"
+        }
+      ],
+      "sandbox": "th-12",
+      "size": "4x16",
+      "state": "ready",
+      "thread": "TH-12",
+      "workspace_ref": "harness-ws-th-12-g1"
+    }
+  ],
+  "cursor": "c-0042"
+}

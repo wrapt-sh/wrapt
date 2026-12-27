@@ -1,0 +1,55 @@
+/* The palette of the desktop shell pages: the web tokens they use (packages/ui/src/tokens.css,
+   the values of `packages/ui/src/tokens.css`, ADR-0022), light and dark. The pages are plain files with no
+   bundler, so they carry this copy; tests/shell_ui.rs keeps every value equal to the web token,
+   and the colour check allows colour values here and in tokens.css only. Every page links this
+   file before shell.css. A forced-colours (high contrast) setting maps these to system colours
+   in shell.css. */
+:root {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --sunken: #f5f5f4;
+  --hover: #ececea;
+  --fg: #1a1a19;
+  --fg-2: #5f5f5c;
+  --fg-3: #6d6d6a;
+  --line: #e8e8e6;
+  --line-2: #d9d9d6;
+  --accent: #1a1a19;
+  --accent-ink: #2c55c9;
+  --primary: #1a1a19;
+  --primary-hover: #3a3a38;
+  --on-primary: #ffffff;
+  --good: #4cb782;
+  --good-ink: #1b804d;
+  --warn: #f2c94c;
+  --warn-ink: #946600;
+  --bad: #eb5757;
+  --bad-ink: #c73636;
+  --scrim: rgba(12, 13, 20, 0.28);
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.08);
+  --on-glyph: #ffffff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1b;
+    --surface: #202020;
+    --sunken: #161616;
+    --hover: #282828;
+    --fg: #ececea;
+    --fg-2: #a8a8a4;
+    --fg-3: #8c8c88;
+    --line: #2a2a2a;
+    --line-2: #383838;
+    --accent: #ececea;
+    --accent-ink: #9fb3ff;
+    --primary: #ececea;
+    --primary-hover: #ffffff;
+    --on-primary: #141414;
+    --good-ink: #4cb782;
+    --warn-ink: #f2c94c;
+    --bad-ink: #f07272;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(0, 0, 0, 0.5);
+  }
+}

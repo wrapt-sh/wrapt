@@ -1,0 +1,70 @@
+# Everything the runner may do is in this namespace. The rules are the calls the runner's
+# Kubernetes provider makes (a test compares them with chart-role-rules.tsv): no wildcard.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: wrapt-runner
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "delete", "get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create", "get"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["create", "delete", "get", "list", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "delete", "get", "list"]
+  - apiGroups: ["snapshot.storage.k8s.io"]
+    resources: ["volumesnapshots"]
+    verbs: ["create", "delete", "get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: wrapt-runner
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: wrapt-runner
+subjects:
+  - kind: ServiceAccount
+    name: wrapt-runner
+    namespace: {{ .Release.Namespace }}
+---
+# The runner reads its own namespace object (its identity is the namespace's UID). A ClusterRole
+# is the only way to name that object; it is bound by a RoleBinding in this namespace only, and
+# names this namespace, so it grants nothing anywhere else.
+# A RoleBinding is enough for the namespace GET: the API server parses a request for
+# /api/v1/namespaces/NAME as namespace NAME (apiserver request info), so a binding in NAME
+# authorizes it. A cluster-wide binding would be wider and is not needed.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wrapt-runner-{{ .Release.Namespace }}-namespace
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: [{{ .Release.Namespace | quote }}]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: wrapt-runner-namespace
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wrapt-runner-{{ .Release.Namespace }}-namespace
+subjects:
+  - kind: ServiceAccount
+    name: wrapt-runner
+    namespace: {{ .Release.Namespace }}

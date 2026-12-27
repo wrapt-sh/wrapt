@@ -1,0 +1,20 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"properties.amount\", &json!(20), &json!([10, 20.5]),\n&[FilterOp::Eq, FilterOp::Neq, FilterOp::In, FilterOp::NotIn, FilterOp::Gt,\nFilterOp::Gte, FilterOp::Lt, FilterOp::Lte])"
+---
+eq: (ifNull(toFloat64OrNull(toString(properties.`amount`)) = {p1:Float64}, false))
+    p1 = Float64(20.0)
+neq: NOT (ifNull(toFloat64OrNull(toString(properties.`amount`)) = {p1:Float64}, false))
+    p1 = Float64(20.0)
+in: (ifNull(toFloat64OrNull(toString(properties.`amount`)) IN {p1:Array(Float64)}, false))
+    p1 = Float64Array([10.0, 20.5])
+not_in: NOT (ifNull(toFloat64OrNull(toString(properties.`amount`)) IN {p1:Array(Float64)}, false))
+    p1 = Float64Array([10.0, 20.5])
+gt: (ifNull(toFloat64OrNull(toString(properties.`amount`)) > {p1:Float64}, false))
+    p1 = Float64(20.0)
+gte: (ifNull(toFloat64OrNull(toString(properties.`amount`)) >= {p1:Float64}, false))
+    p1 = Float64(20.0)
+lt: (ifNull(toFloat64OrNull(toString(properties.`amount`)) < {p1:Float64}, false))
+    p1 = Float64(20.0)
+lte: (ifNull(toFloat64OrNull(toString(properties.`amount`)) <= {p1:Float64}, false))
+    p1 = Float64(20.0)

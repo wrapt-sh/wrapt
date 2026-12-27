@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.next_action_changed`: names only the deal; the board refetches.",
+  "properties": {
+    "deal": {
+      "description": "The deal key.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "deal"
+  ],
+  "title": "DealNextActionChangedV1",
+  "type": "object"
+}

@@ -1,0 +1,34 @@
+# The address the runner dials Wrapt at (https://...). Set by the Helm line Wrapt shows.
+server: ""
+# Wrapt on a computer without a stable address (the laptop line): the Service type of the runner's
+# link port, LoadBalancer or NodePort. Set, the agent waits for Wrapt to connect to it instead of
+# dialing Wrapt (no `server`). Empty: the agent dials the address in `server`, as before.
+linkService: ""
+# Wrapt's public link key (one ssh-ed25519 line; not a secret), given with linkService. The agent
+# accepts a join only from the Wrapt that holds this key.
+wraptKey: ""
+# The image that holds the runner program, pinned by digest. Set by the Helm line.
+image: ""
+# The thread image, pinned by digest. Set by the Helm line.
+threadImage: ""
+# The one-time pairing token. Set with --set-file pairingToken=wrapt-pairing-token; it works once.
+pairingToken: ""
+# Optional: the RuntimeClass of thread pods (for example sysbox-runc or kata). Empty: the runner's own default.
+runtimeClassName: ""
+# Optional: the StorageClass of thread workspaces. Empty: the cluster's default.
+storageClassName: ""
+# Optional: the VolumeSnapshotClass of thread snapshots. Empty: snapshots are off.
+snapshotClassName: ""
+# Optional: where thread pods may run, as key=value,key2=value2. Empty: the cluster's own scheduling.
+nodeSelector: ""
+# Optional: what thread pods tolerate, as key=value:Effect,key2:Effect (Effect is NoSchedule,
+# PreferNoSchedule or NoExecute; the value may be left out). Empty: none.
+tolerations: ""
+# The ServiceAccount of thread pods. It has no Role and no mounted token.
+threadServiceAccount: harness-thread
+# The ports the runner pod dials out to: Wrapt, Wrapt's console tunnel and the Kubernetes API.
+serverPort: 443
+consolePort: 8091
+kubernetesApiPort: 443
+# The group of the runner image's user (uid and gid 10001): the state volume is made writable for it.
+fsGroup: 10001

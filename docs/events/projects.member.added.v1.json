@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.member.added` (version 1).",
+  "properties": {
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "role": {
+      "description": "`admin` or `member`.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The new member.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "user_id",
+    "role"
+  ],
+  "title": "MemberAddedV1",
+  "type": "object"
+}

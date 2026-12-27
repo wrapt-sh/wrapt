@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "CountChange": {
+      "description": "A change reported only as counts, for lists whose members are personal data.",
+      "properties": {
+        "from_count": {
+          "description": "Members before.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "to_count": {
+          "description": "Members after.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from_count",
+        "to_count"
+      ],
+      "type": "object"
+    },
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "PersonChangesV1": {
+      "description": "Changes of a person. Contact details are reported as counts or flags, never as values.",
+      "properties": {
+        "companies": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Companies affiliated, by key."
+        },
+        "custom_keys": {
+          "default": [],
+          "description": "Custom keys that changed.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "emails": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Email counts before and after."
+        },
+        "linkedin_changed": {
+          "default": false,
+          "description": "Whether the LinkedIn URL changed.",
+          "type": "boolean"
+        },
+        "name_changed": {
+          "default": false,
+          "description": "Name change presence only; the values are personal data.",
+          "type": "boolean"
+        },
+        "phone_changed": {
+          "default": false,
+          "description": "Whether the phone changed.",
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Status change."
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.person.updated`.",
+  "properties": {
+    "changes": {
+      "$ref": "#/$defs/PersonChangesV1",
+      "description": "What changed."
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "PersonUpdatedV1",
+  "type": "object"
+}

@@ -1,0 +1,31 @@
+# Fixture migrator order.
+
+[[migrator]]
+schema = "threads"
+crate = "wrapt-threads"
+path = "crates/modules/threads/impl"
+plugin = "threads"
+
+[[migrator]]
+schema = "loops"
+crate = "wrapt-loops"
+path = "crates/modules/loops/impl"
+plugin = "loops"
+
+[[migrator]]
+schema = "analytics"
+crate = "wrapt-analytics"
+path = "crates/modules/analytics/impl"
+plugin = "analytics"
+
+[[migrator]]
+schema = "web"
+crate = "wrapt-web"
+path = "crates/modules/web/impl"
+plugin = "web-analytics"
+
+[[migrator]]
+schema = "notes"
+crate = "wrapt-notes"
+path = "crates/modules/notes/impl"
+plugin = "notes"

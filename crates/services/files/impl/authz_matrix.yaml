@@ -1,0 +1,80 @@
+# The base rule of the files service on an owner entity (plan D3): reading a file is reading its
+# owner, uploading is writing the owner (an agent's write policy must apply), deleting is
+# deleting on the owner (guests and agents cannot). The owner module's own policy can only narrow
+# this and is not part of the matrix.
+actions: [read, upload, delete]
+rows:
+  - name: member on an org owner
+    principal: { role: member, kind: session }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: admin on an org owner
+    principal: { role: admin, kind: session }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: guest on an org owner it is not named on
+    principal: { role: guest, kind: session }
+    resource: { module: tasks, visibility: org }
+    expect: { read: not_found, upload: not_found, delete: not_found }
+
+  - name: member on a restricted owner it is not named on
+    principal: { role: member, kind: session }
+    resource: { module: tasks, visibility: restricted }
+    expect: { read: not_found, upload: not_found, delete: not_found }
+
+  - name: member named on a restricted owner
+    principal: { role: member, kind: session, in_acl: true }
+    resource: { module: tasks, visibility: restricted }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: guest named on a restricted owner reads and uploads but cannot delete
+    principal: { role: guest, kind: session, in_acl: true }
+    resource: { module: tasks, visibility: restricted }
+    expect: { read: allow, upload: allow, delete: forbidden }
+
+  - name: member in a group named on a restricted owner
+    principal: { role: member, kind: session, groups: 1, acl_group: true }
+    resource: { module: notes, visibility: restricted }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: member without the data class of the owner
+    principal: { role: member, kind: session }
+    resource: { module: tasks, visibility: org, data_class: revenue }
+    expect: { read: not_found, upload: not_found, delete: not_found }
+
+  - name: member with the data class of the owner
+    principal: { role: member, kind: session, data_classes: [revenue] }
+    resource: { module: tasks, visibility: org, data_class: revenue }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: token with tasks read
+    principal: { role: member, kind: pat, scopes: ["tasks:read"] }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: forbidden, delete: forbidden }
+
+  - name: token with tasks write
+    principal: { role: member, kind: pat, scopes: ["tasks:write"] }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: allow, delete: allow }
+
+  - name: token for another module
+    principal: { role: member, kind: pat, scopes: ["notes:write"] }
+    resource: { module: tasks, visibility: org }
+    expect: { read: not_found, upload: not_found, delete: not_found }
+
+  - name: agent with the default write policy (review) cannot upload and never deletes
+    principal: { role: member, kind: agent, agent: true, scopes: ["tasks:write"] }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: forbidden, delete: forbidden }
+
+  - name: agent reads with a read scope
+    principal: { role: member, kind: agent, agent: true, scopes: ["tasks:read"] }
+    resource: { module: tasks, visibility: org }
+    expect: { read: allow, upload: forbidden, delete: forbidden }
+
+  - name: agent limited to another entity does not see the owner
+    principal: { role: member, kind: agent, agent: true, scopes: ["tasks:write"], limit: out }
+    resource: { module: tasks, visibility: org }
+    expect: { read: not_found, upload: not_found, delete: not_found }

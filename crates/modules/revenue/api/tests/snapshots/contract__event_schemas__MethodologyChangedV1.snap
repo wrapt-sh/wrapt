@@ -1,0 +1,32 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.methodology.changed`.",
+  "properties": {
+    "change_id": {
+      "description": "Row id of the change.",
+      "type": "string"
+    },
+    "dbt_vars_hash": {
+      "default": null,
+      "description": "Hash of the dbt vars after the change, when it changed them.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "summary": {
+      "description": "A one-line summary.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "change_id",
+    "summary"
+  ],
+  "title": "MethodologyChangedV1",
+  "type": "object"
+}

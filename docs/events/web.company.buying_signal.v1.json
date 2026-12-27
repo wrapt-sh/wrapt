@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "EventCompany": {
+      "description": "A CRM company named in a company event.",
+      "properties": {
+        "id": {
+          "description": "The company id.",
+          "type": "string"
+        },
+        "key": {
+          "description": "The key, `C-n`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "key"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `web.company.buying_signal` (version 1).",
+  "properties": {
+    "company": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventCompany"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The CRM company; null for an unknown business domain."
+    },
+    "confidence": {
+      "description": "Always `high` in MVP.",
+      "type": "string"
+    },
+    "detected_at": {
+      "description": "When the rule matched (RFC 3339, UTC).",
+      "type": "string"
+    },
+    "domain": {
+      "description": "The company's domain (empty for a company found only by account).",
+      "type": "string"
+    },
+    "pages": {
+      "description": "The pages read.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "people": {
+      "description": "Distinct people.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "period_days": {
+      "description": "The window in days.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "property": {
+      "description": "The property's slug.",
+      "type": "string"
+    },
+    "rule": {
+      "description": "`intent_pages` or `pricing_views`.",
+      "type": "string"
+    },
+    "source": {
+      "description": "`identified` or `account`.",
+      "type": "string"
+    },
+    "views": {
+      "description": "Pageviews.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "domain",
+    "property",
+    "detected_at",
+    "rule",
+    "pages",
+    "people",
+    "views",
+    "period_days",
+    "source",
+    "confidence"
+  ],
+  "title": "CompanyBuyingSignalV1",
+  "type": "object"
+}

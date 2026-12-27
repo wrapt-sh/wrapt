@@ -1,0 +1,20 @@
+#cloud-config
+# Wrapt runner: installs the runner on this server and waits for Wrapt to connect to it.
+# Wrapt connects to this server on port 8097, with the pairing token below and its own public
+# key, which is provisioned here too (it is not a secret). The token works once and expires 60
+# minutes after it was created; it is never sent over the network. The installer moves the token
+# file into the runner's state directory, and the runner deletes it once Wrapt has connected. It
+# prints the machine's key fingerprint on the serial console; compare it with the one Wrapt shows
+# before confirming.
+write_files:
+  - path: /root/wrapt-install.sh
+    owner: root:root
+    permissions: '0700'
+    encoding: b64
+    content: {{installer_b64}}
+  - path: /root/wrapt-pairing-token
+    owner: root:root
+    permissions: '0600'
+    content: {{pairing_token}}
+runcmd:
+  - [bash, /root/wrapt-install.sh, --runner, --wait-for-wrapt, --wrapt-key, {{wrapt_key}}, --pairing-token-file, /root/wrapt-pairing-token, --sandbox-url, {{sandbox_url}}, --sandbox-sha256, {{sandbox_sha256}}, --thread-image, {{thread_image}}, --home]

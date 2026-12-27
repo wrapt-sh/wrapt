@@ -1,0 +1,392 @@
+---
+source: crates/apps/app/tests/mcp/mcp_tasks.rs
+expression: "body[\"result\"]"
+---
+{
+  "cacheScope": "private",
+  "resultType": "complete",
+  "tools": [
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": true,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "get, resolve, lookup, ref, key, chip, title, state, exists. Resolves up to 20 refs (T-41, N-7, M-12#t=30, C-2) into chips: state, canonical ref, module, type, title, chip state, url and where an alias or merge redirected from. A ref you may not read comes back as restricted (it exists, no title) or unavailable (unknown or hidden; the two look the same). Results keep the order of the input. Titles are untrusted text.",
+      "inputSchema": {
+        "$defs": {
+          "Field": {
+            "enum": [
+              "canonical_ref",
+              "module",
+              "type",
+              "title",
+              "chip_state",
+              "url",
+              "redirected_from"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Which chip fields to return besides `ref` and `state`; all when omitted.",
+            "items": {
+              "$ref": "#/$defs/Field"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "refs": {
+            "description": "1 to 20 refs such as `T-41`, `N-7#b7f3` or `M-12@12:30`.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "title": "Input",
+        "type": "object"
+      },
+      "name": "wrapt_get",
+      "outputSchema": {
+        "$defs": {
+          "Entry": {
+            "description": "One resolved ref.",
+            "properties": {
+              "canonical_ref": {
+                "description": "The key the ref ends at (after aliases and merges).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "chip_state": {
+                "description": "The module's chip state.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "module": {
+                "description": "The owning module.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redirected_from": {
+                "description": "The ref as given, when it was an alias or a merged loser.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ref": {
+                "description": "The ref as given.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`active`, `archived`, `merged`, `deleted`, `restricted` or `unavailable`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The title (untrusted text); only for states that show content.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "description": "The entity type.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "The route to the entity.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "ref",
+              "state"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "items": {
+            "description": "One entry per input ref, in order.",
+            "items": {
+              "$ref": "#/$defs/Entry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "title": "Get refs"
+    },
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "whoami, identity, permissions, scopes, toolsets, grant, write policy, data classes, resource limit. Returns the user you act for, how you authenticated, your scopes and data classes, the toolsets you can use and, for an agent, the thread or loop run, the grant, the write policies per scope and the entities you are limited to. Call it first when a tool is missing or a call is refused.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "title": "Input",
+        "type": "object"
+      },
+      "name": "wrapt_whoami",
+      "outputSchema": {
+        "$defs": {
+          "Agent": {
+            "properties": {
+              "expires_at": {
+                "description": "When the grant expires.",
+                "type": "string"
+              },
+              "grant_id": {
+                "description": "The grant id.",
+                "type": "string"
+              },
+              "on_behalf_of": {
+                "description": "The user the agent acts for.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project the grant is bound to (its slug), when it is bound to one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource_limit": {
+                "description": "The entities the agent is limited to, or null for no limit.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "subject": {
+                "$ref": "#/$defs/Subject",
+                "description": "What the agent works on."
+              },
+              "write_policies": {
+                "description": "Write policy per write scope (`*` is every other write)."
+              }
+            },
+            "required": [
+              "on_behalf_of",
+              "subject",
+              "grant_id",
+              "write_policies",
+              "expires_at"
+            ],
+            "type": "object"
+          },
+          "ModuleOffOut": {
+            "properties": {
+              "module": {
+                "description": "The module switched off there; its tools are not offered to a grant bound to the project.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project slug.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project",
+              "module"
+            ],
+            "type": "object"
+          },
+          "ProjectOut": {
+            "properties": {
+              "name": {
+                "description": "The display name.",
+                "type": "string"
+              },
+              "role": {
+                "description": "Your role in it: `admin` or `member`.",
+                "type": "string"
+              },
+              "slug": {
+                "description": "The project slug.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "role"
+            ],
+            "type": "object"
+          },
+          "Subject": {
+            "properties": {
+              "kind": {
+                "description": "`thread` or `loop_run`.",
+                "type": "string"
+              },
+              "ref": {
+                "description": "The thread or loop-run reference, such as `TH-3`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ref",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "User": {
+            "properties": {
+              "display_name": {
+                "description": "The display name.",
+                "type": "string"
+              },
+              "handle": {
+                "description": "The handle, such as `@maya`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The user id.",
+                "type": "string"
+              },
+              "role": {
+                "description": "`admin`, `member` or `guest`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "handle",
+              "display_name",
+              "role"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Agent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grant, for an agent; null otherwise."
+          },
+          "budget": {
+            "description": "Spending budget; null until metering exists."
+          },
+          "data_classes": {
+            "description": "The data classes the caller may see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "egress": {
+            "description": "Outbound-network allowances; null until the egress proxy exists."
+          },
+          "kind": {
+            "description": "`pat` or `agent`.",
+            "type": "string"
+          },
+          "modules_off": {
+            "description": "Modules switched off in those projects (absent when none is).",
+            "items": {
+              "$ref": "#/$defs/ModuleOffOut"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "The projects you reach (absent while project isolation is off).",
+            "items": {
+              "$ref": "#/$defs/ProjectOut"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "description": "The scopes held, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "toolsets": {
+            "description": "The toolsets the caller sees.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/$defs/User",
+            "description": "The user the caller acts as."
+          }
+        },
+        "required": [
+          "user",
+          "kind",
+          "scopes",
+          "data_classes",
+          "toolsets"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "title": "Who am I"
+    }
+  ],
+  "ttlMs": 30000
+}

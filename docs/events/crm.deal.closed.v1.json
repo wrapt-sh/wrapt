@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "CloseOutcome": {
+      "description": "The outcome of closing a deal.",
+      "oneOf": [
+        {
+          "const": "won",
+          "description": "Closed won.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "Closed lost.",
+          "type": "string"
+        }
+      ]
+    },
+    "DealStatus": {
+      "description": "Deal status.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "On the board, in an open stage.",
+          "type": "string"
+        },
+        {
+          "const": "won",
+          "description": "Closed won.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "Closed lost.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged into another deal (Phase 4).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.closed`.",
+  "properties": {
+    "outcome": {
+      "$ref": "#/$defs/CloseOutcome",
+      "description": "Won or lost."
+    },
+    "previous_status": {
+      "$ref": "#/$defs/DealStatus",
+      "description": "The status before: open, or the other outcome when it was changed."
+    },
+    "reason": {
+      "default": null,
+      "description": "The lost reason.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "outcome",
+    "previous_status"
+  ],
+  "title": "DealClosedV1",
+  "type": "object"
+}

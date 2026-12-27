@@ -1,0 +1,4012 @@
+{
+  "index": [
+    {
+      "acl_principals": [],
+      "affinity": [
+        "0192f000-0000-7000-8000-00000000d001"
+      ],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "stage": "inbound",
+        "status": "active"
+      },
+      "keyword_text": "C-1 PLAIN-ALT.EXAMPLE ZEPHYR-PLAIN.EXAMPLE",
+      "keywords": [
+        "C-1",
+        "PLAIN-ALT.EXAMPLE",
+        "ZEPHYR-PLAIN.EXAMPLE"
+      ],
+      "kind": "company",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "C-1",
+      "source_version": 3,
+      "subtitle": "zephyr-plain.example · Inbound",
+      "title": "Zephyr Plain Works",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [
+        "0192f000-0000-7000-8000-00000000d001",
+        "0192f000-0000-7000-8000-00000000d0a1"
+      ],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "stage": "inbound",
+        "status": "active"
+      },
+      "keyword_text": "C-2 ZEPHYR-RESTRICTED.EXAMPLE",
+      "keywords": [
+        "C-2",
+        "ZEPHYR-RESTRICTED.EXAMPLE"
+      ],
+      "kind": "company",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "C-2",
+      "source_version": 3,
+      "subtitle": "zephyr-restricted.example · Inbound",
+      "title": "Zephyr Restricted Works",
+      "visibility": "restricted"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [
+        "0192f000-0000-7000-8000-00000000d002"
+      ],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "C-3 ZEPHYR-CLASSIFIED.EXAMPLE",
+      "keywords": [
+        "C-3",
+        "ZEPHYR-CLASSIFIED.EXAMPLE"
+      ],
+      "kind": "company",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "C-3",
+      "source_version": 2,
+      "subtitle": "zephyr-classified.example",
+      "title": "Zephyr Classified Works",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "stage": "inbound",
+        "status": "open"
+      },
+      "keyword_text": "D-1",
+      "keywords": [
+        "D-1"
+      ],
+      "kind": "deal",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "D-1",
+      "source_version": 1,
+      "subtitle": "Deal · Inbound",
+      "title": "Zephyr Plain Works",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [
+        "0192f000-0000-7000-8000-00000000d001",
+        "0192f000-0000-7000-8000-00000000d0a1"
+      ],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "stage": "inbound",
+        "status": "open"
+      },
+      "keyword_text": "D-2",
+      "keywords": [
+        "D-2"
+      ],
+      "kind": "deal",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "D-2",
+      "source_version": 1,
+      "subtitle": "Deal · Inbound",
+      "title": "Zephyr Restricted Works",
+      "visibility": "restricted"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "P-1",
+      "keywords": [
+        "P-1"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-1",
+      "source_version": 1,
+      "subtitle": "Advisor · Zephyr Restricted Works",
+      "title": "Zed Zephyr Plain",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {},
+      "keyword_text": "ZED1@ZEPHYR.EXAMPLE",
+      "keywords": [
+        "ZED1@ZEPHYR.EXAMPLE"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-1",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Plain",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [
+        "0192f000-0000-7000-8000-00000000d001",
+        "0192f000-0000-7000-8000-00000000d0a1"
+      ],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "P-2",
+      "keywords": [
+        "P-2"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-2",
+      "source_version": 1,
+      "subtitle": "Own title · Zephyr Restricted Works",
+      "title": "Zed Zephyr Restricted",
+      "visibility": "restricted"
+    },
+    {
+      "acl_principals": [
+        "0192f000-0000-7000-8000-00000000d001",
+        "0192f000-0000-7000-8000-00000000d0a1"
+      ],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {},
+      "keyword_text": "ZED2@ZEPHYR.EXAMPLE",
+      "keywords": [
+        "ZED2@ZEPHYR.EXAMPLE"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-2",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Restricted",
+      "visibility": "restricted"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "P-3",
+      "keywords": [
+        "P-3"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-3",
+      "source_version": 1,
+      "subtitle": "Zephyr Classified Works",
+      "title": "Zed Zephyr Classified",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {},
+      "keyword_text": "ZED3@ZEPHYR.EXAMPLE",
+      "keywords": [
+        "ZED3@ZEPHYR.EXAMPLE"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-3",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Classified",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "P-4",
+      "keywords": [
+        "P-4"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-4",
+      "source_version": 1,
+      "subtitle": "Head of Zephyr · Zephyr Plain Works",
+      "title": "Zed Zephyr Four",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {},
+      "keyword_text": "ZED.FOUR@ZEPHYR.EXAMPLE ZED4B@ZEPHYR.EXAMPLE",
+      "keywords": [
+        "ZED.FOUR@ZEPHYR.EXAMPLE",
+        "ZED4B@ZEPHYR.EXAMPLE"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-4",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Four",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [],
+      "facets": {
+        "status": "active"
+      },
+      "keyword_text": "P-5",
+      "keywords": [
+        "P-5"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-5",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Solo",
+      "visibility": "org"
+    },
+    {
+      "acl_principals": [],
+      "affinity": [],
+      "body": "",
+      "data_classes": [
+        "crm.pii"
+      ],
+      "facets": {},
+      "keyword_text": "SOLO@ZEPHYR.EXAMPLE",
+      "keywords": [
+        "SOLO@ZEPHYR.EXAMPLE"
+      ],
+      "kind": "person",
+      "lang": "search.simple",
+      "part": "main",
+      "ref": "P-5",
+      "source_version": 1,
+      "subtitle": null,
+      "title": "Zed Zephyr Solo",
+      "visibility": "org"
+    }
+  ],
+  "results": {
+    "admin_session": {
+      "cli": {
+        "board": [
+          "C-1",
+          "C-2",
+          "D-1",
+          "D-2"
+        ],
+        "company_search": [
+          "C-1",
+          "C-2",
+          "D-1",
+          "D-2"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": null,
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": null,
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-2",
+              "subtitle": "Own title · Zephyr Restricted Works",
+              "title": "Zed Zephyr Restricted"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-2",
+              "subtitle": "zephyr-restricted.example · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-2",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-2",
+              "subtitle": null,
+              "title": "Zed Zephyr Restricted"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-2",
+              "subtitle": "zephyr-restricted.example · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-2",
+              "subtitle": "zephyr-restricted.example · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-2",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-2",
+              "subtitle": "Own title · Zephyr Restricted Works",
+              "title": "Zed Zephyr Restricted"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-2",
+              "subtitle": null,
+              "title": "Zed Zephyr Restricted"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-2",
+              "subtitle": "zephyr-restricted.example · Inbound",
+              "title": "Zephyr Restricted Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "agent_limit_company_c1": {
+      "cli": {
+        "board": {
+          "failed": true
+        },
+        "company_search": {
+          "failed": true
+        }
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      }
+    },
+    "agent_limit_deal_d1": {
+      "cli": {
+        "board": {
+          "failed": true
+        },
+        "company_search": {
+          "failed": true
+        }
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [],
+        "zephyr": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [],
+        "zephyr": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      }
+    },
+    "agent_limit_person_p1": {
+      "cli": {
+        "board": {
+          "failed": true
+        },
+        "company_search": {
+          "failed": true
+        }
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      }
+    },
+    "guest_listed_on_restricted": {
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          },
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-2",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Restricted Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-2",
+            "subtitle": "Own title · Zephyr Restricted Works",
+            "title": "Zed Zephyr Restricted"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-2",
+            "subtitle": "zephyr-restricted.example · Inbound",
+            "title": "Zephyr Restricted Works"
+          }
+        ]
+      }
+    },
+    "member_no_classes": {
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      }
+    },
+    "member_session": {
+      "cli": {
+        "board": [
+          "C-1",
+          "D-1"
+        ],
+        "company_search": [
+          "C-1",
+          "D-1"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "pat_crm_read": {
+      "cli": {
+        "board": [
+          "C-1",
+          "D-1"
+        ],
+        "company_search": [
+          "C-1",
+          "C-3",
+          "D-1"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "pat_crm_read_no_class": {
+      "cli": {
+        "board": [
+          "C-1",
+          "D-1"
+        ],
+        "company_search": [
+          "C-1",
+          "D-1"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "pat_crm_read_pii_and_analytics": {
+      "cli": {
+        "board": [
+          "C-1",
+          "D-1"
+        ],
+        "company_search": [
+          "C-1",
+          "C-3",
+          "D-1"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "pat_crm_write": {
+      "cli": {
+        "board": [
+          "C-1",
+          "D-1"
+        ],
+        "company_search": [
+          "C-1",
+          "C-3",
+          "D-1"
+        ]
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": "Zephyr Classified Works",
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": "Head of Zephyr · Zephyr Plain Works",
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          },
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          },
+          {
+            "kind": "person",
+            "ref": "P-3",
+            "subtitle": null,
+            "title": "Zed Zephyr Classified"
+          },
+          {
+            "kind": "person",
+            "ref": "P-4",
+            "subtitle": null,
+            "title": "Zed Zephyr Four"
+          },
+          {
+            "kind": "person",
+            "ref": "P-5",
+            "subtitle": null,
+            "title": "Zed Zephyr Solo"
+          },
+          {
+            "kind": "company",
+            "ref": "C-3",
+            "subtitle": "zephyr-classified.example",
+            "title": "Zephyr Classified Works"
+          },
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": "Advisor · Zephyr Restricted Works",
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": "Zephyr Classified Works",
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": "Head of Zephyr · Zephyr Plain Works",
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            }
+          ],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [
+            {
+              "kind": "company",
+              "ref": "C-1",
+              "subtitle": "zephyr-plain.example · Inbound",
+              "title": "Zephyr Plain Works"
+            },
+            {
+              "kind": "person",
+              "ref": "P-1",
+              "subtitle": null,
+              "title": "Zed Zephyr Plain"
+            },
+            {
+              "kind": "person",
+              "ref": "P-3",
+              "subtitle": null,
+              "title": "Zed Zephyr Classified"
+            },
+            {
+              "kind": "person",
+              "ref": "P-4",
+              "subtitle": null,
+              "title": "Zed Zephyr Four"
+            },
+            {
+              "kind": "person",
+              "ref": "P-5",
+              "subtitle": null,
+              "title": "Zed Zephyr Solo"
+            },
+            {
+              "kind": "company",
+              "ref": "C-3",
+              "subtitle": "zephyr-classified.example",
+              "title": "Zephyr Classified Works"
+            },
+            {
+              "kind": "deal",
+              "ref": "D-1",
+              "subtitle": "Deal · Inbound",
+              "title": "Zephyr Plain Works"
+            }
+          ],
+          "status": 200
+        }
+      }
+    },
+    "pat_web_read_only": {
+      "cli": {
+        "board": {
+          "failed": true
+        },
+        "company_search": {
+          "failed": true
+        }
+      },
+      "mcp_search_query": {
+        "Zed Zephyr Four": [],
+        "zed1@zephyr.example": [],
+        "zephyr": [],
+        "zephyr-plain.example": []
+      },
+      "query_page": {
+        "Zed Zephyr Four": [],
+        "zed1@zephyr.example": [],
+        "zephyr": [],
+        "zephyr-plain.example": []
+      },
+      "rest": {
+        "Zed Zephyr Four": {
+          "hits": [],
+          "status": 200
+        },
+        "zed1@zephyr.example": {
+          "hits": [],
+          "status": 200
+        },
+        "zephyr": {
+          "hits": [],
+          "status": 200
+        },
+        "zephyr-plain.example": {
+          "hits": [],
+          "status": 200
+        }
+      }
+    },
+    "unscoped_limit_company_c1": {
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "company",
+            "ref": "C-1",
+            "subtitle": "zephyr-plain.example · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      }
+    },
+    "unscoped_limit_deal_d1": {
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zed1@zephyr.example": [],
+        "zephyr": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "deal",
+            "ref": "D-1",
+            "subtitle": "Deal · Inbound",
+            "title": "Zephyr Plain Works"
+          }
+        ]
+      }
+    },
+    "unscoped_limit_person_p1": {
+      "query_page": {
+        "Zed Zephyr Four": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zed1@zephyr.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": "Advisor · Zephyr Restricted Works",
+            "title": "Zed Zephyr Plain"
+          }
+        ],
+        "zephyr-plain.example": [
+          {
+            "kind": "person",
+            "ref": "P-1",
+            "subtitle": null,
+            "title": "Zed Zephyr Plain"
+          }
+        ]
+      }
+    }
+  }
+}

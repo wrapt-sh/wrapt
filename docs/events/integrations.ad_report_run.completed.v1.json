@@ -1,0 +1,243 @@
+{
+  "$defs": {
+    "AdAccountFactV1": {
+      "description": "Facts about one ad account, carried by a discovery item.",
+      "properties": {
+        "currency": {
+          "description": "ISO 4217 currency of the account.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The account's name.",
+          "type": "string"
+        },
+        "platform_account_id": {
+          "description": "The platform's ad account id.",
+          "type": "string"
+        },
+        "status": {
+          "description": "The platform's status, normalised: `active`, `disabled` or `unknown`.",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "IANA timezone of the account.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform_account_id",
+        "name",
+        "currency",
+        "timezone",
+        "status"
+      ],
+      "type": "object"
+    },
+    "AdObjectKind": {
+      "description": "The kind of an object an ad report row is about.",
+      "oneOf": [
+        {
+          "const": "campaign",
+          "description": "A campaign of the ad platform.",
+          "type": "string"
+        },
+        {
+          "const": "adset",
+          "description": "An ad set (ad group) of a campaign.",
+          "type": "string"
+        }
+      ]
+    },
+    "AdReachWindowV1": {
+      "description": "Reach of one object over a window. Reach is not additive; it is stored per window, never summed.",
+      "properties": {
+        "approximate": {
+          "description": "Whether the platform marks the figure as approximate.",
+          "type": "boolean"
+        },
+        "from": {
+          "description": "First day of the window.",
+          "type": "string"
+        },
+        "object_id": {
+          "description": "The platform's object id.",
+          "type": "string"
+        },
+        "reach": {
+          "description": "Unique people reached.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "to": {
+          "description": "Last day of the window.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "object_id",
+        "from",
+        "to",
+        "reach",
+        "approximate"
+      ],
+      "type": "object"
+    },
+    "AdRunKind": {
+      "description": "Whether an [`AdReportRunV1`] is an account discovery or the completion of a report read.",
+      "oneOf": [
+        {
+          "const": "discovery",
+          "description": "Account facts of a connection; no days.",
+          "type": "string"
+        },
+        {
+          "const": "report",
+          "description": "The completion of a report read for one account and window.",
+          "type": "string"
+        }
+      ]
+    },
+    "AdRunOutcome": {
+      "description": "How a run ended, for the account it read.",
+      "oneOf": [
+        {
+          "const": "ok",
+          "description": "Read to the end.",
+          "type": "string"
+        },
+        {
+          "const": "account_unavailable",
+          "description": "The platform says the account is not reachable (removed, no access).",
+          "type": "string"
+        },
+        {
+          "const": "needs_setup",
+          "description": "The app or account needs setup at the platform (for example development mode).",
+          "type": "string"
+        },
+        {
+          "const": "partial",
+          "description": "Some pages were read, not all; never authoritative.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The completion (or discovery) item of one run (`integrations.ad_report_run.completed`,\nversion 1). Reconciliation of days missing from a read runs only on an item with\n`complete && access_confirmed`.",
+  "properties": {
+    "access_confirmed": {
+      "description": "The platform confirmed access to the account during the run.",
+      "type": "boolean"
+    },
+    "accounts": {
+      "default": [],
+      "description": "Discovery only: the accounts the connection can see.",
+      "items": {
+        "$ref": "#/$defs/AdAccountFactV1"
+      },
+      "type": "array"
+    },
+    "ad_account_id": {
+      "description": "The ad account a report run read; `None` for a discovery.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "complete": {
+      "description": "Every page was read.",
+      "type": "boolean"
+    },
+    "connection_id": {
+      "description": "The connection the run read through.",
+      "type": "string"
+    },
+    "currency": {
+      "description": "The account's currency, when read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/AdRunKind",
+      "description": "Discovery or report."
+    },
+    "levels": {
+      "default": [],
+      "description": "The object levels the read covered. Days missing from an authoritative read are\nrestated to zero only for objects of these levels. Empty means \"not stated\" (items\nwritten before the field existed): both levels.",
+      "items": {
+        "$ref": "#/$defs/AdObjectKind"
+      },
+      "type": "array"
+    },
+    "object_ids": {
+      "default": [],
+      "description": "The object ids the run covered.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "outcome": {
+      "$ref": "#/$defs/AdRunOutcome",
+      "description": "How the run ended."
+    },
+    "platform": {
+      "description": "The platform (`meta`).",
+      "type": "string"
+    },
+    "reach": {
+      "default": [],
+      "description": "Reach windows read separately from the daily rows.",
+      "items": {
+        "$ref": "#/$defs/AdReachWindowV1"
+      },
+      "type": "array"
+    },
+    "run_id": {
+      "description": "The run (the Campaigns `import_run` id; for a discovery, a fresh id).",
+      "type": "string"
+    },
+    "timezone": {
+      "description": "The account's timezone, when read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "token_expires_at": {
+      "description": "Discovery only: when the access token expires, when the platform says.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "window_from": {
+      "description": "First day of the window read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "window_to": {
+      "description": "Last day of the window read.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "run_id",
+    "kind",
+    "platform",
+    "connection_id",
+    "outcome",
+    "complete",
+    "access_confirmed"
+  ],
+  "title": "AdReportRunV1",
+  "type": "object"
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.spend.deleted`.",
+  "properties": {
+    "id": {
+      "description": "The entry id.",
+      "type": "string"
+    },
+    "imported_from": {
+      "description": "The ad platform the entry was imported from; absent for a hand entry.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "SpendDeletedV1",
+  "type": "object"
+}

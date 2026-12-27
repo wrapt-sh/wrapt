@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.approved`.",
+  "properties": {
+    "approved_by": {
+      "description": "The approving person.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approved_by"
+  ],
+  "title": "ExperimentApprovedV1",
+  "type": "object"
+}

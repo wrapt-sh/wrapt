@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.pat\n                   SET last_used_at = $2, last_used_ip = COALESCE($3::text::inet, last_used_ip)\n                   WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8241ae289bec2fca64f2efef69a32239035ada73bc15be96d953d4e7a15598a6"
+}

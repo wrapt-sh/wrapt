@@ -1,0 +1,4 @@
+# Global egress deny-list (ADR-0055 section 4). One host or `*.suffix` pattern per line.
+# It wins over every allow source: the allow-list, thread.yaml entries, driver entries, approved
+# exceptions, the documentation list and open web. Empty by default; add a host here to block it
+# for every thread and loop.

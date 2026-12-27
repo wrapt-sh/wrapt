@@ -1,0 +1,9 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "[MetricUnit::Account, MetricUnit::Company, MetricUnit::User,\nMetricUnit::Visitor,\nMetricUnit::Session].iter().map(|u|\n{\n    let e = unit_expr(*u, &dbs());\n    format!(\"{}: key={} valid={:?} person_level={}\\n\", u.as_str(), e.key,\n    e.valid, e.person_level)\n}).collect::<String>()"
+---
+account: key=account_id valid=Some("account_id != ''") person_level=false
+company: key=dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')) valid=Some("dictGetOrDefault('t1_dim.account_company_dict', 'company_id', (property_id, account_id), toUUID('00000000-0000-0000-0000-000000000000')) != toUUID('00000000-0000-0000-0000-000000000000')") person_level=false
+user: key=person_id valid=None person_level=true
+visitor: key=if(anonymous_id != '', concat('a:', anonymous_id), if(id_mode = 'cookieless', concat('h:', toString(visitor_hash), ':', toString(person_id)), concat('p:', toString(person_id)))) valid=None person_level=false
+session: key=session_id valid=Some("session_id != ''") person_level=false

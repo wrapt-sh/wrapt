@@ -1,0 +1,48 @@
+# What a module role needs to call wrapt-graph (ADR-0002 enforcement 4, ADR-0008 plan D4).
+#
+# `wrapt_graph::grants::required_grants()` parses this file; `cargo xtask` reads the same file
+# to lint and to generate the GRANT migrations of module, service and fixture crates
+# (`cargo xtask new-grants`). Privileges are never revoked by migrations, so a shorter list does
+# not stop startup: the startup check only reports a missing privilege.
+
+# PostgreSQL checks schema USAGE before any object privilege, and the bootstrap grants it only to
+# the schema's own role.
+[[schema]]
+name = "graph"
+privileges = ["USAGE"]
+
+[[table]]
+name = "graph.prefix"
+privileges = ["SELECT"]
+
+[[table]]
+name = "graph.link_kind"
+privileges = ["SELECT"]
+
+# UPDATE also covers the FOR SHARE and FOR UPDATE row locks. No DELETE: rows are tombstones.
+[[table]]
+name = "graph.entity"
+privileges = ["SELECT", "INSERT", "UPDATE"]
+
+[[table]]
+name = "graph.child_counter"
+privileges = ["SELECT", "INSERT", "UPDATE"]
+
+[[table]]
+name = "graph.alias"
+privileges = ["SELECT", "INSERT", "UPDATE", "DELETE"]
+
+[[table]]
+name = "graph.link"
+privileges = ["SELECT", "INSERT", "UPDATE", "DELETE"]
+
+[[table]]
+name = "graph.user_mention"
+privileges = ["SELECT", "INSERT", "UPDATE", "DELETE"]
+
+# One sequence per registered prefix, granted per prefix to the module that owns it
+# (`cargo xtask new-prefix`); checked at startup only.
+[[sequence]]
+pattern = "graph.key_seq_*"
+privileges = ["USAGE"]
+scope = "owned-prefix"

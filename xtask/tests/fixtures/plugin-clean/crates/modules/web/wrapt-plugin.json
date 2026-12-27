@@ -1,0 +1,36 @@
+{
+  "plugin": {
+    "id": "web-analytics",
+    "name": "Web analytics",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/web-analytics",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "analytics": ">=0.1, <1"
+    },
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/web/api",
+    "impl_crate": "crates/modules/web/impl",
+    "schema": "web",
+    "legacy_module": "web",
+    "migrations": "crates/modules/web/impl/migrations",
+    "key_prefixes": []
+  },
+  "permissions": {
+    "scopes": [
+      "web:read"
+    ]
+  }
+}

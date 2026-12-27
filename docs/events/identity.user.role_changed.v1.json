@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.user.role_changed` (version 1).",
+  "properties": {
+    "by": {
+      "description": "Who changed it (the system user for a bootstrap promotion).",
+      "type": "string"
+    },
+    "from": {
+      "description": "The previous role.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The new role.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "from",
+    "to",
+    "by"
+  ],
+  "title": "UserRoleChangedV1",
+  "type": "object"
+}

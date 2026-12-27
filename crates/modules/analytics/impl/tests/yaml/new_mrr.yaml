@@ -1,0 +1,11 @@
+slug: new_mrr
+name: New MRR
+source: revenue
+namespace: toucan
+type: sum
+unit: account
+fact:
+  view: facts
+  column: mrr_delta_cents
+  time: event_ts
+  filters: [{ field: kind, op: eq, value: new }]

@@ -1,0 +1,11 @@
+{
+  "name": "claude-basic",
+  "marker": "[[scenario:claude-basic]]",
+  "steps": [
+    { "text": "I will write the file first.",
+      "tool": { "match": "^Bash$", "input": { "command": "printf 'wrapt-g4-claude\\n' > /data/workspace/claude-basic.txt", "description": "Write the proof file" } } },
+    { "text": "Now I ask Wrapt who I am.",
+      "tool": { "match": "^mcp__.*wrapt_whoami$", "input": {} } },
+    { "text": "claude-basic finished: the file is written and Wrapt answered." }
+  ]
+}

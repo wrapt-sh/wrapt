@@ -1,0 +1,21 @@
+[package]
+name = "wrapt-identifiers"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Pure identity functions (DR2a): no schema, no I/O.
+[dependencies]
+url.workspace = true
+psl.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

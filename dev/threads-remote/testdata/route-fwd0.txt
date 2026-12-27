@@ -1,0 +1,8 @@
+default via 203.0.113.1 dev eth0 proto static
+10.116.0.0/20 dev eth1 proto kernel scope link src 10.116.0.2
+10.210.0.0/24 dev docker0 proto kernel scope link src 10.210.0.1 linkdown
+203.0.113.0/24 dev eth0 proto kernel scope link src 203.0.113.10
+local 203.0.113.10 dev eth0 table local proto kernel scope host src 203.0.113.10
+broadcast 203.0.113.255 dev eth0 table local proto kernel scope link src 203.0.113.10
+local 127.0.0.1 dev lo table local proto kernel scope host src 127.0.0.1
+local 10.209.255.1 dev harness-fwd0 table local proto kernel scope host src 10.209.255.1

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "order": ["shell", "tasks", "zed", "notes", "ghost", "acme"],
+  "plugins": [
+    { "id": "shell", "version": "0.1.0", "path": "crates/modules/shell" },
+    { "id": "tasks", "version": "0.1.0", "path": "crates/modules/tasks" },
+    { "id": "zed", "version": "0.1.0", "path": "plugins/zed" },
+    { "id": "notes", "version": "0.1.0", "path": "crates/modules/notes" },
+    { "id": "ghost", "version": "0.1.0", "path": "plugins/ghost" },
+    { "id": "acme", "version": "0.1.0", "path": "plugins/acme" }
+  ]
+}

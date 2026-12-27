@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "HealthKind": {
+      "description": "The kind of a tracking-health alert.",
+      "oneOf": [
+        {
+          "const": "volume",
+          "description": "A key event fell below 30 % of its same-weekday baseline for two hours.",
+          "type": "string"
+        },
+        {
+          "const": "violations",
+          "description": "More than 5 % of an event's stored messages break its registry entry.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.tracking.health_degraded` (version 1). Counts and names only. The\nrecipients are in the payload because an Inbox describer is pure and reads no identity.",
+  "properties": {
+    "event": {
+      "description": "The event name.",
+      "type": "string"
+    },
+    "expected": {
+      "description": "Volume: the mean of the same window on the same weekday over the previous four weeks.\nViolations: all stored events of the event in the window.",
+      "format": "double",
+      "type": "number"
+    },
+    "kind": {
+      "$ref": "#/$defs/HealthKind",
+      "description": "What is wrong."
+    },
+    "namespace": {
+      "description": "The identity namespace.",
+      "type": "string"
+    },
+    "observed": {
+      "description": "Volume: events in the window. Violations: violating events in the window.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "recipients": {
+      "default": [],
+      "description": "The event's owner (user ids).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "window_end": {
+      "description": "The window ends here (RFC 3339).",
+      "type": "string"
+    },
+    "window_start": {
+      "description": "The window starts here (RFC 3339).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "namespace",
+    "event",
+    "kind",
+    "observed",
+    "expected",
+    "window_start",
+    "window_end"
+  ],
+  "title": "TrackingHealthDegradedV1",
+  "type": "object"
+}

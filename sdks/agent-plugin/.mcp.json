@@ -1,0 +1,7 @@
+{
+  "wrapt": {
+    "type": "http",
+    "url": "${WRAPT_MCP_URL}",
+    "headersHelper": "${CLAUDE_PLUGIN_ROOT}/bin/auth-headers"
+  }
+}

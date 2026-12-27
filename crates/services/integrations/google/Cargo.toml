@@ -1,0 +1,50 @@
+[package]
+name = "wrapt-integrations-google"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Google per-user calendar connector (ADR-0015, SV3b): OAuth 2.0 with PKCE (`oauth2` 5),
+# discovery through `userinfo`, token refresh, push-channel verification and the minimised
+# `google_calendar_event` payloads. It implements the SDK in `wrapt-integrations-api`; the
+# composition root wires it into the core. The feature `fake` adds an in-process Google on
+# loopback for tests (also used by the app's tests).
+[features]
+fake = ["dep:axum", "dep:tokio"]
+
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+base64.workspace = true
+bytes.workspace = true
+comrak.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+http.workspace = true
+jiff.workspace = true
+lettre.workspace = true
+oauth2.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+axum = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["net", "time"], optional = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-integrations-google = { path = ".", features = ["fake"] }
+tokio = { workspace = true, features = ["test-util", "net"] }
+
+[lints]
+workspace = true

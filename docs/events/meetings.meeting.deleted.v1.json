@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.deleted`.",
+  "properties": {
+    "deleted_by": {
+      "description": "Who deleted it.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "`owner`, `admin` or `privacy_request`.",
+      "type": "string"
+    },
+    "ref": {
+      "description": "The meeting's key; it stays reserved.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "meeting_id",
+    "ref",
+    "deleted_by",
+    "reason"
+  ],
+  "title": "MeetingDeletedV1",
+  "type": "object"
+}

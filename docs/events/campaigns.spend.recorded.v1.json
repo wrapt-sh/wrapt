@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.spend.recorded`.",
+  "properties": {
+    "amount_minor": {
+      "description": "Minor units.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "currency": {
+      "description": "The currency.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The entry id.",
+      "type": "string"
+    },
+    "imported_from": {
+      "description": "The ad platform the entry was imported from (`meta`, `google`, `linkedin`); absent for a\nhand entry.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "amount_minor",
+    "currency"
+  ],
+  "title": "SpendRecordedV1",
+  "type": "object"
+}

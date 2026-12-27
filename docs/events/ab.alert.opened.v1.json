@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "AlertKind": {
+      "description": "Kind of an experiment alert.",
+      "oneOf": [
+        {
+          "const": "srm",
+          "description": "Sample ratio mismatch.",
+          "type": "string"
+        },
+        {
+          "const": "guardrail",
+          "description": "A guardrail was breached.",
+          "type": "string"
+        },
+        {
+          "const": "end_date",
+          "description": "The end date passed before the plan.",
+          "type": "string"
+        },
+        {
+          "const": "sample_reached",
+          "description": "The planned sample was reached.",
+          "type": "string"
+        },
+        {
+          "const": "exposure_gap",
+          "description": "No exposure after start.",
+          "type": "string"
+        },
+        {
+          "const": "crossover",
+          "description": "Units seen in more than one variant.",
+          "type": "string"
+        },
+        {
+          "const": "handoff_mismatch",
+          "description": "Exposure and flag disagree.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.alert.opened`.",
+  "properties": {
+    "alert_id": {
+      "description": "The alert id.",
+      "type": "string"
+    },
+    "forecast_at": {
+      "default": null,
+      "description": "When the plan is forecast to be reached, for the end-date alert.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/AlertKind",
+      "description": "The alert kind."
+    },
+    "recipients": {
+      "default": [],
+      "description": "Who should hear about it: the owner, or the owner and the reviewers; empty for kinds\nthat raise no Inbox item.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "alert_id"
+  ],
+  "title": "AlertOpenedV1",
+  "type": "object"
+}

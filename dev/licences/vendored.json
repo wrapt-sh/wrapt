@@ -1,0 +1,71 @@
+{
+  "_comment": "Reviewed list of vendored third-party material (OS1c, ADR-0114). Each path must exist and be annotated in REUSE.toml with the same licence; the generator embeds the text of licencePath.",
+  "items": [
+    {
+      "id": "growthbook-js",
+      "name": "GrowthBook JS core (@growthbook/growthbook)",
+      "version": "1.8.0",
+      "licence": "MIT",
+      "holder": "Copyright (c) 2025 GrowthBook, Inc.",
+      "source": "https://github.com/growthbook/growthbook",
+      "path": "sdks/flags-core/vendor/growthbook",
+      "licencePath": "sdks/flags-core/vendor/growthbook/LICENSE",
+      "shipped": true
+    },
+    {
+      "id": "growthbook-go",
+      "name": "GrowthBook Go SDK (growthbook-golang)",
+      "version": "v0.6.0",
+      "licence": "MIT",
+      "holder": "Copyright (c) 2022 GrowthBook",
+      "source": "https://github.com/growthbook/growthbook-golang",
+      "path": "sdks/flags-go/internal/growthbook",
+      "licencePath": "sdks/flags-go/internal/growthbook/LICENSE",
+      "shipped": true
+    },
+    {
+      "id": "growthbook-vectors",
+      "name": "GrowthBook SDK conformance vectors",
+      "version": "specVersion 0.9.0 (growthbook-golang v0.6.0)",
+      "licence": "MIT",
+      "holder": "Copyright (c) 2022 GrowthBook",
+      "source": "https://github.com/growthbook/growthbook-golang",
+      "path": "sdks/conformance/vectors/flags/growthbook",
+      "licencePath": "sdks/conformance/vectors/flags/growthbook/LICENSE",
+      "shipped": false
+    },
+    {
+      "id": "uap-core",
+      "name": "uap-core regexes.yaml",
+      "version": "0.18.0 (via ua-parser 0.2.2)",
+      "licence": "Apache-2.0",
+      "holder": "Copyright 2009 Google Inc. and the uap-core contributors",
+      "source": "https://github.com/ua-parser/uap-core",
+      "path": "crates/apps/collect/data/uap-core/regexes.yaml",
+      "licencePath": "crates/apps/collect/data/uap-core/LICENSE",
+      "shipped": true
+    },
+    {
+      "id": "lobe-icons",
+      "name": "Lobe Icons: the Claude and Codex logos (path data)",
+      "version": "@lobehub/icons-static-svg 1.107.0 (commit 5034719d101444e1e5931831bdc1a858c9111f8a)",
+      "licence": "MIT",
+      "holder": "Copyright (c) 2023 LobeHub",
+      "source": "https://github.com/lobehub/lobe-icons",
+      "path": "packages/ui/src/glyphs/agent-logos",
+      "licencePath": "packages/ui/src/glyphs/agent-logos/LICENSE-lobe-icons",
+      "shipped": true
+    },
+    {
+      "id": "isbot",
+      "name": "isbot patterns.json",
+      "version": "5.2.2 (commit 3f9c982acd95b1be033fa3c14b2a7ece565ba10a)",
+      "licence": "Unlicense",
+      "holder": "Public domain dedication by the isbot authors",
+      "source": "https://github.com/omrilotan/isbot",
+      "path": "crates/apps/collect/data/isbot/patterns.json",
+      "licencePath": "crates/apps/collect/data/isbot/LICENSE",
+      "shipped": true
+    }
+  ]
+}

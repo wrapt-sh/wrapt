@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.person.updated`, `directory.organization.updated` and\n`directory.account.updated`: the row changed (a base field, its status or its sources).",
+  "properties": {
+    "id": {
+      "description": "The entity id.",
+      "type": "string"
+    },
+    "ref": {
+      "description": "The key or external key.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin that wrote the change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "ref",
+    "source_plugin"
+  ],
+  "title": "EntityUpdatedV1",
+  "type": "object"
+}

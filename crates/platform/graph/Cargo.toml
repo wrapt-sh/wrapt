@@ -1,0 +1,37 @@
+[package]
+name = "wrapt-graph"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-authz = { path = "../authz" }
+wrapt-core = { path = "../core", features = ["sqlx"] }
+wrapt-db = { path = "../db" }
+wrapt-events = { path = "../events" }
+wrapt-jobs = { path = "../jobs" }
+sqlx.workspace = true
+uuid.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+schemars.workspace = true
+toml.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-identity = { path = "../identity" }
+wrapt-testkit = { path = "../testkit", features = ["events", "jobs"] }
+wrapt-fixture-widgets = { path = "../../fixtures/widgets" }
+wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }
+tokio.workspace = true
+rstest.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

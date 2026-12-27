@@ -1,0 +1,17 @@
+{
+  "plugin": {
+    "id": "acme-harness",
+    "name": "Acme harness",
+    "version": "1.0.0",
+    "kind": "harness",
+    "tier": "content",
+    "license": "Apache-2.0"
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "harness": {
+    "extra": 1
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "RequestStatus": {
+      "description": "Where a request is in its life (`received -> verified -> in_progress -> completed | failed\n-> closed`, or `received -> rejected`).",
+      "oneOf": [
+        {
+          "const": "received",
+          "description": "Logged, identity not verified yet.",
+          "type": "string"
+        },
+        {
+          "const": "verified",
+          "description": "Identity verified; an erasure waits for its tombstone ledger.",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "Handlers are working.",
+          "type": "string"
+        },
+        {
+          "const": "completed",
+          "description": "Every handler is done (an access export is ready).",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "A handler failed for good; an admin can retry.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "An admin closed the request.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "An admin rejected the request.",
+          "type": "string"
+        }
+      ]
+    },
+    "RequestType": {
+      "description": "What a data-subject request asks for (GDPR Art. 15 to 21).",
+      "oneOf": [
+        {
+          "const": "access",
+          "description": "Access: an export of everything held.",
+          "type": "string"
+        },
+        {
+          "const": "erasure",
+          "description": "Erasure.",
+          "type": "string"
+        },
+        {
+          "const": "rectification",
+          "description": "Rectification (handled by hand, recorded here).",
+          "type": "string"
+        },
+        {
+          "const": "restriction",
+          "description": "Restriction of processing (handled by hand).",
+          "type": "string"
+        },
+        {
+          "const": "objection",
+          "description": "Objection (handled by hand).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `privacy.request.due_soon` (version 1).",
+  "properties": {
+    "days_open": {
+      "description": "Whole days since the request arrived.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "due_at": {
+      "description": "The deadline.",
+      "type": "string"
+    },
+    "recipients": {
+      "default": [],
+      "description": "The active admins to tell (staff ids, never the subject's identifiers). The Inbox\ndescriber addresses one item to each.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "request_id": {
+      "description": "The request.",
+      "type": "string"
+    },
+    "request_type": {
+      "$ref": "#/$defs/RequestType",
+      "description": "What is asked."
+    },
+    "status": {
+      "$ref": "#/$defs/RequestStatus",
+      "description": "Where it is."
+    }
+  },
+  "required": [
+    "request_id",
+    "request_type",
+    "status",
+    "due_at",
+    "days_open"
+  ],
+  "title": "RequestDueSoonV1",
+  "type": "object"
+}

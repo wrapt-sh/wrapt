@@ -1,0 +1,41 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.updated`: changed fields (`stage`, `owner_id`, `status`, `value_cents`,\n`source`, `company_name`, `custom.<key>`), never a next-action field.",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "Changed fields.",
+      "type": "object"
+    },
+    "company_id": {
+      "description": "The company id, so the deal's activity also shows under the company.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "company_id",
+    "changes"
+  ],
+  "title": "DealUpdatedV1",
+  "type": "object"
+}

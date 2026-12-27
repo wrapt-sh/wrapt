@@ -1,0 +1,80 @@
+# Outreach base authorization (ADR-0009, ADR-0110). A draft is `restricted` to the on-behalf-of
+# person; a send request is the sender's own row. Neither has a data class of its own (the
+# source's classes travel on the row). `decide` gives the base outcome below; the service adds
+# the module rules on top: sending is a signed-in person's session only (never a PAT, agent or
+# service principal, never a guest), a person lists only their own rows, administrators pass
+# `all=true` (audited), and agents hold only `outreach:write` through the review-gated toolset.
+actions: [read, comment, write, delete, share, admin]
+rows:
+  - name: "admin outside the ACL on an org draft"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org draft"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org draft"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org draft"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org draft"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org draft"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "admin outside the ACL on a restricted draft"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "admin in the ACL on a restricted draft"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "allow"}
+  - name: "member outside the ACL on a restricted draft"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "member in the ACL on a restricted draft"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on a restricted draft"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on a restricted draft"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-only PAT reads but never writes"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["outreach:read"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "forbidden", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "a read-write PAT writes; comments need their own scope"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["outreach:read", "outreach:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "forbidden", "write": "allow", "delete": "allow", "share": "allow", "admin": "forbidden"}
+  - name: "a PAT scoped to another module sees nothing"
+    principal: {"role": "member", "kind": "pat", "data_classes": [], "scopes": ["notes:read", "notes:write"], "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}
+  - name: "an agent reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent in a restricted ACL reads and writes but never deletes or shares"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": true, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "allow", "comment": "allow", "write": "allow", "delete": "forbidden", "share": "forbidden", "admin": "forbidden"}
+  - name: "an agent outside a restricted ACL sees nothing"
+    principal: {"role": "member", "kind": "agent", "data_classes": [], "scopes": null, "agent": true, "in_acl": false, "groups": 0}
+    resource: {"module": "outreach", "visibility": "restricted", "data_class": null}
+    expect: {"read": "not_found", "comment": "not_found", "write": "not_found", "delete": "not_found", "share": "not_found", "admin": "not_found"}

@@ -1,0 +1,20 @@
+{
+  "plugin": {"id": "acme-harness", "name": "Acme harness", "version": "1.0.0", "kind": "harness", "tier": "content", "license": "Apache-2.0"},
+  "compat": {"wrapt": ">=1.0, <2", "plugin_api": "1"},
+  "content": {
+    "skills": ["skills/*"],
+    "agent_config": ["agents/*"],
+    "hooks": ["hooks/*"],
+    "mcp_servers": ["mcp/*"],
+    "templates": ["templates/**/*"],
+    "tokens": ["tokens/*.css"]
+  },
+  "harness": {
+    "repository": [{"key": "acme_setup", "type": "bool", "description": "Run the Acme setup."}],
+    "credentials": [{"id": "acme", "label": "Acme key", "kind": "api_key", "level": "person", "env": {"ACME_API_TOKEN": "token"}}],
+    "steps": [{"id": "setup", "phase": "after_fetch_repos", "title": "Set up", "when": {"repository_key": "acme_setup"}, "run": {"argv": ["acme", "setup", "--quiet"]}}],
+    "hooks": [{"event": "Stop", "command": "acme-hook stop"}],
+    "mcp_servers": [{"id": "acme", "command": "acme-mcp", "args": ["serve"], "env": {"ACME_API_TOKEN": {"credential": "acme", "field": "token"}}}],
+    "tools": [{"id": "acme-cli", "url": "https://dl.acme.example/acme-cli-1.2.0.tar.gz", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "version": "1.2.0"}]
+  }
+}

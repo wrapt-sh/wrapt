@@ -1,0 +1,124 @@
+{
+  "$defs": {
+    "PrChecks": {
+      "description": "The check suites with runs on a pull request's head commit, as Threads last heard of them\n(TC9b). A suite GitHub marked `stale` is not counted.",
+      "properties": {
+        "failed": {
+          "description": "Those that failed: `failure`, `timed_out`, `cancelled`, `action_required` or\n`startup_failure`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pending": {
+          "description": "Those not finished yet.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "description": "The suites counted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "failed",
+        "pending"
+      ],
+      "type": "object"
+    },
+    "PrStatus": {
+      "description": "What a linked pull request's chip shows (TC9b, plan D6): its state first, then the check\nsuites of its head commit. The first that applies, in this order.",
+      "oneOf": [
+        {
+          "const": "merged",
+          "description": "Merged.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Closed unmerged.",
+          "type": "string"
+        },
+        {
+          "const": "draft",
+          "description": "An open draft.",
+          "type": "string"
+        },
+        {
+          "const": "checks_failed",
+          "description": "A check suite of the head failed.",
+          "type": "string"
+        },
+        {
+          "const": "checks_pending",
+          "description": "A check suite of the head has not finished, or every suite passed but the head's\nsuites have not all been read yet.",
+          "type": "string"
+        },
+        {
+          "const": "ready",
+          "description": "Every check suite with runs on the head passed. Checks only: reviews and branch\nprotection are not read (D6).",
+          "type": "string"
+        },
+        {
+          "const": "open",
+          "description": "Open, and no check suite of the head is reported.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.pr.checks_changed`: the check suites of a linked pull request's head changed what its\nchip shows, its status or its counts (TC9b). Open screens refetch on it.",
+  "properties": {
+    "checks": {
+      "$ref": "#/$defs/PrChecks",
+      "description": "The check suites counted now."
+    },
+    "head_sha": {
+      "description": "The head commit the checks are of; absent when GitHub has not named it yet.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "description": "The pull request number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "pr_id": {
+      "description": "The link's id.",
+      "type": "string"
+    },
+    "previous_status": {
+      "$ref": "#/$defs/PrStatus",
+      "description": "Its status before."
+    },
+    "repo": {
+      "description": "The repository.",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/PrStatus",
+      "description": "Its status now."
+    },
+    "url": {
+      "description": "Its URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pr_id",
+    "repo",
+    "number",
+    "url",
+    "status",
+    "previous_status",
+    "checks"
+  ],
+  "title": "PrChecksChangedV1",
+  "type": "object"
+}

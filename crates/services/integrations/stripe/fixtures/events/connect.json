@@ -1,0 +1,58 @@
+[
+  {
+    "id": "evt_DT7aFixtureConnect01",
+    "object": "event",
+    "account": "acct_DT7aFixtureConnect01",
+    "api_version": "2024-11-20.acacia",
+    "created": 1727913600,
+    "data": {
+      "object": {
+        "id": "cus_DT7aFixture0001",
+        "object": "customer",
+        "address": {
+          "city": "Springfield",
+          "country": "US",
+          "line1": "1 Fixture Way",
+          "line2": null,
+          "postal_code": "00001",
+          "state": "IL"
+        },
+        "balance": 0,
+        "created": 1727913600,
+        "currency": "usd",
+        "default_source": null,
+        "delinquent": false,
+        "description": "Fixture customer, team plan with seats",
+        "discount": null,
+        "email": "billing@northwind-robotics.example",
+        "invoice_prefix": "DT7A001",
+        "invoice_settings": {
+          "custom_fields": null,
+          "default_payment_method": null,
+          "footer": null,
+          "rendering_options": null
+        },
+        "livemode": false,
+        "metadata": {
+          "workspace": "ws-fixture-1"
+        },
+        "name": "Northwind Robotics Inc.",
+        "next_invoice_sequence": 4,
+        "phone": "+15550100101",
+        "preferred_locales": [
+          "en"
+        ],
+        "shipping": null,
+        "tax_exempt": "none",
+        "test_clock": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0001",
+      "idempotency_key": null
+    },
+    "type": "customer.created"
+  }
+]

@@ -1,0 +1,9 @@
+Wrapt flags-go
+Copyright 2026 The Wrapt Authors
+
+This product includes software developed by the Wrapt authors.
+
+This product includes a copy of the GrowthBook Go SDK (internal/growthbook), MIT licence,
+Copyright (c) 2022 GrowthBook. See internal/growthbook/LICENSE.
+
+Third-party notices for this package are in THIRD_PARTY_NOTICES.md in this directory.

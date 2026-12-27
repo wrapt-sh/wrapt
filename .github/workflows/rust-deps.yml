@@ -1,0 +1,94 @@
+name: rust-deps
+
+# Packs the compiled third-party crates into one cache entry. A pull
+# request can read only its own cache entries and those of main, and main compiles nothing when a
+# merge has the tree that its pull request tested, so this job fills the cache on purpose. It runs
+# when dependencies change; the daily run finds the entry and ends, or replaces a lost one.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - workspace-hack/Cargo.toml
+      - .github/scripts/rust-deps.sh
+      - .github/scripts/use-lld.sh
+      - .github/actions/rust-deps/**
+      - .github/workflows/rust-deps.yml
+  schedule:
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-deps-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  pack:
+    # The runner of the jobs that restore it.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      - id: entry
+        uses: ./.github/actions/rust-deps
+        with:
+          lookup-only: "true"
+      # pg_query (an xtask dependency) must not find `protoc`; see `build-tests` in rust.yml.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - name: Compile the third-party crates
+        if: steps.entry.outputs.matched != steps.entry.outputs.key
+        run: .github/scripts/rust-deps.sh
+      - name: Save the entry
+        if: steps.entry.outputs.matched != steps.entry.outputs.key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # The same paths as in .github/actions/rust-deps: they are part of what identifies an entry.
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.entry.outputs.key }}
+      # A save that GitHub refuses is only a warning, and every build would then be slow.
+      - id: saved
+        uses: ./.github/actions/rust-deps
+        with:
+          lookup-only: "true"
+      - name: The entry is there
+        env:
+          KEY: ${{ steps.saved.outputs.key }}
+          MATCHED: ${{ steps.saved.outputs.matched }}
+        run: |
+          if [ "$MATCHED" != "$KEY" ]; then
+            echo "::error::no cache entry $KEY after saving it (found: ${MATCHED:-none}); run this workflow again"
+            exit 1
+          fi
+          echo "$KEY"
+      - name: Disk usage
+        if: always()
+        run: df -h /

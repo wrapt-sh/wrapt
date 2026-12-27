@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-runner-state"
+description = "Enables the runner_state command without any pre-configured scope."
+commands.allow = ["runner_state"]
+
+[[permission]]
+identifier = "deny-runner-state"
+description = "Denies the runner_state command without any pre-configured scope."
+commands.deny = ["runner_state"]

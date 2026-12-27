@@ -1,0 +1,43 @@
+{
+  "name": "alias-basic",
+  "description": "alias",
+  "targets": ["core", "node", "go"],
+  "config": {
+    "writeKey": "wk_test_example",
+    "release": "2026.10.1",
+    "environment": "staging",
+    "namespace": "shop"
+  },
+  "calls": [
+    {
+      "method": "alias",
+      "args": {
+        "userId": "user-1",
+        "previousId": "anon-9"
+      }
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "alias",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "userId": "user-1",
+        "previousId": "anon-9",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "server",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "namespace": "shop"
+          }
+        }
+      }
+    ]
+  }
+}

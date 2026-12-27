@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM shell.inbox_item\n           WHERE recipient_id = $1 AND type_id = $2 AND created_at > $3 AND NOT overflow",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5f10da7f12034a7e09f0a87a35d5b679e269bcd3f5ca5eec1534e1fb98193aa0"
+}

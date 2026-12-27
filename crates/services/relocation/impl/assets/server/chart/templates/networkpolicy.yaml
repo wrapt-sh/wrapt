@@ -1,0 +1,29 @@
+{{- if and .Values.runnerLinks .Values.runnerLinkNetworkPolicy.enabled }}
+{{- if not .Values.runnerLinkNetworkPolicy.from }}{{ fail "runnerLinkNetworkPolicy.from must name the ingress controller's pods" }}{{ end }}
+# Only with runnerLinks and runnerLinkNetworkPolicy.enabled: the server pod's runner-link port
+# (8081) admits only the peers in runnerLinkNetworkPolicy.from (the ingress controller). The app
+# and files ports stay open to every source, as without this policy. A cluster without a
+# NetworkPolicy controller stores the object and does not enforce it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "wrapt.fullname" . }}-runner-link
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "wrapt.labels" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: app
+        - port: files
+    - from:
+        {{- toYaml .Values.runnerLinkNetworkPolicy.from | nindent 8 }}
+      ports:
+        - port: link
+{{- end }}

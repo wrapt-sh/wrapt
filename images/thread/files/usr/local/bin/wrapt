@@ -1,0 +1,33 @@
+#!/bin/sh
+# threadd refreshes this tmpfs KEY=VALUE file. Read the last exact token assignment at each
+# invocation; values are data, without quotes, shell expansion, source or eval.
+_wrapt_credentials_file=${WRAPT_AGENT_CREDENTIALS_FILE:-/run/wrapt/agent-credentials.env}
+if [ -f "$_wrapt_credentials_file" ] && [ -r "$_wrapt_credentials_file" ]; then
+  _wrapt_token_seen=
+  _wrapt_token_value=
+  _wrapt_sandbox_seen=
+  _wrapt_sandbox_value=
+  while IFS= read -r _wrapt_line || [ -n "$_wrapt_line" ]; do
+    case "$_wrapt_line" in
+      WRAPT_TOKEN=*) _wrapt_token_seen=1; _wrapt_token_value=${_wrapt_line#*=} ;;
+      WRAPT_SANDBOX=*) _wrapt_sandbox_seen=1; _wrapt_sandbox_value=${_wrapt_line#*=} ;;
+    esac
+  done <"$_wrapt_credentials_file"
+  if [ -n "$_wrapt_token_seen" ]; then
+    if printf '%s\n' "$_wrapt_token_value" | LC_ALL=C grep -Eq '^[A-Za-z0-9._~+/=-]+$'; then
+      WRAPT_TOKEN=$_wrapt_token_value
+      export WRAPT_TOKEN
+    else
+      printf '%s\n' 'wrapt: ignoring invalid WRAPT_TOKEN in credentials file; keeping environment value' >&2
+    fi
+  fi
+  if [ -n "$_wrapt_sandbox_seen" ]; then
+    if printf '%s\n' "$_wrapt_sandbox_value" | LC_ALL=C grep -Eq '^[A-Za-z0-9._~-]{1,128}$'; then
+      WRAPT_SANDBOX=$_wrapt_sandbox_value
+      export WRAPT_SANDBOX
+    else
+      printf '%s\n' 'wrapt: ignoring invalid WRAPT_SANDBOX in credentials file; keeping environment value' >&2
+    fi
+  fi
+fi
+exec /usr/local/lib/wrapt/bin/wrapt "$@"

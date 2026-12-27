@@ -1,0 +1,13 @@
+{
+  "extends": "@wrapt/config/tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "paths": {
+      "@/*": ["./apps/web/src/*"],
+      "@wrapt/ui": ["./packages/ui/src/index.ts"]
+    }
+  },
+  "include": ["apps", "packages", "plugins"]
+}

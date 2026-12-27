@@ -1,0 +1,16 @@
+[package]
+name = "wrapt-ab-clickhouse"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The A/B tests module's ClickHouse objects (ADR-0071 section 6, DT10 D1 and D14): the SQL
+# migrations and the plain data that describes them. No dependencies and no IO: `wrapt-app`
+# maps `SCHEMA` to `wrapt_clickhouse::migrate::SchemaSpec`. Not on workspace-hack (it is in
+# `final-excludes` of .config/hakari.toml), like wrapt-analytics-clickhouse.
+[dependencies]
+
+[lints]
+workspace = true

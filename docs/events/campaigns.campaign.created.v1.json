@@ -1,0 +1,219 @@
+{
+  "$defs": {
+    "CampaignStatus": {
+      "description": "Where a campaign is in its life (ADR-0104 \"Lifecycle\").",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Being written; nothing is committed.",
+          "type": "string"
+        },
+        {
+          "const": "planned",
+          "description": "Ready to launch: owner, dates and channels are set.",
+          "type": "string"
+        },
+        {
+          "const": "live",
+          "description": "Running.",
+          "type": "string"
+        },
+        {
+          "const": "paused",
+          "description": "Temporarily stopped, to be resumed.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "Ended early, with a reason.",
+          "type": "string"
+        },
+        {
+          "const": "completed",
+          "description": "Ran to its end.",
+          "type": "string"
+        },
+        {
+          "const": "measuring",
+          "description": "Waiting for the readout windows and a verdict.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Judged; only the verdict can be corrected.",
+          "type": "string"
+        }
+      ]
+    },
+    "CampaignType": {
+      "description": "The kind of campaign; type differences live in templates, not in schema.",
+      "oneOf": [
+        {
+          "const": "thought_leadership",
+          "description": "Articles, talks and posts that build reputation.",
+          "type": "string"
+        },
+        {
+          "const": "paid_ads",
+          "description": "Paid advertising.",
+          "type": "string"
+        },
+        {
+          "const": "webinar",
+          "description": "A webinar.",
+          "type": "string"
+        },
+        {
+          "const": "event",
+          "description": "An event, own or attended.",
+          "type": "string"
+        },
+        {
+          "const": "outreach",
+          "description": "Outbound outreach.",
+          "type": "string"
+        },
+        {
+          "const": "content",
+          "description": "Content marketing.",
+          "type": "string"
+        },
+        {
+          "const": "partnership",
+          "description": "A partnership or influencer arrangement.",
+          "type": "string"
+        },
+        {
+          "const": "pr",
+          "description": "Public relations.",
+          "type": "string"
+        },
+        {
+          "const": "launch",
+          "description": "A product launch.",
+          "type": "string"
+        },
+        {
+          "const": "referral",
+          "description": "A referral programme.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else.",
+          "type": "string"
+        }
+      ]
+    },
+    "Visibility": {
+      "description": "Who can read a campaign: the organisation, or only the owner and the team.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "Everyone in the organisation.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "The owner, the team and nobody else.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Bounded snapshot of a campaign in `campaigns.campaign.created`.",
+  "properties": {
+    "budget_currency": {
+      "default": null,
+      "description": "The budget's currency.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "budget_planned_minor": {
+      "default": null,
+      "description": "The planned budget in minor units.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "channels": {
+      "default": [],
+      "description": "The channels.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "end": {
+      "default": null,
+      "description": "The end date, `YYYY-MM-DD`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "The name.",
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "owner_id": {
+      "description": "The owner.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The slug.",
+      "type": "string"
+    },
+    "start": {
+      "default": null,
+      "description": "The start date, `YYYY-MM-DD`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/CampaignStatus",
+      "description": "The status, `draft`."
+    },
+    "template_id": {
+      "default": null,
+      "description": "The template it started from.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "$ref": "#/$defs/CampaignType",
+      "description": "The kind."
+    },
+    "visibility": {
+      "$ref": "#/$defs/Visibility",
+      "description": "Who can read it."
+    }
+  },
+  "required": [
+    "number",
+    "slug",
+    "name",
+    "type",
+    "status",
+    "owner_id",
+    "visibility"
+  ],
+  "title": "CampaignCreatedV1",
+  "type": "object"
+}

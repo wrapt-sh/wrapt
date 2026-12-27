@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+  - sdks/*
+minimumReleaseAge: 4320
+onlyBuiltDependencies: []
+engineStrict: true
+savePrefix: ''
+overrides:
+  # Storybook 10.6's docgen plugin (@joshwooding/vite-plugin-react-docgen-typescript 0.7) pins
+  # glob ^13, which uses minimatch 10: GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249 (dev tools only).
+  # The plugin calls globSync(pattern, { absolute, cwd, ignore, nodir }), unchanged in glob 14.
+  # Remove when Storybook takes a docgen plugin without glob 13.
+  glob@^13: 14.0.6

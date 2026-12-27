@@ -1,0 +1,74 @@
+{
+  "$defs": {
+    "PrState": {
+      "description": "State of a linked pull request, as GitHub last reported it.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "Open.",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Merged.",
+          "type": "string"
+        },
+        {
+          "const": "closed",
+          "description": "Closed unmerged.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.pr.linked`: a pull request was linked to a thread (by a person or by the agent).",
+  "properties": {
+    "by": {
+      "default": null,
+      "description": "Who linked it: the person, or the owner the agent acts for.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head_branch": {
+      "default": null,
+      "description": "The head branch.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "number": {
+      "description": "The pull request number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "pr_id": {
+      "description": "The link's id.",
+      "type": "string"
+    },
+    "repo": {
+      "description": "The repository.",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/PrState",
+      "description": "Its state when linked."
+    },
+    "url": {
+      "description": "Its URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "pr_id",
+    "repo",
+    "number",
+    "url",
+    "state"
+  ],
+  "title": "PrLinkedV1",
+  "type": "object"
+}

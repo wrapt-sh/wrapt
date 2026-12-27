@@ -1,0 +1,281 @@
+.wrapt-console {
+  display: flex;
+  min-width: 0;
+  /* The terminal fills the host's pane (mockup `.th2 .th-console`): the host gives the height. */
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.wrapt-console-connect {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 12px 22px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.wrapt-console-connect code {
+  font: 12px var(--mono);
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.wrapt-console-lost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/*
+ * The tab bar (OS5c-3 D3). The mockup's classes: `.cn-bar` is `-bar`, `.cn-tabs` is `-tabs` (here the tablist and "+" in it),
+ * `.cn-tab` is `-tab`, `.cn-t` is `-tab-title`, `.cn-x` is `-x`, `.cn-add` is `-add`, `.cn-gap`
+ * is `-gap`, `.cn-ro` is `-ro` and `.cn-who` is `-who`. The selected pill is `[data-on]` (`.on`),
+ * the failed setup `[data-bad]` (`.bad`).
+ */
+.wrapt-console-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 40px;
+  padding: 0 12px 0 10px;
+  background: var(--term-bar);
+  border-bottom: 1px solid var(--term-line);
+}
+.wrapt-console-gap {
+  flex: 1;
+}
+.wrapt-console-tabs,
+.wrapt-console-tablist {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.wrapt-console-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 176px;
+  flex: 0 1 176px;
+  min-width: 92px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--term-pill);
+  color: var(--term-dim);
+}
+.wrapt-console-tab > [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 12.5px/1 var(--font);
+  cursor: pointer;
+  border-radius: 8px;
+}
+.wrapt-console-tab > [role='tab']:focus-visible,
+.wrapt-console-add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.wrapt-console-tab-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.wrapt-console-tab-icon > svg {
+  width: 14px;
+  height: 14px;
+}
+/* The agent's mark (mockup `.cn-tab .agent-mark`). */
+.wrapt-console-tab-icon > svg[role='img'] {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+.wrapt-console-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+  /* The title fades out at the end; a mask reads only the alpha, so any opaque token does. */
+  -webkit-mask-image: linear-gradient(90deg, var(--term-fg) calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, var(--term-fg) calc(100% - 22px), transparent);
+}
+.wrapt-console-tab:hover {
+  background: var(--term-pill-hover);
+  color: var(--term-fg);
+}
+.wrapt-console-tab[data-on] {
+  background: var(--term-pill-on);
+  color: var(--term-fg);
+}
+/* The mockup's #f08a7a: the terminal's own red (no colour values outside tokens.css). */
+.wrapt-console-tab[data-bad] .wrapt-console-tab-icon {
+  color: var(--ansi-red);
+}
+.wrapt-console-x {
+  display: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  flex: none;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--term-dim);
+  cursor: pointer;
+}
+.wrapt-console-x > svg {
+  width: 12px;
+  height: 12px;
+}
+.wrapt-console-tab:hover .wrapt-console-x,
+.wrapt-console-tab:focus-within .wrapt-console-x {
+  display: grid;
+}
+.wrapt-console-x:hover {
+  background: var(--term-pill-on);
+  color: var(--term-fg);
+}
+.wrapt-console-add {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--term-dim);
+  cursor: pointer;
+}
+.wrapt-console-add:hover {
+  background: var(--term-pill-hover);
+  color: var(--term-fg);
+}
+.wrapt-console-add[aria-disabled='true'] {
+  background: none;
+  color: var(--term-dim);
+  cursor: default;
+  opacity: 0.5;
+}
+.wrapt-console-add > svg {
+  width: 15px;
+  height: 15px;
+}
+.wrapt-console-ro {
+  font-size: 11.5px;
+  color: var(--term-dim);
+  border: 1px solid var(--term-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+  flex: none;
+}
+.wrapt-console-who {
+  display: flex;
+  flex: none;
+}
+/* One avatar a person (mockup `.cn-who .av`): 22 px, ringed in the bar's colour, overlapping. */
+.wrapt-console-who > * {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+  box-shadow: 0 0 0 2px var(--term-bar);
+}
+.wrapt-console-who > * + * {
+  margin-left: -5px;
+}
+.wrapt-console-stage {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.wrapt-console-term {
+  box-sizing: border-box;
+  background: var(--term-bg);
+  color: var(--term-fg);
+  font: 12px/1.6 var(--mono);
+  padding: 16px 22px;
+  border-radius: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.wrapt-console-term:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wrapt-console-term .xterm {
+  height: 100%;
+}
+.wrapt-console-term .xterm-viewport {
+  background-color: var(--term-bg);
+}
+.wrapt-console-viewport {
+  width: 100%;
+  height: 100%;
+}
+.wrapt-console-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: color-mix(in srgb, var(--term-bg) 85%, transparent);
+  color: var(--term-fg);
+  font-size: 13px;
+}
+.wrapt-console-url {
+  position: absolute;
+  inset: auto 8px 8px;
+  z-index: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--fg);
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.wrapt-console-lost {
+  padding: 8px 22px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.wrapt-console-confirm-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.6 var(--mono);
+}
+.wrapt-console-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

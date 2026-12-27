@@ -1,0 +1,138 @@
+{
+  "$defs": {
+    "MeetingCategory": {
+      "description": "The internal category of a meeting (plan D8).",
+      "oneOf": [
+        {
+          "const": "company_wide",
+          "description": "Every active staff user is invited.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "Exactly two internal humans and nobody else.",
+          "type": "string"
+        },
+        {
+          "const": "team",
+          "description": "Any other internal meeting.",
+          "type": "string"
+        },
+        {
+          "const": "candidate",
+          "description": "A candidate interview (set by M1 rules).",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "An external meeting before CRM matching.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    },
+    "RecordingProvider": {
+      "description": "Where a native video recording (a Meet or Zoom cloud recording) comes from (CC1b D1).",
+      "oneOf": [
+        {
+          "const": "meet_native",
+          "description": "A Google Meet recording in the organiser's or a participant's Drive.",
+          "type": "string"
+        },
+        {
+          "const": "zoom_cloud",
+          "description": "A Zoom cloud recording of the company's Zoom account.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.recorded`: ids, provider, counts and times. It never carries a\ntitle; a private meeting's event is restricted to its participants (the ACL snapshot).",
+  "properties": {
+    "category": {
+      "$ref": "#/$defs/MeetingCategory",
+      "description": "The internal category."
+    },
+    "duration_ms": {
+      "default": null,
+      "description": "The video's duration in milliseconds, when known.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "parts": {
+      "description": "How many recording parts of the meeting are stored now, this one included.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "provider": {
+      "$ref": "#/$defs/RecordingProvider",
+      "description": "`meet_native` or `zoom_cloud`."
+    },
+    "recording_id": {
+      "description": "The recording part that was stored.",
+      "type": "string"
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "recording_id",
+    "provider",
+    "parts",
+    "kind",
+    "category",
+    "visibility"
+  ],
+  "title": "MeetingRecordedV1",
+  "type": "object"
+}

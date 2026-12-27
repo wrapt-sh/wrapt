@@ -1,0 +1,19 @@
+#!/bin/sh
+# Interactive SSH shares threadd's dev-owned tmux server; exec channels keep their command.
+if [ -n "${SSH_ORIGINAL_COMMAND:-}" ]; then
+    exec "${SHELL:-/bin/bash}" -lc "$SSH_ORIGINAL_COMMAND"
+fi
+
+socket=/run/wrapt/tmux.sock
+# threadd names the base session by lowercasing the canonical TH-<n> thread key.
+session=$(jq -er '.thread | select(type == "string" and test("^TH-[1-9][0-9]*$")) | ascii_downcase' /run/wrapt/thread.json 2>/dev/null) || session=
+if [ -z "$session" ]; then
+    # A certificate may have bootstrapped tmux before the binding was delivered. Ignore the
+    # per-viewer grouped sessions (th-<n>_v<stream>) and select only a canonical base session.
+    session=$(tmux -S "$socket" list-sessions -F '#{session_name}' 2>/dev/null | sed -n '/^th-[1-9][0-9]*$/p' | sed -n '1p')
+fi
+if [ -n "$session" ] && tmux -S "$socket" has-session -t "=$session" 2>/dev/null; then
+    exec tmux -S "$socket" attach -t "=$session"
+fi
+printf '%s\n' 'Wrapt thread session is not ready; opening a login shell.' >&2
+exec "${SHELL:-/bin/bash}" -l

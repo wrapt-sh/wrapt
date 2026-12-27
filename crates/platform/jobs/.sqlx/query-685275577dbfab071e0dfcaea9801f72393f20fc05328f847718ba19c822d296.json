@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id AS \"id: SignalId\", run_id AS \"run_id: RunId\", name, payload, actor, received_at, consumed_at, consumed_seq FROM jobs.workflow_signal WHERE run_id = $1 ORDER BY received_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id: SignalId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "run_id: RunId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "actor",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "received_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "received_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "consumed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "consumed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "consumed_seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.workflow_signal",
+            "name": "consumed_seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "685275577dbfab071e0dfcaea9801f72393f20fc05328f847718ba19c822d296"
+}

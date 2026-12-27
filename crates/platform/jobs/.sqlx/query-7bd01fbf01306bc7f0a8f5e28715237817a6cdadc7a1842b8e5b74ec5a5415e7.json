@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"unknown!\" FROM jobs.schedule WHERE enabled AND next_run_at <= $1 AND NOT (kind = ANY($2))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unknown!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7bd01fbf01306bc7f0a8f5e28715237817a6cdadc7a1842b8e5b74ec5a5415e7"
+}

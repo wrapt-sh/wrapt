@@ -1,0 +1,8 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"person.first_touch_channel\", &json!(\"search\"), &json!([\"search\"]),\n&[FilterOp::Eq, FilterOp::Neq])"
+---
+eq: ((namespace, dictGetOrDefault('t1_analytics.person_overrides_dict', 'person_id', tuple(person_id), person_id)) IN (SELECT namespace, person_id FROM t1_analytics.persons FINAL WHERE is_deleted = 0 AND first_touch_channel = {p1:String}))
+    p1 = String("search")
+neq: NOT ((namespace, dictGetOrDefault('t1_analytics.person_overrides_dict', 'person_id', tuple(person_id), person_id)) IN (SELECT namespace, person_id FROM t1_analytics.persons FINAL WHERE is_deleted = 0 AND first_touch_channel = {p1:String}))
+    p1 = String("search")

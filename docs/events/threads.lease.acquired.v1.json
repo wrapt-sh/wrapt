@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.lease.acquired`: a thread holds a seat. Carries the thread's ACL snapshot and no\nsecret; the bucket is named by label.",
+  "properties": {
+    "bucket": {
+      "description": "The bucket label.",
+      "type": "string"
+    },
+    "bucket_id": {
+      "description": "The bucket id.",
+      "type": "string"
+    },
+    "fence": {
+      "description": "The lease fence (monotonic, never reused).",
+      "format": "int64",
+      "type": "integer"
+    },
+    "lease_id": {
+      "description": "The lease id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lease_id",
+    "bucket_id",
+    "bucket",
+    "fence"
+  ],
+  "title": "LeaseAcquiredV1",
+  "type": "object"
+}

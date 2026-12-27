@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM shell.inbox_item WHERE recipient_id = $1 AND type_id = $2 AND dedupe_key = $3 AND state IN ('open', 'snoozed') AND id <> $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "shell.inbox_item",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0aedb5d03ff4c85ea860fb5681ca8b0104829b59b8a619c8c18661e93ff7ef06"
+}

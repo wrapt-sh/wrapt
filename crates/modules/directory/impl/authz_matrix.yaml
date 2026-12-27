@@ -1,0 +1,18 @@
+# Base authorization matrix of the Directory plugin (ADR-0009, ADR-0126). The Directory has no
+# routes of its own in this release: plugins reach it through an in-transaction handle and
+# the rows are visible to every non-guest member. Guests get `not_found`. Run by the shared
+# matrix runner when the Directory gains reads for people.
+actions: [read]
+rows:
+  - name: "admin on an org row"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "directory", "visibility": "org", "data_class": null}
+    expect: {"read": "allow"}
+  - name: "member on an org row"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "directory", "visibility": "org", "data_class": null}
+    expect: {"read": "allow"}
+  - name: "guest on an org row"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "directory", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found"}

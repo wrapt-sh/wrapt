@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO ai.rate_gate (provider,model,blocked_until,requests_limit,requests_remaining,requests_reset,input_tokens_limit,input_tokens_remaining,input_tokens_reset,updated_at)\n            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)\n            ON CONFLICT (provider,model) DO UPDATE SET\n            blocked_until = greatest(ai.rate_gate.blocked_until, EXCLUDED.blocked_until),\n            requests_limit = coalesce(EXCLUDED.requests_limit, ai.rate_gate.requests_limit),\n            requests_remaining = coalesce(EXCLUDED.requests_remaining, ai.rate_gate.requests_remaining),\n            requests_reset = coalesce(EXCLUDED.requests_reset, ai.rate_gate.requests_reset),\n            input_tokens_limit = coalesce(EXCLUDED.input_tokens_limit, ai.rate_gate.input_tokens_limit),\n            input_tokens_remaining = coalesce(EXCLUDED.input_tokens_remaining, ai.rate_gate.input_tokens_remaining),\n            input_tokens_reset = coalesce(EXCLUDED.input_tokens_reset, ai.rate_gate.input_tokens_reset),\n            updated_at = EXCLUDED.updated_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf65d295952fea6d0f464dab4aa07b118ce07630d7faf360a520ba0826cbf07e"
+}

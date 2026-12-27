@@ -1,0 +1,8 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&DriverCommandAck\n{ generation: 3, outcome: CommandOutcome::Ok, detail: None })"
+---
+{
+  "generation": 3,
+  "outcome": "ok"
+}

@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "CodeLinkChanges": {
+      "description": "Visible metadata that changed on a link without a state change.",
+      "properties": {
+        "author_login": {
+          "description": "New author login.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "base_ref": {
+          "description": "New base branch.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "closing": {
+          "description": "New closing flag.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "New source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "New title.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.code_link.updated` (no activity entry; open drawers refresh).",
+  "properties": {
+    "changes": {
+      "$ref": "#/$defs/CodeLinkChanges",
+      "description": "What changed."
+    },
+    "link_id": {
+      "description": "Link id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "link_id",
+    "changes"
+  ],
+  "title": "CodeLinkUpdatedV1",
+  "type": "object"
+}

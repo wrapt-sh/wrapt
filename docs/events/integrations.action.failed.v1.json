@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.action.failed` (version 1): as [`ActionExecutedV1`] without a\nreceipt, with the stable failure code.",
+  "properties": {
+    "cc": {
+      "description": "Copied recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "error_code": {
+      "description": "The failure code (`mail_not_enabled`, `provider_rejected`, `unknown_outcome`, ...).",
+      "type": "string"
+    },
+    "kind": {
+      "description": "The action kind (`email`).",
+      "type": "string"
+    },
+    "proposal_ref": {
+      "description": "The C8 proposal that authorized it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "provider": {
+      "description": "The provider (`google`).",
+      "type": "string"
+    },
+    "source_ref": {
+      "description": "What it was drafted from, `{kind, ref}`."
+    },
+    "subject": {
+      "description": "The subject.",
+      "type": "string"
+    },
+    "subject_refs": {
+      "description": "CRM keys the person sent from.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "to": {
+      "description": "Recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "kind",
+    "provider",
+    "error_code",
+    "to",
+    "cc",
+    "subject",
+    "subject_refs"
+  ],
+  "title": "ActionFailedV1",
+  "type": "object"
+}

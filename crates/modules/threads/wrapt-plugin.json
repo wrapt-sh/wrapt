@@ -1,0 +1,150 @@
+{
+  "plugin": {
+    "id": "threads",
+    "name": "Threads",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/threads",
+    "description": "Agentic sessions: Claude Code or Codex in a sandbox with the company context.",
+    "removable": false,
+    "core": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "loops": ">=0.1, <1"
+    },
+    "optional": {}
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/threads/api",
+    "impl_crate": "crates/modules/threads/impl",
+    "schema": "threads",
+    "legacy_module": "threads",
+    "migrations": "crates/modules/threads/impl/migrations",
+    "web": "apps/web/src/modules/threads",
+    "key_prefixes": [
+      "TH"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "threads:admin",
+      "threads:read",
+      "threads:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "threads.approval.requested",
+      "threads.approval.resolved",
+      "threads.bucket.removed",
+      "threads.bucket.status_changed",
+      "threads.lease.acquired",
+      "threads.lease.released",
+      "threads.lease.rotated",
+      "threads.message.posted",
+      "threads.pr.checks_changed",
+      "threads.pr.linked",
+      "threads.pr.state_changed",
+      "threads.runner.changed",
+      "threads.skill.created",
+      "threads.skill.deleted",
+      "threads.skill.updated",
+      "threads.skillset.updated",
+      "threads.subagent.finished",
+      "threads.subagent.started",
+      "threads.thread.contained",
+      "threads.thread.created",
+      "threads.thread.driver_changed",
+      "threads.thread.failed",
+      "threads.thread.finished",
+      "threads.thread.handed_over",
+      "threads.thread.handover_declined",
+      "threads.thread.handover_requested",
+      "threads.thread.provisioned",
+      "threads.thread.queued",
+      "threads.thread.resumed",
+      "threads.thread.status_changed",
+      "threads.thread.suspended",
+      "threads.thread.ttl_warning",
+      "threads.thread.updated",
+      "threads.thread.waiting_for_reply"
+    ],
+    "events_consume": [
+      "identity.agents.frozen",
+      "identity.grant.changed",
+      "identity.user.deactivated",
+      "integrations.github_check_suite.synced",
+      "integrations.github_pull_request.synced"
+    ],
+    "jobs": [
+      "threads.acl.sweep",
+      "threads.agent_catalog.refresh",
+      "threads.approval_timeout",
+      "threads.cloud_servers",
+      "threads.contain",
+      "threads.dispatch",
+      "threads.event_partitions",
+      "threads.first_input.release",
+      "threads.github_tokens",
+      "threads.grants.reconcile",
+      "threads.grants.renew",
+      "threads.idle_suspend",
+      "threads.loop_run.expire",
+      "threads.loop_run.report",
+      "threads.pool.health",
+      "threads.pool.release_watchdog",
+      "threads.pool.uncool",
+      "threads.pr_checks",
+      "threads.pr_refresh",
+      "threads.projects_merge",
+      "threads.retention_logs",
+      "threads.tiering",
+      "threads.ttl",
+      "threads.waiting"
+    ],
+    "mcp_tools": [
+      "threads.add_context",
+      "threads.get",
+      "threads.get_context",
+      "threads.link_pr",
+      "threads.post_message",
+      "threads.request_approval",
+      "threads.search"
+    ],
+    "toolsets": [
+      "threads",
+      "threads-write"
+    ],
+    "search_providers": [
+      "threads"
+    ],
+    "review_handlers": [],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "threads.codex_enabled",
+      "threads.default_agent",
+      "threads.default_runner",
+      "threads.default_size",
+      "threads.enabled",
+      "threads.idle_suspend_minutes",
+      "threads.lima_runner",
+      "threads.lima_runner_status",
+      "threads.local_runner",
+      "threads.local_runner_status",
+      "threads.loop_reserved",
+      "threads.max_running",
+      "threads.opencode_enabled"
+    ]
+  }
+}

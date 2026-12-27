@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai.call SET\n            finished_at=$2, served_model=$3, geo=$4, input_tokens=$5, output_tokens=$6,\n            cache_read_tokens=$7, cache_creation_tokens=$8, web_search_requests=$9,\n            iterations=$10, fallback_used=$11, stop_reason=$12, refusal_category=$13,\n            outcome=$14, error_code=$15, latency_ms=$16, request_id=$17\n         WHERE id=$1 AND finished_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "588ead582c4c88001dbf1d6448ceefa4439b0e85474cd53221a70b8dc7898bbf"
+}

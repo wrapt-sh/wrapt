@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "LinkSource": {
+      "description": "Who made a product account link.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "The domain rule.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "A person (an override).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.company_account.linked`.",
+  "properties": {
+    "account_ref": {
+      "description": "`namespace:id`.",
+      "type": "string"
+    },
+    "company": {
+      "description": "The company key.",
+      "type": "string"
+    },
+    "link_source": {
+      "$ref": "#/$defs/LinkSource",
+      "description": "Automatic or manual."
+    }
+  },
+  "required": [
+    "company",
+    "account_ref",
+    "link_source"
+  ],
+  "title": "CompanyAccountLinkedV1",
+  "type": "object"
+}

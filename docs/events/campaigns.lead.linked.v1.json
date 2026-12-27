@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "Basis": {
+      "description": "Why a lead is linked to a campaign (ADR-0104 `lead_link.basis`).",
+      "oneOf": [
+        {
+          "const": "touch",
+          "description": "A tracked touch.",
+          "type": "string"
+        },
+        {
+          "const": "self_reported",
+          "description": "The person said so.",
+          "type": "string"
+        },
+        {
+          "const": "event_import",
+          "description": "Imported from an event list.",
+          "type": "string"
+        },
+        {
+          "const": "code",
+          "description": "A code or link they used.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "Linked by hand.",
+          "type": "string"
+        }
+      ]
+    },
+    "LeadModel": {
+      "description": "Which attribution model credits a lead to a campaign (`lead_link.models`).",
+      "oneOf": [
+        {
+          "const": "sourced",
+          "description": "The campaign had the first touch.",
+          "type": "string"
+        },
+        {
+          "const": "influenced",
+          "description": "The campaign had any touch in the lookback window.",
+          "type": "string"
+        },
+        {
+          "const": "last_non_direct",
+          "description": "The campaign had the last non-direct touch.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.lead.linked`.",
+  "properties": {
+    "basis": {
+      "$ref": "#/$defs/Basis",
+      "description": "The basis."
+    },
+    "campaign": {
+      "description": "The campaign key, `MC-n`.",
+      "type": "string"
+    },
+    "models": {
+      "description": "The models credited.",
+      "items": {
+        "$ref": "#/$defs/LeadModel"
+      },
+      "type": "array"
+    },
+    "person": {
+      "description": "The person key, `P-n`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "campaign",
+    "person",
+    "basis",
+    "models"
+  ],
+  "title": "LeadLinkedV1",
+  "type": "object"
+}

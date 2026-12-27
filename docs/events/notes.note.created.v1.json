@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.created`: a snapshot without the body.",
+  "properties": {
+    "created_by_agent": {
+      "description": "Whether an agent created the page.",
+      "type": "boolean"
+    },
+    "number": {
+      "description": "The number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "parent": {
+      "description": "The parent's key.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "space_id": {
+      "description": "The space.",
+      "type": "string"
+    },
+    "title": {
+      "description": "The title.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "space_id",
+    "created_by_agent"
+  ],
+  "title": "NoteCreatedV1",
+  "type": "object"
+}

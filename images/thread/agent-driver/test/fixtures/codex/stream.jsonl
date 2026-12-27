@@ -1,0 +1,18 @@
+{"type": "thread.started", "thread_id": "00000000-0000-4000-8000-000000000002"}
+{"type": "turn.started"}
+{"type": "item.updated", "item": {"type": "agent_message", "id": "agent-1", "text": "Hel"}}
+{"type": "item.updated", "item": {"type": "agent_message", "id": "agent-1", "text": "Hello"}}
+{"type": "item.completed", "item": {"type": "agent_message", "id": "agent-1", "text": "Hello"}}
+{"type": "item.completed", "item": {"type": "reasoning", "id": "reason-1", "text": "A safe summary"}}
+{"type": "item.started", "item": {"type": "command_execution", "id": "shell", "command": "echo fictional", "aggregated_output": "", "status": "in_progress"}}
+{"type": "item.updated", "item": {"type": "command_execution", "id": "shell", "command": "echo fictional", "aggregated_output": "one\n", "status": "in_progress"}}
+{"type": "item.updated", "item": {"type": "command_execution", "id": "shell", "command": "echo fictional", "aggregated_output": "one\ntwo\n", "status": "in_progress"}}
+{"type": "item.completed", "item": {"type": "command_execution", "id": "shell", "command": "echo fictional", "aggregated_output": "one\ntwo\n", "status": "completed", "exit_code": 0}}
+{"type": "item.started", "item": {"type": "mcp_tool_call", "id": "mcp", "server": "harness", "tool": "meetings.search", "arguments": {"query": "fictional"}, "status": "in_progress"}}
+{"type": "item.completed", "item": {"type": "mcp_tool_call", "id": "mcp", "server": "harness", "tool": "meetings.search", "arguments": {"query": "fictional"}, "status": "completed", "result": {"content": [{"type": "text", "text": "Fictional meeting"}], "structured_content": null}}}
+{"type": "item.started", "item": {"type": "web_search", "id": "web", "query": "fictional"}}
+{"type": "item.completed", "item": {"type": "web_search", "id": "web", "query": "fictional"}}
+{"type": "item.completed", "item": {"type": "file_change", "id": "files", "status": "completed", "changes": [{"path": "new.ts", "kind": "add"}, {"path": "old.ts", "kind": "delete"}, {"path": "existing.ts", "kind": "update"}]}}
+{"type": "item.updated", "item": {"type": "todo_list", "id": "todo", "items": [{"text": "Complete", "completed": true}, {"text": "Next", "completed": false}]}}
+{"type": "error", "message": "Fictional warning"}
+{"type": "turn.completed", "usage": {"input_tokens": 12, "cached_input_tokens": 4, "cache_write_input_tokens": 2, "output_tokens": 8, "reasoning_output_tokens": 3}}

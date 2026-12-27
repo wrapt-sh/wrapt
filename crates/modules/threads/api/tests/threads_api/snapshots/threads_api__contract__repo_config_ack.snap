@@ -1,0 +1,7 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&RepoConfigAck { updated: 1 })"
+---
+{
+  "updated": 1
+}

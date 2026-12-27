@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The payload of [`WEBHOOKS_DISABLED`], version 1.",
+  "properties": {
+    "plugin": {
+      "description": "The plugin whose deliveries were switched off.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why (`failing_24h`).",
+      "type": "string"
+    },
+    "recipients": {
+      "description": "The admins to tell (the installing admin).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "plugin",
+    "reason",
+    "recipients"
+  ],
+  "title": "WebhooksDisabledV1",
+  "type": "object"
+}

@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "Basis": {
+      "description": "Why a lead is linked to a campaign (ADR-0104 `lead_link.basis`).",
+      "oneOf": [
+        {
+          "const": "touch",
+          "description": "A tracked touch.",
+          "type": "string"
+        },
+        {
+          "const": "self_reported",
+          "description": "The person said so.",
+          "type": "string"
+        },
+        {
+          "const": "event_import",
+          "description": "Imported from an event list.",
+          "type": "string"
+        },
+        {
+          "const": "code",
+          "description": "A code or link they used.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "Linked by hand.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.lead.unlinked`.",
+  "properties": {
+    "basis": {
+      "$ref": "#/$defs/Basis",
+      "description": "The basis."
+    },
+    "campaign": {
+      "description": "The campaign key, `MC-n`.",
+      "type": "string"
+    },
+    "person": {
+      "description": "The person key, `P-n`.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "campaign",
+    "person",
+    "basis",
+    "reason"
+  ],
+  "title": "LeadUnlinkedV1",
+  "type": "object"
+}

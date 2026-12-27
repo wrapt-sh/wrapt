@@ -1,0 +1,39 @@
+[package]
+name = "wrapt-testkit"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-db = { path = "../db" }
+wrapt-core = { path = "../core" }
+wrapt-authz = { path = "../authz" }
+serde.workspace = true
+serde_norway.workspace = true
+wrapt-events = { path = "../events", optional = true }
+wrapt-jobs = { path = "../jobs", optional = true }
+futures-core = { workspace = true, optional = true }
+sqlx.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+# The event helpers (`wrapt_testkit::events`). Optional so that crates which only need the
+# database kit (the fixtures) do not pull `wrapt-events` into their build graph, which would
+# make `cargo sqlx prepare` record its queries in their `.sqlx` directory.
+events = ["dep:wrapt-events"]
+# The job helpers (`wrapt_testkit::jobs`), optional for the same reason as `events`.
+jobs = ["dep:wrapt-jobs", "dep:futures-core"]
+
+[lints]
+workspace = true

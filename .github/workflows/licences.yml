@@ -1,0 +1,251 @@
+name: licences
+
+# OS1d: third-party licence gates for JS, Go and Python, and the REUSE lint. The gate is
+# dev/licences/gate.mjs (no dependencies); the allow-list is dev/licences/allowlist.json. Nothing
+# here needs Docker or an account.
+#
+# OS1c adds the `notices` job: the committed THIRD_PARTY_NOTICES.md files must equal what
+# dev/licences/notices.mjs generates from the lockfiles (like `openapi --check`). When they differ,
+# the job uploads the regenerated files as the `notices-regenerated` artifact: that is how the JS
+# and Go files are produced when the author has no node_modules or Go tools.
+
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  js:
+    name: js
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Gate unit tests
+        run: node --test 'dev/licences/*.test.mjs'
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Production dependencies (strict)
+        run: |
+          pnpm licenses list --json --prod > "$RUNNER_TEMP/js-prod.json"
+          node dev/licences/gate.mjs pnpm "$RUNNER_TEMP/js-prod.json"
+
+      # Report only, as the audit says: development tooling is listed but never fails the build.
+      - name: All dependencies (report only)
+        run: |
+          pnpm licenses list --json > "$RUNNER_TEMP/js-all.json"
+          node dev/licences/gate.mjs pnpm "$RUNNER_TEMP/js-all.json" --report-only
+
+      - name: Thread agent-driver lock (strict)
+        run: node dev/licences/gate.mjs npm-lock images/thread/agent-driver/package-lock.json
+
+      - name: Thread Anthropic fragment lock (strict; the Claude Agent SDK moved out of the driver lock, OS7d-3b)
+        run: node dev/licences/gate.mjs npm-lock images/thread/layers/anthropic/sdk/package-lock.json
+
+  go:
+    name: go
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: sdks/analytics-go/go.mod
+          cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install go-licenses
+        run: go install github.com/google/go-licenses@v1.6.0
+
+      # Both SDK modules. Our own module and the vendored internal/growthbook core are ignored.
+      - name: Report
+        run: |
+          : > "$RUNNER_TEMP/go-report.csv"
+          for dir in sdks/analytics-go sdks/flags-go; do
+            (cd "$dir" && go-licenses report ./... \
+              --template "$GITHUB_WORKSPACE/dev/licences/go-report.tmpl" \
+              --ignore github.com/wrapt-sh) >> "$RUNNER_TEMP/go-report.csv"
+          done
+          cat "$RUNNER_TEMP/go-report.csv"
+
+      - name: Gate
+        run: node dev/licences/gate.mjs go "$RUNNER_TEMP/go-report.csv"
+
+  python:
+    name: python
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Install the dbt image pins
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -r images/dbt/requirements.txt pip-licenses==5.5.5
+
+      - name: Report
+        run: |
+          "$RUNNER_TEMP/venv/bin/pip-licenses" --format=json \
+            --ignore-packages pip-licenses prettytable wcwidth pip setuptools wheel \
+            > "$RUNNER_TEMP/pip.json"
+
+      - name: Gate
+        run: node dev/licences/gate.mjs pip "$RUNNER_TEMP/pip.json"
+
+      # Evidence for ADR-0114: the installed MetricFlow LICENSE text, printed to the log.
+      - name: MetricFlow licence evidence
+        run: |
+          "$RUNNER_TEMP/venv/bin/pip-licenses" --packages metricflow --with-license-file --no-license-path
+
+  reuse:
+    name: reuse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install reuse
+        run: pip install reuse==6.3.0
+
+      - name: Lint
+        run: reuse lint
+
+  notices:
+    name: notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No explicit version: the action reads packageManager from package.json.
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # As rust.yml: the pinned toolchain only. `cargo metadata` needs every crate source on disk to
+      # find its licence files, so the sources are fetched (no build).
+      - name: Install toolchain from rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          pinned=$(rustup show active-toolchain | cut -d' ' -f1)
+          rustup toolchain list --quiet | { grep -vx "$pinned" || true; } | xargs -r -n1 rustup toolchain uninstall
+
+      - name: Fetch Rust sources
+        run: cargo fetch --locked
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: sdks/analytics-go/go.mod
+          cache: false
+
+      - name: Install go-licenses
+        run: go install github.com/google/go-licenses@v1.6.0
+
+      # The `desktop` and `toolchain` notices read the agent lockfiles' installed trees and the
+      # desktop crate's sources.
+      - name: Install the toolchain npm trees
+        run: |
+          (cd images/thread/agent-driver && npm ci --ignore-scripts)
+          (cd images/thread/layers/anthropic/sdk && npm ci --ignore-scripts --omit=dev --omit=optional)
+
+      - name: Fetch the desktop Rust sources
+        run: cargo fetch --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Check committed notices
+        id: check
+        run: node dev/licences/notices.mjs check
+
+      # Runs only when the check failed: the regenerated files go to the artifact, never to the PR.
+      - name: Regenerate
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          node dev/licences/notices.mjs generate --allow-missing
+          git status --short
+          mkdir "$RUNNER_TEMP/notices-regenerated"
+          git ls-files --modified --others --exclude-standard -- '*THIRD_PARTY_NOTICES.md' \
+            | while read -r f; do install -D "$f" "$RUNNER_TEMP/notices-regenerated/$f"; done
+
+      - name: Upload regenerated notices
+        if: failure() && steps.check.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices-regenerated
+          path: ${{ runner.temp }}/notices-regenerated
+          if-no-files-found: error
+
+      # The browser bundles carry the notice in a banner (esbuild runs with legalComments none).
+      - name: SDK bundles carry the banner
+        if: ${{ !cancelled() }}
+        run: |
+          pnpm --filter @wrapt/analytics-web build
+          pnpm --filter @wrapt/flags-web build
+          for f in sdks/analytics-web/dist/s.js sdks/analytics-web/dist/esm/index.js \
+                   sdks/flags-web/dist/x.js sdks/flags-web/dist/sx.js sdks/flags-web/dist/esm/index.js; do
+            grep -q 'THIRD_PARTY_NOTICES.md' "$f" || { echo "::error::$f has no notices banner"; exit 1; }
+          done
+          for f in sdks/flags-web/dist/x.js sdks/flags-web/dist/sx.js sdks/flags-web/dist/esm/index.js; do
+            grep -q 'Copyright (c) 2025 GrowthBook, Inc.' "$f" || { echo "::error::$f has no GrowthBook notice"; exit 1; }
+          done
+
+      # Only the emit step of the web build, against the committed notices (no Vite build).
+      - name: Web notices are emitted
+        if: ${{ !cancelled() }}
+        run: |
+          node apps/web/scripts/emit-notices.mjs --out "$RUNNER_TEMP/web-dist"
+          test -s "$RUNNER_TEMP/web-dist/THIRD_PARTY_NOTICES.txt"
+
+      - name: Notices script tests
+        if: ${{ !cancelled() }}
+        run: node --test apps/web/scripts/emit-notices.test.mjs 'sdks/*/scripts/*.test.mjs'

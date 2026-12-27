@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "FieldChange": {
+      "description": "One changed field: `{from, to}`.",
+      "properties": {
+        "from": {
+          "description": "The old value."
+        },
+        "to": {
+          "description": "The new value."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.updated`: changed fields. The description is a document of up\nto 100 KB, so it never travels in `changes`: only that it changed and its sizes (ADR-0006).",
+  "properties": {
+    "changes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "description": "Changed fields, except the description.",
+      "type": "object"
+    },
+    "description_bytes_after": {
+      "default": 0,
+      "description": "The description's size in bytes after the change (0 when it was cleared).",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "description_bytes_before": {
+      "default": 0,
+      "description": "The description's size in bytes before the change (0 when it was empty).",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "description_changed": {
+      "default": false,
+      "description": "Whether the description changed.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "title": "CampaignUpdatedV1",
+  "type": "object"
+}

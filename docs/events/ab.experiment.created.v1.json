@@ -1,0 +1,88 @@
+{
+  "$defs": {
+    "ExperimentUnit": {
+      "description": "The randomization unit.",
+      "oneOf": [
+        {
+          "const": "visitor",
+          "description": "An anonymous browser visitor.",
+          "type": "string"
+        },
+        {
+          "const": "user",
+          "description": "A signed-in user.",
+          "type": "string"
+        },
+        {
+          "const": "account",
+          "description": "A customer account.",
+          "type": "string"
+        }
+      ]
+    },
+    "Surface": {
+      "description": "Where the experiment runs.",
+      "oneOf": [
+        {
+          "const": "web",
+          "description": "The marketing site.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "The product.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Bounded snapshot of an experiment in `ab.experiment.created`.",
+  "properties": {
+    "ai_drafted": {
+      "default": false,
+      "description": "Drafted by an agent.",
+      "type": "boolean"
+    },
+    "number": {
+      "description": "Number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "origin_task": {
+      "default": null,
+      "description": "The task that proposed it, `T-n`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "owner_id": {
+      "description": "The owner.",
+      "type": "string"
+    },
+    "surface": {
+      "$ref": "#/$defs/Surface",
+      "description": "Where it runs."
+    },
+    "title": {
+      "description": "The title.",
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "unit_type": {
+      "$ref": "#/$defs/ExperimentUnit",
+      "description": "The randomization unit."
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "surface",
+    "unit_type",
+    "owner_id"
+  ],
+  "title": "ExperimentCreatedV1",
+  "type": "object"
+}

@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wrapt.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "wrapt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  ports:
+    - name: app
+      port: 8080
+      targetPort: app
+---
+# The files origin: its own Service, so the files host never reaches the app's routes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "wrapt.fullname" . }}-files
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "wrapt.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  ports:
+    - name: files
+      port: 8090
+      targetPort: files

@@ -1,0 +1,485 @@
+name: Rust
+
+# The Rust part of the full tier: every test binary, the doc tests and the generated files. Called by
+# ci.yml, which decides when it runs and holds the lint jobs. Every job here runs on every call.
+#
+# All jobs run on the standard Arm runner: it costs less a minute than x64 and runs these jobs faster.
+# The archives hold Arm binaries, so a job that runs them needs
+# the same runner as `build-tests` (.github/tests/arm-runners.test.mjs).
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  # Plan 2026-12-02-ci-test-binaries, D4, D5: every test binary of the workspace is compiled once,
+  # here, into one nextest archive per leg (dev/test-legs/legs.mjs: app-1, app-2, app-3, platform,
+  # services, modules); each leg's `test` shards run from them. One build of the
+  # whole workspace took about 33 minutes on one 2-vCPU runner, mostly test-harness crates that
+  # sccache cannot cache; the legs compile in parallel.
+  build-tests:
+    name: test (build ${{ matrix.leg }})
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [app-1, app-2, app-3, platform, services, modules]
+    env:
+      LEG: ${{ matrix.leg }}
+      # Incremental artifacts only cost disk on a fresh CI build.
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      # pg_query (an xtask dependency, built by clippy, the tests and every xtask command) compiles
+      # a C library and runs bindgen, which needs libclang; GitHub's ubuntu-24.04-arm image ships it
+      # (add `sudo apt-get install -y libclang-dev` if a build ever reports "Unable to find
+      # libclang"). Its build.rs regenerates its protobuf source when `protoc` is on PATH, so this
+      # runs before any cargo build and fails clearly instead.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - uses: ./.github/actions/rust-deps
+      - id: install_tools_2
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Pause before retrying the tool install
+        if: steps.install_tools_2.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools_2.outcome == 'failure'
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Build the test archive
+        run: |
+          args=$(cargo metadata --no-deps --format-version 1 --locked | node dev/test-legs/legs.mjs args "$LEG")
+          echo "cargo nextest archive $args"
+          # shellcheck disable=SC2086 # the leg's arguments are split on purpose
+          cargo nextest archive $args --locked --timings --archive-file "target/nextest-archive-$LEG.tar.zst"
+          ls -la "target/nextest-archive-$LEG.tar.zst"
+          du -sh target
+          df -h /
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nextest-archive-${{ matrix.leg }}
+          path: target/nextest-archive-${{ matrix.leg }}.tar.zst
+          # The archive is already zstd-compressed.
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      # Informative: per-crate compile times, for rebalancing the legs. Not a gate.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: cargo-timings-${{ matrix.leg }}
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Disk usage
+        if: always()
+        run: df -h /
+
+  # Each leg's shards run from that leg's archive built by `build-tests` (plan
+  # 2026-12-02-ci-test-binaries D5, D6; ADR-0010): the single archive of the whole workspace took
+  # about 33 minutes to build on one runner, so the build is split into legs that compile in
+  # parallel and each leg has its own shards. The archive is extracted into the checkout so the
+  # compile-time paths (`env!("CARGO_BIN_EXE_...")`, `CARGO_MANIFEST_DIR`) match the build paths
+  # (`--extract-to DIR` writes `DIR/target/...`, checked 2026-12-02). `slice` partitioning deals
+  # every test of every binary of the leg round-robin, so each shard gets a slice of every binary
+  # and needs every service. No disk clean-up: the Arm runner has 33 GB free and a shard uses 7, a
+  # build job 13 (2026-12-25). An x64 runner has 13 GB free and needed one.
+  test:
+    name: test (${{ matrix.leg }} ${{ matrix.shard }}/${{ matrix.of }})
+    needs: build-tests
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # Fewer, longer shards: every shard pays about a minute and a half for set-up and rounding, and
+      # a run is billed by the sum of its jobs. The counts come from the
+      # test minutes of each leg on Arm, at most 15 a shard. Capacity, not a gate;
+      # a leg's count changes when its shards drift. A leg's entries must be shards 1..of, each once
+      # (.github/tests/test-legs.test.mjs).
+      matrix:
+        include:
+          - { leg: app-1, shard: 1, of: 4 }
+          - { leg: app-1, shard: 2, of: 4 }
+          - { leg: app-1, shard: 3, of: 4 }
+          - { leg: app-1, shard: 4, of: 4 }
+          - { leg: app-2, shard: 1, of: 5 }
+          - { leg: app-2, shard: 2, of: 5 }
+          - { leg: app-2, shard: 3, of: 5 }
+          - { leg: app-2, shard: 4, of: 5 }
+          - { leg: app-2, shard: 5, of: 5 }
+          - { leg: app-3, shard: 1, of: 3 }
+          - { leg: app-3, shard: 2, of: 3 }
+          - { leg: app-3, shard: 3, of: 3 }
+          - { leg: platform, shard: 1, of: 2 }
+          - { leg: platform, shard: 2, of: 2 }
+          - { leg: services, shard: 1, of: 3 }
+          - { leg: services, shard: 2, of: 3 }
+          - { leg: services, shard: 3, of: 3 }
+          - { leg: modules, shard: 1, of: 3 }
+          - { leg: modules, shard: 2, of: 3 }
+          - { leg: modules, shard: 3, of: 3 }
+    env:
+      LEG: ${{ matrix.leg }}
+      SHARD: ${{ matrix.shard }}
+      OF: ${{ matrix.of }}
+      WRAPT_TEST_DATABASE_URL: postgres://harness@localhost:5432/postgres
+      WRAPT_TEST_PG_BIN: ${{ github.workspace }}/dev/pg-tools
+      # The mail service's tests send through Mailpit and read the result from its API; under CI
+      # they fail instead of skipping when these are missing (SV4).
+      WRAPT_TEST_MAILPIT_SMTP: 127.0.0.1:1025
+      WRAPT_TEST_MAILPIT_API: http://127.0.0.1:8025
+      # The files tests (ADR-0014) run against the Garage container started below. The values are
+      # fictional and low-entropy, valid only for that throwaway container.
+      WRAPT_TEST_S3_ENDPOINT: http://127.0.0.1:3900
+      WRAPT_TEST_S3_REGION: garage
+      WRAPT_TEST_S3_ACCESS_KEY: GK000000000000000000000000
+      WRAPT_TEST_S3_SECRET_KEY: ci-only-garage-secret-key
+      # The real ffmpeg tests of wrapt-files (CC3, images/media) run in the image built below;
+      # under CI they fail instead of skipping when this is missing.
+      WRAPT_TEST_MEDIA_IMAGE: wrapt-media:ci
+      # The ClickHouse store tests (DT2, ADR-0061) run against the container started below; under CI
+      # they fail instead of skipping when these are missing. The password is valid only for it.
+      WRAPT_TEST_CLICKHOUSE_URL: http://127.0.0.1:8123
+      WRAPT_TEST_CLICKHOUSE_USER: harness
+      WRAPT_TEST_CLICKHOUSE_PASSWORD: ci-only-clickhouse-password
+      # The CLI end-to-end test uses the archived wrapt binary instead of building it (plan D8).
+      WRAPT_CLI_BIN: ${{ github.workspace }}/target/debug/wrapt
+    services:
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_USER: harness
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # The same image as compose.yaml's `mailpit` service.
+      mailpit:
+        image: axllent/mailpit:v1.31.6
+        ports: ["1025:1025", "8025:8025"]
+        options: >-
+          --health-cmd "/mailpit readyz"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      # The same image as compose.yaml's `analytics` service.
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8.36.3-alpine
+        env:
+          CLICKHOUSE_USER: harness
+          CLICKHOUSE_PASSWORD: ci-only-clickhouse-password
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports: ["8123:8123"]
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+          --ulimit nofile=262144:262144
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Turn crash safety off in the test Postgres
+        run: .github/scripts/relax-postgres.sh "${{ job.services.postgres.id }}"
+      # The files tests need an S3 store (D14): Garage as in the local stack, single node, with a
+      # default key. It starts after checkout because it mounts dev/garage.toml.
+      - name: Start Garage for the files tests
+        run: |
+          docker run -d --name garage -p 3900:3900 \
+            -v "$PWD/dev/garage.toml:/etc/garage.toml:ro" \
+            -e GARAGE_RPC_SECRET=0000000000000000000000000000000000000000000000000000000000000000 \
+            -e GARAGE_ADMIN_TOKEN=ci-only-admin-token \
+            -e GARAGE_DEFAULT_ACCESS_KEY=GK000000000000000000000000 \
+            -e GARAGE_DEFAULT_SECRET_KEY=ci-only-garage-secret-key \
+            -e GARAGE_DEFAULT_BUCKET=wrapt-ci \
+            dxflrs/garage:v2.4.1 /garage server --single-node --default-bucket
+          for i in $(seq 1 30); do
+            if docker exec garage /garage status >/dev/null 2>&1; then
+              echo "Garage is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs garage || true
+          echo "::error::Garage did not become ready within 60 seconds"
+          exit 1
+      # Only wrapt-files' tests use the image, and the services leg has them. Half a minute a shard.
+      - name: Build the media image for the real ffmpeg tests
+        if: matrix.leg == 'services'
+        run: docker build -t wrapt-media:ci images/media
+      # The console tests (AG4, plan D17) drive real tmux and run their own unprivileged sshd on a
+      # loopback port; under CI they fail instead of skipping when a binary is missing. They live in
+      # wrapt-threadd, wrapt-gateway and wrapt-cli, so only the platform and app-3 legs install them.
+      # A stalled mirror is cut and retried (2026-12-04: a 44-minute hang cancelled shards): at most
+      # 3 attempts of 2 minutes each for update and for install, under a 25-minute step limit.
+      # (Worst case about 20 minutes with kill grace and dpkg recovery; see apt-retry.sh.)
+      - name: Install tmux and the OpenSSH server binary for the console tests
+        if: matrix.leg == 'platform' || matrix.leg == 'app-3'
+        timeout-minutes: 25
+        run: |
+          .github/scripts/apt-retry.sh 2 update -q
+          .github/scripts/apt-retry.sh 2 install -y -q tmux openssh-server
+          sudo systemctl disable --now ssh.service ssh.socket 2>/dev/null || true
+          tmux -V
+      # No rust-cache here, so no need to uninstall the other toolchains. The toolchain is needed
+      # because xtask's tests run cargo.
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - id: install_tools_3
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Pause before retrying the tool install
+        if: steps.install_tools_3.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools_3.outcome == 'failure'
+        with:
+          tool: cargo-nextest@0.9.148
+      # Throwaway CI database: trade durability for speed.
+      - name: Tune Postgres for tests
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -U harness -d postgres
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "SELECT pg_reload_conf()"
+      # A stalled download is cut off and tried once more: one shard once sat in this
+      # step for its whole 45-minute limit while the other downloads took 1.5 minutes.
+      - id: download_archive_1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        timeout-minutes: 8
+        with:
+          name: nextest-archive-${{ matrix.leg }}
+          path: ${{ runner.temp }}/nextest
+      - name: Pause before retrying the archive download
+        if: steps.download_archive_1.outcome == 'failure'
+        run: |
+          rm -rf "$RUNNER_TEMP/nextest"
+          sleep 30
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.download_archive_1.outcome == 'failure'
+        timeout-minutes: 8
+        with:
+          name: nextest-archive-${{ matrix.leg }}
+          path: ${{ runner.temp }}/nextest
+      - name: Tests
+        run: |
+          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/nextest/nextest-archive-$LEG.tar.zst" \
+            --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite \
+            --profile ci --partition "slice:${SHARD}/${OF}"
+      # Informative: the binaries the console and CLI tests expect next to the test binaries.
+      - name: List the extracted binaries
+        if: always()
+        run: ls -la target/debug/wrapt target/debug/wrapt-threadd target/debug/xtask || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: junit-${{ matrix.leg }}-${{ matrix.shard }}
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Disk usage
+        if: always()
+        run: df -h /
+
+  # Doc tests: rustdoc compiles and runs them together, so they cannot come from the archive. A
+  # job of their own keeps them off the shards' critical path (on app-1 they added 9-12 minutes).
+  doc-tests:
+    name: test (doc)
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate.
+    timeout-minutes: 45
+    env:
+      # Incremental artifacts only cost disk on a fresh CI build.
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      # pg_query (an xtask dependency) needs libclang and must not find `protoc`; see `build-tests`.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - uses: ./.github/actions/rust-deps
+      - name: Doc tests
+        run: cargo test --doc --workspace --locked
+      - name: Disk usage
+        if: always()
+        run: df -h /
+
+  # Deletes the archives once every shard passed. After a failure it stays for
+  # its one-day retention, so "Re-run failed jobs" (which does not rerun the successful
+  # `build-tests`) can still download it (plan D5).
+  archive-cleanup:
+    name: test (cleanup)
+    needs: test
+    # Pull requests from forks and runs started by Dependabot get a read-only GITHUB_TOKEN whatever
+    # `permissions` asks for, so the DELETE would fail with 403 and turn a green run red. Their
+    # archives expire with the one-day retention instead. No status function: the implicit
+    # success() keeps the archives after a failure for "Re-run failed jobs".
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Delete this run's test archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rows=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("nextest-archive-")) | "\(.id) \(.name)"')
+          if [ -z "$rows" ]; then
+            echo "No nextest-archive-* artifact on this run; nothing to delete."
+            exit 0
+          fi
+          while read -r id name; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            echo "Deleted $name (artifact $id)."
+          done <<< "$rows"
+
+  # The OpenAPI document and the event schemas, regenerated and compared with the committed files.
+  # Both build wrapt-server. Until 2026-10-30 they ran at the end of `test (rest-2)` and added
+  # about 16 minutes to that shard (8.2 + 7.7 on main), which unbalanced the rest shards; in a job
+  # of their own they run in parallel with the tests. Neither needs a database or other services.
+  drift:
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate. A cold cache builds wrapt-server and its graph.
+    timeout-minutes: 45
+    env:
+      # Incremental artifacts only cost disk on a fresh CI build.
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      # pg_query (an xtask dependency) needs libclang and must not find `protoc`; see `lint`.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - uses: ./.github/actions/rust-deps
+      - name: OpenAPI document is up to date
+        run: cargo xtask openapi --check
+      - name: Event schemas are up to date
+        run: cargo xtask events --check
+      - name: Disk usage
+        if: always()
+        run: df -h /
+
+  # ADR-0010's `db` job: migrate a fresh database, then check that the committed `.sqlx` query
+  # data matches it. In a job of its own it runs in parallel with the tests. ADR-0010's upgrade from
+  # the production schema snapshot is not part of it yet.
+  db:
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate. A cold cache builds xtask, sqlx-cli, wrapt-testkit and
+    # a `cargo check` of every crate that uses sqlx query macros.
+    timeout-minutes: 45
+    env:
+      # Incremental artifacts only cost disk on a fresh CI build.
+      CARGO_INCREMENTAL: "0"
+    services:
+      postgres:
+        image: postgres:17.11
+        env:
+          POSTGRES_USER: harness
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U harness"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # No "Free runner disk" step: on a cold cache this job used about 5 GB of the 13 GB the
+      # runner starts with. If the "Disk usage" step shows it nearing that, add the
+      # `test` jobs' step here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Turn crash safety off in the test Postgres
+        run: .github/scripts/relax-postgres.sh "${{ job.services.postgres.id }}"
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Show toolchain
+        run: rustup show
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      # pg_query (an xtask dependency) needs libclang and must not find `protoc`; see `lint`.
+      - name: No protoc on PATH (pg_query uses its checked-in protobuf source)
+        run: |
+          if command -v protoc >/dev/null 2>&1; then
+            echo "::error::protoc is on PATH ($(command -v protoc)); pg_query 6.2.1 would regenerate its protobuf source."
+            exit 1
+          fi
+      - uses: ./.github/actions/rust-deps
+      # It is in the restored entry (.github/scripts/rust-deps.sh); then this ends at once.
+      - name: Install sqlx-cli
+        run: |
+          cargo install --locked sqlx-cli@0.9.0 --no-default-features --features postgres,rustls,sqlx-toml --root target/tools
+          echo "$PWD/target/tools/bin" >> "$GITHUB_PATH"
+      - name: Migrate the sqlx database
+        env:
+          DATABASE_URL: postgres://harness@localhost:5432/wrapt_sqlx
+        run: cargo xtask db migrate --create-database
+      - name: sqlx prepare data is up to date
+        env:
+          DATABASE_URL: postgres://harness@localhost:5432/wrapt_sqlx
+          SQLX_OFFLINE: "false"
+        run: cargo xtask sqlx-prepare --check
+      - name: Disk usage
+        if: always()
+        run: df -h /

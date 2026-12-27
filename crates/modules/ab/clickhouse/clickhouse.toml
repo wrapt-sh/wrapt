@@ -1,0 +1,9 @@
+# ClickHouse schema crate of the A/B tests module (DT10 plan, D1 and D14; read by `cargo xtask arch-check`).
+owner = "ab"
+databases = ["experiments"]
+ledger = "experiments"
+
+# Objects that other owners' migrations may read (never alter, grant on or write).
+read_contract = [
+    "experiments.exposures_first",   # the analytics compiler reads it as the ExposureSource of compile_unit_values (ADR-0065, ADR-0071)
+]

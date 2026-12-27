@@ -1,0 +1,17 @@
+# The self-hosted server (WRAPT_ENV=selfhost, ADR-0116): production-strict, layered over
+# default.toml. The database URL, the migrator URL, the privacy pepper and the public origin come
+# from WRAPT__SECTION__KEY variables. `[web] dir` (the built web app) is set by the deployment
+# (WRAPT__WEB__DIR); it is not set here.
+
+[server]
+# The server migrates its own database on start. One replica per instance; a rollback needs this
+# off or a restore of the pre-upgrade dump.
+auto_migrate = true
+
+[telemetry]
+environment = "selfhost"
+
+[relocation]
+# The Postgres client tools the move bundle runs (pg_dump and pg_restore): where the server image
+# installs postgresql-client-17. The seal key comes from WRAPT__RELOCATION__SEAL_KEY.
+pg_bin_dir = "/usr/lib/postgresql/17/bin"

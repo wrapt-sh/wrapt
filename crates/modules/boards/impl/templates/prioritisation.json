@@ -1,0 +1,269 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "prioritisation",
+  "title": "2x2 prioritisation",
+  "description": "Impact against effort: quick wins, big bets, fill-ins and time sinks.",
+  "category": "Planning"
+ },
+ "items": [
+  {
+   "id": "pq0000000001",
+   "t": "text",
+   "x": 0,
+   "y": -140,
+   "w": 900,
+   "h": 80,
+   "z": "a01",
+   "text": "Prioritise: impact against effort",
+   "s": {
+    "fs": "xl"
+   }
+  },
+  {
+   "id": "pq0000000002",
+   "t": "text",
+   "x": -320,
+   "y": 0,
+   "w": 280,
+   "h": 80,
+   "z": "a02",
+   "text": "High impact"
+  },
+  {
+   "id": "pq0000000003",
+   "t": "text",
+   "x": -320,
+   "y": 460,
+   "w": 280,
+   "h": 80,
+   "z": "a03",
+   "text": "Low impact"
+  },
+  {
+   "id": "pq0000000004",
+   "t": "text",
+   "x": 0,
+   "y": 900,
+   "w": 520,
+   "h": 80,
+   "z": "a04",
+   "text": "Low effort"
+  },
+  {
+   "id": "pq0000000005",
+   "t": "text",
+   "x": 560,
+   "y": 900,
+   "w": 520,
+   "h": 80,
+   "z": "a05",
+   "text": "High effort"
+  },
+  {
+   "id": "pq0000000006",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 520,
+   "h": 420,
+   "z": "a06",
+   "d": {
+    "title": "Quick wins"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "pq0000000007",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a07",
+   "text": "Keyboard shortcuts cheat sheet",
+   "p": "pq0000000006",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "pq0000000008",
+   "t": "sticky",
+   "x": 190,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a08",
+   "text": "Fix the empty-state wording",
+   "p": "pq0000000006",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "pq0000000009",
+   "t": "sticky",
+   "x": 350,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a09",
+   "text": "A CSV export button",
+   "p": "pq0000000006",
+   "s": {
+    "fill": "green"
+   }
+  },
+  {
+   "id": "pq0000000010",
+   "t": "frame",
+   "x": 560,
+   "y": 0,
+   "w": 520,
+   "h": 420,
+   "z": "a10",
+   "d": {
+    "title": "Big bets"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "pq0000000011",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a11",
+   "text": "A mobile app",
+   "p": "pq0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "pq0000000012",
+   "t": "sticky",
+   "x": 190,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a12",
+   "text": "Offline mode",
+   "p": "pq0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "pq0000000013",
+   "t": "sticky",
+   "x": 350,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a13",
+   "text": "A public API",
+   "p": "pq0000000010",
+   "s": {
+    "fill": "blue"
+   }
+  },
+  {
+   "id": "pq0000000014",
+   "t": "frame",
+   "x": 0,
+   "y": 460,
+   "w": 520,
+   "h": 420,
+   "z": "a14",
+   "d": {
+    "title": "Fill-ins"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "pq0000000015",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a15",
+   "text": "Polish the dark theme",
+   "p": "pq0000000014",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "pq0000000016",
+   "t": "sticky",
+   "x": 190,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a16",
+   "text": "New avatar colors",
+   "p": "pq0000000014",
+   "s": {
+    "fill": "yellow"
+   }
+  },
+  {
+   "id": "pq0000000017",
+   "t": "frame",
+   "x": 560,
+   "y": 460,
+   "w": 520,
+   "h": 420,
+   "z": "a17",
+   "d": {
+    "title": "Time sinks"
+   },
+   "pr": "a04",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "pq0000000018",
+   "t": "sticky",
+   "x": 30,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a18",
+   "text": "A custom report builder",
+   "p": "pq0000000017",
+   "s": {
+    "fill": "red"
+   }
+  },
+  {
+   "id": "pq0000000019",
+   "t": "sticky",
+   "x": 190,
+   "y": 80,
+   "w": 150,
+   "h": 140,
+   "z": "a19",
+   "text": "Rewrite the importer",
+   "p": "pq0000000017",
+   "s": {
+    "fill": "red"
+   }
+  }
+ ]
+}

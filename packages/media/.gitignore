@@ -1,0 +1,4 @@
+reports/
+storybook-static/
+.vitest-attachments/
+visuals/

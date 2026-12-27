@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE events.outbox o SET feed_seq = s.seq, published_at = now()\n               FROM (SELECT id, occurred_at, nextval('events.feed_seq') AS seq\n                     FROM (SELECT id, occurred_at FROM events.outbox\n                           WHERE feed_seq IS NULL ORDER BY occurred_at, id LIMIT $1) q) s\n               WHERE o.id = s.id AND o.occurred_at = s.occurred_at\n               RETURNING o.feed_seq AS \"feed_seq!\",\n                         extract(epoch FROM (o.published_at - o.occurred_at))::float8\n                             AS \"lag_seconds!\",\n                         o.type AS \"event_type!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "feed_seq!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "feed_seq"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "lag_seconds!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "events.outbox",
+            "name": "type"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "c0ddb72511b306b3f205633e25a13002d7fffdbe9223aca04a2c8210ec764665"
+}

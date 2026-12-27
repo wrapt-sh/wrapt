@@ -1,0 +1,72 @@
+[package]
+name = "wrapt-ai"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The `ai` service (SV5, ADR-0013): in-product model access through the owner's Anthropic API key.
+# Routes and prompts, the Messages API client, the call pipeline, the shared rate gate, `ai.call`
+# records, the agent loop, batches and the `ai.web_search` route. No budgets, metering or prices.
+
+[features]
+# `FakeProvider` (scripted Messages API answers) for this crate's and other crates' tests.
+testing = []
+
+[dependencies]
+wrapt-ai-api = { path = "../api" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-privacy-api = { path = "../../privacy/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+async-trait.workspace = true
+bytes.workspace = true
+eventsource-stream.workspace = true
+fastrand.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+http.workspace = true
+jiff.workspace = true
+jsonschema.workspace = true
+minijinja.workspace = true
+# rustls: the workspace reqwest has no crypto provider of its own (`rustls-no-provider`); the
+# client installs ring, as wrapt-identity and wrapt-mcp do.
+reqwest = { workspace = true, features = ["stream"] }
+rustls.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[build-dependencies]
+# `wrapt_ai_api::prompts::verify_lock`: prompt versions are immutable (ADR-0013).
+wrapt-ai-api = { path = "../api" }
+
+[dev-dependencies]
+# A crate enabling its own test features (arch-check allows this self edge).
+wrapt-ai = { path = ".", features = ["testing"] }
+wrapt-ai-api = { path = "../api", features = ["testing"] }
+wrapt-fixture-widgets = { path = "../../../fixtures/widgets" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["jobs"] }
+insta.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util", "macros"] }
+tracing-subscriber.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

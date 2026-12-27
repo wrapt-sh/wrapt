@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "EntityRefV1": {
+      "description": "An entity named in an event payload: its id and its canonical reference (`PREFIX-n`,\n`PREFIX-n/kind-m` or `ns:key`).",
+      "properties": {
+        "id": {
+          "description": "The entity's id.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The entity's reference.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `graph.entity.merged` (version 1).",
+  "properties": {
+    "loser": {
+      "$ref": "#/$defs/EntityRefV1",
+      "description": "The merged (losing) entity."
+    },
+    "winner": {
+      "$ref": "#/$defs/EntityRefV1",
+      "description": "The surviving entity."
+    }
+  },
+  "required": [
+    "loser",
+    "winner"
+  ],
+  "title": "EntityMergedV1",
+  "type": "object"
+}

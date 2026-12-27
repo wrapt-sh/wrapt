@@ -1,0 +1,101 @@
+{
+  "plugin": {
+    "id": "web-analytics",
+    "name": "Web Analytics",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/web-analytics",
+    "description": "First-party web tracker, consent and conversions.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "analytics": ">=0.1, <1",
+      "crm": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/web/api",
+    "impl_crate": "crates/modules/web/impl",
+    "schema": "web",
+    "legacy_module": "web",
+    "migrations": "crates/modules/web/impl/migrations",
+    "web": "apps/web/src/modules/web",
+    "key_prefixes": []
+  },
+  "permissions": {
+    "scopes": [
+      "web:admin",
+      "web:read",
+      "web:write"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "web.company.buying_signal",
+      "web.company.visited",
+      "web.goal.archived",
+      "web.goal.created",
+      "web.goal.updated",
+      "web.tracking.anomaly_detected",
+      "web.visitor.identified"
+    ],
+    "events_consume": [
+      "web.company.buying_signal",
+      "web.company.visited",
+      "web.goal.archived",
+      "web.goal.created",
+      "web.goal.updated",
+      "web.visitor.identified"
+    ],
+    "jobs": [
+      "web.buying_signals",
+      "web.company_signals",
+      "web.company_visits_daily",
+      "web.crm_intake",
+      "web.goal_metrics_sync",
+      "web.identification_handoff",
+      "web.retention_logs",
+      "web.sessions_rebuild",
+      "web.tracking_health"
+    ],
+    "mcp_tools": [
+      "web.attribution",
+      "web.company_visits",
+      "web.define_event",
+      "web.define_goal",
+      "web.describe",
+      "web.funnel",
+      "web.query",
+      "web.realtime",
+      "web.visitor_journey"
+    ],
+    "toolsets": [
+      "web",
+      "web-write"
+    ],
+    "search_providers": [],
+    "review_handlers": [
+      "web.event_definition"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "web.buying_signal_rules",
+      "web.enabled"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "wrapt-relocation-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The move contract (OV4f, ADR-0125 section 5): instance modes, attempt and receive states, the
+# failure vocabulary, the manifest of the move bundle (`wrapt-move-bundle.v1`) and the messages of
+# the move protocol (`wrapt-move.v1`). "Move" is a Rust keyword, so the code says "relocation".
+# Like every -api crate it depends only on pure crates (ADR-0002): no sqlx, axum, reqwest or tokio.
+[dependencies]
+serde.workspace = true
+wrapt-core = { path = "../../../platform/core" }
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[lints]
+workspace = true

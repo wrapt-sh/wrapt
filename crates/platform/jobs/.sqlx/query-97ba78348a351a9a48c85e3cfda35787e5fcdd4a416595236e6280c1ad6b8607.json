@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs.rate_bucket SET tokens = $2, per_minute = $3, updated_at = $4 WHERE key = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97ba78348a351a9a48c85e3cfda35787e5fcdd4a416595236e6280c1ad6b8607"
+}

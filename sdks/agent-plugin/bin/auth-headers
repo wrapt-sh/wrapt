@@ -1,0 +1,24 @@
+#!/bin/sh
+# Headers for the Wrapt MCP server (ADR-0012 section 11), printed as one JSON object.
+#
+# In a thread, wrapt-threadd gives the agent WRAPT_TOKEN at runtime. On a laptop, a personal
+# access token in WRAPT_TOKEN becomes the bearer header too. This script reads nothing but its
+# environment: no files, no keychain, no network.
+token="${WRAPT_TOKEN:-}"
+# One release of compatibility (ADR-0113, removed in RN2): the old variable still works.
+if [ -z "$token" ]; then
+  token="${HARNESS_TOKEN:-}"
+fi
+if [ -z "$token" ]; then
+  printf '{}\n'
+  exit 0
+fi
+# A token is URL-safe text; anything else could break the JSON (or the header), so it is refused.
+case "$token" in
+  *[!A-Za-z0-9._~+/=-]*)
+    echo "auth-headers: WRAPT_TOKEN has characters a token never has; sending no header" >&2
+    printf '{}\n'
+    exit 0
+    ;;
+esac
+printf '{"Authorization":"Bearer %s"}\n' "$token"

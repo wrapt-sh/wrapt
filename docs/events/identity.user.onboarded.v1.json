@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.user.onboarded` (version 1).",
+  "properties": {
+    "method": {
+      "description": "How: `completed`.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "method"
+  ],
+  "title": "UserOnboardedV1",
+  "type": "object"
+}

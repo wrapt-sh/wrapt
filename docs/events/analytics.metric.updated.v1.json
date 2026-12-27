@@ -1,0 +1,89 @@
+{
+  "$defs": {
+    "MetricSource": {
+      "description": "Where a metric's data comes from.",
+      "oneOf": [
+        {
+          "const": "product",
+          "description": "Product events.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "Web events and sessions.",
+          "type": "string"
+        },
+        {
+          "const": "revenue",
+          "description": "Revenue facts published by the Revenue module.",
+          "type": "string"
+        }
+      ]
+    },
+    "MetricStatus": {
+      "description": "The display status of a metric.",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Never certified.",
+          "type": "string"
+        },
+        {
+          "const": "certified",
+          "description": "A version is certified.",
+          "type": "string"
+        },
+        {
+          "const": "deprecated",
+          "description": "No longer recommended; queries still answer.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `analytics.metric.versioned`: a new computation version exists. PRD-08's\nconsumer subscribes to this event.",
+  "properties": {
+    "key": {
+      "description": "`MET-n`.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The display name.",
+      "type": "string"
+    },
+    "namespace": {
+      "description": "The namespace.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The slug.",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/MetricSource",
+      "description": "The source."
+    },
+    "status": {
+      "$ref": "#/$defs/MetricStatus",
+      "description": "The status after the change."
+    },
+    "version": {
+      "description": "The version the event is about.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "key",
+    "slug",
+    "namespace",
+    "source",
+    "version",
+    "status",
+    "name"
+  ],
+  "title": "MetricVersionedV1",
+  "type": "object"
+}

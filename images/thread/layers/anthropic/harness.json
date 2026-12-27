@@ -1,0 +1,25 @@
+{
+  "name": "anthropic",
+  "version": "0.1.0",
+  "description": "Anthropic fragment (OS7d-3b): the Claude Code binary and, through post-install.sh, the Claude Agent SDK. Proprietary; not part of the base image.",
+  "harness": {
+    "tools": [
+      {
+        "id": "claude",
+        "version": "2.1.304",
+        "arch": "arm64",
+        "command": "claude",
+        "url": "https://downloads.claude.ai/claude-code-releases/2.1.304/linux-arm64/claude",
+        "sha256": "c487117526509ab6d2ee6013e14f181faf68d6d6afe6bb0d4b2b4a9feca5ecb3"
+      },
+      {
+        "id": "claude",
+        "version": "2.1.304",
+        "arch": "amd64",
+        "command": "claude",
+        "url": "https://downloads.claude.ai/claude-code-releases/2.1.304/linux-x64/claude",
+        "sha256": "ea0f135784631619a7a409d07322ecec964f9cc4fd377508ed1ba3f141f27912"
+      }
+    ]
+  }
+}

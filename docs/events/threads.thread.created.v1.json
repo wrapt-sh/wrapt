@@ -1,0 +1,198 @@
+{
+  "$defs": {
+    "DataSource": {
+      "description": "A company data source a thread can switch on (plan D8).",
+      "oneOf": [
+        {
+          "const": "meetings",
+          "description": "Meetings.",
+          "type": "string"
+        },
+        {
+          "const": "notes",
+          "description": "Notes.",
+          "type": "string"
+        },
+        {
+          "const": "tasks",
+          "description": "Tasks.",
+          "type": "string"
+        },
+        {
+          "const": "crm",
+          "description": "CRM.",
+          "type": "string"
+        },
+        {
+          "const": "ab",
+          "description": "A/B tests.",
+          "type": "string"
+        },
+        {
+          "const": "web",
+          "description": "Web analytics.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "Product analytics.",
+          "type": "string"
+        },
+        {
+          "const": "revenue",
+          "description": "Revenue analytics (data class `revenue`).",
+          "type": "string"
+        }
+      ]
+    },
+    "ThreadAgent": {
+      "description": "The agent CLI that works in the thread.",
+      "oneOf": [
+        {
+          "const": "claude",
+          "description": "Claude Code.",
+          "type": "string"
+        },
+        {
+          "const": "codex",
+          "description": "Codex (configured off until `threads.codex_enabled`, plan D14).",
+          "type": "string"
+        }
+      ]
+    },
+    "ThreadKind": {
+      "description": "Where a thread comes from.",
+      "oneOf": [
+        {
+          "const": "interactive",
+          "description": "Started by a person, from scratch or from a task.",
+          "type": "string"
+        },
+        {
+          "const": "loop_run",
+          "description": "Started by a loop run (PRD-05).",
+          "type": "string"
+        }
+      ]
+    },
+    "ThreadStatus": {
+      "description": "The thread status of PRD-04 section 6 (plan D2).",
+      "oneOf": [
+        {
+          "const": "queued",
+          "description": "Waiting for a free VM slot or seat.",
+          "type": "string"
+        },
+        {
+          "const": "provisioning",
+          "description": "The sandbox is being created (pill: Starting).",
+          "type": "string"
+        },
+        {
+          "const": "idle",
+          "description": "The agent is started and not working on a turn.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "The agent is working on a turn.",
+          "type": "string"
+        },
+        {
+          "const": "suspended",
+          "description": "The sandbox is suspended (hot or cold) or being suspended.",
+          "type": "string"
+        },
+        {
+          "const": "resuming",
+          "description": "The sandbox is being resumed (pill: Starting).",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Finished by a person, the 14-day rule or a loop.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Ended by a fatal failure; the failure class says why.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.created`.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/ThreadAgent",
+      "description": "The agent."
+    },
+    "kind": {
+      "$ref": "#/$defs/ThreadKind",
+      "description": "Where the thread comes from."
+    },
+    "model": {
+      "description": "The model.",
+      "type": "string"
+    },
+    "number": {
+      "description": "The number in the key `TH-n`.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "owner_id": {
+      "description": "The owner.",
+      "type": "string"
+    },
+    "private": {
+      "description": "Whether the owner made the thread private.",
+      "type": "boolean"
+    },
+    "project_id": {
+      "description": "The project the thread started in, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sources": {
+      "description": "The company modules the agent can use: every installed module, none for a guest\n(threads-ux-v2 D4). Kept at v1 until a v2 drops it with the contract step.",
+      "items": {
+        "$ref": "#/$defs/DataSource"
+      },
+      "type": "array"
+    },
+    "status": {
+      "$ref": "#/$defs/ThreadStatus",
+      "description": "The status after admission (`provisioning` or `queued`)."
+    },
+    "task": {
+      "default": null,
+      "description": "The key of the task the thread works on, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "description": "The title.",
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "kind",
+    "agent",
+    "model",
+    "owner_id",
+    "status",
+    "private",
+    "sources"
+  ],
+  "title": "ThreadCreatedV1",
+  "type": "object"
+}

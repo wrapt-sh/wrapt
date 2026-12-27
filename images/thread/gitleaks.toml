@@ -1,0 +1,53 @@
+# gitleaks configuration for the wrapt-thread image scan (plan D17): `gitleaks dir /` in the Dockerfile's
+# `scan` stage, run by scan.sh. The default rules apply; any finding fails the build.
+#
+# Allow-list policy: entries are limited to (1) paths that are not part of the image (kernel filesystems and
+# the scanner itself) and (2) third-party test fixtures inside toolchain trees, each with its reason. Our own
+# paths (/etc, /usr/local/bin, /usr/local/sbin, /usr/local/lib/wrapt, /opt/wrapt/plugins,
+# /opt/wrapt/agent-driver) are never allow-listed; test u-51 plants a token in them and requires a finding.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Kernel filesystems are mounted into the build container; they are not image content"
+paths = ['''^/proc(/|$)''', '''^/sys(/|$)''', '''^/dev(/|$)''']
+
+[[allowlists]]
+description = "The scanner, its configuration (which contains rule text) and its report"
+paths = ['''^/opt/scan(/|$)''']
+
+# --- Third-party files inside toolchain and distribution trees ----------------------------------------------
+# Each entry is one reason. None of these paths is ours, and every one is a file shipped by a vendor.
+
+[[allowlists]]
+description = "Go toolchain source tree: the standard library's own test keys, certificates and test vectors (crypto/tls, crypto/x509, crypto/ecdh, crypto/mlkem, hpke vectors, debug/buildinfo testdata) are published fixtures; doc/ prose names GODEBUG settings"
+paths = ['''^/opt/mise/installs/go/[^/]+/(src|misc|test|doc)/''']
+
+[[allowlists]]
+description = "Corepack's cached package-manager bundles (pnpm, yarn): minified vendor code that embeds PEM markers and key-named variables"
+paths = ['''^/opt/corepack/v[0-9]+/(pnpm|yarn)/[^/]+/''']
+
+[[allowlists]]
+description = "Playwright's Chromium: a bundled extension manifest carries the extension's public key (a public key, not a credential)"
+paths = ['''^/opt/wrapt/ms-playwright/''']
+
+[[allowlists]]
+description = "Node.js development headers: V8 internal constants named like keys (kExternalPointerTag...) match generic-api-key"
+paths = ['''^/opt/mise/installs/node/[^/]+/include/node/''']
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "Ubuntu packages: kernel UAPI and Perl headers, a shell completion and rsync-ssl use key-like identifiers (generic-api-key false positives)"
+paths = [
+  '''^/usr/include/linux/(netfilter/nf_tables|nl80211)\.h$''',
+  '''^/usr/lib/[^/]+/perl/[^/]+/CORE/cop\.h$''',
+  '''^/usr/share/bash-completion/completions/mplayer$''',
+  '''^/usr/bin/rsync-ssl$''',
+]
+targetRules = ["generic-api-key"]
+
+[[allowlists]]
+description = "Ubuntu cmake package: Windows_TemporaryKey.pfx is the dummy signing certificate in CMake's Visual Studio project template"
+paths = ['''^/usr/share/cmake-[0-9.]+/Templates/Windows/Windows_TemporaryKey\.pfx$''']
+targetRules = ["pkcs12-file"]

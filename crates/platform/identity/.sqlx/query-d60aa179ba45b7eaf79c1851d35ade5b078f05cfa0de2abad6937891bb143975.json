@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.oidc_login\n               (state_hash, binding_hash, nonce, pkce_verifier, return_to, step_up, created_at, expires_at)\n           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d60aa179ba45b7eaf79c1851d35ade5b078f05cfa0de2abad6937891bb143975"
+}

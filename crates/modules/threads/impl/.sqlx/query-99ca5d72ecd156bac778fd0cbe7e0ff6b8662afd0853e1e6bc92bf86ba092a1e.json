@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO threads.session_archive\n                 (id, thread_id, agent, session_id, path, sha256, content, created_at)\n                 VALUES ($1, $2, $3, $4, $5, $6, decode($7, 'base64'), $8)\n                 ON CONFLICT (thread_id, sha256) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99ca5d72ecd156bac778fd0cbe7e0ff6b8662afd0853e1e6bc92bf86ba092a1e"
+}

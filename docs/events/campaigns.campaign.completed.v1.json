@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.campaign.completed`.",
+  "title": "CampaignCompletedV1",
+  "type": "object"
+}

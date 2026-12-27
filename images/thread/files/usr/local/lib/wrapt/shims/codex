@@ -1,0 +1,33 @@
+#!/bin/sh
+# Best-effort guard for a thread session already owned by threadd. Never alters argv.
+wrapt_resume=
+wrapt_command=
+wrapt_value=no
+for wrapt_arg do
+    if [ "$wrapt_value" = yes ]; then
+        wrapt_value=no
+        continue
+    fi
+    case "$wrapt_arg" in
+        --) break ;;
+        -c|--config|-m|--model|-p|--profile|-s|--sandbox|-a|--ask-for-approval|-C|--cd)
+            wrapt_value=yes; continue ;;
+        -*) continue ;;
+    esac
+    if [ -z "$wrapt_command" ]; then
+        [ "$wrapt_arg" = resume ] || break
+        wrapt_command=resume
+    else
+        wrapt_resume=$wrapt_arg
+        break
+    fi
+done
+if [ -n "$wrapt_resume" ] && [ -r /run/wrapt/threadd/driver.json ] &&
+    jq -e --arg session "$wrapt_resume" '
+        .agent == "codex" and .session_id == $session and
+        (.driver | type == "string" and . != "none" and . != "")
+    ' /run/wrapt/threadd/driver.json >/dev/null 2>&1; then
+    printf '%s\n' 'This session is driven by Wrapt. Use the agent window to continue in console.' >&2
+    exit 2
+fi
+exec /usr/local/bin/codex "$@"

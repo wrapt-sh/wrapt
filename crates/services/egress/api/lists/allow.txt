@@ -1,0 +1,38 @@
+# Default egress allow-list (ADR-0055 section 4, repo config, reviewed quarterly).
+# One host or `*.suffix` pattern per line; `#` starts a comment. Ports are fixed by the policy:
+# 443 for CONNECT and https, 80 for plain http. No model APIs: agents reach models only through
+# the driver entries Threads adds per thread. Docker Hub goes through the mirror, so it has no
+# entries here. Open items, deliberately absent until confirmed: Cursor's hosts and the ChatGPT
+# auth endpoints for Codex seat threads.
+
+# Package registries
+registry.npmjs.org
+registry.yarnpkg.com
+pypi.org
+files.pythonhosted.org
+proxy.golang.org
+sum.golang.org
+index.crates.io
+static.crates.io
+static.rust-lang.org
+repo.packagist.org
+repo.maven.apache.org
+archive.ubuntu.com
+security.ubuntu.com
+
+# Container registries
+ghcr.io
+pkg-containers.githubusercontent.com
+quay.io
+public.ecr.aws
+
+# GitHub
+github.com
+api.github.com
+codeload.github.com
+objects.githubusercontent.com
+raw.githubusercontent.com
+
+# Editor servers for `wrapt thread ssh`
+update.code.visualstudio.com
+*.vscode-cdn.net

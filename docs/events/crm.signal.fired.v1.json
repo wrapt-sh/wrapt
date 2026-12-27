@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "SignalModule": {
+      "description": "The module a signal or evidence link comes from (ADR-0081).",
+      "oneOf": [
+        {
+          "const": "web",
+          "description": "Web analytics.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "Product analytics.",
+          "type": "string"
+        },
+        {
+          "const": "revenue",
+          "description": "Revenue analytics.",
+          "type": "string"
+        },
+        {
+          "const": "ab",
+          "description": "A/B tests.",
+          "type": "string"
+        }
+      ]
+    },
+    "SignalRuleKey": {
+      "description": "The fixed signal rules (ADR-0081 Decision 5, CRM-FR-31).",
+      "oneOf": [
+        {
+          "const": "web_buying_signal",
+          "description": "A company reads buying pages.",
+          "type": "string"
+        },
+        {
+          "const": "product_account_created",
+          "description": "A product account was created and linked to a company.",
+          "type": "string"
+        },
+        {
+          "const": "product_health_dropped",
+          "description": "A product account's health dropped.",
+          "type": "string"
+        },
+        {
+          "const": "pilot_activity_drop",
+          "description": "A pilot's weekly active users dropped.",
+          "type": "string"
+        },
+        {
+          "const": "revenue_movement",
+          "description": "A revenue movement.",
+          "type": "string"
+        },
+        {
+          "const": "ab_exposure",
+          "description": "A company was exposed to an experiment.",
+          "type": "string"
+        },
+        {
+          "const": "ab_decision",
+          "description": "An experiment that exposed the company was decided.",
+          "type": "string"
+        }
+      ]
+    },
+    "SignalSeverity": {
+      "description": "How loudly a signal is announced (ADR-0081 Decision 5).",
+      "oneOf": [
+        {
+          "const": "info",
+          "description": "Shown in the Signals view only.",
+          "type": "string"
+        },
+        {
+          "const": "notify",
+          "description": "Also raised in the recipient's Inbox, under the daily cap.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.signal.fired`. A `revenue` signal carries no rule, severity or text, so the\nevent feed and realtime reveal no movement type or amount.",
+  "properties": {
+    "company": {
+      "description": "The company key.",
+      "type": "string"
+    },
+    "recipient": {
+      "description": "Who gets the Inbox notice, when anyone.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rule": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SignalRuleKey"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The rule; absent for a revenue signal."
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SignalSeverity"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The severity; absent for a revenue signal."
+    },
+    "signal_id": {
+      "description": "The signal id.",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/SignalModule",
+      "description": "The source module."
+    },
+    "text": {
+      "description": "The text; absent for a revenue signal.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "signal_id",
+    "company",
+    "source"
+  ],
+  "title": "SignalFiredV1",
+  "type": "object"
+}

@@ -1,0 +1,82 @@
+{
+  "$defs": {
+    "GoogleMeetRecording": {
+      "description": "One Google Meet recording as the event carries it: names, ids and times only. No meeting\ntitle, participant name or email, and not the Drive file's name.",
+      "properties": {
+        "conference_end": {
+          "description": "When the conference ended.",
+          "type": "string"
+        },
+        "conference_record": {
+          "description": "The conference record's resource name (`conferenceRecords/{record}`).",
+          "type": "string"
+        },
+        "conference_start": {
+          "description": "When the conference started.",
+          "type": "string"
+        },
+        "drive_file_id": {
+          "description": "The id of the recording's file in the owner's Drive.",
+          "type": "string"
+        },
+        "end": {
+          "description": "When the recording ended; the item's version (in milliseconds).",
+          "type": "string"
+        },
+        "meeting_code": {
+          "description": "The space's meeting code (`abc-mnop-xyz`), when Google gave one; it keys the match with\nthe calendar event's Meet link.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The recording's resource name (`conferenceRecords/{record}/recordings/{id}`).",
+          "type": "string"
+        },
+        "space": {
+          "description": "The meeting space's resource name (`spaces/{id}`).",
+          "type": "string"
+        },
+        "start": {
+          "description": "When the recording started.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "conference_record",
+        "space",
+        "conference_start",
+        "conference_end",
+        "start",
+        "end",
+        "drive_file_id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.google_meet_recording.synced` (version 1, CC1b D6): a Meet\nrecording is generated and in the connection owner's Drive. Meetings reads the file's\nmetadata and bytes through `GoogleMeetRecordings`.",
+  "properties": {
+    "connection_id": {
+      "description": "The connection the recording was found through.",
+      "type": "string"
+    },
+    "owner_user_id": {
+      "description": "The user who owns the connection.",
+      "type": "string"
+    },
+    "recording": {
+      "$ref": "#/$defs/GoogleMeetRecording",
+      "description": "The recording."
+    }
+  },
+  "required": [
+    "connection_id",
+    "owner_user_id",
+    "recording"
+  ],
+  "title": "GoogleMeetRecordingSyncedV1",
+  "type": "object"
+}

@@ -1,0 +1,5 @@
+libdep5	1.0-1	amd64	dep5src	1.0-2
+freetext	2.0-1	amd64		
+nocopyright	3.0	amd64		
+linkeddoc	4.0	arm64		
+multilic	5.0	amd64	multisrc	

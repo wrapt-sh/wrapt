@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.skill.created`, `threads.skill.updated` and `threads.skill.deleted`: names and\nversions only, never content, so the events are organisation-visible.",
+  "properties": {
+    "actor": {
+      "description": "Who made the change.",
+      "type": "string"
+    },
+    "id": {
+      "description": "The skill id.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The name.",
+      "type": "string"
+    },
+    "version": {
+      "description": "The latest content version number after the change.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "actor"
+  ],
+  "title": "SkillEventV1",
+  "type": "object"
+}

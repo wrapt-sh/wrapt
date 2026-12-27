@@ -1,0 +1,3 @@
+# Resolve shared helpers consistently for local checks and CI.
+external-sources=true
+source-path=SCRIPTDIR

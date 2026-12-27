@@ -1,0 +1,75 @@
+[package]
+name = "wrapt-revenue"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-revenue-api = { path = "../api" }
+wrapt-revenue-dbt = { path = "../dbt" }
+wrapt-crm-api = { path = "../../crm/api" }
+wrapt-directory-api = { path = "../../directory/api" }
+wrapt-shell-api = { path = "../../shell/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-analytics-api = { path = "../../analytics/api" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-clickhouse = { path = "../../../platform/clickhouse" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-integrations-api = { path = "../../../services/integrations/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-revenue-clickhouse = { path = "../clickhouse" }
+async-trait.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+axum.workspace = true
+bytes.workspace = true
+clickhouse.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+schemars.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+serde.workspace = true
+sha2.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+zstd.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[features]
+# In-memory fakes of the module's seams (`wrapt_revenue::testing`).
+testing = []
+
+[dev-dependencies]
+wrapt-clickhouse = { path = "../../../platform/clickhouse", features = ["testing"] }
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-revenue = { path = ".", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+insta.workspace = true
+http-body-util.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

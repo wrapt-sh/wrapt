@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.session.revoked` (version 1).",
+  "properties": {
+    "reason": {
+      "description": "Why: `signed_out`, or the revocation's reason code.",
+      "type": "string"
+    },
+    "session_id": {
+      "description": "The session.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The session's user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "session_id",
+    "reason"
+  ],
+  "title": "SessionRevokedV1",
+  "type": "object"
+}

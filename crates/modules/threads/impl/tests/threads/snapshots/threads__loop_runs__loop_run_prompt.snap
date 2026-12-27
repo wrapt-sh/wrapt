@@ -1,0 +1,29 @@
+---
+source: crates/modules/threads/impl/tests/threads/loop_runs.rs
+expression: "payload[\"text\"].as_str().unwrap()"
+---
+You are running a Wrapt loop run, started by the loop and not by a person. Nobody is watching this session: work on your own and do not ask questions.
+
+Run: L-6/run-42
+Loop: L-6
+Version: 3
+Mode: normal
+Trigger: schedule (schedule:2026-10-26T06:00:00Z)
+Last successful run: 2026-10-25T06:00:00Z
+Deadline: 2026-10-26T12:00:00Z
+
+Inputs (JSON):
+
+```json
+{
+  "limit": 5,
+  "project": "shop"
+}
+```
+
+Instructions:
+
+Triage the open bugs.
+Summarise {{what}} for the team.
+
+When you are done, call the MCP tool `loops.report_run` with a one-line `summary` (at most 500 characters) and an optional JSON `result`. If you cannot finish, report what blocked you.

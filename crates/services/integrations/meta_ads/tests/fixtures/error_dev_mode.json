@@ -1,0 +1,1 @@
+{"error": {"message": "Application request limit reached: the app is in development mode and can only access ad accounts of its roles.", "type": "OAuthException", "code": 200, "error_subcode": 1885183, "fbtrace_id": "AbCdEf"}}

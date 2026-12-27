@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.grant.changed` (version 1): a data-class grant (`kind: data_class`) or an\nagent grant (`kind: agent`) was granted, revoked or amended. The fields that do not apply to the kind\nare absent.",
+  "properties": {
+    "change": {
+      "description": "`granted`, `revoked` or `amended` (an agent grant's access changed; same grant id).",
+      "type": "string"
+    },
+    "data_class": {
+      "description": "The class's name (data-class grants).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "grant_id": {
+      "description": "The grant.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "`data_class` or `agent`.",
+      "type": "string"
+    },
+    "principal_id": {
+      "description": "The grantee (data-class grants).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "principal_kind": {
+      "description": "`user` or `group` (data-class grants).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "user_id": {
+      "description": "The user the agent acts for (agent grants).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "kind",
+    "change",
+    "grant_id"
+  ],
+  "title": "GrantChangedV1",
+  "type": "object"
+}

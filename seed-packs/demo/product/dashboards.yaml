@@ -1,0 +1,13 @@
+# The demo pack's dashboard: four metric cards of the pack's catalog, then its two insights.
+# A metric card names the metric's slug and namespace; an insight card names the insight.
+- slug: product-health
+  name: Product health
+  description: Adoption, activation and quality of the product.
+  namespace: demo
+  cards:
+    - { metric: weekly_active_workspaces, namespace: demo }
+    - { metric: activation_7d, namespace: demo }
+    - { metric: items_created_per_week, namespace: demo }
+    - { metric: item_completion_rate, namespace: demo }
+    - { insight: Activation funnel }
+    - { insight: Weekly retention by signup cohort }

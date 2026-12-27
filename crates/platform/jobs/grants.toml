@@ -1,0 +1,38 @@
+# What a module role needs to call wrapt-jobs (ADR-0002 enforcement 4, ADR-0007, KR6 plan D4).
+#
+# `wrapt_jobs::grants::required_grants()` parses this file; `cargo xtask` reads the same file
+# to lint and to generate the GRANT migrations of module, service and fixture crates
+# (`cargo xtask new-grants`). Privileges are never revoked by migrations, so a shorter list does
+# not stop startup: the startup check only reports a missing privilege.
+
+# PostgreSQL checks schema USAGE before any object privilege, and the bootstrap grants it only to
+# the schema's own role.
+[[schema]]
+name = "jobs"
+privileges = ["USAGE"]
+
+# `enqueue` INSERTs a job and, for a `unique_key`, SELECTs the id of the job already pending;
+# with an `ordering_key` it also reads the highest position of the key. No UPDATE or DELETE, and
+# nothing on jobs.queue, jobs.schedule or jobs.singleton: workers, the scheduler and the admin
+# functions run as harness_jobs.
+[[table]]
+name = "jobs.job"
+privileges = ["SELECT", "INSERT"]
+
+# `workflows().start` INSERTs the run in the module's transaction. Reads and state changes
+# run as harness_jobs; a module cannot SELECT, UPDATE or DELETE workflow rows (SV9 D2).
+[[table]]
+name = "jobs.workflow_run"
+privileges = ["INSERT"]
+
+# The engine INSERTs a step record alongside the step's module writes, committing them
+# atomically in the module-role transaction (SV9 D3).
+[[table]]
+name = "jobs.workflow_step"
+privileges = ["INSERT"]
+
+# `workflows().signal` INSERTs a signal alongside the signaller's domain change; delivery
+# consumes it later as harness_jobs (SV9 D5).
+[[table]]
+name = "jobs.workflow_signal"
+privileges = ["INSERT"]

@@ -1,0 +1,67 @@
+[package]
+name = "wrapt-gateway"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The console gateway (ADR-0053 gateway role, AG4): the mTLS gRPC tunnel server that threadd dials,
+# the browser `/console` and `/ssh` WebSockets, per-connection authorization against the core's
+# internal API, recordings and ports forwarding, and private previews. No core database (OR-21).
+# An outside binary: it links only wrapt-core/config/telemetry and -api crates (ADR-0002).
+
+[lib]
+name = "wrapt_gateway"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wrapt-gateway"
+path = "src/main.rs"
+
+[dependencies]
+wrapt-core = { path = "../../platform/core" }
+wrapt-config = { path = "../../platform/config" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+wrapt-console-api = { path = "../../services/console/api" }
+wrapt-tunnel-api = { path = "../../services/tunnel/api" }
+axum = { workspace = true, features = ["ws"] }
+base64.workspace = true
+bytes.workspace = true
+clap.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+http.workspace = true
+http-body.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+jiff.workspace = true
+jsonwebtoken.workspace = true
+prost.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "signal"] }
+tokio-stream.workspace = true
+tokio-util.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+ed25519-dalek.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tokio-tungstenite.workspace = true
+
+[lints]
+workspace = true

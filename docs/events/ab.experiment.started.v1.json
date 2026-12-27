@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.started`.",
+  "properties": {
+    "end_at": {
+      "default": null,
+      "description": "The planned end.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "phase": {
+      "description": "The first phase number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "started_at": {
+      "description": "When assignment started.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "phase",
+    "started_at"
+  ],
+  "title": "ExperimentStartedV1",
+  "type": "object"
+}

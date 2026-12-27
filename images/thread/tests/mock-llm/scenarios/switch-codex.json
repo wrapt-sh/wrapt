@@ -1,0 +1,15 @@
+{
+  "name": "switch-codex",
+  "marker": "[[scenario:switch-codex]]",
+  "steps": [
+    {
+      "if_history_contains": "remember the code word ",
+      "then": {
+        "text": "{{code_word}}"
+      },
+      "else": {
+        "text": "NO-HISTORY"
+      }
+    }
+  ]
+}

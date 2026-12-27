@@ -1,0 +1,122 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$defs": {
+    "OverrideKind": {
+      "description": "What an override overrides (PRD-09 REV-FR-23, D17).",
+      "oneOf": [
+        {
+          "const": "price",
+          "description": "A per-price classification override.",
+          "type": "string"
+        },
+        {
+          "const": "mrr",
+          "description": "An effective-dated MRR override of one subscription.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.override.created`: a price or an MRR override. `price_id` is set for\n`price`; `stripe_subscription_id` and the MRR fields for `mrr`.",
+  "properties": {
+    "currency": {
+      "default": null,
+      "description": "Currency (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "effective_from": {
+      "default": null,
+      "description": "First instant the override applies (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "effective_to": {
+      "default": null,
+      "description": "Exclusive end, open when absent (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "$ref": "#/$defs/OverrideKind",
+      "description": "Which kind of override."
+    },
+    "mrr_cents": {
+      "default": null,
+      "description": "Overridden MRR in minor units (`mrr`).",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "override_category": {
+      "default": null,
+      "description": "Category set by the override.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "override_kind": {
+      "default": null,
+      "description": "Kind set by the override.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "override_unlimited": {
+      "default": null,
+      "description": "Unlimited flag set by the override.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "price_id": {
+      "default": null,
+      "description": "Stripe price id (`price`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "default": null,
+      "description": "Stripe customer id (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stripe_subscription_id": {
+      "default": null,
+      "description": "Stripe subscription id (`mrr`).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "kind",
+    "source_id"
+  ],
+  "title": "OverrideCreatedV1",
+  "type": "object"
+}

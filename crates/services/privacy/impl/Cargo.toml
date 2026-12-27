@@ -1,0 +1,50 @@
+[package]
+name = "wrapt-privacy"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The privacy service (ADR-0019, SV7): requests, tombstones, the retention sweeper, legal holds,
+# retention overrides and consent records. The C15 handlers live with the modules; this crate
+# drives them through `wrapt-privacy-api`.
+
+[dependencies]
+wrapt-privacy-api = { path = "../api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+async-trait.workspace = true
+axum.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+garde.workspace = true
+hmac.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+rstest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

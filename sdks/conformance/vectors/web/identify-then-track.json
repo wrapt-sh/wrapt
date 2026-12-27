@@ -1,0 +1,137 @@
+{
+  "name": "identify-then-track",
+  "description": "identify sets userId on later messages",
+  "targets": ["web"],
+  "policy": {
+    "mode": "full",
+    "version": 1
+  },
+  "config": {
+    "mode": "web",
+    "release": "2026.10.1",
+    "environment": "staging"
+  },
+  "page": {
+    "url": "/pricing",
+    "cookies": {
+      "_hx_id": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b"
+    }
+  },
+  "calls": [
+    {
+      "method": "identify",
+      "args": [
+        "user-1",
+        {
+          "email": "jane@acme.example"
+        }
+      ]
+    },
+    {
+      "method": "track",
+      "args": [
+        "plan_selected",
+        {
+          "plan": "team"
+        }
+      ]
+    },
+    {
+      "method": "flush",
+      "args": []
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "page",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "anonymousId": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        "properties": "<any>",
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "web",
+            "release": "2026.10.1",
+            "environment": "staging"
+          },
+          "page": "<any>",
+          "screen": "<any>",
+          "locale": "<any>",
+          "consent": {
+            "analytics": "not_required",
+            "ad_storage": "unknown",
+            "ad_user_data": "unknown",
+            "ad_personalization": "unknown"
+          }
+        }
+      },
+      {
+        "type": "identify",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "anonymousId": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        "userId": "user-1",
+        "traits": {
+          "email": "jane@acme.example"
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "web",
+            "release": "2026.10.1",
+            "environment": "staging"
+          },
+          "page": "<any>",
+          "screen": "<any>",
+          "locale": "<any>",
+          "consent": {
+            "analytics": "not_required",
+            "ad_storage": "unknown",
+            "ad_user_data": "unknown",
+            "ad_personalization": "unknown"
+          }
+        }
+      },
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "anonymousId": "0190a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b",
+        "userId": "user-1",
+        "event": "plan_selected",
+        "properties": {
+          "plan": "team"
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "web",
+            "release": "2026.10.1",
+            "environment": "staging"
+          },
+          "page": "<any>",
+          "screen": "<any>",
+          "locale": "<any>",
+          "consent": {
+            "analytics": "not_required",
+            "ad_storage": "unknown",
+            "ad_user_data": "unknown",
+            "ad_personalization": "unknown"
+          }
+        }
+      }
+    ],
+    "match": "exact"
+  }
+}

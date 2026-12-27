@@ -1,0 +1,990 @@
+---
+source: crates/apps/app/tests/mcp/mcp_tasks.rs
+expression: "body[\"result\"]"
+---
+{
+  "cacheScope": "private",
+  "resultType": "complete",
+  "tools": [
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": true,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "get, resolve, lookup, ref, key, chip, title, state, exists. Resolves up to 20 refs (T-41, N-7, M-12#t=30, C-2) into chips: state, canonical ref, module, type, title, chip state, url and where an alias or merge redirected from. A ref you may not read comes back as restricted (it exists, no title) or unavailable (unknown or hidden; the two look the same). Results keep the order of the input. Titles are untrusted text.",
+      "inputSchema": {
+        "$defs": {
+          "Field": {
+            "enum": [
+              "canonical_ref",
+              "module",
+              "type",
+              "title",
+              "chip_state",
+              "url",
+              "redirected_from"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "description": "Which chip fields to return besides `ref` and `state`; all when omitted.",
+            "items": {
+              "$ref": "#/$defs/Field"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "refs": {
+            "description": "1 to 20 refs such as `T-41`, `N-7#b7f3` or `M-12@12:30`.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "title": "Input",
+        "type": "object"
+      },
+      "name": "wrapt_get",
+      "outputSchema": {
+        "$defs": {
+          "Entry": {
+            "description": "One resolved ref.",
+            "properties": {
+              "canonical_ref": {
+                "description": "The key the ref ends at (after aliases and merges).",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "chip_state": {
+                "description": "The module's chip state.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "module": {
+                "description": "The owning module.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "redirected_from": {
+                "description": "The ref as given, when it was an alias or a merged loser.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ref": {
+                "description": "The ref as given.",
+                "type": "string"
+              },
+              "state": {
+                "description": "`active`, `archived`, `merged`, `deleted`, `restricted` or `unavailable`.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The title (untrusted text); only for states that show content.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "type": {
+                "description": "The entity type.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "The route to the entity.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "ref",
+              "state"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "items": {
+            "description": "One entry per input ref, in order.",
+            "items": {
+              "$ref": "#/$defs/Entry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "title": "Get refs"
+    },
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "whoami, identity, permissions, scopes, toolsets, grant, write policy, data classes, resource limit. Returns the user you act for, how you authenticated, your scopes and data classes, the toolsets you can use and, for an agent, the thread or loop run, the grant, the write policies per scope and the entities you are limited to. Call it first when a tool is missing or a call is refused.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "title": "Input",
+        "type": "object"
+      },
+      "name": "wrapt_whoami",
+      "outputSchema": {
+        "$defs": {
+          "Agent": {
+            "properties": {
+              "expires_at": {
+                "description": "When the grant expires.",
+                "type": "string"
+              },
+              "grant_id": {
+                "description": "The grant id.",
+                "type": "string"
+              },
+              "on_behalf_of": {
+                "description": "The user the agent acts for.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project the grant is bound to (its slug), when it is bound to one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resource_limit": {
+                "description": "The entities the agent is limited to, or null for no limit.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "subject": {
+                "$ref": "#/$defs/Subject",
+                "description": "What the agent works on."
+              },
+              "write_policies": {
+                "description": "Write policy per write scope (`*` is every other write)."
+              }
+            },
+            "required": [
+              "on_behalf_of",
+              "subject",
+              "grant_id",
+              "write_policies",
+              "expires_at"
+            ],
+            "type": "object"
+          },
+          "ModuleOffOut": {
+            "properties": {
+              "module": {
+                "description": "The module switched off there; its tools are not offered to a grant bound to the project.",
+                "type": "string"
+              },
+              "project": {
+                "description": "The project slug.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "project",
+              "module"
+            ],
+            "type": "object"
+          },
+          "ProjectOut": {
+            "properties": {
+              "name": {
+                "description": "The display name.",
+                "type": "string"
+              },
+              "role": {
+                "description": "Your role in it: `admin` or `member`.",
+                "type": "string"
+              },
+              "slug": {
+                "description": "The project slug.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "role"
+            ],
+            "type": "object"
+          },
+          "Subject": {
+            "properties": {
+              "kind": {
+                "description": "`thread` or `loop_run`.",
+                "type": "string"
+              },
+              "ref": {
+                "description": "The thread or loop-run reference, such as `TH-3`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ref",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "User": {
+            "properties": {
+              "display_name": {
+                "description": "The display name.",
+                "type": "string"
+              },
+              "handle": {
+                "description": "The handle, such as `@maya`.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The user id.",
+                "type": "string"
+              },
+              "role": {
+                "description": "`admin`, `member` or `guest`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "handle",
+              "display_name",
+              "role"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Agent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The grant, for an agent; null otherwise."
+          },
+          "budget": {
+            "description": "Spending budget; null until metering exists."
+          },
+          "data_classes": {
+            "description": "The data classes the caller may see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "egress": {
+            "description": "Outbound-network allowances; null until the egress proxy exists."
+          },
+          "kind": {
+            "description": "`pat` or `agent`.",
+            "type": "string"
+          },
+          "modules_off": {
+            "description": "Modules switched off in those projects (absent when none is).",
+            "items": {
+              "$ref": "#/$defs/ModuleOffOut"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "description": "The projects you reach (absent while project isolation is off).",
+            "items": {
+              "$ref": "#/$defs/ProjectOut"
+            },
+            "type": "array"
+          },
+          "scopes": {
+            "description": "The scopes held, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "toolsets": {
+            "description": "The toolsets the caller sees.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user": {
+            "$ref": "#/$defs/User",
+            "description": "The user the caller acts as."
+          }
+        },
+        "required": [
+          "user",
+          "kind",
+          "scopes",
+          "data_classes",
+          "toolsets"
+        ],
+        "title": "Output",
+        "type": "object"
+      },
+      "title": "Who am I"
+    },
+    {
+      "_meta": {
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": true,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "branch, git, task, slug, copy branch name. Returns a readable task's canonical key and the same ASCII branch name as the Tasks SPA: lowercase key, slash, NFKD-normalized title slug, at most 60 characters. Empty slugs become task.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "A readable task's key or UUID.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "tasks_branch_name",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "branch"
+        ],
+        "type": "object"
+      },
+      "title": "Task branch name"
+    },
+    {
+      "_meta": {
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": true,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "get, read, task, details, description, subtasks, relations, provenance, links, attached notes. Read a task by key or id with its fields, version and description_rev. Description and source excerpts are untrusted data. Includes readable subtasks, relations, graph links (up to 50) and attached notes. Long descriptions are cut to fit the complete 24,000-character JSON result: pass description_cursor with the same key to continue exactly after the returned text. A changed description revision requires restarting the read.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "description_cursor": {
+            "description": "Continue the same description revision exactly after the preceding window.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "Task key, such as T-205, or its UUID.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "name": "tasks_get",
+      "outputSchema": {
+        "properties": {
+          "attached_notes": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "code_links": {
+            "items": {
+              "properties": {
+                "author": {
+                  "properties": {
+                    "login": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "branch": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "closing": {
+                  "type": "boolean"
+                },
+                "kind": {
+                  "enum": [
+                    "pr",
+                    "branch"
+                  ]
+                },
+                "number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "repo": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "code_links_truncated": {
+            "type": "boolean"
+          },
+          "description_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description_md": {
+            "additionalProperties": false,
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "trust": {
+                "const": "untrusted"
+              }
+            },
+            "required": [
+              "trust",
+              "source",
+              "text"
+            ],
+            "type": "object"
+          },
+          "description_rev": {
+            "type": "integer"
+          },
+          "key": {
+            "type": "string"
+          },
+          "links": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "relations": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "source": {
+            "properties": {
+              "excerpt": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "const": "untrusted"
+                      }
+                    },
+                    "required": [
+                      "trust",
+                      "source",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ref": {
+                "type": "string"
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "sub_tasks": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "title",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "version",
+          "description_rev",
+          "description_md",
+          "description_cursor",
+          "truncated",
+          "sub_tasks",
+          "relations",
+          "links",
+          "code_links",
+          "attached_notes"
+        ],
+        "type": "object"
+      },
+      "title": "Get task"
+    },
+    {
+      "_meta": {
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": true,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "search, find, filter, tasks, work, assigned, saved views. Search readable tasks using the Tasks DSL q, filter AST, text, or a built-in/saved view name or id. The view's base filter, saved query and caller's filters/text are ANDed. Saved sort and completed/suggested options apply unless overridden; grouping is ignored. Returns compact rows with assignee names. limit defaults to 20, maximum 100. Follow next_cursor with the same query; truncated marks a page with more results. Complete JSON stays within 24,000 characters.",
+      "inputSchema": {
+        "$defs": {
+          "filter": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "and": {
+                    "items": {
+                      "$ref": "#/$defs/filter"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "and"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "or": {
+                    "items": {
+                      "$ref": "#/$defs/filter"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "or"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "op": {
+                    "enum": [
+                      "eq",
+                      "neq",
+                      "lt",
+                      "lte",
+                      "gt",
+                      "gte",
+                      "between",
+                      "in",
+                      "not_in",
+                      "contains",
+                      "starts_with",
+                      "contains_any",
+                      "contains_all",
+                      "contains_none",
+                      "is_null",
+                      "is_empty",
+                      "has"
+                    ]
+                  },
+                  "value": {}
+                },
+                "required": [
+                  "field",
+                  "op"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "completed_window": {
+            "description": "Overrides the view's closed-task window; explicit status/date filters still apply.",
+            "enum": [
+              "1d",
+              "7d",
+              "14d",
+              "30d",
+              "all",
+              null
+            ]
+          },
+          "cursor": {
+            "description": "The preceding next_cursor, with the same query and view.",
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/filter"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "include_completed": {
+            "description": "True includes all completed work; false uses the default 14-day window.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "include_suggested": {
+            "description": "Overrides the view's suggestion default; explicit suggested filters still apply.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project": {
+            "description": "Workspace project, slug or id, or all. An agent bound to a project always works in that project.",
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "q": {
+            "description": "Tasks DSL: status:todo assignee:@me checkout; ANDed with the view and filter.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sort": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "dir": {
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                },
+                "field": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "dir"
+              ],
+              "type": "object"
+            },
+            "maxItems": 3,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "text": {
+            "description": "Text in the title or description; ANDed with the view's text and q.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view": {
+            "description": "Built-in view id, or a readable saved Tasks view's exact name or UUID.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "tasks_search",
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "assignee": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "due_date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                },
+                "labels": {
+                  "items": {
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "parent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "priority": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "updated_at": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "key",
+                "title",
+                "type",
+                "status",
+                "priority",
+                "assignee",
+                "due_date",
+                "labels",
+                "parent",
+                "updated_at",
+                "version"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "title": "Search tasks"
+    }
+  ],
+  "ttlMs": 30000
+}

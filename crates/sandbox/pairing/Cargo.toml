@@ -1,0 +1,46 @@
+[package]
+name = "wrapt-runner-pairing"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The OV4b runner pairing protocol: keys, codes, the code handshake, claim and status signatures, request proofs and discovery"
+
+# A pure protocol library shared by the core (wrapt-threads) and the machine (wrapt-sandbox). It
+# links third-party crates only (ADR-0002; xtask classifies it like an SDK).
+
+[lib]
+name = "wrapt_runner_pairing"
+path = "src/lib.rs"
+
+[features]
+default = []
+server = ["dep:axum", "dep:tokio"]
+client = ["dep:reqwest", "dep:tokio"]
+discovery = ["dep:mdns-sd"]
+
+[dependencies]
+argon2.workspace = true
+axum = { workspace = true, optional = true }
+base64.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
+mdns-sd = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true, features = ["json"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ssh-key.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+tokio = { workspace = true, optional = true, features = ["net"] }
+
+[dev-dependencies]
+rustls.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["net", "macros", "rt"] }
+
+[lints]
+workspace = true

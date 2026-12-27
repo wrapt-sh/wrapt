@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO graph.prefix (prefix, module, entity_type, autodetect, children) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (prefix) DO UPDATE SET autodetect = EXCLUDED.autodetect, children = EXCLUDED.children",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "327acb179f8488799d4d1b24980d074adc492a400b2f8b2010dd3d223d3e4944"
+}

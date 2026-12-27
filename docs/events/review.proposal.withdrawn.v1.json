@@ -1,0 +1,185 @@
+{
+  "$defs": {
+    "ProposalClass": {
+      "description": "The proposal's rendering and application class.",
+      "oneOf": [
+        {
+          "const": "entity_patch",
+          "description": "Changes to entity fields.",
+          "type": "string"
+        },
+        {
+          "const": "entity_create",
+          "description": "A new entity.",
+          "type": "string"
+        },
+        {
+          "const": "long_text",
+          "description": "A Markdown field replacement.",
+          "type": "string"
+        },
+        {
+          "const": "outbound_action",
+          "description": "An external action requiring human review.",
+          "type": "string"
+        }
+      ]
+    },
+    "ProposalState": {
+      "description": "A proposal's durable state (ADR-0090).",
+      "oneOf": [
+        {
+          "const": "pending",
+          "description": "Waiting for a decision or a policy attempt.",
+          "type": "string"
+        },
+        {
+          "const": "approved",
+          "description": "Approved by a person; application is in progress.",
+          "type": "string"
+        },
+        {
+          "const": "applied",
+          "description": "Applied after human approval.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Application certainly failed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "Rejected by a reviewer.",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "Expired without a decision.",
+          "type": "string"
+        },
+        {
+          "const": "withdrawn",
+          "description": "Withdrawn or superseded.",
+          "type": "string"
+        },
+        {
+          "const": "auto_applied",
+          "description": "Applied by policy.",
+          "type": "string"
+        },
+        {
+          "const": "reverted",
+          "description": "The applied change was undone.",
+          "type": "string"
+        }
+      ]
+    },
+    "RejectReason": {
+      "description": "The closed reason for a rejection; module detail codes are separate.",
+      "oneOf": [
+        {
+          "const": "wrong",
+          "description": "The change is incorrect.",
+          "type": "string"
+        },
+        {
+          "const": "low_quality",
+          "description": "The change is below the required quality.",
+          "type": "string"
+        },
+        {
+          "const": "not_needed",
+          "description": "The change is unnecessary.",
+          "type": "string"
+        },
+        {
+          "const": "duplicate",
+          "description": "Another proposal already covers it.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Another reason, explained in the decision note.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of every `review.proposal.*` event (version 1, D12). The subject and ACL are the\ntarget's; notes, values and messages never appear here.",
+  "properties": {
+    "class": {
+      "$ref": "#/$defs/ProposalClass",
+      "description": "Rendering class."
+    },
+    "created_by": {
+      "description": "Accountable user.",
+      "type": "string"
+    },
+    "decided_by": {
+      "description": "`user`, `policy` or null.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "description": "Proposal id.",
+      "type": "string"
+    },
+    "key": {
+      "description": "Human key.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "Registered kind.",
+      "type": "string"
+    },
+    "reason_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RejectReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Closed rejection reason, if any."
+    },
+    "reviewers": {
+      "description": "Reviewers and notice recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "source_id": {
+      "description": "Resolved source entity for related activity.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_ref": {
+      "description": "Derived source identity.",
+      "type": "string"
+    },
+    "state": {
+      "$ref": "#/$defs/ProposalState",
+      "description": "Resulting state."
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "kind",
+    "class",
+    "state",
+    "source_ref",
+    "created_by",
+    "reviewers"
+  ],
+  "title": "ProposalEventV1",
+  "type": "object"
+}

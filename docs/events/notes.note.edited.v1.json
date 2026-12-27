@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "EditAuthor": {
+      "description": "One author of an edit.",
+      "properties": {
+        "agent": {
+          "description": "The agent's reference (`TH-1`) when an agent wrote.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user_id": {
+          "description": "The accountable user.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.edited`.",
+  "properties": {
+    "agent_edit_id": {
+      "description": "The agent edit that produced the change, when one did.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "authors": {
+      "description": "Who wrote in the projected range.",
+      "items": {
+        "$ref": "#/$defs/EditAuthor"
+      },
+      "type": "array"
+    },
+    "blocks_changed": {
+      "description": "How many blocks changed.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "doc_version": {
+      "description": "The document version projected.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "authors",
+    "blocks_changed",
+    "doc_version"
+  ],
+  "title": "NoteEditedV1",
+  "type": "object"
+}

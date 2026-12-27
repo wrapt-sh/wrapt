@@ -1,0 +1,1386 @@
+/*
+ * The look of setup (ADR-0130 section 14), ported from the mockup's `.ob3` rules
+ * (`mockup/styles.css`, `mockup/onboarding-v3.css`). Only setup loads this file, so its glow and its
+ * gradients stay out of the app. Class names are the mockup's, so the two compare. Its colours are
+ * the `--ob3-*` tokens of `packages/ui/src/tokens.css`.
+ */
+
+/* ------------------------------------------------------------------ the page and its glow, which grows with progress (--p) */
+.ob3-root {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.ob3-root::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: -8%;
+  right: -8%;
+  bottom: -90px;
+  height: calc(200px + 300px * var(--p, 0));
+  pointer-events: none;
+  filter: blur(44px);
+  background:
+    radial-gradient(38% 100% at 12% 100%, var(--ob3-glow-1), transparent 72%),
+    radial-gradient(36% 100% at 38% 100%, var(--ob3-glow-2), transparent 72%),
+    radial-gradient(36% 100% at 64% 100%, var(--ob3-glow-3), transparent 72%),
+    radial-gradient(38% 100% at 90% 100%, var(--ob3-glow-4), transparent 72%);
+  transition: height 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.ob3-page {
+  flex: 1 0 auto;
+  width: min(900px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 22px 0 24px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ob3-page:focus {
+  outline: none;
+}
+.ob3 button {
+  cursor: pointer;
+}
+.ob3 button:disabled {
+  cursor: not-allowed;
+}
+.ob3 button:focus-visible,
+.ob3 summary:focus-visible,
+.ob3 a:focus-visible {
+  outline: 2px solid var(--ob3-blue);
+  outline-offset: 2px;
+}
+.ob3 .mono {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+.ob3 .faint {
+  color: var(--fg-3);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ the head of a screen */
+.ob3-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 34px;
+}
+.ob3 h1 {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--fg);
+  font-size: 44px;
+  font-weight: 500;
+  letter-spacing: -0.034em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.ob3-sub {
+  margin: 12px 0 0;
+  max-width: 60ch;
+  color: var(--fg-2);
+  font-size: 18px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.ob3-head.dense {
+  margin-bottom: 24px;
+}
+.ob3-head.dense h1 {
+  font-size: 36px;
+}
+.ob3-logo {
+  display: block;
+  margin-bottom: 24px;
+}
+.ob3-state {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  color: var(--good-ink);
+  background: color-mix(in oklab, var(--good) 14%, transparent);
+}
+.ob3-state.warn {
+  color: var(--bad-ink);
+  background: color-mix(in oklab, var(--bad) 13%, transparent);
+}
+
+/* ------------------------------------------------------------------ icons and drawings */
+.ob3-g {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ob3-state .ob3-g {
+  stroke-width: 1.9;
+}
+.ob3-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--fg-2);
+}
+.ob3-ic.letter {
+  width: auto;
+  min-width: 24px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.ob3-draw {
+  position: absolute;
+  z-index: 1;
+  inset: 7%;
+  display: block;
+  width: 86%;
+  height: 86%;
+  overflow: visible;
+  filter: drop-shadow(0 3px 5px var(--ob3-lift));
+}
+.ob3-draw .dv {
+  fill: var(--ob3-dv);
+  stroke: var(--ob3-dv-l);
+  stroke-width: 0.8;
+}
+.ob3-draw .sc {
+  fill: var(--ob3-sc);
+}
+.ob3-draw .sc.off {
+  fill: var(--ob3-sc-off);
+}
+.ob3-draw .hr {
+  fill: none;
+  stroke: var(--ob3-dv-l);
+  stroke-width: 0.7;
+}
+.ob3-draw .mu {
+  fill: var(--ob3-mu);
+}
+.ob3-draw .fi {
+  fill: var(--fg);
+}
+.ob3-draw .lk {
+  fill: none;
+  stroke: var(--fg);
+  stroke-opacity: 0.45;
+  stroke-width: 1.1;
+  stroke-dasharray: 0.1 3.2;
+  stroke-linecap: round;
+}
+.ob3-draw .on {
+  fill: var(--ob3-live);
+}
+
+/* ------------------------------------------------------------------ panels */
+.ob3-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: 20px;
+  background: var(--ob3-panel);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+  text-align: left;
+}
+.ob3-panel.fit {
+  width: auto;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.ob3-panel.center {
+  align-items: stretch;
+  width: min(620px, 100%);
+}
+.ob3-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ob3-lab {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  color: var(--fg-3);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ob3-sep {
+  flex: none;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--line-2);
+  opacity: 0.7;
+}
+.ob3-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  width: min(820px, 100%);
+}
+.ob3-callout {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  width: min(620px, 100%);
+}
+.ob3-callout b {
+  display: block;
+  font-size: 15.5px;
+}
+.ob3-callout span span {
+  display: block;
+  margin-top: 2px;
+  color: var(--fg-3);
+  font-size: 13.5px;
+}
+
+/* ------------------------------------------------------------------ picture choices */
+.ob3-pics {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 3), 244px);
+  justify-content: center;
+  gap: 14px;
+}
+.ob3-pic {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 7px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--ob3-tile);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+  color: var(--fg-2);
+  transition: box-shadow 0.15s;
+}
+.ob3-pic:hover:not(:disabled) {
+  box-shadow: 0 0 0 1px var(--ob3-tile-line-h);
+}
+.ob3-pic[aria-checked='true'],
+.ob3-pic[aria-checked='true']:hover:not(:disabled) {
+  box-shadow: 0 0 0 1.5px var(--ob3-blue);
+}
+.ob3-pic:disabled {
+  opacity: 0.5;
+}
+.ob3-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10.5;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--ob3-sunk);
+}
+.ob3-thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 120% at 8% 100%, var(--ob3-bloom-1), transparent 62%),
+    radial-gradient(110% 120% at 50% 110%, var(--ob3-bloom-2), transparent 60%),
+    radial-gradient(110% 120% at 100% 100%, var(--ob3-bloom-3), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.ob3-pic[aria-checked='true'] .ob3-thumb::after {
+  opacity: 1;
+}
+.ob3-badge {
+  position: absolute;
+  z-index: 2;
+  top: 11px;
+  left: 12px;
+  color: var(--fg-3);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ob3-w {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 10px 10px;
+  text-align: left;
+}
+.ob3-pl {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.ob3-pd {
+  color: var(--fg-3);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ob3-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--ob3-on);
+}
+.ob3-mark .ob3-g {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+.ob3-thumb .ob3-mark {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+}
+[aria-checked='true'] .ob3-mark {
+  background: var(--ob3-blue);
+}
+
+/* ------------------------------------------------------------------ small choices and cards */
+.ob3-opts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ob3-opts.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ob3-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ob3-tile);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+  color: var(--fg);
+  text-align: left;
+}
+.ob3-opt[aria-checked='true'] {
+  box-shadow: 0 0 0 1.5px var(--ob3-blue);
+}
+.ob3-ot {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ob3-od {
+  display: block;
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.ob3-presets {
+  width: min(900px, 100%);
+  margin-bottom: 14px;
+}
+.ob3-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr));
+  gap: 6px;
+}
+.ob3-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border: 0;
+  border-radius: 15px;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+}
+.ob3-cards > .ob3-card + .ob3-card::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  left: -3.5px;
+  width: 1px;
+  background: var(--line-2);
+  opacity: 0.8;
+}
+.ob3-card.sel {
+  width: min(420px, 100%);
+}
+.ob3-card.sel:hover,
+.ob3-card.sel[aria-checked='true'] {
+  background: var(--ob3-tile);
+}
+.ob3-card.sel[aria-checked='true'] {
+  box-shadow: 0 0 0 1.5px var(--ob3-blue);
+}
+.ob3-card.sel .ob3-mark {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+.ob3-card > .ob3-pill {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+}
+.ob3-card.sel > .ob3-pill {
+  position: static;
+}
+.ob3-ct {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ob3-cd {
+  max-width: 34ch;
+  color: var(--fg-3);
+  font-size: 13.5px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.ob3-pastes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
+}
+.ob3-paste,
+.ob3-coderow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.ob3 .ob3-paste .input,
+.ob3 .ob3-coderow .input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.ob3 .ob3-paste .input {
+  height: 36px;
+}
+
+/* ------------------------------------------------------------------ pills and buttons */
+.ob3-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ob3-pill.good {
+  background: color-mix(in oklab, var(--good) 16%, transparent);
+  box-shadow: none;
+  color: var(--good-ink);
+}
+.ob3-pill.warn {
+  background: color-mix(in oklab, var(--warn) 20%, transparent);
+  box-shadow: none;
+  color: var(--warn-ink);
+}
+.ob3-pill.bad {
+  background: color-mix(in oklab, var(--bad) 14%, transparent);
+  box-shadow: none;
+  color: var(--bad-ink);
+}
+.ob3-pill.rec {
+  padding: 0;
+  box-shadow: none;
+}
+.ob3-soft {
+  display: inline-block;
+  padding: 7px 18px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--ob3-soft);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ob3-soft:hover:not(:disabled) {
+  background: var(--ob3-soft-h);
+}
+.ob3-soft.strong {
+  background: var(--ob3-blue);
+  color: var(--ob3-on);
+}
+.ob3-soft.strong:hover:not(:disabled) {
+  background: var(--ob3-blue-h);
+}
+.ob3-soft:disabled {
+  opacity: 0.6;
+}
+.ob3-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 32px;
+}
+.ob3-cta {
+  height: 48px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--ob3-blue);
+  color: var(--ob3-on);
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ob3-cta:hover:not(:disabled) {
+  background: var(--ob3-blue-h);
+}
+.ob3-cta:disabled {
+  background: var(--ob3-off);
+}
+.ob3-back {
+  flex: none;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--fg-2);
+  font-size: 15px;
+  font-weight: 500;
+}
+.ob3-back:hover:not(:disabled) {
+  background: var(--ob3-soft);
+  color: var(--fg);
+}
+.ob3-skip {
+  margin-top: 14px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ob3-skip:hover {
+  text-decoration: underline;
+}
+.ob3-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 13px;
+}
+/* The dot is small; the button around it is a fair target. */
+.ob3-dots button {
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ob3-dots button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-2);
+  transition: background 0.2s;
+}
+.ob3-dots button.v::before {
+  background: var(--fg-3);
+  opacity: 0.7;
+}
+.ob3-dots button.cur::before {
+  background: var(--fg);
+  opacity: 1;
+}
+.ob3-dots button:disabled {
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ lines, notes and the (i) */
+.ob3-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  max-width: 86ch;
+  margin: 14px 0 0;
+  color: var(--fg-2);
+  font-size: 13.5px;
+  text-wrap: balance;
+}
+.ob3-line.faint {
+  color: var(--fg-3);
+  font-weight: 500;
+}
+.ob3-line.bad {
+  color: var(--bad-ink);
+}
+.ob3-line + .ob3-line {
+  margin-top: 6px;
+}
+/* It keeps its place, so what is above does not move under the pointer. */
+.ob3-line.gone {
+  visibility: hidden;
+}
+.ob3-note {
+  margin: 18px 0 0;
+  color: var(--fg-3);
+  font-size: 13.5px;
+}
+.ob3-note + .ob3-nav {
+  margin-top: 14px;
+}
+.ob3-info {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: middle;
+}
+.ob3-info summary {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.3px currentColor;
+  color: var(--fg-3);
+  font: 600 10.5px/1 var(--font);
+  list-style: none;
+  cursor: pointer;
+}
+.ob3-info summary::-webkit-details-marker {
+  display: none;
+}
+.ob3-info summary:hover,
+.ob3-info[open] summary {
+  color: var(--fg);
+}
+.ob3-pop {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 13px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  text-wrap: pretty;
+}
+
+/* ------------------------------------------------------------------ forms */
+.ob3-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 16px;
+  width: min(640px, 100%);
+}
+.ob3-form.one {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(540px, 100%);
+}
+.ob3-form .wide {
+  grid-column: 1 / -1;
+}
+.ob3-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ob3-field.row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 320px);
+  align-items: center;
+  gap: 6px 12px;
+}
+.ob3-field.row > :is(.ob3-hint, .ob3-bad) {
+  grid-column: 2;
+}
+.ob3-field label {
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.ob3 .input,
+.ob3 .textarea {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--ob3-tile);
+  color: var(--fg);
+  font-size: 15px;
+}
+.ob3 .textarea {
+  height: auto;
+  padding: 10px 13px;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.ob3 .input::placeholder,
+.ob3 .textarea::placeholder {
+  color: var(--fg-3);
+}
+.ob3 .input:focus,
+.ob3 .textarea:focus {
+  border-color: var(--ob3-blue);
+  outline: 3px solid color-mix(in oklab, var(--ob3-blue) 28%, transparent);
+  outline-offset: 0;
+}
+.ob3 [aria-invalid='true'] {
+  border-color: var(--bad-ink);
+}
+.ob3-hint {
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.ob3-bad {
+  margin: 0;
+  color: var(--bad-ink);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.ob3-pw {
+  position: relative;
+}
+.ob3 .ob3-pw .input {
+  padding-right: 64px;
+}
+.ob3-pw button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  padding: 5px 9px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ob3-pw button:hover {
+  background: var(--ob3-soft);
+  color: var(--fg);
+}
+.ob3-bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line);
+}
+.ob3-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--warn);
+  transition: width 0.15s;
+}
+.ob3-bar[data-s='short'] i {
+  background: var(--bad);
+}
+.ob3-bar[data-s='strong'] i {
+  background: var(--good);
+}
+.ob3-checkline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--fg);
+  font-size: 14px;
+}
+.ob3-checkline input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--ob3-blue);
+}
+
+/* ------------------------------------------------------------------ lists, chips and the review */
+.ob3-list {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  background: var(--ob3-tile);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+}
+.ob3-lrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.ob3-lrow + .ob3-lrow {
+  border-top: 1px solid var(--line);
+}
+.ob3-lt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ob3-lt b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.ob3-lt span {
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.ob3-pg {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.ob3-pg.top {
+  align-items: start;
+}
+.ob3-pg + .ob3-pg {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in oklab, var(--line-2) 70%, transparent);
+}
+.ob3-pg .ob3-lab {
+  gap: 2px 6px;
+}
+.ob3-pg .ob3-lab .faint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+.ob3-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.ob3-chips.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ob3-chips.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ob3-chips.one {
+  grid-template-columns: minmax(0, 320px);
+}
+.ob3-chips.scroll {
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 1px;
+}
+.ob3-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ob3-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--ob3-tile);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+  color: var(--fg-2);
+  font-size: 13.5px;
+  font-weight: 450;
+  text-align: left;
+}
+.ob3-chip[aria-pressed='true'] {
+  background: var(--ob3-chip-on);
+  box-shadow: none;
+  color: var(--fg);
+  font-weight: 500;
+}
+.ob3-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.ob3-ci {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--fg-3);
+}
+.ob3-chip[aria-pressed='true'] .ob3-ci {
+  color: var(--fg);
+}
+.ob3-cl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ob3-wdot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--ob3-flag-ink);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.ob3-chip .ob3-wdot {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  box-shadow: 0 0 0 2px var(--ob3-tile);
+}
+.ob3-sum {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ob3-sum li {
+  display: grid;
+  grid-template-columns: 30px 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 0;
+}
+.ob3-sum li + li {
+  border-top: 1px solid color-mix(in oklab, var(--line-2) 60%, transparent);
+}
+.ob3-sum .k {
+  color: var(--fg-3);
+  font-size: 13.5px;
+}
+.ob3-sum .v {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ob3-sum .ob3-soft,
+.ob3-copy .ob3-soft {
+  padding: 4px 12px;
+  font-size: 12.5px;
+}
+.ob3-plan {
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: 28px;
+  color: var(--fg-2);
+  font-size: 13.5px;
+  list-style: none;
+  counter-reset: plan;
+}
+.ob3-plan li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  break-inside: avoid;
+  counter-increment: plan;
+}
+.ob3-plan li::before {
+  content: counter(plan);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ob3-tile);
+  box-shadow: 0 0 0 1px var(--ob3-tile-line);
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ob3-nowd {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.ob3-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------------ setting up: the list, and what a step needs under its line */
+.ob3-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(500px, 100%);
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  list-style: none;
+  text-align: left;
+}
+.ob3-steps.solo {
+  width: min(340px, 100%);
+}
+/* The short list of "Just me" is centred by its text; an open step needs the whole width. */
+.ob3-steps.solo:not(:has(.ob3-do)) {
+  width: min(258px, 100%);
+}
+.ob3-steps li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 5px 0;
+  color: var(--fg-3);
+}
+.ob3-steps li > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.ob3-steps li.ok {
+  color: var(--fg-2);
+}
+.ob3-steps li.cur {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ob3-m {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  font-size: 13px;
+  font-weight: 800;
+}
+.ob3-m.ok,
+.ob3-m.bad,
+.ob3-m.no,
+.ob3-m.run {
+  box-shadow: none;
+}
+.ob3-m.ok {
+  color: var(--good-ink);
+}
+.ob3-m.bad {
+  color: var(--bad-ink);
+}
+.ob3-m.run {
+  border: 2px solid color-mix(in oklab, var(--ob3-blue) 22%, transparent);
+  border-top-color: var(--ob3-blue);
+  animation: ob3-spin 0.8s linear infinite;
+}
+@keyframes ob3-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ob3-do {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 0 12px 30px;
+  font-weight: 400;
+}
+.ob3-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(620px, 100%);
+  margin-top: 18px;
+  text-align: left;
+}
+.ob3-links .ob3-lab .ob3-soft {
+  margin-left: auto;
+}
+.ob3-links .ob3-lt .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ob3-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+.ob3-fact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 340px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 16px;
+  background: var(--ob3-panel);
+  text-align: left;
+}
+.ob3-fact > span {
+  min-width: 0;
+}
+.ob3-fact .k {
+  display: block;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.ob3-fact b {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.ob3-field.row + .ob3-pg {
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in oklab, var(--line-2) 70%, transparent);
+}
+.ob3-fact a {
+  color: var(--ob3-blue);
+}
+.ob3-later {
+  color: var(--warn-ink);
+}
+
+/* ------------------------------------------------------------------ "How to get a key" */
+.ob3-copy {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 12px;
+  background: var(--ob3-sunk);
+}
+.ob3-copy code {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  font: 12px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ob3.ob3-modal {
+  width: min(640px, calc(100% - 32px));
+  border-radius: 26px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* The steps have their own Close, beside the button that leads on. */
+.ob3-modal > [data-slot='button'] {
+  display: none;
+}
+.ob3-keys {
+  display: flex;
+  flex-direction: column;
+  padding: 30px 32px 24px;
+}
+.ob3-keys h2 {
+  margin: 0;
+  padding-right: 28px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.ob3-keys .ob3-sub {
+  margin: 6px 0 18px;
+  font-size: 15px;
+}
+.ob3-how {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+}
+.ob3-sub + .ob3-how {
+  margin-top: 4px;
+}
+.ob3-how li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-height: 24px;
+  padding-left: 38px;
+  counter-increment: how;
+}
+.ob3-how li::before {
+  content: counter(how);
+  position: absolute;
+  top: -1px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ob3-soft);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.ob3-how li > .ob3-soft,
+.ob3-how li > .ob3-copy {
+  margin-top: 7px;
+}
+.ob3-hd {
+  color: var(--fg-2);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.ob3-hn {
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--ob3-tile-line);
+  color: var(--fg-2);
+  font-size: 13.5px;
+}
+.ob3-keys .ob3-nav {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+
+/* ------------------------------------------------------------------ motion and narrow windows */
+@media (prefers-reduced-motion: reduce) {
+  .ob3-root::before,
+  .ob3-thumb::after,
+  .ob3-m.run {
+    animation: none;
+    transition: none;
+  }
+}
+@media (max-width: 900px) {
+  .ob3-pics,
+  .ob3-cards,
+  .ob3-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ob3-pics {
+    width: min(420px, calc(100vw - 32px));
+  }
+  .ob3-opts,
+  .ob3-chips,
+  .ob3-chips.three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ob3-sum li {
+    grid-template-columns: 24px 92px minmax(0, 1fr) auto;
+  }
+  .ob3-sum .v {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .ob3-nav {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .ob3 h1 {
+    font-size: 34px;
+  }
+  .ob3-head.dense h1 {
+    font-size: 30px;
+  }
+  .ob3-opts,
+  .ob3-opts.two,
+  .ob3-form,
+  .ob3-field.row,
+  .ob3-chips.two,
+  .ob3-pg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ob3-field.row > :is(.ob3-hint, .ob3-bad) {
+    grid-column: 1;
+  }
+  .ob3-plan {
+    columns: 1;
+  }
+  .ob3.ob3-modal {
+    width: 100%;
+    border-radius: 0;
+  }
+}

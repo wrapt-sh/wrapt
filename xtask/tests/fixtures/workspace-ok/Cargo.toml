@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/platform/core",
+    "crates/platform/graph",
+    "crates/platform/events",
+    "crates/modules/tasks/api",
+    "crates/modules/tasks/impl",
+    "crates/modules/notes/api",
+    "crates/modules/notes/impl",
+]
+exclude = []
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

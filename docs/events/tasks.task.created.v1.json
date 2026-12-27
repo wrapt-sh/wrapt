@@ -1,0 +1,217 @@
+{
+  "$defs": {
+    "OriginChannel": {
+      "description": "Where creation originated; derived by the service, never trusted from a create body.",
+      "oneOf": [
+        {
+          "const": "ui",
+          "description": "Wrapt web client.",
+          "type": "string"
+        },
+        {
+          "const": "api",
+          "description": "REST API or an in-process user call.",
+          "type": "string"
+        },
+        {
+          "const": "mcp",
+          "description": "Agent call.",
+          "type": "string"
+        },
+        {
+          "const": "cli",
+          "description": "Wrapt CLI.",
+          "type": "string"
+        },
+        {
+          "const": "integration",
+          "description": "Trusted integration or system producer.",
+          "type": "string"
+        },
+        {
+          "const": "import",
+          "description": "Reserved for an owner-approved import.",
+          "type": "string"
+        }
+      ]
+    },
+    "Priority": {
+      "description": "Priority strings on the API; stored as the numbers 0 through 4.",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "No priority (0).",
+          "type": "string"
+        },
+        {
+          "const": "urgent",
+          "description": "Urgent (1).",
+          "type": "string"
+        },
+        {
+          "const": "high",
+          "description": "High (2).",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "Medium (3).",
+          "type": "string"
+        },
+        {
+          "const": "low",
+          "description": "Low (4).",
+          "type": "string"
+        }
+      ]
+    },
+    "TaskStatus": {
+      "description": "The fixed workflow, in board order (ADR-0030).",
+      "oneOf": [
+        {
+          "const": "suggested",
+          "description": "Awaiting triage; entered only by suggestion creation or restoration.",
+          "type": "string"
+        },
+        {
+          "const": "backlog",
+          "description": "Planned but not ready to start.",
+          "type": "string"
+        },
+        {
+          "const": "todo",
+          "description": "Ready to start; people's default.",
+          "type": "string"
+        },
+        {
+          "const": "in_progress",
+          "description": "Work has started.",
+          "type": "string"
+        },
+        {
+          "const": "in_review",
+          "description": "Work is awaiting review.",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Completed successfully.",
+          "type": "string"
+        },
+        {
+          "const": "canceled",
+          "description": "Closed with a cancellation reason.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.created`: the new task's bounded snapshot.",
+  "properties": {
+    "assignee_id": {
+      "default": null,
+      "description": "Single assignee, if any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "custom": {
+      "additionalProperties": true,
+      "description": "Custom values, bounded to 16 KiB as stored JSON by the write path and database.",
+      "type": "object"
+    },
+    "description_bytes": {
+      "description": "UTF-8 byte length of the stored description (at most 102400).",
+      "format": "uint32",
+      "maximum": 102400,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "description_rev": {
+      "description": "Description revision instead of the content.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "due_date": {
+      "default": null,
+      "description": "Due calendar date.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "labels": {
+      "default": [],
+      "description": "Label ids; display names are not repeated in event diffs.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+    },
+    "number": {
+      "description": "Number in the subject key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "origin_channel": {
+      "$ref": "#/$defs/OriginChannel",
+      "description": "Creation channel."
+    },
+    "priority": {
+      "$ref": "#/$defs/Priority",
+      "description": "Priority."
+    },
+    "project_id": {
+      "default": null,
+      "description": "Deprecated since PJ8d: the old Threads project was removed from tasks. Always null; the\nfield stays because removing it from v1 needs a v2 and an upcaster (ADR-0006).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rank": {
+      "description": "Fractional rank.",
+      "type": "string"
+    },
+    "source_excerpt": {
+      "default": null,
+      "description": "At most 500 characters, and absent for restricted sources.",
+      "maxLength": 500,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/TaskStatus",
+      "description": "Workflow status."
+    },
+    "title": {
+      "description": "Title, at most 255 Unicode characters.",
+      "maxLength": 255,
+      "minLength": 1,
+      "type": "string"
+    },
+    "type": {
+      "description": "Type key.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "number",
+    "title",
+    "type",
+    "status",
+    "priority",
+    "rank",
+    "description_rev",
+    "description_bytes",
+    "custom",
+    "origin_channel"
+  ],
+  "title": "TaskCreatedV1",
+  "type": "object"
+}

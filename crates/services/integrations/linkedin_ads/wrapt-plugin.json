@@ -1,0 +1,37 @@
+{
+  "plugin": {
+    "id": "linkedin-ads-connector",
+    "name": "LinkedIn Ads connector",
+    "version": "0.1.0",
+    "kind": "connector",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/linkedin-ads-connector",
+    "description": "Read-only LinkedIn Ads import: daily campaign spend, impressions, clicks and reach for Campaigns, through the Marketing API (r_ads_reporting and r_ads only).",
+    "removable": true,
+    "core": false,
+    "opt_in": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "impl_crate": "crates/services/integrations/linkedin_ads",
+    "legacy_module": "linkedin_ads"
+  },
+  "permissions": {
+    "egress": [
+      "api.linkedin.com",
+      "www.linkedin.com"
+    ],
+    "secrets": [
+      "access_token",
+      "refresh_token"
+    ]
+  }
+}

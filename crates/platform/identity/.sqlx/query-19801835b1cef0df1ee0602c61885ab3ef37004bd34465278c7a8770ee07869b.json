@@ -1,0 +1,244 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id AS token_id, t.expires_at AS token_expires_at,\n                      g.id, g.on_behalf_of, g.subject_ref, g.scopes, g.data_classes, g.resource_limit,\n                      g.toolsets, g.tools, g.policies, g.binding, g.sandbox_id, g.epoch, g.created_at,\n                      g.expires_at, g.revoked_at, g.revoked_reason, g.project_id\n               FROM identity.agent_token t JOIN identity.agent_grant g ON g.id = t.grant_id\n               WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND g.revoked_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "token_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_token",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "token_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_token",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "on_behalf_of",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "on_behalf_of"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subject_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "subject_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "data_classes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "data_classes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "resource_limit",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "resource_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "toolsets",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "toolsets"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "tools",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "tools"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "policies",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "policies"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "binding",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "binding"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "sandbox_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "sandbox_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "epoch",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "epoch"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "revoked_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "revoked_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "identity.agent_grant",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "19801835b1cef0df1ee0602c61885ab3ef37004bd34465278c7a8770ee07869b"
+}

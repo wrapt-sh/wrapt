@@ -1,0 +1,83 @@
+[package]
+name = "wrapt-sandbox"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Sandbox control plane: the SandboxProvider trait, the local provider for the threads VM (ADR-0050, ADR-0092) and the k8s provider for thread pods (ADR-0050 amendment)"
+
+[lib]
+name = "wrapt_sandbox"
+path = "src/lib.rs"
+
+[features]
+# Exposes FakeProvider, FakeDocker and the provider contract suite to integration tests.
+testing = ["dep:wrapt-runner-sdk"]
+
+[[bin]]
+name = "wrapt-sandbox"
+path = "src/main.rs"
+
+[dependencies]
+# The toolchain lookup and the as-user executor, re-exported as `host::{toolchain, asuser}`.
+wrapt-host-toolchain = { path = "../host-toolchain" }
+wrapt-runner-api = { path = "../../../sdks/runner-api" }
+wrapt-runner-sdk = { path = "../../../sdks/runner-sdk", optional = true }
+wrapt-core = { path = "../../platform/core" }
+wrapt-telemetry = { path = "../../platform/telemetry" }
+# `local start|resume --tunnel-ca` issues threadd's tunnel certificate (AG4 G10, ADR-0053).
+wrapt-tunnel-api = { path = "../../services/tunnel/api" }
+# `control` (AG6c G8, ADR-0052): AG6a's internal sandbox API DTOs and paths, its HTTP client
+# (as wrapt-egress), client tokens and idempotency keys.
+wrapt-threads-api = { path = "../../modules/threads/api" }
+reqwest = { workspace = true, features = ["json"] }
+rustls.workspace = true
+# OV4b: the runner agent (`runner run|status|pair`): the pairing protocol, its listener and the
+# thread forwards (verified TLS to the core).
+wrapt-runner-pairing = { path = "../pairing", features = ["server", "client", "discovery"] }
+# OV4c: the runner link (pinned mutual TLS, h2 streams, the upgrade dial) on the machine's side.
+wrapt-runner-link = { path = "../link", features = ["client"] }
+rand.workspace = true
+# O_NOFOLLOW for the root helper's spool reads (OV4g2 T4).
+libc.workspace = true
+axum.workspace = true
+tokio-rustls.workspace = true
+rustls-platform-verifier.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+async-trait.workspace = true
+bollard.workspace = true
+kube.workspace = true
+http.workspace = true
+k8s-openapi.workspace = true
+clap = { workspace = true, features = ["env"] }
+futures-util.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+secrecy.workspace = true
+tonic.workspace = true
+tracing.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "process"] }
+tokio-stream.workspace = true
+tokio-util.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-runner-sdk = { path = "../../../sdks/runner-sdk" }
+wrapt-sandbox = { path = ".", features = ["testing"] }
+# The Lima setup's output names: what it leaves is what the provider needs.
+wrapt-lima = { path = "../lima" }
+tempfile.workspace = true
+rcgen.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body-util.workspace = true
+tracing-subscriber.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

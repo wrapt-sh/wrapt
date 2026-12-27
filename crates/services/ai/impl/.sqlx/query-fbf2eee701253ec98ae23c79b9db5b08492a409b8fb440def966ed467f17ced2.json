@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT route,prompt_version,model,actor,on_behalf_of AS \"on_behalf_of: UserId\" FROM ai.batch WHERE id=$1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "route",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch",
+            "name": "route"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "prompt_version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "ai.batch",
+            "name": "prompt_version"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "model",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "ai.batch",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "actor",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "ai.batch",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "on_behalf_of: UserId",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "ai.batch",
+            "name": "on_behalf_of"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fbf2eee701253ec98ae23c79b9db5b08492a409b8fb440def966ed467f17ced2"
+}

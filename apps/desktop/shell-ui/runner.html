@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Wrapt</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body data-page="runner" class="ob">
+    <div class="ob-fr dk-fr">
+      <div class="ob-fr-brand">
+        <img src="logo.svg" alt="" width="22" height="22" /><b>Wrapt</b>
+      </div>
+      <main class="ob-fr-card" id="card" tabindex="-1" aria-live="polite">
+        <div>
+          <h1 id="title"></h1>
+          <p id="lead" class="ob-fr-lead" hidden></p>
+        </div>
+        <ul id="steps" class="ob-fr-sl dk-steps" role="status" hidden></ul>
+        <div id="box" class="dk-box" hidden><div id="kv" class="kv"></div></div>
+        <div id="note" class="conn-note" hidden>
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 11v5M12 8h.01" />
+          </svg>
+          <span id="note-text"></span>
+        </div>
+        <div id="actions" class="ob-fr-row" hidden></div>
+        <p id="faint" class="faint" hidden></p>
+        <p id="status" class="ob-fr-err" role="status" hidden></p>
+        <div id="foot" class="ob-fr-foot"></div>
+      </main>
+    </div>
+    <dialog id="remove-runner" class="modal" aria-labelledby="remove-runner-title">
+      <div class="modal-h"><h3 id="remove-runner-title">Remove the runner?</h3></div>
+      <div class="modal-b">
+        <p>
+          The virtual machine and every workspace in it are deleted. Threads that ran here cannot
+          resume.
+        </p>
+        <p id="remove-runner-err" class="ob-fr-err" role="alert" hidden></p>
+      </div>
+      <div class="modal-f">
+        <button id="remove-runner-cancel" class="btn" type="button">Cancel</button>
+        <button id="remove-runner-ok" class="btn primary" type="button">Remove runner</button>
+      </div>
+    </dialog>
+    <script src="shell.js"></script>
+  </body>
+</html>

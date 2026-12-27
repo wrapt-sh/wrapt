@@ -1,0 +1,473 @@
+//! The Directory's C12 search provider for people and organizations (ADR-0126 section 12, plan
+//! DR5b task 6): the `P` and `C` documents the CRM's provider wrote until release R1, now built
+//! from the Directory's rows. The documents are the same, entity for entity, as the CRM's: one
+//! main document per live organization and person, and a second document per person that carries
+//! the addresses as keywords with the class `crm.pii` (⌘K finds a person by address only for
+//! holders of the class). The addresses and domains are those the CRM asserts; what only the CRM
+//! knows (a role at a company, the stage of the first open deal, the account owner) comes through
+//! the [`SearchFacets`] port, which the composition root wires.
+//!
+//! **Which records are indexed.** Release R2 indexes a record only when the `crm` source asserts
+//! it, as the CRM's provider did (the CRM's own rows, adopted). A record no CRM asserts (a lead a
+//! Web form created while the CRM was off), a trashed, merged or erased one, and a person without
+//! a name have no documents: no principal gains a result, `crm:read` holders included, until
+//! creation sources reach search. Reads bypass the plugin gate so the indexer can reconcile while
+//! a plugin is off; the search query hides the module's documents while the CRM is off.
+//!
+//! **The copy from the CRM.** Listing a kind waits for the CRM's copy into the Directory
+//! (`crm.directory_backfill`) to complete, so the backfill's cleanup never deletes the documents of
+//! records the copy has not brought yet. It waits only while the copy can run: the plugin gate
+//! holds the copy while the CRM or the Directory is not enabled, and an installation that leaves
+//! the CRM off from its setup never completes it.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use sqlx::Row;
+use uuid::Uuid;
+use wrapt_core::{Ctx, principal::DataClass};
+use wrapt_db::{Db, Tx};
+use wrapt_directory_api::{MODULE, SearchFacets};
+use wrapt_plugins_api::ModuleProbe;
+use wrapt_search_api::{DocAcl, EntityDocs, ProviderError, SearchDoc, SearchProvider};
+
+use crate::SCHEMA;
+
+const KINDS: &[&str] = &["company", "person"];
+const PREFIXES: &[&str] = &["C", "P"];
+/// The events that re-index their subject: the Directory's own, and the CRM's v1 events the CRM
+/// keeps emitting for the same entities (a facet it owns changed).
+const TRIGGERS: &[&str] = &[
+    "directory.organization.created",
+    "directory.organization.updated",
+    "directory.organization.merged",
+    "directory.organization.unmerged",
+    "directory.organization.erased",
+    "directory.person.created",
+    "directory.person.updated",
+    "directory.person.merged",
+    "directory.person.unmerged",
+    "directory.person.erased",
+    "directory.identifier.asserted",
+    "directory.identifier.retracted",
+    "directory.relation.asserted",
+    "directory.relation.retracted",
+    "crm.company.created",
+    "crm.company.updated",
+    "crm.company.hidden",
+    "crm.company.deleted",
+    "crm.company.restored",
+    "crm.company.merged",
+    "crm.person.merged",
+    "graph.entity.merged",
+    "graph.entity.unmerged",
+    "crm.company.domain_added",
+    "crm.company.domain_removed",
+    "crm.person.created",
+    "crm.person.updated",
+    // A deal changes the stage its company's document shows (the stage of the first open deal).
+    // The subject of these events is the deal, so `also_affected` names the company.
+    "crm.deal.created",
+    "crm.deal.stage_changed",
+    "crm.deal.closed",
+    "crm.deal.reopened",
+    "crm.deal.deleted",
+    "crm.deal.restored",
+];
+
+/// The deal events in [`TRIGGERS`].
+fn is_deal_event(event_type: &str) -> bool {
+    event_type.starts_with("crm.deal.")
+}
+
+/// The `crm` source's current assertion of an identifier.
+const CRM_ASSERTS: &str = "EXISTS (SELECT 1 FROM directory.identifier_assertion a \
+     WHERE a.identifier_id = i.id AND a.source_plugin = 'crm' AND a.valid_to IS NULL)";
+
+/// The plugin whose records the copy into the Directory brings (`crm.directory_backfill`).
+const CRM: &str = "crm";
+
+/// The Directory's search provider. `facets` is the CRM's port; without it the documents are built
+/// from the Directory's rows alone. `plugins` says which plugins are enabled (the composition
+/// root's plugin gate): listing waits for the CRM's copy only while the CRM and the Directory are.
+#[must_use]
+pub fn search_provider(
+    db: Db,
+    facets: Option<Arc<dyn SearchFacets>>,
+    plugins: Arc<dyn ModuleProbe>,
+) -> Arc<dyn SearchProvider> {
+    Arc::new(DirectorySearch {
+        db,
+        facets,
+        plugins,
+    })
+}
+
+struct DirectorySearch {
+    db: Db,
+    facets: Option<Arc<dyn SearchFacets>>,
+    plugins: Arc<dyn ModuleProbe>,
+}
+
+fn retryable<T>(_: T) -> ProviderError {
+    ProviderError::Retryable("the directory search store is unavailable".into())
+}
+fn permanent<T>(_: T) -> ProviderError {
+    ProviderError::Permanent("a directory search row has invalid metadata".into())
+}
+
+fn acl_of(row: &sqlx::postgres::PgRow) -> Result<DocAcl, ProviderError> {
+    let visibility: String = row.try_get("visibility").map_err(retryable)?;
+    let principals: Vec<Uuid> = row.try_get("acl_principals").map_err(retryable)?;
+    let class: Option<String> = row.try_get("data_class").map_err(retryable)?;
+    let acl = match visibility.as_str() {
+        "org" => DocAcl::org(),
+        "restricted" => DocAcl::restricted(principals),
+        _ => return Err(permanent(())),
+    };
+    match class {
+        Some(class) => Ok(acl.with_data_class(class.parse::<DataClass>().map_err(permanent)?)),
+        None => Ok(acl),
+    }
+}
+
+fn key(prefix: &str, number: i64) -> String {
+    format!("{prefix}-{number}")
+}
+
+/// Whether a purge of the plugin runs or ran (nothing is indexed then: a delayed index operation
+/// must not rebuild the documents the purge deleted, ADR-0115). Read `FOR SHARE`, so a purge that
+/// sets the fence waits for this transaction.
+async fn fenced(tx: &mut Tx) -> Result<bool, sqlx::Error> {
+    let set: Option<bool> = sqlx::query_scalar(
+        "SELECT purging_since IS NOT NULL FROM directory.purge_fence WHERE id FOR SHARE",
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(set.unwrap_or(false))
+}
+
+impl DirectorySearch {
+    /// Whether the CRM's purge fence is set (the CRM answers through its facets port; without the
+    /// port nothing is fenced).
+    async fn purging(&self, cx: &Ctx) -> Result<bool, ProviderError> {
+        match &self.facets {
+            Some(port) => port.purging(cx).await.map_err(retryable),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether the CRM's copy into the Directory can run now: the plugin gate dispatches
+    /// `crm.directory_backfill` only while the CRM and the Directory are both enabled.
+    fn copy_can_run(&self) -> bool {
+        self.plugins.enabled(CRM) && self.plugins.enabled(MODULE)
+    }
+}
+
+#[async_trait]
+impl SearchProvider for DirectorySearch {
+    fn module(&self) -> &'static str {
+        MODULE
+    }
+    fn kinds(&self) -> &'static [&'static str] {
+        KINDS
+    }
+    fn prefixes(&self) -> &'static [&'static str] {
+        PREFIXES
+    }
+    fn triggers(&self) -> &'static [&'static str] {
+        TRIGGERS
+    }
+
+    async fn also_affected(
+        &self,
+        cx: &Ctx,
+        event_type: &str,
+        entity_id: Uuid,
+    ) -> Result<Vec<Uuid>, ProviderError> {
+        // The entity of a deal event is the deal; the company it belongs to has the document that
+        // shows the deal's stage.
+        if !is_deal_event(event_type) {
+            return Ok(Vec::new());
+        }
+        let Some(port) = &self.facets else {
+            return Ok(Vec::new());
+        };
+        let company = port
+            .deal_organization(cx, entity_id)
+            .await
+            .map_err(retryable)?;
+        Ok(company.into_iter().collect())
+    }
+
+    async fn documents(
+        &self,
+        cx: &Ctx,
+        entity_id: Uuid,
+    ) -> Result<Option<EntityDocs>, ProviderError> {
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx).await.map_err(retryable)?;
+        if fenced(&mut tx).await.map_err(retryable)? {
+            tx.rollback().await.map_err(retryable)?;
+            return Ok(None);
+        }
+        let base = match organization(&mut tx, entity_id).await {
+            Ok(None) => person(&mut tx, entity_id).await,
+            other => other,
+        };
+        // One connection at a time: the CRM's facets are read after this transaction ended.
+        tx.rollback().await.map_err(retryable)?;
+        // Every record indexed here is one the CRM asserts: while a purge of the CRM runs or ran,
+        // a delayed index operation must not rebuild the documents the purge deleted.
+        if self.purging(cx).await? {
+            return Ok(None);
+        }
+        match base? {
+            None => Ok(None),
+            Some(Base::Organization(base)) => {
+                let facets = match &self.facets {
+                    Some(port) => port.organization(cx, entity_id).await.map_err(retryable)?,
+                    None => wrapt_directory_api::OrganizationSearchFacets::default(),
+                };
+                Ok(Some(base.docs(facets)?))
+            }
+            Some(Base::Person(base)) => {
+                let facets = match &self.facets {
+                    Some(port) => port.person(cx, entity_id).await.map_err(retryable)?,
+                    None => wrapt_directory_api::PersonSearchFacets::default(),
+                };
+                Ok(Some(base.docs(facets)?))
+            }
+        }
+    }
+
+    async fn list_ids(
+        &self,
+        cx: &Ctx,
+        kind: &str,
+        after: Option<Uuid>,
+        limit: u32,
+    ) -> Result<Vec<Uuid>, ProviderError> {
+        let sql: &'static str = match kind {
+            "company" => {
+                "SELECT id FROM directory.organization WHERE deleted_at IS NULL \
+                 AND status IN ('active', 'hidden') AND 'crm' = ANY(sources) \
+                 AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"
+            }
+            "person" => {
+                "SELECT id FROM directory.person WHERE deleted_at IS NULL AND status = 'active' \
+                 AND display_name IS NOT NULL AND 'crm' = ANY(sources) \
+                 AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"
+            }
+            _ => return Ok(Vec::new()),
+        };
+        if self.purging(cx).await? {
+            return Ok(Vec::new());
+        }
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx).await.map_err(retryable)?;
+        if fenced(&mut tx).await.map_err(retryable)? {
+            tx.rollback().await.map_err(retryable)?;
+            return Ok(Vec::new());
+        }
+        // A listing over a copy that is not complete yet would make the backfill's cleanup
+        // delete the documents of the entities the copy lacks: it waits for the back-fill, as
+        // long as the back-fill can run. With the CRM or the Directory off the copy is held and
+        // may never complete, so waiting would fail every backfill run: the listing answers from
+        // the Directory's rows instead. The documents a cleanup removes then are hidden (search
+        // hides people and organizations while either plugin is off), and once both are enabled
+        // the copy's `directory.*.created` events index each record it adds.
+        let complete: Option<bool> = sqlx::query_scalar(
+            "SELECT backfill_completed_at IS NOT NULL FROM directory.sync_state WHERE id",
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(retryable)?;
+        if complete != Some(true) && self.copy_can_run() {
+            tx.rollback().await.map_err(retryable)?;
+            return Err(ProviderError::Retryable(
+                "the directory copy of the CRM is not complete yet".into(),
+            ));
+        }
+        let ids = sqlx::query_scalar(sql)
+            .bind(after)
+            .bind(i64::from(limit))
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(retryable)?;
+        tx.rollback().await.map_err(retryable)?;
+        Ok(ids)
+    }
+}
+
+/// What the Directory's rows give; the CRM's facets complete it.
+enum Base {
+    Organization(OrganizationBase),
+    Person(PersonBase),
+}
+
+struct OrganizationBase {
+    reference: String,
+    name: String,
+    status: String,
+    primary: Option<String>,
+    domains: Vec<String>,
+    acl: DocAcl,
+    version: i64,
+    updated_at: wrapt_core::Timestamp,
+}
+
+struct PersonBase {
+    reference: String,
+    name: String,
+    emails: Vec<String>,
+    acl: DocAcl,
+    version: i64,
+    updated_at: wrapt_core::Timestamp,
+}
+
+async fn organization(tx: &mut Tx, id: Uuid) -> Result<Option<Base>, ProviderError> {
+    let sql = format!(
+        "SELECT o.number, o.version, o.updated_at, o.name, o.status, o.visibility, \
+                o.acl_principals, o.data_class, \
+                (SELECT i.value_norm FROM directory.identifier i \
+                   WHERE i.entity_id = o.id AND i.kind = 'domain' AND i.valid_to IS NULL \
+                     AND {CRM_ASSERTS} \
+                   ORDER BY i.is_primary DESC, i.value_norm LIMIT 1) AS primary_domain, \
+                ARRAY(SELECT i.value_norm FROM directory.identifier i \
+                   WHERE i.entity_id = o.id AND i.kind = 'domain' AND i.valid_to IS NULL \
+                     AND {CRM_ASSERTS} \
+                   ORDER BY i.value_norm) AS domains \
+         FROM directory.organization o \
+         WHERE o.id = $1 AND o.deleted_at IS NULL AND o.status IN ('active', 'hidden') \
+           AND 'crm' = ANY(o.sources)"
+    );
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(retryable)?
+    else {
+        return Ok(None);
+    };
+    let number: i64 = row.try_get("number").map_err(retryable)?;
+    Ok(Some(Base::Organization(OrganizationBase {
+        reference: key("C", number),
+        name: row.try_get("name").map_err(retryable)?,
+        status: row.try_get("status").map_err(retryable)?,
+        primary: row.try_get("primary_domain").map_err(retryable)?,
+        domains: row.try_get("domains").map_err(retryable)?,
+        acl: acl_of(&row)?,
+        version: row.try_get("version").map_err(retryable)?,
+        updated_at: row.try_get("updated_at").map_err(retryable)?,
+    })))
+}
+
+async fn person(tx: &mut Tx, id: Uuid) -> Result<Option<Base>, ProviderError> {
+    let sql = format!(
+        "SELECT pe.number, pe.version, pe.updated_at, pe.display_name, pe.visibility, \
+                pe.acl_principals, pe.data_class, \
+                ARRAY(SELECT i.value_norm FROM directory.identifier i \
+                   WHERE i.entity_id = pe.id AND i.kind = 'email' AND i.valid_to IS NULL \
+                     AND {CRM_ASSERTS} \
+                   ORDER BY i.is_primary DESC, i.value_norm) AS emails \
+         FROM directory.person pe \
+         WHERE pe.id = $1 AND pe.deleted_at IS NULL AND pe.status = 'active' \
+           AND pe.display_name IS NOT NULL AND 'crm' = ANY(pe.sources)"
+    );
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(retryable)?
+    else {
+        return Ok(None);
+    };
+    let number: i64 = row.try_get("number").map_err(retryable)?;
+    Ok(Some(Base::Person(PersonBase {
+        reference: key("P", number),
+        name: row.try_get("display_name").map_err(retryable)?,
+        emails: row.try_get("emails").map_err(retryable)?,
+        acl: acl_of(&row)?,
+        version: row.try_get("version").map_err(retryable)?,
+        updated_at: row.try_get("updated_at").map_err(retryable)?,
+    })))
+}
+
+impl OrganizationBase {
+    fn docs(
+        self,
+        facets: wrapt_directory_api::OrganizationSearchFacets,
+    ) -> Result<EntityDocs, ProviderError> {
+        let subtitle = [self.primary, facets.stage_name]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mut doc = SearchDoc::main(self.name, self.acl)
+            .with_keywords(std::iter::once(self.reference.clone()).chain(self.domains))
+            .with_facet("status", self.status);
+        if !subtitle.is_empty() {
+            doc = doc.with_subtitle(subtitle);
+        }
+        if let Some(stage) = facets.stage_key {
+            doc = doc.with_facet("stage", stage);
+        }
+        if let Some(owner) = facets.owner {
+            doc = doc.with_affinity(vec![owner]);
+        }
+        Ok(EntityDocs {
+            reference: self.reference.parse().map_err(permanent)?,
+            kind: "company".into(),
+            source_version: self.version,
+            updated_at: self.updated_at,
+            docs: vec![doc],
+        })
+    }
+}
+
+impl PersonBase {
+    fn docs(
+        self,
+        facets: wrapt_directory_api::PersonSearchFacets,
+    ) -> Result<EntityDocs, ProviderError> {
+        let subtitle = [facets.title, facets.company_name]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let mut main = SearchDoc::main(self.name.clone(), self.acl.clone())
+            .with_keywords([self.reference.clone()])
+            .with_facet("status", "active");
+        if !subtitle.is_empty() {
+            main = main.with_subtitle(subtitle);
+        }
+        let mut docs = vec![main];
+        if !self.emails.is_empty() {
+            // Only holders of `dc:crm.pii` match (and see) this document.
+            docs.push(
+                SearchDoc::main(self.name, self.acl.with_data_class(DataClass::CrmPii))
+                    .with_keywords(self.emails),
+            );
+        }
+        Ok(EntityDocs {
+            reference: self.reference.parse().map_err(permanent)?,
+            kind: "person".into(),
+            source_version: self.version,
+            updated_at: self.updated_at,
+            docs,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_prefix_text_is_the_directorys_prefixes() {
+        assert_eq!(
+            super::PREFIXES,
+            [
+                crate::registration::ORGANIZATION_PREFIX.as_str(),
+                crate::registration::PERSON_PREFIX.as_str()
+            ]
+        );
+    }
+}

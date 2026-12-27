@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "proxy": {
+    "http": "http://proxy.sb.example:3128",
+    "https": "http://proxy.sb.example:3128",
+    "no_proxy": ["localhost", "127.0.0.1", ".sb.example"]
+  },
+  "docker": {
+    "registry_mirrors": ["https://mirror.sb.example"],
+    "insecure_registries": ["registry.sb.example:5000"]
+  },
+  "endpoints": {
+    "wrapt_url": "https://mcp.sb.example",
+    "wrapt_mcp_url": "https://mcp.sb.example/mcp",
+    "otel_endpoint": "https://otel.sb.example"
+  },
+  "ssh_user_ca": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFictionalFictionalFictionalFictionalFict wrapt-user-ca"
+}

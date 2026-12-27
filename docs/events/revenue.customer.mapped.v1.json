@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.customer.mapped` (OR-3): a customer link changed.",
+  "properties": {
+    "account_method": {
+      "default": null,
+      "description": "Method of the new account link.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "company_method": {
+      "default": null,
+      "description": "Method of the new company link.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "new_account_ref": {
+      "default": null,
+      "description": "Account reference after.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "new_company_ref": {
+      "default": null,
+      "description": "CRM company id (UUID text) after.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "old_account_ref": {
+      "default": null,
+      "description": "Account reference before.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "old_company_ref": {
+      "default": null,
+      "description": "CRM company id (UUID text) before.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "revision_at": {
+      "description": "Revision of the customer state (D15 `as_of`).",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "stripe_customer_id": {
+      "description": "Stripe customer id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "stripe_customer_id",
+    "revision_at"
+  ],
+  "title": "CustomerMappedV1",
+  "type": "object"
+}

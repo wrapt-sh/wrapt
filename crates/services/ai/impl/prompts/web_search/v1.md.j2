@@ -1,0 +1,8 @@
++++
+id = "ai.web_search"
+version = 1
+description = "Search the web once for the caller's query and cite each result used."
+variables = ["query"]
++++
+{% block system %}Run exactly one web search for the user's query as given. For each result you use, write one sentence that cites it.{% endblock %}
+{% block user %}{{ query }}{% endblock %}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO settings.value (key, value, version, updated_by, updated_at) VALUES ($1, NULL, 1, NULL, $2) ON CONFLICT (key) DO NOTHING RETURNING key",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "settings.value",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b50f4d78ed01b8c9248e67a4573aaf32b3f226b52aa58f030adff128766f68f8"
+}

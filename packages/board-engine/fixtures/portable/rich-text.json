@@ -1,0 +1,58 @@
+{
+  "format": "harness-board",
+  "version": 1,
+  "items": [
+    {
+      "id": "rchDDDDDDDD1",
+      "t": "sticky",
+      "x": 0,
+      "y": 0,
+      "w": 240,
+      "h": 240,
+      "r": 0,
+      "s": { "color": "light_green" },
+      "d": {},
+      "text": "Plain, **bold**, *italic*, ~~strike~~ and ***both***",
+      "z": "a0"
+    },
+    {
+      "id": "rchDDDDDDDD2",
+      "t": "text",
+      "x": 300,
+      "y": 0,
+      "w": 400,
+      "h": 160,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "See [the brief](https://docs.example/brief) and [[T-12]] for details\n\nSecond paragraph\n- first bullet with **bold**\n- second bullet linking [[D-3]]",
+      "z": "a1"
+    },
+    {
+      "id": "rchDDDDDDDD3",
+      "t": "card",
+      "x": 0,
+      "y": 300,
+      "w": 300,
+      "h": 160,
+      "r": 0,
+      "s": {},
+      "d": { "status": "doing" },
+      "text": "Escapes: 2 \\* 3, \\[brackets\\] and - dashes\n\\- not a bullet",
+      "z": "a2"
+    },
+    {
+      "id": "rchDDDDDDDD4",
+      "t": "shape",
+      "x": 340,
+      "y": 300,
+      "w": 160,
+      "h": 120,
+      "r": 0,
+      "s": {},
+      "d": { "kind": "diamond" },
+      "text": "[**Linked bold**](https://example.com/a\\(b\\))",
+      "z": "a3"
+    }
+  ]
+}

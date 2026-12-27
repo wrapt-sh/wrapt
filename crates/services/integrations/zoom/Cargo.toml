@@ -1,0 +1,48 @@
+[package]
+name = "wrapt-integrations-zoom"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Zoom Server-to-Server OAuth connector (ADR-0015, CC1b D7): an app-level access token minted
+# from static app credentials held in server configuration, a polled `zoom_recording` stream, and
+# the `ZoomRecordings` domain trait for the Meetings module. The feature `fake` adds a Zoom API
+# and a CDN on loopback with generated media and fictional fixtures.
+# It implements the SDK in `wrapt-integrations-api`; the composition root wires it into the core.
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+bytes.workspace = true
+futures-util.workspace = true
+http.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[features]
+# A Zoom API and CDN on loopback with generated media and the fictional fixtures. The crate's
+# own tests need it; so do the composition tests of `wrapt-app` (dev-dependency).
+fake = ["dep:axum", "dep:base64", "tokio/net"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "integrations_zoom"
+path = "tests/integrations_zoom/main.rs"
+required-features = ["fake"]
+
+[lints]
+workspace = true

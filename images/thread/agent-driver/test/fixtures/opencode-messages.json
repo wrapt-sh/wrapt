@@ -1,0 +1,529 @@
+[
+ {
+  "id": "msg_293b72a3e001yMJkuuchRKkalD",
+  "time": {
+   "created": 1797774584382
+  },
+  "type": "model-switched",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama"
+  }
+ },
+ {
+  "id": "msg_293b72ab3001TVOhJZn5MNW3O5",
+  "time": {
+   "created": 1797774584680
+  },
+  "text": "TOOL:write {\"path\":\"new.txt\",\"content\":\"one\\ntwo\\n\"}",
+  "type": "user"
+ },
+ {
+  "id": "msg_293b72b730015xIMOn5VW8Ci09",
+  "time": {
+   "created": 1797774584694,
+   "firstToken": 1797774584703,
+   "streamed": 1797774584710,
+   "completed": 1797774584716
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "tool",
+    "id": "call_2khu38",
+    "name": "write",
+    "executed": false,
+    "state": {
+     "status": "completed",
+     "input": {
+      "path": "new.txt",
+      "content": "one\ntwo\n"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Created file successfully: new.txt"
+      }
+     ],
+     "metadata": {
+      "truncated": false
+     }
+    },
+    "time": {
+     "created": 1797774584705,
+     "ran": 1797774584709,
+     "completed": 1797774584713
+    }
+   }
+  ],
+  "finish": "tool-calls",
+  "rawFinish": "tool_calls",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b72b9b001EfrMBrI7OqkGSY",
+  "time": {
+   "created": 1797774584734,
+   "firstToken": 1797774584739,
+   "streamed": 1797774584743,
+   "completed": 1797774584743
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "Reply to: TOOL:write {\"path\":\"new.txt\",\"content\":\"one\\ntwo\\n\"}"
+   }
+  ],
+  "finish": "stop",
+  "rawFinish": "stop",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b72baa001FYQfkqKkpm26s7",
+  "time": {
+   "created": 1797774584746
+  },
+  "type": "idle",
+  "outcome": "succeeded"
+ },
+ {
+  "id": "msg_293b735730016WQ18bGvKUrWpY",
+  "time": {
+   "created": 1797774587257
+  },
+  "text": "TOOL:edit {\"path\":\"new.txt\",\"oldString\":\"two\",\"newString\":\"three\"}",
+  "type": "user"
+ },
+ {
+  "id": "msg_293b7357d001LdHqvojaa9X5Hy",
+  "time": {
+   "created": 1797774587264,
+   "firstToken": 1797774587268,
+   "streamed": 1797774587270,
+   "completed": 1797774587274
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "tool",
+    "id": "call_cxzjel",
+    "name": "edit",
+    "executed": false,
+    "state": {
+     "status": "completed",
+     "input": {
+      "path": "new.txt",
+      "oldString": "two",
+      "newString": "three"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "Edited new.txt (1 replacement)"
+      }
+     ],
+     "metadata": {
+      "files": [
+       {
+        "file": "new.txt",
+        "patch": "Index: new.txt\n===================================================================\n--- new.txt\n+++ new.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+three\n",
+        "status": "modified",
+        "additions": 1,
+        "deletions": 1
+       }
+      ],
+      "truncated": false
+     }
+    },
+    "time": {
+     "created": 1797774587268,
+     "ran": 1797774587269,
+     "completed": 1797774587273
+    }
+   }
+  ],
+  "finish": "tool-calls",
+  "rawFinish": "tool_calls",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b7358e001dhQ2FbrrX4oZhQ",
+  "time": {
+   "created": 1797774587281,
+   "firstToken": 1797774587285,
+   "streamed": 1797774587288,
+   "completed": 1797774587288
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "Reply to: TOOL:edit {\"path\":\"new.txt\",\"oldString\":\"two\",\"newString\":\"three\"}"
+   }
+  ],
+  "finish": "stop",
+  "rawFinish": "stop",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b7359a001ITHCZl7Lib5Fzm",
+  "time": {
+   "created": 1797774587290
+  },
+  "type": "idle",
+  "outcome": "succeeded"
+ },
+ {
+  "id": "msg_293b73f82001n0PBujGRUFAgXY",
+  "time": {
+   "created": 1797774589831
+  },
+  "text": "TOOL:shell {\"command\":\"echo bad; exit 3\"}",
+  "type": "user"
+ },
+ {
+  "id": "msg_293b73f8b0015qoEDBEhcPmzCF",
+  "time": {
+   "created": 1797774589837,
+   "firstToken": 1797774589840,
+   "streamed": 1797774589842,
+   "completed": 1797774589913
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "tool",
+    "id": "call_anq7ws",
+    "name": "shell",
+    "executed": false,
+    "state": {
+     "status": "completed",
+     "input": {
+      "command": "echo bad; exit 3"
+     },
+     "content": [
+      {
+       "type": "text",
+       "text": "bad\n"
+      },
+      {
+       "type": "text",
+       "text": "Exit code: 3"
+      }
+     ],
+     "metadata": {
+      "status": "completed",
+      "truncated": false,
+      "exit": 3
+     }
+    },
+    "time": {
+     "created": 1797774589840,
+     "ran": 1797774589841,
+     "completed": 1797774589912
+    }
+   }
+  ],
+  "finish": "tool-calls",
+  "rawFinish": "tool_calls",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b73fdd0017OspjJTIYYVFpf",
+  "time": {
+   "created": 1797774589918,
+   "firstToken": 1797774589922,
+   "streamed": 1797774589925,
+   "completed": 1797774589925
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "Reply to: TOOL:shell {\"command\":\"echo bad; exit 3\"}"
+   }
+  ],
+  "finish": "stop",
+  "rawFinish": "stop",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b73fe6001adSrxJ6wvTUPB2",
+  "time": {
+   "created": 1797774589926
+  },
+  "type": "idle",
+  "outcome": "succeeded"
+ },
+ {
+  "id": "msg_293b749940013OuExyGP4QYBrv",
+  "time": {
+   "created": 1797774592413
+  },
+  "text": "TOOL:read {\"path\":\"missing.txt\"}",
+  "type": "user"
+ },
+ {
+  "id": "msg_293b749a1001nBaTcEHQw9XjsG",
+  "time": {
+   "created": 1797774592421,
+   "firstToken": 1797774592426,
+   "streamed": 1797774592429,
+   "completed": 1797774592432
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "tool",
+    "id": "call_z89s95",
+    "name": "read",
+    "executed": false,
+    "state": {
+     "status": "error",
+     "input": {
+      "path": "missing.txt"
+     },
+     "error": {
+      "type": "tool.execution",
+      "message": "File not found: missing.txt"
+     }
+    },
+    "time": {
+     "created": 1797774592426,
+     "ran": 1797774592428,
+     "completed": 1797774592431
+    }
+   }
+  ],
+  "finish": "tool-calls",
+  "rawFinish": "tool_calls",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b749b30016TkdE03mk1I2UE",
+  "time": {
+   "created": 1797774592438,
+   "firstToken": 1797774592442,
+   "streamed": 1797774592444,
+   "completed": 1797774592445
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "Reply to: TOOL:read {\"path\":\"missing.txt\"}"
+   }
+  ],
+  "finish": "stop",
+  "rawFinish": "stop",
+  "cost": 0,
+  "tokens": {
+   "input": 100,
+   "output": 7,
+   "reasoning": 0,
+   "cache": {
+    "read": 0,
+    "write": 0
+   }
+  }
+ },
+ {
+  "id": "msg_293b749c10011GndEJzN2U35mD",
+  "time": {
+   "created": 1797774592449
+  },
+  "type": "idle",
+  "outcome": "succeeded"
+ },
+ {
+  "id": "msg_293b7537c002Vl5cPGspchmOfI",
+  "metadata": {
+   "background": true
+  },
+  "time": {
+   "created": 1797774594940,
+   "completed": 1797774594946
+  },
+  "type": "shell",
+  "shellID": "sh_293b753780012O1L3NvcQFGhqj",
+  "command": "echo from-person; exit 2",
+  "status": "exited",
+  "exit": 2,
+  "output": {
+   "output": "from-person\n",
+   "cursor": 12,
+   "size": 12,
+   "truncated": false
+  }
+ },
+ {
+  "id": "msg_293b75383001SdIIQZF2DqtJmo",
+  "metadata": {
+   "source": "shell",
+   "shellID": "sh_293b753780012O1L3NvcQFGhqj",
+   "state": "completed",
+   "truncated": false,
+   "exit": 2
+  },
+  "time": {
+   "created": 1797774596978
+  },
+  "text": "The following shell command was executed by the user:\n<background-result kind=\"shell\" id=\"sh_293b753780012O1L3NvcQFGhqj\" state=\"completed\" command=\"echo from-person; exit 2\">\nfrom-person\n\n\nExit code: 2\n</background-result>",
+  "type": "synthetic"
+ },
+ {
+  "id": "msg_293b75b6d001dL41VuHG4ytTAG",
+  "time": {
+   "created": 1797774596979
+  },
+  "text": "SLOW please",
+  "type": "user"
+ },
+ {
+  "id": "msg_293b75b76001A1RGqEmcyUMUmW",
+  "time": {
+   "created": 1797774596985,
+   "firstToken": 1797774596990,
+   "streamed": 1797774599047,
+   "completed": 1797774599048
+  },
+  "type": "assistant",
+  "agent": "build",
+  "model": {
+   "id": "stub:latest",
+   "providerID": "ollama",
+   "variant": "default"
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "slow start w0 w1 "
+   }
+  ],
+  "finish": "error",
+  "error": {
+   "type": "aborted",
+   "message": "Step interrupted"
+  }
+ },
+ {
+  "id": "msg_293b7638a001R2uMrm79T0pu4l",
+  "time": {
+   "created": 1797774599050
+  },
+  "type": "idle",
+  "outcome": "interrupted"
+ }
+]

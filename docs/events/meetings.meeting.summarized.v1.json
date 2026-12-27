@@ -1,0 +1,170 @@
+{
+  "$defs": {
+    "MeetingCategory": {
+      "description": "The internal category of a meeting (plan D8).",
+      "oneOf": [
+        {
+          "const": "company_wide",
+          "description": "Every active staff user is invited.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "Exactly two internal humans and nobody else.",
+          "type": "string"
+        },
+        {
+          "const": "team",
+          "description": "Any other internal meeting.",
+          "type": "string"
+        },
+        {
+          "const": "candidate",
+          "description": "A candidate interview (set by M1 rules).",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "An external meeting before CRM matching.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.summarized`: counts only; the title for standard meetings.",
+  "properties": {
+    "action_items": {
+      "description": "Action items that are not dismissed or superseded.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "category": {
+      "$ref": "#/$defs/MeetingCategory",
+      "description": "The internal category."
+    },
+    "chapters": {
+      "description": "Chapters stored.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "decisions": {
+      "description": "Active decisions.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "dropped_refs": {
+      "description": "Entity keys the model named that did not resolve or were not visible.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "generation": {
+      "description": "The processing generation.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "language": {
+      "description": "The language the model reported.",
+      "type": "string"
+    },
+    "linked_tasks": {
+      "description": "Of those, how many are linked to a task.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "mentions": {
+      "description": "Entities the meeting is linked to.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "title": {
+      "default": null,
+      "description": "The title, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "topics": {
+      "description": "Topics (themes and free) the meeting carries.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "transcript_id": {
+      "description": "The transcript version's id the insights are about.",
+      "type": "string"
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "transcript_id",
+    "generation",
+    "language",
+    "chapters",
+    "decisions",
+    "action_items",
+    "linked_tasks",
+    "mentions",
+    "topics",
+    "dropped_refs",
+    "kind",
+    "category",
+    "visibility"
+  ],
+  "title": "MeetingSummarizedV1",
+  "type": "object"
+}

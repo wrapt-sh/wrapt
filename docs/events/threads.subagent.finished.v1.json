@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "SubagentEnd": {
+      "description": "How a subagent ended (TC7): the statuses `threads.subagent.finished` carries.",
+      "oneOf": [
+        {
+          "const": "done",
+          "description": "It reported back.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Its call ended with an error or was refused.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "Its turn or its sandbox generation ended before it reported back.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.subagent.finished` (TC7): a subagent ended. `stopped` means its turn or its sandbox\ngeneration ended before it reported back.",
+  "properties": {
+    "seq": {
+      "description": "The `seq` of the event that ended it: the `tool.completed`, or for `stopped` the\n`turn.completed`, or the thread's last event when a new sandbox generation stopped it.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/SubagentEnd",
+      "description": "`done`, `failed` or `stopped`."
+    },
+    "tool_use_id": {
+      "description": "The tool-use id of the call that started it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool_use_id",
+    "status",
+    "seq"
+  ],
+  "title": "SubagentFinishedV1",
+  "type": "object"
+}

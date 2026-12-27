@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.attached` and `notes.note.detached`.",
+  "properties": {
+    "target": {
+      "description": "The reference the page was attached to or detached from.",
+      "type": "string"
+    },
+    "target_id": {
+      "default": null,
+      "description": "The target's id, so its timeline shows the entry.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "NoteAttachmentV1",
+  "type": "object"
+}

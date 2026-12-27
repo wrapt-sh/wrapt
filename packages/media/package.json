@@ -1,0 +1,61 @@
+{
+  "name": "@wrapt/media",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    "./console": "./src/console/index.ts",
+    "./player": "./src/player/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit --project dom",
+    "test:browser": "vitest run --project browser --project stories-light --project stories-dark",
+    "storybook": "storybook dev -p ${WRAPT_STORYBOOK_PORT:-6010}",
+    "storybook:build": "storybook build -o storybook-static"
+  },
+  "dependencies": {
+    "@wrapt/api-client": "workspace:*",
+    "@wrapt/ui": "workspace:*",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "hls.js": "1.7.3",
+    "lucide-react": "1.59.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "@storybook/addon-a11y": "10.6.2",
+    "@storybook/addon-vitest": "10.6.2",
+    "@storybook/react-vite": "10.6.2",
+    "@tailwindcss/vite": "4.3.3",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.8",
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitest/browser": "4.1.12",
+    "@vitest/browser-playwright": "4.1.12",
+    "eslint": "9.39.5",
+    "jsdom": "29.1.1",
+    "msw": "3.0.3",
+    "playwright": "1.64.1",
+    "storybook": "10.6.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3",
+    "vite": "8.3.7",
+    "vitest": "4.1.12"
+  }
+}

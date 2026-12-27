@@ -1,0 +1,356 @@
+{
+ "description": "Outputs of the CRM normalize_domain (registrable_domain), normalize_host, normalize_website and derive_name before DR2a (generated from the old functions).",
+ "used_by": {
+  "registrable_domain": "crm",
+  "normalize_host": "crm",
+  "normalize_website": "crm",
+  "derive_name": "crm"
+ },
+ "vectors": [
+  {
+   "input": "corp.example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "www.corp.example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://www.corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "WWW.Corp.Example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://www.corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "https://www.corp.example/path?q=1#f",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://www.corp.example/path?q=1#f"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "http://corp.example:8080/",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "http://corp.example:8080"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "corp.example.",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example."
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "  corp.example  ",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "bücher.example",
+   "registrable_domain": "xn--bcher-kva.example",
+   "normalize_host": "xn--bcher-kva.example",
+   "normalize_website": {
+    "domain": "xn--bcher-kva.example",
+    "website": "https://xn--bcher-kva.example"
+   },
+   "derive_name": "Xn Bcher Kva"
+  },
+  {
+   "input": "https://bücher.example/straße",
+   "registrable_domain": "xn--bcher-kva.example",
+   "normalize_host": "xn--bcher-kva.example",
+   "normalize_website": {
+    "domain": "xn--bcher-kva.example",
+    "website": "https://xn--bcher-kva.example/stra%C3%9Fe"
+   },
+   "derive_name": "Xn Bcher Kva"
+  },
+  {
+   "input": "xn--bcher-kva.example",
+   "registrable_domain": "xn--bcher-kva.example",
+   "normalize_host": "xn--bcher-kva.example",
+   "normalize_website": {
+    "domain": "xn--bcher-kva.example",
+    "website": "https://xn--bcher-kva.example"
+   },
+   "derive_name": "Xn Bcher Kva"
+  },
+  {
+   "input": "sub.deep.corp.example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "sub.deep.corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://sub.deep.corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "foo.github.io",
+   "registrable_domain": "foo.github.io",
+   "normalize_host": "foo.github.io",
+   "normalize_website": {
+    "domain": "foo.github.io",
+    "website": "https://foo.github.io"
+   },
+   "derive_name": "Foo"
+  },
+  {
+   "input": "github.io",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "team.co.uk",
+   "registrable_domain": "team.co.uk",
+   "normalize_host": "team.co.uk",
+   "normalize_website": {
+    "domain": "team.co.uk",
+    "website": "https://team.co.uk"
+   },
+   "derive_name": "Team"
+  },
+  {
+   "input": "www.team.co.uk",
+   "registrable_domain": "team.co.uk",
+   "normalize_host": "team.co.uk",
+   "normalize_website": {
+    "domain": "team.co.uk",
+    "website": "https://www.team.co.uk"
+   },
+   "derive_name": "Team"
+  },
+  {
+   "input": "co.uk",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "com",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "localhost",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "192.0.2.1",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "[2001:db8::1]",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "   ",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "user:pw@corp.example",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "https://user:pw@corp.example",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "corp .example",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "corp..example",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": {
+    "domain": ".example",
+    "website": "https://corp..example"
+   },
+   "derive_name": null
+  },
+  {
+   "input": "ftp://files.corp.example/x",
+   "registrable_domain": "corp.example",
+   "normalize_host": "files.corp.example",
+   "normalize_website": null,
+   "derive_name": "Corp"
+  },
+  {
+   "input": "mailto:x@corp.example",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "HTTPS://Corp.Example/Path",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example/Path"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "corp.example/path/to/page",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example/path/to/page"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "https://corp.example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "calendar.google.com",
+   "registrable_domain": "google.com",
+   "normalize_host": "calendar.google.com",
+   "normalize_website": {
+    "domain": "google.com",
+    "website": "https://calendar.google.com"
+   },
+   "derive_name": "Google"
+  },
+  {
+   "input": "resource.calendar.google.com",
+   "registrable_domain": "google.com",
+   "normalize_host": "resource.calendar.google.com",
+   "normalize_website": {
+    "domain": "google.com",
+    "website": "https://resource.calendar.google.com"
+   },
+   "derive_name": "Google"
+  },
+  {
+   "input": "www.",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "www.www.corp.example",
+   "registrable_domain": "corp.example",
+   "normalize_host": "www.corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://www.www.corp.example"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "https://corp.example?x=y",
+   "registrable_domain": "corp.example",
+   "normalize_host": "corp.example",
+   "normalize_website": {
+    "domain": "corp.example",
+    "website": "https://corp.example/?x=y"
+   },
+   "derive_name": "Corp"
+  },
+  {
+   "input": "corp.example:99999",
+   "registrable_domain": null,
+   "normalize_host": null,
+   "normalize_website": null,
+   "derive_name": null
+  },
+  {
+   "input": "-bad.example",
+   "registrable_domain": "-bad.example",
+   "normalize_host": "-bad.example",
+   "normalize_website": {
+    "domain": "-bad.example",
+    "website": "https://-bad.example"
+   },
+   "derive_name": "Bad"
+  },
+  {
+   "input": "münchen.example",
+   "registrable_domain": "xn--mnchen-3ya.example",
+   "normalize_host": "xn--mnchen-3ya.example",
+   "normalize_website": {
+    "domain": "xn--mnchen-3ya.example",
+    "website": "https://xn--mnchen-3ya.example"
+   },
+   "derive_name": "Xn Mnchen 3ya"
+  }
+ ]
+}

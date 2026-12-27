@@ -1,0 +1,475 @@
+[
+  {
+    "input": "<p>hello</p>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<p>hello</p>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "x <em>y</em> z",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "x <em>y</em> z"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<div>a</div>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<div>a</div>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<u>x</u>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "x",
+              "marks": [
+                {
+                  "type": "underline"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "a <u>b **c**</u> d",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "a "
+            },
+            {
+              "type": "text",
+              "text": "b ",
+              "marks": [
+                {
+                  "type": "underline"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "c",
+              "marks": [
+                {
+                  "type": "bold"
+                },
+                {
+                  "type": "underline"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": " d"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<strong>bold</strong> and <b>b</b> and <i>i</i> and <code>c</code>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<strong>bold</strong> and <b>b</b> and <i>i</i> and <code>c</code>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<a href=\"https://wrapt.example\">link</a>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<a href=\""
+            },
+            {
+              "type": "text",
+              "text": "https://wrapt.example\">link",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://wrapt.example\">link"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "</a>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<img src=\"https://wrapt.example/x.png\" alt=\"x\">",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<img src=\""
+            },
+            {
+              "type": "text",
+              "text": "https://wrapt.example/x.png",
+              "marks": [
+                {
+                  "type": "link",
+                  "attrs": {
+                    "href": "https://wrapt.example/x.png"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "text": "\" alt=\"x\">"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<span style=\"color:red\">z</span>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<span style=\"color:red\">z</span>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<br>\n\na<br>b",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<br>"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "a<br>b"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "| a |\n| --- |\n| x<br>y |",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "table",
+          "content": [
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableHeader",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "a"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "tableRow",
+              "content": [
+                {
+                  "type": "tableCell",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "x"
+                        },
+                        {
+                          "type": "hardBreak"
+                        },
+                        {
+                          "type": "text",
+                          "text": "y"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<details>\n<summary>s</summary>\n\nbody <em>x</em>\n\n</details>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "details",
+          "content": [
+            {
+              "type": "detailsSummary",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "s"
+                }
+              ]
+            },
+            {
+              "type": "detailsContent",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "body <em>x</em>"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<script>alert(1)</script>\n\n<style>p{}</style>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<script>alert(1)</script>"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<style>p{}</style>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<ul><li>a</li></ul>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<ul><li>a</li></ul>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<table><tr><td>x</td></tr></table>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<table><tr><td>x</td></tr></table>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<!-- note -->\n\n<!-- id:abc -->\n\ntext",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<!-- note -->"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "text"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "<h1>t</h1>\n\n<hr>",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<h1>t</h1>"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<hr>"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "input": "a\n<div>b</div>\nc",
+    "expected": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "type": "text",
+              "text": "<div>b</div> c"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.edit.reverted`.",
+  "properties": {
+    "agent_edit_id": {
+      "description": "The reverted record.",
+      "type": "string"
+    },
+    "conflicts": {
+      "description": "Blocks left alone.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "reverted": {
+      "description": "Blocks restored.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "agent_edit_id",
+    "reverted",
+    "conflicts"
+  ],
+  "title": "EditRevertedV1",
+  "type": "object"
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.import.run_completed`: one ad-spend import run was promoted. Counts only;\nno account, object or campaign name.",
+  "properties": {
+    "account_id": {
+      "description": "The ad account id.",
+      "type": "string"
+    },
+    "days_changed": {
+      "description": "Days whose numbers changed.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "days_read": {
+      "description": "Days the platform reported.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "entries_written": {
+      "description": "Spend entries created, changed or removed.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "kind": {
+      "description": "The run kind: `daily`, `backfill`, `resync`, `remap` or `monthly`.",
+      "type": "string"
+    },
+    "platform": {
+      "description": "The platform: `meta`, `google` or `linkedin`.",
+      "type": "string"
+    },
+    "run_id": {
+      "description": "The run id.",
+      "type": "string"
+    },
+    "window_from": {
+      "description": "First day of the window, `YYYY-MM-DD`.",
+      "type": "string"
+    },
+    "window_to": {
+      "description": "Last day of the window, `YYYY-MM-DD`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "account_id",
+    "platform",
+    "kind",
+    "window_from",
+    "window_to",
+    "days_read",
+    "days_changed",
+    "entries_written"
+  ],
+  "title": "ImportRunCompletedV1",
+  "type": "object"
+}

@@ -1,0 +1,13 @@
+# Plugin id -> root-owned adapter (fixture).
+
+[plugins.fnd]
+adapter = "modules::fnd"
+
+[plugins.dep]
+adapter = "modules::dep"
+
+[plugins.opt]
+adapter = "modules::opt"
+
+[plugins.thr]
+adapter = "modules::thr"

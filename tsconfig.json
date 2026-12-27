@@ -1,0 +1,50 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./apps/web"
+    },
+    {
+      "path": "./packages/api-client"
+    },
+    {
+      "path": "./packages/board-engine"
+    },
+    {
+      "path": "./packages/charts"
+    },
+    {
+      "path": "./packages/editor"
+    },
+    {
+      "path": "./packages/media"
+    },
+    {
+      "path": "./packages/plugin-panel-sdk"
+    },
+    {
+      "path": "./packages/ui"
+    },
+    {
+      "path": "./sdks/analytics-core"
+    },
+    {
+      "path": "./sdks/analytics-node"
+    },
+    {
+      "path": "./sdks/analytics-web"
+    },
+    {
+      "path": "./sdks/conformance"
+    },
+    {
+      "path": "./sdks/flags-core"
+    },
+    {
+      "path": "./sdks/flags-node"
+    },
+    {
+      "path": "./sdks/flags-web"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "speaking": [
+    { "speaker": "Maya Chen", "start_ms": 500, "end_ms": 3500 },
+    { "speaker": "Sofia Reyes", "start_ms": 4000, "end_ms": 7000 },
+    { "speaker": "Maya Chen", "start_ms": 8000, "end_ms": 11500 }
+  ],
+  "screen": [],
+  "presence": []
+}

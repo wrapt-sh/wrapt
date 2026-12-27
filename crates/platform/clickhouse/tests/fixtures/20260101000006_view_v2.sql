@@ -1,0 +1,1 @@
+CREATE OR REPLACE VIEW ${fx}.body_v AS SELECT 2 AS body;

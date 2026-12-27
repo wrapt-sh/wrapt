@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "EventAcl": {
+      "description": "Wire-compatible with the platform's `AclSnapshot`, without depending on its implementation\ncrate. Relation and parent emitters compute `AclSnapshot::conjunction` before converting.",
+      "properties": {
+        "data_class": {
+          "default": null,
+          "description": "Data class, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "principals": {
+          "description": "Principals in the computed snapshot, at most 100.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "visibility": {
+          "$ref": "#/$defs/TaskVisibility",
+          "description": "Organisation or restricted visibility."
+        }
+      },
+      "required": [
+        "visibility",
+        "principals"
+      ],
+      "type": "object"
+    },
+    "TaskVisibility": {
+      "description": "The task's ADR-0009 visibility.",
+      "oneOf": [
+        {
+          "const": "org",
+          "description": "Organisation members, plus explicitly listed guests.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Only the listed principals.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.parent_changed`; never represented in the ordinary update event.",
+  "properties": {
+    "acl": {
+      "$ref": "#/$defs/EventAcl",
+      "description": "Conjunction of the child and every parent named in this event."
+    },
+    "current": {
+      "description": "Current parent key, if there is one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "current_id": {
+      "description": "Current parent id, for its activity timeline.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previous": {
+      "description": "Previous parent key, if there was one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "previous_id": {
+      "description": "Previous parent id, for its activity timeline.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "acl"
+  ],
+  "title": "ParentChangedV1",
+  "type": "object"
+}

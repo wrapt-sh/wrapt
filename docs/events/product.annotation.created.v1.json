@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "AnnotationKind": {
+      "description": "What kind of change an annotation marks.",
+      "oneOf": [
+        {
+          "const": "release",
+          "description": "A shipped release or app version.",
+          "type": "string"
+        },
+        {
+          "const": "experiment",
+          "description": "An A/B test.",
+          "type": "string"
+        },
+        {
+          "const": "flag",
+          "description": "A feature flag change.",
+          "type": "string"
+        },
+        {
+          "const": "campaign",
+          "description": "A marketing campaign.",
+          "type": "string"
+        },
+        {
+          "const": "incident",
+          "description": "An incident or outage.",
+          "type": "string"
+        },
+        {
+          "const": "data",
+          "description": "A change to how data is collected.",
+          "type": "string"
+        }
+      ]
+    },
+    "AnnotationOrigin": {
+      "description": "Which automatic source (or the manual path) produced the annotation.",
+      "oneOf": [
+        {
+          "const": "app_version",
+          "description": "A new app version reaching 5 % of a day's events.",
+          "type": "string"
+        },
+        {
+          "const": "task",
+          "description": "A done task.",
+          "type": "string"
+        },
+        {
+          "const": "campaign",
+          "description": "A launched marketing task.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "Entered by hand.",
+          "type": "string"
+        }
+      ]
+    },
+    "AnnotationSource": {
+      "description": "Who made the annotation.",
+      "oneOf": [
+        {
+          "const": "auto",
+          "description": "An automatic source (app versions, done tasks, campaigns).",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "A person (or, in DT6b, an agent through the MCP tool).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.annotation.created`. For a change whose source task is not visible to the\nwhole organisation the payload is a placeholder: `restricted` is true, the label is\n\"Restricted change\" and `ref` is absent.",
+  "properties": {
+    "at": {
+      "description": "When the change took effect (RFC 3339).",
+      "type": "string"
+    },
+    "ends_at": {
+      "default": null,
+      "description": "When it ended (RFC 3339).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "id": {
+      "description": "The annotation id (also the id of the graph entity `annotation:<id>`).",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/AnnotationKind",
+      "description": "The kind of change."
+    },
+    "label": {
+      "description": "A short description.",
+      "type": "string"
+    },
+    "namespace": {
+      "default": null,
+      "description": "The namespace; absent means every namespace.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "$ref": "#/$defs/AnnotationOrigin",
+      "description": "The source that made it."
+    },
+    "ref": {
+      "default": null,
+      "description": "The task, test, flag, PR or version; absent when restricted.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "restricted": {
+      "description": "Whether the payload is a placeholder for a restricted source.",
+      "type": "boolean"
+    },
+    "source": {
+      "$ref": "#/$defs/AnnotationSource",
+      "description": "Automatic or manual."
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "at",
+    "label",
+    "source",
+    "origin",
+    "restricted"
+  ],
+  "title": "AnnotationCreatedV1",
+  "type": "object"
+}

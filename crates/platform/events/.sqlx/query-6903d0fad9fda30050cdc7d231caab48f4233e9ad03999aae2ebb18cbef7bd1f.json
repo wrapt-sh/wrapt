@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO events.dead_letter (id, consumer, event_id, feed_seq, reason, error, attempts) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (consumer, event_id) DO UPDATE SET feed_seq = excluded.feed_seq, reason = excluded.reason, error = excluded.error, attempts = excluded.attempts, parked_at = now(), resolved_at = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6903d0fad9fda30050cdc7d231caab48f4233e9ad03999aae2ebb18cbef7bd1f"
+}

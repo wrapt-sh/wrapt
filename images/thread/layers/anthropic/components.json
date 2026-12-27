@@ -1,0 +1,25 @@
+{
+  "components": [
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "harnessTool": "claude",
+      "licence": "LicenseRef-Proprietary",
+      "copyleft": "proprietary",
+      "upstream": "https://www.anthropic.com/claude-code",
+      "note": "Proprietary; leaves the public image (ADR-0114 D7, OS1c-2). Installed only by the anthropic fragment (OS7d-3b).",
+      "excludedFromPublication": true
+    },
+    {
+      "id": "claude-agent-sdk",
+      "name": "@anthropic-ai/claude-agent-sdk (and platform packages)",
+      "harnessTool": "claude",
+      "versionKey": "agents.claude_agent_sdk",
+      "licence": "LicenseRef-Proprietary",
+      "copyleft": "proprietary",
+      "upstream": "https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk",
+      "note": "Proprietary; leaves the public image (ADR-0114 D7, OS1c-2). Installed only by the anthropic fragment (OS7d-3b).",
+      "excludedFromPublication": true
+    }
+  ]
+}

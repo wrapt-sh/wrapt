@@ -1,0 +1,26 @@
+# What a module role needs to call wrapt-events (ADR-0002 enforcement 4, ADR-0006 plan D4).
+#
+# `wrapt_events::grants::required_grants()` parses this file; `cargo xtask` reads the same file
+# to lint and to generate the GRANT migrations of module, service and fixture crates
+# (`cargo xtask new-grants`). Privileges are never revoked by migrations, so a shorter list does
+# not stop startup: the startup check only reports a missing privilege.
+
+# PostgreSQL checks schema USAGE before any object privilege, and the bootstrap grants it only to
+# the schema's own role. Both schemas: `emit` writes to events, `audit::record` to audit.
+[[schema]]
+name = "events"
+privileges = ["USAGE"]
+
+[[schema]]
+name = "audit"
+privileges = ["USAGE"]
+
+# `emit` and `audit::record` only INSERT and never use RETURNING, so no SELECT: a module cannot
+# read other modules' events or the audit trail through its own role.
+[[table]]
+name = "events.outbox"
+privileges = ["INSERT"]
+
+[[table]]
+name = "audit.entry"
+privileges = ["INSERT"]

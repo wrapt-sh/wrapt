@@ -1,0 +1,233 @@
+{
+  "$defs": {
+    "FeedbackRoute": {
+      "description": "Where routed feedback went.",
+      "oneOf": [
+        {
+          "const": "task",
+          "description": "A task.",
+          "type": "string"
+        },
+        {
+          "const": "product",
+          "description": "A product feedback page.",
+          "type": "string"
+        }
+      ]
+    },
+    "PartnerChange": {
+      "description": "What changed, in `campaigns.partner.updated`.",
+      "oneOf": [
+        {
+          "const": "created",
+          "description": "The partner was added.",
+          "type": "string"
+        },
+        {
+          "const": "stage",
+          "description": "The stage changed.",
+          "type": "string"
+        },
+        {
+          "const": "access",
+          "description": "Access was recorded.",
+          "type": "string"
+        },
+        {
+          "const": "deliverable_added",
+          "description": "A deliverable was added.",
+          "type": "string"
+        },
+        {
+          "const": "deliverable_published",
+          "description": "A deliverable was published.",
+          "type": "string"
+        },
+        {
+          "const": "deliverable_updated",
+          "description": "A deliverable changed otherwise.",
+          "type": "string"
+        },
+        {
+          "const": "reach",
+          "description": "Reach changed.",
+          "type": "string"
+        },
+        {
+          "const": "link",
+          "description": "The tracked link was made.",
+          "type": "string"
+        },
+        {
+          "const": "feedback_added",
+          "description": "Feedback was added.",
+          "type": "string"
+        },
+        {
+          "const": "feedback_routed",
+          "description": "Feedback was routed to a task or to the product space.",
+          "type": "string"
+        },
+        {
+          "const": "updated",
+          "description": "Fields other than the above changed (outlet, notes, fee, company).",
+          "type": "string"
+        },
+        {
+          "const": "merged",
+          "description": "Two partners were merged.",
+          "type": "string"
+        },
+        {
+          "const": "removed",
+          "description": "The partner was removed.",
+          "type": "string"
+        }
+      ]
+    },
+    "PartnerFieldChange": {
+      "description": "One changed field in [`PartnerUpdatedV1`]: enum, date, boolean and id values only.",
+      "properties": {
+        "field": {
+          "description": "The field name.",
+          "type": "string"
+        },
+        "from": {
+          "description": "The old value, `null` when it was empty or is free text."
+        },
+        "to": {
+          "description": "The new value, `null` when it is empty or is free text."
+        }
+      },
+      "required": [
+        "field",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "PartnerStage": {
+      "description": "Where a partner is in the outreach pipeline (CMP-FR-29).",
+      "oneOf": [
+        {
+          "const": "researching",
+          "description": "Being looked at; nobody was contacted.",
+          "type": "string"
+        },
+        {
+          "const": "contacted",
+          "description": "A first message went out.",
+          "type": "string"
+        },
+        {
+          "const": "replied",
+          "description": "The partner answered.",
+          "type": "string"
+        },
+        {
+          "const": "access_granted",
+          "description": "Access to the product was given.",
+          "type": "string"
+        },
+        {
+          "const": "review_published",
+          "description": "The partner published a review or post.",
+          "type": "string"
+        },
+        {
+          "const": "followed_up",
+          "description": "Feedback and next steps are being followed up.",
+          "type": "string"
+        },
+        {
+          "const": "declined",
+          "description": "The partner said no, or we dropped them.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.partner.updated`: no names, quotes, addresses or other free text.",
+  "properties": {
+    "campaign": {
+      "description": "The campaign, `MC-n`.",
+      "type": "string"
+    },
+    "change": {
+      "$ref": "#/$defs/PartnerChange",
+      "description": "What changed."
+    },
+    "deliverable_id": {
+      "default": null,
+      "description": "The deliverable a deliverable change is about.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "feedback_id": {
+      "default": null,
+      "description": "The feedback a feedback change is about.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fields": {
+      "default": [],
+      "description": "Changed fields.",
+      "items": {
+        "$ref": "#/$defs/PartnerFieldChange"
+      },
+      "type": "array"
+    },
+    "from_stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PartnerStage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The stage before a stage change."
+    },
+    "partner_id": {
+      "description": "The partner.",
+      "type": "string"
+    },
+    "route": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FeedbackRoute"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Where routed feedback went."
+    },
+    "to_stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PartnerStage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The stage after a stage change."
+    }
+  },
+  "required": [
+    "campaign",
+    "partner_id",
+    "change"
+  ],
+  "title": "PartnerUpdatedV1",
+  "type": "object"
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `product.account.usage_summarized` (version 1). It carries counts only: no user\nids, emails or names of people.",
+  "properties": {
+    "account_id": {
+      "description": "The account key the app passed to `group`.",
+      "type": "string"
+    },
+    "active_users_7d": {
+      "description": "Distinct users with a core action in the seven days ending on `date`.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "date": {
+      "description": "The UTC day, `YYYY-MM-DD`.",
+      "type": "string"
+    },
+    "name": {
+      "default": null,
+      "description": "The account's name, when known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "namespace": {
+      "description": "The identity namespace (`acme.example`).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "namespace",
+    "account_id",
+    "date",
+    "active_users_7d"
+  ],
+  "title": "AccountUsageSummarizedV1",
+  "type": "object"
+}

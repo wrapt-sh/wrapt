@@ -1,0 +1,4 @@
+<details open>
+<summary>S</summary>
+body
+</details>

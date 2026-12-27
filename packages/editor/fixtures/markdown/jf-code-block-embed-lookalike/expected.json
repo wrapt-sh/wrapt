@@ -1,0 +1,17 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "codeBlock",
+      "attrs": {
+        "language": "harness-embed"
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "not a ref"
+        }
+      ]
+    }
+  ]
+}

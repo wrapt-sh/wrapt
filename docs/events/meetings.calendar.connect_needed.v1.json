@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.calendar.connect_needed`: the person to prompt; the Inbox describer\nturns it into one `meetings.connect_calendar` item per person.",
+  "properties": {
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting that shows the gap.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The person without a connected Google calendar.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "user_id"
+  ],
+  "title": "CalendarConnectNeededV1",
+  "type": "object"
+}

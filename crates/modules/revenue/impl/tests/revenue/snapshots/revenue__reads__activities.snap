@@ -1,0 +1,116 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: list
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "from": "2026-03-01",
+  "to": "2026-03-31",
+  "total": 5,
+  "items": [
+    {
+      "at": "2026-03-28T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdD",
+        "name": "Dune Analytics",
+        "company": null
+      },
+      "subscription_id": "sub_DT7cRdD",
+      "kind": "contraction",
+      "mrr_delta_cents": -1000,
+      "mrr_before_cents": 6000,
+      "mrr_after_cents": 5000,
+      "billing_interval": "month",
+      "plan": "Pilot",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": true,
+      "detail": "MRR override"
+    },
+    {
+      "at": "2026-03-25T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdE",
+        "name": "Ember Games",
+        "company": null
+      },
+      "subscription_id": "sub_DT7cRdE",
+      "kind": "new",
+      "mrr_delta_cents": 5000,
+      "mrr_before_cents": 0,
+      "mrr_after_cents": 5000,
+      "billing_interval": "year",
+      "plan": "Business",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": false,
+      "detail": null
+    },
+    {
+      "at": "2026-03-18T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdC",
+        "name": "Cedar Systems",
+        "company": {
+          "key": "C-7",
+          "name": "Cedar Systems Inc"
+        }
+      },
+      "subscription_id": "sub_DT7cRdC",
+      "kind": "expansion",
+      "mrr_delta_cents": 1000,
+      "mrr_before_cents": 6000,
+      "mrr_after_cents": 7000,
+      "billing_interval": "month",
+      "plan": "Team",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": false,
+      "detail": null
+    },
+    {
+      "at": "2026-03-15T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdB",
+        "name": "birch.example",
+        "company": null
+      },
+      "subscription_id": "sub_DT7cRdB",
+      "kind": "reactivation",
+      "mrr_delta_cents": 4000,
+      "mrr_before_cents": 0,
+      "mrr_after_cents": 4000,
+      "billing_interval": "month",
+      "plan": "Team",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": false,
+      "detail": null
+    },
+    {
+      "at": "2026-03-10T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdA",
+        "name": "Acme Robotics",
+        "company": null
+      },
+      "subscription_id": "sub_DT7cRdA",
+      "kind": "churn",
+      "mrr_delta_cents": -7000,
+      "mrr_before_cents": 7000,
+      "mrr_after_cents": 0,
+      "billing_interval": "month",
+      "plan": "Team",
+      "currency": "usd",
+      "inferred": true,
+      "mrr_override": false,
+      "detail": "Payment stopped"
+    }
+  ]
+}

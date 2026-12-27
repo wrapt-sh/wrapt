@@ -1,0 +1,173 @@
+{
+  "format": 1,
+  "source": "TypeScript-only supplement to the Rust export `crates/platform/core/testdata/refs-grammar.json` (ADR-0008), which is the authority and is read by vectors.test.ts. Holds only what the export lacks: Unicode whitespace in labels, code-point label length, limits, and error offsets. A case may share an input with the export only when it asserts a field the export lacks (offset); its result must then agree with the export. Checked against the Rust parser (refs.rs at 43c322d) when written.",
+  "refs": {
+    "valid": [
+      {
+        "input": "M-41@0001193046:28:15",
+        "canonical": "M-41@1193046:28:15"
+      },
+      {
+        "input": "n-4#B7f3",
+        "canonical": "N-4#B7f3",
+        "parsed": {
+          "type": "key",
+          "prefix": "N",
+          "number": 4,
+          "anchor": {
+            "type": "fragment",
+            "fragment": "B7f3"
+          }
+        }
+      },
+      {
+        "input": "T-1",
+        "canonical": "T-1",
+        "parsed": {
+          "type": "key",
+          "prefix": "T",
+          "number": 1
+        }
+      },
+      {
+        "input": "T-1/a1-999999999999",
+        "canonical": "T-1/a1-999999999999"
+      },
+      {
+        "input": "T-1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1",
+        "canonical": "T-1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1"
+      },
+      {
+        "input": "Stripe:Quince:Cus_1",
+        "canonical": "stripe:Quince:Cus_1"
+      },
+      {
+        "input": "x_1:y",
+        "canonical": "x_1:y"
+      },
+      {
+        "input": "N-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "canonical": "N-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "input": "x:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "canonical": "x:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "invalid": [
+      {
+        "input": "T-1 ",
+        "error": "trailing",
+        "offset": 3
+      },
+      {
+        "input": "T-1x",
+        "error": "trailing",
+        "offset": 3
+      },
+      {
+        "input": "T-1/run-2x",
+        "error": "trailing",
+        "offset": 9
+      },
+      {
+        "input": "T-1/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-1",
+        "error": "child"
+      },
+      {
+        "input": "T-1@4294967296s",
+        "error": "time"
+      },
+      {
+        "input": "T-1@1193046:28:16",
+        "error": "time"
+      },
+      {
+        "input": "N-1#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "error": "fragment"
+      },
+      {
+        "input": "x:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "error": "external_id"
+      },
+      {
+        "input": "é-1",
+        "error": "syntax"
+      }
+    ]
+  },
+  "text_refs": {
+    "valid": [
+      {
+        "input": "[[T-1|éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé]]",
+        "ref": "T-1",
+        "label": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      {
+        "input": "[[T-1|😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀]]",
+        "ref": "T-1",
+        "label": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      {
+        "input": "[[T-1|﻿x]]",
+        "ref": "T-1",
+        "label": "﻿x"
+      },
+      {
+        "input": "[[T-1| 　 x   ]]",
+        "ref": "T-1",
+        "label": "x"
+      },
+      {
+        "input": "[[T-1|\t x]]",
+        "ref": "T-1",
+        "label": "x"
+      },
+      {
+        "input": "[[stripe:acme:cus_123|Acme]]",
+        "ref": "stripe:acme:cus_123",
+        "label": "Acme"
+      },
+      {
+        "input": "[[L-3/run-42@00:05|run]]",
+        "ref": "L-3/run-42@00:05",
+        "label": "run"
+      },
+      {
+        "input": "[[M-41#u-311]]",
+        "ref": "M-41#u-311"
+      },
+      {
+        "input": "[[T-1|a]b]]",
+        "ref": "T-1",
+        "label": "a]b"
+      }
+    ],
+    "invalid": [
+      {
+        "input": "T-205]]",
+        "error": "text"
+      },
+      {
+        "input": "[[T-0|x]]",
+        "error": "number"
+      },
+      {
+        "input": "[[T-1|ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé]]",
+        "error": "text"
+      },
+      {
+        "input": "[[T-1|😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀]]",
+        "error": "text"
+      },
+      {
+        "input": "[[T-1|]]",
+        "error": "text"
+      },
+      {
+        "input": "[[T-1|  ]]",
+        "error": "text"
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "alt",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://wrapt.example/x.png"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " and "
+        },
+        {
+          "type": "text",
+          "text": "https://wrapt.example/y.png",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "https://wrapt.example/y.png"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

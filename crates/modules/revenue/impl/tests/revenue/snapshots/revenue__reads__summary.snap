@@ -1,0 +1,198 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: summary
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "from": "2026-03-01",
+  "to": "2026-03-31",
+  "data_through": "2026-03-31T12:00:00Z",
+  "tiles": {
+    "mrr_cents": 21000,
+    "previous_mrr_cents": 19000,
+    "mrr_change_bp": 1053,
+    "arr_cents": 252000,
+    "net_new_mrr_cents": 2000,
+    "mrr_in_cents": 10000,
+    "mrr_out_cents": 8000,
+    "active_customers": 4,
+    "active_subscriptions": 4,
+    "seats": 20,
+    "churned_customers": 1,
+    "gross_mrr_churn_bp": 4211,
+    "net_mrr_retention_bp": 8421,
+    "arpa_cents": 5250,
+    "arpa_per_seat_cents": 1050
+  },
+  "definitions": [
+    {
+      "key": "mrr",
+      "text": "Monthly recurring revenue at the end of the period, after discounts. Trials do not count until the first paid invoice. ARR is MRR x 12."
+    },
+    {
+      "key": "net_new_mrr",
+      "text": "New, expansion and reactivation MRR minus contraction and churn MRR in the period."
+    },
+    {
+      "key": "active_customers",
+      "text": "Customers with MRR above zero at the end of the period."
+    },
+    {
+      "key": "gross_mrr_churn",
+      "text": "(Churn + contraction) / MRR at the start of the period."
+    },
+    {
+      "key": "net_mrr_retention",
+      "text": "1 - (churn + contraction - expansion - reactivation) / MRR at the start of the period; new business is not counted."
+    },
+    {
+      "key": "arpa",
+      "text": "MRR / customers with MRR above zero; per seat it is MRR / seats."
+    }
+  ],
+  "mrr_series": [
+    {
+      "period": "2026-01-01",
+      "mrr_cents": 18000,
+      "arr_cents": 216000
+    },
+    {
+      "period": "2026-02-01",
+      "mrr_cents": 19000,
+      "arr_cents": 228000
+    },
+    {
+      "period": "2026-03-01",
+      "mrr_cents": 21000,
+      "arr_cents": 252000
+    }
+  ],
+  "movement_series": [
+    {
+      "period": "2026-01-01",
+      "new_cents": 18000,
+      "expansion_cents": 0,
+      "reactivation_cents": 0,
+      "contraction_cents": 0,
+      "churn_cents": 0,
+      "net_cents": 18000
+    },
+    {
+      "period": "2026-02-01",
+      "new_cents": 6000,
+      "expansion_cents": 2000,
+      "reactivation_cents": 0,
+      "contraction_cents": -3000,
+      "churn_cents": -4000,
+      "net_cents": 1000
+    },
+    {
+      "period": "2026-03-01",
+      "new_cents": 5000,
+      "expansion_cents": 1000,
+      "reactivation_cents": 4000,
+      "contraction_cents": -1000,
+      "churn_cents": -7000,
+      "net_cents": 2000
+    }
+  ],
+  "top_wins": [
+    {
+      "at": "2026-03-25T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdE",
+        "name": "Ember Games",
+        "company": null
+      },
+      "subscription_id": "sub_DT7cRdE",
+      "kind": "new",
+      "mrr_delta_cents": 5000,
+      "mrr_before_cents": 0,
+      "mrr_after_cents": 5000,
+      "billing_interval": "year",
+      "plan": "Business",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": false,
+      "detail": null
+    },
+    {
+      "at": "2026-03-18T12:00:00Z",
+      "customer": {
+        "source": "demo",
+        "customer_id": "cus_DT7cRdC",
+        "name": "Cedar Systems",
+        "company": {
+          "key": "C-7",
+          "name": "Cedar Systems Inc"
+        }
+      },
+      "subscription_id": "sub_DT7cRdC",
+      "kind": "expansion",
+      "mrr_delta_cents": 1000,
+      "mrr_before_cents": 6000,
+      "mrr_after_cents": 7000,
+      "billing_interval": "month",
+      "plan": "Team",
+      "currency": "usd",
+      "inferred": false,
+      "mrr_override": false,
+      "detail": null
+    }
+  ],
+  "cash": [
+    {
+      "key": "today",
+      "label": "Today",
+      "from": "2026-03-31",
+      "to": "2026-03-31",
+      "gross_cents": 1500,
+      "refunds_cents": 0,
+      "fees_cents": 45,
+      "net_cents": 1500
+    },
+    {
+      "key": "d7",
+      "label": "Last 7 days",
+      "from": "2026-03-25",
+      "to": "2026-03-31",
+      "gross_cents": 61500,
+      "refunds_cents": 0,
+      "fees_cents": 1845,
+      "net_cents": 61500
+    },
+    {
+      "key": "d30",
+      "label": "Last 30 days",
+      "from": "2026-03-02",
+      "to": "2026-03-31",
+      "gross_cents": 68500,
+      "refunds_cents": 1000,
+      "fees_cents": 2055,
+      "net_cents": 67500
+    },
+    {
+      "key": "prev30",
+      "label": "Previous 30 days",
+      "from": "2026-01-31",
+      "to": "2026-03-01",
+      "gross_cents": 6000,
+      "refunds_cents": 0,
+      "fees_cents": 180,
+      "net_cents": 6000
+    },
+    {
+      "key": "all",
+      "label": "All time",
+      "from": null,
+      "to": "2026-03-31",
+      "gross_cents": 83500,
+      "refunds_cents": 1000,
+      "fees_cents": 2505,
+      "net_cents": 82500
+    }
+  ],
+  "non_stripe_mrr_bp": 2381
+}

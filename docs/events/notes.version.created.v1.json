@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.version.created`.",
+  "properties": {
+    "doc_seq": {
+      "description": "The document sequence it holds.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "kind": {
+      "description": "The kind (`agent_before`).",
+      "type": "string"
+    },
+    "version_id": {
+      "description": "The version's id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version_id",
+    "kind",
+    "doc_seq"
+  ],
+  "title": "VersionCreatedV1",
+  "type": "object"
+}

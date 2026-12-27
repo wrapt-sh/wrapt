@@ -1,0 +1,22 @@
+---
+source: crates/modules/analytics/impl/tests/analytics/compile_sql.rs
+expression: "render(\"properties.cart.plan\", &json!(\"team\"), &json!([\"team\", \"pro\"]),\n&ALL_OPS)"
+---
+eq: (ifNull(toString(properties.`cart`.`plan`), '') = {p1:String})
+    p1 = String("team")
+neq: NOT (ifNull(toString(properties.`cart`.`plan`), '') = {p1:String})
+    p1 = String("team")
+in: (ifNull(toString(properties.`cart`.`plan`), '') IN {p1:Array(String)})
+    p1 = StringArray(["team", "pro"])
+not_in: NOT (ifNull(toString(properties.`cart`.`plan`), '') IN {p1:Array(String)})
+    p1 = StringArray(["team", "pro"])
+gt: ERROR /filters/0/value invalid_value
+gte: ERROR /filters/0/value invalid_value
+lt: ERROR /filters/0/value invalid_value
+lte: ERROR /filters/0/value invalid_value
+contains: (positionCaseInsensitive(ifNull(toString(properties.`cart`.`plan`), ''), {p1:String}) > 0)
+    p1 = String("team")
+not_contains: NOT (positionCaseInsensitive(ifNull(toString(properties.`cart`.`plan`), ''), {p1:String}) > 0)
+    p1 = String("team")
+is_set: (isNotNull(properties.`cart`.`plan`))
+is_not_set: NOT (isNotNull(properties.`cart`.`plan`))

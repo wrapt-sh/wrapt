@@ -1,0 +1,3 @@
+# source: https://example.test/dep-nolic/LICENSE
+
+Zlib fictional text for dep-nolic

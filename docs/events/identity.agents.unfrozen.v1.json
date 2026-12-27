@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `identity.agents.frozen` and `identity.agents.unfrozen` (version 1).",
+  "properties": {
+    "epoch": {
+      "description": "The agent epoch.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "epoch"
+  ],
+  "title": "AgentsEpochV1",
+  "type": "object"
+}

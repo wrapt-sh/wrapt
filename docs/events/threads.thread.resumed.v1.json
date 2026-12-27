@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.resumed`.",
+  "properties": {
+    "by": {
+      "description": "Who asked.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "by"
+  ],
+  "title": "ThreadResumedV1",
+  "type": "object"
+}

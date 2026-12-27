@@ -1,0 +1,8 @@
+{
+  "name": "wrapt",
+  "version": "0.1.0",
+  "description": "Wrapt company context for coding agents: the Wrapt MCP server and the skills that say how to use it.",
+  "author": { "name": "Wrapt" },
+  "license": "Apache-2.0",
+  "keywords": ["wrapt", "mcp", "context"]
+}

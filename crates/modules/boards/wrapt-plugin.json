@@ -1,0 +1,95 @@
+{
+  "plugin": {
+    "id": "boards",
+    "name": "Boards",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/boards",
+    "description": "Infinite collaborative whiteboards that agents read and write.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/boards/api",
+    "impl_crate": "crates/modules/boards/impl",
+    "schema": "boards",
+    "legacy_module": "boards",
+    "migrations": "crates/modules/boards/impl/migrations",
+    "web": "apps/web/src/modules/boards",
+    "key_prefixes": [
+      "B"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "boards:admin",
+      "boards:read",
+      "boards:write",
+      "search:read"
+    ],
+    "data_classes": [],
+    "events_publish": [
+      "boards.board.agent_edited",
+      "boards.board.archived",
+      "boards.board.created",
+      "boards.board.deleted",
+      "boards.board.edited",
+      "boards.board.moved",
+      "boards.board.renamed",
+      "boards.board.restored",
+      "boards.board.shared",
+      "boards.template.saved"
+    ],
+    "events_consume": [],
+    "jobs": [
+      "boards.autoversion",
+      "boards.compact",
+      "boards.housekeeping",
+      "boards.project",
+      "boards.projects_backfill"
+    ],
+    "mcp_tools": [
+      "boards.add_items",
+      "boards.arrange_items",
+      "boards.create_board",
+      "boards.find",
+      "boards.fit_frame",
+      "boards.get",
+      "boards.list",
+      "boards.place_item",
+      "boards.read_items",
+      "boards.revert_edit",
+      "boards.update_items"
+    ],
+    "toolsets": [
+      "boards",
+      "boards-write"
+    ],
+    "search_providers": [
+      "boards"
+    ],
+    "review_handlers": [
+      "boards.create",
+      "boards.edit"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "boards.enabled"
+    ]
+  }
+}

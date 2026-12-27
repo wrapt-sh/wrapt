@@ -1,0 +1,23 @@
+slug: activation_7d
+name: "Activation: first import within 7 days"
+source: product
+namespace: toucan
+type: conversion
+unit: account
+population:
+  anchor: { event: workspace_created }
+outcome:
+  event: import_started
+  filters: [{ field: properties.source, op: neq, value: demo }]
+window: { from: anchor, length: 7d }
+filters:
+  - { field: is_internal, op: eq, value: false }
+  - { field: account.properties.plan, op: neq, value: internal }
+grain: week
+format: percent
+direction: increase
+experiment:
+  window: { from: exposure, length: 7d }
+  require_full_window: true
+owner: "00000000-0000-7000-8000-0000000000a1"
+tags: [activation]

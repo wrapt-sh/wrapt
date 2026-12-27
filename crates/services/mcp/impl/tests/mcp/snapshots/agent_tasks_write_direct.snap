@@ -1,0 +1,194 @@
+---
+source: crates/services/mcp/impl/tests/mcp/list_snapshots.rs
+expression: l
+---
+{
+  "cacheScope": "private",
+  "resultType": "complete",
+  "tools": [
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "fixture keywords first. A fictional tool used by the tests.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "wrapt_whoami",
+      "outputSchema": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "title": "A fixture tool"
+    },
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "fixture keywords first. A fictional tool used by the tests.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "links_list",
+      "outputSchema": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "title": "A fixture tool"
+    },
+    {
+      "_meta": {
+        "anthropic/alwaysLoad": true,
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": false
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "fixture keywords first. A fictional tool used by the tests.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "tasks_fixture_read",
+      "outputSchema": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "title": "Fixture read"
+    },
+    {
+      "_meta": {
+        "anthropic/maxResultSizeChars": 24000,
+        "harness/data_class": [],
+        "harness/external_channel": false,
+        "harness/returns_untrusted_text": false,
+        "harness/review_gated": false,
+        "harness/write": true
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "fixture keywords first. A fictional tool used by the tests.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "tasks_fixture_write",
+      "outputSchema": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "title": "Fixture write"
+    }
+  ],
+  "ttlMs": 30000
+}

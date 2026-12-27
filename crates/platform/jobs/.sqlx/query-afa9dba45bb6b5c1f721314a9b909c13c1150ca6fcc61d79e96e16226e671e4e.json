@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs.schedule WHERE name = $1 AND source = 'dynamic'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "afa9dba45bb6b5c1f721314a9b909c13c1150ca6fcc61d79e96e16226e671e4e"
+}

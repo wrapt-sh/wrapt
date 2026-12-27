@@ -1,0 +1,8 @@
+{
+  "name": "sdk-claude",
+  "marker": "[[scenario:sdk-claude]]",
+  "steps": [
+    { "tool": { "match": "^Bash$", "input": { "command": "printf 'wrapt-g4-sdk-claude\\n' > /data/workspace/sdk-claude.txt", "description": "Write the proof file" } } },
+    { "text": "sdk-claude finished." }
+  ]
+}

@@ -1,0 +1,35 @@
+# Build context limited to what the image build reads (plan section 3). Editing tests, the
+# local scripts or docs does not invalidate any layer.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!.cargo/
+!.config/
+!crates/
+!compose.selfhost.yaml
+!.env.selfhost.example
+!xtask/
+!workspace-hack/
+!fixtures/people.json
+!sdks/agent-plugin/
+!sdks/plugin-sdk/
+!sdks/runner-api/
+!sdks/runner-sdk/
+!images/thread/
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
+!LICENSES/
+!dev/licences/image-inventory.sh
+images/thread/tests/
+images/thread/agent-driver/node_modules/
+images/thread/layers/anthropic/sdk/node_modules/
+images/thread/agent-driver/test/
+images/thread/build.sh
+images/thread/clean.sh
+images/thread/promote.sh
+images/thread/check-versions.sh
+images/thread/Dockerfile.dockerignore
+**/target/
+**/node_modules/

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "evt_DT7aFixture0004",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1727740800,
+    "data": {
+      "object": {
+        "id": "prod_DT7aFixture0001",
+        "object": "product",
+        "active": true,
+        "attributes": [],
+        "created": 1727740800,
+        "default_price": "price_DT7aFixture0001",
+        "description": "A flat monthly or yearly team plan",
+        "images": [],
+        "livemode": false,
+        "marketing_features": [],
+        "metadata": {},
+        "name": "Fixture Team plan",
+        "package_dimensions": null,
+        "shippable": null,
+        "statement_descriptor": null,
+        "tax_code": null,
+        "type": "service",
+        "unit_label": null,
+        "updated": 1727827200,
+        "url": null
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": null,
+      "idempotency_key": null
+    },
+    "type": "product.created"
+  },
+  {
+    "id": "evt_DT7aFixture0005",
+    "object": "event",
+    "api_version": "2024-11-20.acacia",
+    "created": 1727744460,
+    "data": {
+      "object": {
+        "id": "prod_DT7aFixture0002",
+        "object": "product",
+        "active": true,
+        "attributes": [],
+        "created": 1727740860,
+        "default_price": "price_DT7aFixture0002",
+        "description": "Per-seat licences, graduated tiers",
+        "images": [],
+        "livemode": false,
+        "marketing_features": [],
+        "metadata": {},
+        "name": "Fixture Seats (renamed)",
+        "package_dimensions": null,
+        "shippable": null,
+        "statement_descriptor": null,
+        "tax_code": null,
+        "type": "service",
+        "unit_label": null,
+        "updated": 1727827260,
+        "url": null
+      },
+      "previous_attributes": {
+        "name": "Fixture Seats"
+      }
+    },
+    "livemode": false,
+    "pending_webhooks": 1,
+    "request": {
+      "id": "req_DT7aFixture0005",
+      "idempotency_key": null
+    },
+    "type": "product.updated"
+  }
+]

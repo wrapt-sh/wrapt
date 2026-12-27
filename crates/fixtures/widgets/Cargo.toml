@@ -1,0 +1,46 @@
+[package]
+name = "wrapt-fixture-widgets"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-db = { path = "../../platform/db" }
+wrapt-core = { path = "../../platform/core", features = ["sqlx"] }
+wrapt-http = { path = "../../platform/http", optional = true }
+wrapt-graph = { path = "../../platform/graph", optional = true }
+wrapt-authz = { path = "../../platform/authz", optional = true }
+axum = { workspace = true, optional = true }
+garde = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
+utoipa-axum = { workspace = true, optional = true }
+sqlx.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[features]
+# The `widgets` HTTP resource: field registry, DTOs, handlers and replay guard (ADR-0004 D16).
+http = [
+    "dep:wrapt-http",
+    "dep:wrapt-graph",
+    "dep:wrapt-authz",
+    "dep:axum",
+    "dep:garde",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:utoipa",
+    "dep:utoipa-axum",
+    "wrapt-core/utoipa",
+]
+
+[dev-dependencies]
+wrapt-testkit = { path = "../../platform/testkit" }
+wrapt-fixture-gadgets = { path = "../gadgets" }
+tokio.workspace = true
+
+[lints]
+workspace = true

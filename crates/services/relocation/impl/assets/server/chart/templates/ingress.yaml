@@ -1,0 +1,67 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "wrapt.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- end }}
+  tls:
+    - secretName: {{ .Values.ingress.tlsSecret | quote }}
+      hosts:
+        - {{ include "wrapt.host" . | quote }}
+        - {{ include "wrapt.filesHost" . | quote }}
+  rules:
+    - host: {{ include "wrapt.host" . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "wrapt.fullname" . }}
+                port:
+                  number: 8080
+          {{- if .Values.runnerLinks }}
+          # Runners use exactly these three paths (each Exact): the link, and the pairing claim and
+          # status calls. They go to the sandbox listener's own Service; no other /api/internal
+          # path and no /mcp is routed.
+          - path: /api/internal/runner-link/v1
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "wrapt.fullname" . }}-runner-link
+                port:
+                  number: 8081
+          - path: /api/internal/runner-pairing/v1/claim
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "wrapt.fullname" . }}-runner-link
+                port:
+                  number: 8081
+          - path: /api/internal/runner-pairing/v1/status
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "wrapt.fullname" . }}-runner-link
+                port:
+                  number: 8081
+          {{- end }}
+    - host: {{ include "wrapt.filesHost" . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "wrapt.fullname" . }}-files
+                port:
+                  number: 8090

@@ -1,0 +1,1 @@
+{ "version": 1, "docker": { "registry_mirrors": "https://mirror.sb.example" } }

@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "LoopClass": {
+      "description": "How a run executes (LOOP-FR-20).",
+      "oneOf": [
+        {
+          "const": "workflow",
+          "description": "A coded template run as an ADR-0007 workflow.",
+          "type": "string"
+        },
+        {
+          "const": "agent",
+          "description": "An `ai` crate tool loop without a machine.",
+          "type": "string"
+        },
+        {
+          "const": "sandbox",
+          "description": "A Claude Code or Codex session on a fresh VM.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `loops.loop.created` (version 1).",
+  "properties": {
+    "class": {
+      "$ref": "#/$defs/LoopClass",
+      "description": "The class of the first version."
+    },
+    "name": {
+      "description": "The name.",
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "number": {
+      "description": "The number in the key.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "owner_id": {
+      "description": "The owner's user id.",
+      "type": "string"
+    },
+    "task_ref": {
+      "default": null,
+      "description": "The linked task.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "template": {
+      "default": null,
+      "description": "The template, `id@rev`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "number",
+    "name",
+    "owner_id",
+    "class"
+  ],
+  "title": "LoopCreatedV1",
+  "type": "object"
+}

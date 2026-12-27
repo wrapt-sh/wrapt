@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identity.agent_grant\n                   (id, on_behalf_of, subject_ref, scopes, data_classes, resource_limit, toolsets, tools,\n                    policies, binding, sandbox_id, epoch, created_at, expires_at, created_by, project_id)\n               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Jsonb",
+        "TextArray",
+        "TextArray",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Int8",
+        "Timestamptz",
+        "Timestamptz",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10e22fd0d6a2b3184b2a1a8792a8ca1877425f00f632790c0d838a6c22be153f"
+}

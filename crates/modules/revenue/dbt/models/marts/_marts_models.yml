@@ -1,0 +1,414 @@
+version: 2
+
+models:
+  - name: subscription_mrr
+    description: "MRR per active subscription, computed from items x prices"
+    config:
+      order_by: "(source_id, subscription_id)"
+    columns:
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: mrr
+        tests:
+          - not_null
+      - name: quantity
+        description: "Paid seats only (post-Phase-B semantic shift). Equals paid_seats."
+      - name: paid_seats
+        description: "Sum of quantities for items classified as paid_seat."
+      - name: free_seats
+        description: "Sum of quantities for non-unlimited free_seat items."
+      - name: unlimited_lines
+        description: "Count of free_seat items whose quantity exceeds the unlimited threshold (sentinel pattern)."
+      - name: metered_items
+        description: "Count of usage-based (metered) items on the subscription."
+      - name: raw_quantity
+        description: "Naive SUM(quantity) across all items. For back-compat with consumers that still want the old semantics."
+
+  - name: subscription_item_classified
+    description: "Per-item classification: item_kind (paid_seat/free_seat/metered/other), seat_category (from price.metadata or product.name), is_unlimited."
+    config:
+      order_by: "(source_id, subscription_id, item_id)"
+    columns:
+      - name: item_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: item_kind
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['paid_seat', 'free_seat', 'metered', 'other']
+      - name: seat_category
+        tests:
+          - not_null
+      - name: is_unlimited
+        tests:
+          - accepted_values:
+              arguments:
+                values: [0, 1]
+
+  - name: subscription_seat_summary
+    description: "Per-subscription paid/free/unlimited/metered counts plus per-category Maps. Source of truth for subscription_mrr.{paid_seats,free_seats,...}."
+    config:
+      order_by: "(source_id, subscription_id)"
+    columns:
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+      - name: paid_seats
+        tests:
+          - not_null
+
+  - name: subscription_events
+    description: "MRR-affecting events with movement classification"
+    config:
+      order_by: "source_id"
+    columns:
+      - name: movement_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['new_business', 'expansion', 'contraction', 'churn', 'reactivation']
+
+  - name: subscription_mrr_item_canonical_map
+    description: "Maps replacement Stripe subscription_item_id values back to the logical item id used for proration state replay."
+    config:
+      order_by: "tuple()"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: subscription_item_id
+        tests:
+          - not_null
+      - name: canonical_subscription_item_id
+        tests:
+          - not_null
+
+  - name: subscription_mrr_nonpaid_recurring_candidates
+    description: "Open/void active recurring invoices that ChartMogul treats as MRR state before Stripe marks them paid."
+    config:
+      order_by: "tuple()"
+
+  - name: subscription_mrr_events
+    description: "MRR-change and zero-dollar lifecycle events labeled at customer level. `source` identifies whether rows came from the legacy subscription extractor or invoice-line replay."
+    config:
+      order_by: "(source_id, subscription_id, event_ts)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: reason
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['new', 'reactivation', 'expansion', 'contraction', 'churn', 'renewal_continuation']
+      - name: source
+        description: "legacy or invoice_line_replay."
+      - name: origin
+        description: "Empty for computed events. override:<id> for the movements that apply a manual MRR override (revenue_dict.subscription_mrr_overrides; plan DT7c D12a): the movement at the start of the window and, for a closed window, the one back to the computed MRR at its end."
+      - name: active_delta
+        description: "Item active-state delta used for ChartMogul parity. Zero-MRR plan states can make this nonzero while mrr_delta is zero."
+      - name: customer_active_before
+        description: "Customer active/subscribed state immediately before this event. In invoice-line replay mode this is based on active item state, not MRR > 0."
+      - name: customer_active_after
+        description: "Customer active/subscribed state immediately after this event. In invoice-line replay mode this is based on active item state, not MRR > 0."
+
+  - name: subscription_mrr_line_replay_events
+    description: |
+      Item-level MRR movements emitted by replaying ordered invoice-line state
+      declarations. This model preserves same-timestamp proration chains and
+      is selectable via dbt var `mrr_event_source=invoice_line_replay`.
+    config:
+      order_by: "(source_id, subscription_id, event_ts, event_order)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: subscription_id
+        tests:
+          - not_null
+      - name: event_ts
+        tests:
+          - not_null
+      - name: mrr_delta
+        tests:
+          - not_null
+      - name: source
+        tests:
+          - not_null
+      - name: active_delta
+        description: "Per-item active-state delta. Enables zero-dollar new/churn events and prevents zero-MRR active states from being mislabeled as churn/reactivation."
+        tests:
+          - not_null
+
+  - name: customer_mrr_monthly
+    description: "Per-customer MRR and active-state snapshot at each month-end, reconstructed via running sums over subscription_mrr_events. Used by cohort_matrix."
+    config:
+      order_by: "(source_id, customer_id, snapshot_month)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+      - name: snapshot_month
+        tests:
+          - not_null
+      - name: mrr
+        tests:
+          - not_null
+      - name: active_items
+        description: "Running active item count. In invoice-line replay mode this can be positive when MRR is zero."
+        tests:
+          - not_null
+      - name: is_active_customer
+        description: "ChartMogul-style active customer flag. Uses active item state when available, otherwise falls back to MRR > 0."
+        tests:
+          - not_null
+
+  - name: mrr_daily
+    description: "Daily MRR rollup per tenant and currency"
+    config:
+      order_by: "(source_id, date)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: mrr
+        tests:
+          - not_null
+
+  - name: customer_snapshot
+    description: "Latest state per customer with current MRR"
+    config:
+      order_by: "(source_id, customer_id)"
+    columns:
+      - name: customer_id
+        tests:
+          - not_null
+      - name: status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['active', 'churned']
+
+  - name: enriched_customer_snapshot
+    description: "customer_snapshot LEFT JOIN firmographic enrichment (company_name, industry, size, HQ, tech stack). Unenriched customers get null values + enrichment_status='pending'."
+    config:
+      order_by: "(source_id, customer_id)"
+    columns:
+      - name: customer_id
+        tests:
+          - not_null
+      - name: enrichment_status
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['enriched', 'pending', 'invalid_email']
+
+  - name: churn_by_enrichment_cohort
+    description: >
+      Monthly churn broken out by firmographic cohort. Three dimensions
+      (industry / employee_range / hq_country) pivoted into long form
+      so the heatmap can compare values side-by-side.
+    config:
+      order_by: "(source_id, cohort_month, dimension, value)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: dimension
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['industry', 'employee_range', 'hq_country']
+      - name: cohort_month
+        tests:
+          - not_null
+
+  - name: customer_feature_vectors
+    description: >
+      Enriched-customer features prepared for lookalike search:
+      raw categoricals + per-tenant log+z-normalized numerics +
+      tech_stack array. Only covers rows with enrichment_status='enriched'.
+    config:
+      order_by: "(source_id, customer_id)"
+    columns:
+      - name: customer_id
+        tests:
+          - not_null
+      - name: source_id
+        tests:
+          - not_null
+
+  - name: cohort_matrix
+    description: "Per-cohort per-month retention matrix"
+    config:
+      order_by: "(source_id, cohort_month, period_offset)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: cohort_month
+        tests:
+          - not_null
+      - name: period_offset
+        tests:
+          - not_null
+      - name: cohort_size
+        tests:
+          - not_null
+
+  - name: cohort_matrix_weekly
+    description: "Per-cohort per-week retention matrix (cohort_month = Monday of cohort week)"
+    config:
+      order_by: "(source_id, cohort_month, period_offset)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: cohort_month
+        tests:
+          - not_null
+      - name: period_offset
+        tests:
+          - not_null
+      - name: cohort_size
+        tests:
+          - not_null
+
+  - name: cohort_matrix_quarterly
+    description: "Per-cohort per-quarter retention matrix (cohort_month = first day of cohort quarter)"
+    config:
+      order_by: "(source_id, cohort_month, period_offset)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: cohort_month
+        tests:
+          - not_null
+      - name: period_offset
+        tests:
+          - not_null
+      - name: cohort_size
+        tests:
+          - not_null
+
+  - name: cohort_matrix_yearly
+    description: "Per-cohort per-year retention matrix (cohort_month = Jan 1 of cohort year)"
+    config:
+      order_by: "(source_id, cohort_month, period_offset)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: cohort_month
+        tests:
+          - not_null
+      - name: period_offset
+        tests:
+          - not_null
+      - name: cohort_size
+        tests:
+          - not_null
+
+  - name: cashflow_daily
+    description: >
+      Daily cash-flow breakdown per tenant/currency on a charge-event basis.
+      Columns: gross_subscription_cash, non_recurring_cash, discounts, taxes,
+      transaction_fees, balance, gross_cash_flow, refunds, net_cash_flow.
+      Legacy aliases (gross_cash_in, net_cash) retained during PR 1 for the
+      existing /metrics/cashflow endpoint; dropped in PR 2. net_cash_flow
+      deviates from ChartMogul: Gross − Discounts − Taxes − Fees − Refunds.
+    config:
+      order_by: "(source_id, date)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: date
+        tests:
+          - not_null
+      - name: gross_subscription_cash
+        description: "Cash collected on invoices with a subscription_id."
+        tests:
+          - not_null
+      - name: non_recurring_cash
+        description: "Cash collected on one-off charges (no subscription link)."
+        tests:
+          - not_null
+      - name: discounts
+        description: "Invoice discount allocated to the charge. Stored non-negative; UI renders as negative."
+      - name: taxes
+        description: "Invoice tax allocated to the charge. Stored non-negative; UI renders as negative."
+      - name: transaction_fees
+        description: "Sum of Stripe fees (charge/refund/application_fee/stripe_fee). Stored non-negative; UI renders as negative."
+      - name: balance
+        description: "Signed sum of balance_transaction.amount for type='adjustment' (chargebacks, dispute reserves, manual corrections)."
+      - name: gross_cash_flow
+        description: "gross_subscription_cash + non_recurring_cash + balance"
+      - name: refunds
+        description: "Sum of stripe_refunds.amount. Stored non-negative; UI renders as negative."
+      - name: net_cash_flow
+        description: "gross_cash_flow − discounts − taxes − transaction_fees − refunds"
+      - name: gross_cash_in
+        description: "LEGACY alias (dropped in PR 2): gross_subscription_cash + non_recurring_cash."
+        tests:
+          - not_null
+      - name: net_cash
+        description: "LEGACY alias (dropped in PR 2): gross_cash_in − refunds."
+
+  - name: customer_activity
+    description: "Unified customer activity stream: subscription lifecycle, payments, refunds, seat and MRR changes"
+    config:
+      order_by: "(source_id, customer_id, event_ts)"
+    columns:
+      - name: source_id
+        tests:
+          - not_null
+      - name: customer_id
+        tests:
+          - not_null
+      - name: event_type
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - subscription_created
+                  - subscription_canceled
+                  - trial_converted
+                  - payment_recovered
+                  - payment_overdue
+                  - subscription_paused
+                  - subscription_resumed
+                  - status_changed
+                  - seats_added
+                  - seats_removed
+                  - seats_promoted_to_unlimited
+                  - seats_demoted_from_unlimited
+                  - invoice_paid
+                  - invoice_payment_failed
+                  - mrr_expansion
+                  - mrr_contraction
+                  - refund
+                  - subscription_upgraded
+                  - subscription_downgraded

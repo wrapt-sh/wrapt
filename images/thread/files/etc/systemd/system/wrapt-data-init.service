@@ -1,0 +1,14 @@
+[Unit]
+Description=Wrapt: prepare the /data layout (workspace, home, docker)
+Documentation=file:///usr/local/sbin/wrapt-data-init
+ConditionPathIsMountPoint=/data
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=docker.service containerd.service ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/wrapt-data-init
+
+[Install]
+WantedBy=multi-user.target

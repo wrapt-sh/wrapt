@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.lease.released`: the slot is free again (the holder's sandbox confirmed that the\ncredential is gone).",
+  "properties": {
+    "bucket": {
+      "description": "The bucket label.",
+      "type": "string"
+    },
+    "lease_id": {
+      "description": "The lease id.",
+      "type": "string"
+    },
+    "reason": {
+      "description": "Why the lease ended (`suspended`, `finished`, `failed`, `stopped`, `handover`, ...).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "lease_id",
+    "bucket",
+    "reason"
+  ],
+  "title": "LeaseReleasedV1",
+  "type": "object"
+}

@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.singleton (name, holder, epoch, lease_until, acquired_at, heartbeat_at) SELECT w.n, $2::text, 1::bigint, $3::timestamptz, $4::timestamptz, $4::timestamptz FROM unnest($1::text[]) AS w(n) WHERE NOT EXISTS (SELECT 1 FROM jobs.singleton s WHERE s.name = w.n AND s.lease_until >= $4::timestamptz) ORDER BY w.n ON CONFLICT (name) DO UPDATE SET holder = $2, epoch = jobs.singleton.epoch + 1, lease_until = $3, acquired_at = $4, heartbeat_at = $4 WHERE jobs.singleton.lease_until < $4 RETURNING name, epoch",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.singleton",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "epoch",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "jobs.singleton",
+            "name": "epoch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "25c546cb0c29391f85e74ed76da52502540e96dc2ea7ba2689a06d0a172d4558"
+}

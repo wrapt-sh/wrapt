@@ -1,0 +1,10 @@
+[Unit]
+Description=Stand-in Docker service for AG2 lifecycle tests
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+
+[Install]
+WantedBy=multi-user.target

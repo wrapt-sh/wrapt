@@ -1,0 +1,2285 @@
+[
+ {
+  "ref": "T-112",
+  "kind": "task",
+  "title": "Migrate billing exports to the new ledger",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Move the nightly billing exports from the old invoice tables to the new ledger service. Finance reads these files on the first of every month, so the column order must not change.",
+  "keywords": [
+   "LEGACY-42"
+  ],
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-30T10:00:00Z"
+ },
+ {
+  "ref": "T-102",
+  "kind": "task",
+  "title": "LEGACY-42 cleanup",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "Remove the leftover scripts and cron entries from the legacy export job once the ledger migration is verified.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-12T10:00:00Z"
+ },
+ {
+  "ref": "T-103",
+  "kind": "task",
+  "title": "Proration bug on mid-cycle plan upgrade",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Customers who upgrade on day 20 of a monthly cycle are charged for the full new plan instead of the remaining days. Reproduced on staging with a test clock.",
+  "keywords": [
+   "BILL-2291"
+  ],
+  "facets": {
+   "type": "bug",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-02T10:00:00Z"
+ },
+ {
+  "ref": "T-104",
+  "kind": "task",
+  "title": "Refund workflow for annual plans",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Support needs a way to issue a partial refund on annual plans without a manual Stripe dashboard step.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-14T10:00:00Z"
+ },
+ {
+  "ref": "T-105",
+  "kind": "task",
+  "title": "Dunning emails: three-step retry sequence",
+  "subtitle": "Billing · Chloe Martin",
+  "body": "Design and send the retry emails after a failed card payment: day 1, day 4 and day 9. Include a link to update the payment method.",
+  "facets": {
+   "type": "feature",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-10T10:00:00Z"
+ },
+ {
+  "ref": "T-106",
+  "kind": "task",
+  "title": "Invoice PDF shows wrong VAT number",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "The generated invoice PDF prints the seller VAT number of the old legal entity. Fix the template and regenerate the last two months.",
+  "keywords": [
+   "INV-5501"
+  ],
+  "facets": {
+   "type": "bug",
+   "status": "done",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-21T10:00:00Z"
+ },
+ {
+  "ref": "T-107",
+  "kind": "task",
+  "title": "Tax calculation for the EU reverse charge",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "Apply the reverse charge for business customers with a valid VAT id and show the line on the invoice.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-19T10:00:00Z"
+ },
+ {
+  "ref": "T-108",
+  "kind": "task",
+  "title": "Credit notes for cancelled invoices",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "Create a credit note document when a finalized invoice is cancelled, linked to the original invoice number.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-12-04T10:00:00Z"
+ },
+ {
+  "ref": "T-109",
+  "kind": "task",
+  "title": "Invoice numbering gaps after failed finalization",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Numbers are skipped when a finalization transaction rolls back. Auditors asked for a gapless sequence.",
+  "facets": {
+   "type": "bug",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-11T10:00:00Z"
+ },
+ {
+  "ref": "T-110",
+  "kind": "task",
+  "title": "Usage-based billing: metering events",
+  "subtitle": "Billing · Aiko Tanaka",
+  "body": "Collect metering events per workspace and aggregate them hourly for usage-based invoices.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-02T10:00:00Z"
+ },
+ {
+  "ref": "T-111",
+  "kind": "task",
+  "title": "Stripe webhook retries create duplicate payments",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "The payment webhook handler is not idempotent; a retry after a timeout books the payment twice.",
+  "facets": {
+   "type": "bug",
+   "status": "done",
+   "priority": "urgent"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-11-18T10:00:00Z",
+  "merged_from": [
+   "T-90"
+  ]
+ },
+ {
+  "ref": "T-101",
+  "kind": "task",
+  "title": "Annual to monthly downgrade flow",
+  "subtitle": "Billing · Liam Brandt",
+  "body": "Let customers switch from annual to monthly at renewal, with the unused credit applied.",
+  "facets": {
+   "type": "feature",
+   "status": "suggested",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-20T10:00:00Z"
+ },
+ {
+  "ref": "T-113",
+  "kind": "task",
+  "title": "Quarterly revenue reconciliation script",
+  "subtitle": "Billing · Mia Lindqvist",
+  "body": "Compare ledger totals with Stripe payouts each quarter and list the differences by customer.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-08T10:00:00Z"
+ },
+ {
+  "ref": "T-114",
+  "kind": "task",
+  "title": "Billing address validation",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "Reject billing addresses without a country and normalise postal codes for Germany, France and the UK.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-09-02T10:00:00Z"
+ },
+ {
+  "ref": "T-115",
+  "kind": "task",
+  "title": "Northwind invoice splitting by cost centre",
+  "subtitle": "Billing · Sofia Reyes",
+  "body": "Northwind Traders wants one invoice per cost centre instead of a single monthly invoice.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "affinity": [
+   "viewer"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-25T10:00:00Z"
+ },
+ {
+  "ref": "T-116",
+  "kind": "task",
+  "title": "Self-serve invoice download page",
+  "subtitle": "Billing · Tomas Novak",
+  "body": "Show a list of past invoices with PDF download in workspace settings.",
+  "facets": {
+   "type": "feature",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-06-11T10:00:00Z"
+ },
+ {
+  "ref": "T-117",
+  "kind": "task",
+  "title": "Onboarding checklist redesign",
+  "subtitle": "Onboarding · Priya Nair",
+  "body": "Replace the five-step checklist with a shorter three-step list focused on inviting a teammate and connecting a data source.",
+  "facets": {
+   "type": "feature",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "affinity": [
+   "viewer"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-15T10:00:00Z"
+ },
+ {
+  "ref": "T-118",
+  "kind": "task",
+  "title": "Welcome email sequence for new workspaces",
+  "subtitle": "Onboarding · Elena Petrova",
+  "body": "Write and schedule the welcome emails for day 0, day 2 and day 7.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-05T10:00:00Z"
+ },
+ {
+  "ref": "T-119",
+  "kind": "task",
+  "title": "Activation metric definition",
+  "subtitle": "Onboarding · Mia Lindqvist",
+  "body": "Agree what counts as an activated workspace: first dashboard created and one teammate invited within seven days.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-27T10:00:00Z"
+ },
+ {
+  "ref": "T-120",
+  "kind": "task",
+  "title": "Onboarding wizard skips the connect step on mobile web",
+  "subtitle": "Onboarding · Jonas Weber",
+  "body": "On small screens the wizard jumps from the profile step to the finish screen.",
+  "facets": {
+   "type": "bug",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-30T10:00:00Z"
+ },
+ {
+  "ref": "T-121",
+  "kind": "task",
+  "title": "Interactive product tour tooltips",
+  "subtitle": "Onboarding · Priya Nair",
+  "body": "Add tooltips that point to the dashboard builder on the first visit.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-05-14T10:00:00Z"
+ },
+ {
+  "ref": "T-122",
+  "kind": "task",
+  "title": "Sample data workspace for trials",
+  "subtitle": "Onboarding · Aiko Tanaka",
+  "body": "Offer a pre-filled sample workspace so trial users see charts before connecting their own data.",
+  "facets": {
+   "type": "feature",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-08T10:00:00Z"
+ },
+ {
+  "ref": "T-123",
+  "kind": "task",
+  "title": "Onboarding emails land in spam for some domains",
+  "subtitle": "Onboarding · Chloe Martin",
+  "body": "Check SPF, DKIM and the sending domain reputation; bounce rate on corporate domains is 9 percent.",
+  "facets": {
+   "type": "bug",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-02T10:00:00Z"
+ },
+ {
+  "ref": "T-124",
+  "kind": "task",
+  "title": "Northwind onboarding call notes follow-up",
+  "subtitle": "Onboarding · Chloe Martin",
+  "body": "Collect open questions from the Northwind kickoff and answer them in the shared channel.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-17T10:00:00Z"
+ },
+ {
+  "ref": "T-125",
+  "kind": "task",
+  "title": "Self-serve setup guide for enterprise SSO",
+  "subtitle": "Onboarding · Noah Fischer",
+  "body": "A short guide for admins: configure SAML, test with one user, then enforce.",
+  "facets": {
+   "type": "improvement",
+   "status": "suggested",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-21T10:00:00Z"
+ },
+ {
+  "ref": "T-126",
+  "kind": "task",
+  "title": "Reduce time to first dashboard",
+  "subtitle": "Onboarding · Liam Brandt",
+  "body": "Measure the median time from signup to the first saved dashboard and bring it under ten minutes.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-18T10:00:00Z"
+ },
+ {
+  "ref": "T-127",
+  "kind": "task",
+  "title": "Empty states for the reports page",
+  "subtitle": "Onboarding · Priya Nair",
+  "body": "Replace the blank reports page with an explanation and a template gallery.",
+  "facets": {
+   "type": "improvement",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-11-20T10:00:00Z"
+ },
+ {
+  "ref": "T-128",
+  "kind": "task",
+  "title": "Pricing experiment: annual discount banner",
+  "subtitle": "Pricing · Elena Petrova",
+  "body": "Test a banner offering two free months on annual plans against the control without a banner.",
+  "facets": {
+   "type": "experiment",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T10:00:00Z"
+ },
+ {
+  "ref": "T-129",
+  "kind": "task",
+  "title": "Pricing page: three tiers vs four tiers",
+  "subtitle": "Pricing · Liam Brandt",
+  "body": "A/B test the current four-tier pricing page against a simplified three-tier version.",
+  "facets": {
+   "type": "experiment",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-29T10:00:00Z"
+ },
+ {
+  "ref": "T-130",
+  "kind": "task",
+  "title": "Paywall copy test on export",
+  "subtitle": "Pricing · Elena Petrova",
+  "body": "Compare the current paywall text on CSV export with a shorter version that names the plan.",
+  "facets": {
+   "type": "experiment",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-01-30T10:00:00Z"
+ },
+ {
+  "ref": "T-131",
+  "kind": "task",
+  "title": "Price increase communication plan",
+  "subtitle": "Pricing · Omar Haddad",
+  "body": "Plan the email and in-app notice for the 8 percent list price increase in January.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-17T10:00:00Z"
+ },
+ {
+  "ref": "T-132",
+  "kind": "task",
+  "title": "Grandfathering rules for old plans",
+  "subtitle": "Pricing · Liam Brandt",
+  "body": "Decide how long customers on the 2022 plans keep their price after the increase.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-19T10:00:00Z"
+ },
+ {
+  "ref": "T-133",
+  "kind": "task",
+  "title": "Pricing experiment guardrail metrics",
+  "subtitle": "Pricing · Mia Lindqvist",
+  "body": "Define the churn and support-ticket guardrails every pricing experiment must watch.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-23T10:00:00Z"
+ },
+ {
+  "ref": "T-134",
+  "kind": "task",
+  "title": "Currency display for non-US visitors",
+  "subtitle": "Pricing · Jonas Weber",
+  "body": "Show prices in euros and pounds on the pricing page based on the visitor country.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-08-06T10:00:00Z"
+ },
+ {
+  "ref": "T-135",
+  "kind": "task",
+  "title": "Enterprise quote calculator",
+  "subtitle": "Pricing · Omar Haddad",
+  "body": "An internal calculator that produces a quote from seats, volume and support level.",
+  "facets": {
+   "type": "feature",
+   "status": "suggested",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-22T10:00:00Z"
+ },
+ {
+  "ref": "T-136",
+  "kind": "task",
+  "title": "Student discount pilot",
+  "subtitle": "Pricing · Elena Petrova",
+  "body": "Offer 50 percent to verified students for a three-month pilot.",
+  "facets": {
+   "type": "experiment",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-09-12T10:00:00Z"
+ },
+ {
+  "ref": "T-137",
+  "kind": "task",
+  "title": "Pricing experiment readout template",
+  "subtitle": "Pricing · Mia Lindqvist",
+  "body": "A one-page template for the readout: hypothesis, sample size, result, decision.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-03-03T10:00:00Z"
+ },
+ {
+  "ref": "T-138",
+  "kind": "task",
+  "title": "Competitor pricing tracker",
+  "subtitle": "Pricing · Omar Haddad",
+  "body": "Keep a sheet of five competitors' public prices and review it every quarter.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-12-15T10:00:00Z"
+ },
+ {
+  "ref": "T-139",
+  "kind": "task",
+  "title": "Seat-based pricing calculator bug",
+  "subtitle": "Pricing · Jonas Weber",
+  "body": "The calculator rounds seat counts down for odd numbers.",
+  "facets": {
+   "type": "bug",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-02-27T10:00:00Z"
+ },
+ {
+  "ref": "T-140",
+  "kind": "task",
+  "title": "Postgres 17 upgrade rehearsal",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Rehearse the major version upgrade on a copy of production and record the downtime.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T10:00:00Z"
+ },
+ {
+  "ref": "T-141",
+  "kind": "task",
+  "title": "Autoscaling thresholds for the API pods",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "CPU based scaling reacts too late during the morning peak; move to request-rate based scaling.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-08T10:00:00Z"
+ },
+ {
+  "ref": "T-142",
+  "kind": "task",
+  "title": "Terraform state split by environment",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Separate the staging and production state files and lock them independently.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-07-22T10:00:00Z"
+ },
+ {
+  "ref": "T-143",
+  "kind": "task",
+  "title": "Nightly backup restore test",
+  "subtitle": "Infrastructure · Tomas Novak",
+  "body": "Restore last night's backup into a scratch database every week and compare row counts.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-03T10:00:00Z"
+ },
+ {
+  "ref": "T-144",
+  "kind": "task",
+  "title": "Cloud cost report by team",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Tag resources by team and produce a monthly cost breakdown.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-27T10:00:00Z"
+ },
+ {
+  "ref": "T-145",
+  "kind": "task",
+  "title": "Alert fatigue: reduce paging noise",
+  "subtitle": "Infrastructure · Daniel Okafor",
+  "body": "Only three of the twenty paging alerts last month needed action. Remove or demote the rest.",
+  "facets": {
+   "type": "improvement",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-06T10:00:00Z"
+ },
+ {
+  "ref": "T-146",
+  "kind": "task",
+  "title": "Staging environment is slow after deploy",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "The first requests after a deploy take thirty seconds because caches are cold.",
+  "facets": {
+   "type": "bug",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-30T10:00:00Z"
+ },
+ {
+  "ref": "T-147",
+  "kind": "task",
+  "title": "Object storage lifecycle rules",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Move exports older than ninety days to cold storage and delete after two years.",
+  "facets": {
+   "type": "improvement",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-01-16T10:00:00Z"
+ },
+ {
+  "ref": "T-148",
+  "kind": "task",
+  "title": "Disaster recovery runbook review",
+  "subtitle": "Infrastructure · Daniel Okafor",
+  "body": "Walk through the runbook with the on-call team and fix the steps that no longer work.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-22T10:00:00Z"
+ },
+ {
+  "ref": "T-149",
+  "kind": "task",
+  "title": "Move the cron jobs to a scheduler service",
+  "subtitle": "Infrastructure · Tomas Novak",
+  "body": "Replace the scattered crontabs with one scheduler that records runs and failures.",
+  "facets": {
+   "type": "improvement",
+   "status": "suggested",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "T-150",
+  "kind": "task",
+  "title": "Southwind VPN peering request",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Southwind Logistics asked for a private connection to our export endpoint.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "low"
+  },
+  "affinity": [
+   "other"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-09T10:00:00Z"
+ },
+ {
+  "ref": "T-151",
+  "kind": "task",
+  "title": "Log retention for the audit trail",
+  "subtitle": "Infrastructure · Noah Fischer",
+  "body": "Keep audit logs for thirteen months, application logs for thirty days.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-04-01T10:00:00Z"
+ },
+ {
+  "ref": "T-152",
+  "kind": "task",
+  "title": "Interview loop for the senior backend role",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Define the four interviews, who runs them and the scorecard for the senior backend engineer.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "viewer",
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-09T10:00:00Z"
+ },
+ {
+  "ref": "T-153",
+  "kind": "task",
+  "title": "Job post: data engineer",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Write the job post for the data engineer position and publish it on three boards.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-15T10:00:00Z"
+ },
+ {
+  "ref": "T-154",
+  "kind": "task",
+  "title": "Referral bonus policy",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Document the referral bonus amounts and when they are paid.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-06-19T10:00:00Z"
+ },
+ {
+  "ref": "T-155",
+  "kind": "task",
+  "title": "Candidate scorecard template",
+  "subtitle": "People · Hana Kowalski",
+  "body": "One shared scorecard with the same five criteria for every engineering interview.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-02-10T10:00:00Z"
+ },
+ {
+  "ref": "T-156",
+  "kind": "task",
+  "title": "Onboarding plan for new engineers",
+  "subtitle": "People · Hana Kowalski",
+  "body": "A thirty-day plan with a buddy, a first small task and weekly check-ins.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-21T10:00:00Z"
+ },
+ {
+  "ref": "T-157",
+  "kind": "task",
+  "title": "Offer letter template for Germany",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Legal review of the offer letter for employees hired in Munich.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-14T10:00:00Z"
+ },
+ {
+  "ref": "T-158",
+  "kind": "task",
+  "title": "Zürich offsite planning",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Book venue, travel and agenda for the Zürich offsite in March.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-11T10:00:00Z",
+  "lang": "german"
+ },
+ {
+  "ref": "T-159",
+  "kind": "task",
+  "title": "Contractor agreement for design work",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Standard agreement and payment terms for freelance designers.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-12-05T10:00:00Z"
+ },
+ {
+  "ref": "T-160",
+  "kind": "task",
+  "title": "Hiring plan for next year",
+  "subtitle": "People · Liam Brandt",
+  "body": "Headcount by team and quarter, to review with finance.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "viewer"
+   ]
+  },
+  "updated_at": "2026-10-16T10:00:00Z"
+ },
+ {
+  "ref": "T-161",
+  "kind": "task",
+  "title": "SOC 2 evidence collection",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Collect access review, change management and incident evidence for the audit window.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-13T10:00:00Z"
+ },
+ {
+  "ref": "T-162",
+  "kind": "task",
+  "title": "Annual penetration test scope",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Agree the scope with the external testers: web app, API and the mobile app.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-16T10:00:00Z"
+ },
+ {
+  "ref": "T-163",
+  "kind": "task",
+  "title": "Rotate service account secrets",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Rotate all service account keys older than ninety days and automate the reminder.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "urgent"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-21T10:00:00Z"
+ },
+ {
+  "ref": "T-164",
+  "kind": "task",
+  "title": "Vendor security review: email provider",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Complete the questionnaire and data processing agreement for the new email provider.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-05T10:00:00Z"
+ },
+ {
+  "ref": "T-165",
+  "kind": "task",
+  "title": "SSO login loop with certain identity providers",
+  "subtitle": "Security · Tomas Novak",
+  "body": "Users of two identity providers get redirected back to the login page after a successful sign-in.",
+  "facets": {
+   "type": "bug",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-01T10:00:00Z"
+ },
+ {
+  "ref": "T-166",
+  "kind": "task",
+  "title": "Security review of the partner webhook endpoint",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Check signature verification and replay protection on the partner webhook receiver.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-26T10:00:00Z"
+ },
+ {
+  "ref": "T-167",
+  "kind": "task",
+  "title": "Enforce two-factor for admins",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Require a second factor for every workspace admin by the end of the quarter.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-28T10:00:00Z"
+ },
+ {
+  "ref": "T-168",
+  "kind": "task",
+  "title": "Dependency vulnerability triage",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Weekly review of the dependency scanner findings, with a decision for each.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-09T10:00:00Z"
+ },
+ {
+  "ref": "T-169",
+  "kind": "task",
+  "title": "Security questionnaire for Bluefin Analytics",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Answer Bluefin's 140-question security questionnaire before their procurement deadline.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-14T10:00:00Z"
+ },
+ {
+  "ref": "T-170",
+  "kind": "task",
+  "title": "Password policy update",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Move to a length-based policy and check against breached password lists.",
+  "facets": {
+   "type": "improvement",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-08-19T10:00:00Z"
+ },
+ {
+  "ref": "T-171",
+  "kind": "task",
+  "title": "Incident postmortem: expired certificate",
+  "subtitle": "Security · Mateo Silva",
+  "body": "Write the postmortem for the thirty-minute outage caused by an expired internal certificate.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-05-02T10:00:00Z"
+ },
+ {
+  "ref": "T-172",
+  "kind": "task",
+  "title": "Push notifications not delivered on Android 14",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Notifications are dropped when the app is in the background on Android 14 devices.",
+  "facets": {
+   "type": "bug",
+   "status": "in_progress",
+   "priority": "urgent"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-07T10:00:00Z"
+ },
+ {
+  "ref": "T-173",
+  "kind": "task",
+  "title": "Offline mode for the dashboard viewer",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Cache the last viewed dashboard so it opens without a connection.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-12T10:00:00Z"
+ },
+ {
+  "ref": "T-174",
+  "kind": "task",
+  "title": "iOS release 4.2 checklist",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Final checks, screenshots and release notes for the iOS 4.2 submission.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-18T10:00:00Z"
+ },
+ {
+  "ref": "T-175",
+  "kind": "task",
+  "title": "App crash on opening a shared report",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Crash rate of 1.4 percent when opening a report via a shared link.",
+  "facets": {
+   "type": "bug",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-03T10:00:00Z"
+ },
+ {
+  "ref": "T-176",
+  "kind": "task",
+  "title": "Biometric login",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Face and fingerprint login as an option after the first sign-in.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-11-05T10:00:00Z"
+ },
+ {
+  "ref": "T-177",
+  "kind": "task",
+  "title": "Mobile app dark mode",
+  "subtitle": "Mobile · Priya Nair",
+  "body": "Support the system dark mode in all screens.",
+  "facets": {
+   "type": "feature",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-03-27T10:00:00Z"
+ },
+ {
+  "ref": "T-178",
+  "kind": "task",
+  "title": "Deep links from email to the app",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Open the right screen when a user taps a link in a notification email.",
+  "facets": {
+   "type": "feature",
+   "status": "suggested",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-23T10:00:00Z"
+ },
+ {
+  "ref": "T-179",
+  "kind": "task",
+  "title": "Reduce app startup time",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Cold start takes 3.1 seconds on mid-range phones; target is under two.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-19T10:00:00Z"
+ },
+ {
+  "ref": "T-180",
+  "kind": "task",
+  "title": "Tablet layout for dashboards",
+  "subtitle": "Mobile · Priya Nair",
+  "body": "Two-column layout on tablets in landscape.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-10-30T10:00:00Z"
+ },
+ {
+  "ref": "T-181",
+  "kind": "task",
+  "title": "App store rating prompt timing",
+  "subtitle": "Mobile · Elena Petrova",
+  "body": "Ask for a rating only after the third successful export, not at launch.",
+  "facets": {
+   "type": "experiment",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-09-23T10:00:00Z"
+ },
+ {
+  "ref": "T-182",
+  "kind": "task",
+  "title": "Backfill events for the new warehouse schema",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Reload twelve months of events into the new warehouse tables and validate counts.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-04T10:00:00Z"
+ },
+ {
+  "ref": "T-183",
+  "kind": "task",
+  "title": "dbt model for monthly recurring revenue",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Build the MRR model with new, expansion, contraction and churn movements.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-10T10:00:00Z"
+ },
+ {
+  "ref": "T-184",
+  "kind": "task",
+  "title": "Deduplicate events from retried client requests",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Retried requests from the tracker create duplicate page view events.",
+  "facets": {
+   "type": "bug",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-01-12T10:00:00Z"
+ },
+ {
+  "ref": "T-185",
+  "kind": "task",
+  "title": "Pipeline freshness monitor",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Alert when a pipeline's latest data is more than two hours old.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-07T10:00:00Z"
+ },
+ {
+  "ref": "T-186",
+  "kind": "task",
+  "title": "Cohort retention dashboard",
+  "subtitle": "Data · Mia Lindqvist",
+  "body": "Weekly cohorts of retained workspaces for the last twelve months.",
+  "facets": {
+   "type": "feature",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-30T10:00:00Z"
+ },
+ {
+  "ref": "T-187",
+  "kind": "task",
+  "title": "Customer health score inputs",
+  "subtitle": "Data · Mia Lindqvist",
+  "body": "List the signals for a health score: logins, active seats, support tickets and invoices overdue.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-05T10:00:00Z"
+ },
+ {
+  "ref": "T-188",
+  "kind": "task",
+  "title": "Slow query on the usage rollup",
+  "subtitle": "Data · Tomas Novak",
+  "body": "The hourly usage rollup takes forty minutes. Add a partial index and rewrite the join.",
+  "facets": {
+   "type": "bug",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-24T10:00:00Z"
+ },
+ {
+  "ref": "T-189",
+  "kind": "task",
+  "title": "Warehouse access for the finance team",
+  "subtitle": "Data · Noah Fischer",
+  "body": "Read-only role for finance with row filters on customer data.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-08-28T10:00:00Z"
+ },
+ {
+  "ref": "T-190",
+  "kind": "task",
+  "title": "Event naming convention",
+  "subtitle": "Data · Mia Lindqvist",
+  "body": "Object_action names in snake case, documented in the tracking plan.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-07-04T10:00:00Z"
+ },
+ {
+  "ref": "T-191",
+  "kind": "task",
+  "title": "Export events to the customer's own bucket",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Let enterprise customers receive a daily event export in their own storage.",
+  "facets": {
+   "type": "feature",
+   "status": "suggested",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-19T10:00:00Z"
+ },
+ {
+  "ref": "T-192",
+  "kind": "task",
+  "title": "Data retention for personal data",
+  "subtitle": "Data · Noah Fischer",
+  "body": "Delete personal data fields after the contract ends, keep aggregates.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-08T10:00:00Z"
+ },
+ {
+  "ref": "T-193",
+  "kind": "task",
+  "title": "Partner webhook for order events",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Send order created and order paid events to partners with signed requests.",
+  "facets": {
+   "type": "feature",
+   "status": "in_progress",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-03T10:00:00Z"
+ },
+ {
+  "ref": "T-194",
+  "kind": "task",
+  "title": "Marketplace listing for the accounting integration",
+  "subtitle": "Partners · Omar Haddad",
+  "body": "Prepare screenshots, description and pricing for the partner marketplace listing.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-02T10:00:00Z"
+ },
+ {
+  "ref": "T-195",
+  "kind": "task",
+  "title": "OAuth app approval with the calendar provider",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Complete the verification form and the privacy policy review for the calendar scopes.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-18T10:00:00Z"
+ },
+ {
+  "ref": "T-196",
+  "kind": "task",
+  "title": "Orbital Freight API sandbox access",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Create sandbox credentials for Orbital Freight's engineers and share the guide.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-05T10:00:00Z"
+ },
+ {
+  "ref": "T-197",
+  "kind": "task",
+  "title": "Partner rate limits",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Set per-partner rate limits and return the standard retry headers.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-31T10:00:00Z"
+ },
+ {
+  "ref": "T-198",
+  "kind": "task",
+  "title": "Zapier-style connector for exports",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "A no-code connector that triggers when an export finishes.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-04-17T10:00:00Z"
+ },
+ {
+  "ref": "T-199",
+  "kind": "task",
+  "title": "Partner onboarding docs",
+  "subtitle": "Partners · Priya Nair",
+  "body": "Write the getting-started guide for new integration partners.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-09-30T10:00:00Z"
+ },
+ {
+  "ref": "T-200",
+  "kind": "task",
+  "title": "Webhook delivery log in the admin",
+  "subtitle": "Partners · Tomas Novak",
+  "body": "Show recent webhook deliveries, status codes and retry counts.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-14T10:00:00Z"
+ },
+ {
+  "ref": "T-201",
+  "kind": "task",
+  "title": "Bluefin Analytics data connector",
+  "subtitle": "Partners · Aiko Tanaka",
+  "body": "Direct connector pulling Bluefin dashboards into our reports.",
+  "facets": {
+   "type": "feature",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-27T10:00:00Z"
+ },
+ {
+  "ref": "T-202",
+  "kind": "task",
+  "title": "Co-marketing webinar with Orbital Freight",
+  "subtitle": "Partners · Elena Petrova",
+  "body": "Plan the webinar topic, date and registration page.",
+  "facets": {
+   "type": "chore",
+   "status": "suggested",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-22T10:00:00Z"
+ },
+ {
+  "ref": "T-203",
+  "kind": "task",
+  "title": "Southwind pilot scoping",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Define goals, users and success criteria for the Southwind Logistics pilot.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "affinity": [
+   "other"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-18T10:00:00Z"
+ },
+ {
+  "ref": "T-204",
+  "kind": "task",
+  "title": "Northwind pilot retrospective actions",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Turn the retrospective notes into tasks: reporting latency, seat import and training.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "affinity": [
+   "viewer"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "T-205",
+  "kind": "task",
+  "title": "Northwind pilot week 3 blockers",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "List what blocked the Northwind pilot in week 3: data import and two missing permissions.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-07T10:00:00Z"
+ },
+ {
+  "ref": "T-206",
+  "kind": "task",
+  "title": "Customer success handover template",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "What the sales team hands over at close: goals, stakeholders, timeline, risks.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-01-29T10:00:00Z"
+ },
+ {
+  "ref": "T-207",
+  "kind": "task",
+  "title": "Quarterly business review deck for Bluefin",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Prepare the QBR deck with usage, outcomes and the roadmap.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T10:00:00Z"
+ },
+ {
+  "ref": "T-208",
+  "kind": "task",
+  "title": "Churn interview: Cobalt Dental",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Interview Cobalt Dental about why they cancelled after eleven months.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-24T10:00:00Z"
+ },
+ {
+  "ref": "T-209",
+  "kind": "task",
+  "title": "Support macro for failed payment questions",
+  "subtitle": "Customers · Daniel Okafor",
+  "body": "A saved reply that explains retries and how to update a card.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-06-03T10:00:00Z"
+ },
+ {
+  "ref": "T-210",
+  "kind": "task",
+  "title": "Support backlog triage",
+  "subtitle": "Customers · Daniel Okafor",
+  "body": "Close duplicates and tag the ninety oldest tickets.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-19T10:00:00Z"
+ },
+ {
+  "ref": "T-211",
+  "kind": "task",
+  "title": "Customer advisory board agenda",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Pick topics and invite six customers to the first advisory board.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T10:00:00Z"
+ },
+ {
+  "ref": "T-212",
+  "kind": "task",
+  "title": "Deal desk approval for discounts above 20 percent",
+  "subtitle": "Customers · Omar Haddad",
+  "body": "Define who approves discounts above twenty percent and the turnaround time.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-25T10:00:00Z"
+ },
+ {
+  "ref": "T-213",
+  "kind": "task",
+  "title": "Case study with Meridian Foods",
+  "subtitle": "Customers · Elena Petrova",
+  "body": "Draft the case study, get quotes approved by Meridian and publish.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-12T10:00:00Z"
+ },
+ {
+  "ref": "T-214",
+  "kind": "task",
+  "title": "Renewal outreach for the autumn cohort",
+  "subtitle": "Customers · Omar Haddad",
+  "body": "List the customers renewing in October and November with owner and risk.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-10T10:00:00Z"
+ },
+ {
+  "ref": "T-215",
+  "kind": "task",
+  "title": "Accessibility audit findings",
+  "subtitle": "Customers · Priya Nair",
+  "body": "Fix the 31 issues from the accessibility audit, starting with form labels.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-16T10:00:00Z"
+ },
+ {
+  "ref": "T-216",
+  "kind": "task",
+  "title": "Café Lumière loyalty import",
+  "subtitle": "Customers · Chloe Martin",
+  "body": "Import the loyalty members from Café Lumière with their consent flags.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-21T10:00:00Z"
+ },
+ {
+  "ref": "T-217",
+  "kind": "task",
+  "title": "Customer interview notes repository",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Where interview notes live, how they are tagged and who may read them.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-03-11T10:00:00Z"
+ },
+ {
+  "ref": "T-218",
+  "kind": "task",
+  "title": "Münchner Verkehrsbetriebe proof of concept",
+  "subtitle": "Customers · Omar Haddad",
+  "body": "Proof of concept for the Munich transit operator: scope, data and timeline.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T10:00:00Z",
+  "lang": "german"
+ },
+ {
+  "ref": "T-219",
+  "kind": "task",
+  "title": "Feature request: scheduled report emails",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Many customers asked for reports delivered by email every Monday.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-24T10:00:00Z"
+ },
+ {
+  "ref": "T-220",
+  "kind": "task",
+  "title": "Feature request: dashboard folders",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Group dashboards in folders with sharing at folder level.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-12-18T10:00:00Z"
+ },
+ {
+  "ref": "T-221",
+  "kind": "task",
+  "title": "Dashboard builder: undo and redo",
+  "subtitle": "Customers · Priya Nair",
+  "body": "Support undo and redo while editing a dashboard.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-09T10:00:00Z"
+ },
+ {
+  "ref": "T-222",
+  "kind": "task",
+  "title": "Search in the help centre returns old articles",
+  "subtitle": "Customers · Daniel Okafor",
+  "body": "Outdated articles rank above current ones. Mark them as archived and boost new content.",
+  "facets": {
+   "type": "bug",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-02T10:00:00Z"
+ },
+ {
+  "ref": "T-223",
+  "kind": "task",
+  "title": "Release notes for October",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Collect the shipped changes and write the October release notes.",
+  "facets": {
+   "type": "chore",
+   "status": "in_progress",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-23T10:00:00Z"
+ },
+ {
+  "ref": "T-224",
+  "kind": "task",
+  "title": "Roadmap review with sales",
+  "subtitle": "Customers · Liam Brandt",
+  "body": "Quarterly session to align the roadmap with what sales hears from prospects.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-09T10:00:00Z"
+ },
+ {
+  "ref": "T-225",
+  "kind": "task",
+  "title": "Internal wiki cleanup",
+  "subtitle": "Customers · Daniel Okafor",
+  "body": "Archive pages not edited for two years.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-05-13T10:00:00Z"
+ },
+ {
+  "ref": "T-226",
+  "kind": "task",
+  "title": "Customer data export request (GDPR)",
+  "subtitle": "Customers · Noah Fischer",
+  "body": "Process a subject access request within the thirty day deadline.",
+  "facets": {
+   "type": "chore",
+   "status": "done",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-11-27T10:00:00Z"
+ },
+ {
+  "ref": "T-227",
+  "kind": "task",
+  "title": "Fix typo in the pricing FAQ",
+  "subtitle": "Customers · Elena Petrova",
+  "body": "The FAQ says 'anual' in two places.",
+  "facets": {
+   "type": "bug",
+   "status": "done",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-03-08T10:00:00Z"
+ },
+ {
+  "ref": "T-228",
+  "kind": "task",
+  "title": "Pricing experiment: trial length 14 vs 30 days",
+  "subtitle": "Pricing · Elena Petrova",
+  "body": "Compare conversion to paid for a fourteen day and a thirty day trial.",
+  "facets": {
+   "type": "experiment",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-21T10:00:00Z"
+ },
+ {
+  "ref": "T-229",
+  "kind": "task",
+  "title": "Onboarding survey after day 14",
+  "subtitle": "Onboarding · Elena Petrova",
+  "body": "Ask new workspace owners two questions after two weeks and tag the answers.",
+  "facets": {
+   "type": "experiment",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-28T10:00:00Z"
+ },
+ {
+  "ref": "T-230",
+  "kind": "task",
+  "title": "Mobile app localisation: German and French",
+  "subtitle": "Mobile · Jonas Weber",
+  "body": "Translate the strings and check layouts with long German words.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-13T10:00:00Z"
+ },
+ {
+  "ref": "T-231",
+  "kind": "task",
+  "title": "Ledger service capacity test",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Load test the new ledger service with three times the current invoice volume.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-20T10:00:00Z"
+ },
+ {
+  "ref": "T-232",
+  "kind": "task",
+  "title": "Ledger events in the warehouse",
+  "subtitle": "Data · Aiko Tanaka",
+  "body": "Publish ledger changes to the warehouse so revenue reports can use them.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-21T10:00:00Z"
+ },
+ {
+  "ref": "T-233",
+  "kind": "task",
+  "title": "Pentest retest of the ledger endpoints",
+  "subtitle": "Security · Noah Fischer",
+  "body": "Retest the findings on the new ledger endpoints after the fixes.",
+  "facets": {
+   "type": "chore",
+   "status": "suggested",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-24T10:00:00Z"
+ },
+ {
+  "ref": "T-234",
+  "kind": "task",
+  "title": "Ledger reconciliation dashboard",
+  "subtitle": "Billing · Mia Lindqvist",
+  "body": "A dashboard that shows daily differences between ledger and payment provider.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-01T10:00:00Z"
+ },
+ {
+  "ref": "T-235",
+  "kind": "task",
+  "title": "Partner invoice export",
+  "subtitle": "Partners · Sofia Reyes",
+  "body": "Partners that resell our product need a monthly invoice export per end customer.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-25T10:00:00Z"
+ },
+ {
+  "ref": "T-236",
+  "kind": "task",
+  "title": "Intern programme proposal",
+  "subtitle": "People · Hana Kowalski",
+  "body": "Proposal for two summer interns in data and mobile.",
+  "facets": {
+   "type": "chore",
+   "status": "suggested",
+   "priority": "low"
+  },
+  "acl": {
+   "visibility": "restricted",
+   "principals": [
+    "viewer",
+    "other"
+   ]
+  },
+  "updated_at": "2026-10-15T10:00:00Z"
+ },
+ {
+  "ref": "T-237",
+  "kind": "task",
+  "title": "Southwind Logistics renewal risk",
+  "subtitle": "Customers · Omar Haddad",
+  "body": "Southwind's champion left; schedule a call with their new operations lead.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "high"
+  },
+  "affinity": [
+   "other"
+  ],
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T10:00:00Z"
+ },
+ {
+  "ref": "T-238",
+  "kind": "task",
+  "title": "Onboarding checklist analytics events",
+  "subtitle": "Onboarding · Mia Lindqvist",
+  "body": "Track checklist step views and completions for the redesigned checklist.",
+  "facets": {
+   "type": "chore",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-16T10:00:00Z"
+ },
+ {
+  "ref": "T-239",
+  "kind": "task",
+  "title": "Audit log export for customers",
+  "subtitle": "Security · Tomas Novak",
+  "body": "Let admins download their workspace audit log as CSV.",
+  "facets": {
+   "type": "feature",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-20T10:00:00Z"
+ },
+ {
+  "ref": "T-240",
+  "kind": "task",
+  "title": "Observability: trace the export pipeline",
+  "subtitle": "Infrastructure · Mateo Silva",
+  "body": "Add distributed tracing from the export request to the delivered file.",
+  "facets": {
+   "type": "improvement",
+   "status": "open",
+   "priority": "medium"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-09T10:00:00Z"
+ }
+]

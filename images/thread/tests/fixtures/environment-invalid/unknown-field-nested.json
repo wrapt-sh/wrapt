@@ -1,0 +1,1 @@
+{ "version": 1, "endpoints": { "wrapt_url": "https://mcp.sb.example", "grafana_url": "https://g.sb.example" } }

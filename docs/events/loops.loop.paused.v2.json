@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "PauseCause": {
+      "description": "Why a loop is paused.",
+      "oneOf": [
+        {
+          "const": "manual",
+          "description": "A person paused it.",
+          "type": "string"
+        },
+        {
+          "const": "auto_failures",
+          "description": "Three consecutive failed runs (LOOP-FR-62).",
+          "type": "string"
+        },
+        {
+          "const": "permission_revoked",
+          "description": "The owner lost a declared permission (LOOP-FR-05).",
+          "type": "string"
+        },
+        {
+          "const": "frozen",
+          "description": "*Freeze loops* (LOOP-FR-63).",
+          "type": "string"
+        },
+        {
+          "const": "moving",
+          "description": "A move to another server froze the instance (OV4f): lifted when the move is cancelled.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `loops.loop.paused`, version 2: the cause may be `moving` (OV4f, ADR-0125). The\nupcast from version 1 changes nothing.",
+  "properties": {
+    "alert_recipients": {
+      "default": [],
+      "description": "The published version's alert recipients: further Inbox recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "cancel_running": {
+      "default": false,
+      "description": "Whether the current run is cancelled with the pause.",
+      "type": "boolean"
+    },
+    "cause": {
+      "$ref": "#/$defs/PauseCause",
+      "description": "Why it was paused."
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The loop owner's user id: an Inbox recipient (an id, not content).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "default": null,
+      "description": "The reason text (at most 500 characters).",
+      "maxLength": 500,
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "cause"
+  ],
+  "title": "LoopPausedV2",
+  "type": "object"
+}

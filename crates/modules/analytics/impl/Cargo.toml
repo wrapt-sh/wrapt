@@ -1,0 +1,64 @@
+[package]
+name = "wrapt-analytics"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-analytics-api = { path = "../api" }
+wrapt-analytics-clickhouse = { path = "../clickhouse" }
+wrapt-analytics-ingest = { path = "../ingest" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-clickhouse = { path = "../../../platform/clickhouse" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-crm-api = { path = "../../crm/api" }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-directory-api = { path = "../../directory/api" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-shell-api = { path = "../../shell/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-tasks-api = { path = "../../tasks/api" }
+async-trait.workspace = true
+garde.workspace = true
+clickhouse.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+schemars.workspace = true
+moka.workspace = true
+rand.workspace = true
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+wrapt-clickhouse = { path = "../../../platform/clickhouse", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events"] }
+
+[lints]
+workspace = true

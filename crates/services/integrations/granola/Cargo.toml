@@ -1,0 +1,47 @@
+[package]
+name = "wrapt-integrations-granola"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The Granola connector (ADR-0047, CC1): a workspace API key, a polled note stream, and the
+# `GranolaNotes` domain trait for the Meetings module. This part holds the wire model, the REST
+# client and, behind the `fake` feature, a deterministic fake Granola API with fictional
+# fixtures. The connector, sync and `GranolaNotes` implementation sit on top of it.
+# It implements the SDK in `wrapt-integrations-api`; the composition root wires it into the core.
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+bytes.workspace = true
+http.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[features]
+# A deterministic fake Granola API on loopback and the fictional fixtures (D10, D11). The crate's
+# own tests need it; so do the composition tests of `wrapt-app` (dev-dependency).
+fake = ["dep:axum", "dep:base64", "tokio/net"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "integrations_granola"
+path = "tests/integrations_granola/main.rs"
+required-features = ["fake"]
+
+[lints]
+workspace = true

@@ -1,0 +1,43 @@
+[package]
+name = "wrapt-product"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-product-api = { path = "../api" }
+wrapt-analytics-api = { path = "../../analytics/api" }
+wrapt-crm-api = { path = "../../crm/api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+async-trait.workspace = true
+schemars.workspace = true
+jiff.workspace = true
+futures-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+uuid.workspace = true
+axum.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+sqlx.workspace = true
+tracing.workspace = true
+tokio.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-testkit = { path = "../../../platform/testkit" }
+
+[lints]
+workspace = true

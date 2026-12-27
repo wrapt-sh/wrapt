@@ -1,0 +1,67 @@
+[package]
+name = "wrapt-integrations"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The integrations service (ADR-0015, SV3): connections, envelope-encrypted write-only credentials,
+# token refresh, the status machine and the circuit breaker. The connectors
+# (such as `wrapt-integrations-github`) implement the SDK in `wrapt-integrations-api` and
+# are wired in by the composition root.
+
+[features]
+# `testing::FakeConnector` for this crate's and the connectors' tests. Off by default.
+testing = []
+
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-privacy-api = { path = "../../privacy/api" }
+wrapt-projects-api = { path = "../../projects/api" }
+async-trait.workspace = true
+axum.workspace = true
+aws-lc-rs.workspace = true
+bytes.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+garde.workspace = true
+http-body-util.workspace = true
+jiff.workspace = true
+jsonschema.workspace = true
+moka.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+zeroize.workspace = true
+
+[dev-dependencies]
+# The crate's own integration tests use the `testing` feature.
+wrapt-integrations = { path = ".", features = ["testing"] }
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+rstest.workspace = true
+tower = { workspace = true, features = ["util"] }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

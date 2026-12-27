@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Wrapt</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body data-page="address" class="ob">
+    <div class="ob-fr dk-fr">
+      <div class="ob-fr-brand">
+        <img src="logo.svg" alt="" width="22" height="22" /><b>Wrapt</b>
+      </div>
+      <main class="ob-fr-card" id="card" tabindex="-1">
+        <div>
+          <h1 id="title">Change the address</h1>
+          <p class="ob-fr-lead">
+            Use this after Wrapt moved to a new address. You sign in again there.
+          </p>
+        </div>
+        <form id="form" class="ob-fr-form" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="address">New address</label>
+            <input
+              id="address"
+              class="input"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://wrapt.example"
+            />
+            <span id="address-err" class="ob-fr-err" role="alert" hidden></span>
+            <span id="address-hint" class="hint"
+              >The address people use to reach it, for example https://wrapt.example.</span
+            >
+          </div>
+          <div id="local-note" class="conn-note warn" hidden>
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 8h.01" />
+            </svg>
+            <span id="local-note-text"
+              >Wrapt on this computer keeps running in the background until you remove it or its
+              copy expires. Its data stays on this computer.</span
+            >
+          </div>
+          <div class="ob-fr-foot">
+            <a class="btn ghost" href="index.html">Cancel</a>
+            <span class="spacer"></span>
+            <button id="submit" class="btn primary" type="submit" disabled>Check and change</button>
+          </div>
+        </form>
+        <div id="gone" class="ob-fr-form" hidden>
+          <div class="conn-note bad" role="alert">
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 8h.01" />
+            </svg>
+            <span>This entry is not in the list any more.</span>
+          </div>
+          <div class="ob-fr-foot">
+            <a class="btn ghost" href="index.html">Back</a>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script src="shell.js"></script>
+  </body>
+</html>

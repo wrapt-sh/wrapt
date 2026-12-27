@@ -1,0 +1,97 @@
+{
+  "$defs": {
+    "AgentPolicy": {
+      "description": "What agents may do to a page without review (ADR-0034).",
+      "oneOf": [
+        {
+          "const": "direct",
+          "description": "Agents' edits apply at once.",
+          "type": "string"
+        },
+        {
+          "const": "review",
+          "description": "Agents' edits wait for review.",
+          "type": "string"
+        },
+        {
+          "const": "read_only",
+          "description": "Agents may only read.",
+          "type": "string"
+        }
+      ]
+    },
+    "SpaceKind": {
+      "description": "Who can see a space and how its pages are protected (plan D3).",
+      "oneOf": [
+        {
+          "const": "workspace",
+          "description": "Everyone in the organisation (pages are `org`).",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Members only (pages are `restricted` to the space).",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "One person's own space; no other members.",
+          "type": "string"
+        }
+      ]
+    },
+    "SpaceRole": {
+      "description": "A role in a space, ordered from the least to the most powerful (NTS-FR-90).",
+      "oneOf": [
+        {
+          "const": "viewer",
+          "description": "Reads.",
+          "type": "string"
+        },
+        {
+          "const": "commenter",
+          "description": "Reads and comments.",
+          "type": "string"
+        },
+        {
+          "const": "editor",
+          "description": "Reads, comments and edits.",
+          "type": "string"
+        },
+        {
+          "const": "admin",
+          "description": "Edits and manages the space and its members.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.space.created`.",
+  "properties": {
+    "default_agent_policy": {
+      "$ref": "#/$defs/AgentPolicy",
+      "description": "The default agent policy."
+    },
+    "default_role": {
+      "$ref": "#/$defs/SpaceRole",
+      "description": "The default role."
+    },
+    "kind": {
+      "$ref": "#/$defs/SpaceKind",
+      "description": "The kind."
+    },
+    "name": {
+      "description": "The name.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "kind",
+    "default_role",
+    "default_agent_policy"
+  ],
+  "title": "SpaceCreatedV1",
+  "type": "object"
+}

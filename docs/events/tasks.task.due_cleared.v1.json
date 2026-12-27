@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.due_cleared`; unrelated edits never emit it.",
+  "properties": {
+    "assignee_id": {
+      "description": "Previous assignee whose alert is resolved.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "due_date": {
+      "description": "Date whose due condition ended.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "DueClearedV1",
+  "type": "object"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai.batch_item SET state=$3 WHERE batch_id=$1 AND custom_id=$2 AND state='rerun'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7e7063b33daafbef8ac5b8080d62eb6246789b665fa02d79a18f0525eba4c6e"
+}

@@ -1,0 +1,172 @@
+{
+  "allowed": {
+    "js": [
+      "MIT",
+      "ISC",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "Apache-2.0",
+      "0BSD",
+      "Unlicense",
+      "Zlib",
+      "MIT-0",
+      "CC0-1.0",
+      "MPL-2.0",
+      "BlueOak-1.0.0",
+      "Python-2.0",
+      "PSF-2.0",
+      "OFL-1.1"
+    ],
+    "go": [
+      "MIT",
+      "ISC",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "Apache-2.0",
+      "0BSD",
+      "Unlicense",
+      "Zlib",
+      "MIT-0",
+      "CC0-1.0",
+      "MPL-2.0",
+      "BlueOak-1.0.0",
+      "Python-2.0",
+      "PSF-2.0",
+      "OFL-1.1"
+    ],
+    "pip": [
+      "MIT",
+      "ISC",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "Apache-2.0",
+      "0BSD",
+      "Unlicense",
+      "Zlib",
+      "MIT-0",
+      "CC0-1.0",
+      "MPL-2.0",
+      "BlueOak-1.0.0",
+      "Python-2.0",
+      "PSF-2.0",
+      "OFL-1.1"
+    ],
+    "npm-lock": [
+      "MIT",
+      "ISC",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "Apache-2.0",
+      "0BSD",
+      "Unlicense",
+      "Zlib",
+      "MIT-0",
+      "CC0-1.0",
+      "MPL-2.0",
+      "BlueOak-1.0.0",
+      "Python-2.0",
+      "PSF-2.0",
+      "OFL-1.1"
+    ]
+  },
+  "aliases": {
+    "pip": {
+      "Apache Software License": "Apache-2.0",
+      "Apache 2.0": "Apache-2.0",
+      "Apache License 2.0": "Apache-2.0",
+      "Apache License, Version 2.0": "Apache-2.0",
+      "3-Clause BSD License": "BSD-3-Clause",
+      "BSD 3-Clause": "BSD-3-Clause",
+      "BSD-3-Clause License": "BSD-3-Clause",
+      "MIT license": "MIT",
+      "Apache-2.0": "Apache-2.0",
+      "BSD License": "BSD-3-Clause",
+      "BSD": "BSD-3-Clause",
+      "MIT License": "MIT",
+      "MIT": "MIT",
+      "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
+      "MPL 2.0": "MPL-2.0",
+      "Artistic License": "Artistic-2.0",
+      "ISC License (ISCL)": "ISC",
+      "Python Software Foundation License": "PSF-2.0",
+      "The Unlicense (Unlicense)": "Unlicense"
+    }
+  },
+  "exceptions": [
+    {
+      "ecosystem": "js",
+      "name": "caniuse-lite",
+      "licence": "CC-BY-4.0",
+      "reason": "Browser-data package, dev tooling only (not shipped in an image); CC-BY-4.0 attribution data."
+    },
+    {
+      "ecosystem": "pip",
+      "name": "text-unidecode",
+      "licence": "Artistic License; GNU General Public License (GPL); GNU General Public License v2 or later (GPLv2+)",
+      "reason": "Artistic OR GPL: accepted under the Artistic License; dbt sidecar image only."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN README.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-darwin-arm64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-darwin-x64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-linux-arm64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-linux-arm64-musl",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-linux-x64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-linux-x64-musl",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-win32-arm64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    },
+    {
+      "ecosystem": "npm-lock",
+      "name": "@anthropic-ai/claude-agent-sdk-win32-x64",
+      "version": "0.3.304",
+      "licence": "SEE LICENSE IN LICENSE.md",
+      "reason": "Anthropic proprietary terms. ADR-0114: no prebuilt public image contains proprietary agent binaries, the user build installs them (OS1c applies it)."
+    }
+  ]
+}

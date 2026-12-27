@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "FailureClass": {
+      "description": "The fatal failure classes (THR-FR-13). `other` covers an unexpected loss of the sandbox.",
+      "oneOf": [
+        {
+          "const": "boot",
+          "description": "The VM could not be created or booted.",
+          "type": "string"
+        },
+        {
+          "const": "repo_access",
+          "description": "A repository could not be cloned or fetched.",
+          "type": "string"
+        },
+        {
+          "const": "driver_failed",
+          "description": "The agent driver could not be started or kept alive.",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
+          "description": "A provisioning step timed out.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else, such as a sandbox that disappeared.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.failed`: the sandbox side reported a fatal failure and the thread ended\n`failed` (plan D2, THR-FR-13). The Inbox item for the owner is raised by a consumer.",
+  "properties": {
+    "detail": {
+      "default": null,
+      "description": "A short explanation without content, as the control plane reported it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "failure_class": {
+      "$ref": "#/$defs/FailureClass",
+      "description": "Why it failed."
+    },
+    "title": {
+      "description": "The thread's title for the Inbox line; absent when the thread carries a restricted data\nclass (the line is then neutral).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "failure_class"
+  ],
+  "title": "ThreadFailedV1",
+  "type": "object"
+}

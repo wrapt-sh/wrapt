@@ -1,0 +1,493 @@
+---
+source: crates/apps/app/tests/mcp/mcp_notes.rs
+expression: tools
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "get, read, note, page, markdown, section, properties, comments, backlinks. Read a page's properties, owner and space names, attached refs, outline and untrusted Markdown window. section selects a heading text or block id; include_block_ids adds Markdown id markers. min_version follows the REST read-your-writes path. Optional include adds the first comment page and readable incoming links. Follow next_cursor for the exact next text from the same document version. The complete JSON, including escaping and included data, fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "include": {
+          "items": {
+            "enum": [
+              "comments",
+              "backlinks"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "include_block_ids": {
+          "default": false,
+          "type": "boolean"
+        },
+        "key": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "min_version": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "section": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "name": "notes_get",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "attached_refs": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "backlinks": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "body": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "trust": {
+              "const": "untrusted"
+            }
+          },
+          "required": [
+            "trust",
+            "source",
+            "text"
+          ],
+          "type": "object"
+        },
+        "comments": {
+          "type": "object"
+        },
+        "data_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "doc_version": {
+          "type": "integer"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outline": {
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "owner": {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "policy": {
+          "type": "string"
+        },
+        "space": {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "type": "object"
+        },
+        "title": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "icon",
+        "space",
+        "parent",
+        "owner",
+        "policy",
+        "data_class",
+        "updated_at",
+        "version",
+        "doc_version",
+        "attached_refs",
+        "body",
+        "outline",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Get note"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "list, browse, notes, spaces, page tree, children. With space_id, list its readable page tree; with parent, list that page's readable children; with neither, list readable spaces and their agent policies. Page rows include key, title, icon, parent key and has_children. limit defaults to 20, maximum 100. Follow next_cursor with the same space or parent; truncated means another page is available. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "parent": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "space_id",
+          "parent"
+        ]
+      },
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "parent": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "With neither space_id nor parent: the project whose spaces to list, slug or id, or all. An agent bound to a project always works in that project.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "space_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "notes_list",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "properties": {
+              "has_children": {
+                "type": "boolean"
+              },
+              "icon": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "policy": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List notes"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "search, find, notes, pages, sections, knowledge. Search readable Notes pages and sections through the search service, including section anchors. Requires notes:read and search:read. Titles are plain; snippets are untrusted data. Visibility, data classes and resource limits apply. limit defaults to 20, maximum 100. Follow next_cursor with the same query; complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "project": {
+          "description": "Workspace project, slug or id, or all. An agent bound to a project always works in that project.",
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "query": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "notes_search",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "anchor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "snippet": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "const": "untrusted"
+                      }
+                    },
+                    "required": [
+                      "trust",
+                      "source",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "title",
+              "kind",
+              "anchor",
+              "snippet"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Search notes"
+  }
+]

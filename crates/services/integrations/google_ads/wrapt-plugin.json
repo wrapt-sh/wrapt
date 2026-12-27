@@ -1,0 +1,36 @@
+{
+  "plugin": {
+    "id": "google-ads-connector",
+    "name": "Google Ads connector",
+    "version": "0.1.0",
+    "kind": "connector",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/google-ads-connector",
+    "description": "Read-only Google Ads import: daily campaign and ad-group spend, impressions and clicks for Campaigns, through the Google Ads API (read-only searchStream reads).",
+    "removable": true,
+    "core": false,
+    "opt_in": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "impl_crate": "crates/services/integrations/google_ads",
+    "legacy_module": "google_ads"
+  },
+  "permissions": {
+    "egress": [
+      "googleads.googleapis.com",
+      "oauth2.googleapis.com"
+    ],
+    "secrets": [
+      "ads_refresh_token"
+    ]
+  }
+}

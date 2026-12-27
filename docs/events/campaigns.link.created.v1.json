@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.link.created`.",
+  "properties": {
+    "channel": {
+      "description": "The channel.",
+      "type": "string"
+    },
+    "code": {
+      "description": "The code.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "channel"
+  ],
+  "title": "LinkCreatedV1",
+  "type": "object"
+}

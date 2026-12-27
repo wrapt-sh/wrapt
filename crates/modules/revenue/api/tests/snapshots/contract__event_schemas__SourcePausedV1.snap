@@ -1,0 +1,37 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.source.paused`.",
+  "properties": {
+    "cause": {
+      "description": "`admin`, `invalid_credentials` or `failures`.",
+      "type": "string"
+    },
+    "key": {
+      "description": "Short key.",
+      "type": "string"
+    },
+    "reason": {
+      "default": null,
+      "description": "Free text from an admin.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_id": {
+      "description": "Row id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "key",
+    "cause"
+  ],
+  "title": "SourcePausedV1",
+  "type": "object"
+}

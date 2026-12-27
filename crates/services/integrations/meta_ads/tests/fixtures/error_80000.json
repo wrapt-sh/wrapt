@@ -1,0 +1,1 @@
+{"error": {"message": "There have been too many calls from this ad-account.", "type": "OAuthException", "code": 80000, "error_subcode": 2446079, "fbtrace_id": "AbCdEf"}}

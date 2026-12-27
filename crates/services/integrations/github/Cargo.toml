@@ -1,0 +1,45 @@
+[package]
+name = "wrapt-integrations-github"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The GitHub App connector (ADR-0015, SV3 D14-D17): App JWT (RS256 via aws-lc-rs), installation
+# discovery, webhooks, pull request and branch sync, per-thread repository tokens (ADR-0055 G2)
+# and the `GithubRepoAccess` / `GithubApi` domain traits. It implements the SDK in
+# `wrapt-integrations-api`; the composition root wires it into the core.
+[dependencies]
+wrapt-integrations-api = { path = "../api" }
+wrapt-core = { path = "../../../platform/core" }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-events = { path = "../../../platform/events" }
+async-trait.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+bytes.workspace = true
+hmac.workspace = true
+http.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+rstest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+wiremock.workspace = true
+
+[lints]
+workspace = true

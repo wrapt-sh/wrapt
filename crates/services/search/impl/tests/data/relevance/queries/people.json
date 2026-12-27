@@ -1,0 +1,332 @@
+[
+ {
+  "id": "ppl-001",
+  "category": "people",
+  "q": "Sofia Reyes",
+  "judgments": {
+   "T-112": 2,
+   "T-103": 2,
+   "T-104": 2,
+   "T-106": 2,
+   "P-1": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-002",
+  "category": "people",
+  "q": "Sofia Marchetti",
+  "judgments": {
+   "P-15": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-003",
+  "category": "people",
+  "q": "Liam Brandt",
+  "judgments": {
+   "T-101": 2,
+   "T-126": 2,
+   "T-129": 2,
+   "T-132": 2,
+   "P-2": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-004",
+  "category": "people",
+  "q": "Liam O'Connor",
+  "judgments": {
+   "P-16": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-005",
+  "category": "people",
+  "q": "Aiko Tanaka",
+  "judgments": {
+   "T-110": 2,
+   "T-122": 2,
+   "T-182": 2,
+   "T-183": 2,
+   "P-3": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-006",
+  "category": "people",
+  "q": "Zoë Müller",
+  "judgments": {
+   "P-23": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-007",
+  "category": "people",
+  "q": "José Álvarez",
+  "judgments": {
+   "P-24": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-008",
+  "category": "people",
+  "q": "Renée Dubois",
+  "judgments": {
+   "P-25": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-009",
+  "category": "people",
+  "q": "Yara Haddad",
+  "judgments": {
+   "P-20": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-010",
+  "category": "people",
+  "q": "Katarina Horvat",
+  "judgments": {
+   "P-36": 3
+  },
+  "note": "full name"
+ },
+ {
+  "id": "ppl-011",
+  "category": "people",
+  "q": "Sofia",
+  "judgments": {
+   "P-1": 3,
+   "P-15": 3
+  },
+  "note": "first name, two people"
+ },
+ {
+  "id": "ppl-012",
+  "category": "people",
+  "q": "Liam",
+  "judgments": {
+   "P-2": 3,
+   "P-16": 3
+  },
+  "note": "first name, two people"
+ },
+ {
+  "id": "ppl-013",
+  "category": "people",
+  "q": "Chloe",
+  "judgments": {
+   "P-9": 3
+  },
+  "note": "first name"
+ },
+ {
+  "id": "ppl-014",
+  "category": "people",
+  "q": "Mateo",
+  "judgments": {
+   "P-4": 3
+  },
+  "note": "first name"
+ },
+ {
+  "id": "ppl-015",
+  "category": "people",
+  "q": "Hana",
+  "judgments": {
+   "P-11": 3
+  },
+  "note": "first name"
+ },
+ {
+  "id": "ppl-016",
+  "category": "people",
+  "q": "Brandt",
+  "judgments": {
+   "P-2": 3,
+   "P-37": 3
+  },
+  "note": "last name, two people"
+ },
+ {
+  "id": "ppl-017",
+  "category": "people",
+  "q": "Haddad",
+  "judgments": {
+   "P-10": 3,
+   "P-20": 3
+  },
+  "note": "last name, two people"
+ },
+ {
+  "id": "ppl-018",
+  "category": "people",
+  "q": "Reyes",
+  "judgments": {
+   "P-1": 3
+  },
+  "note": "last name"
+ },
+ {
+  "id": "ppl-019",
+  "category": "people",
+  "q": "Tanaka",
+  "judgments": {
+   "P-3": 3
+  },
+  "note": "last name"
+ },
+ {
+  "id": "ppl-020",
+  "category": "people",
+  "q": "Marchetti",
+  "judgments": {
+   "P-15": 3
+  },
+  "note": "last name"
+ },
+ {
+  "id": "ppl-021",
+  "category": "people",
+  "q": "Novak",
+  "judgments": {
+   "P-12": 3
+  },
+  "note": "last name"
+ },
+ {
+  "id": "ppl-022",
+  "category": "people",
+  "q": "Sofia Reyez",
+  "judgments": {
+   "P-1": 3
+  },
+  "note": "typo in the last name"
+ },
+ {
+  "id": "ppl-023",
+  "category": "people",
+  "q": "Aiko Tanka",
+  "judgments": {
+   "P-3": 3
+  },
+  "note": "missing letter"
+ },
+ {
+  "id": "ppl-024",
+  "category": "people",
+  "q": "Katarina Horvath",
+  "judgments": {
+   "P-36": 3
+  },
+  "note": "extra letter"
+ },
+ {
+  "id": "ppl-025",
+  "category": "people",
+  "q": "Mateo Silvia",
+  "judgments": {
+   "P-4": 3
+  },
+  "note": "wrong letter"
+ },
+ {
+  "id": "ppl-026",
+  "category": "people",
+  "q": "Sofia billing",
+  "judgments": {
+   "P-1": 2,
+   "T-104": 2,
+   "T-106": 2,
+   "T-109": 2,
+   "T-115": 2,
+   "T-235": 2,
+   "T-112": 3,
+   "T-103": 3
+  },
+  "note": "name and topic: her billing work"
+ },
+ {
+  "id": "ppl-027",
+  "category": "people",
+  "q": "Chloe Northwind",
+  "judgments": {
+   "P-9": 1,
+   "T-205": 2,
+   "T-204": 2,
+   "T-124": 2,
+   "N-7": 2,
+   "M-1": 3,
+   "M-3": 3,
+   "M-2": 3
+  },
+  "note": "name and company"
+ },
+ {
+  "id": "ppl-028",
+  "category": "people",
+  "q": "Noah security",
+  "judgments": {
+   "P-6": 1,
+   "T-125": 2,
+   "T-151": 2,
+   "T-162": 2,
+   "T-164": 2,
+   "T-166": 2,
+   "T-167": 2,
+   "M-10": 2,
+   "T-161": 3,
+   "T-163": 3
+  },
+  "note": "name and topic"
+ },
+ {
+  "id": "ppl-029",
+  "category": "people",
+  "q": "Jonas mobile",
+  "judgments": {
+   "P-8": 1,
+   "T-120": 2,
+   "T-134": 2,
+   "T-139": 2,
+   "T-173": 2,
+   "T-174": 2,
+   "T-172": 3,
+   "T-175": 3
+  },
+  "note": "name and topic"
+ },
+ {
+  "id": "ppl-030",
+  "category": "people",
+  "q": "Omar Sapphire",
+  "judgments": {
+   "P-10": 1,
+   "P-28": 1,
+   "N-38": 2,
+   "C-22": 2,
+   "D-3": 3,
+   "M-17": 3
+  },
+  "note": "name and company"
+ },
+ {
+  "id": "ppl-031",
+  "category": "people",
+  "q": "sofia.reyes@wrapt-co.example",
+  "judgments": {
+   "P-1": 3
+  },
+  "note": "person by email: only the crm.pii document matches, the eval viewer holds the class"
+ }
+]

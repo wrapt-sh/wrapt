@@ -1,0 +1,11 @@
+{
+  "MIT": [
+    {"name":"left-pad-example","versions":["1.0.0"],"paths":["js/left-pad-example"],"license":"MIT","homepage":"https://example.test/left-pad"}
+  ],
+  "(MIT OR GPL-3.0-only)": [
+    {"name":"dual-example","versions":["2.1.0","2.2.0"],"paths":["js/dual-example","js/dual-example"],"license":"(MIT OR GPL-3.0-only)"}
+  ],
+  "Apache-2.0": [
+    {"name":"@wrapt/own-example","versions":["0.1.0"],"paths":["js/own"],"license":"Apache-2.0"}
+  ]
+}

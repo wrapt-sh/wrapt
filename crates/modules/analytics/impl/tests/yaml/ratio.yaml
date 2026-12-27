@@ -1,0 +1,8 @@
+slug: quality_check_pass_rate
+name: Quality Check pass rate
+source: product
+namespace: toucan
+type: ratio
+unit: account
+numerator:   { type: count, event: quality_check_passed }
+denominator: { type: count, event: [quality_check_passed, quality_check_failed] }

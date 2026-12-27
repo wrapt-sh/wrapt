@@ -1,0 +1,12 @@
+[Unit]
+Description=Wrapt: generate SSH host keys on first boot (none are baked into the image)
+ConditionFileNotEmpty=!/etc/ssh/ssh_host_ed25519_key
+Before=ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/ssh-keygen -A
+
+[Install]
+WantedBy=multi-user.target

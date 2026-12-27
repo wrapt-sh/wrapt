@@ -1,0 +1,98 @@
+# Authorization matrix of the shell module (ADR-0009, ADR-0010, ADR-0090): the two actions the shell
+# decides on a resource are `read` (an Inbox item of the recipient; the subject of a comment) and
+# `comment` (a comment on a subject; scoped tokens need `comments:write`). Both are the platform
+# rule `wrapt_authz::decide`; run by tests/matrix.rs through wrapt_testkit::authz::run_matrix.
+# The third action, `ask`, is Home's Ask (ADR-0129): members and admins through browser sessions only
+# (`wrapt_shell::ask_decision`); a guest, a personal access token and an agent are forbidden.
+# Inbox items are restricted to their recipient (ACL of one user); comments follow the ACL of the
+# commented entity, modelled here as an org or restricted entity of module `comments`.
+actions: [read, comment, ask]
+rows:
+  - name: "recipient reads and answers her own inbox item"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow }
+  - name: "another member cannot see an inbox item"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "an admin outside the acl cannot see an inbox item either"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "token with inbox:read reads but does not comment"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [inbox:read], agent: false, in_acl: true, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: forbidden }
+  - name: "token with inbox:write still needs comments:write to comment"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [inbox:write], agent: false, in_acl: true, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: forbidden }
+  - name: "token with only comments:write has no inbox read"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [comments:write], agent: false, in_acl: true, groups: 0 }
+    resource: { module: inbox, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "member reads and comments on an org entity"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow }
+  - name: "guest outside the acl sees no commented entity"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "guest in the acl can read and comment"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: true, groups: 0 }
+    resource: { module: comments, visibility: restricted, data_class: null }
+    expect: { read: allow, comment: allow }
+  - name: "member outside a restricted acl sees nothing to comment on"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: restricted, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "member without the class cannot comment on a revenue entity"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: "revenue" }
+    expect: { read: not_found, comment: not_found }
+  - name: "member holding the class comments on a revenue entity"
+    principal: { role: member, kind: session, data_classes: [revenue], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: "revenue" }
+    expect: { read: allow, comment: allow }
+  - name: "token with comments:read reads but cannot comment"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [comments:read], agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden }
+  - name: "token with comments:write reads and comments"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [comments:write], agent: false, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow }
+  - name: "agent with comments:write comments on an org entity"
+    principal: { role: member, kind: agent, data_classes: [], scopes: [comments:write], agent: true, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: allow, comment: allow }
+  - name: "agent with comments:read only cannot comment"
+    principal: { role: member, kind: agent, data_classes: [], scopes: [comments:read], agent: true, in_acl: false, groups: 0 }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: allow, comment: forbidden }
+  - name: "limited agent: an unlisted entity is not found"
+    principal: { role: member, kind: agent, data_classes: [], scopes: [comments:write], agent: true, in_acl: false, groups: 0, limit: out }
+    resource: { module: comments, visibility: org, data_class: null }
+    expect: { read: not_found, comment: not_found }
+  - name: "a member's browser session may ask"
+    principal: { role: member, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: ask, visibility: org, data_class: null }
+    expect: { ask: allow }
+  - name: "an admin's browser session may ask"
+    principal: { role: admin, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: ask, visibility: org, data_class: null }
+    expect: { ask: allow }
+  - name: "a guest's browser session may not ask"
+    principal: { role: guest, kind: session, data_classes: [], scopes: null, agent: false, in_acl: false, groups: 0 }
+    resource: { module: ask, visibility: org, data_class: null }
+    expect: { ask: forbidden }
+  - name: "a personal access token may not ask, with any scope"
+    principal: { role: member, kind: pat, data_classes: [], scopes: [search:read, tasks:read], agent: false, in_acl: false, groups: 0 }
+    resource: { module: ask, visibility: org, data_class: null }
+    expect: { ask: forbidden }
+  - name: "an agent may not ask"
+    principal: { role: member, kind: agent, data_classes: [], scopes: [search:read], agent: true, in_acl: false, groups: 0 }
+    resource: { module: ask, visibility: org, data_class: null }
+    expect: { ask: forbidden }

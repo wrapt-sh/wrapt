@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.replanned`.",
+  "properties": {
+    "after_view": {
+      "default": false,
+      "description": "A person had viewed an interim result before the re-plan.",
+      "type": "boolean"
+    },
+    "from_units_per_arm": {
+      "default": null,
+      "description": "The previous planned units per arm.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "reason": {
+      "description": "Why.",
+      "type": "string"
+    },
+    "to_units_per_arm": {
+      "description": "The new planned units per arm.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "to_units_per_arm",
+    "reason"
+  ],
+  "title": "ExperimentReplannedV1",
+  "type": "object"
+}

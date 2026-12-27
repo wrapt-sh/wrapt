@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wrapt.example/schemas/harness-board-v1.schema.json",
+  "title": "harness-board v1",
+  "description": "Portable board JSON (ADR-0101). x, y, w, h, r and p are the flat form of an item's atomic geometry g. text is a Markdown subset: bold, italic, strike, links, bullet lists and [[REF]] chips. Unknown keys are kept by readers.",
+  "type": "object",
+  "required": ["format", "version", "items"],
+  "properties": {
+    "format": { "const": "harness-board" },
+    "version": { "const": 1 },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "itemId": {
+      "description": "An item id: 12 characters from [A-Za-z0-9_-]. Importers that regenerate ids also accept temporary ids of 1 to 64 such characters (agent add_items).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "rank": {
+      "description": "A fractional-indexing order key.",
+      "type": "string",
+      "minLength": 1
+    },
+    "point": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }],
+      "items": false,
+      "minItems": 2
+    },
+    "side": { "enum": ["auto", "t", "r", "b", "l"] },
+    "endpoint": {
+      "description": "A connector end: attached to an item ({i, s, o, pt}) or free at a world point ({x, y}, with was after a delete captured the attachment).",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["i"],
+          "properties": {
+            "i": { "$ref": "#/$defs/itemId" },
+            "s": { "$ref": "#/$defs/side" },
+            "o": { "type": "number", "minimum": 0, "maximum": 1 },
+            "pt": { "$ref": "#/$defs/point" }
+          },
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "was": {
+              "type": "object",
+              "required": ["i"],
+              "properties": {
+                "i": { "$ref": "#/$defs/itemId" },
+                "s": { "$ref": "#/$defs/side" },
+                "o": { "type": "number", "minimum": 0, "maximum": 1 }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "t", "x", "y", "w", "h", "r", "s", "d", "text"],
+      "properties": {
+        "id": { "$ref": "#/$defs/itemId" },
+        "t": {
+          "enum": [
+            "sticky",
+            "text",
+            "shape",
+            "card",
+            "ref_card",
+            "frame",
+            "connector",
+            "image",
+            "file",
+            "stroke",
+            "embed",
+            "table"
+          ]
+        },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 },
+        "r": { "type": "number", "description": "Rotation in degrees." },
+        "z": { "$ref": "#/$defs/rank" },
+        "p": {
+          "description": "Parent frame id; x and y are then relative to the frame's top-left. Absent or null for a root item.",
+          "oneOf": [{ "$ref": "#/$defs/itemId" }, { "type": "null" }]
+        },
+        "lock": { "type": "boolean" },
+        "pr": {
+          "description": "Presentation rank of a frame; absent when the frame is not presented.",
+          "oneOf": [{ "$ref": "#/$defs/rank" }, { "type": "null" }]
+        },
+        "s": {
+          "type": "object",
+          "description": "Style. stroke: color, width (1-24). table: fill, border, header (bool). shape: shape (one of rect, roundrect, ellipse, diamond, triangle, parallelogram, hexagon, star, cylinder, arrow, callout, process, decision, terminator, document, pill), fill, stroke, opacity. Serialized s plus d is at most 16,000 characters."
+        },
+        "d": {
+          "type": "object",
+          "description": "Type data. stroke: pts (flat [x0,y0,x1,y1,...] in the base space bw x bh, at most 1000 points) and bw, bh. table: cells (rows of strings, 1-20 x 1-20, a cell at most 500 characters, 8000 in all) and widths (relative column weights). file: file, name, size, mime. image: file, alt. embed: url (http or https), title, description, site. Any type: tags (at most 10 strings of at most 24 characters)."
+        },
+        "text": { "type": "string" },
+        "c": {
+          "type": "object",
+          "description": "Connector data: a and b endpoints, shape, ah and bh arrowheads, wp waypoints.",
+          "properties": {
+            "a": { "$ref": "#/$defs/endpoint" },
+            "b": { "$ref": "#/$defs/endpoint" },
+            "lb": {
+              "type": "string",
+              "description": "Connector label as Markdown (a text fragment in the document)."
+            }
+          },
+          "additionalProperties": true
+        },
+        "was": { "type": "object" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

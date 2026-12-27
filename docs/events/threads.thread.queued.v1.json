@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.queued`: the thread waits for capacity.",
+  "properties": {
+    "position": {
+      "description": "Position in the queue, from 1.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "position"
+  ],
+  "title": "ThreadQueuedV1",
+  "type": "object"
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.import.account_status_changed`: an ad account moved between `off`,\n`active` and the problem states.",
+  "properties": {
+    "account_id": {
+      "description": "The ad account id.",
+      "type": "string"
+    },
+    "from": {
+      "description": "The status before.",
+      "type": "string"
+    },
+    "platform": {
+      "description": "The platform: `meta`, `google` or `linkedin`.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The status after.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "account_id",
+    "platform",
+    "from",
+    "to"
+  ],
+  "title": "ImportAccountStatusChangedV1",
+  "type": "object"
+}

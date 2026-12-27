@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "SpaceRole": {
+      "description": "A role in a space, ordered from the least to the most powerful (NTS-FR-90).",
+      "oneOf": [
+        {
+          "const": "viewer",
+          "description": "Reads.",
+          "type": "string"
+        },
+        {
+          "const": "commenter",
+          "description": "Reads and comments.",
+          "type": "string"
+        },
+        {
+          "const": "editor",
+          "description": "Reads, comments and edits.",
+          "type": "string"
+        },
+        {
+          "const": "admin",
+          "description": "Edits and manages the space and its members.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.space.member_role_changed`.",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/SpaceRole",
+      "description": "The old role."
+    },
+    "to": {
+      "$ref": "#/$defs/SpaceRole",
+      "description": "The new role."
+    },
+    "user_id": {
+      "description": "The member.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "from",
+    "to"
+  ],
+  "title": "SpaceMemberRoleChangedV1",
+  "type": "object"
+}

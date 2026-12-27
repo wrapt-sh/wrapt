@@ -1,0 +1,403 @@
+[
+ {
+  "id": "phr-001",
+  "category": "phrase",
+  "q": "seat import dropped two people with accents",
+  "judgments": {
+   "M-1@00:00:00": 3,
+   "M-1": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-002",
+  "category": "phrase",
+  "q": "scheduled reports arrive late and my team",
+  "judgments": {
+   "M-1@00:02:10": 3,
+   "M-1": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-003",
+  "category": "phrase",
+  "q": "move the report rollup to its own qu",
+  "judgments": {
+   "M-1@00:03:25": 3,
+   "M-1": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-004",
+  "category": "phrase",
+  "q": "training the managers in the second week",
+  "judgments": {
+   "M-3@00:03:25": 3,
+   "M-3": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-005",
+  "category": "phrase",
+  "q": "turn these notes into tasks",
+  "judgments": {
+   "M-3@00:05:55": 3,
+   "M-3": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-006",
+  "category": "phrase",
+  "q": "which shipments are late before the morning sh",
+  "judgments": {
+   "M-4@00:00:00": 3,
+   "M-4": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-007",
+  "category": "phrase",
+  "q": "does not leave the european union",
+  "judgments": {
+   "M-4@00:04:35": 3,
+   "M-4": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-008",
+  "category": "phrase",
+  "q": "trains customers to wait for a discou",
+  "judgments": {
+   "M-5@00:02:10": 3,
+   "M-5": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-009",
+  "category": "phrase",
+  "q": "fall by more than five percent we stop",
+  "judgments": {
+   "M-5@00:03:25": 3,
+   "M-5": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-010",
+  "category": "phrase",
+  "q": "credit notes are listed with a positive sign",
+  "judgments": {
+   "M-7@00:01:05": 3,
+   "M-7": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-011",
+  "category": "phrase",
+  "q": "delete the legacy cron entries",
+  "judgments": {
+   "M-7@00:04:35": 3,
+   "M-7": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-012",
+  "category": "phrase",
+  "q": "switched over in ninety four sec",
+  "judgments": {
+   "M-8@00:00:00": 3,
+   "M-8": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-013",
+  "category": "phrase",
+  "q": "sequences were not copied by logical replication",
+  "judgments": {
+   "M-8@00:01:05": 3,
+   "M-8": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-014",
+  "category": "phrase",
+  "q": "so i cut it to three",
+  "judgments": {
+   "M-9@00:00:00": 3,
+   "M-9": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-015",
+  "category": "phrase",
+  "q": "inviting a teammate must be the first step",
+  "judgments": {
+   "M-9@00:02:10": 3,
+   "M-9": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-016",
+  "category": "phrase",
+  "q": "a captured request can be repla",
+  "judgments": {
+   "M-10@00:00:00": 3,
+   "M-10": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-017",
+  "category": "phrase",
+  "q": "auditors do not accept screenshots",
+  "judgments": {
+   "M-11@00:00:00": 3,
+   "M-11": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-018",
+  "category": "phrase",
+  "q": "saves my analysts about six hours",
+  "judgments": {
+   "M-12@00:01:05": 3,
+   "M-12": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-019",
+  "category": "phrase",
+  "q": "the coding exercise is too long",
+  "judgments": {
+   "M-13@00:01:05": 3,
+   "M-13": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-020",
+  "category": "phrase",
+  "q": "the german screenshots are done",
+  "judgments": {
+   "M-14@00:01:05": 3,
+   "M-14": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-021",
+  "category": "phrase",
+  "q": "who say they never receive notifications",
+  "judgments": {
+   "M-15@00:00:00": 3,
+   "M-15": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-022",
+  "category": "phrase",
+  "q": "reload twelve months of even",
+  "judgments": {
+   "T-182": 2,
+   "M-16@00:00:00": 3,
+   "M-16": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-023",
+  "category": "phrase",
+  "q": "procurement requires a data processing agreement",
+  "judgments": {
+   "M-17@00:01:05": 3,
+   "M-17": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-024",
+  "category": "phrase",
+  "q": "the proof of concept runs for six weeks",
+  "judgments": {
+   "M-18@00:03:25": 3,
+   "M-18": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-025",
+  "category": "phrase",
+  "q": "old company name in the webhook header",
+  "judgments": {
+   "M-19@00:00:00": 3,
+   "M-19": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-026",
+  "category": "phrase",
+  "q": "nobody looked at them for a month",
+  "judgments": {
+   "M-20@00:00:00": 3,
+   "M-20": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-027",
+  "category": "phrase",
+  "q": "an inventory of every certifi",
+  "judgments": {
+   "M-21@00:03:25": 3,
+   "M-21": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-028",
+  "category": "phrase",
+  "q": "simplified page with three tiers",
+  "judgments": {
+   "M-22@00:00:00": 3,
+   "M-22": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-029",
+  "category": "phrase",
+  "q": "first retry email should be friendly",
+  "judgments": {
+   "M-24@00:00:00": 3,
+   "M-24": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-030",
+  "category": "phrase",
+  "q": "invoice line per meter",
+  "judgments": {
+   "M-28@00:00:00": 3,
+   "M-28": 1
+  },
+  "note": "phrase from a transcript segment"
+ },
+ {
+  "id": "phr-031",
+  "category": "phrase",
+  "q": "switching to a competitor with a cheaper plan",
+  "judgments": {
+   "N-23#b2": 3,
+   "N-23": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-032",
+  "category": "phrase",
+  "q": "only one person used the product",
+  "judgments": {
+   "N-23#b3": 3,
+   "N-23": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-033",
+  "category": "phrase",
+  "q": "the proration function used the plan period l",
+  "judgments": {
+   "N-3#b3": 3,
+   "N-3": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-034",
+  "category": "phrase",
+  "q": "reject any request whose timestamp differs",
+  "judgments": {
+   "N-18#b2": 3,
+   "N-18": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-035",
+  "category": "phrase",
+  "q": "score each criterion from one to four",
+  "judgments": {
+   "N-11#b2": 3,
+   "N-11": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-036",
+  "category": "phrase",
+  "q": "offer an annual plan at the old monthly rate",
+  "judgments": {
+   "N-25#b3": 3,
+   "N-25": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-037",
+  "category": "phrase",
+  "q": "rebuild the old primary as a replica",
+  "judgments": {
+   "N-9#b3": 3,
+   "N-9": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-038",
+  "category": "phrase",
+  "q": "ask about the last time they did the task",
+  "judgments": {
+   "N-22#b2": 3,
+   "N-22": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-039",
+  "category": "phrase",
+  "q": "observation window runs until the end of december",
+  "judgments": {
+   "N-28#b3": 3,
+   "N-28": 1
+  },
+  "note": "phrase from a note block"
+ },
+ {
+  "id": "phr-040",
+  "category": "phrase",
+  "q": "the seat import failed for users with accents",
+  "judgments": {
+   "N-7#b2": 3,
+   "N-7": 1
+  },
+  "note": "phrase from a note block"
+ }
+]

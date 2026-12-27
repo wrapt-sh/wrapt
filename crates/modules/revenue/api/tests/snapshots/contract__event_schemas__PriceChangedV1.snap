@@ -1,0 +1,66 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$defs": {
+    "PriceChange": {
+      "description": "What happened to a catalog price (`revenue.price.changed`).",
+      "oneOf": [
+        {
+          "const": "created",
+          "description": "The price appeared in the catalog.",
+          "type": "string"
+        },
+        {
+          "const": "updated",
+          "description": "The price or its product changed (nickname, currency options, product name or unit label).",
+          "type": "string"
+        },
+        {
+          "const": "archived",
+          "description": "The price was archived in Stripe.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.price.changed`: one price of one source changed. Carries ids and a hash,\nnever a customer; consumers re-read the price through `RevenueCatalog`.",
+  "properties": {
+    "change": {
+      "$ref": "#/$defs/PriceChange",
+      "description": "What happened."
+    },
+    "price_id": {
+      "description": "Stripe price id.",
+      "type": "string"
+    },
+    "product_id": {
+      "description": "Stripe product id.",
+      "type": "string"
+    },
+    "snapshot_hash": {
+      "description": "Hash of the price's current snapshot fields.",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id of the source.",
+      "type": "string"
+    },
+    "source_key": {
+      "description": "Short key of the source.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "source_key",
+    "price_id",
+    "product_id",
+    "change",
+    "snapshot_hash"
+  ],
+  "title": "PriceChangedV1",
+  "type": "object"
+}

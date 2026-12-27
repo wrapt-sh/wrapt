@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.person.unmerged` and `directory.organization.unmerged`: an administrator\nundid a merge. The shape mirrors [`EntityMergedV1`]; the subject is the survivor.",
+  "properties": {
+    "from_id": {
+      "description": "The entity that came back.",
+      "type": "string"
+    },
+    "from_ref": {
+      "description": "Its key.",
+      "type": "string"
+    },
+    "into_id": {
+      "description": "The survivor.",
+      "type": "string"
+    },
+    "into_ref": {
+      "description": "Its key.",
+      "type": "string"
+    },
+    "merge_record_id": {
+      "description": "The merge record that was undone (the id facet restores are idempotent by).",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin through which the undo was requested.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_id",
+    "from_ref",
+    "into_id",
+    "into_ref",
+    "merge_record_id",
+    "source_plugin"
+  ],
+  "title": "EntityUnmergedV1",
+  "type": "object"
+}

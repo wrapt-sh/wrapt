@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "endpoints": {
+    "wrapt_url": "https://mcp.sb.example",
+    "wrapt_mcp_url": "https://mcp.sb.example/mcp",
+    "acme_api_url": "https://acme.sb.example"
+  }
+}

@@ -1,0 +1,73 @@
+# Revenue's metric definitions, DRAFTS in the neutral namespace `demo`: a person confirms them
+# before anything is certified. They read the stable `revenue_api` views through `source:
+# revenue` (ADR-0075 section 4). Several YAML documents, one metric each; the development seeder
+# creates the ones that are missing, and the step after each publish does the same in the
+# namespace of the setting `revenue.metrics_namespace` (nothing while it is empty). The metrics
+# carry no `owner`, so the catalog assigns the caller. Existing metrics are never touched.
+# Not expressible with the current revenue shapes (follow-up): the annual plan share, which is a
+# ratio, and ratio metrics over revenue facts are not supported yet.
+slug: new_mrr
+name: New MRR
+description: MRR added by accounts that paid for the first time in the period, in cents.
+source: revenue
+namespace: demo
+type: sum
+unit: account
+fact:
+  view: facts
+  column: mrr_delta_cents
+  time: event_ts
+  filters: [{ field: kind, op: eq, value: new }]
+grain: month
+format: currency
+direction: increase
+tags: [revenue]
+---
+slug: net_new_mrr
+name: Net new MRR
+description: The net new MRR of the period, not MRR itself. Sums every movement (new, expansion, contraction, churn, reactivation), so an account that pays the same amount in two months adds nothing in the second one.
+source: revenue
+namespace: demo
+type: sum
+unit: account
+fact:
+  view: facts
+  column: mrr_delta_cents
+  time: event_ts
+grain: month
+format: currency
+direction: increase
+tags: [revenue]
+---
+slug: paid_conversion
+name: Paid conversion within 45 days
+description: Share of new workspaces that became paying accounts within 45 days of creation.
+source: revenue
+namespace: demo
+type: conversion
+unit: account
+population: { anchor: { event: workspace_created } }
+outcome: { revenue_fact: first_paid_at }
+window: { from: anchor, length: 45d }
+filters:
+  - { field: account.properties.plan, op: neq, value: internal }
+grain: week
+format: percent
+direction: increase
+tags: [revenue, conversion]
+---
+slug: arpa_converted
+name: Average first MRR per converted account
+description: The mean MRR, in cents, of the accounts that paid for the first time in the period.
+source: revenue
+namespace: demo
+type: mean
+unit: account
+fact:
+  view: summary
+  column: initial_mrr_cents
+  time: first_paid_at
+grain: month
+format: currency
+direction: increase
+tags: [revenue]

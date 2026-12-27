@@ -1,0 +1,309 @@
+/* The player, ported from mockup/styles.css (.player, .stage, .wave, .cap, .chapters) onto the
+   design tokens of @wrapt/ui. Class names are prefixed; the rules are the mockup's. */
+.wrapt-player {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+}
+.wrapt-player[hidden] {
+  display: none;
+}
+
+.wrapt-stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--stage-bg);
+  color: var(--stage-fg);
+}
+.wrapt-stage:fullscreen {
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+.wrapt-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--stage-bg);
+}
+.wrapt-stage video[hidden] {
+  display: none;
+}
+.wrapt-stage-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--stage-dim);
+  --scrim: oklch(0 0 0 / 0.35); /* color-check-ignore: dark video stage */
+  background: linear-gradient(var(--scrim), transparent);
+  pointer-events: none;
+}
+.wrapt-stage-top .spacer {
+  flex: 1;
+}
+.wrapt-stage-top .ttl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.wrapt-stage-top .rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 10.5px var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--stage-fg);
+}
+.wrapt-stage-top .rec i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d; /* color-check-ignore: dark video stage */
+}
+.wrapt-cap {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(78%, 640px);
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: oklch(0 0 0 / 0.75); /* color-check-ignore: dark video stage */
+  color: #fff; /* color-check-ignore: dark video stage */
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+}
+.wrapt-cap b {
+  color: #8be3b5; /* color-check-ignore: dark video stage */
+  font-weight: 600;
+}
+.wrapt-stage-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  font-size: 13px;
+  color: var(--stage-dim);
+  text-align: center;
+}
+
+/* The synthetic stage for audio-only recordings: the mockup's tile grid. */
+.wrapt-grid {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  padding: 38px 10px 10px;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  min-width: 0;
+}
+.wrapt-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  border-radius: 6px;
+  background: oklch(0.27 0.035 var(--h)); /* color-check-ignore: dark video stage */
+  transition: box-shadow 0.2s;
+}
+.wrapt-tile.on {
+  box-shadow: inset 0 0 0 2px #3dd68c; /* color-check-ignore: dark video stage */
+}
+.wrapt-tile .face {
+  display: grid;
+  place-items: center;
+  width: clamp(28px, 22%, 76px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: oklch(0.52 0.09 var(--h)); /* color-check-ignore: dark video stage */
+  font-weight: 600;
+  font-size: clamp(10px, 1.6vw, 20px);
+  color: #fff; /* color-check-ignore: dark video stage */
+}
+.wrapt-tile .nm {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  max-width: calc(100% - 12px);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: oklch(0 0 0 / 0.5); /* color-check-ignore: dark video stage */
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wrapt-player-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.wrapt-play {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--fg);
+  color: var(--bg);
+  flex: none;
+  cursor: pointer;
+}
+.wrapt-play svg {
+  fill: currentColor;
+  stroke: none;
+  width: 13px;
+  height: 13px;
+}
+.wrapt-play:focus-visible,
+.wrapt-wave:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wrapt-wave {
+  position: relative;
+  flex: 1;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  overflow: visible;
+  cursor: pointer;
+  min-width: 0;
+  touch-action: none;
+}
+.wrapt-wave i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 0;
+  background: var(--line-2);
+  box-shadow: inset 1.5px 0 0 var(--surface);
+}
+.wrapt-wave i.p {
+  background: var(--fg-2);
+}
+.wrapt-wave .ch {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--accent);
+}
+.wrapt-wave .gap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--fg-3);
+}
+.wrapt-wave-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+  padding: 4px;
+  border-radius: 6px;
+  background: oklch(0 0 0 / 0.85); /* color-check-ignore: dark video stage */
+  color: #fff; /* color-check-ignore: dark video stage */
+  font: 11px var(--mono);
+  pointer-events: none;
+}
+.wrapt-wave-tip .thumb {
+  background-repeat: no-repeat;
+  border-radius: 3px;
+}
+.wrapt-time {
+  color: var(--fg-3);
+  font: 12px var(--mono);
+  white-space: nowrap;
+}
+.wrapt-pctl {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.wrapt-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wrapt-chapters button {
+  font-size: 12px;
+  color: var(--fg-2);
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.wrapt-chapters button:hover {
+  color: var(--fg);
+  border-color: var(--line-2);
+}
+.wrapt-chapters .mono {
+  color: var(--fg-3);
+  font: 11px var(--mono);
+}
+
+/* Phone width (OS3e): the same breakpoint as the app's phone layout. */
+@media (max-width: 767px) {
+  .wrapt-cap {
+    font-size: 11px;
+    bottom: 8px;
+    max-width: 90%;
+    padding: 4px 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .wrapt-stage-top {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+  .wrapt-grid {
+    padding-top: 30px;
+    gap: 4px;
+  }
+  .wrapt-pctl > :last-child {
+    display: none;
+  }
+  .wrapt-player-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrapt-tile {
+    transition: none;
+  }
+}

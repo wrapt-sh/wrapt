@@ -1,0 +1,105 @@
+{
+  "$schema": "https://workplace.example/schema/workplace-marketplace.schema.json",
+  "marketplace": {
+    "id": "example-community",
+    "name": "Example Community Plugins",
+    "description": "Plugins from the example community",
+    "owner": {
+      "name": "Example Maintainers",
+      "url": "https://git.example/workplace-plugins"
+    },
+    "keys": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEexampleexampleexampleexampleexampleexample maintainers@example.example",
+      "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIEexample comment"
+    ]
+  },
+  "plugins": [
+    {
+      "id": "notes-docs-look",
+      "repository": "https://git.example/workplace-plugins/notes-docs-look",
+      "kind": "skin",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "versions": [
+        {
+          "version": "1.2.0",
+          "tag": "v1.2.0",
+          "commit": "9f2c1c0d3b8a4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "compat": {
+            "workplace": ">=1.0, <2",
+            "plugin_api": "1"
+          }
+        },
+        {
+          "version": "1.1.0",
+          "tag": "v1.1.0",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "compat": {
+            "workplace": ">=1.0, <2",
+            "plugin_api": "1"
+          },
+          "yanked": true
+        },
+        {
+          "version": "2.0.0-rc.1",
+          "tag": "v2.0.0-rc.1",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "compat": {
+            "workplace": ">=2.0.0-0",
+            "plugin_api": "1"
+          }
+        }
+      ],
+      "subdir": "",
+      "description": "Shows Notes in a Google Docs look.",
+      "prefixes": [],
+      "publisher": "example-community"
+    },
+    {
+      "id": "acme-helpdesk",
+      "repository": "https://git.example/workplace-plugins/acme-helpdesk",
+      "kind": "module",
+      "tier": "native",
+      "license": "Apache-2.0",
+      "versions": [
+        {
+          "version": "0.3.1",
+          "tag": "v0.3.1",
+          "commit": "9f2c1c0d3b8a4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "compat": {
+            "workplace": ">=1.0, <2",
+            "plugin_api": "1"
+          }
+        }
+      ],
+      "prefixes": [
+        "HD",
+        "TKT"
+      ],
+      "publisher": "example-community"
+    },
+    {
+      "id": "acme-runner",
+      "repository": "https://git.example/workplace-plugins/acme-runner",
+      "kind": "runner",
+      "tier": "service",
+      "license": "Apache-2.0",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "tag": "v0.1.0",
+          "commit": "9f2c1c0d3b8a4e5f6a7b8c9d0e1f2a3b4c5d6e7f",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "compat": {
+            "workplace": ">=1.0, <2",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

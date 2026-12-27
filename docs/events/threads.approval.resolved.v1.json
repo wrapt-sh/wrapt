@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "ApprovalDecision": {
+      "description": "A person's decision on an approval.",
+      "oneOf": [
+        {
+          "const": "allow_once",
+          "description": "Allow this call.",
+          "type": "string"
+        },
+        {
+          "const": "allow_thread",
+          "description": "Allow this tool for the rest of the thread.",
+          "type": "string"
+        },
+        {
+          "const": "deny",
+          "description": "Refuse.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.approval.resolved`: somebody decided (or the driver reported a decision made in the\nconsole).",
+  "properties": {
+    "approval_id": {
+      "description": "The approval's id.",
+      "type": "string"
+    },
+    "by": {
+      "default": null,
+      "description": "Who decided; absent when the console decided and the driver did not say who.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "decision": {
+      "$ref": "#/$defs/ApprovalDecision",
+      "description": "The decision."
+    }
+  },
+  "required": [
+    "approval_id",
+    "decision"
+  ],
+  "title": "ApprovalResolvedV1",
+  "type": "object"
+}

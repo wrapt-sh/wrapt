@@ -1,0 +1,37 @@
+---
+source: crates/services/egress/api/tests/egress_api/internal.rs
+expression: dir
+---
+{
+  "sandboxes": [
+    {
+      "sandbox": "sb-1",
+      "subject": "TH-7",
+      "addresses": [
+        "172.30.0.2",
+        "fd00:1::2"
+      ],
+      "policy": {
+        "allow": [
+          "pypi.org",
+          "*.cdn.example.com"
+        ],
+        "deny": [
+          "evil.example.com"
+        ],
+        "docs": [
+          "docs.rs"
+        ],
+        "restricted": false,
+        "open_web": false,
+        "search": true
+      },
+      "integrations": {
+        "credentials": [
+          "acme.crm"
+        ]
+      }
+    }
+  ],
+  "generated_at": "2026-10-25T10:00:01Z"
+}

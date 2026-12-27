@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "VisitorTouchV1": {
+      "description": "One touch (a first or last non-direct touch) in `web.visitor.identified`.",
+      "properties": {
+        "at": {
+          "description": "When (RFC 3339, UTC).",
+          "type": "string"
+        },
+        "campaign": {
+          "description": "The campaign.",
+          "type": "string"
+        },
+        "channel": {
+          "description": "The channel, for example `Paid Search`.",
+          "type": "string"
+        },
+        "landing_path": {
+          "description": "The landing path.",
+          "type": "string"
+        },
+        "medium": {
+          "description": "The medium.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel",
+        "source",
+        "medium",
+        "campaign",
+        "landing_path",
+        "at"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `web.visitor.identified` (version 1). It carries **no email and no name**: a\nconsumer that needs them reads the analytics `PersonDirectory` with `dc:analytics.pii`, so\nthe outbox holds no contact details (ADR-0019).",
+  "properties": {
+    "company_hint": {
+      "default": null,
+      "description": "The `company` trait the visitor gave, when any.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "email_domain": {
+      "default": null,
+      "description": "The email's domain, when known.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "first_touch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VisitorTouchV1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The first touch."
+    },
+    "last_touch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VisitorTouchV1"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The last non-direct touch."
+    },
+    "namespace": {
+      "description": "The identity namespace.",
+      "type": "string"
+    },
+    "occurred_at": {
+      "description": "When the identification happened (RFC 3339, UTC).",
+      "type": "string"
+    },
+    "person_id": {
+      "description": "The person.",
+      "type": "string"
+    },
+    "via": {
+      "description": "`signup` or `form`.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "namespace",
+    "person_id",
+    "via",
+    "occurred_at"
+  ],
+  "title": "VisitorIdentifiedV1",
+  "type": "object"
+}

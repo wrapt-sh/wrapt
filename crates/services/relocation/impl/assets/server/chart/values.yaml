@@ -1,0 +1,74 @@
+# The https address of the app (for example https://wrapt.example.com). Required.
+address: ""
+# The https address uploaded files are served from. Empty: files.<host of address>.
+filesAddress: ""
+# The server image (without a tag) and its tag. An empty tag is the chart's version.
+image: ghcr.io/wrapt-sh/wrapt
+imageTag: ""
+# The image that holds the built web app. It is mounted as an image volume (Kubernetes 1.33 or newer).
+webImage: ghcr.io/wrapt-sh/wrapt-web
+# The hash of the setup code (SHA-256, 64 hex digits). Set with --set-file setupTokenSha256=<file>,
+# never with --set. Empty: no setup code is armed and the first visitor sets Wrapt up on the page.
+setupTokenSha256: ""
+# Let thread runners connect to this server on a stable address (the address above). The ingress
+# then also routes exactly three paths on that host (/api/internal/runner-link/v1 and
+# /api/internal/runner-pairing/v1/claim and /status) to the server's runner-link port (8081),
+# through a Service of its own. ingress.annotations apply to those paths too: no sign-in
+# annotations and no ingress-nginx use-regex or rewrite-target while this is on.
+runnerLinks: true
+# Only with runnerLinks: the addresses (CIDRs) your proxy connects from, and that no other client
+# uses, for example the subnet of a load balancer that connects straight to the pods, or the nodes
+# of an ingress controller that runs on the host network. The server then takes the client address
+# the proxy reports on the three runner paths, so each runner has its own rate limit. Every listed
+# address is trusted to report the client. Empty (the default): all runners share one limit per
+# controller replica. A /0 entry (every address) is refused by the server.
+runnerLinkProxyPeers: []
+# Only with runnerLinks: a NetworkPolicy that lets only `from` reach the runner-link port (8081)
+# of the server pod; the app and files ports stay open to every source. Off by default. A cluster
+# without a NetworkPolicy controller stores it and does not enforce it.
+runnerLinkNetworkPolicy:
+  enabled: false
+  # NetworkPolicy peers: your ingress controller's pods (required when enabled), for example
+  #   - namespaceSelector:
+  #       matchLabels:
+  #         kubernetes.io/metadata.name: ingress-nginx
+  #     podSelector:
+  #       matchLabels:
+  #         app.kubernetes.io/name: ingress-nginx
+  # A load balancer that connects from its own addresses needs an ipBlock instead.
+  from: []
+
+database:
+  # cluster: PostgreSQL 17 runs in this release. external: your own database.
+  mode: cluster
+  # external only: the two connection URLs (the app's login and the migrator's login), or an
+  # existing Secret with the keys `url` and `migrator-url`. Set url with --set-file, not --set.
+  # Wrapt's generated command names the Secret `wrapt-database`:
+  #   kubectl create secret generic wrapt-database -n wrapt \
+  #     --from-literal=url=<app URL> --from-literal=migrator-url=<migrator URL>
+  url: ""
+  migratorUrl: ""
+  existingSecret: ""
+  # cluster only: the database name and the superuser name.
+  name: workplace
+  user: workplace
+
+storage:
+  # The claim that holds uploaded files (local file store).
+  size: 20Gi
+  className: ""
+postgres:
+  storage:
+    size: 20Gi
+    className: ""
+  image: postgres:17.11
+
+ingress:
+  className: ""
+  # The Secret with the certificate for both names (cert-manager fills it when it is annotated).
+  tlsSecret: wrapt-tls
+  # For example cert-manager.io/cluster-issuer: letsencrypt
+  annotations: {}
+
+# The group of the image's user (uid and gid 10001): the claims are made writable for it.
+fsGroup: 10001

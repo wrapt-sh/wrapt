@@ -1,0 +1,7 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+disallowed-methods = [
+    { path = "jiff::Timestamp::now", reason = "take a Clock from Ctx; SystemClock is the one allowed call site (ADR-0001)" },
+    { path = "jiff::Zoned::now", reason = "take a Clock from Ctx; SystemClock is the one allowed call site (ADR-0001)" },
+    { path = "std::time::SystemTime::now", reason = "take a Clock from Ctx; SystemClock is the one allowed call site (ADR-0001)" },
+]

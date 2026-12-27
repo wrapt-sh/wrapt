@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.wrapt.example/wrapt-marketplace.schema.json",
+  "title": "Wrapt marketplace index",
+  "description": "wrapt-marketplace.json (ADR-0115 section 5). Rules the schema cannot express are checked by the SDK parser only: the reserved marketplace id \"wrapt\", duplicate plugin ids, duplicate versions within a plugin, a tag that is not \"v<version>\", key prefixes used twice in the index, and the limits (index 2 MiB, 500 plugins, 200 versions per plugin).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "marketplace",
+    "plugins"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "marketplace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "url": {
+              "type": "string"
+            }
+          }
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^\\s*(ssh-|ecdsa-|sk-)[A-Za-z0-9@.-]*\\s+[A-Za-z0-9+/=]+(\\s.*)?$"
+          }
+        }
+      }
+    },
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "repository",
+          "kind",
+          "tier",
+          "license",
+          "versions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$"
+          },
+          "repository": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "subdir": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)?$",
+            "not": {
+              "pattern": "(^|/)\\.\\.?(/|$)"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "module",
+              "harness",
+              "skin",
+              "template-pack",
+              "skill-pack",
+              "connector",
+              "runner",
+              "provider"
+            ]
+          },
+          "tier": {
+            "enum": [
+              "native",
+              "service",
+              "content"
+            ]
+          },
+          "prefixes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{1,4}$"
+            }
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "commit",
+                "sha256",
+                "compat"
+              ],
+              "properties": {
+                "version": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$"
+                },
+                "tag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "compat": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "plugin_api"
+                  ],
+                  "oneOf": [
+                    {
+                      "required": [
+                        "wrapt"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "workplace"
+                      ]
+                    }
+                  ],
+                  "properties": {
+                    "wrapt": {
+                      "$ref": "#/$defs/range"
+                    },
+                    "workplace": {
+                      "$ref": "#/$defs/range"
+                    },
+                    "plugin_api": {
+                      "type": "string",
+                      "pattern": "^[0-9]+$"
+                    }
+                  }
+                },
+                "yanked": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "range": {
+      "type": "string",
+      "pattern": "^\\s*(?:[=<>~^]|<=|>=)?\\s*(?:\\*|\\d+(?:\\.(?:\\d+|\\*)(?:\\.(?:\\d+|\\*))?)?(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)(?:\\s*,\\s*(?:[=<>~^]|<=|>=)?\\s*(?:\\*|\\d+(?:\\.(?:\\d+|\\*)(?:\\.(?:\\d+|\\*))?)?(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?))*\\s*$"
+    }
+  }
+}

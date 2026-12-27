@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.board.moved`: a board was filed in a folder, moved between folders or taken\nout of its folder. Folder ids only, never names.",
+  "properties": {
+    "from_folder": {
+      "description": "The folder the board was in; `null` when it was in none.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to_folder": {
+      "description": "The folder it is in now; `null` when it is in none.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "BoardMovedV1",
+  "type": "object"
+}

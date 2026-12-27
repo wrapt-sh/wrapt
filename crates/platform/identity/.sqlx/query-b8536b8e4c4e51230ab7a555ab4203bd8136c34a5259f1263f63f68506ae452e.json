@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE identity.session SET last_seen_at = $2, idle_expires_at = $3\n                   WHERE id = $1 AND revoked_at IS NULL AND last_seen_at <= $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8536b8e4c4e51230ab7a555ab4203bd8136c34a5259f1263f63f68506ae452e"
+}

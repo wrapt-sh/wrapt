@@ -1,0 +1,86 @@
+{
+  "calls": [
+    {
+      "args": ["new-checkout"],
+      "expect": true,
+      "method": "isOn"
+    },
+    {
+      "args": ["AB-14"],
+      "expect": "B",
+      "method": "getVariant"
+    },
+    {
+      "args": ["new-checkout", false],
+      "expect": true,
+      "method": "getValue"
+    }
+  ],
+  "comment": "Written by the payload compiler's test (flags/payload_tests.rs): a running two-arm experiment with the control as the flag default. The unit is in arm B.",
+  "expect": {
+    "exposures": [
+      {
+        "experiment_id": "018f2b6c-1111-7000-8000-00000000000e",
+        "experiment_key": "AB-14",
+        "flag_key": "new-checkout",
+        "hash_version": 2,
+        "phase": 1,
+        "sdk": "<any>",
+        "sdk_version": "<any>",
+        "source": "<runtime>",
+        "unit_id": "018f2b6c-0000-7000-a00b-000000000005",
+        "unit_type": "visitor",
+        "variation_index": 1,
+        "variation_key": "B"
+      }
+    ],
+    "stats": {
+      "deduped": 2,
+      "exposures": 1
+    }
+  },
+  "identity": {
+    "anonymousId": "018f2b6c-0000-7000-a00b-000000000005"
+  },
+  "name": "dt10-two-arm",
+  "payload": {
+    "client_key": "sdk-0123456789abcdef",
+    "experiments": {
+      "AB-14": {
+        "id": "018f2b6c-1111-7000-8000-00000000000e",
+        "phase": 1,
+        "unit_type": "visitor"
+      }
+    },
+    "features": {
+      "new-checkout": {
+        "defaultValue": false,
+        "rules": [
+          {
+            "bucketVersion": 1,
+            "coverage": 1,
+            "disableStickyBucketing": true,
+            "hashAttribute": "visitor_id",
+            "hashVersion": 2,
+            "key": "AB-14",
+            "meta": [
+              {
+                "key": "A"
+              },
+              {
+                "key": "B"
+              }
+            ],
+            "seed": "a1b2c3d4e5f60718",
+            "variations": [false, true],
+            "weights": [0.5, 0.5]
+          }
+        ]
+      }
+    },
+    "format": 1,
+    "kind": "browser",
+    "payload_version": "17"
+  },
+  "targets": ["core", "node", "go", "web"]
+}

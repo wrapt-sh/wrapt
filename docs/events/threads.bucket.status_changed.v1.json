@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "BucketStatus": {
+      "description": "Health of a seat bucket.",
+      "oneOf": [
+        {
+          "const": "ok",
+          "description": "Usable.",
+          "type": "string"
+        },
+        {
+          "const": "cooling",
+          "description": "Rate limited until `cooling_until`.",
+          "type": "string"
+        },
+        {
+          "const": "unhealthy",
+          "description": "The credential was refused.",
+          "type": "string"
+        },
+        {
+          "const": "disabled",
+          "description": "Switched off by an admin.",
+          "type": "string"
+        },
+        {
+          "const": "draining",
+          "description": "No new leases; existing ones finish.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.bucket.status_changed`: a bucket cooled down, recovered, was refused by its provider\nor was switched by an administrator. Organisation-visible; no secret.",
+  "properties": {
+    "admins": {
+      "description": "The administrators to alert; the Inbox item goes to each.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "bucket_id": {
+      "description": "The bucket id.",
+      "type": "string"
+    },
+    "cooling_until": {
+      "default": null,
+      "description": "When a cooling bucket is usable again.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from": {
+      "$ref": "#/$defs/BucketStatus",
+      "description": "The status before."
+    },
+    "label": {
+      "description": "The bucket label.",
+      "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/BucketStatus",
+      "description": "The status after."
+    }
+  },
+  "required": [
+    "bucket_id",
+    "label",
+    "from",
+    "to"
+  ],
+  "title": "BucketStatusChangedV1",
+  "type": "object"
+}

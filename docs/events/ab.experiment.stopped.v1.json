@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "StopReason": {
+      "description": "Why a running experiment stopped.",
+      "oneOf": [
+        {
+          "const": "reached_plan",
+          "description": "The planned sample was reached.",
+          "type": "string"
+        },
+        {
+          "const": "end_date",
+          "description": "The end date passed.",
+          "type": "string"
+        },
+        {
+          "const": "guardrail",
+          "description": "A guardrail was breached.",
+          "type": "string"
+        },
+        {
+          "const": "srm",
+          "description": "Sample ratio mismatch.",
+          "type": "string"
+        },
+        {
+          "const": "invalid",
+          "description": "The test was invalid.",
+          "type": "string"
+        },
+        {
+          "const": "business",
+          "description": "A business reason.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.stopped`.",
+  "properties": {
+    "origin_task": {
+      "default": null,
+      "description": "The task that proposed it, `T-n`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "$ref": "#/$defs/StopReason",
+      "description": "The stop reason."
+    },
+    "reason_text": {
+      "default": null,
+      "description": "Free text.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "reason"
+  ],
+  "title": "ExperimentStoppedV1",
+  "type": "object"
+}

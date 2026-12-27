@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `ab.experiment.extended`.",
+  "properties": {
+    "from_end_at": {
+      "default": null,
+      "description": "The previous end.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "description": "Why.",
+      "type": "string"
+    },
+    "to_end_at": {
+      "description": "The new end.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "to_end_at",
+    "reason"
+  ],
+  "title": "ExperimentExtendedV1",
+  "type": "object"
+}

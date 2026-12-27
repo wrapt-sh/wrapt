@@ -1,0 +1,846 @@
+//! Merges in the Directory (ADR-0126 section 8, DR5b design D7).
+//!
+//! [`run`] is the body of `DirectoryWrites::merge` and of the administrators' merges
+//! ([`DirectoryMerger`]): lock both rows in id order, refuse what the CRM refuses, move
+//! identifiers and relations (the loser's current rows close, copies open on the survivor with
+//! each source's assertion), merge the two graph rows, turn the loser into a tombstone, write the
+//! merge record and queue `directory.person.merged` or `directory.organization.merged`. It
+//! writes no plugin table.
+
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, PgConnection, Row};
+use uuid::Uuid;
+use wrapt_authz::{Action, Resource, Visibility as AuthzVisibility};
+use wrapt_core::Ctx;
+use wrapt_core::principal::{DataClass, PrincipalKind};
+use wrapt_db::{Db, Tx};
+use wrapt_directory_api::{
+    DirectoryError, DirectoryMerges, EntityKind, EntityMergedV1, MergeChoices, MergeDone,
+    MergeEntities, MergeSide, UnmergeDone,
+};
+use wrapt_events::Events;
+use wrapt_graph::Graph;
+use wrapt_projects_api::{ProjectDirectory, ProjectStatus};
+
+use crate::SCHEMA;
+use crate::writes::{Done, Fail, Who, about, draft, finish, invalid};
+
+/// The window a merge can be undone in (ADR-0126 section 8).
+const UNDO_DAYS: i32 = 90;
+
+/// What the checks read of a row.
+pub(crate) struct Ends {
+    pub(crate) id: Uuid,
+    pub(crate) project: Uuid,
+    pub(crate) status: String,
+    visibility: String,
+    principals: Vec<Uuid>,
+    data_class: Option<String>,
+}
+
+/// One identifier that moved: the loser's closed row and the survivor's opened copy.
+struct IdentifierMove {
+    from: Uuid,
+    to: Uuid,
+    kind: String,
+    was_primary: bool,
+}
+
+/// Everything the moves changed, in row ids only (no value), for the merge record.
+#[derive(Default)]
+struct Moves {
+    /// The closed assertions (the record's `assertions`).
+    assertions: Vec<Uuid>,
+    identifiers: Vec<IdentifierMove>,
+    /// `{table, closed, opened}`.
+    assertion_map: Vec<Value>,
+    /// `{from, to, reused}`.
+    relation_map: Vec<Value>,
+}
+
+pub(crate) const fn table(kind: EntityKind) -> &'static str {
+    match kind {
+        EntityKind::Person => "person",
+        EntityKind::Organization => "organization",
+    }
+}
+
+pub(crate) fn refused<T>(rule: &str) -> Done<T> {
+    Err(Fail::Dir(DirectoryError::Refused(rule.to_owned())))
+}
+
+fn same_set(a: &[Uuid], b: &[Uuid]) -> bool {
+    let (mut a, mut b) = (a.to_vec(), b.to_vec());
+    a.sort_unstable();
+    b.sort_unstable();
+    a == b
+}
+
+pub(crate) async fn read_rows(
+    c: &mut PgConnection,
+    kind: EntityKind,
+    ids: [Uuid; 2],
+    lock: bool,
+) -> Result<Vec<Ends>, sqlx::Error> {
+    let rows = sqlx::query(AssertSqlSafe(format!(
+        "SELECT id, project_id, status, visibility, acl_principals, data_class \
+         FROM directory.{} WHERE id = ANY($1) ORDER BY id{}",
+        table(kind),
+        if lock { " FOR UPDATE" } else { "" }
+    )))
+    .bind(ids.as_slice())
+    .fetch_all(c)
+    .await?;
+    rows.iter()
+        .map(|r| {
+            Ok(Ends {
+                id: r.try_get("id")?,
+                project: r.try_get("project_id")?,
+                status: r.try_get("status")?,
+                visibility: r.try_get("visibility")?,
+                principals: r.try_get("acl_principals")?,
+                data_class: r.try_get("data_class")?,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()
+}
+
+/// The rows' state as the merge's snapshot: the entity row, its current identifiers and
+/// relations.
+async fn snapshot(c: &mut PgConnection, kind: EntityKind, id: Uuid) -> Done<Value> {
+    let entity: Value = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT to_jsonb(e) FROM directory.{} e WHERE id = $1",
+        table(kind)
+    )))
+    .bind(id)
+    .fetch_one(&mut *c)
+    .await?;
+    let identifiers: Value = sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, \
+         'value_norm', value_norm, 'match_key', match_key, 'is_primary', is_primary) ORDER BY id), \
+         '[]'::jsonb) FROM directory.identifier WHERE entity_id = $1 AND valid_to IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&mut *c)
+    .await?;
+    let relations: Value = sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'from_id', from_id, \
+         'to_id', to_id) ORDER BY id), '[]'::jsonb) FROM directory.relation \
+         WHERE (from_id = $1 OR to_id = $1) AND valid_to IS NULL",
+    )
+    .bind(id)
+    .fetch_one(c)
+    .await?;
+    Ok(json!({"entity": entity, "identifiers": identifiers, "relations": relations}))
+}
+
+/// Moves the loser's current identifiers: each closes and a copy opens on the survivor, with a
+/// copy of every current assertion (the source stays with its value). A value is never primary on
+/// both. Returns the count and the ids of the closed assertions.
+async fn move_identifiers(
+    c: &mut PgConnection,
+    loser: Uuid,
+    survivor: Uuid,
+    moves: &mut Moves,
+) -> Done<usize> {
+    let rows = sqlx::query(
+        "SELECT id, project_id, kind, value_norm, match_key, value_hmac, is_primary \
+         FROM directory.identifier WHERE entity_id = $1 AND valid_to IS NULL ORDER BY id FOR UPDATE",
+    )
+    .bind(loser)
+    .fetch_all(&mut *c)
+    .await?;
+    for row in &rows {
+        let old: Uuid = row.try_get("id")?;
+        let kind: String = row.try_get("kind")?;
+        let primary: bool = row.try_get("is_primary")?;
+        let survivor_primary: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM directory.identifier WHERE entity_id = $1 AND kind = $2 \
+             AND is_primary AND valid_to IS NULL)",
+        )
+        .bind(survivor)
+        .bind(&kind)
+        .fetch_one(&mut *c)
+        .await?;
+        sqlx::query("UPDATE directory.identifier SET valid_to = now() WHERE id = $1")
+            .bind(old)
+            .execute(&mut *c)
+            .await?;
+        let new = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO directory.identifier (id, project_id, kind, value_norm, match_key, \
+             value_hmac, entity_id, is_primary) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(new)
+        .bind(row.try_get::<Uuid, _>("project_id")?)
+        .bind(&kind)
+        .bind(row.try_get::<String, _>("value_norm")?)
+        .bind(row.try_get::<Option<String>, _>("match_key")?)
+        .bind(row.try_get::<Option<Vec<u8>>, _>("value_hmac")?)
+        .bind(survivor)
+        .bind(primary && !survivor_primary)
+        .execute(&mut *c)
+        .await?;
+        moves.identifiers.push(IdentifierMove {
+            from: old,
+            to: new,
+            kind,
+            was_primary: primary,
+        });
+        move_assertions(c, "identifier_assertion", "identifier_id", old, new, moves).await?;
+    }
+    Ok(rows.len())
+}
+
+/// Closes the current assertions of `old` and, for the sources `new` does not have, opens copies
+/// on `new`.
+async fn move_assertions(
+    c: &mut PgConnection,
+    table: &'static str,
+    column: &'static str,
+    old: Uuid,
+    new: Uuid,
+    moves: &mut Moves,
+) -> Done<()> {
+    let rows = sqlx::query(AssertSqlSafe(format!(
+        "SELECT id, project_id, source_plugin, method, confidence, evidence, asserted_by, \
+         data_class FROM directory.{table} WHERE {column} = $1 AND valid_to IS NULL \
+         ORDER BY id FOR UPDATE"
+    )))
+    .bind(old)
+    .fetch_all(&mut *c)
+    .await?;
+    for row in &rows {
+        let id: Uuid = row.try_get("id")?;
+        let source: String = row.try_get("source_plugin")?;
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE directory.{table} SET valid_to = now() WHERE id = $1"
+        )))
+        .bind(id)
+        .execute(&mut *c)
+        .await?;
+        moves.assertions.push(id);
+        let has: bool = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM directory.{table} WHERE {column} = $1 \
+             AND source_plugin = $2 AND valid_to IS NULL)"
+        )))
+        .bind(new)
+        .bind(&source)
+        .fetch_one(&mut *c)
+        .await?;
+        if has {
+            moves
+                .assertion_map
+                .push(json!({"table": table, "closed": id, "opened": null}));
+            continue;
+        }
+        let opened = Uuid::now_v7();
+        moves
+            .assertion_map
+            .push(json!({"table": table, "closed": id, "opened": opened}));
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT INTO directory.{table} (id, {column}, project_id, source_plugin, method, \
+             confidence, evidence, asserted_by, data_class) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)"
+        )))
+        .bind(opened)
+        .bind(new)
+        .bind(row.try_get::<Uuid, _>("project_id")?)
+        .bind(&source)
+        .bind(row.try_get::<String, _>("method")?)
+        .bind(row.try_get::<Option<f32>, _>("confidence")?)
+        .bind(row.try_get::<Value, _>("evidence")?)
+        .bind(row.try_get::<Option<Uuid>, _>("asserted_by")?)
+        .bind(row.try_get::<Option<String>, _>("data_class")?)
+        .execute(&mut *c)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Moves the relations that start or end at the loser: each closes and a copy opens with the
+/// survivor in its place (reusing the survivor's own current relation when it has one).
+async fn move_relations(
+    c: &mut PgConnection,
+    loser: Uuid,
+    survivor: Uuid,
+    moves: &mut Moves,
+) -> Done<usize> {
+    let rows = sqlx::query(
+        "SELECT id, project_id, kind, from_id, to_id FROM directory.relation \
+         WHERE (from_id = $1 OR to_id = $1) AND valid_to IS NULL ORDER BY id FOR UPDATE",
+    )
+    .bind(loser)
+    .fetch_all(&mut *c)
+    .await?;
+    for row in &rows {
+        let old: Uuid = row.try_get("id")?;
+        let project: Uuid = row.try_get("project_id")?;
+        let kind: String = row.try_get("kind")?;
+        let swap = |id: Uuid| if id == loser { survivor } else { id };
+        let (from, to) = (swap(row.try_get("from_id")?), swap(row.try_get("to_id")?));
+        sqlx::query("UPDATE directory.relation SET valid_to = now() WHERE id = $1")
+            .bind(old)
+            .execute(&mut *c)
+            .await?;
+        if from == to {
+            let closed: Vec<Uuid> = sqlx::query_scalar(
+                "UPDATE directory.relation_assertion SET valid_to = now() \
+                 WHERE relation_id = $1 AND valid_to IS NULL RETURNING id",
+            )
+            .bind(old)
+            .fetch_all(&mut *c)
+            .await?;
+            // Undo reopens them: no copy was opened.
+            for id in closed {
+                moves
+                    .assertion_map
+                    .push(json!({"table": "relation_assertion", "closed": id, "opened": null}));
+            }
+            moves
+                .relation_map
+                .push(json!({"from": old, "to": null, "reused": false}));
+            continue;
+        }
+        let existing: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM directory.relation WHERE project_id = $1 AND kind = $2 \
+             AND from_id = $3 AND to_id = $4 AND valid_to IS NULL",
+        )
+        .bind(project)
+        .bind(&kind)
+        .bind(from)
+        .bind(to)
+        .fetch_optional(&mut *c)
+        .await?;
+        moves
+            .relation_map
+            .push(json!({"from": old, "to": null, "reused": existing.is_some()}));
+        let target = if let Some(id) = existing {
+            id
+        } else {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO directory.relation (id, project_id, kind, from_id, to_id) \
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(id)
+            .bind(project)
+            .bind(&kind)
+            .bind(from)
+            .bind(to)
+            .execute(&mut *c)
+            .await?;
+            id
+        };
+        if let Some(last) = moves.relation_map.last_mut() {
+            last["to"] = json!(target);
+        }
+        move_assertions(c, "relation_assertion", "relation_id", old, target, moves).await?;
+    }
+    Ok(rows.len())
+}
+
+/// The `primary_email` choice `From`: the survivor's current primary email stops being primary
+/// and the email that came from the loser's primary one takes its place. Returns the ids of the
+/// demoted identifiers. Nothing changes when the loser had no primary email.
+async fn take_primary_email(
+    c: &mut PgConnection,
+    survivor: Uuid,
+    moves: &Moves,
+) -> Done<Vec<Uuid>> {
+    let Some(chosen) = moves
+        .identifiers
+        .iter()
+        .find(|m| m.kind == "email" && m.was_primary)
+        .map(|m| m.to)
+    else {
+        return Ok(Vec::new());
+    };
+    let demoted: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE directory.identifier SET is_primary = false WHERE entity_id = $1 \
+         AND kind = 'email' AND is_primary AND valid_to IS NULL AND id <> $2 RETURNING id",
+    )
+    .bind(survivor)
+    .bind(chosen)
+    .fetch_all(&mut *c)
+    .await?;
+    sqlx::query("UPDATE directory.identifier SET is_primary = true WHERE id = $1")
+        .bind(chosen)
+        .execute(c)
+        .await?;
+    Ok(demoted)
+}
+
+/// The merge, in the Directory's scope.
+pub(crate) async fn run(
+    graph: &Graph,
+    tx: &mut Tx,
+    who: &Who<'_>,
+    req: &MergeEntities,
+) -> Done<MergeDone> {
+    let (kind, loser, survivor) = (req.kind, req.loser, req.survivor);
+    if loser == survivor {
+        return invalid("an entity cannot be merged into itself");
+    }
+    let Some(actor) = who.actor else {
+        return invalid("a merge needs an actor");
+    };
+    let actor_json = serde_json::to_value(tx.actor())
+        .map_err(|_| Fail::Dir(DirectoryError::Internal("actor".to_owned())))?;
+    let t = table(kind);
+    let rows = read_rows(tx, kind, [loser, survivor], true).await?;
+    let find = |id: Uuid| rows.iter().find(|r| r.id == id);
+    let (Some(l), Some(s)) = (find(loser), find(survivor)) else {
+        return Err(Fail::Dir(DirectoryError::NotFound));
+    };
+    // The CRM's rules (`plan_company`, `plan_person`): a merged, erased or trashed end, two
+    // projects, and two rows visible to different people are refused before anything changes.
+    for r in [l, s] {
+        let live =
+            r.status == "active" || (kind == EntityKind::Organization && r.status == "hidden");
+        if !live {
+            return refused("status");
+        }
+    }
+    if l.project != s.project {
+        return refused("project");
+    }
+    if l.visibility != s.visibility
+        || !same_set(&l.principals, &s.principals)
+        || l.data_class != s.data_class
+    {
+        return refused("acl_mismatch");
+    }
+    let (before_loser, before_survivor) = (
+        snapshot(tx, kind, loser).await?,
+        snapshot(tx, kind, survivor).await?,
+    );
+    // The field choices of a merge started in the Directory (sides only).
+    let choices: MergeChoices = req
+        .choices
+        .get("directory")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    let mut moves = Moves::default();
+    let identifiers = move_identifiers(tx, loser, survivor, &mut moves).await?;
+    let identifier_assertions = moves.assertions.len();
+    let relations = move_relations(tx, loser, survivor, &mut moves).await?;
+    let primary_demoted =
+        if kind == EntityKind::Person && choices.primary_email == Some(MergeSide::From) {
+            take_primary_email(tx, survivor, &moves).await?
+        } else {
+            Vec::new()
+        };
+    // Earlier tombstones now point at the survivor.
+    sqlx::query(AssertSqlSafe(format!(
+        "UPDATE directory.{t} SET merged_into = $2 WHERE merged_into = $1"
+    )))
+    .bind(loser)
+    .bind(survivor)
+    .execute(&mut **tx)
+    .await?;
+    let recorded = graph.merge_recorded(tx, loser, survivor).await?;
+
+    let c: &mut PgConnection = tx;
+    let clear_name = if kind == EntityKind::Person {
+        ", display_name = NULL"
+    } else {
+        ""
+    };
+    sqlx::query(AssertSqlSafe(format!(
+        "UPDATE directory.{t} SET status = 'merged', merged_into = $2, version = version + 1, \
+         updated_at = now(), updated_by = $3, updated_via = $4{clear_name} WHERE id = $1"
+    )))
+    .bind(loser)
+    .bind(survivor)
+    .bind(actor)
+    .bind(&actor_json)
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(AssertSqlSafe(format!(
+        "UPDATE directory.{t} SET version = version + 1, updated_at = now(), updated_by = $2, \
+         updated_via = $3, sources = (SELECT COALESCE(array_agg(DISTINCT x ORDER BY x), '{{}}') \
+           FROM unnest(sources || (SELECT sources FROM directory.{t} WHERE id = $4)) x) \
+         WHERE id = $1"
+    )))
+    .bind(survivor)
+    .bind(actor)
+    .bind(&actor_json)
+    .bind(loser)
+    .execute(&mut *c)
+    .await?;
+    // The choice of the loser's name: the loser's row held it before it became a tombstone.
+    let name_column = match kind {
+        EntityKind::Person => ("display_name", choices.display_name),
+        EntityKind::Organization => ("name", choices.name),
+    };
+    if name_column.1 == Some(MergeSide::From)
+        && let Some(name) = before_loser["entity"][name_column.0].as_str()
+    {
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE directory.{t} SET {} = $2 WHERE id = $1",
+            name_column.0
+        )))
+        .bind(survivor)
+        .bind(name)
+        .execute(&mut *c)
+        .await?;
+    }
+    let (from_after, into_after): (i64, i64) = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT (SELECT version FROM directory.{t} WHERE id = $1), \
+                (SELECT version FROM directory.{t} WHERE id = $2)"
+    )))
+    .bind(loser)
+    .bind(survivor)
+    .fetch_one(&mut *c)
+    .await?;
+    let ids = |pairs: &[IdentifierMove]| -> Vec<Value> {
+        pairs
+            .iter()
+            .map(|m| json!({"from": m.from, "to": m.to}))
+            .collect()
+    };
+    // Row ids, sources and versions only: no personal value outside `snapshot`, so the erasure
+    // that redacts the snapshot and empties `moved` removes every value.
+    let moved = json!({
+        "identifiers": identifiers,
+        "relations": relations,
+        "identifier_assertions": identifier_assertions,
+        "assertions": moves.assertions,
+        "format": 2,
+        "graph": serde_json::to_value(&recorded.trail)
+            .map_err(|_| Fail::Dir(DirectoryError::Internal("merge trail".to_owned())))?,
+        "identifier_map": ids(&moves.identifiers),
+        "assertion_map": moves.assertion_map,
+        "relation_map": moves.relation_map,
+        "primary_demoted": primary_demoted,
+        "versions": {"from_after": from_after, "into_after": into_after},
+        "into_sources_before": before_survivor["entity"]["sources"],
+    });
+    sqlx::query(
+        "INSERT INTO directory.merge_record (id, project_id, entity, from_id, into_id, snapshot, \
+         moved, choices, actor, at, undo_until) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now() + make_interval(days => $10))",
+    )
+    .bind(req.merge_record)
+    .bind(l.project)
+    .bind(t)
+    .bind(loser)
+    .bind(survivor)
+    .bind(json!({"from": before_loser, "into": before_survivor}))
+    .bind(&moved)
+    .bind(&req.choices)
+    .bind(actor)
+    .bind(UNDO_DAYS)
+    .execute(&mut *c)
+    .await?;
+
+    let from = about(c, loser).await?;
+    let into = about(c, survivor).await?;
+    let (Some(from), Some(into)) = (from, into) else {
+        return Err(Fail::Dir(DirectoryError::NotFound));
+    };
+    if who.emit {
+        who.push(draft(
+            match kind {
+                EntityKind::Person => "directory.person.merged",
+                EntityKind::Organization => "directory.organization.merged",
+            },
+            &into,
+            &EntityMergedV1 {
+                from_id: loser,
+                from_ref: from.reference.clone(),
+                into_id: survivor,
+                into_ref: into.reference.clone(),
+                merge_record_id: req.merge_record,
+                source_plugin: who.source.to_owned(),
+            },
+        ));
+    }
+    Ok(MergeDone {
+        merge_record: req.merge_record,
+        loser_ref: from.reference,
+        survivor_ref: into.reference,
+    })
+}
+
+/// Administrators' merges, in transactions of the Directory's own.
+#[derive(Clone)]
+pub struct DirectoryMerger {
+    db: Db,
+    graph: Graph,
+    events: Events,
+    access_module: String,
+    projects: Option<Arc<dyn ProjectDirectory>>,
+}
+
+impl std::fmt::Debug for DirectoryMerger {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectoryMerger").finish_non_exhaustive()
+    }
+}
+
+impl DirectoryMerger {
+    /// A merger over the platform's handles; `access_module` is the module whose access rules
+    /// decide who may read and write a person or an organization (the CRM's). `projects` is the
+    /// registry that says whether a project is archived (`None`: nothing is looked up); it is
+    /// asked only while project isolation is on, as the CRM does.
+    #[must_use]
+    pub fn new(
+        db: Db,
+        graph: Graph,
+        events: Events,
+        access_module: String,
+        projects: Option<Arc<dyn ProjectDirectory>>,
+    ) -> Self {
+        Self {
+            db,
+            graph,
+            events,
+            access_module,
+            projects,
+        }
+    }
+
+    /// Refuses a merge in an archived project (`Refused("project_archived")`).
+    async fn writable(&self, cx: &Ctx, project: Uuid) -> Result<(), DirectoryError> {
+        let Some(projects) = self.projects.as_deref() else {
+            return Ok(());
+        };
+        if !cx.principal().projects.is_scoped() {
+            return Ok(());
+        }
+        let found = projects
+            .find(&project.to_string())
+            .await
+            .map_err(|_| DirectoryError::Unavailable)?;
+        match found {
+            Some(r) if r.project.status == ProjectStatus::Archived => {
+                Err(DirectoryError::Refused("project_archived".to_owned()))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Administrators only, never an agent.
+    pub(crate) fn admin_only(cx: &Ctx) -> Result<(), DirectoryError> {
+        let p = cx.principal();
+        let agent = p.kind == PrincipalKind::Agent
+            || p.plugin_id.is_some()
+            || p.agent.is_some()
+            || cx.actor().kind() == wrapt_core::actor::ActorKind::Agent;
+        if agent || wrapt_authz::require_admin(p).is_err() {
+            return Err(DirectoryError::Forbidden);
+        }
+        Ok(())
+    }
+
+    /// Administrators only, never an agent; and the caller can write both rows.
+    async fn authorize(
+        &self,
+        cx: &Ctx,
+        kind: EntityKind,
+        ids: [Uuid; 2],
+    ) -> Result<(), DirectoryError> {
+        Self::admin_only(cx)?;
+        let p = cx.principal();
+        if !module_admin(p, &self.access_module) {
+            return Err(DirectoryError::Forbidden);
+        }
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        let rows = read_rows(&mut tx, kind, ids, false).await;
+        let _ = tx.rollback().await;
+        let rows = rows.map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?;
+        if rows.len() != 2 {
+            return Err(DirectoryError::NotFound);
+        }
+        for r in &rows {
+            self.writable(cx, r.project).await?;
+            let visibility = AuthzVisibility::parse(&r.visibility)
+                .ok_or_else(|| DirectoryError::Internal("visibility".to_owned()))?;
+            let data_class = r
+                .data_class
+                .as_deref()
+                .map(str::parse::<DataClass>)
+                .transpose()
+                .map_err(|_| DirectoryError::Internal("data class".to_owned()))?;
+            let facts = wrapt_authz::ProjectFacts::in_project(r.project);
+            let resource = Resource {
+                id: r.id,
+                module: &self.access_module,
+                visibility,
+                acl_principals: &r.principals,
+                data_class,
+            };
+            for action in [Action::Read, Action::Write] {
+                if !matches!(
+                    wrapt_authz::decide_in_project(p, action, &resource, &facts),
+                    wrapt_authz::ProjectDecision::Allow
+                ) {
+                    return Err(DirectoryError::Forbidden);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn merge(
+        &self,
+        cx: &Ctx,
+        kind: EntityKind,
+        loser: Uuid,
+        survivor: Uuid,
+        choices: &MergeChoices,
+    ) -> Result<MergeDone, DirectoryError> {
+        self.authorize(cx, kind, [loser, survivor]).await?;
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        // The shared erasure lock, before the delegated scope or any row lock: a running erasure
+        // holds it exclusively (as `purge_source` does).
+        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+            .execute(&mut *tx)
+            .await
+        {
+            let _ = tx.rollback().await;
+            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
+        }
+        let who = Who {
+            source: wrapt_directory_api::MODULE,
+            actor: tx.actor().map(|a| a.user_id().as_uuid()),
+            emit: true,
+            out: Mutex::new(Vec::new()),
+        };
+        let request = MergeEntities {
+            kind,
+            loser,
+            survivor,
+            merge_record: Uuid::now_v7(),
+            choices: json!({"directory": choices}),
+        };
+        let done = match run(&self.graph, &mut tx, &who, &request).await {
+            Ok(done) => done,
+            Err(fail) => {
+                let _ = tx.rollback().await;
+                return Err(finish(fail));
+            }
+        };
+        for event in who.take() {
+            if let Err(error) = self.events.emit(&mut tx, event).await {
+                let _ = tx.rollback().await;
+                return Err(finish(error.into()));
+            }
+        }
+        tx.commit().await.map_err(|e| db_failure(&e))?;
+        Ok(done)
+    }
+}
+
+/// Whether `p` may administer `module` (the CRM's, for people and organizations): the module-level
+/// decision the CRM's own merge route takes first, so a token scoped to write the module but not to
+/// administer it cannot merge here what it cannot merge there (ADR-0126 section 9).
+pub(crate) fn module_admin(p: &wrapt_core::principal::Principal, module: &str) -> bool {
+    wrapt_authz::require(
+        p,
+        Action::Admin,
+        &Resource {
+            id: Uuid::nil(),
+            module,
+            visibility: AuthzVisibility::Org,
+            acl_principals: &[],
+            data_class: None,
+        },
+    )
+    .is_ok()
+}
+
+fn db_failure(error: &wrapt_db::DbError) -> DirectoryError {
+    crate::writes::db_error(error)
+}
+
+#[async_trait::async_trait]
+impl DirectoryMerges for DirectoryMerger {
+    async fn merge_person_with(
+        &self,
+        cx: &Ctx,
+        loser: Uuid,
+        survivor: Uuid,
+        choices: &MergeChoices,
+    ) -> Result<MergeDone, DirectoryError> {
+        self.merge(cx, EntityKind::Person, loser, survivor, choices)
+            .await
+    }
+
+    async fn merge_organization_with(
+        &self,
+        cx: &Ctx,
+        loser: Uuid,
+        survivor: Uuid,
+        choices: &MergeChoices,
+    ) -> Result<MergeDone, DirectoryError> {
+        self.merge(cx, EntityKind::Organization, loser, survivor, choices)
+            .await
+    }
+
+    async fn unmerge(&self, cx: &Ctx, merge_record: Uuid) -> Result<UnmergeDone, DirectoryError> {
+        Self::admin_only(cx)?;
+        // Who and what the record names, for the authorization (the record is read again under
+        // its lock below).
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        let found = sqlx::query_as::<_, (String, Uuid, Uuid)>(
+            "SELECT entity, from_id, into_id FROM directory.merge_record WHERE id = $1",
+        )
+        .bind(merge_record)
+        .fetch_optional(&mut *tx)
+        .await;
+        let _ = tx.rollback().await;
+        let (entity, from, into) = found
+            .map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?
+            .ok_or(DirectoryError::NotFound)?;
+        let kind = match entity.as_str() {
+            "person" => EntityKind::Person,
+            "organization" => EntityKind::Organization,
+            _ => return Err(DirectoryError::Internal("merge entity".to_owned())),
+        };
+        self.authorize(cx, kind, [from, into]).await?;
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+            .execute(&mut *tx)
+            .await
+        {
+            let _ = tx.rollback().await;
+            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
+        }
+        let who = Who {
+            source: wrapt_directory_api::MODULE,
+            actor: tx.actor().map(|a| a.user_id().as_uuid()),
+            emit: true,
+            out: Mutex::new(Vec::new()),
+        };
+        let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
+            Ok(done) => done,
+            Err(fail) => {
+                let _ = tx.rollback().await;
+                return Err(finish(fail));
+            }
+        };
+        for event in who.take() {
+            if let Err(error) = self.events.emit(&mut tx, event).await {
+                let _ = tx.rollback().await;
+                return Err(finish(error.into()));
+            }
+        }
+        tx.commit().await.map_err(|e| db_failure(&e))?;
+        Ok(done)
+    }
+}

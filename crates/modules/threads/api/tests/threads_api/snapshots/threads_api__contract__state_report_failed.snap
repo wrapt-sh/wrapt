@@ -1,0 +1,15 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&failed)
+---
+{
+  "attempt": 2,
+  "error": {
+    "class": "capacity",
+    "detail": "no free machine",
+    "retryable": true
+  },
+  "generation": 3,
+  "state": "failed",
+  "transition": "claim"
+}

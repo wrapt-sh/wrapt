@@ -1,0 +1,1195 @@
+{
+ "initialize": {
+  "protocolVersion": 1,
+  "agentCapabilities": {
+   "loadSession": true,
+   "mcpCapabilities": {
+    "http": true,
+    "sse": false
+   },
+   "promptCapabilities": {
+    "embeddedContext": true,
+    "image": true
+   },
+   "sessionCapabilities": {
+    "additionalDirectories": {},
+    "close": {},
+    "delete": {},
+    "fork": {},
+    "list": {},
+    "resume": {}
+   },
+   "_meta": {
+    "opencode/child-session-updates": true
+   }
+  },
+  "authMethods": [
+   {
+    "description": "Run `opencode auth login` in the terminal",
+    "name": "Login with opencode",
+    "id": "opencode-login"
+   }
+  ],
+  "_meta": {
+   "steering": {
+    "supported": true
+   }
+  },
+  "agentInfo": {
+   "name": "OpenCode",
+   "version": "2.4.6"
+  }
+ },
+ "session_new": {
+  "sessionId": "ses_fictional0001",
+  "configOptions": [
+   {
+    "id": "model",
+    "name": "Model",
+    "category": "model",
+    "type": "select",
+    "currentValue": "openai/gpt-6.2-astra-healthcare",
+    "options": [
+     {
+      "value": "anthropic/claude-fable-5",
+      "name": "Anthropic / Claude Fable 5"
+     },
+     {
+      "value": "anthropic/claude-fable-5-1",
+      "name": "Anthropic / Claude Fable 5.1"
+     },
+     {
+      "value": "anthropic/claude-fable-5-2",
+      "name": "Anthropic / Claude Fable 5.2"
+     },
+     {
+      "value": "anthropic/claude-fable-5-2-fast",
+      "name": "Anthropic / Claude Fable 5.2 Fast"
+     },
+     {
+      "value": "anthropic/claude-haiku-4-5-20251001",
+      "name": "Anthropic / Claude Haiku 4.5"
+     },
+     {
+      "value": "anthropic/claude-haiku-4-5",
+      "name": "Anthropic / Claude Haiku 4.5 (latest)"
+     },
+     {
+      "value": "anthropic/claude-haiku-5-5",
+      "name": "Anthropic / Claude Haiku 5.5"
+     },
+     {
+      "value": "anthropic/claude-opus-4-6",
+      "name": "Anthropic / Claude Opus 4.6"
+     },
+     {
+      "value": "anthropic/claude-opus-4-7",
+      "name": "Anthropic / Claude Opus 4.7"
+     },
+     {
+      "value": "anthropic/claude-opus-4-8",
+      "name": "Anthropic / Claude Opus 4.8"
+     },
+     {
+      "value": "anthropic/claude-opus-5",
+      "name": "Anthropic / Claude Opus 5"
+     },
+     {
+      "value": "anthropic/claude-opus-5-fast",
+      "name": "Anthropic / Claude Opus 5 Fast"
+     },
+     {
+      "value": "anthropic/claude-opus-5-5",
+      "name": "Anthropic / Claude Opus 5.5"
+     },
+     {
+      "value": "anthropic/claude-opus-5-5-fast",
+      "name": "Anthropic / Claude Opus 5.5 Fast"
+     },
+     {
+      "value": "anthropic/claude-sonnet-4-6",
+      "name": "Anthropic / Claude Sonnet 4.6"
+     },
+     {
+      "value": "anthropic/claude-sonnet-5",
+      "name": "Anthropic / Claude Sonnet 5"
+     },
+     {
+      "value": "anthropic/claude-sonnet-5-5",
+      "name": "Anthropic / Claude Sonnet 5.5"
+     },
+     {
+      "value": "openai/chat-latest",
+      "name": "OpenAI / Chat Latest"
+     },
+     {
+      "value": "openai/gpt-5-search-api",
+      "name": "OpenAI / GPT-5 Search API"
+     },
+     {
+      "value": "openai/gpt-5.2",
+      "name": "OpenAI / GPT-5.2"
+     },
+     {
+      "value": "openai/gpt-5.2-fast",
+      "name": "OpenAI / GPT-5.2 Fast"
+     },
+     {
+      "value": "openai/gpt-5.2-flex",
+      "name": "OpenAI / GPT-5.2 Flex"
+     },
+     {
+      "value": "openai/gpt-5.2-pro",
+      "name": "OpenAI / GPT-5.2 Pro"
+     },
+     {
+      "value": "openai/gpt-5.4",
+      "name": "OpenAI / GPT-5.4"
+     },
+     {
+      "value": "openai/gpt-5.4-fast",
+      "name": "OpenAI / GPT-5.4 Fast"
+     },
+     {
+      "value": "openai/gpt-5.4-flex",
+      "name": "OpenAI / GPT-5.4 Flex"
+     },
+     {
+      "value": "openai/gpt-5.4-mini",
+      "name": "OpenAI / GPT-5.4 mini"
+     },
+     {
+      "value": "openai/gpt-5.4-mini-fast",
+      "name": "OpenAI / GPT-5.4 mini Fast"
+     },
+     {
+      "value": "openai/gpt-5.4-mini-flex",
+      "name": "OpenAI / GPT-5.4 mini Flex"
+     },
+     {
+      "value": "openai/gpt-5.4-pro",
+      "name": "OpenAI / GPT-5.4 Pro"
+     },
+     {
+      "value": "openai/gpt-5.5",
+      "name": "OpenAI / GPT-5.5"
+     },
+     {
+      "value": "openai/gpt-5.5-fast",
+      "name": "OpenAI / GPT-5.5 Fast"
+     },
+     {
+      "value": "openai/gpt-5.5-flex",
+      "name": "OpenAI / GPT-5.5 Flex"
+     },
+     {
+      "value": "openai/gpt-5.5-pro",
+      "name": "OpenAI / GPT-5.5 Pro"
+     },
+     {
+      "value": "openai/gpt-5.6",
+      "name": "OpenAI / GPT-5.6"
+     },
+     {
+      "value": "openai/gpt-5.6-cyber",
+      "name": "OpenAI / GPT-5.6 Cyber"
+     },
+     {
+      "value": "openai/gpt-5.6-fast",
+      "name": "OpenAI / GPT-5.6 Fast"
+     },
+     {
+      "value": "openai/gpt-5.6-luna",
+      "name": "OpenAI / GPT-5.6 Luna"
+     },
+     {
+      "value": "openai/gpt-5.6-luna-fast",
+      "name": "OpenAI / GPT-5.6 Luna Fast"
+     },
+     {
+      "value": "openai/gpt-5.6-luna-flex",
+      "name": "OpenAI / GPT-5.6 Luna Flex"
+     },
+     {
+      "value": "openai/gpt-5.6-luna-pro",
+      "name": "OpenAI / GPT-5.6 Luna Pro"
+     },
+     {
+      "value": "openai/gpt-5.6-pro",
+      "name": "OpenAI / GPT-5.6 Pro"
+     },
+     {
+      "value": "openai/gpt-5.6-sol",
+      "name": "OpenAI / GPT-5.6 Sol"
+     },
+     {
+      "value": "openai/gpt-5.6-sol-fast",
+      "name": "OpenAI / GPT-5.6 Sol Fast"
+     },
+     {
+      "value": "openai/gpt-5.6-sol-flex",
+      "name": "OpenAI / GPT-5.6 Sol Flex"
+     },
+     {
+      "value": "openai/gpt-5.6-sol-pro",
+      "name": "OpenAI / GPT-5.6 Sol Pro"
+     },
+     {
+      "value": "openai/gpt-5.6-terra",
+      "name": "OpenAI / GPT-5.6 Terra"
+     },
+     {
+      "value": "openai/gpt-5.6-terra-fast",
+      "name": "OpenAI / GPT-5.6 Terra Fast"
+     },
+     {
+      "value": "openai/gpt-5.6-terra-flex",
+      "name": "OpenAI / GPT-5.6 Terra Flex"
+     },
+     {
+      "value": "openai/gpt-5.6-terra-pro",
+      "name": "OpenAI / GPT-5.6 Terra Pro"
+     },
+     {
+      "value": "openai/gpt-6-astra",
+      "name": "OpenAI / GPT-6 Astra"
+     },
+     {
+      "value": "openai/gpt-6-astra-fast",
+      "name": "OpenAI / GPT-6 Astra Fast"
+     },
+     {
+      "value": "openai/gpt-6-astra-flex",
+      "name": "OpenAI / GPT-6 Astra Flex"
+     },
+     {
+      "value": "openai/gpt-6-astra-healthcare",
+      "name": "OpenAI / GPT-6 Astra Healthcare"
+     },
+     {
+      "value": "openai/gpt-6-astra-healthcare-fast",
+      "name": "OpenAI / GPT-6 Astra Healthcare Fast"
+     },
+     {
+      "value": "openai/gpt-6-astra-pro",
+      "name": "OpenAI / GPT-6 Astra Pro"
+     },
+     {
+      "value": "openai/gpt-6-astra-ultrafast",
+      "name": "OpenAI / GPT-6 Astra Ultrafast"
+     },
+     {
+      "value": "openai/gpt-6-cyber",
+      "name": "OpenAI / GPT-6 Cyber"
+     },
+     {
+      "value": "openai/gpt-6-luna",
+      "name": "OpenAI / GPT-6 Luna"
+     },
+     {
+      "value": "openai/gpt-6-luna-fast",
+      "name": "OpenAI / GPT-6 Luna Fast"
+     },
+     {
+      "value": "openai/gpt-6-luna-flex",
+      "name": "OpenAI / GPT-6 Luna Flex"
+     },
+     {
+      "value": "openai/gpt-6-luna-pro",
+      "name": "OpenAI / GPT-6 Luna Pro"
+     },
+     {
+      "value": "openai/gpt-6-sol",
+      "name": "OpenAI / GPT-6 Sol"
+     },
+     {
+      "value": "openai/gpt-6-sol-fast",
+      "name": "OpenAI / GPT-6 Sol Fast"
+     },
+     {
+      "value": "openai/gpt-6-sol-flex",
+      "name": "OpenAI / GPT-6 Sol Flex"
+     },
+     {
+      "value": "openai/gpt-6-sol-pro",
+      "name": "OpenAI / GPT-6 Sol Pro"
+     },
+     {
+      "value": "openai/gpt-6.1-sol",
+      "name": "OpenAI / GPT-6.1 Sol"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-fast",
+      "name": "OpenAI / GPT-6.1 Sol Fast"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-flex",
+      "name": "OpenAI / GPT-6.1 Sol Flex"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-healthcare",
+      "name": "OpenAI / GPT-6.1 Sol Healthcare"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-healthcare-fast",
+      "name": "OpenAI / GPT-6.1 Sol Healthcare Fast"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-pro",
+      "name": "OpenAI / GPT-6.1 Sol Pro"
+     },
+     {
+      "value": "openai/gpt-6.1-sol-ultrafast",
+      "name": "OpenAI / GPT-6.1 Sol Ultrafast"
+     },
+     {
+      "value": "openai/gpt-6.1-terra",
+      "name": "OpenAI / GPT-6.1 Terra"
+     },
+     {
+      "value": "openai/gpt-6.1-terra-fast",
+      "name": "OpenAI / GPT-6.1 Terra Fast"
+     },
+     {
+      "value": "openai/gpt-6.1-terra-flex",
+      "name": "OpenAI / GPT-6.1 Terra Flex"
+     },
+     {
+      "value": "openai/gpt-6.1-terra-pro",
+      "name": "OpenAI / GPT-6.1 Terra Pro"
+     },
+     {
+      "value": "openai/gpt-6.2-astra",
+      "name": "OpenAI / GPT-6.2 Astra"
+     },
+     {
+      "value": "openai/gpt-6.2-astra-fast",
+      "name": "OpenAI / GPT-6.2 Astra Fast"
+     },
+     {
+      "value": "openai/gpt-6.2-astra-healthcare",
+      "name": "OpenAI / GPT-6.2 Astra Healthcare"
+     },
+     {
+      "value": "openai/gpt-6.2-astra-healthcare-fast",
+      "name": "OpenAI / GPT-6.2 Astra Healthcare Fast"
+     },
+     {
+      "value": "openai/gpt-6.2-astra-pro",
+      "name": "OpenAI / GPT-6.2 Astra Pro"
+     },
+     {
+      "value": "openai/gpt-6.2-astra-ultrafast",
+      "name": "OpenAI / GPT-6.2 Astra Ultrafast"
+     },
+     {
+      "value": "openai/gpt-6.2-sol",
+      "name": "OpenAI / GPT-6.2 Sol"
+     },
+     {
+      "value": "openai/gpt-6.2-sol-fast",
+      "name": "OpenAI / GPT-6.2 Sol Fast"
+     },
+     {
+      "value": "openai/gpt-6.2-sol-healthcare",
+      "name": "OpenAI / GPT-6.2 Sol Healthcare"
+     },
+     {
+      "value": "openai/gpt-6.2-sol-healthcare-fast",
+      "name": "OpenAI / GPT-6.2 Sol Healthcare Fast"
+     },
+     {
+      "value": "openai/gpt-6.2-sol-pro",
+      "name": "OpenAI / GPT-6.2 Sol Pro"
+     },
+     {
+      "value": "openai/gpt-6.2-sol-ultrafast",
+      "name": "OpenAI / GPT-6.2 Sol Ultrafast"
+     },
+     {
+      "value": "openai/gpt-audio-1.5",
+      "name": "OpenAI / GPT-Audio-1.5"
+     }
+    ]
+   },
+   {
+    "id": "effort",
+    "name": "Effort",
+    "description": "Available effort levels for this model",
+    "category": "thought_level",
+    "type": "select",
+    "currentValue": "default",
+    "options": [
+     {
+      "value": "low",
+      "name": "Low"
+     },
+     {
+      "value": "medium",
+      "name": "Medium"
+     },
+     {
+      "value": "high",
+      "name": "High"
+     },
+     {
+      "value": "xhigh",
+      "name": "Xhigh"
+     },
+     {
+      "value": "max",
+      "name": "Max"
+     },
+     {
+      "value": "default",
+      "name": "Default"
+     }
+    ]
+   },
+   {
+    "id": "mode",
+    "name": "Session Mode",
+    "category": "mode",
+    "type": "select",
+    "currentValue": "build",
+    "options": [
+     {
+      "value": "build",
+      "name": "Build",
+      "description": "The default agent. Executes tools based on configured permissions."
+     },
+     {
+      "value": "plan",
+      "name": "Plan",
+      "description": "Read-only agent for exploring the codebase and planning work before implementation."
+     }
+    ]
+   }
+  ]
+ },
+ "efforts": {
+  "anthropic/claude-fable-5": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-fable-5-1": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-fable-5-2": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-fable-5-2-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-haiku-4-5-20251001": [
+   "none",
+   "high",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-haiku-4-5": [
+   "none",
+   "high",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-haiku-5-5": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-4-6": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-4-7": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-4-8": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-5": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-5-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-5-5": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-opus-5-5-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-sonnet-4-6": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-sonnet-5": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "anthropic/claude-sonnet-5-5": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/chat-latest": null,
+  "openai/gpt-5-search-api": null,
+  "openai/gpt-5.2": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.2-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.2-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.2-pro": [
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-mini": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-mini-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-mini-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.4-pro": [
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.5": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.5-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.5-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.5-pro": [
+   "medium",
+   "high",
+   "xhigh",
+   "default"
+  ],
+  "openai/gpt-5.6": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-cyber": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-luna": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-luna-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-luna-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-luna-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-sol": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-sol-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-sol-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-sol-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-terra": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-terra-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-terra-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-5.6-terra-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-flex": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-healthcare": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-healthcare-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-pro": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-astra-ultrafast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-cyber": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-luna": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-luna-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-luna-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-luna-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-sol": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-sol-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-sol-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6-sol-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-flex": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-healthcare": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-healthcare-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-pro": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-sol-ultrafast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-terra": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-terra-fast": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-terra-flex": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.1-terra-pro": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra-healthcare": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra-healthcare-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra-pro": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-astra-ultrafast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol-healthcare": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol-healthcare-fast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol-pro": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-6.2-sol-ultrafast": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max",
+   "default"
+  ],
+  "openai/gpt-audio-1.5": null
+ }
+}

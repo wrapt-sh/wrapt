@@ -1,0 +1,8 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: "roundtrip(&WriteBackAck\n{ credential_id: CredentialId::from_uuid(id(13)), stored: true })"
+---
+{
+  "credential_id": "0190a1b2-0000-7000-8000-00000000000d",
+  "stored": true
+}

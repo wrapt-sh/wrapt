@@ -1,0 +1,4 @@
+{"data": [
+ {"account_id": "1110000000001", "id": "act_1110000000001", "name": "Northwind Example EU", "currency": "EUR", "timezone_name": "Europe/Berlin", "account_status": 1},
+ {"account_id": "1110000000002", "id": "act_1110000000002", "name": "Northwind Example US", "currency": "USD", "timezone_name": "America/Los_Angeles", "account_status": 2}
+]}

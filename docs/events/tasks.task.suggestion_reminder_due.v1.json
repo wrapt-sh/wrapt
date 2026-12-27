@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.task.suggestion_reminder_due`, committed with the reminder marker.",
+  "properties": {
+    "recipient": {
+      "description": "Reminder recipient; no item is raised if no eligible recipient remains.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "SuggestionReminderDueV1",
+  "type": "object"
+}

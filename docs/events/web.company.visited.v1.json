@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "EventCompany": {
+      "description": "A CRM company named in a company event.",
+      "properties": {
+        "id": {
+          "description": "The company id.",
+          "type": "string"
+        },
+        "key": {
+          "description": "The key, `C-n`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "key"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `web.company.visited` (version 1): one company on one UTC day across every web\nproperty.",
+  "properties": {
+    "company": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EventCompany"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The CRM company; null for an unknown business domain."
+    },
+    "date": {
+      "description": "The UTC day, `YYYY-MM-DD`.",
+      "type": "string"
+    },
+    "domain": {
+      "description": "The company's domain (empty for a company found only by account).",
+      "type": "string"
+    },
+    "key_pages": {
+      "description": "The most viewed paths, at most 10.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "pageviews": {
+      "description": "Pageviews.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "people": {
+      "description": "Distinct people.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "properties": {
+      "description": "The property slugs the company visited.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "sources": {
+      "description": "How the people were found: `identified`, `account`.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "domain",
+    "date",
+    "people",
+    "pageviews",
+    "key_pages",
+    "sources",
+    "properties"
+  ],
+  "title": "CompanyVisitedV1",
+  "type": "object"
+}

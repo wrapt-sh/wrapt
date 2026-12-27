@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "HeldEvidence": {
+      "description": "What showed that a meeting took place (plan D14, ADR-0046).",
+      "oneOf": [
+        {
+          "const": "capture",
+          "description": "A note was imported.",
+          "type": "string"
+        },
+        {
+          "const": "calendar",
+          "description": "The calendar showed an accepted invitee and nothing against it.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingCategory": {
+      "description": "The internal category of a meeting (plan D8).",
+      "oneOf": [
+        {
+          "const": "company_wide",
+          "description": "Every active staff user is invited.",
+          "type": "string"
+        },
+        {
+          "const": "one_on_one",
+          "description": "Exactly two internal humans and nobody else.",
+          "type": "string"
+        },
+        {
+          "const": "team",
+          "description": "Any other internal meeting.",
+          "type": "string"
+        },
+        {
+          "const": "candidate",
+          "description": "A candidate interview (set by M1 rules).",
+          "type": "string"
+        },
+        {
+          "const": "unknown",
+          "description": "An external meeting before CRM matching.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingKind": {
+      "description": "Whether anyone outside the company took part (ADR-0046).",
+      "oneOf": [
+        {
+          "const": "internal",
+          "description": "Only workspace people.",
+          "type": "string"
+        },
+        {
+          "const": "external",
+          "description": "At least one external participant.",
+          "type": "string"
+        }
+      ]
+    },
+    "MeetingVisibility": {
+      "description": "Who can see a meeting (plan D11).",
+      "oneOf": [
+        {
+          "const": "standard",
+          "description": "Visible to the workspace.",
+          "type": "string"
+        },
+        {
+          "const": "private",
+          "description": "Visible to the participants who hold `recordings.private`.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `meetings.meeting.updated`.",
+  "properties": {
+    "category": {
+      "$ref": "#/$defs/MeetingCategory",
+      "description": "The internal category."
+    },
+    "evidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HeldEvidence"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The held evidence, when the change is a stronger one than the first (ADR-0046 \"Meeting\nheld\": `capture` after `calendar`)."
+    },
+    "fields": {
+      "description": "What changed: `title`, `category`, `summary`, `speaker`, `decision`, `action_item`,\n`participants`, `expired` and the like. Names only.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/MeetingKind",
+      "description": "Internal or external."
+    },
+    "meeting": {
+      "description": "The meeting's key.",
+      "type": "string"
+    },
+    "meeting_id": {
+      "description": "The meeting's id.",
+      "type": "string"
+    },
+    "title": {
+      "default": null,
+      "description": "The title, standard meetings only.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "visibility": {
+      "$ref": "#/$defs/MeetingVisibility",
+      "description": "Standard or private."
+    }
+  },
+  "required": [
+    "meeting_id",
+    "meeting",
+    "fields",
+    "kind",
+    "category",
+    "visibility"
+  ],
+  "title": "MeetingUpdatedV1",
+  "type": "object"
+}

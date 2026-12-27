@@ -1,0 +1,146 @@
+{
+  "$defs": {
+    "BranchAction": {
+      "description": "What happened to a branch.",
+      "oneOf": [
+        {
+          "const": "created",
+          "description": "The branch was created.",
+          "type": "string"
+        },
+        {
+          "const": "deleted",
+          "description": "The branch was deleted.",
+          "type": "string"
+        }
+      ]
+    },
+    "GithubRepository": {
+      "description": "A GitHub repository as the events name it.",
+      "properties": {
+        "default_branch": {
+          "description": "The default branch.",
+          "type": "string"
+        },
+        "full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "GitHub's numeric repository id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "private": {
+          "description": "Whether the repository is private.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "default_branch",
+        "private"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "description": "Where a synced item came from.",
+      "oneOf": [
+        {
+          "const": "webhook",
+          "description": "A webhook delivery.",
+          "type": "string"
+        },
+        {
+          "const": "backfill",
+          "description": "A backfill run after connecting.",
+          "type": "string"
+        },
+        {
+          "const": "reconcile",
+          "description": "The daily reconcile.",
+          "type": "string"
+        },
+        {
+          "const": "fetch",
+          "description": "A direct read through `GithubApi`: a manual link (WK3), or a linked head's check suites\n(threads-composer TC9b).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.github_branch.synced` (version 1, D17).",
+  "properties": {
+    "action": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BranchAction"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The delivery's action; `None` for backfill and reconcile."
+    },
+    "branch": {
+      "description": "The branch name.",
+      "type": "string"
+    },
+    "connection_id": {
+      "description": "The connection the branch was read through.",
+      "type": "string"
+    },
+    "delivery_id": {
+      "description": "`X-GitHub-Delivery` for a webhook.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "exists": {
+      "description": "Whether the branch exists now.",
+      "type": "boolean"
+    },
+    "head_sha": {
+      "description": "The head commit, when it exists.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "installation_id": {
+      "description": "The GitHub App installation id.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "Where this came from."
+    },
+    "repository": {
+      "$ref": "#/$defs/GithubRepository",
+      "description": "The repository."
+    },
+    "sender_login": {
+      "description": "The login of whoever caused a webhook.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "connection_id",
+    "installation_id",
+    "repository",
+    "branch",
+    "exists",
+    "origin"
+  ],
+  "title": "GithubBranchSyncedV1",
+  "type": "object"
+}

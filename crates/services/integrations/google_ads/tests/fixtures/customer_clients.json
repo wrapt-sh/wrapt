@@ -1,0 +1,8 @@
+[{"results": [
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/9990000001", "id": "9990000001", "descriptiveName": "Acme Agency Manager", "currencyCode": "EUR", "timeZone": "Europe/Berlin", "manager": true, "status": "ENABLED", "level": "0"}},
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/1110000001", "id": "1110000001", "descriptiveName": "Acme Search", "currencyCode": "EUR", "timeZone": "Europe/Berlin", "manager": false, "status": "ENABLED", "level": "1"}},
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/2220000001", "id": "2220000001", "descriptiveName": "Client One", "currencyCode": "JPY", "timeZone": "Asia/Tokyo", "manager": false, "status": "ENABLED", "level": "1"}},
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/2220000002", "id": "2220000002", "descriptiveName": "Client Cancelled", "currencyCode": "USD", "timeZone": "America/New_York", "manager": false, "status": "CANCELED", "level": "1"}},
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/2220000003", "id": "2220000003", "descriptiveName": "Sub Manager", "currencyCode": "USD", "timeZone": "America/New_York", "manager": true, "status": "ENABLED", "level": "1"}},
+  {"customerClient": {"resourceName": "customers/9990000001/customerClients/2220000004", "id": "2220000004", "descriptiveName": "Client Two", "currencyCode": "USD", "timeZone": "America/New_York", "manager": false, "status": "ENABLED", "level": "2"}}
+ ], "fieldMask": "customerClient.id", "requestId": "req-fictional-0004"}]

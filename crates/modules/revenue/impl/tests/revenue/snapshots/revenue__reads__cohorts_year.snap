@@ -1,0 +1,33 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: m
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "period": "year",
+  "mode": "logo",
+  "cohorts": [
+    {
+      "cohort": "2026-01-01",
+      "size": 5,
+      "initial_mrr_cents": 30000,
+      "cells": [
+        {
+          "offset": 0,
+          "customers": 5,
+          "mrr_cents": 30000,
+          "revenue_retention_bp": 10000,
+          "logo_retention_bp": 10000
+        },
+        {
+          "offset": 1,
+          "customers": 4,
+          "mrr_cents": 33000,
+          "revenue_retention_bp": 11000,
+          "logo_retention_bp": 8000
+        }
+      ]
+    }
+  ]
+}

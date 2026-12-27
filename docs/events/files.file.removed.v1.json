@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `files.file.removed` (version 1).",
+  "properties": {
+    "file_id": {
+      "description": "The file id.",
+      "type": "string"
+    },
+    "filename": {
+      "description": "The file name.",
+      "type": "string"
+    },
+    "owner_ref": {
+      "description": "The reference of the owner entity.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file_id",
+    "owner_ref",
+    "filename"
+  ],
+  "title": "FileRemovedV1",
+  "type": "object"
+}

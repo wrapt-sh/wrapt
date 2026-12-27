@@ -1,0 +1,229 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "sprint",
+  "title": "Sprint planning",
+  "description": "A sprint goal and Backlog, Sprint, Doing and Done frames with cards.",
+  "category": "Planning"
+ },
+ "items": [
+  {
+   "id": "sp0000000001",
+   "t": "text",
+   "x": 0,
+   "y": -140,
+   "w": 1400,
+   "h": 80,
+   "z": "a01",
+   "text": "Sprint goal: a calmer first-run experience",
+   "s": {
+    "fs": "xl"
+   }
+  },
+  {
+   "id": "sp0000000002",
+   "t": "frame",
+   "x": 0,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a02",
+   "d": {
+    "title": "Backlog"
+   },
+   "pr": "a01",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sp0000000003",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a03",
+   "p": "sp0000000002",
+   "d": {
+    "title": "Add sample data to new workspaces",
+    "body": "A starter board and a few notes to explore."
+   }
+  },
+  {
+   "id": "sp0000000004",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a04",
+   "p": "sp0000000002",
+   "d": {
+    "title": "Shorten the sign-up form",
+    "body": "Keep only email and team name."
+   }
+  },
+  {
+   "id": "sp0000000005",
+   "t": "card",
+   "x": 30,
+   "y": 500,
+   "w": 380,
+   "h": 180,
+   "z": "a05",
+   "p": "sp0000000002",
+   "d": {
+    "title": "Write the week-one email",
+    "body": "Three tips and one link to the help center."
+   }
+  },
+  {
+   "id": "sp0000000006",
+   "t": "frame",
+   "x": 480,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a06",
+   "d": {
+    "title": "Sprint"
+   },
+   "pr": "a02",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sp0000000007",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a07",
+   "p": "sp0000000006",
+   "d": {
+    "title": "Rework the welcome tour",
+    "body": "Three steps, skippable, never blocks the page."
+   }
+  },
+  {
+   "id": "sp0000000008",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a08",
+   "p": "sp0000000006",
+   "d": {
+    "title": "Track tour completion",
+    "body": "Count who finishes it and who skips it."
+   }
+  },
+  {
+   "id": "sp0000000009",
+   "t": "card",
+   "x": 30,
+   "y": 500,
+   "w": 380,
+   "h": 180,
+   "z": "a09",
+   "p": "sp0000000006",
+   "d": {
+    "title": "Update the help center intro",
+    "body": "Match the new tour wording."
+   }
+  },
+  {
+   "id": "sp0000000010",
+   "t": "frame",
+   "x": 960,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a10",
+   "d": {
+    "title": "Doing"
+   },
+   "pr": "a03",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sp0000000011",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a11",
+   "p": "sp0000000010",
+   "d": {
+    "title": "Draft the empty-state copy",
+    "body": "Friendly, short, one clear next step."
+   }
+  },
+  {
+   "id": "sp0000000012",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a12",
+   "p": "sp0000000010",
+   "d": {
+    "title": "Prototype the checklist",
+    "body": "Four items with progress."
+   }
+  },
+  {
+   "id": "sp0000000013",
+   "t": "frame",
+   "x": 1440,
+   "y": 0,
+   "w": 440,
+   "h": 820,
+   "z": "a13",
+   "d": {
+    "title": "Done"
+   },
+   "pr": "a04",
+   "s": {
+    "fill": "grey"
+   }
+  },
+  {
+   "id": "sp0000000014",
+   "t": "card",
+   "x": 30,
+   "y": 80,
+   "w": 380,
+   "h": 180,
+   "z": "a14",
+   "p": "sp0000000013",
+   "d": {
+    "title": "Interview five new teams",
+    "body": "Notes are in the research folder."
+   }
+  },
+  {
+   "id": "sp0000000015",
+   "t": "card",
+   "x": 30,
+   "y": 290,
+   "w": 380,
+   "h": 180,
+   "z": "a15",
+   "p": "sp0000000013",
+   "d": {
+    "title": "Audit the sign-up funnel",
+    "body": "Biggest drop is the second form page."
+   }
+  }
+ ]
+}

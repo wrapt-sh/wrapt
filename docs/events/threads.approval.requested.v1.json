@@ -1,0 +1,73 @@
+{
+  "$defs": {
+    "ApprovalKind": {
+      "description": "What an approval asks for.",
+      "oneOf": [
+        {
+          "const": "tool",
+          "description": "Permission to run a tool.",
+          "type": "string"
+        },
+        {
+          "const": "question",
+          "description": "A question to the person.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.approval.requested`: the agent waits for a decision. Carries what an Inbox item\nneeds; the owner is in the event's `owner_id` facet.",
+  "properties": {
+    "approval_id": {
+      "description": "The approval's id.",
+      "type": "string"
+    },
+    "approvers": {
+      "description": "The people who can decide it (the owner and the collaborators); the Inbox item goes to\neach. Empty on events from before this field: the owner is told.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "generation": {
+      "description": "The sandbox generation it was raised in.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/ApprovalKind",
+      "description": "Tool permission or a question."
+    },
+    "seq": {
+      "description": "The `seq` of the `approval.requested` event in the stream.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "title": {
+      "description": "The thread's title for the Inbox line; absent when the thread carries a restricted data\nclass (the line is then neutral).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tool": {
+      "default": null,
+      "description": "The tool, for a tool permission.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "approval_id",
+    "kind",
+    "seq",
+    "generation"
+  ],
+  "title": "ApprovalRequestedV1",
+  "type": "object"
+}

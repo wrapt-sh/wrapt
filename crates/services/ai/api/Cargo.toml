@@ -1,0 +1,36 @@
+[package]
+name = "wrapt-ai-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The contract of the `ai` service (SV5, ADR-0013): route types, call input and results, errors,
+# the `AiService`, `WebSearch` and `Toolbelt` traits, and the prompt-lock check that owning crates
+# call from `build.rs`. Pure: no sqlx, axum, reqwest or tokio, not even as dev-dependencies
+# (ADR-0002); it is in `final-excludes` of .config/hakari.toml, like wrapt-search-api.
+
+[features]
+# `ScriptedAi`: an `AiService` and `WebSearch` that return queued results, for consumers' tests.
+testing = []
+
+[dependencies]
+wrapt-core = { path = "../../../platform/core" }
+async-trait.workspace = true
+futures-core.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# A crate enabling its own test features (arch-check allows this self edge).
+wrapt-ai-api = { path = ".", features = ["testing"] }
+insta.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

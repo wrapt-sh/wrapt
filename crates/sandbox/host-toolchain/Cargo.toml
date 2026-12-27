@@ -1,0 +1,20 @@
+[package]
+name = "wrapt-host-toolchain"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The host toolchain bundle lookup and the as-user executor, free of the sandbox stack (OS4d, ADR-0117)"
+
+# An outside crate (ADR-0002): standard library only, no Docker, Kubernetes or HTTP.
+
+[lib]
+name = "wrapt_host_toolchain"
+path = "src/lib.rs"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

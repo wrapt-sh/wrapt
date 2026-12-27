@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.person.merged`, `directory.organization.merged` and\n`directory.account.merged`.",
+  "properties": {
+    "from_id": {
+      "description": "The merged-away entity.",
+      "type": "string"
+    },
+    "from_ref": {
+      "description": "Its key.",
+      "type": "string"
+    },
+    "into_id": {
+      "description": "The survivor.",
+      "type": "string"
+    },
+    "into_ref": {
+      "description": "Its key.",
+      "type": "string"
+    },
+    "merge_record_id": {
+      "description": "The merge record (the id facet moves are idempotent by).",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The plugin through which the merge was requested.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_id",
+    "from_ref",
+    "into_id",
+    "into_ref",
+    "merge_record_id",
+    "source_plugin"
+  ],
+  "title": "EntityMergedV1",
+  "type": "object"
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.module.enabled` (version 1).",
+  "properties": {
+    "module": {
+      "description": "The module id.",
+      "type": "string"
+    },
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "module"
+  ],
+  "title": "ModuleEnabledV1",
+  "type": "object"
+}

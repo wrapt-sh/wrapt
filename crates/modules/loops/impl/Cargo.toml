@@ -1,0 +1,67 @@
+[package]
+name = "wrapt-loops"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-loops-api = { path = "../api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-settings = { path = "../../../platform/settings" }
+wrapt-ai-api = { path = "../../../services/ai/api" }
+wrapt-egress-api = { path = "../../../services/egress/api" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-shell-api = { path = "../../shell/api" }
+wrapt-tasks-api = { path = "../../tasks/api" }
+wrapt-notes-api = { path = "../../notes/api" }
+async-trait.workspace = true
+base64.workspace = true
+axum.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+jiff.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+toml.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[build-dependencies]
+wrapt-ai-api = { path = "../../../services/ai/api" }
+
+[dev-dependencies]
+wrapt-ai-api = { path = "../../../services/ai/api", features = ["testing"] }
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+bytes.workspace = true
+http-body-util.workspace = true
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+jsonschema.workspace = true
+rstest.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

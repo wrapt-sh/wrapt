@@ -1,0 +1,36 @@
+---
+source: crates/apps/app/src/modules/revenue/docker.rs
+expression: "runner.run_args(&invocation(DbtCommand::Build\n{ exclude: \"tag:real_data\".into() }))"
+---
+[
+  "run",
+  "-d",
+  "--name",
+  "wrapt-dbt-revenue_b12",
+  "--network",
+  "harness_default",
+  "-e",
+  "DBT_BUILD_SCHEMA=revenue_b12",
+  "-e",
+  "DBT_REPORTING_TIMEZONE=Europe/London",
+  "-e",
+  "DBT_CLICKHOUSE_HOST=clickhouse",
+  "-e",
+  "DBT_CLICKHOUSE_PORT=8123",
+  "-e",
+  "DBT_CLICKHOUSE_USER=revenue_build",
+  "-e",
+  "DBT_CLICKHOUSE_SETTING_MAX_MEMORY_USAGE=17179869184",
+  "-e",
+  "DBT_CLICKHOUSE_SETTING_MAX_THREADS=8",
+  "-e",
+  "DBT_CLICKHOUSE_SETTING_PRIORITY=10",
+  "-e",
+  "DBT_CLICKHOUSE_PASSWORD",
+  "wrapt-dbt:abc123def456",
+  "build",
+  "--exclude",
+  "tag:real_data",
+  "--vars",
+  "{\"raw_cutoff\":\"2026-07-01 09:58:00\"}"
+]

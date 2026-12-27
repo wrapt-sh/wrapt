@@ -1,0 +1,60 @@
+[
+  {
+    "type": "thread.started"
+  },
+  {
+    "item": {
+      "message": "Model metadata for `gpt-mock` not found. Defaulting to fallback metadata; this can degrade performance and cause issues.",
+      "type": "error"
+    },
+    "type": "item.completed"
+  },
+  {
+    "type": "turn.started"
+  },
+  {
+    "item": {
+      "text": "I will write the file first.",
+      "type": "agent_message"
+    },
+    "type": "item.completed"
+  },
+  {
+    "item": {
+      "command": "/bin/bash -lc \"printf 'wrapt-g4-codex\\\\n' > /data/workspace/codex-basic.txt\"",
+      "exit_code": 0,
+      "output": "",
+      "status": "completed",
+      "type": "command_execution"
+    },
+    "type": "item.completed"
+  },
+  {
+    "item": {
+      "text": "Now I ask Wrapt who I am.",
+      "type": "agent_message"
+    },
+    "type": "item.completed"
+  },
+  {
+    "item": {
+      "arguments": {},
+      "result_text": "{\"user\":{\"id\":\"01920000-0000-7000-8000-000000000001\",\"handle\":\"@maya\",\"display_name\":\"Maya Lindqvist\",\"role\":\"member\"},\"kind\":\"agent\",\"scopes\":[\"links:read\",\"search:read\"],\"data_classes\":[],\"toolsets\":[\"core\"],\"agent\":{\"on_behalf_of\":\"@maya\",\"subject\":{\"ref\":\"TH-1\",\"kind\":\"thread\"},\"grant_id\":\"01920000-0000-7000-8000-0000000000a1\",\"write_policies\":{},\"resource_limit\":null,\"expires_at\":\"2030-01-01T00:00:00Z\"},\"egress\":null,\"budget\":null}",
+      "server": "wrapt",
+      "status": "completed",
+      "tool": "wrapt_whoami",
+      "type": "mcp_tool_call"
+    },
+    "type": "item.completed"
+  },
+  {
+    "item": {
+      "text": "codex-basic finished: the file is written and Wrapt answered.",
+      "type": "agent_message"
+    },
+    "type": "item.completed"
+  },
+  {
+    "type": "turn.completed"
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `projects.project.updated` (version 1): the fields that changed.",
+  "properties": {
+    "changed": {
+      "description": "The names of the fields that changed: `slug`, `name`, `description`, `currency`.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "project_id": {
+      "description": "The project id.",
+      "type": "string"
+    },
+    "slug": {
+      "description": "The slug after the change.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "project_id",
+    "slug",
+    "changed"
+  ],
+  "title": "ProjectUpdatedV1",
+  "type": "object"
+}

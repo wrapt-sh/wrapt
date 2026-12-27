@@ -1,0 +1,8 @@
+{
+  "name": "rotate-claude",
+  "marker": "[[scenario:rotate-claude]]",
+  "steps": [
+    { "tool": { "match": "^mcp__.*wrapt_whoami$", "input": {} } },
+    { "text": "rotate-claude finished." }
+  ]
+}

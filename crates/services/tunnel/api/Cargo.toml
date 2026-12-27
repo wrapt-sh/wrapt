@@ -1,0 +1,42 @@
+[package]
+name = "wrapt-tunnel-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# The sandbox tunnel contract (ADR-0053 as built, AG4): the `harness.tunnel.v1` gRPC protocol between
+# `wrapt-threadd` (in the VM) and `wrapt-gateway`, the tunnel identity and its CA, the asciicast v2
+# writer and the shared timings. Only sandbox-side binaries link it (the gateway, threadd, later the
+# control plane), so tonic, prost and rcgen stay out of the core. The protobuf code is generated in
+# build.rs by protox (pure Rust; CI forbids protoc on PATH).
+
+[dependencies]
+wrapt-core = { path = "../../../platform/core" }
+futures-util.workspace = true
+jiff.workspace = true
+prost.workspace = true
+rcgen.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tokio-util.workspace = true
+tonic.workspace = true
+tonic-prost.workspace = true
+uuid.workspace = true
+x509-parser.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[build-dependencies]
+protox.workspace = true
+tonic-prost-build.workspace = true
+
+[dev-dependencies]
+rstest.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "time"] }
+tokio-stream.workspace = true
+
+[lints]
+workspace = true

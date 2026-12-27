@@ -1,0 +1,67 @@
+[package]
+name = "wrapt-boards"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-boards-api = { path = "../api" }
+wrapt-authz = { path = "../../../platform/authz" }
+wrapt-collab = { path = "../../../platform/collab" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
+wrapt-doc-format = { path = "../../../platform/doc-format" }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-graph = { path = "../../../platform/graph" }
+wrapt-plugins-api = { path = "../../../services/plugins/api" }
+wrapt-privacy-api = { path = "../../../services/privacy/api" }
+wrapt-projects-api = { path = "../../../services/projects/api" }
+wrapt-search-api = { path = "../../../services/search/api" }
+wrapt-files-api = { path = "../../../services/files/api" }
+wrapt-shell-api = { path = "../../shell/api" }
+wrapt-events = { path = "../../../platform/events" }
+wrapt-http = { path = "../../../platform/http" }
+wrapt-identity = { path = "../../../platform/identity" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-mcp-api = { path = "../../../services/mcp/api" }
+wrapt-settings = { path = "../../../platform/settings" }
+async-trait.workspace = true
+base64.workspace = true
+axum = { workspace = true, features = ["http1", "tokio"] }
+futures-core.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+yrs.workspace = true
+zstd.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+wrapt-boards-api = { path = "../api", features = ["fake"] }
+wrapt-collab = { path = "../../../platform/collab", features = ["contract"] }
+wrapt-realtime = { path = "../../../platform/realtime" }
+tokio-util.workspace = true
+tracing-subscriber.workspace = true
+wrapt-http = { path = "../../../platform/http", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }
+bytes.workspace = true
+http-body-util.workspace = true
+tokio = { workspace = true, features = ["test-util", "macros", "rt-multi-thread"] }
+tower = { workspace = true, features = ["util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,1152 @@
+---
+source: crates/apps/app/tests/mcp/mcp_ab.rs
+expression: ab_tools(&body)
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "get, read, experiment, hypothesis, variants, metrics, plan, phase, links, decision, status. Reads one experiment by key (AB-n): hypothesis, variants, metrics, the plan, targeting, links, the decision and the version to send as expected_version. Complete JSON stays within 24,000 characters; long lists are cut and truncated is true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "description": "An experiment key such as AB-14.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment"
+      ],
+      "type": "object"
+    },
+    "name": "ab_get_experiment",
+    "outputSchema": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Get experiment"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "flags, feature flag, rules, rollout, kill switch, environment, targeting. With flag, reads one flag with its rules and kill state per environment and the version to send as expected_version; without it, lists flags in brief. environment narrows to one environment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "description": "Only this environment's rules and kill state.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "flag": {
+          "description": "A flag key (FF-3) or slug; omit to list flags.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "description": "Listing only.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "description": "Listing only.",
+          "enum": [
+            "active",
+            "archived",
+            null
+          ]
+        },
+        "text": {
+          "description": "Listing only: a substring of the slug or description.",
+          "maxLength": 200,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "ab_get_flags",
+    "outputSchema": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Get flags"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "results, lift, confidence interval, guardrails, SRM, health, progress, forecast, alerts, snapshot, readout. Reads the latest result snapshot of every metric (lift, interval, verdict), the health (progress, forecast, sample ratio) and the open alerts of one experiment. Reading does not mark a result as viewed. Complete JSON stays within 24,000 characters; the exposure series is cut first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "description": "An experiment key such as AB-14.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "experiment"
+      ],
+      "type": "object"
+    },
+    "name": "ab_get_results",
+    "outputSchema": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Get experiment results"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "plan, power, sample size, duration, minimum detectable effect, MDE, calculator. The power calculator: units per arm and duration in whole weeks for a baseline and a minimum detectable lift, or the detectable lift for a units budget. Read-only: it never writes a plan to an experiment.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "alpha": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "arms": {
+          "maximum": 4,
+          "minimum": 2,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audience": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "baseline": {
+          "description": "The control conversion rate (0 to 1), or the control mean.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cuped_correlation": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "eligible_units_per_day": {
+          "description": "Eligible units arriving per day; gives the duration.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mde_rel": {
+          "description": "The smallest relative lift to detect, such as 0.13; give this or units_per_arm.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metric": {
+          "description": "A catalog metric instead of baseline and variance: {key, version}.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "metric_type": {
+          "description": "Required without a catalog metric.",
+          "enum": [
+            "conversion",
+            "mean",
+            null
+          ]
+        },
+        "power": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "units_per_arm": {
+          "description": "A units-per-arm budget; the plan answers with the detectable lift.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "variance": {
+          "description": "Per-unit variance, for mean metrics.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "weights": {
+          "description": "Allocation weights, control first.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "ab_plan_sample",
+    "outputSchema": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Plan sample size"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "search, find, list, experiments, a/b tests, registry, running, drafts, decided, owner, surface, property, metric, alert. Lists experiments with key, title, status, owner, origin task and the primary result summary. Filter by status or view, owner, surface, property, metric, decision, open alerts, needs a decision, origin task and free text. limit defaults to 20, maximum 100. Follow next_cursor with the same query; truncated marks a page with more results. Complete JSON stays within 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "description": "The preceding next_cursor, with the same query.",
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "ship",
+            "rollback",
+            "iterate",
+            null
+          ]
+        },
+        "has_alert": {
+          "description": "Only tests with an open alert.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metric": {
+          "description": "A metric key or name the test uses.",
+          "maxLength": 100,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "needs_decision": {
+          "description": "Only stopped tests waiting for a decision.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "origin_task": {
+          "description": "The task key that proposed the test, such as T-120.",
+          "maxLength": 40,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "description": "A user id, or @me.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "property": {
+          "description": "An analytics property slug.",
+          "maxLength": 100,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "Only these statuses.",
+          "items": {
+            "enum": [
+              "draft",
+              "review",
+              "running",
+              "stopped",
+              "decided",
+              "archived"
+            ]
+          },
+          "maxItems": 6,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "web",
+            "product",
+            null
+          ]
+        },
+        "text": {
+          "description": "Free text matched against titles and hypotheses.",
+          "maxLength": 200,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "view": {
+          "description": "running; drafts (draft and review); past (stopped, decided, archived); default all.",
+          "enum": [
+            "running",
+            "drafts",
+            "past",
+            "all",
+            null
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "ab_search_experiments",
+    "outputSchema": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "title": "Search experiments"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "propose, change, extend, replan, stop, decide, decision, flag, rules, kill, restore, review. Proposes an extension, re-plan, stop, decision, flag-rule or flag kill/restore change. It always goes to human review (PC-n), whatever the grant: nothing changes until a person approves. The reviewer sees the change and the current result. Needs expected_version. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "flag_state.",
+          "enum": [
+            "kill",
+            "restore",
+            null
+          ]
+        },
+        "confidence": {
+          "description": "Your confidence, 0 to 1; shown to the reviewer of a proposal.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "early_decision_reason": {
+          "description": "decide: required while no decision-grade result exists.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end_at": {
+          "description": "extend: the new planned end.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "environment": {
+          "description": "flag_rules and flag_state: the environment, such as production.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The experiment's or flag's version you read; a stale one is a conflict.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "experiment": {
+          "description": "extend, replan, stop and decide: the experiment (AB-n).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "flag": {
+          "description": "flag_rules and flag_state: the flag key (FF-n) or slug.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "meeting_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "op": {
+          "description": "extend: move the planned end (end_at). replan: a new planned_units_per_arm. stop: stop a running test (stop_reason). decide: record the decision (outcome). flag_rules: replace a flag's hand-written rules in one environment (rules). flag_state: kill or restore a flag in one environment (action).",
+          "enum": [
+            "extend",
+            "replan",
+            "stop",
+            "decide",
+            "flag_rules",
+            "flag_state"
+          ]
+        },
+        "outcome": {
+          "description": "decide.",
+          "enum": [
+            "ship",
+            "rollback",
+            "iterate",
+            null
+          ]
+        },
+        "planned_units_per_arm": {
+          "description": "replan: the new planned units per arm.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why. For propose_change it becomes the reviewer's rationale and the reason of an extension, re-plan, decision or kill.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rules": {
+          "description": "flag_rules: the new hand-written rules in order; experiment rules are kept.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "condition": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "coverage": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "force",
+                  "rollout"
+                ]
+              },
+              "value": {}
+            },
+            "required": [
+              "kind",
+              "value"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "stop_reason": {
+          "description": "stop.",
+          "enum": [
+            "reached_plan",
+            "end_date",
+            "guardrail",
+            "srm",
+            "invalid",
+            "business",
+            null
+          ]
+        },
+        "text": {
+          "description": "stop: free text.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "flag_state kill: the safe value served to everyone; the flag's default when absent."
+        },
+        "variant_key": {
+          "description": "decide with ship: the variant to ship.",
+          "enum": [
+            "B",
+            "C",
+            "D",
+            null
+          ]
+        }
+      },
+      "required": [
+        "op",
+        "expected_version",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "ab_propose_change",
+    "outputSchema": {
+      "properties": {
+        "ai_drafted": {
+          "type": "boolean"
+        },
+        "experiment_status": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Propose experiment or flag change"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "propose, draft, create, experiment, a/b test, hypothesis, variants, metrics, plan. Creates an experiment draft from an accepted task (origin_task is required) or, with experiment and expected_version, updates a draft or one in review. The draft is inert and stays marked ai_drafted until a person edits or submits it. It never starts. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "alpha": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "analysis_mode": {
+          "enum": [
+            "fixed",
+            "sequential",
+            null
+          ]
+        },
+        "audience_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_stop_on_breach": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "condition": {
+          "description": "An inline targeting condition.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "confidence": {
+          "description": "Your confidence, 0 to 1; shown to the reviewer of a proposal.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "coverage": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cuped": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "delivery": {
+          "enum": [
+            "server_render",
+            "client_side",
+            "server_sdk",
+            null
+          ]
+        },
+        "end_at": {
+          "description": "Updates only: the planned end.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "environment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The version you read; a stale one is a conflict. Agents must send it.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "experiment": {
+          "description": "Update this draft (AB-n, with expected_version); omit to create one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hypothesis": {
+          "description": "If ... then ... because ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "max_duration_days": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mde_rel": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "metrics": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "capping": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "direction": {
+                "enum": [
+                  "increase",
+                  "decrease",
+                  null
+                ]
+              },
+              "key": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ni_margin": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "role": {
+                "enum": [
+                  "primary",
+                  "secondary",
+                  "guardrail"
+                ]
+              },
+              "version": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "origin_task": {
+          "description": "The accepted task that proposes the test (T-n). Required to create.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "planned_units_per_arm": {
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "power": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "property": {
+          "description": "An analytics property slug.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why. For propose_change it becomes the reviewer's rationale and the reason of an extension, re-plan, decision or kill.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "results_mode": {
+          "enum": [
+            "automatic",
+            "manual",
+            null
+          ]
+        },
+        "sticky_bucketing": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "surface": {
+          "enum": [
+            "web",
+            "product",
+            null
+          ]
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unit_type": {
+          "enum": [
+            "visitor",
+            "user",
+            "account",
+            null
+          ]
+        },
+        "variants": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "key": {
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "weight": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "key",
+              "name",
+              "weight"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "ab_propose_experiment",
+    "outputSchema": {
+      "properties": {
+        "ai_drafted": {
+          "type": "boolean"
+        },
+        "experiment_status": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Propose experiment"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": true,
+      "harness/write": true
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "submit, review, send, draft, checklist, approval. Sends a draft to review once its launch checklist is complete (a missing item is reported). Approval and launch stay with a person; this never approves. Reuse idempotency_key only with the identical request.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "confidence": {
+          "description": "Your confidence, 0 to 1; shown to the reviewer of a proposal.",
+          "maximum": 1,
+          "minimum": 0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "expected_version": {
+          "description": "The version you read; a stale one is a conflict. Agents must send it.",
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "experiment": {
+          "description": "The draft to send to review (AB-n).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "Reuse only for the identical request; a replay returns the first result.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why. For propose_change it becomes the reviewer's rationale and the reason of an extension, re-plan, decision or kill.",
+          "maxLength": 2000,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "experiment",
+        "idempotency_key"
+      ],
+      "type": "object"
+    },
+    "name": "ab_submit_review",
+    "outputSchema": {
+      "properties": {
+        "ai_drafted": {
+          "type": "boolean"
+        },
+        "experiment_status": {
+          "type": "string"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "review_url": {
+          "type": "string"
+        },
+        "settling": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "applied",
+            "proposed",
+            "recorded"
+          ]
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "title": "Submit experiment for review"
+  }
+]

@@ -1,0 +1,1 @@
+{"hooks": [{"event": "Notification", "command": "acme-hook notify"}]}

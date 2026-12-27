@@ -1,0 +1,141 @@
+{
+  "plugin": {
+    "id": "revenue",
+    "name": "Revenue Analytics",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/revenue",
+    "description": "Stripe to MRR, movements and cohorts.",
+    "removable": true,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    },
+    "optional": {
+      "analytics": ">=0.1, <1",
+      "crm": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": []
+  },
+  "native": {
+    "api_crate": "crates/modules/revenue/api",
+    "impl_crate": "crates/modules/revenue/impl",
+    "schema": "revenue",
+    "legacy_module": "revenue",
+    "migrations": "crates/modules/revenue/impl/migrations",
+    "web": "apps/web/src/modules/revenue",
+    "key_prefixes": []
+  },
+  "permissions": {
+    "scopes": [
+      "dc:revenue",
+      "revenue:admin",
+      "revenue:read",
+      "revenue:write"
+    ],
+    "data_classes": [
+      "revenue"
+    ],
+    "events_publish": [
+      "revenue.backfill.completed",
+      "revenue.build.failed",
+      "revenue.build.published",
+      "revenue.customer.mapped",
+      "revenue.customer.mrr_changed",
+      "revenue.methodology.changed",
+      "revenue.movement.recorded",
+      "revenue.movement.restated",
+      "revenue.override.changed",
+      "revenue.override.created",
+      "revenue.override.deleted",
+      "revenue.price.changed",
+      "revenue.source.connected",
+      "revenue.source.paused",
+      "revenue.source.resumed",
+      "revenue.sync.failed",
+      "revenue.tests.failed"
+    ],
+    "events_consume": [
+      "crm.company.domain_added",
+      "crm.company.domain_removed",
+      "crm.company_account.linked",
+      "crm.company_account.unlinked",
+      "directory.organization.merged",
+      "directory.organization.unmerged",
+      "integrations.connection.connected",
+      "product.account.created",
+      "product.account.updated",
+      "revenue.build.failed",
+      "revenue.build.published",
+      "revenue.customer.mapped",
+      "revenue.customer.mrr_changed",
+      "revenue.movement.recorded",
+      "revenue.movement.restated",
+      "revenue.source.resumed",
+      "revenue.sync.failed",
+      "revenue.tests.failed"
+    ],
+    "jobs": [
+      "revenue.archive_flush",
+      "revenue.backfill",
+      "revenue.build",
+      "revenue.build_tick",
+      "revenue.catalog_refetch",
+      "revenue.dict_push",
+      "revenue.directory_merged_reconcile",
+      "revenue.directory_unmerged_reconcile",
+      "revenue.drift_sweep",
+      "revenue.fetch",
+      "revenue.map_customers",
+      "revenue.project_backfill",
+      "revenue.replay",
+      "revenue.retention_logs",
+      "revenue.unmapped_digest"
+    ],
+    "mcp_tools": [
+      "revenue.get_cashflow",
+      "revenue.get_cohorts",
+      "revenue.get_customer",
+      "revenue.get_summary",
+      "revenue.list_movements",
+      "revenue.propose_change",
+      "revenue.search_customers"
+    ],
+    "toolsets": [
+      "revenue",
+      "revenue-write"
+    ],
+    "search_providers": [],
+    "review_handlers": [
+      "revenue.mapping",
+      "revenue.mrr_override"
+    ],
+    "egress": [],
+    "secrets": [],
+    "settings": [
+      "revenue.archive_retention_years",
+      "revenue.build_interval_business_min",
+      "revenue.build_interval_other_min",
+      "revenue.business_hours",
+      "revenue.drift_alert_bp",
+      "revenue.enabled",
+      "revenue.l8_threshold_cents",
+      "revenue.metrics_namespace",
+      "revenue.nightly_cron",
+      "revenue.recorded_window_days",
+      "revenue.reporting_timezone",
+      "revenue.webhook_failure_alert_min"
+    ]
+  }
+}

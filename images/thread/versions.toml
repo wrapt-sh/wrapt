@@ -1,0 +1,217 @@
+# Pinned manifest of the wrapt-thread image (ADR-0051, AG1 plan section 5.1).
+# Read by lib/common.sh `version <dotted.key>`; checked by check-versions.sh and the CI lint job.
+# Every downloaded artefact (a [tools.*] table) carries sha256 for BOTH architectures.
+# Later groups append their own sections; keep one value per line (the reader is line based).
+
+[image]
+name = "wrapt-thread"
+# Keep in sync with ARG BASE_IMAGE in the Dockerfile (check-versions.sh compares them).
+base = "ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac"
+# snapshot.ubuntu.com serves amd64 and arm64 (ports) under one URL.
+apt_snapshot = "20261024T000000Z"
+
+[apt]
+# Installed by provision.d/00-base.sh; versions come from the snapshot.
+packages = [
+  "systemd",
+  "systemd-sysv",
+  "dbus",
+  "libpam-systemd",
+  "chrony",
+  "tmux",
+  "openssh-server",
+  "openssh-client",
+  "sudo",
+  "git",
+  "jq",
+  "ripgrep",
+  "fd-find",
+  "curl",
+  "ca-certificates",
+  "gnupg",
+  "make",
+  "build-essential",
+  "cmake",
+  "pkg-config",
+  "libssl-dev",
+  "unzip",
+  "zip",
+  "xz-utils",
+  "iproute2",
+  "iputils-ping",
+  "procps",
+  "psmisc",
+  "less",
+  "rsync",
+  "openssl",
+  "bash-completion",
+  "tzdata",
+  "locales",
+  "lsb-release",
+]
+
+[docker]
+# Docker CE 29.x, latest release on download.docker.com (noble). Package version is
+# <epoch>:<version>-<release> for docker-ce and docker-ce-cli, <version>-<release> for the rest.
+engine = "29.9.2"
+containerd = "2.4.2"
+compose = "5.6.1"
+buildx = "0.38.1"
+release = "1~ubuntu.24.04~noble"
+# containerd.io carries its own package revision.
+containerd_release = "3~ubuntu.24.04~noble"
+gpg_sha256 = "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
+
+[tools.gh]
+version = "2.103.2"
+sha256.arm64 = "4c3e99a50bd8b181a3fe9d69b25dd978bac768148d88f01507c6b4d1ef61a443"
+sha256.amd64 = "62ccf747115ddc61237efffdde66a3c8f70ba249433dc64f70801089b59c59c8"
+
+[tools.git-lfs]
+# Upstream release (the Ubuntu package is built with an old Go and carries known criticals), assets
+# git-lfs-linux-{arm64,amd64}-v<version>.tar.gz.
+version = "3.8.1"
+sha256.arm64 = "67895dd77b63329796bc5efdd47b57f218e1f7b98717ebaf936a8238dbcaec0f"
+sha256.amd64 = "e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75"
+
+[tools.yq]
+version = "4.54.1"
+sha256.arm64 = "189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
+sha256.amd64 = "8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f"
+
+[tools.just]
+version = "1.59.0"
+sha256.arm64 = "23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d"
+sha256.amd64 = "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e"
+
+# --- G2: toolchains (exact latest patch versions as of 2026-10-25) ---------------------------------
+[tools.mise]
+version = "2026.10.19"
+sha256.arm64 = "4a4ca53b28e5433c527f4f73fac1f98f992a17cf32ca136a58e2e375f790f627"
+sha256.amd64 = "3162760f40b6b5f706c60641e4ef5ee7322bc6c54f72fc26a7111b337aa18d9d"
+
+[mise]
+# Installed system-wide by provision.d/20-mise.sh into /opt/mise; mise verifies each download
+# against the checksums its backends publish. `*_default` is first on PATH; `*_alt` is also installed.
+node_default = "24.22.1"
+node_alt = "22.23.4"
+python_default = "3.13.18"
+python_alt = "3.12.16"
+go = "1.26.10"
+bun = "1.4.4"
+uv = "0.13.5"
+
+[corepack]
+# Prepared into /opt/corepack at build time, so they work without a network. pnpm 11 needs Node >=22.13 (both
+# Node versions of the image qualify); pnpm 10 bundles a cross-spawn with a critical finding.
+pnpm = "11.29.0"
+yarn = "4.18.1"
+
+[tools.npm]
+# npm 11 replaces the npm that ships inside Node 22 (provision.d/20-mise.sh): no Node 22 release bundles a
+# fixed cross-spawn (GHSA-ghv9-86vm-4v8m, fixed in 7.1.0), and npm 11 bundles none. The npm registry tarball
+# npm-<version>.tgz is one architecture-independent file (as for composer); sha256 is its digest, integrity the
+# sha512 the registry publishes for it. Node 24 keeps the npm 11 it ships.
+version = "11.21.3"
+sha256.arm64 = "ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514"
+sha256.amd64 = "ee5fc68e724c4bdba38db9d96d9c661d4e736e4be7001ae44d2fbbaa52159514"
+integrity = "sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1Es3DY227Ac14+SLrlYJwkBicbTg=="
+
+[tools.rustup-init]
+version = "1.29.2"
+sha256.arm64 = "a9c168dbea81a84671c6b7a5c1795cb0eb699020110d107ddfca427bd797e697"
+sha256.amd64 = "5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4"
+
+[tools.cargo-binstall]
+version = "1.26.1"
+sha256.arm64 = "5e1413cda21a619b9eb66477c9a78904aadc70e724855d2b3572209ed12f67c3"
+sha256.amd64 = "97d3fe139df2eb0947e9db09c129e4381847440a4622d2a94fc38ce4bd52f378"
+
+[rust]
+# Stable channel as of 2026-10-25, profile minimal plus clippy and rustfmt.
+toolchain = "1.99.1"
+# Built from crates.io with --locked (cargo verifies the registry checksums); no prebuilt binary.
+sqlx_cli = "0.9.0"
+
+[php]
+# Ubuntu archive packages (D7); the exact package version comes from the apt snapshot.
+series = "8.3"
+packages = [
+  "php8.3-cli",
+  "php8.3-curl",
+  "php8.3-mbstring",
+  "php8.3-xml",
+  "php8.3-zip",
+  "php8.3-intl",
+  "php8.3-sqlite3",
+  "php8.3-pgsql",
+  "php8.3-mysql",
+  "php8.3-bcmath",
+  "php8.3-gd",
+]
+
+[tools.composer]
+# One architecture-independent phar.
+version = "2.10.3"
+sha256.arm64 = "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6"
+sha256.amd64 = "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6"
+
+[playwright]
+# npm package installed into /opt/wrapt/playwright; Chromium into /opt/wrapt/ms-playwright.
+version = "1.64.1"
+
+# --- G3: agents (Codex, OpenCode), Wrapt CLI ------------------------------------------------------
+[tools.codex]
+# GitHub release rust-v<version> of openai/codex, assets codex-{aarch64,x86_64}-unknown-linux-musl.tar.gz
+# (sha256 = the asset digests published by GitHub). Installed as /usr/local/bin/codex.
+version = "0.163.0"
+sha256.arm64 = "a7261e65f4a96d8f4ca65a069c6cf2dc2c33defc341e48078acefda9461fffe4"
+sha256.amd64 = "beb339e8ecd9ba057a6bb2dc81ad8ca474812edfbf0fc5056ca818797648dde4"
+
+[tools.opencode]
+# OpenCode 2.x (ADR-0118 OS5c-1): GitHub release v<version> of anomalyco/opencode, assets
+# opencode-linux-{arm64,x64}.tar.gz holding one glibc binary (the x64 build is the baseline one, no
+# AVX2 needed; its digest equals opencode-linux-x64-baseline.tar.gz). sha256 = the release's
+# SHA256SUMS. Installed as /usr/local/bin/opencode. The host toolchain pins npm @opencode/cli at the
+# same version (xtask host_toolchain).
+version = "2.4.6"
+sha256.arm64 = "80cc40d5e38bdd55b70582cb640b94a2f66d336868d3683d1265304119df65b1"
+sha256.amd64 = "fea03236fe825c9fcdebe879dc227d88031580656769fb38742ccdd7cce90fa9"
+
+[agents]
+# /opt/wrapt/agent-driver: package.json and package-lock.json (images/thread/agent-driver/) pin
+# this exactly. The Claude Code and Claude Agent SDK pins are in the optional fragment layers/anthropic.
+codex_sdk = "0.163.0"
+
+[wrapt]
+# Built from this repository (crates/apps/cli) by the wrapt-cli stage; check-versions.sh compares
+# this with the crate's version, and `wrapt --version` must print it.
+cli = "0.1.0"
+
+# --- G5: mirrors and scanning ----------------------------------------------------------------------
+[mirrors]
+# provision.d/80-mirrors.sh clones these with `git clone --mirror` into /opt/wrapt/mirrors only when the
+# BuildKit secret github_token is supplied (plan D11); {repo} is the entry below. The list is empty in the
+# repository: a deployment passes its own with the Docker build argument WRAPT_MIRROR_REPOS
+# (space-separated `owner/name`), and an empty list records a skip in image.json (ADR-0121, N4, N5).
+url_template = "https://github.com/{repo}.git"
+repos = []
+
+# Scanners (plan D17). gitleaks runs in the Dockerfile's `scan` stage (and, same version, in
+# .github/workflows/secrets.yml); Syft and Grype run only in CI (images-thread.yml downloads them and
+# verifies these checksums). Assets: gitleaks_<v>_linux_{arm64,x64}.tar.gz, syft_<v>_linux_{arm64,amd64}.tar.gz,
+# grype_<v>_linux_{arm64,amd64}.tar.gz; sha256 = the digests GitHub publishes for the release assets.
+[tools.gitleaks]
+version = "8.30.1"
+sha256.arm64 = "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080"
+sha256.amd64 = "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+
+[tools.syft]
+version = "1.55.0"
+sha256.arm64 = "929bd163db2d7cd2255d3bcb8967208079813d7b46b0c952f7b794d8e2c7d304"
+sha256.amd64 = "bb65249542db5fedeeb4d3f9b018b75e7264dbfbbb10486f044581a92f90490d"
+
+[tools.grype]
+version = "0.121.0"
+sha256.arm64 = "86f570f75ca947ea3dd6486309232bcff6d78e44ba081ae75ab14eab72be3dae"
+sha256.amd64 = "64e07133d3486115de647a66581461dccf5c732748a0a3119077395565f15519"

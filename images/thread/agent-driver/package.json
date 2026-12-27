@@ -1,0 +1,19 @@
+{
+  "name": "wrapt-agent-driver",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "wrapt-agent-driver (ADR-0052): drives Claude through the Agent SDK and Codex through the Codex SDK for wrapt-threadd. The SDKs are pinned with the image (ADR-0051).",
+  "type": "module",
+  "dependencies": {
+    "@openai/codex-sdk": "0.163.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

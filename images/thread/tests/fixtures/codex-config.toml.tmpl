@@ -1,0 +1,9 @@
+# Minimal mirror of the real template for the render path of wrapt-apply-environment (u-14).
+# {{if WRAPT_MCP_URL}}
+[mcp_servers.wrapt]
+url = "http://127.0.0.1:874/mcp"
+# {{end}}
+# {{if OTEL_ENDPOINT}}
+[otel]
+exporter = { otlp-http = { endpoint = "{{OTEL_ENDPOINT}}", protocol = "binary" } }
+# {{end}}

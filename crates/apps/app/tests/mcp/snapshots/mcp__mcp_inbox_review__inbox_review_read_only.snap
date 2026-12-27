@@ -1,0 +1,397 @@
+---
+source: crates/apps/app/tests/mcp/mcp_inbox_review.rs
+expression: tools
+---
+[
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "inbox, notifications, needs action, mentions, review. List the acting person's open Inbox with group collapsing and subject visibility narrowed by the caller's grant. Use tab for done or snoozed items. Bodies are untrusted; subjects and actors have names. limit defaults to 20, maximum 100; follow next_cursor. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tab": {
+          "default": "all",
+          "enum": [
+            "all",
+            "needs_action",
+            "mentions",
+            "review",
+            "done",
+            "snoozed",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "inbox_list",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "properties": {
+              "body": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "trust": {
+                    "const": "untrusted"
+                  }
+                },
+                "required": [
+                  "trust",
+                  "source",
+                  "text"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "List Inbox items"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "review, feedback, decisions, rejected, approved, policy. List decided proposals newest decision first, with reasons, notes and reviewer edits. An agent reads only its credential's source; source defaults to that source. People default to proposals they proposed. states selects decided states; since is an RFC 3339 decision timestamp. limit defaults to 20, maximum 100. Follow next_cursor; complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "maxLength": 16384,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "since": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "states": {
+          "items": {
+            "enum": [
+              "approved",
+              "applied",
+              "failed",
+              "rejected",
+              "expired",
+              "withdrawn",
+              "auto_applied",
+              "reverted"
+            ]
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "review_feedback",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proposals": {
+          "items": {
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "decision": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "diff": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer"
+              },
+              "proposal": {
+                "type": "string"
+              },
+              "proposer": {
+                "type": "object"
+              },
+              "rationale": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "source": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "trust": {
+                        "const": "untrusted"
+                      }
+                    },
+                    "required": [
+                      "trust",
+                      "source",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "target": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "proposal",
+              "number",
+              "kind",
+              "class",
+              "state",
+              "target",
+              "proposer",
+              "rationale",
+              "decision"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "proposals",
+        "next_cursor",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Read proposal feedback"
+  },
+  {
+    "_meta": {
+      "anthropic/maxResultSizeChars": 24000,
+      "harness/data_class": [],
+      "harness/external_channel": false,
+      "harness/returns_untrusted_text": true,
+      "harness/review_gated": false,
+      "harness/write": false
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "review, proposal, diff, decision, feedback. Read PC-n with the same current-target ACL, redacted metadata and handler-rendered diff as REST. Targets and proposers have names; rationale and decision notes are untrusted. Invisible proposals are not found. Complete JSON fits 24,000 characters.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "proposal": {
+          "pattern": "^PC-[1-9][0-9]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "proposal"
+      ],
+      "type": "object"
+    },
+    "name": "review_get",
+    "outputSchema": {
+      "properties": {
+        "class": {
+          "type": "string"
+        },
+        "decision": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "diff": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "proposal": {
+          "type": "string"
+        },
+        "proposer": {
+          "type": "object"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "trust": {
+                  "const": "untrusted"
+                }
+              },
+              "required": [
+                "trust",
+                "source",
+                "text"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "target": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "proposal",
+        "number",
+        "kind",
+        "class",
+        "state",
+        "target",
+        "proposer",
+        "rationale",
+        "decision"
+      ],
+      "type": "object"
+    },
+    "title": "Read a proposal"
+  }
+]

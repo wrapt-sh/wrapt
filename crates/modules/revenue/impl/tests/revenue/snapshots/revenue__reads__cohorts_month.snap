@@ -1,0 +1,61 @@
+---
+source: crates/modules/revenue/impl/tests/revenue/reads.rs
+expression: monthly
+---
+{
+  "source": "demo",
+  "currency": "usd",
+  "period": "month",
+  "mode": "revenue",
+  "cohorts": [
+    {
+      "cohort": "2026-01-01",
+      "size": 3,
+      "initial_mrr_cents": 18000,
+      "cells": [
+        {
+          "offset": 0,
+          "customers": 3,
+          "mrr_cents": 18000,
+          "revenue_retention_bp": 10000,
+          "logo_retention_bp": 10000
+        },
+        {
+          "offset": 1,
+          "customers": 2,
+          "mrr_cents": 13000,
+          "revenue_retention_bp": 7222,
+          "logo_retention_bp": 6667
+        },
+        {
+          "offset": 2,
+          "customers": 2,
+          "mrr_cents": 11000,
+          "revenue_retention_bp": 6111,
+          "logo_retention_bp": 6667
+        }
+      ]
+    },
+    {
+      "cohort": "2026-02-01",
+      "size": 1,
+      "initial_mrr_cents": 6000,
+      "cells": [
+        {
+          "offset": 0,
+          "customers": 1,
+          "mrr_cents": 6000,
+          "revenue_retention_bp": 10000,
+          "logo_retention_bp": 10000
+        },
+        {
+          "offset": 1,
+          "customers": 1,
+          "mrr_cents": 5000,
+          "revenue_retention_bp": 8333,
+          "logo_retention_bp": 10000
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+name: threads-isolation
+
+# Proves on a real Docker daemon that one thread cannot reach another, the plane's processes or the
+# Mac's own ports, and that the sandbox provider keeps its contract (docs/dev-setup.md, "Real-VM
+# tests"; ADR-0092). The ordinary suite never runs these tests: they are `#[ignore]`d, because they
+# need the threads VM. Here the runner is that VM (dev/threads-vm/ci-host.sh).
+#
+# Weekly, because Docker and the kernel of the runner change without a change of ours, and on a pull
+# request that touches the code or the rules the tests are about.
+
+on:
+  schedule:
+    - cron: "20 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "crates/sandbox/sandbox/src/local/**"
+      - "crates/sandbox/sandbox/tests/vm/**"
+      - "crates/sandbox/sandbox/tests/sandbox/main.rs"
+      - "crates/sandbox/sandbox/tests/sandbox/vm_*.rs"
+      # The contract tests are a macro of this crate.
+      - "sdks/runner-sdk/src/contract.rs"
+      - "dev/threads-vm.sh"
+      - "dev/threads-vm/**"
+      - ".github/workflows/threads-isolation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: threads-isolation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  isolation:
+    # Arm, as the VM: the stand-in image and the Docker packages are pinned for it.
+    runs-on: ubuntu-24.04-arm
+    # Capacity, not a performance gate.
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+      LIMACTL: ${{ github.workspace }}/dev/threads-vm/ci-limactl.sh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Link with lld, as on x64
+        run: .github/scripts/use-lld.sh
+      - uses: ./.github/actions/rust-deps
+      - id: install_tools
+        uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        continue-on-error: true
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Pause before retrying the tool install
+        if: steps.install_tools.outcome == 'failure'
+        run: sleep 60
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        if: steps.install_tools.outcome == 'failure'
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Build the tests
+        run: cargo nextest run -p wrapt-sandbox --all-features --locked --test sandbox --no-run
+
+      - name: The runner becomes the VM, a network namespace the Mac
+        timeout-minutes: 15
+        run: dev/threads-vm/ci-host.sh up
+      # Without this, a test that expects "blocked" would also pass if nothing could ever connect.
+      - name: Without the host guard, the VM reaches a port of the Mac
+        run: |
+          dev/threads-vm/ci-host.sh mac python3 -m http.server 18099 --bind 127.0.0.1 >/dev/null 2>&1 &
+          for _ in $(seq 1 20); do
+            if timeout 3 bash -c 'exec 3<>/dev/tcp/host.lima.internal/18099' 2>/dev/null; then
+              echo "reached"
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "::error::the VM cannot reach the Mac even without the guard, so the tests would prove nothing"
+          exit 1
+      - name: Host guard, plane and stand-in image
+        timeout-minutes: 15
+        run: |
+          dev/threads-vm.sh host-guard
+          if timeout 3 bash -c 'exec 3<>/dev/tcp/host.lima.internal/18099' 2>/dev/null; then
+            echo "::error::the host guard is on and the VM still reaches the Mac"
+            exit 1
+          fi
+          dev/threads-vm.sh plane-up
+          dev/threads-vm.sh build-standin
+          dev/threads-vm/ci-host.sh mac dev/threads-vm.sh check
+      - name: Contract and containment tests
+        timeout-minutes: 30
+        env:
+          WRAPT_THREADS_VM_IMAGE_REPOSITORY: wrapt-thread-standin
+          NEXTEST_TEST_THREADS: "1"
+        run: |
+          WRAPT_THREADS_VM_DOCKER_HOST=$(dev/threads-vm.sh docker-host)
+          export WRAPT_THREADS_VM_DOCKER_HOST
+          dev/threads-vm/ci-host.sh mac cargo nextest run -p wrapt-sandbox --all-features --locked \
+            --no-fail-fast --run-ignored only --test sandbox -E 'test(/^(vm_contract|vm_containment)::/)'
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          echo "::group::nft"; sudo nft list ruleset || true; echo "::endgroup::"
+          echo "::group::containers"; sudo docker ps -a || true; echo "::endgroup::"
+          echo "::group::networks"; sudo docker network ls || true; ip -4 addr; ip -4 route; echo "::endgroup::"
+          echo "::group::resolver"; resolvectl status || true; cat /etc/hosts; echo "::endgroup::"
+          echo "::group::dockerd"; sudo journalctl -u docker --no-pager | tail -60 || true; echo "::endgroup::"

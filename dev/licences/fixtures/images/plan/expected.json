@@ -1,0 +1,95 @@
+{
+  "image": "img",
+  "apt": [
+    {
+      "source": "armsrc",
+      "version": "0.1",
+      "spec": "armsrc=0.1",
+      "arches": [
+        "arm64"
+      ],
+      "packages": [
+        "onlyarm"
+      ],
+      "licences": [
+        "MPL-2.0"
+      ]
+    },
+    {
+      "source": "bash",
+      "version": "5.2-1",
+      "spec": "bash=5.2-1",
+      "arches": [
+        "amd64",
+        "arm64"
+      ],
+      "packages": [
+        "bash"
+      ],
+      "licences": [
+        "GPL-3+"
+      ]
+    },
+    {
+      "source": "glibc",
+      "version": "2.40-1",
+      "spec": "glibc=2.40-1",
+      "arches": [
+        "amd64"
+      ],
+      "packages": [
+        "libc-bin",
+        "libc6"
+      ],
+      "licences": [
+        "GPL-2+",
+        "LGPL-2.1"
+      ]
+    },
+    {
+      "source": "glibc",
+      "version": "2.40-2",
+      "spec": "glibc=2.40-2",
+      "arches": [
+        "arm64"
+      ],
+      "packages": [
+        "libc6"
+      ],
+      "licences": [
+        "GPL-2+",
+        "LGPL-2.1"
+      ]
+    },
+    {
+      "source": "nolicense",
+      "version": "1.0",
+      "spec": "nolicense=1.0",
+      "arches": [
+        "amd64"
+      ],
+      "packages": [
+        "nolicense"
+      ],
+      "licences": [
+        "unknown"
+      ]
+    }
+  ],
+  "other": [
+    {
+      "id": "bun",
+      "version": "1.2.0",
+      "licence": "MIT; LGPL-2.0 (JavaScriptCore)",
+      "copyleft": "lgpl",
+      "source": "https://example.test/bun/archive/v1.2.0.tar.gz"
+    },
+    {
+      "id": "cargo-binstall",
+      "version": "1.10.0",
+      "licence": "GPL-3.0",
+      "copyleft": "gpl",
+      "source": "https://example.test/cargo-binstall/archive/v1.10.0.tar.gz"
+    }
+  ]
+}

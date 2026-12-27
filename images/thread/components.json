@@ -1,0 +1,310 @@
+{
+  "ciOnly": [
+    "gitleaks",
+    "grype",
+    "syft"
+  ],
+  "components": [
+    {
+      "id": "gh",
+      "name": "GitHub CLI",
+      "versionKey": "tools.gh.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/cli/cli",
+      "source": "https://github.com/cli/cli/tree/v{version}",
+      "licenceFiles": [
+        "gh/LICENSE"
+      ]
+    },
+    {
+      "id": "git-lfs",
+      "name": "Git LFS",
+      "versionKey": "tools.git-lfs.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/git-lfs/git-lfs",
+      "source": "https://github.com/git-lfs/git-lfs/tree/v{version}",
+      "licenceFiles": [
+        "git-lfs/LICENSE"
+      ],
+      "note": "Upstream release binary (not the Ubuntu package). The LICENSE also carries the BSD-3-Clause notice for code copied from Go."
+    },
+    {
+      "id": "yq",
+      "name": "yq",
+      "versionKey": "tools.yq.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/mikefarah/yq",
+      "source": "https://github.com/mikefarah/yq/tree/v{version}",
+      "licenceFiles": [
+        "yq/LICENSE"
+      ]
+    },
+    {
+      "id": "just",
+      "name": "just",
+      "versionKey": "tools.just.version",
+      "licence": "CC0-1.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/casey/just",
+      "source": "https://github.com/casey/just/tree/{version}",
+      "licenceFiles": [
+        "just/LICENSE"
+      ]
+    },
+    {
+      "id": "mise",
+      "name": "mise",
+      "versionKey": "tools.mise.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/jdx/mise",
+      "source": "https://github.com/jdx/mise/tree/v{version}",
+      "licenceFiles": [
+        "mise/LICENSE"
+      ]
+    },
+    {
+      "id": "rustup-init",
+      "name": "rustup-init",
+      "versionKey": "tools.rustup-init.version",
+      "licence": "MIT OR Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/rust-lang/rustup",
+      "source": "https://github.com/rust-lang/rustup/tree/{version}",
+      "licenceFiles": [
+        "rustup-init/LICENSE-MIT",
+        "rustup-init/LICENSE-APACHE"
+      ],
+      "note": "LICENSE-APACHE is the standard Apache-2.0 text (the pinned tag's file could not be read verbatim by the tool used)."
+    },
+    {
+      "id": "cargo-binstall",
+      "name": "cargo-binstall",
+      "versionKey": "tools.cargo-binstall.version",
+      "licence": "GPL-3.0-only",
+      "copyleft": "strong",
+      "upstream": "https://github.com/cargo-bins/cargo-binstall",
+      "source": "https://github.com/cargo-bins/cargo-binstall/tree/v{version}",
+      "licenceFiles": [
+        "cargo-binstall/LICENSE"
+      ],
+      "note": "Cargo.toml of crates/bin at v1.26.1 declares GPL-3.0-only. Upstream release binary, unmodified; the licence text is the standard GPL-3.0 text (SPDX copy, the pinned tag's file could not be read verbatim by the tool used). Source delivery is required for a published image."
+    },
+    {
+      "id": "composer",
+      "name": "Composer",
+      "versionKey": "tools.composer.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/composer/composer",
+      "source": "https://github.com/composer/composer/tree/{version}",
+      "licenceFiles": [
+        "composer/LICENSE"
+      ],
+      "note": "One architecture-independent phar; it bundles Composer's own dependencies (MIT and similar), listed in the phar's vendor/composer/installed.json."
+    },
+    {
+      "id": "docker",
+      "name": "Docker CE (docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin, docker-buildx-plugin)",
+      "versionKey": "docker.engine",
+      "alsoKeys": [
+        "docker.containerd",
+        "docker.compose",
+        "docker.buildx"
+      ],
+      "licence": "Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/moby/moby",
+      "source": "https://github.com/moby/moby/tree/docker-v{version}",
+      "licenceFiles": [
+        "docker/LICENSE",
+        "docker/NOTICE"
+      ],
+      "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE is the standard Apache-2.0 text (the moby copy differs only in indentation and its copyright line, 'Copyright 2013-2018 Docker, Inc.'); NOTICE is moby's."
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "versionKey": "tools.codex.version",
+      "licence": "Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/openai/codex",
+      "source": "https://github.com/openai/codex/tree/rust-v{version}",
+      "licenceFiles": [
+        "codex/LICENSE",
+        "codex/NOTICE"
+      ],
+      "note": "LICENSE is the standard Apache-2.0 text (the pinned tag's file could not be read verbatim by the tool used; upstream adds 'Copyright 2025 OpenAI'). NOTICE is the pinned tag's, line breaks as rendered by the reader."
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "versionKey": "tools.opencode.version",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/anomalyco/opencode",
+      "source": "https://github.com/anomalyco/opencode/tree/v{version}",
+      "licenceFiles": [
+        "opencode/LICENSE"
+      ],
+      "note": "The release tarball holds one binary built with Bun from the tagged sources (ADR-0118 OS5c-1). LICENSE is the pinned tag's file, verbatim."
+    },
+    {
+      "id": "node",
+      "name": "Node.js (with corepack and npm)",
+      "versionKey": "mise.node_default",
+      "alsoKeys": [
+        "mise.node_alt",
+        "tools.npm.version"
+      ],
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/nodejs/node",
+      "source": "https://github.com/nodejs/node/tree/v{version}",
+      "licenceFiles": [
+        "node/LICENSE"
+      ],
+      "note": "Installed by mise. The LICENSE is the Node.js licence file with its bundled-component licences, copied from the node 24.22.2 distribution (the pinned 24.x tag could not be read in full); the file layout is the same across the 24.x line. Node 22 (node_alt) ships the same file layout. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package."
+    },
+    {
+      "id": "python",
+      "name": "CPython",
+      "versionKey": "mise.python_default",
+      "alsoKeys": [
+        "mise.python_alt"
+      ],
+      "licence": "PSF-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/python/cpython",
+      "source": "https://github.com/python/cpython/tree/v{version}",
+      "licenceFiles": [
+        "python/LICENSE"
+      ],
+      "note": "Installed by mise (python-build-standalone). The LICENSE is CPython's, copied from the 3.12 line (the pinned 3.13 tag could not be read in full); the text is the same except the history table."
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "versionKey": "mise.go",
+      "licence": "BSD-3-Clause",
+      "copyleft": "none",
+      "upstream": "https://github.com/golang/go",
+      "source": "https://github.com/golang/go/tree/go{version}",
+      "licenceFiles": [
+        "go/LICENSE"
+      ],
+      "note": "LICENSE copied from the 1.27.3 distribution (identical text to the 1.26.10 tag as read)."
+    },
+    {
+      "id": "bun",
+      "name": "Bun",
+      "versionKey": "mise.bun",
+      "licence": "MIT",
+      "copyleft": "weak",
+      "upstream": "https://github.com/oven-sh/bun",
+      "source": "https://github.com/oven-sh/bun/tree/bun-v{version}",
+      "licenceFiles": [
+        "bun/LICENSE"
+      ],
+      "note": "Bun is MIT but statically links JavaScriptCore (LGPL-2) and WebCore files, tinycc (LGPL-2.1) and others; marked weak. Upstream states the patched WebKit used is at https://github.com/oven-sh/webkit and that Bun can be relinked from source. bun/LICENSE is NOT the verbatim upstream file (the reader could not reproduce it): it must be replaced before publication."
+    },
+    {
+      "id": "uv",
+      "name": "uv",
+      "versionKey": "mise.uv",
+      "licence": "MIT OR Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/astral-sh/uv",
+      "source": "https://github.com/astral-sh/uv/tree/{version}",
+      "licenceFiles": [
+        "uv/LICENSE-MIT",
+        "uv/LICENSE-APACHE"
+      ],
+      "note": "LICENSE-APACHE is the standard Apache-2.0 text."
+    },
+    {
+      "id": "rust",
+      "name": "Rust toolchain (rustc, cargo, clippy, rustfmt, std)",
+      "versionKey": "rust.toolchain",
+      "licence": "MIT OR Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/rust-lang/rust",
+      "source": "https://github.com/rust-lang/rust/tree/{version}",
+      "licenceFiles": [
+        "rust/LICENSE-APACHE",
+        "rust/LICENSE-MIT",
+        "rust/COPYRIGHT"
+      ],
+      "note": "Texts copied from the 1.82 toolchain's share/doc/rust (the pinned 1.99.1 files could not be read). The toolchain also bundles LLVM (Apache-2.0 WITH LLVM-exception) and other components listed in COPYRIGHT.html inside the toolchain."
+    },
+    {
+      "id": "sqlx-cli",
+      "name": "sqlx-cli",
+      "versionKey": "rust.sqlx_cli",
+      "licence": "MIT OR Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/launchbadge/sqlx",
+      "source": "https://github.com/launchbadge/sqlx/tree/v{version}",
+      "licenceFiles": [
+        "sqlx-cli/LICENSE-MIT",
+        "sqlx-cli/LICENSE-APACHE"
+      ],
+      "note": "Built from crates.io with --locked; the crate's own LICENSE files (sqlx 0.9.0). Its Rust dependencies keep their own licences."
+    },
+    {
+      "id": "pnpm",
+      "name": "pnpm (corepack)",
+      "versionKey": "corepack.pnpm",
+      "licence": "MIT",
+      "copyleft": "none",
+      "upstream": "https://github.com/pnpm/pnpm",
+      "source": "https://github.com/pnpm/pnpm/tree/v{version}",
+      "licenceFiles": [
+        "pnpm/LICENSE"
+      ]
+    },
+    {
+      "id": "yarn",
+      "name": "Yarn Berry (corepack)",
+      "versionKey": "corepack.yarn",
+      "licence": "BSD-2-Clause",
+      "copyleft": "none",
+      "upstream": "https://github.com/yarnpkg/berry",
+      "source": "https://github.com/yarnpkg/berry/tree/@yarnpkg/cli/{version}",
+      "licenceFiles": [
+        "yarn/LICENSE"
+      ]
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright (npm package)",
+      "versionKey": "playwright.version",
+      "licence": "Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/microsoft/playwright",
+      "source": "https://github.com/microsoft/playwright/tree/v{version}",
+      "licenceFiles": [
+        "playwright/LICENSE",
+        "playwright/NOTICE"
+      ],
+      "note": "LICENSE is the standard Apache-2.0 text (upstream adds 'Portions Copyright (c) Microsoft Corporation. Portions Copyright 2017 Google Inc.'); NOTICE is the pinned tag's."
+    },
+    {
+      "id": "codex-sdk",
+      "name": "@openai/codex-sdk",
+      "versionKey": "agents.codex_sdk",
+      "licence": "Apache-2.0",
+      "copyleft": "none",
+      "upstream": "https://github.com/openai/codex",
+      "source": "https://github.com/openai/codex/tree/rust-v{version}",
+      "licenceFiles": [
+        "codex-sdk/LICENSE",
+        "codex-sdk/NOTICE"
+      ],
+      "note": "Lives in the openai/codex repository (sdk/typescript); same LICENSE and NOTICE as codex."
+    }
+  ]
+}

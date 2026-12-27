@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.moved`.",
+  "properties": {
+    "from_parent": {
+      "description": "The old parent's key. Only for a page the whole project reads before and after the move:\nelsewhere a reader of the page may not know the pages above it (NTS-FR-91).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "from_space": {
+      "description": "The old space.",
+      "type": "string"
+    },
+    "pages_moved": {
+      "description": "How many pages moved with it.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "to_parent": {
+      "description": "The new parent's key; `null` as `from_parent` is.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "to_space": {
+      "description": "The new space.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_space",
+    "to_space",
+    "pages_moved"
+  ],
+  "title": "NoteMovedV1",
+  "type": "object"
+}

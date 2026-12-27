@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `notes.note.renamed`.",
+  "properties": {
+    "from": {
+      "description": "The old title.",
+      "type": "string"
+    },
+    "to": {
+      "description": "The new title.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "title": "NoteRenamedV1",
+  "type": "object"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "claude-scope",
+  "marker": "[[scenario:claude-scope]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^Read$",
+        "input": {
+          "file_path": "/data/workspace/example-repo/README.md"
+        }
+      }
+    },
+    {
+      "text": "claude-scope finished."
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "Purpose": {
+      "description": "Why a file exists: decides the checks done at completion.",
+      "oneOf": [
+        {
+          "const": "attachment",
+          "description": "Any file attached to an entity.",
+          "type": "string"
+        },
+        {
+          "const": "image",
+          "description": "A raster image (checked by content, not by the declared type).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `files.file.uploaded` (version 1): a snapshot of the published file.",
+  "properties": {
+    "content_type": {
+      "description": "The sniffed content type.",
+      "type": "string"
+    },
+    "file_id": {
+      "description": "The file id.",
+      "type": "string"
+    },
+    "filename": {
+      "description": "The file name.",
+      "type": "string"
+    },
+    "owner_ref": {
+      "description": "The reference of the owner entity.",
+      "type": "string"
+    },
+    "purpose": {
+      "$ref": "#/$defs/Purpose",
+      "description": "Why the file exists."
+    },
+    "size_bytes": {
+      "description": "The size in bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "file_id",
+    "owner_ref",
+    "purpose",
+    "filename",
+    "content_type",
+    "size_bytes"
+  ],
+  "title": "FileUploadedV1",
+  "type": "object"
+}

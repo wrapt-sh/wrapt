@@ -1,0 +1,20 @@
+# Curated documentation hosts (ADR-0055 section 5). `internet.fetch` may reach these in addition
+# to the effective allow-list, even when a restricted data class is on. Language, framework and
+# vendor documentation only; no user-generated-content hosts. One host or `*.suffix` per line.
+doc.rust-lang.org
+docs.rs
+developer.mozilla.org
+nodejs.org
+react.dev
+www.postgresql.org
+docs.python.org
+go.dev
+pkg.go.dev
+docs.github.com
+docs.docker.com
+www.typescriptlang.org
+tailwindcss.com
+vite.dev
+tanstack.com
+docs.aws.amazon.com
+clickhouse.com

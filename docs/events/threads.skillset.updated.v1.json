@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.skillset.updated`: the skillset of a project as it is after an edit. A skillset holds\nno content, so the event is organisation-visible.",
+  "properties": {
+    "actor": {
+      "description": "Who made the change.",
+      "type": "string"
+    },
+    "include_builtins": {
+      "description": "Whether threads list the built-in skills.",
+      "type": "boolean"
+    },
+    "project_id": {
+      "description": "The platform project id.",
+      "type": "string"
+    },
+    "skills": {
+      "description": "The skill ids, in order.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "description": "The skillset's version after the edit.",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "project_id",
+    "skills",
+    "include_builtins",
+    "version",
+    "actor"
+  ],
+  "title": "SkillsetUpdatedV1",
+  "type": "object"
+}

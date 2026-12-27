@@ -1,0 +1,29 @@
+{
+  "name": "@wrapt/board-engine",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Framework-free core of Wrapt Boards: Yjs item model, portable JSON, geometry, spatial index, snapping, connector router, Canvas 2D painter, tool state machines, undo wiring (ADR-0100, ADR-0101).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./palette": "./src/painter/palette.ts",
+    "./testing": "./src/testing/index.ts",
+    "./schema": "./schema/harness-board-v1.schema.json"
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run --maxWorkers=4",
+    "test:unit": "vitest run --maxWorkers=4 --project unit"
+  },
+  "dependencies": {
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@wrapt/config": "workspace:*",
+    "@types/node": "24.19.2",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

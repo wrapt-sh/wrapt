@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "CodeLinkSnapshot": {
+      "description": "A code link as the events carry it.",
+      "properties": {
+        "author_login": {
+          "description": "The author's GitHub login.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "description": "Branch name (the head branch for a pull request).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "closing": {
+          "description": "Whether merging completes the task.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Link id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`pr` or `branch`.",
+          "type": "string"
+        },
+        "number": {
+          "description": "Pull-request number.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "provider": {
+          "description": "Provider; `github`.",
+          "type": "string"
+        },
+        "repo_full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "source": {
+          "description": "`branch_name`, `title`, `body`, `api` or `thread`.",
+          "type": "string"
+        },
+        "state": {
+          "description": "`active`, `deleted`, `draft`, `open`, `merged` or `closed`.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Pull-request title.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "description": "Web URL.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "provider",
+        "repo_full_name",
+        "url",
+        "state",
+        "closing",
+        "source"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.code_link.added`.",
+  "properties": {
+    "by_login": {
+      "description": "GitHub login of whoever caused it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "delivery_id": {
+      "description": "`X-GitHub-Delivery`, for webhook causes.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "link": {
+      "$ref": "#/$defs/CodeLinkSnapshot",
+      "description": "The new link."
+    }
+  },
+  "required": [
+    "link"
+  ],
+  "title": "CodeLinkAddedV1",
+  "type": "object"
+}

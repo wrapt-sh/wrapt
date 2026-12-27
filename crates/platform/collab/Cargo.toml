@@ -1,0 +1,46 @@
+[package]
+name = "wrapt-collab"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../core", features = ["sqlx"] }
+wrapt-db = { path = "../db" }
+wrapt-doc-format = { path = "../doc-format" }
+wrapt-jobs = { path = "../jobs" }
+wrapt-realtime = { path = "../realtime" }
+axum = { workspace = true, features = ["ws", "http1", "tokio"] }
+futures-core.workspace = true
+futures-util.workspace = true
+jiff.workspace = true
+tokio-util.workspace = true
+tower = { workspace = true, features = ["util"], optional = true }
+tokio-tungstenite = { workspace = true, optional = true }
+zstd.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+yrs.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[features]
+# The contract suite (`wrapt_collab::contract`): scenarios a module runs against its own store.
+contract = ["dep:tower", "dep:tokio-tungstenite"]
+
+[dev-dependencies]
+wrapt-testkit = { path = "../testkit" }
+# The integration tests always run the contract suite, so a default `cargo test` builds and runs them.
+wrapt-collab = { path = ".", features = ["contract"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "net"] }
+tokio-tungstenite.workspace = true
+
+[lints]
+workspace = true

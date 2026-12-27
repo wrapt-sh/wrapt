@@ -1,0 +1,641 @@
+/* Wrapt desktop shell pages: layout, type and colours follow the design (.ob-fr*, .dk-*,
+   .conn-note, .pill, .btn, .modal). The colours are the web tokens in tokens.css, which every page
+   links first; the font is the system stack (the app ships no web font). A forced-colours (high
+   contrast) setting gets the system colours at the end of this file. */
+:root {
+  --font:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', ui-sans-serif, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --r: 8px;
+  --r-sm: 6px;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+body {
+  min-height: 100vh;
+}
+.wrap {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.wrap.narrow {
+  padding-top: 48px;
+}
+h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.muted,
+.empty {
+  color: var(--fg-2);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.card.center {
+  text-align: center;
+  padding: 28px 20px;
+}
+.card.center h1 {
+  margin-bottom: 8px;
+}
+label {
+  display: block;
+  margin: 12px 0 4px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+label:first-child {
+  margin-top: 0;
+}
+input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 10px;
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+}
+input:focus {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.center .actions {
+  justify-content: center;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.btn:hover {
+  background: var(--hover);
+}
+.btn.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.btn.primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.btn.danger {
+  color: var(--bad-ink);
+}
+.btn[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.status {
+  min-height: 1.5em;
+  margin: 12px 0 0;
+  color: var(--fg-2);
+}
+.status.bad,
+.notice.bad {
+  color: var(--bad-ink);
+  font-weight: 600;
+}
+.status.good {
+  color: var(--good-ink);
+}
+.notice {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--sunken);
+}
+
+/* The local server pages (starting, failed): the first-run frame of the design (.ob,
+   .ob-fr*, .dk-*, .conn-note), in the system font. */
+body.ob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 40px;
+}
+.ob-fr {
+  width: min(880px, 100%);
+  margin-top: 28px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ob-fr-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 18px;
+}
+.ob-fr-brand img {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.ob-fr-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+.ob-fr-card:focus {
+  outline: none;
+}
+.ob-fr-card h1 {
+  font-size: 24px;
+  line-height: 1.25;
+  margin: 0;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ob-fr-card p {
+  margin: 0;
+}
+.ob-fr-lead {
+  color: var(--fg-2);
+  margin: 4px 0 0 !important;
+  max-width: 62ch;
+}
+.ob-fr-card .btn {
+  height: auto;
+  padding: 7px 14px;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  gap: 8px;
+  white-space: nowrap;
+}
+.btn.ghost {
+  color: var(--fg-2);
+  background: transparent;
+  border-color: transparent;
+}
+.btn.ghost:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.ob-fr-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ob-fr-err {
+  font-size: 12.5px;
+  color: var(--bad-ink);
+}
+.faint {
+  color: var(--fg-3);
+}
+.conn-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--sunken);
+  font-size: 13px;
+}
+.conn-note > svg {
+  margin-top: 2px;
+  flex: none;
+  color: var(--fg-3);
+}
+.conn-note.bad {
+  background: color-mix(in oklab, var(--bad) 10%, var(--surface));
+}
+.conn-note.bad > svg {
+  color: var(--bad-ink);
+}
+.ob-fr-sl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.ob-fr-sl li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ob-fr-sl li:last-child {
+  border-bottom: 0;
+}
+.ob-fr-sl .v {
+  flex: 1;
+  min-width: 0;
+}
+.dk-steps li.dk-pend {
+  color: var(--fg-3);
+}
+.ob-ic {
+  width: 16px;
+  text-align: center;
+  font-weight: 700;
+}
+.ob-ic.ok {
+  color: var(--good-ink);
+}
+.ob-fr-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-2);
+}
+.dk-steps .ob-ic,
+.dk-steps .ob-fr-dot,
+.dk-spin {
+  flex: none;
+}
+.dk-spin {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--fg);
+  animation: dk-spin 0.9s linear infinite;
+}
+@keyframes dk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dk-spin {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .ob-fr-card {
+    padding: 20px;
+  }
+}
+
+/* Start and Join (design dkStart, dkJoin): the big cards, chips, pills, the field and the footer. */
+.ob-fr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.ob-fr .muted {
+  color: var(--fg-3);
+}
+.ob-fr .small {
+  font-size: 12.5px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--sunken);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-3);
+}
+.pill.run {
+  color: var(--fg);
+}
+.pill.run .dot {
+  background: var(--good);
+}
+.pill.idle .dot {
+  background: var(--warn);
+}
+.pill.done .dot {
+  background: var(--fg-3);
+}
+.pill.bad {
+  color: var(--bad-ink);
+}
+.pill.bad .dot {
+  background: var(--bad);
+}
+.ob-fr-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  flex-wrap: wrap;
+}
+.ob-fr-foot .spacer {
+  flex: 1;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.field label {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg-2);
+}
+.input {
+  height: auto;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.field .hint {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+/* An element with `hidden` is hidden whatever display a class gives it. */
+[hidden] {
+  display: none !important;
+}
+
+/* The picker (design dkPicker): the header, one row per instance, its pill, "Open" and the
+   row menu; "Change address" (dkAddress); the confirmation of the removal (MODALS.dkRemoveLocal). */
+/* "Back to <name>": the Wrapt loaded behind the list (the list is a screen of the one window). */
+.dk-back {
+  align-self: flex-start;
+  margin: -4px 0 0 -8px;
+}
+.ob-fr-sech {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ob-fr-card .notice {
+  margin: 0;
+}
+.ob-fr-card .empty {
+  margin: 0;
+}
+.dk-rows li {
+  gap: 10px;
+}
+.dk-rows .dk-who {
+  flex: 1;
+  min-width: 0;
+}
+.dk-mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 5px;
+  background: var(--sunken);
+  color: var(--fg-2);
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ob-fr-card .btn.sm {
+  height: auto;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.dk-menuw {
+  position: relative;
+}
+.dk-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 10;
+  min-width: 190px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow);
+}
+.dk-menu button {
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.dk-menu button:hover,
+.dk-menu button:focus-visible {
+  background: var(--hover);
+}
+.dk-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.conn-note.warn {
+  background: color-mix(in oklab, var(--warn) 14%, var(--surface));
+}
+.conn-note.warn > svg {
+  color: var(--warn-ink);
+}
+/* The design's `.dk-danger`: red text, in the colour the failed page's note uses. The compound
+   selectors beat `.btn.primary` and `.btn.ghost`, so the colour is the same on every button. */
+.dk-danger,
+.btn.dk-danger,
+.btn.primary.dk-danger {
+  color: var(--bad-ink);
+}
+.kv {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 8px 14px;
+  font-size: 12.5px;
+  align-items: center;
+}
+.kv > .k {
+  color: var(--fg-3);
+}
+.dk-box {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+}
+.dk-box .kv {
+  grid-template-columns: 120px minmax(0, 1fr);
+  font-size: 13px;
+}
+.dk-codeline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dk-code {
+  font: 600 24px var(--mono);
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.ob-ic.bad {
+  color: var(--bad-ink);
+}
+.modal {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  padding: 0;
+  overflow-y: auto;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.modal::backdrop {
+  background: var(--scrim);
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal-h {
+  padding: 16px 20px 0;
+}
+.modal-h h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.modal-b {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.modal-b p {
+  margin: 0;
+}
+.modal-b .muted {
+  color: var(--fg-3);
+}
+.modal-f {
+  padding: 12px 20px 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+}
+
+/* A new Wrapt on this computer (design dskStart's sentence, dskInclude, dskAi, dskStarting): the
+   worktrees sentence on the Start card, the plugin tiles, the AI tools and the setup steps. */
+.ob-fr-card h2 {
+  font-size: 15px;
+  margin: 0;
+}
+.pill.draft {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  border: 0;
+}
+.ob-ic.no {
+  color: var(--bad-ink);
+}
+
+/* Forced colours (a high-contrast setting): the system's colours, which the browser keeps, and
+   outlines where the look relies on a shadow, which the browser drops. */
+@media (forced-colors: active) {
+  :root {
+    --bg: Canvas;
+    --surface: Canvas;
+    --sunken: Canvas;
+    --hover: Canvas;
+    --fg: CanvasText;
+    --fg-2: CanvasText;
+    --fg-3: GrayText;
+    --line: CanvasText;
+    --line-2: CanvasText;
+    --accent: Highlight;
+    --accent-ink: LinkText;
+    --primary: ButtonText;
+    --primary-hover: Highlight;
+    --on-primary: ButtonFace;
+    --good: CanvasText;
+    --good-ink: CanvasText;
+    --warn: CanvasText;
+    --warn-ink: CanvasText;
+    --bad: CanvasText;
+    --bad-ink: CanvasText;
+  }
+  input:focus {
+    outline: 2px solid Highlight;
+  }
+  .pill,
+  .tag {
+    border: 1px solid CanvasText;
+  }
+}

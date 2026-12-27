@@ -1,0 +1,45 @@
+# The development environment of the ingestion edge (WRAPT_ENV unset or `development`).
+# Natively, `cargo run -p wrapt-collect -- serve` from the repository root derives the
+# ClickHouse, archive, token and policy-key settings from .env (see crates/apps/collect/src/env.rs).
+
+[collect]
+listen = "127.0.0.1:8090"
+# The same public fictional pepper as the app's [analytics] email_pepper (config/development.toml);
+# it keys the registry `hash` pii rule. Outside development: WRAPT__COLLECT__PII_PEPPER.
+pii_pepper = "development-email-pepper-is-public-0001"
+
+# Free MaxMind-format databases downloaded by hand into the git-ignored dev/geo/ (docs/dev-setup.md).
+# A missing file is logged and leaves country, city and ASN empty.
+[collect.geo]
+city_db = "dev/geo/dbip-city-lite.mmdb"
+asn_db = "dev/geo/ipinfo-lite-asn.mmdb"
+
+# The app's internal listener (WRAPT__SERVER__SANDBOX_LISTEN=127.0.0.1:8081), plan D2.
+[collect.snapshot]
+url = "http://127.0.0.1:8081/api/internal/analytics/collect/snapshot"
+refresh_secs = 30
+
+[collect.clickhouse]
+url = "http://127.0.0.1:8123"
+user = "harness"
+database = "analytics"
+
+# Garage from the core Compose profile; the credentials come from .env.
+[collect.archive]
+endpoint = "http://127.0.0.1:3900"
+region = "garage"
+force_path_style = true
+events_bucket = "harness-dev-analytics-raw"
+pii_bucket = "harness-dev-analytics-pii"
+
+[collect.policy]
+key_id = "policy-dev-1"
+
+[collect.scripts]
+dir = "sdks/analytics-web/dist"
+flags_dir = "sdks/flags-web/dist"
+
+[telemetry]
+environment = "development"
+log_format = "pretty"
+log_filter = "info"

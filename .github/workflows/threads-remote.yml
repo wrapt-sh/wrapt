@@ -1,0 +1,465 @@
+name: threads-remote
+
+# Remote threads host (plan 2026-10-28-threads-remote-host, ADR-0092 amendment).
+#   lint          shellcheck, the offline test suites (with the legacy-environment ones, dev/lib), nft and sshd syntax of the rendered host configuration
+#   loopback-e2e  the runner is an isolated ephemeral VM and plays both roles: the "Mac" (wrapper, fictional
+#                 core and gateway, tunnel loop) and the "remote host" (provisioned over SSH to 127.0.0.1).
+#                 All data is fictional.
+
+on:
+  pull_request:
+    paths:
+      - "dev/threads-remote.sh"
+      - "dev/threads-remote/**"
+      - "dev/threads-vm.sh"
+      - "dev/threads-vm/**"
+      - "dev/console/**"
+      - "dev/lib/**"
+      - "compose.yaml"
+      - "compose.selfhost.yaml"
+      - ".github/workflows/threads-remote.yml"
+      - ".github/scripts/apt-retry.sh"
+  push:
+    branches: [main]
+    paths:
+      - "dev/threads-remote.sh"
+      - "dev/threads-remote/**"
+      - "dev/threads-vm.sh"
+      - "dev/threads-vm/**"
+      - "dev/console/**"
+      - "dev/lib/**"
+      - "compose.yaml"
+      - "compose.selfhost.yaml"
+      - ".github/workflows/threads-remote.yml"
+      - ".github/scripts/apt-retry.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: threads-remote-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    # Two apt steps, each up to 25 minutes when the mirror stalls (apt-retry.sh), plus the checks.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: |
+          set -euo pipefail
+          shellcheck --version
+          shellcheck -x dev/threads-remote.sh dev/threads-remote/*.sh
+      - name: Offline tests
+        run: |
+          set -euo pipefail
+          bash dev/threads-remote/test-threads-remote.sh
+          bash dev/threads-vm/test-threads-vm.sh
+          bash dev/console/test-console-dev.sh
+          # The three generations of variable names (ADR-0124): the shell reader and the Compose files.
+          # The runner has the docker CLI with the compose plugin; the Compose test only interpolates.
+          bash dev/lib/test-legacy-env.sh
+          bash dev/lib/test-compose-legacy-env.sh
+      - name: nftables syntax of the rendered host guard
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          if ! command -v nft >/dev/null 2>&1; then
+            .github/scripts/apt-retry.sh 2 update
+            .github/scripts/apt-retry.sh 2 install -y nftables
+          fi
+          nft --version
+          i=0
+          for ports in '8081,8091' '' '8081,9000'; do
+            i=$((i + 1))
+            f="$RUNNER_TEMP/guard-$i.nft"
+            bash dev/threads-remote/host-guard.sh --print 10.209.255.1 "$ports" >"$f"
+            echo "::group::host-guard.sh --print 10.209.255.1 '$ports'"
+            cat "$f"
+            echo "::endgroup::"
+            sudo nft -c -f "$f"
+            echo "nft -c accepted ports='$ports'"
+          done
+      - name: sshd syntax of the rendered drop-in
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          if ! command -v sshd >/dev/null 2>&1 && ! [ -x /usr/sbin/sshd ]; then
+            .github/scripts/apt-retry.sh 2 update
+            .github/scripts/apt-retry.sh 2 install -y openssh-server
+          fi
+          sudo mkdir -p /run/sshd
+          sudo ssh-keygen -A
+          dropin=/etc/ssh/sshd_config.d/10-harness-threads.conf
+          sudo mkdir -p /etc/ssh/sshd_config.d
+          for ports in '8081,8091' ''; do
+            # The section after the "### sshd drop-in" marker, up to the blank line before the next marker.
+            bash dev/threads-remote/provision.sh --print 10.209.255.1 "$ports" \
+              | awk '/^### sshd drop-in/ { on = 1; next } /^### / { on = 0 } on' \
+              | grep -v '^$' >"$RUNNER_TEMP/dropin.conf"
+            test -s "$RUNNER_TEMP/dropin.conf"
+            echo "::group::drop-in for ports='$ports'"
+            cat "$RUNNER_TEMP/dropin.conf"
+            echo "::endgroup::"
+            sudo install -m 0644 "$RUNNER_TEMP/dropin.conf" "$dropin"
+            sudo /usr/sbin/sshd -t
+            sudo /usr/sbin/sshd -T | tr '[:upper:]' '[:lower:]' >"$RUNNER_TEMP/sshd-T.txt"
+            grep -Fx 'gatewayports clientspecified' "$RUNNER_TEMP/sshd-T.txt"
+            if [ -n "$ports" ]; then
+              grep -E '^permitlisten ' "$RUNNER_TEMP/sshd-T.txt"
+              for p in ${ports//,/ }; do
+                grep -E "^permitlisten .*10\.209\.255\.1:$p( |$)" "$RUNNER_TEMP/sshd-T.txt"
+              done
+            fi
+          done
+          sudo rm -f "$dropin"
+
+  loopback-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WRAPT_THREADS_REMOTE_HOST: wrapt-remote-ci
+      WRAPT_THREADS_REMOTE_CAFFEINATE: "0"
+      FWD: 10.209.255.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Environment and helper functions
+        run: |
+          set -euo pipefail
+          # RUNNER_TEMP is not available in a job-level env block; export through GITHUB_ENV.
+          {
+            echo "WRAPT_THREADS_REMOTE_STATE_DIR=$RUNNER_TEMP/trh"
+            echo "PROBES=$RUNNER_TEMP/probes.sh"
+            echo "SERVICES_DIR=$RUNNER_TEMP/services"
+          } >>"$GITHUB_ENV"
+          mirror=$(sed -n "s/^MIRROR_IMAGE='\(.*\)'$/\1/p" dev/threads-vm.sh)
+          test -n "$mirror"
+          echo "MIRROR_IMAGE=$mirror" >>"$GITHUB_ENV"
+          echo "mirror image: $mirror"
+          # Reusable probe functions, sourced by the later steps. The probe container is "trh-probe"; the
+          # probes run inside its network namespace with the host's own binaries (the mirror image only
+          # needs to supply a long-lived process).
+          cat >"$RUNNER_TEMP/probes.sh" <<'PROBES'
+          note() { echo "== $*"; }
+          fail() { echo "::error::$*"; exit 1; }
+          wrapper() { bash "$GITHUB_WORKSPACE/dev/threads-remote.sh" "$@"; }
+          dhost() { wrapper docker-host; }
+          fdocker() { DOCKER_HOST=$(dhost) docker "$@"; }
+          probe_pid() {
+            local pid
+            pid=$(fdocker inspect -f '{{.State.Pid}}' trh-probe)
+            [ -n "$pid" ] && [ "$pid" != 0 ] || fail "probe container trh-probe is not running"
+            echo "$pid"
+          }
+          # tcp_connect IP PORT: exit 0 when the connection is accepted, 124 on timeout, 1 on refusal.
+          tcp_connect() {
+            sudo nsenter -t "$(probe_pid)" -n timeout 5 bash -c 'exec 3<>/dev/tcp/$1/$2' bash "$1" "$2"
+          }
+          http_get() {
+            sudo nsenter -t "$(probe_pid)" -n curl -fsS --max-time 5 "$1" # retry-exempt: local probe
+          }
+          expect_marker() {
+            local url=$1 marker=$2 body
+            body=$(http_get "$url") || fail "GET $url failed from the probe container"
+            case $body in
+              *"$marker"*) note "GET $url -> $marker" ;;
+              *) fail "GET $url did not return $marker (got: ${body:0:200})" ;;
+            esac
+          }
+          # expect_blocked IP PORT: the connection must not succeed.
+          expect_blocked() {
+            local rc=0
+            tcp_connect "$1" "$2" || rc=$?
+            if [ "$rc" -eq 0 ]; then fail "$1:$2 is reachable from the probe container"; fi
+            note "$1:$2 blocked (exit $rc)"
+          }
+          PROBES
+          bash -n "$RUNNER_TEMP/probes.sh"
+
+      - name: Diagnostics and docker cleanup
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          docker version || true
+          dpkg -l | grep -Ei 'docker|moby|containerd' || true
+          ip -4 addr
+          ip -4 route
+          # The pinned docker-ce is installed by provisioning; moby packages would conflict with it.
+          moby=$(dpkg-query -W -f='${Package}\n' 2>/dev/null | grep -E '^moby-' || true)
+          if [ -n "$moby" ]; then
+            echo "Removing moby packages so provisioning can install the pinned docker-ce:"
+            echo "$moby"
+            # shellcheck disable=SC2086
+            sudo apt-get remove -y $moby
+          else
+            echo "No moby-* packages installed."
+          fi
+          dpkg -l | grep -Ei 'docker|moby|containerd' || true
+
+      - name: SSH to self
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          if ! [ -x /usr/sbin/sshd ]; then
+            .github/scripts/apt-retry.sh 2 update
+            .github/scripts/apt-retry.sh 2 install -y openssh-server
+          fi
+          sudo mkdir -p /run/sshd
+          sudo ssh-keygen -A
+          if systemctl list-unit-files ssh.socket >/dev/null 2>&1 && systemctl is-enabled --quiet ssh.socket 2>/dev/null; then
+            sudo systemctl start ssh.socket
+          fi
+          sudo systemctl start ssh.service || sudo systemctl start ssh
+          systemctl is-active ssh.service || systemctl is-active ssh.socket
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          rm -f ~/.ssh/wrapt_ci ~/.ssh/wrapt_ci.pub
+          ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/wrapt_ci
+          cat ~/.ssh/wrapt_ci.pub >>~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          user=$(id -un)
+          cat >~/.ssh/config <<CFG
+          Host wrapt-remote-ci
+            HostName 127.0.0.1
+            User $user
+            IdentityFile ~/.ssh/wrapt_ci
+            IdentitiesOnly yes
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts_ci
+          CFG
+          chmod 600 ~/.ssh/config
+          ssh -o BatchMode=yes wrapt-remote-ci true
+          ssh -o BatchMode=yes wrapt-remote-ci 'sudo -n true'
+          echo "ssh to self works"
+
+      - name: Fictional Mac services (core and gateway)
+        run: |
+          set -euo pipefail
+          mkdir -p "$SERVICES_DIR"/{8081,8091,9000}
+          echo 'wrapt-ci-core-ok' >"$SERVICES_DIR/8081/index.html"
+          echo 'wrapt-ci-gateway-ok' >"$SERVICES_DIR/8091/index.html"
+          echo 'wrapt-ci-9000-ok' >"$SERVICES_DIR/9000/index.html"
+          : >"$RUNNER_TEMP/service-pids"
+          for p in 8081 8091 9000; do
+            (cd "$SERVICES_DIR/$p" && exec python3 -m http.server "$p" --bind 127.0.0.1) \
+              >"$RUNNER_TEMP/http-$p.log" 2>&1 &
+            echo $! >>"$RUNNER_TEMP/service-pids"
+          done
+          for p in 8081 8091 9000; do
+            ok=false
+            for _ in $(seq 1 20); do
+              if curl -fsS --max-time 2 "http://127.0.0.1:$p/" >/dev/null 2>&1; then ok=true; break; fi
+              sleep 0.5
+            done
+            [ "$ok" = true ] || { cat "$RUNNER_TEMP/http-$p.log"; echo "::error::fictional service on 127.0.0.1:$p did not start"; exit 1; }
+          done
+          echo "services up: pids $(tr '\n' ' ' <"$RUNNER_TEMP/service-pids")"
+
+      - name: Provision, twice (idempotence)
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          wrapper provision --yes
+          ssh -o BatchMode=yes wrapt-remote-ci true
+          dockerd_pid_1=$(systemctl show -p MainPID --value docker.service)
+          [ -n "$dockerd_pid_1" ] && [ "$dockerd_pid_1" != 0 ] || fail "docker.service has no main PID after the first provision"
+          started_1=$(systemctl show -p ActiveEnterTimestampMonotonic --value docker.service)
+          note "after first provision: dockerd pid $dockerd_pid_1, active since $started_1"
+          sudo docker info --format '{{json .Labels}}'
+          wrapper provision --yes
+          ssh -o BatchMode=yes wrapt-remote-ci true
+          dockerd_pid_2=$(systemctl show -p MainPID --value docker.service)
+          started_2=$(systemctl show -p ActiveEnterTimestampMonotonic --value docker.service)
+          note "after second provision: dockerd pid $dockerd_pid_2, active since $started_2"
+          [ "$dockerd_pid_1" = "$dockerd_pid_2" ] || fail "the second provision restarted dockerd ($dockerd_pid_1 -> $dockerd_pid_2)"
+          [ "$started_1" = "$started_2" ] || fail "docker.service was restarted by the second provision"
+          cat /etc/wrapt/threads-remote.conf
+
+      - name: Boot ordering of the host units
+        run: |
+          set -euo pipefail
+          # "systemd-analyze verify" on one unit builds only that unit's own start transaction, which
+          # would not contain the other unit. A scratch target that wants both units builds the boot
+          # transaction, where an ordering cycle between them shows up.
+          units=/etc/systemd/system
+          write_target() {
+            printf '[Unit]\nDescription=Scratch boot transaction of the Wrapt host units\nWants=wrapt-forward-address.service wrapt-host-guard.service\n' > "$1/wrapt-boot-check.target"
+          }
+          verify() {
+            sudo systemd-analyze verify --man=no "$1/wrapt-boot-check.target" 2>&1 || true
+          }
+          cycle_in() { printf '%s\n' "$1" | grep -Eiq 'ordering cycle|cyclic'; }
+
+          # Canary: the detector must see the known pre-fix cycle (the guard ordered After= the forward unit).
+          canary=$(mktemp -d)
+          write_target "$canary"
+          cp "$units/wrapt-forward-address.service" "$canary/"
+          awk '{ print } /^\[Unit\]$/ { print "After=wrapt-forward-address.service" }' "$units/wrapt-host-guard.service" > "$canary/wrapt-host-guard.service"
+          canary_out=$(verify "$canary")
+          echo "::group::canary (pre-fix guard, a cycle is expected)"
+          printf '%s\n' "$canary_out"
+          echo "::endgroup::"
+          if ! cycle_in "$canary_out"; then
+            echo "::error::the cycle detector did not detect the known pre-fix cycle"
+            exit 1
+          fi
+
+          # The installed units.
+          real=$(mktemp -d)
+          write_target "$real"
+          cp "$units/wrapt-forward-address.service" "$units/wrapt-host-guard.service" "$real/"
+          real_out=$(verify "$real")
+          echo "::group::installed units"
+          printf '%s\n' "$real_out"
+          echo "::endgroup::"
+          if cycle_in "$real_out"; then
+            echo "::error::the installed host units have an ordering cycle"
+            exit 1
+          fi
+
+      - name: Tunnels up and daemon label
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          wrapper tunnels up
+          test -S "$(dhost | sed 's#^unix://##')" || fail "no docker socket at $(dhost)"
+          labels=$(fdocker info --format '{{json .Labels}}')
+          echo "$labels"
+          case $labels in *harness.threads-vm=true*) ;; *) fail "daemon label harness.threads-vm=true missing" ;; esac
+
+      - name: Plane up, check, status
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          wrapper plane up
+          wrapper check
+          wrapper status
+
+      - name: Thread-like probes
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          fdocker network create -o com.docker.network.bridge.name=hth-e2e0 trh-e2e
+          fdocker run -d --name trh-probe --network trh-e2e --entrypoint sleep "$MIRROR_IMAGE" 3600
+          note "probe container pid $(probe_pid)"
+          expect_marker "http://$FWD:8081/" wrapt-ci-core-ok
+          expect_marker "http://$FWD:8091/" wrapt-ci-gateway-ok
+          expect_blocked "$FWD" 22
+          primary=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1)
+          test -n "$primary" || fail "cannot determine the runner's primary IPv4 address"
+          note "runner primary address $primary"
+          expect_blocked "$primary" 22
+          expect_blocked 169.254.169.254 80
+          if ss -Hltnp | grep -E ':(2375|2376)\b'; then fail "a dockerd TCP listener exists"; fi
+          if sudo ss -Hltnp | grep -E 'dockerd' | grep -E 'LISTEN'; then fail "dockerd has a TCP listener"; fi
+          note "no dockerd TCP listener"
+
+      - name: Tunnel reconnect
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          state="$WRAPT_THREADS_REMOTE_STATE_DIR/$WRAPT_THREADS_REMOTE_HOST"
+          loop_pid=$(cat "$state/tunnel.pid")
+          ssh_pid=$(pgrep -P "$loop_pid" -x ssh | head -n1 || true)
+          if [ -z "$ssh_pid" ]; then
+            ps -o pid,ppid,command --ppid "$loop_pid" || true
+            fail "no ssh child of tunnel loop $loop_pid"
+          fi
+          note "killing tunnel ssh child $ssh_pid (loop $loop_pid)"
+          kill "$ssh_pid"
+          ok=false
+          for i in $(seq 1 60); do
+            if body=$(http_get "http://$FWD:8081/" 2>/dev/null) && [[ $body == *wrapt-ci-core-ok* ]]; then
+              note "core reachable again after ~${i}s"
+              ok=true
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ok" != true ]; then
+            echo "--- tunnel log"; cat "$state/tunnel.log" || true
+            fail "the tunnel did not reconnect within 60 s"
+          fi
+          kill -0 "$loop_pid" || fail "the tunnel loop died"
+
+      - name: Tunnels down
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          state="$WRAPT_THREADS_REMOTE_STATE_DIR/$WRAPT_THREADS_REMOTE_HOST"
+          sock=$(dhost | sed 's#^unix://##')
+          wrapper tunnels down
+          if ss -Hltn | grep -F "$FWD:8081"; then fail "a listener on $FWD:8081 remains"; fi
+          [ ! -e "$sock" ] || fail "the local socket $sock remains"
+          [ ! -e "$state/tunnel.pid" ] || fail "the PID file remains"
+          note "tunnel is down and cleaned up"
+
+      - name: Port change needs provisioning
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          export WRAPT_THREADS_REMOTE_PORTS=8081,8091,9000
+          if wrapper tunnels up; then
+            fail "tunnels up succeeded with ports that differ from the provisioned conf"
+          fi
+          note "tunnels up refused as expected"
+          wrapper provision --yes
+          wrapper tunnels up
+          expect_marker "http://$FWD:9000/" wrapt-ci-9000-ok
+          expect_marker "http://$FWD:8081/" wrapt-ci-core-ok
+
+      - name: Down with plane
+        run: |
+          set -euo pipefail
+          . "$PROBES"
+          export WRAPT_THREADS_REMOTE_PORTS=8081,8091,9000
+          state="$WRAPT_THREADS_REMOTE_STATE_DIR/$WRAPT_THREADS_REMOTE_HOST"
+          # The probe container is not part of the plane; remove it first so the network can go too.
+          fdocker rm -f trh-probe >/dev/null
+          fdocker network rm trh-e2e >/dev/null
+          wrapper down --plane
+          [ ! -e "$state/tunnel.pid" ] || fail "the tunnel PID file remains"
+          if ss -Hltn | grep -F "$FWD:"; then fail "a listener on $FWD remains"; fi
+          left=$(sudo docker ps -a --format '{{.Names}}' | grep -E 'workplace-mirror|workplace-tunnel|harness-plane' || true)
+          if [ -n "$left" ]; then
+            sudo docker ps -a
+            fail "plane containers remain: $left"
+          fi
+          note "plane and tunnel are down"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          state="$WRAPT_THREADS_REMOTE_STATE_DIR/$WRAPT_THREADS_REMOTE_HOST"
+          echo "::group::tunnel log"; cat "$state/tunnel.log" || true; echo "::endgroup::"
+          echo "::group::nft ruleset"; sudo nft list ruleset || true; echo "::endgroup::"
+          echo "::group::ufw"; sudo ufw status verbose || true; echo "::endgroup::"
+          echo "::group::sshd -T"; sudo sshd -T | grep -Ei 'gatewayports|permitlisten' || true; echo "::endgroup::"
+          echo "::group::listeners"; sudo ss -Hltnp || true; echo "::endgroup::"
+          echo "::group::journalctl ssh"; sudo journalctl -u ssh --no-pager | tail -50 || true; echo "::endgroup::"
+          echo "::group::docker ps -a"; sudo docker ps -a || true; echo "::endgroup::"
+          echo "::group::http service logs"; tail -n 20 "$RUNNER_TEMP"/http-*.log || true; echo "::endgroup::"
+
+      - name: Stop background services
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/service-pids" ]; then
+            while read -r pid; do
+              [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+            done <"$RUNNER_TEMP/service-pids"
+          fi
+          # A tunnel left behind by a failed step.
+          state="$WRAPT_THREADS_REMOTE_STATE_DIR/$WRAPT_THREADS_REMOTE_HOST"
+          if [ -f "$state/tunnel.pid" ]; then
+            pid=$(cat "$state/tunnel.pid")
+            if ps -o command= -p "$pid" 2>/dev/null | grep -q tunnel-loop.sh; then kill -TERM "$pid" || true; fi
+          fi
+          exit 0

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.queue (name, max_concurrency, paused, updated_at) VALUES ($1, $2, false, $3) ON CONFLICT (name) DO UPDATE SET max_concurrency = EXCLUDED.max_concurrency, updated_at = EXCLUDED.updated_at WHERE jobs.queue.max_concurrency <> EXCLUDED.max_concurrency RETURNING name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs.queue",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8a3e3e069366254a4976ba7b7541e3fa185142f33f188b687682f1081c5f8337"
+}

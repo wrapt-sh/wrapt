@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.backfill.completed`.",
+  "properties": {
+    "key": {
+      "description": "Short key.",
+      "type": "string"
+    },
+    "object_kinds": {
+      "description": "The object kinds that were backfilled.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "objects": {
+      "description": "Objects written.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "source_id": {
+      "description": "Row id.",
+      "type": "string"
+    },
+    "started_at": {
+      "description": "When the backfill started.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "key",
+    "object_kinds",
+    "objects",
+    "started_at"
+  ],
+  "title": "BackfillCompletedV1",
+  "type": "object"
+}

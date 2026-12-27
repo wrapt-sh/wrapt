@@ -1,0 +1,12 @@
+# Build context limited to what the image reads (plan DT7b D6): the dbt project and the
+# profile. Editing scripts, tests or docs does not invalidate any layer.
+*
+!crates/modules/revenue/dbt/dbt_project.yml
+!crates/modules/revenue/dbt/models/
+!crates/modules/revenue/dbt/macros/
+!crates/modules/revenue/dbt/tests/
+!images/dbt/requirements.txt
+!images/dbt/profiles/profiles.yml
+**/target/
+**/logs/
+**/.env*

@@ -1,0 +1,22 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "maya@wrapt.example",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "mailto:maya@wrapt.example"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

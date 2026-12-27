@@ -1,0 +1,64 @@
+{
+  "$defs": {
+    "GoalModel": {
+      "description": "How a goal credits a lead to a campaign (PRD-12).",
+      "oneOf": [
+        {
+          "const": "first",
+          "description": "The campaign that touched the lead first.",
+          "type": "string"
+        },
+        {
+          "const": "influenced",
+          "description": "Every campaign that touched the lead.",
+          "type": "string"
+        },
+        {
+          "const": "last_non_direct",
+          "description": "The last touch that was not direct.",
+          "type": "string"
+        },
+        {
+          "const": "observational",
+          "description": "No attribution, only watching a metric.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `campaigns.goal.set`: the first goal of a campaign.",
+  "properties": {
+    "due_date": {
+      "description": "When it is judged, `YYYY-MM-DD`.",
+      "type": "string"
+    },
+    "metric_key": {
+      "description": "The catalog metric.",
+      "type": "string"
+    },
+    "model": {
+      "$ref": "#/$defs/GoalModel",
+      "description": "How leads are credited."
+    },
+    "target": {
+      "description": "The target.",
+      "format": "double",
+      "type": "number"
+    },
+    "version": {
+      "description": "The goal version.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "metric_key",
+    "model",
+    "target",
+    "due_date"
+  ],
+  "title": "GoalSetV1",
+  "type": "object"
+}

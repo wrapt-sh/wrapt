@@ -1,0 +1,33 @@
+---
+source: crates/modules/threads/api/tests/threads_api/contract.rs
+expression: roundtrip(&ready)
+---
+{
+  "attempt": 1,
+  "dirty": false,
+  "generation": 3,
+  "machine": {
+    "address": "172.30.4.9",
+    "harness": {
+      "skills": [
+        "wrapt-company",
+        "acme"
+      ],
+      "tools": [
+        "harness",
+        "gh"
+      ]
+    },
+    "id": "harness-m-th-12-g1-claim-a1",
+    "image": "wrapt-thread:wrapt-2026.10.18",
+    "limits": {
+      "cpus": 4,
+      "memory_mib": 16384
+    },
+    "started_at": "2026-10-25T09:00:00Z",
+    "zone": "local"
+  },
+  "state": "ready",
+  "transition": "attach",
+  "workspace_ref": "harness-ws-th-12-g1"
+}

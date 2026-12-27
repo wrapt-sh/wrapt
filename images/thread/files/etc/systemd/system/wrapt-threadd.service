@@ -1,0 +1,12 @@
+[Unit]
+Description=Wrapt thread daemon (agents, tmux and outbound console tunnel)
+After=wrapt-data-init.service docker.service
+Wants=docker.service
+
+[Service]
+ExecStart=/usr/local/bin/wrapt-threadd serve
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+slug: weekly_active_workspaces
+name: Weekly active workspaces
+source: product
+namespace: toucan
+type: unique
+unit: account
+event: { any_of: [import_started, quality_check_run, source_linked, report_generated] }
+grain: week

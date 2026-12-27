@@ -1,0 +1,86 @@
+# Two policies with separate selectors, because the runner and the thread pods share this
+# namespace. Neither selects every pod.
+#
+# Thread pods: no ingress. They reach the runner's two forward ports, DNS and the public
+# internet, never the cluster's or the company's private ranges.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wrapt-runner-threads
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      harness.kind: machine
+  policyTypes: ["Ingress", "Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: wrapt-runner
+      ports:
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8091
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+---
+# The runner pod: ingress on 8081 and 8091 from thread pods only. It dials the Kubernetes API,
+# Wrapt (core and console) and DNS. With a link service (Wrapt dials the runner) one more rule
+# lets the link port take connections from anywhere: a load balancer's source is not a pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wrapt-runner-controller
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: wrapt-runner
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              harness.kind: machine
+      ports:
+        - protocol: TCP
+          port: 8081
+        - protocol: TCP
+          port: 8091
+    {{- if .Values.linkService }}
+    - ports:
+        - protocol: TCP
+          port: 8097
+    {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.kubernetesApiPort }}
+        - protocol: TCP
+          port: {{ .Values.serverPort }}
+        - protocol: TCP
+          port: {{ .Values.consolePort }}

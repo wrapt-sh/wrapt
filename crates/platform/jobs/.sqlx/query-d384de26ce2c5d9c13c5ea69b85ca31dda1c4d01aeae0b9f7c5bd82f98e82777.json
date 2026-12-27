@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM jobs.job WHERE id IN ( SELECT id FROM jobs.job WHERE (state = 'completed' AND finished_at < $1) OR (state IN ('discarded', 'cancelled') AND finished_at < $2) ORDER BY finished_at LIMIT $3 FOR UPDATE SKIP LOCKED)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d384de26ce2c5d9c13c5ea69b85ca31dda1c4d01aeae0b9f7c5bd82f98e82777"
+}

@@ -1,0 +1,33 @@
+# Uploaded files (the local file store).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "wrapt.fullname" . }}-files
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if .Values.storage.className }}
+  storageClassName: {{ .Values.storage.className | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+---
+# Installed plugins.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "wrapt.fullname" . }}-plugins
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "wrapt.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- if .Values.storage.className }}
+  storageClassName: {{ .Values.storage.className | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: 1Gi

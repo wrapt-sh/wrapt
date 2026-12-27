@@ -1,0 +1,32 @@
+# Base authorization matrix of the web module (ADR-0009, ADR-0010, plan DT5 D9). Goals, virtual
+# events, channel rules and rebuilds are organisation-wide resources: members read and write
+# goals and virtual events, the `admin` action (channel rules, rebuilds) is administrators only,
+# and guests get `not_found` on org resources. Agent principals' write ban (403
+# agent_write_unavailable) is checked in the service. Run by tests/matrix.rs through
+# wrapt_testkit::authz::run_matrix.
+actions: [read, write, admin]
+rows:
+  - name: "admin outside the ACL on an org resource"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "admin in the ACL on an org resource"
+    principal: {"role": "admin", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "allow"}
+  - name: "member outside the ACL on an org resource"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "member in the ACL on an org resource"
+    principal: {"role": "member", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}
+  - name: "guest outside the ACL on an org resource"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": false, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "not_found", "write": "not_found", "admin": "not_found"}
+  - name: "guest in the ACL on an org resource"
+    principal: {"role": "guest", "kind": "session", "data_classes": [], "scopes": null, "agent": false, "in_acl": true, "groups": 0}
+    resource: {"module": "web", "visibility": "org", "data_class": null}
+    expect: {"read": "allow", "write": "allow", "admin": "forbidden"}

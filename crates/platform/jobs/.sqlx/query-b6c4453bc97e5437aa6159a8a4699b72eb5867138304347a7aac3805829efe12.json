@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs.schedule (id, name, source, cron, timezone, kind, args, queue, enabled, misfire, overlap, next_run_at, next_fire_local, actor, created_at, updated_at) VALUES ($1, $2, 'static', $3, $4, $5, $6, $7, true, $8, $9, $10, $11, $12, $13, $13)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6c4453bc97e5437aa6159a8a4699b72eb5867138304347a7aac3805829efe12"
+}

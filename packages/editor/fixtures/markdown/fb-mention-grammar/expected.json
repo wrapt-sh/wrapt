@@ -1,0 +1,36 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "maya@wrapt.example",
+          "marks": [
+            {
+              "type": "link",
+              "attrs": {
+                "href": "mailto:maya@wrapt.example"
+              }
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " @@x a@b and "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "handle": "ok"
+          }
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    }
+  ]
+}

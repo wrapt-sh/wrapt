@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "PauseCause": {
+      "description": "Why a loop is paused.",
+      "oneOf": [
+        {
+          "const": "manual",
+          "description": "A person paused it.",
+          "type": "string"
+        },
+        {
+          "const": "auto_failures",
+          "description": "Three consecutive failed runs (LOOP-FR-62).",
+          "type": "string"
+        },
+        {
+          "const": "permission_revoked",
+          "description": "The owner lost a declared permission (LOOP-FR-05).",
+          "type": "string"
+        },
+        {
+          "const": "frozen",
+          "description": "*Freeze loops* (LOOP-FR-63).",
+          "type": "string"
+        },
+        {
+          "const": "moving",
+          "description": "A move to another server froze the instance (OV4f): lifted when the move is cancelled.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `loops.loop.resumed`, version 2: the cause may be `moving` (OV4f, ADR-0125). The\nupcast from version 1 changes nothing.",
+  "properties": {
+    "previous_cause": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PauseCause"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The cause of the pause that ended."
+    }
+  },
+  "title": "LoopResumedV2",
+  "type": "object"
+}

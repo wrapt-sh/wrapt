@@ -1,0 +1,1458 @@
+[
+ {
+  "ref": "P-1",
+  "kind": "person",
+  "title": "Sofia Reyes",
+  "subtitle": "Billing engineer · Wrapt",
+  "keywords": [
+   "P-1"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "sofia.reyes@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-2",
+  "kind": "person",
+  "title": "Liam Brandt",
+  "subtitle": "Product manager · Wrapt",
+  "keywords": [
+   "P-2"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "liam.brandt@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-3",
+  "kind": "person",
+  "title": "Aiko Tanaka",
+  "subtitle": "Data engineer · Wrapt",
+  "keywords": [
+   "P-3"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "aiko.tanaka@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-4",
+  "kind": "person",
+  "title": "Mateo Silva",
+  "subtitle": "Infrastructure lead · Wrapt",
+  "keywords": [
+   "P-4"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "mateo.silva@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-5",
+  "kind": "person",
+  "title": "Priya Nair",
+  "subtitle": "Product designer · Wrapt",
+  "keywords": [
+   "P-5"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "priya.nair@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-6",
+  "kind": "person",
+  "title": "Noah Fischer",
+  "subtitle": "Security engineer · Wrapt",
+  "keywords": [
+   "P-6"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "noah.fischer@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-7",
+  "kind": "person",
+  "title": "Elena Petrova",
+  "subtitle": "Growth lead · Wrapt",
+  "keywords": [
+   "P-7"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "elena.petrova@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-8",
+  "kind": "person",
+  "title": "Jonas Weber",
+  "subtitle": "Mobile engineer · Wrapt",
+  "keywords": [
+   "P-8"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "jonas.weber@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-9",
+  "kind": "person",
+  "title": "Chloe Martin",
+  "subtitle": "Customer success manager · Wrapt",
+  "keywords": [
+   "P-9"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "chloe.martin@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-10",
+  "kind": "person",
+  "title": "Omar Haddad",
+  "subtitle": "Account executive · Wrapt",
+  "keywords": [
+   "P-10"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "omar.haddad@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-11",
+  "kind": "person",
+  "title": "Hana Kowalski",
+  "subtitle": "Recruiter · Wrapt",
+  "keywords": [
+   "P-11"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "hana.kowalski@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-12",
+  "kind": "person",
+  "title": "Tomas Novak",
+  "subtitle": "Backend engineer · Wrapt",
+  "keywords": [
+   "P-12"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "tomas.novak@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-13",
+  "kind": "person",
+  "title": "Mia Lindqvist",
+  "subtitle": "Analytics lead · Wrapt",
+  "keywords": [
+   "P-13"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "mia.lindqvist@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-14",
+  "kind": "person",
+  "title": "Daniel Okafor",
+  "subtitle": "Support lead · Wrapt",
+  "keywords": [
+   "P-14"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "daniel.okafor@wrapt-co.example"
+  ],
+  "updated_at": "2026-09-01T10:00:00Z"
+ },
+ {
+  "ref": "P-15",
+  "kind": "person",
+  "title": "Sofia Marchetti",
+  "subtitle": "Head of operations · Northwind Traders",
+  "keywords": [
+   "P-15"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "sofia.marchetti@northwind.example"
+  ],
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "P-16",
+  "kind": "person",
+  "title": "Liam O'Connor",
+  "subtitle": "Analytics director · Bluefin Analytics",
+  "keywords": [
+   "P-16"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "liam.oconnor@bluefin.example"
+  ],
+  "updated_at": "2026-10-12T10:00:00Z"
+ },
+ {
+  "ref": "P-17",
+  "kind": "person",
+  "title": "Thijs de Vries",
+  "subtitle": "Finance controller · Northwind Traders",
+  "keywords": [
+   "P-17"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "thijs.devries@northwind.example"
+  ],
+  "updated_at": "2026-08-07T10:00:00Z"
+ },
+ {
+  "ref": "P-18",
+  "kind": "person",
+  "title": "Ines Carvalho",
+  "subtitle": "Operations lead · Southwind Logistics",
+  "keywords": [
+   "P-18"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "ines.carvalho@southwind.example"
+  ],
+  "updated_at": "2026-10-09T10:00:00Z"
+ },
+ {
+  "ref": "P-19",
+  "kind": "person",
+  "title": "Rui Almeida",
+  "subtitle": "Former champion · Southwind Logistics",
+  "keywords": [
+   "P-19"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "rui.almeida@southwind.example"
+  ],
+  "updated_at": "2026-09-02T10:00:00Z"
+ },
+ {
+  "ref": "P-20",
+  "kind": "person",
+  "title": "Yara Haddad",
+  "subtitle": "VP engineering · Skyhaul Cargo",
+  "keywords": [
+   "P-20"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "yara.haddad@skyhaul.example"
+  ],
+  "updated_at": "2026-05-05T10:00:00Z"
+ },
+ {
+  "ref": "P-21",
+  "kind": "person",
+  "title": "Peter Lang",
+  "subtitle": "Integration engineer · Skyhaul Cargo",
+  "keywords": [
+   "P-21"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "peter.lang@skyhaul.example"
+  ],
+  "updated_at": "2026-05-04T10:00:00Z"
+ },
+ {
+  "ref": "P-22",
+  "kind": "person",
+  "title": "Dana Whitfield",
+  "subtitle": "Chief of staff · Bluefin Analytics",
+  "keywords": [
+   "P-22"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "dana.whitfield@bluefin.example"
+  ],
+  "updated_at": "2026-04-14T10:00:00Z"
+ },
+ {
+  "ref": "P-23",
+  "kind": "person",
+  "title": "Zoë Müller",
+  "subtitle": "Head of data · Münchner Verkehrsbetriebe",
+  "keywords": [
+   "P-23"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "zoe.mueller@mvb.example"
+  ],
+  "updated_at": "2026-09-06T10:00:00Z"
+ },
+ {
+  "ref": "P-24",
+  "kind": "person",
+  "title": "José Álvarez",
+  "subtitle": "Mobile product owner · Alpenglow Outdoor",
+  "keywords": [
+   "P-24"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "jose.alvarez@alpenglow.example"
+  ],
+  "updated_at": "2026-03-03T10:00:00Z"
+ },
+ {
+  "ref": "P-25",
+  "kind": "person",
+  "title": "Renée Dubois",
+  "subtitle": "Owner · Café Lumière",
+  "keywords": [
+   "P-25"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "renee.dubois@cafelumiere.example"
+  ],
+  "updated_at": "2025-10-21T10:00:00Z"
+ },
+ {
+  "ref": "P-26",
+  "kind": "person",
+  "title": "Marta Kowal",
+  "subtitle": "Operations manager · Meridian Foods",
+  "keywords": [
+   "P-26"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "marta.kowal@meridian.example"
+  ],
+  "updated_at": "2026-09-12T10:00:00Z"
+ },
+ {
+  "ref": "P-27",
+  "kind": "person",
+  "title": "Hugo Lindgren",
+  "subtitle": "Practice manager · Cobalt Dental",
+  "keywords": [
+   "P-27"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "hugo.lindgren@cobalt.example"
+  ],
+  "updated_at": "2026-02-24T10:00:00Z"
+ },
+ {
+  "ref": "P-28",
+  "kind": "person",
+  "title": "Nadia Rahman",
+  "subtitle": "Chief digital officer · Sapphire Retail",
+  "keywords": [
+   "P-28"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "nadia.rahman@sapphire.example"
+  ],
+  "updated_at": "2026-10-14T10:00:00Z"
+ },
+ {
+  "ref": "P-29",
+  "kind": "person",
+  "title": "Victor Okoye",
+  "subtitle": "Procurement lead · Sapphire Retail",
+  "keywords": [
+   "P-29"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "victor.okoye@sapphire.example"
+  ],
+  "updated_at": "2026-10-02T10:00:00Z"
+ },
+ {
+  "ref": "P-30",
+  "kind": "person",
+  "title": "Ellen Marsh",
+  "subtitle": "Controller · Harborline Shipping",
+  "keywords": [
+   "P-30"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "ellen.marsh@harborline.example"
+  ],
+  "updated_at": "2026-06-11T10:00:00Z"
+ },
+ {
+  "ref": "P-31",
+  "kind": "person",
+  "title": "Kenji Mori",
+  "subtitle": "Head of billing · Tidewater Energy",
+  "keywords": [
+   "P-31"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "kenji.mori@tidewater.example"
+  ],
+  "updated_at": "2026-08-02T10:00:00Z"
+ },
+ {
+  "ref": "P-32",
+  "kind": "person",
+  "title": "Aisha Bello",
+  "subtitle": "Compliance officer · Juniper Health",
+  "keywords": [
+   "P-32"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "aisha.bello@juniper.example"
+  ],
+  "updated_at": "2026-04-20T10:00:00Z"
+ },
+ {
+  "ref": "P-33",
+  "kind": "person",
+  "title": "Gustav Berg",
+  "subtitle": "IT procurement · Granite Peak Bank",
+  "keywords": [
+   "P-33"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "gustav.berg@granitepeak.example"
+  ],
+  "updated_at": "2026-07-21T10:00:00Z"
+ },
+ {
+  "ref": "P-34",
+  "kind": "person",
+  "title": "Lucia Fontana",
+  "subtitle": "Head of growth · Lantern Learning",
+  "keywords": [
+   "P-34"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "lucia.fontana@lantern.example"
+  ],
+  "updated_at": "2026-01-19T10:00:00Z"
+ },
+ {
+  "ref": "P-35",
+  "kind": "person",
+  "title": "Ravi Menon",
+  "subtitle": "Partnerships manager · Nimbus Telecom",
+  "keywords": [
+   "P-35"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "ravi.menon@nimbus.example"
+  ],
+  "updated_at": "2026-02-08T10:00:00Z"
+ },
+ {
+  "ref": "P-36",
+  "kind": "person",
+  "title": "Katarina Horvat",
+  "subtitle": "Principal consultant · Umbra Security",
+  "keywords": [
+   "P-36"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "katarina.horvat@umbra.example"
+  ],
+  "updated_at": "2026-09-16T10:00:00Z"
+ },
+ {
+  "ref": "P-37",
+  "kind": "person",
+  "title": "Felix Brandt",
+  "subtitle": "Subscriptions manager · Quillstone Publishing",
+  "keywords": [
+   "P-37"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "felix.brandt@quillstone.example"
+  ],
+  "updated_at": "2025-11-30T10:00:00Z"
+ },
+ {
+  "ref": "P-38",
+  "kind": "person",
+  "title": "Maya Okonkwo",
+  "subtitle": "Operations director · Vantage Staffing",
+  "keywords": [
+   "P-38"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "maya.okonkwo@vantage.example"
+  ],
+  "updated_at": "2026-07-24T10:00:00Z"
+ },
+ {
+  "ref": "P-39",
+  "kind": "person",
+  "title": "Sven Larsen",
+  "subtitle": "Studio producer · Foxglove Studios",
+  "keywords": [
+   "P-39"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "sven.larsen@foxglove.example"
+  ],
+  "updated_at": "2025-05-26T10:00:00Z"
+ },
+ {
+  "ref": "P-40",
+  "kind": "person",
+  "title": "Tamar Levi",
+  "subtitle": "Associate · Opal Ventures",
+  "keywords": [
+   "P-40"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "pii_emails": [
+   "tamar.levi@opal.example"
+  ],
+  "updated_at": "2025-09-17T10:00:00Z"
+ },
+ {
+  "ref": "C-1",
+  "kind": "company",
+  "title": "Northwind Traders",
+  "subtitle": "northwind-traders.example · Negotiation",
+  "keywords": [
+   "C-1",
+   "northwind-traders.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "negotiation"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "C-2",
+  "kind": "company",
+  "title": "Southwind Logistics",
+  "subtitle": "southwind-logistics.example · Pilot",
+  "keywords": [
+   "C-2",
+   "southwind-logistics.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "pilot"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T10:00:00Z"
+ },
+ {
+  "ref": "C-3",
+  "kind": "company",
+  "title": "Skyhaul Cargo",
+  "subtitle": "skyhaul-cargo.example",
+  "keywords": [
+   "C-3",
+   "ORBITAL-FREIGHT",
+   "skyhaul-cargo.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-05-05T10:00:00Z"
+ },
+ {
+  "ref": "C-4",
+  "kind": "company",
+  "title": "Bluefin Analytics",
+  "subtitle": "bluefin-analytics.example",
+  "keywords": [
+   "C-4",
+   "bluefin-analytics.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T10:00:00Z"
+ },
+ {
+  "ref": "C-5",
+  "kind": "company",
+  "title": "Cobalt Dental",
+  "subtitle": "cobalt-dental.example",
+  "keywords": [
+   "C-5",
+   "cobalt-dental.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-24T10:00:00Z"
+ },
+ {
+  "ref": "C-6",
+  "kind": "company",
+  "title": "Meridian Foods",
+  "subtitle": "meridian-foods.example",
+  "keywords": [
+   "C-6",
+   "meridian-foods.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-12T10:00:00Z"
+ },
+ {
+  "ref": "C-7",
+  "kind": "company",
+  "title": "Café Lumière",
+  "subtitle": "cafe-lumiere.example",
+  "keywords": [
+   "C-7",
+   "cafe-lumiere.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-21T10:00:00Z"
+ },
+ {
+  "ref": "C-8",
+  "kind": "company",
+  "title": "Münchner Verkehrsbetriebe",
+  "subtitle": "munchner-verkehrsbetriebe.example · Pilot",
+  "keywords": [
+   "C-8",
+   "MVB-MUC",
+   "munchner-verkehrsbetriebe.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "pilot"
+  },
+  "lang": "german",
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T10:00:00Z"
+ },
+ {
+  "ref": "C-9",
+  "kind": "company",
+  "title": "Harborline Shipping",
+  "subtitle": "harborline-shipping.example",
+  "keywords": [
+   "C-9",
+   "harborline-shipping.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-11T10:00:00Z"
+ },
+ {
+  "ref": "C-10",
+  "kind": "company",
+  "title": "Quillstone Publishing",
+  "subtitle": "quillstone-publishing.example",
+  "keywords": [
+   "C-10",
+   "quillstone-publishing.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-11-30T10:00:00Z"
+ },
+ {
+  "ref": "C-11",
+  "kind": "company",
+  "title": "Tidewater Energy",
+  "subtitle": "tidewater-energy.example · Qualified",
+  "keywords": [
+   "C-11",
+   "tidewater-energy.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "qualified"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-02T10:00:00Z"
+ },
+ {
+  "ref": "C-12",
+  "kind": "company",
+  "title": "Juniper Health",
+  "subtitle": "juniper-health.example · Negotiation",
+  "keywords": [
+   "C-12",
+   "juniper-health.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "negotiation"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-20T10:00:00Z"
+ },
+ {
+  "ref": "C-13",
+  "kind": "company",
+  "title": "Redwood Logistics",
+  "subtitle": "redwood-logistics.example",
+  "keywords": [
+   "C-13",
+   "redwood-logistics.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-07-14T10:00:00Z"
+ },
+ {
+  "ref": "C-14",
+  "kind": "company",
+  "title": "Alpenglow Outdoor",
+  "subtitle": "alpenglow-outdoor.example · Proposal",
+  "keywords": [
+   "C-14",
+   "alpenglow-outdoor.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "proposal"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-03T10:00:00Z"
+ },
+ {
+  "ref": "C-15",
+  "kind": "company",
+  "title": "Foxglove Studios",
+  "subtitle": "foxglove-studios.example",
+  "keywords": [
+   "C-15",
+   "foxglove-studios.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-05-26T10:00:00Z"
+ },
+ {
+  "ref": "C-16",
+  "kind": "company",
+  "title": "Granite Peak Bank",
+  "subtitle": "granite-peak-bank.example · Stalled",
+  "keywords": [
+   "C-16",
+   "granite-peak-bank.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "stalled"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-21T10:00:00Z"
+ },
+ {
+  "ref": "C-17",
+  "kind": "company",
+  "title": "Lantern Learning",
+  "subtitle": "lantern-learning.example · Proposal",
+  "keywords": [
+   "C-17",
+   "lantern-learning.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "proposal"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-01-19T10:00:00Z"
+ },
+ {
+  "ref": "C-18",
+  "kind": "company",
+  "title": "Maple & Finch",
+  "subtitle": "maple-finch.example",
+  "keywords": [
+   "C-18",
+   "maple-finch.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2024-12-02T10:00:00Z"
+ },
+ {
+  "ref": "C-19",
+  "kind": "company",
+  "title": "Nimbus Telecom",
+  "subtitle": "nimbus-telecom.example · Proposal",
+  "keywords": [
+   "C-19",
+   "NIMBUS-OLD",
+   "nimbus-telecom.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "proposal"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-08T10:00:00Z"
+ },
+ {
+  "ref": "C-20",
+  "kind": "company",
+  "title": "Opal Ventures",
+  "subtitle": "opal-ventures.example",
+  "keywords": [
+   "C-20",
+   "opal-ventures.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-09-17T10:00:00Z"
+ },
+ {
+  "ref": "C-21",
+  "kind": "company",
+  "title": "Pinecrest Realty",
+  "subtitle": "pinecrest-realty.example",
+  "keywords": [
+   "C-21",
+   "pinecrest-realty.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-03-25T10:00:00Z"
+ },
+ {
+  "ref": "C-22",
+  "kind": "company",
+  "title": "Sapphire Retail",
+  "subtitle": "sapphire-retail.example · Negotiation",
+  "keywords": [
+   "C-22",
+   "sapphire-retail.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "negotiation"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T10:00:00Z"
+ },
+ {
+  "ref": "C-23",
+  "kind": "company",
+  "title": "Terracotta Tours",
+  "subtitle": "terracotta-tours.example",
+  "keywords": [
+   "C-23",
+   "terracotta-tours.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-12-09T10:00:00Z"
+ },
+ {
+  "ref": "C-24",
+  "kind": "company",
+  "title": "Umbra Security",
+  "subtitle": "umbra-security.example",
+  "keywords": [
+   "C-24",
+   "umbra-security.example"
+  ],
+  "facets": {
+   "status": "active"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-16T10:00:00Z"
+ },
+ {
+  "ref": "C-25",
+  "kind": "company",
+  "title": "Vantage Staffing",
+  "subtitle": "vantage-staffing.example · Qualified",
+  "keywords": [
+   "C-25",
+   "vantage-staffing.example"
+  ],
+  "facets": {
+   "status": "active",
+   "stage": "qualified"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-24T10:00:00Z"
+ },
+ {
+  "ref": "D-1",
+  "kind": "deal",
+  "title": "Northwind Traders",
+  "subtitle": "Deal · Negotiation",
+  "keywords": [
+   "D-1"
+  ],
+  "facets": {
+   "stage": "negotiation",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-18T10:00:00Z"
+ },
+ {
+  "ref": "D-2",
+  "kind": "deal",
+  "title": "Southwind Logistics",
+  "subtitle": "Deal · Pilot",
+  "keywords": [
+   "D-2"
+  ],
+  "facets": {
+   "stage": "pilot",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-09T10:00:00Z"
+ },
+ {
+  "ref": "D-3",
+  "kind": "deal",
+  "title": "Sapphire Retail",
+  "subtitle": "Deal · Negotiation",
+  "keywords": [
+   "D-3",
+   "PRJ-ATLAS"
+  ],
+  "facets": {
+   "stage": "negotiation",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-14T10:00:00Z"
+ },
+ {
+  "ref": "D-4",
+  "kind": "deal",
+  "title": "Bluefin Analytics",
+  "subtitle": "Deal · Won",
+  "keywords": [
+   "D-4"
+  ],
+  "facets": {
+   "stage": "won",
+   "status": "won"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-27T10:00:00Z"
+ },
+ {
+  "ref": "D-5",
+  "kind": "deal",
+  "title": "Münchner Verkehrsbetriebe",
+  "subtitle": "Deal · Pilot",
+  "keywords": [
+   "D-5"
+  ],
+  "facets": {
+   "stage": "pilot",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T10:00:00Z"
+ },
+ {
+  "ref": "D-6",
+  "kind": "deal",
+  "title": "Tidewater Energy",
+  "subtitle": "Deal · Qualified",
+  "keywords": [
+   "D-6"
+  ],
+  "facets": {
+   "stage": "qualified",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-08-02T10:00:00Z"
+ },
+ {
+  "ref": "D-7",
+  "kind": "deal",
+  "title": "Granite Peak Bank",
+  "subtitle": "Deal · Stalled",
+  "keywords": [
+   "D-7"
+  ],
+  "facets": {
+   "stage": "stalled",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-21T10:00:00Z"
+ },
+ {
+  "ref": "D-8",
+  "kind": "deal",
+  "title": "Meridian Foods",
+  "subtitle": "Deal · Won",
+  "keywords": [
+   "D-8"
+  ],
+  "facets": {
+   "stage": "won",
+   "status": "won"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-12T10:00:00Z"
+ },
+ {
+  "ref": "D-9",
+  "kind": "deal",
+  "title": "Alpenglow Outdoor",
+  "subtitle": "Deal · Proposal",
+  "keywords": [
+   "D-9"
+  ],
+  "facets": {
+   "stage": "proposal",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-03-03T10:00:00Z"
+ },
+ {
+  "ref": "D-10",
+  "kind": "deal",
+  "title": "Cobalt Dental",
+  "subtitle": "Deal · Lost",
+  "keywords": [
+   "D-10"
+  ],
+  "facets": {
+   "stage": "lost",
+   "status": "lost"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-24T10:00:00Z"
+ },
+ {
+  "ref": "D-11",
+  "kind": "deal",
+  "title": "Nimbus Telecom",
+  "subtitle": "Deal · Proposal",
+  "keywords": [
+   "D-11"
+  ],
+  "facets": {
+   "stage": "proposal",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-08T10:00:00Z"
+ },
+ {
+  "ref": "D-12",
+  "kind": "deal",
+  "title": "Vantage Staffing",
+  "subtitle": "Deal · Qualified",
+  "keywords": [
+   "D-12"
+  ],
+  "facets": {
+   "stage": "qualified",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-07-24T10:00:00Z"
+ },
+ {
+  "ref": "D-13",
+  "kind": "deal",
+  "title": "Harborline Shipping",
+  "subtitle": "Deal · Won",
+  "keywords": [
+   "D-13"
+  ],
+  "facets": {
+   "stage": "won",
+   "status": "won"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-06-11T10:00:00Z"
+ },
+ {
+  "ref": "D-14",
+  "kind": "deal",
+  "title": "Lantern Learning",
+  "subtitle": "Deal · Proposal",
+  "keywords": [
+   "D-14"
+  ],
+  "facets": {
+   "stage": "proposal",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-01-19T10:00:00Z"
+ },
+ {
+  "ref": "D-15",
+  "kind": "deal",
+  "title": "Juniper Health",
+  "subtitle": "Deal · Negotiation",
+  "keywords": [
+   "D-15"
+  ],
+  "facets": {
+   "stage": "negotiation",
+   "status": "open"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-20T10:00:00Z"
+ }
+]

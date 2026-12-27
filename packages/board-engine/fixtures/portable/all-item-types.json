@@ -1,0 +1,187 @@
+{
+  "format": "harness-board",
+  "version": 1,
+  "items": [
+    {
+      "id": "stkAAAAAAAA1",
+      "t": "sticky",
+      "x": 0,
+      "y": 0,
+      "w": 200,
+      "h": 200,
+      "r": 0,
+      "s": { "fill": "light_yellow" },
+      "d": { "tags": ["launch", "pricing"] },
+      "text": "Ship the **pricing** page",
+      "z": "a0"
+    },
+    {
+      "id": "txtAAAAAAAA1",
+      "t": "text",
+      "x": 240,
+      "y": 0,
+      "w": 260,
+      "h": 48,
+      "r": 0,
+      "s": { "fs": 24, "align": "left" },
+      "d": {},
+      "text": "Q4 experiments",
+      "z": "a1"
+    },
+    {
+      "id": "shpAAAAAAAA1",
+      "t": "shape",
+      "x": 540,
+      "y": 0,
+      "w": 160,
+      "h": 120,
+      "r": 15,
+      "s": { "shape": "ellipse", "fill": "light_blue", "stroke": "#3a3c43" },
+      "d": {},
+      "text": "Idea",
+      "z": "a2"
+    },
+    {
+      "id": "crdAAAAAAAA1",
+      "t": "card",
+      "x": 0,
+      "y": 260,
+      "w": 280,
+      "h": 120,
+      "r": 0,
+      "s": {},
+      "d": { "status": "todo" },
+      "text": "Write the launch email\n- draft\n- review",
+      "z": "a3"
+    },
+    {
+      "id": "rfcAAAAAAAA1",
+      "t": "ref_card",
+      "x": 320,
+      "y": 260,
+      "w": 280,
+      "h": 72,
+      "r": 0,
+      "s": {},
+      "d": { "ref": "T-12", "title": "Fix the login redirect" },
+      "text": "",
+      "z": "a4"
+    },
+    {
+      "id": "frmAAAAAAAA1",
+      "t": "frame",
+      "x": 0,
+      "y": 440,
+      "w": 640,
+      "h": 360,
+      "r": 0,
+      "s": {},
+      "d": { "title": "Launch plan" },
+      "text": "",
+      "z": "a5",
+      "pr": "a0"
+    },
+    {
+      "id": "imgAAAAAAAA1",
+      "t": "image",
+      "x": 700,
+      "y": 260,
+      "w": 240,
+      "h": 160,
+      "r": 0,
+      "s": {},
+      "d": { "file": "asset-0001", "alt": "Wireframe" },
+      "text": "",
+      "z": "a6",
+      "lock": true
+    },
+    {
+      "id": "filAAAAAAAA1",
+      "t": "file",
+      "x": 700,
+      "y": 460,
+      "w": 220,
+      "h": 64,
+      "r": 0,
+      "s": {},
+      "d": {
+        "file": "asset-0002",
+        "name": "brief.pdf",
+        "size": 48213,
+        "mime": "application/pdf"
+      },
+      "text": "",
+      "z": "a7"
+    },
+    {
+      "id": "strAAAAAAAA1",
+      "t": "stroke",
+      "x": 700,
+      "y": 560,
+      "w": 120,
+      "h": 40,
+      "r": 0,
+      "s": { "color": "red", "width": 3 },
+      "d": { "pts": [0, 0, 30, 20, 120, 40], "bw": 120, "bh": 40 },
+      "text": "",
+      "z": "a8"
+    },
+    {
+      "id": "embAAAAAAAA1",
+      "t": "embed",
+      "x": 980,
+      "y": 0,
+      "w": 320,
+      "h": 180,
+      "r": 0,
+      "s": {},
+      "d": {
+        "url": "https://video.example/watch?v=demo",
+        "title": "Demo walkthrough",
+        "description": "A two minute tour of the new board.",
+        "site": "video.example"
+      },
+      "text": "",
+      "z": "a9"
+    },
+    {
+      "id": "tblAAAAAAAA1",
+      "t": "table",
+      "x": 980,
+      "y": 260,
+      "w": 300,
+      "h": 120,
+      "r": 0,
+      "s": { "header": true },
+      "d": {
+        "cells": [
+          ["Plan", "Price"],
+          ["Team", "12"]
+        ],
+        "widths": [160, 140]
+      },
+      "text": "",
+      "z": "aA"
+    },
+    {
+      "id": "cnnAAAAAAAA1",
+      "t": "connector",
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "r": 0,
+      "s": {},
+      "d": {},
+      "text": "",
+      "z": "aB",
+      "c": {
+        "a": { "i": "stkAAAAAAAA1", "s": "r", "o": 0.5, "pt": [200, 100] },
+        "b": { "i": "txtAAAAAAAA1", "s": "l", "o": 0.5, "pt": [240, 24] },
+        "shape": "straight",
+        "ah": "none",
+        "bh": "arrow"
+      }
+    }
+  ]
+}

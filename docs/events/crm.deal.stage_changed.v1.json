@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "StageKind": {
+      "description": "What a stage means.",
+      "oneOf": [
+        {
+          "const": "open",
+          "description": "A working stage.",
+          "type": "string"
+        },
+        {
+          "const": "won",
+          "description": "The won column.",
+          "type": "string"
+        },
+        {
+          "const": "lost",
+          "description": "The lost column.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `crm.deal.stage_changed`.",
+  "properties": {
+    "from_kind": {
+      "$ref": "#/$defs/StageKind",
+      "description": "The previous stage kind."
+    },
+    "from_stage": {
+      "description": "The previous stage key.",
+      "type": "string"
+    },
+    "to_kind": {
+      "$ref": "#/$defs/StageKind",
+      "description": "The new stage kind."
+    },
+    "to_stage": {
+      "description": "The new stage key.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "from_stage",
+    "to_stage",
+    "from_kind",
+    "to_kind"
+  ],
+  "title": "DealStageChangedV1",
+  "type": "object"
+}

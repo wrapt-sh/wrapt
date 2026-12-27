@@ -1,0 +1,43 @@
+# Weekly work digest (PRD-05 §5.10): a coded `workflow` that writes one note per week with
+# what changed in Tasks and Notes. The body arrives with the workflow class (AG7 G5).
+id = "weekly_digest"
+rev = 1
+name = "Weekly work digest"
+description = "Every Monday morning, writes a note that lists the tasks and notes that changed in the past week."
+class = "workflow"
+
+[trigger]
+cron = "0 8 * * 1"
+timezone = "UTC"
+catch_up = "none"
+
+[writes]
+tools = ["notes.create"]
+
+[output]
+policy = "direct"
+task_mode = "suggest"
+
+[requires]
+modules = ["notes"]
+
+[[inputs]]
+name = "space"
+type = "string"
+required = true
+description = "The id of the Notes space the digest note is created in."
+
+[[inputs]]
+name = "parent"
+type = "string"
+required = false
+description = "An optional parent page for the digest note."
+
+[[inputs]]
+name = "period_days"
+type = "integer"
+required = false
+default = 7
+min = 1
+max = 90
+description = "How many days back the digest looks."

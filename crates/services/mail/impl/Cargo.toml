@@ -1,0 +1,56 @@
+[package]
+name = "wrapt-mail"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[features]
+# `testing::{ScriptedTransport, Mailpit}` for this crate's and other crates' tests. Off by default.
+# rustls: the workspace reqwest has no crypto provider of its own (`rustls-no-provider`); the
+# Mailpit client installs ring, as wrapt-identity and the CLI do.
+testing = ["dep:reqwest", "dep:rustls"]
+
+[dependencies]
+wrapt-mail-api = { path = "../api" }
+wrapt-config = { path = "../../../platform/config" }
+wrapt-core = { path = "../../../platform/core", features = ["sqlx"] }
+wrapt-db = { path = "../../../platform/db" }
+wrapt-jobs = { path = "../../../platform/jobs" }
+wrapt-privacy-api = { path = "../../privacy/api" }
+async-trait.workspace = true
+aws-config.workspace = true
+aws-credential-types.workspace = true
+aws-sdk-sesv2.workspace = true
+aws-smithy-http-client.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+jiff.workspace = true
+lettre.workspace = true
+reqwest = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
+
+[dev-dependencies]
+# The crate's own integration tests use the `testing` feature.
+wrapt-mail = { path = ".", features = ["testing"] }
+wrapt-testkit = { path = "../../../platform/testkit", features = ["jobs"] }
+base64.workspace = true
+proptest.workspace = true
+rstest.workspace = true
+tokio = { workspace = true, features = ["net", "io-util", "test-util"] }
+wiremock.workspace = true
+
+[lints]
+workspace = true

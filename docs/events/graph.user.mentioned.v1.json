@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `graph.user.mentioned` (version 1).",
+  "properties": {
+    "field": {
+      "description": "The field that mentions them.",
+      "type": "string"
+    },
+    "user_id": {
+      "description": "The mentioned user.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user_id",
+    "field"
+  ],
+  "title": "UserMentionedV1",
+  "type": "object"
+}

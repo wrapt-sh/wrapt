@@ -1,0 +1,6 @@
+#!/bin/sh
+# CI shim (OV4f): runs pg_dump from the postgres:17.11 image so a runner without the Postgres client
+# tools can run the move's tests (WRAPT_TEST_PG_BIN points at this directory). The connection comes
+# from the environment (names only here: docker takes each value from this process's environment),
+# the data streams through stdin and stdout, so no file is shared with the container.
+exec docker run --rm -i --network host -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:17.11 pg_dump "$@"

@@ -1,0 +1,27 @@
+# The move's end-to-end tests (OV4f) each run a whole move, whose `pg_restore` takes every object
+# of the dumped schemas as one transaction (about half of Postgres' default lock table); two at a
+# time fit, three do not ("out of shared memory", `max_locks_per_transaction`).
+[test-groups]
+move-end-to-end = { max-threads = 2 }
+
+[[profile.default.overrides]]
+filter = 'binary(relocation) & test(/^(source|lifecycle|switch|fallback|reopen|moved|matrix|secrets|gaps)::/)'
+test-group = 'move-end-to-end'
+
+[[profile.ci.overrides]]
+filter = 'binary(relocation) & test(/^(source|lifecycle|switch|fallback|reopen|moved|matrix|secrets|gaps)::/)'
+test-group = 'move-end-to-end'
+
+[profile.ci]
+retries = 2
+fail-fast = false
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+[profile.ci.junit]
+path = "junit.xml"
+
+# The DT3b integration tests build a large ClickHouse fixture (identity, sessions, dictionaries);
+# on the CI runner they take 90-120 s, so they need more than the profile's 120 s.
+[[profile.ci.overrides]]
+filter = 'binary_id(wrapt-app::analytics) & test(/^analytics_dt3b_integration::/)'
+slow-timeout = { period = "60s", terminate-after = 8 }

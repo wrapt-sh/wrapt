@@ -1,0 +1,30 @@
+---
+source: crates/modules/analytics/impl/src/catalog/describe.rs
+expression: sentences
+---
+[
+  [
+    "conversion",
+    "Share of accounts with import_started within 7 days after workspace_created, weekly"
+  ],
+  [
+    "ratio",
+    "Ratio of count of quality_check_passed to count of quality_check_passed or quality_check_failed, daily"
+  ],
+  [
+    "unique",
+    "Unique accounts with import_started, quality_check_run, source_linked or report_generated, weekly"
+  ],
+  [
+    "revenue_conversion",
+    "Share of accounts with a first payment within 45 days after workspace_created, daily"
+  ],
+  [
+    "new_mrr",
+    "Sum of mrr_delta_cents over revenue facts (facts view) by account where kind is new, daily"
+  ],
+  [
+    "retention",
+    "Share of accounts with import_started between 7 days and 2 weeks after workspace_created, weekly"
+  ]
+]

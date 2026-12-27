@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "DriverMode": {
+      "description": "Who holds the agent session (threadd's single-driver lock, ADR-0052 decision 3).",
+      "oneOf": [
+        {
+          "const": "none",
+          "description": "Nobody; no driver process runs.",
+          "type": "string"
+        },
+        {
+          "const": "chat",
+          "description": "The headless chat driver.",
+          "type": "string"
+        },
+        {
+          "const": "console",
+          "description": "The terminal UI in the console.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.driver_changed`: the driver in charge of the agent changed (reported by the\ndriver, never assumed from a request).",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/DriverMode",
+      "description": "The driver before."
+    },
+    "to": {
+      "$ref": "#/$defs/DriverMode",
+      "description": "The driver now."
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "title": "ThreadDriverChangedV1",
+  "type": "object"
+}

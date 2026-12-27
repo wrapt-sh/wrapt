@@ -1,0 +1,35 @@
+{
+  "plugin": {
+    "id": "meta-ads-connector",
+    "name": "Meta Ads connector",
+    "version": "0.1.0",
+    "kind": "connector",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/meta-ads-connector",
+    "description": "Read-only Meta Ads import: daily campaign and ad-set spend, impressions, clicks and reach for Campaigns, through the Graph API (ads_read only).",
+    "removable": true,
+    "core": false,
+    "opt_in": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "impl_crate": "crates/services/integrations/meta_ads",
+    "legacy_module": "meta_ads"
+  },
+  "permissions": {
+    "egress": [
+      "graph.facebook.com"
+    ],
+    "secrets": [
+      "access_token"
+    ]
+  }
+}

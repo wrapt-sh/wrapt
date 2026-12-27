@@ -1,0 +1,11 @@
+{
+ "format": "harness-board",
+ "version": 1,
+ "template": {
+  "id": "blank",
+  "title": "Blank board",
+  "description": "An empty canvas.",
+  "category": "All"
+ },
+ "items": []
+}

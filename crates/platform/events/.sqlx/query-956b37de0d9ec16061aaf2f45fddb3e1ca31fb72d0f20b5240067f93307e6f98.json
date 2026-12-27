@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE events.dead_letter SET resolved_at=now() WHERE id=$1 AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "956b37de0d9ec16061aaf2f45fddb3e1ca31fb72d0f20b5240067f93307e6f98"
+}

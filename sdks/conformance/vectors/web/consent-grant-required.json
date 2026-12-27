@@ -1,0 +1,108 @@
+{
+  "name": "consent-grant-required",
+  "description": "consent_required: nothing is sent before consent; the grant produces a $consent evidence record and then events",
+  "targets": ["web"],
+  "policy": {
+    "mode": "consent_required",
+    "version": 3
+  },
+  "config": {
+    "mode": "web",
+    "release": "2026.10.1",
+    "environment": "staging"
+  },
+  "page": {
+    "url": "/"
+  },
+  "calls": [
+    {
+      "method": "track",
+      "args": ["before_consent"]
+    },
+    {
+      "method": "consent",
+      "args": [
+        {
+          "analytics": true,
+          "ad_storage": false
+        }
+      ]
+    },
+    {
+      "method": "track",
+      "args": [
+        "after_consent",
+        {
+          "n": 1
+        }
+      ]
+    },
+    {
+      "method": "flush",
+      "args": []
+    }
+  ],
+  "expect": {
+    "messages": [
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "event": "$consent",
+        "properties": {
+          "previous": "<any>",
+          "current": "<any>",
+          "mode": "consent_required",
+          "policy_version": 3,
+          "source": "api"
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "web",
+            "release": "2026.10.1",
+            "environment": "staging",
+            "evidence": true
+          },
+          "page": "<any>",
+          "screen": "<any>",
+          "locale": "<any>",
+          "consent": "<any>"
+        }
+      },
+      {
+        "type": "track",
+        "messageId": "<uuidv7>",
+        "timestamp": "<iso8601>",
+        "event": "after_consent",
+        "properties": {
+          "n": 1
+        },
+        "context": {
+          "library": {
+            "name": "<any>",
+            "version": "<any>"
+          },
+          "harness": {
+            "source": "web",
+            "release": "2026.10.1",
+            "environment": "staging"
+          },
+          "page": "<any>",
+          "screen": "<any>",
+          "locale": "<any>",
+          "consent": {
+            "analytics": "granted",
+            "ad_storage": "denied",
+            "ad_user_data": "unknown",
+            "ad_personalization": "unknown"
+          }
+        }
+      }
+    ],
+    "match": "contains"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "plugin": {
+    "id": "acme-ads-connector",
+    "name": "Ads connector",
+    "version": "1.2.0",
+    "kind": "connector",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-helpdesk",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional helpdesk.",
+    "opt_in": true,
+    "removable": true
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  }
+}

@@ -1,0 +1,209 @@
+# Declared migrator order (ADR-0003, plan D2).
+#
+# Every crate that owns a Postgres schema lists itself here as a `[[migrator]]` table with its
+# `schema`, its Cargo package name (`crate`) and its directory relative to the repository root
+# (`path`), in the order the migrators run. `wrapt-db` embeds this file (`MigrationOrder::declared`)
+# and `MigrationPlan::declared` orders whatever migrators a binary registers by it; `cargo xtask
+# arch-check` verifies the file. A plugin's schema entries also carry `plugin = "<id>"` (its manifest
+# id): the bootstrap creates the plugin's login role from it (ADR-0115, PL1b-2). Do not append blindly: `cargo xtask new-migration` inserts a new
+# entry at a valid position (platform schemas in ADR-0003 order, then services, modules, fixtures).
+
+[[migrator]]
+schema = "identity"
+crate = "wrapt-identity"
+path = "crates/platform/identity"
+
+[[migrator]]
+schema = "projects"
+crate = "wrapt-projects"
+path = "crates/services/projects/impl"
+
+[[migrator]]
+schema = "graph"
+crate = "wrapt-graph"
+path = "crates/platform/graph"
+
+[[migrator]]
+schema = "events"
+crate = "wrapt-events"
+path = "crates/platform/events"
+
+[[migrator]]
+schema = "audit"
+crate = "wrapt-events"
+path = "crates/platform/events"
+migrations = "migrations-audit"
+privileges = "append-only"
+
+[[migrator]]
+schema = "jobs"
+crate = "wrapt-jobs"
+path = "crates/platform/jobs"
+
+[[migrator]]
+schema = "settings"
+crate = "wrapt-settings"
+path = "crates/platform/settings"
+
+[[migrator]]
+schema = "api"
+crate = "wrapt-http"
+path = "crates/platform/http"
+
+[[migrator]]
+schema = "files"
+crate = "wrapt-files"
+path = "crates/services/files/impl"
+
+[[migrator]]
+schema = "mail"
+crate = "wrapt-mail"
+path = "crates/services/mail/impl"
+
+[[migrator]]
+schema = "search"
+crate = "wrapt-search"
+path = "crates/services/search/impl"
+
+[[migrator]]
+schema = "ai"
+crate = "wrapt-ai"
+path = "crates/services/ai/impl"
+
+[[migrator]]
+schema = "console"
+crate = "wrapt-console"
+path = "crates/services/console/impl"
+
+[[migrator]]
+schema = "integrations"
+crate = "wrapt-integrations"
+path = "crates/services/integrations/impl"
+
+[[migrator]]
+schema = "privacy"
+crate = "wrapt-privacy"
+path = "crates/services/privacy/impl"
+
+[[migrator]]
+schema = "plugins"
+crate = "wrapt-plugins"
+path = "crates/services/plugins/impl"
+
+[[migrator]]
+schema = "relocation"
+crate = "wrapt-relocation"
+path = "crates/services/relocation/impl"
+
+[[migrator]]
+schema = "directory"
+crate = "wrapt-directory"
+path = "crates/modules/directory/impl"
+plugin = "directory"
+delegates = ["analytics", "campaigns", "crm", "mail", "meetings", "product-analytics", "revenue", "web-analytics"]
+
+[[migrator]]
+schema = "shell"
+crate = "wrapt-shell"
+path = "crates/modules/shell/impl"
+plugin = "shell"
+
+[[migrator]]
+schema = "notes"
+crate = "wrapt-notes"
+path = "crates/modules/notes/impl"
+plugin = "notes"
+
+[[migrator]]
+schema = "threads"
+crate = "wrapt-threads"
+path = "crates/modules/threads/impl"
+plugin = "threads"
+
+[[migrator]]
+schema = "tasks"
+crate = "wrapt-tasks"
+path = "crates/modules/tasks/impl"
+plugin = "tasks"
+
+[[migrator]]
+schema = "loops"
+crate = "wrapt-loops"
+path = "crates/modules/loops/impl"
+plugin = "loops"
+
+[[migrator]]
+schema = "meetings"
+crate = "wrapt-meetings"
+path = "crates/modules/meetings/impl"
+plugin = "meetings"
+
+[[migrator]]
+schema = "crm"
+crate = "wrapt-crm"
+path = "crates/modules/crm/impl"
+plugin = "crm"
+
+[[migrator]]
+schema = "analytics"
+crate = "wrapt-analytics"
+path = "crates/modules/analytics/impl"
+plugin = "analytics"
+
+[[migrator]]
+schema = "experiments"
+crate = "wrapt-ab"
+path = "crates/modules/ab/impl"
+plugin = "ab-tests"
+
+[[migrator]]
+schema = "web"
+crate = "wrapt-web"
+path = "crates/modules/web/impl"
+plugin = "web-analytics"
+
+[[migrator]]
+schema = "product"
+crate = "wrapt-product"
+path = "crates/modules/product/impl"
+plugin = "product-analytics"
+
+[[migrator]]
+schema = "revenue"
+crate = "wrapt-revenue"
+path = "crates/modules/revenue/impl"
+plugin = "revenue"
+
+[[migrator]]
+schema = "boards"
+crate = "wrapt-boards"
+path = "crates/modules/boards/impl"
+plugin = "boards"
+
+[[migrator]]
+schema = "campaigns"
+crate = "wrapt-campaigns"
+path = "crates/modules/campaigns/impl"
+plugin = "campaigns"
+
+[[migrator]]
+schema = "outreach"
+crate = "wrapt-outreach"
+path = "crates/modules/outreach/impl"
+plugin = "mail"
+
+[[migrator]]
+schema = "fx_widgets"
+crate = "wrapt-fixture-widgets"
+path = "crates/fixtures/widgets"
+
+[[migrator]]
+schema = "fx_gadgets"
+crate = "wrapt-fixture-gadgets"
+path = "crates/fixtures/gadgets"
+
+# Retired schemas (ADR-0003): schemas whose crate was removed. `run_all` drops each one if it
+# exists and revokes its role's privileges on the live schemas; the cluster-wide role stays.
+[[retired]]
+schema = "samples"
+reason = "The Samples module was removed."

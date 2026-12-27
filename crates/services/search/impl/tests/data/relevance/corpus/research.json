@@ -1,0 +1,142 @@
+[
+ {
+  "ref": "N-101",
+  "kind": "note",
+  "title": "Northwind pricing survey responses",
+  "subtitle": "Sample · analysed",
+  "body": "Research sample: Northwind pricing survey responses.",
+  "facets": {
+   "status": "analysed"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-30T10:00:00Z"
+ },
+ {
+  "ref": "N-102",
+  "kind": "note",
+  "title": "Onboarding session recordings batch 12",
+  "subtitle": "Sample · pending",
+  "body": "Research sample: Onboarding session recordings batch 12.",
+  "facets": {
+   "status": "pending"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-12T10:00:00Z"
+ },
+ {
+  "ref": "N-103",
+  "kind": "note",
+  "title": "Churn interview audio: Cobalt Dental",
+  "subtitle": "Sample · analysed",
+  "body": "Research sample: Churn interview audio: Cobalt Dental.",
+  "facets": {
+   "status": "analysed"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-02-24T10:00:00Z"
+ },
+ {
+  "ref": "N-104",
+  "kind": "note",
+  "title": "Pilot feedback forms: Southwind",
+  "subtitle": "Sample · pending",
+  "body": "Research sample: Pilot feedback forms: Southwind.",
+  "facets": {
+   "status": "pending"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-04-02T10:00:00Z"
+ },
+ {
+  "ref": "N-105",
+  "kind": "note",
+  "title": "Café Lumière loyalty export sample",
+  "subtitle": "Sample · rejected",
+  "body": "Research sample: Café Lumière loyalty export sample.",
+  "facets": {
+   "status": "rejected"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-10-21T10:00:00Z"
+ },
+ {
+  "ref": "N-106",
+  "kind": "note",
+  "title": "Mobile crash logs September",
+  "subtitle": "Sample · analysed",
+  "body": "Research sample: Mobile crash logs September.",
+  "facets": {
+   "status": "analysed"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-30T10:00:00Z"
+ },
+ {
+  "ref": "N-107",
+  "kind": "note",
+  "title": "Bluefin connector test dataset",
+  "subtitle": "Sample · analysed",
+  "body": "Research sample: Bluefin connector test dataset.",
+  "facets": {
+   "status": "analysed"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-20T10:00:00Z"
+ },
+ {
+  "ref": "N-108",
+  "kind": "note",
+  "title": "Münchner Verkehrsbetriebe sensor extract",
+  "subtitle": "Sample · pending",
+  "body": "Research sample: Münchner Verkehrsbetriebe sensor extract.",
+  "facets": {
+   "status": "pending"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-09-06T10:00:00Z"
+ },
+ {
+  "ref": "N-109",
+  "kind": "note",
+  "title": "Support ticket sample for macro review",
+  "subtitle": "Sample · analysed",
+  "body": "Research sample: Support ticket sample for macro review.",
+  "facets": {
+   "status": "analysed"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2025-06-03T10:00:00Z"
+ },
+ {
+  "ref": "N-110",
+  "kind": "note",
+  "title": "Pricing page heatmap capture",
+  "subtitle": "Sample · rejected",
+  "body": "Research sample: Pricing page heatmap capture.",
+  "facets": {
+   "status": "rejected"
+  },
+  "acl": {
+   "visibility": "org"
+  },
+  "updated_at": "2026-10-01T10:00:00Z"
+ }
+]

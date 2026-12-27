@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "GithubRepository": {
+      "description": "A GitHub repository as the events name it.",
+      "properties": {
+        "default_branch": {
+          "description": "The default branch.",
+          "type": "string"
+        },
+        "full_name": {
+          "description": "`owner/name`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "GitHub's numeric repository id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "private": {
+          "description": "Whether the repository is private.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "default_branch",
+        "private"
+      ],
+      "type": "object"
+    },
+    "Origin": {
+      "description": "Where a synced item came from.",
+      "oneOf": [
+        {
+          "const": "webhook",
+          "description": "A webhook delivery.",
+          "type": "string"
+        },
+        {
+          "const": "backfill",
+          "description": "A backfill run after connecting.",
+          "type": "string"
+        },
+        {
+          "const": "reconcile",
+          "description": "The daily reconcile.",
+          "type": "string"
+        },
+        {
+          "const": "fetch",
+          "description": "A direct read through `GithubApi`: a manual link (WK3), or a linked head's check suites\n(threads-composer TC9b).",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `integrations.github_check_suite.synced` (version 1, threads-composer TC9b): the\nprovider's state of one check suite on one commit. A delivery or a reconcile emits one event\nfor every suite of the commit, so a consumer also sees the suites GitHub does not announce to\nthis App (it hears only `completed` for other Apps' suites).\n\n`status` and `conclusion` carry GitHub's values verbatim, so a value GitHub adds later passes\nthrough instead of failing the sync.",
+  "properties": {
+    "app": {
+      "description": "The slug of the GitHub App that owns the suite (`github-actions`, ...), when GitHub names\none.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "conclusion": {
+      "description": "Set once the suite is `completed`: `success`, `failure`, `neutral`, `cancelled`,\n`skipped`, `timed_out`, `action_required`, `startup_failure` or `stale`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "connection_id": {
+      "description": "The connection the suite was read through.",
+      "type": "string"
+    },
+    "delivery_id": {
+      "description": "`X-GitHub-Delivery` for a webhook.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "head_sha": {
+      "description": "The commit the suite ran on.",
+      "type": "string"
+    },
+    "installation_id": {
+      "description": "The GitHub App installation id; `null` when the suite was read without an App\ninstallation (a personal token). A consumer must not need it.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "latest_check_runs_count": {
+      "description": "How many check runs the suite's latest run has. A suite with none (some Apps leave one\n`queued` on every push) holds no check of the commit.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "description": "Where this came from."
+    },
+    "repository": {
+      "$ref": "#/$defs/GithubRepository",
+      "description": "The repository."
+    },
+    "status": {
+      "description": "`queued`, `in_progress`, `completed`, `waiting`, `requested` or `pending`; `queued` when\nGitHub gives none.",
+      "type": "string"
+    },
+    "suite_id": {
+      "description": "GitHub's numeric check suite id. A rerun on the same commit keeps it.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "updated_at": {
+      "description": "GitHub's `updated_at` for the suite; the item's version (in milliseconds).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "connection_id",
+    "repository",
+    "head_sha",
+    "suite_id",
+    "status",
+    "latest_check_runs_count",
+    "updated_at",
+    "origin"
+  ],
+  "title": "GithubCheckSuiteSyncedV1",
+  "type": "object"
+}

@@ -1,0 +1,107 @@
+name: revenue-dbt
+
+# The revenue dbt project (ADR-0073 section 7, plan DT7b D8). One job:
+#   dbt  runs the identifier guard, builds the wrapt-dbt image and smoke-tests it, applies the
+#        revenue ClickHouse schema to the CI service, then runs `dbt parse`, `dbt compile` and
+#        `dbt build` (every model and every ported test except tag:real_data) on the fictional
+#        synthetic seed with the DT7c scenarios (tombstones, a second source, exclusion rows, MRR
+#        overrides), the scenario checks, the frozen-input check (a second build with an earlier
+#        raw_cutoff) and the equality check (DT7b's project at its commit and this project, both
+#        on the base seed without scenarios, must give identical tables; then the base checks).
+#        The publish SQL (crates/modules/revenue/impl/sql/publish) is rendered for the built database
+#        and run, its views are asserted (non-empty, every movement kind, types equal to the
+#        placeholder views) and the marts' DDL is diffed against the snapshot the Rust tests use.
+#        manifest.json and run_results.json are kept as a run artefact.
+# It runs on every pull request, without a path filter (ADR-0073 section 7), on pushes to main and on
+# demand. The ClickHouse service is the same as the Rust workflow's. The real-customer fixtures
+# (tag real_data) run only in staging and production nightly builds on real data (GO3).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revenue-dbt-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dbt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WRAPT_DBT_CH_USER: harness
+      WRAPT_DBT_CH_PASSWORD: ci-only-clickhouse-password
+      DBT_BUILD_SCHEMA: revenue_b0
+    services:
+      # The same service as .github/workflows/rust.yml.
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8.36.3-alpine
+        env:
+          CLICKHOUSE_USER: harness
+          CLICKHOUSE_PASSWORD: ci-only-clickhouse-password
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports: ["8123:8123"]
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+          --ulimit nofile=262144:262144
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The equality check builds DT7b's project from its commit (run.sh equality).
+          fetch-depth: 0
+      # run.sh reaches ClickHouse through its container (`docker exec`, `--network container:`);
+      # job-level env cannot read job.services, so the service container's id is exported here.
+      - name: Point run.sh at the ClickHouse service container
+        env:
+          CLICKHOUSE_CONTAINER_ID: ${{ job.services.clickhouse.id }}
+        run: echo "WRAPT_DBT_CH_CONTAINER=$CLICKHOUSE_CONTAINER_ID" >> "$GITHUB_ENV"
+      - name: Test the identifier guard
+        run: images/dbt/tests/scan-identifiers.test.sh
+      - name: Scan for real identifiers
+        run: images/dbt/scan-identifiers.sh
+      - name: Build the wrapt-dbt image
+        run: images/dbt/build.sh
+      - name: Smoke-test the image
+        run: images/dbt/tests/smoke.sh
+      - name: Test the schema command
+        run: images/dbt/tests/run-schema.sh
+      - name: Apply the revenue ClickHouse schema
+        run: images/dbt/run.sh schema
+      - name: dbt parse
+        run: images/dbt/run.sh dbt parse
+      - name: dbt compile
+        run: images/dbt/run.sh dbt compile
+      - name: Load the synthetic seed with the DT7c scenarios
+        run: images/dbt/run.sh seed --reset --scenarios
+      - name: dbt build (models and tests, without the real-data fixtures)
+        run: images/dbt/run.sh dbt build --exclude tag:real_data
+      - name: Publish SQL on the real marts, view types and the mart DDL snapshot
+        run: crates/modules/revenue/impl/sql/publish/ci-check.sh
+      - name: Read SQL (the API's queries) on the real marts
+        run: crates/modules/revenue/impl/sql/read/ci-check.sh
+      - name: Scenario checks (tombstones, exclusions, MRR overrides)
+        run: images/dbt/run.sh check scenario-checks.sql
+      - name: Frozen inputs (build with an earlier raw_cutoff)
+        run: images/dbt/run.sh cutoff
+      - name: Equality with DT7b on the base seed, then the base checks
+        run: images/dbt/run.sh equality
+      - name: Keep the dbt run artefacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dbt-run-artefacts
+          path: |
+            target/dbt/target/manifest.json
+            target/dbt/target/run_results.json
+          if-no-files-found: ignore
+          retention-days: 7

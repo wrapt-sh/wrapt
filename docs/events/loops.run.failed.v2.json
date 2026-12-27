@@ -1,0 +1,228 @@
+{
+  "$defs": {
+    "ErrorClass": {
+      "description": "Why a run failed (ADR-0056).",
+      "oneOf": [
+        {
+          "const": "permission_revoked",
+          "description": "The owner or the grant lost a permission.",
+          "type": "string"
+        },
+        {
+          "const": "invalid_definition",
+          "description": "The version cannot run.",
+          "type": "string"
+        },
+        {
+          "const": "limit_exceeded",
+          "description": "A per-run limit was reached.",
+          "type": "string"
+        },
+        {
+          "const": "timeout",
+          "description": "A step or the wall clock ran out.",
+          "type": "string"
+        },
+        {
+          "const": "refusal",
+          "description": "The model refused.",
+          "type": "string"
+        },
+        {
+          "const": "precondition_error",
+          "description": "The precondition could not be checked.",
+          "type": "string"
+        },
+        {
+          "const": "executor_error",
+          "description": "The executor failed.",
+          "type": "string"
+        }
+      ]
+    },
+    "RunMode": {
+      "description": "Whether a run's outputs are applied.",
+      "oneOf": [
+        {
+          "const": "normal",
+          "description": "Outputs are applied under the output policy.",
+          "type": "string"
+        },
+        {
+          "const": "test",
+          "description": "Outputs are recorded and not applied (LOOP-FR-07).",
+          "type": "string"
+        }
+      ]
+    },
+    "RunStatus": {
+      "description": "The status of a run (LOOP-FR-40).",
+      "oneOf": [
+        {
+          "const": "queued",
+          "description": "Admitted and waiting.",
+          "type": "string"
+        },
+        {
+          "const": "running",
+          "description": "Executing.",
+          "type": "string"
+        },
+        {
+          "const": "succeeded",
+          "description": "Finished, outputs applied.",
+          "type": "string"
+        },
+        {
+          "const": "needs_review",
+          "description": "Finished, outputs wait for review.",
+          "type": "string"
+        },
+        {
+          "const": "failed",
+          "description": "Failed after retries.",
+          "type": "string"
+        },
+        {
+          "const": "skipped",
+          "description": "Not run (concurrency, precondition).",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "description": "Cancelled by a person.",
+          "type": "string"
+        },
+        {
+          "const": "timed_out",
+          "description": "Over its wall clock.",
+          "type": "string"
+        },
+        {
+          "const": "test",
+          "description": "A test run that finished.",
+          "type": "string"
+        }
+      ]
+    },
+    "TriggerKind": {
+      "description": "What starts a run.",
+      "oneOf": [
+        {
+          "const": "cron",
+          "description": "A cron schedule.",
+          "type": "string"
+        },
+        {
+          "const": "manual",
+          "description": "A person or an agent.",
+          "type": "string"
+        },
+        {
+          "const": "event",
+          "description": "A platform event that matches the trigger's types and filter.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of every `loops.run.*` event (version 2: `trigger_kind` may be `event`; the upcast from version 1 changes nothing). The subject of the event is the run's\nchild ref (`L-3/run-42`); there is no content.",
+  "properties": {
+    "alert_recipients": {
+      "default": [],
+      "description": "The run's version's alert recipients: further Inbox recipients.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "error_class": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorClass"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The error class, for failed and timed-out runs."
+    },
+    "finished_at": {
+      "default": null,
+      "description": "When it finished.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "loop_id": {
+      "default": null,
+      "description": "The loop's id, so the run's activity also lands on the loop's timeline.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "loop_key": {
+      "description": "The loop's key, `L-3`.",
+      "type": "string"
+    },
+    "mode": {
+      "$ref": "#/$defs/RunMode",
+      "description": "`normal` or `test`."
+    },
+    "owner_id": {
+      "default": null,
+      "description": "The loop owner's user id: an Inbox recipient (an id, not content).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "queued_at": {
+      "default": null,
+      "description": "When the run was queued (RFC 3339).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "run_number": {
+      "description": "The run number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "run_ref": {
+      "description": "The run's reference, `L-3/run-42`.",
+      "type": "string"
+    },
+    "started_at": {
+      "default": null,
+      "description": "When it started.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/RunStatus",
+      "description": "The run's status after the event."
+    },
+    "trigger_kind": {
+      "$ref": "#/$defs/TriggerKind",
+      "description": "What started the run."
+    }
+  },
+  "required": [
+    "run_ref",
+    "loop_key",
+    "run_number",
+    "mode",
+    "status",
+    "trigger_kind"
+  ],
+  "title": "RunEventV2",
+  "type": "object"
+}

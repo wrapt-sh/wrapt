@@ -1,0 +1,9 @@
+[
+  {"results": [
+    {"campaign": {"resourceName": "customers/1110000001/campaigns/3300000001", "id": "3300000001", "name": "MC-12 Spring Launch", "trackingUrlTemplate": "{lpurl}?utm_campaign=spring-launch&src=%7Bcampaignid%7D", "finalUrlSuffix": "utm_campaign=spring-launch&x=1"}, "metrics": {"clicks": "20", "costMicros": "12340000", "impressions": "1000"}, "segments": {"date": "2026-11-27"}},
+    {"campaign": {"resourceName": "customers/1110000001/campaigns/3300000001", "id": "3300000001", "name": "MC-12 Spring Launch", "trackingUrlTemplate": "{lpurl}?utm_campaign=spring-launch&src=%7Bcampaignid%7D", "finalUrlSuffix": "utm_campaign=spring-launch&x=1"}, "metrics": {"clicks": "3", "costMicros": "70000", "impressions": "150"}, "segments": {"date": "2026-11-28"}}
+  ], "fieldMask": "campaign.id,campaign.name,campaign.trackingUrlTemplate,campaign.finalUrlSuffix,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks", "requestId": "req-fictional-r1"},
+  {"results": [
+    {"campaign": {"resourceName": "customers/1110000001/campaigns/3300000002", "id": "3300000002", "name": "Brand Search", "finalUrlSuffix": "utm_campaign=brand-a&utm_campaign=brand-b"}, "metrics": {"clicks": "400", "costMicros": "1234500000", "impressions": "20000"}, "segments": {"date": "2026-11-27"}}
+  ], "fieldMask": "campaign.id", "requestId": "req-fictional-r2"}
+]

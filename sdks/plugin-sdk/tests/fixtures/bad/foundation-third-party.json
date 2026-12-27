@@ -1,0 +1,21 @@
+{
+  "plugin": {
+    "id": "acme-directory",
+    "name": "Directory",
+    "version": "1.2.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-helpdesk",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional helpdesk.",
+    "foundation": true,
+    "removable": true
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  }
+}

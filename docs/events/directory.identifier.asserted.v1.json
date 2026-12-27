@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `directory.identifier.asserted`: a plugin asserts that a value identifies the entity\n(a new identifier, or a new plugin's support for a known one). The value is not in the event.",
+  "properties": {
+    "entity_id": {
+      "description": "The entity it identifies.",
+      "type": "string"
+    },
+    "entity_ref": {
+      "description": "The entity's key or external key.",
+      "type": "string"
+    },
+    "identifier_id": {
+      "description": "The identifier row.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "The kind (`email`, `domain`, ...).",
+      "type": "string"
+    },
+    "method": {
+      "description": "How it was learned (`manual`, `domain_exact`, ...).",
+      "type": "string"
+    },
+    "outcome": {
+      "description": "`added` for a new identifier, `supported` for another assertion of a known one.",
+      "type": "string"
+    },
+    "source_plugin": {
+      "description": "The asserting plugin.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "identifier_id",
+    "entity_id",
+    "entity_ref",
+    "kind",
+    "source_plugin",
+    "method",
+    "outcome"
+  ],
+  "title": "IdentifierAssertedV1",
+  "type": "object"
+}

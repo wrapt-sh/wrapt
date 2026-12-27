@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.source.connected`.",
+  "properties": {
+    "currency": {
+      "description": "Reporting currency.",
+      "type": "string"
+    },
+    "key": {
+      "description": "Short key.",
+      "type": "string"
+    },
+    "label": {
+      "description": "Label.",
+      "type": "string"
+    },
+    "source_id": {
+      "description": "Row id.",
+      "type": "string"
+    },
+    "stripe_account_id": {
+      "description": "Stripe account id.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "key",
+    "label",
+    "stripe_account_id",
+    "currency"
+  ],
+  "title": "SourceConnectedV1",
+  "type": "object"
+}

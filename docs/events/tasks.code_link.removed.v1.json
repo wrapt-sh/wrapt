@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "CodeLinkRemoval": {
+      "description": "Why a code link was removed.",
+      "oneOf": [
+        {
+          "const": "key_removed",
+          "description": "The key left the title and body.",
+          "type": "string"
+        },
+        {
+          "const": "unlinked",
+          "description": "A person or agent unlinked it.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `tasks.code_link.removed`.",
+  "properties": {
+    "branch": {
+      "description": "Branch name.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "kind": {
+      "description": "`pr` or `branch`.",
+      "type": "string"
+    },
+    "link_id": {
+      "description": "Link id.",
+      "type": "string"
+    },
+    "number": {
+      "description": "Pull-request number.",
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "reason": {
+      "$ref": "#/$defs/CodeLinkRemoval",
+      "description": "Why."
+    },
+    "repo_full_name": {
+      "description": "`owner/name`.",
+      "type": "string"
+    },
+    "url": {
+      "description": "Web URL.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "link_id",
+    "kind",
+    "repo_full_name",
+    "url",
+    "reason"
+  ],
+  "title": "CodeLinkRemovedV1",
+  "type": "object"
+}

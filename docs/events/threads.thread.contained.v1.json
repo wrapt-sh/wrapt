@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "ContainTrigger": {
+      "description": "Why a thread was contained automatically (ADR-0057 control 14).",
+      "oneOf": [
+        {
+          "const": "token_replay",
+          "description": "The thread's agent token was presented from another sandbox.",
+          "type": "string"
+        },
+        {
+          "const": "write_rate_limit",
+          "description": "The thread's agent hit the daily write limit.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "`threads.thread.contained`: the Wrapt stopped a thread on its own because its sandbox or\nagent credential looked compromised (ADR-0057 control 14). Administrators get an Inbox item;\nthe owner sees a note in the thread. The grant is revoked, the sandbox is suspended and the\nseat released before this event is emitted.",
+  "properties": {
+    "admins": {
+      "description": "The administrators to alert; the Inbox item goes to each.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "detail": {
+      "description": "A short, factual line such as \"21 denied requests in 5 minutes\". Holds no host name, URL\nor content.",
+      "type": "string"
+    },
+    "owner_id": {
+      "description": "The thread's owner, who is told in the thread.",
+      "type": "string"
+    },
+    "title": {
+      "description": "The thread's title, for the Inbox line.",
+      "type": "string"
+    },
+    "trigger": {
+      "$ref": "#/$defs/ContainTrigger",
+      "description": "The rule that fired."
+    }
+  },
+  "required": [
+    "trigger",
+    "detail",
+    "owner_id",
+    "title"
+  ],
+  "title": "ThreadContainedV1",
+  "type": "object"
+}

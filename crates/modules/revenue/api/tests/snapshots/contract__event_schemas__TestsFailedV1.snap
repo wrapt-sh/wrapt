@@ -1,0 +1,39 @@
+---
+source: crates/modules/revenue/api/tests/contract.rs
+expression: schema
+---
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `revenue.tests.failed`.",
+  "properties": {
+    "build_id": {
+      "description": "Row id.",
+      "type": "string"
+    },
+    "failed": {
+      "description": "Names of the failed tests (at most 20).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "number": {
+      "description": "Build number.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "tests_failed": {
+      "description": "Failed tests.",
+      "format": "int32",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "build_id",
+    "number",
+    "tests_failed",
+    "failed"
+  ],
+  "title": "TestsFailedV1",
+  "type": "object"
+}

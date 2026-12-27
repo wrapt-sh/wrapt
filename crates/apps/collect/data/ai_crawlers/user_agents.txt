@@ -1,0 +1,34 @@
+# AI and LLM crawler user-agent tokens (case-insensitive substring match), one per line.
+# Source: the crawlers' own published documentation (operators' bot pages), compiled by Wrapt.
+GPTBot
+ChatGPT-User
+OAI-SearchBot
+ClaudeBot
+Claude-Web
+Claude-User
+Claude-SearchBot
+anthropic-ai
+PerplexityBot
+Perplexity-User
+CCBot
+Google-Extended
+Google-CloudVertexBot
+Bytespider
+Applebot-Extended
+meta-externalagent
+meta-externalfetcher
+FacebookBot
+Amazonbot
+cohere-ai
+cohere-training-data-crawler
+Diffbot
+ImagesiftBot
+Omgilibot
+Timpibot
+YouBot
+DuckAssistBot
+MistralAI-User
+AI2Bot
+Ai2Bot-Dolma
+img2dataset
+PetalBot

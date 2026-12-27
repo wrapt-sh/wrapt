@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>Instance unreachable</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="shell.css" />
+  </head>
+  <body data-page="offline">
+    <main class="wrap narrow">
+      <div class="card center">
+        <h1>Cannot reach <span id="name">the instance</span></h1>
+        <p class="muted">
+          Check your connection and that the address is right, then try again. Nothing was loaded.
+        </p>
+        <div class="actions"><a class="btn primary" href="index.html">Back to instances</a></div>
+      </div>
+    </main>
+    <script src="shell.js"></script>
+  </body>
+</html>

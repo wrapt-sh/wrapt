@@ -1,0 +1,100 @@
+{
+  "request": {
+    "cookies": "_hx_consent=a%3D1%3Bas%3D0%3Bv%3D3",
+    "endpoint": "browser",
+    "policy": {
+      "mode": "consent_required",
+      "version": 3
+    },
+    "region": "US-CA (198.51.100.7), mode from the vector's policy"
+  },
+  "result": {
+    "accepted": 2,
+    "dropped": {},
+    "pii_redactions": {},
+    "received": 2,
+    "rejected": [],
+    "set_cookies": [
+      "_hx_id",
+      "_hx_sid"
+    ]
+  },
+  "stored_rows": {
+    "consent_records": [
+      {
+        "anonymous_id": "",
+        "banner_version": "",
+        "batch_id": "<batch_id>",
+        "mode": "consent_required",
+        "policy_version": 3,
+        "property_id": 7,
+        "region": "US",
+        "signals_after": "{}",
+        "signals_before": "{}",
+        "source": "api",
+        "timestamp": 1793095200000,
+        "uuid": "0190a5c0-0000-7000-8000-000000000001",
+        "visitor_hash": 9732586724004431392
+      }
+    ],
+    "events": [
+      {
+        "account_id": "",
+        "anonymous_id": "<issued _hx_id>",
+        "app_version": "2026.10.1",
+        "asn": 64497,
+        "batch_id": "<batch_id>",
+        "bot_reason": "",
+        "browser": "Chrome",
+        "browser_version": "120.0.6099",
+        "city": "San Francisco",
+        "click_id": "",
+        "click_id_type": "",
+        "consent_ad_personalization": 0,
+        "consent_ad_storage": 2,
+        "consent_ad_user_data": 0,
+        "consent_analytics": 1,
+        "country": "US",
+        "device_type": "desktop",
+        "environment": "production",
+        "event": "after_consent",
+        "host": "www.shop.example",
+        "id_mode": 1,
+        "is_bot": 0,
+        "is_internal": 0,
+        "lib": "x",
+        "lib_version": "x",
+        "locale": "en-US",
+        "namespace": "shop.example",
+        "os": "Windows",
+        "path": "/pricing",
+        "person_id": "<person of the issued _hx_id>",
+        "properties": "{\"n\":1}",
+        "property_id": 7,
+        "received_at": 1793095201000,
+        "referrer": "",
+        "referrer_class": "",
+        "referrer_domain": "",
+        "region": "US-CA",
+        "schema_reason": "",
+        "schema_status": 2,
+        "screen_width": 1440,
+        "session_id": "<issued _hx_sid>",
+        "source": 1,
+        "timestamp": 1793095200000,
+        "url_query": "",
+        "user_id": "",
+        "utm_campaign": "",
+        "utm_content": "",
+        "utm_medium": "",
+        "utm_source": "",
+        "utm_term": "",
+        "uuid": "0190a5c0-0000-7000-8000-000000000002",
+        "visitor_hash": 0
+      }
+    ],
+    "forward_context": [],
+    "identify_pii_queue": []
+  },
+  "vector": "web/consent-grant-required"
+}

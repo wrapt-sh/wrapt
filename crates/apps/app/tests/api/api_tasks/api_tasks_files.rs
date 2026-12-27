@@ -1,0 +1,282 @@
+//! Task-owned files through the composed app, including real uploads on Garage.
+use crate::support::{
+    MAYA, TOM, TestApp, authenticate, body_json, build_on, build_with_files, config,
+    grant_platform_roles, http_app, load_fixture_people, send, sign_in,
+};
+use axum::{
+    body::Body,
+    http::{Request, header},
+};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use wrapt_app::ProcessRole;
+use wrapt_core::id::UserId;
+use wrapt_files::{FilesConfig, ObjectStore, testing::GarageStore};
+use wrapt_http::HttpApp;
+use wrapt_testkit::TestDb;
+struct Browser {
+    cookie: String,
+    csrf: String,
+}
+async fn browser(t: &TestApp, app: &HttpApp, user: UserId) -> Browser {
+    let cookie = sign_in(app, user).await;
+    let csrf = authenticate(t, &cookie).await.csrf_token.unwrap();
+    Browser { cookie, csrf }
+}
+async fn call(
+    t: &TestApp,
+    app: &HttpApp,
+    br: &Browser,
+    method: &str,
+    path: &str,
+    body: Value,
+) -> (u16, Value) {
+    let bytes = serde_json::to_vec(&body).unwrap();
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::COOKIE, &br.cookie)
+        .header(header::ORIGIN, crate::support::APP_ORIGIN)
+        .header("x-csrf-token", &br.csrf)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_LENGTH, bytes.len())
+        .body(Body::from(bytes))
+        .unwrap();
+    let response = send(app, request, None).await;
+    let status = response.status().as_u16();
+    let body = if status == 204 {
+        Value::Null
+    } else {
+        body_json(response).await
+    };
+    let template = if path.starts_with("/api/v1/admin/settings/") {
+        "/api/v1/admin/settings/{key}"
+    } else if path.starts_with("/api/v1/tasks/") {
+        "/api/v1/tasks/{key}"
+    } else if path.starts_with("/api/v1/files/uploads/") && path.ends_with(":complete") {
+        "/api/v1/files/uploads/{id}:complete"
+    } else if path.starts_with("/api/v1/files/") && path != "/api/v1/files/uploads" {
+        "/api/v1/files/{id}"
+    } else {
+        path
+    };
+    if !body.is_null() {
+        crate::support::spec::Spec::new(&wrapt_app::http::document(&t.app).unwrap()).check(
+            method,
+            template,
+            status,
+            if status >= 400 {
+                "application/problem+json"
+            } else {
+                "application/json"
+            },
+            &body,
+        );
+    }
+    (status, body)
+}
+
+#[tokio::test]
+async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_owner_acl_on_garage()
+ {
+    let Some(garage) = GarageStore::connect().await else {
+        return;
+    };
+    garage.bucket("files").await;
+    let test = TestDb::new().await.unwrap();
+    grant_platform_roles(&test).await;
+    let cfg = config(&test, &[]);
+    let store: Arc<dyn ObjectStore> = garage.store.clone();
+    let t = build_with_files(test, cfg, Some((store, FilesConfig::new(garage.prefix)))).await;
+    let cx = wrapt_core::Ctx::system("tasks.files.tests", t.clock.clone());
+    t.app
+        .platform
+        .graph
+        .sync_registry(&t.app.platform.db, &cx)
+        .await
+        .unwrap();
+    load_fixture_people(&t).await;
+    let app = http_app(&t);
+    let maya = browser(&t, &app, MAYA).await;
+    let tom = browser(&t, &app, TOM).await;
+    let (status, task) = call(
+        &t,
+        &app,
+        &maya,
+        "POST",
+        "/api/v1/tasks",
+        json!({"title":"Fictional attachment owner", "visibility":"restricted"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{task}");
+    let owner = task["key"].as_str().unwrap();
+    let data = b"Fictional task attachment.\n";
+    let (status, ticket) = call(
+        &t,
+        &app,
+        &maya,
+        "POST",
+        "/api/v1/files/uploads",
+        json!({
+            "filename":"guide.txt", "content_type":"text/plain", "size":data.len(),
+            "purpose":"attachment", "owner_ref":owner,
+        }),
+    )
+    .await;
+    assert_eq!(status, 201, "{ticket}");
+    let id = ticket["upload_id"].as_str().unwrap();
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let put = reqwest::Client::new()
+        .put(ticket["parts"][0]["url"].as_str().unwrap())
+        .body(data.to_vec())
+        .send()
+        .await
+        .unwrap();
+    let put_status = put.status();
+    assert!(
+        put_status.is_success(),
+        "{put_status}: {}",
+        put.text().await.unwrap()
+    );
+    let (status, file) = call(
+        &t,
+        &app,
+        &maya,
+        "POST",
+        &format!("/api/v1/files/uploads/{id}:complete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, 200, "{file}");
+    let task_path = format!("/api/v1/tasks/{owner}");
+    let (status, listed) = call(&t, &app, &maya, "GET", &task_path, Value::Null).await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(
+        listed["version"], task["version"],
+        "uploads do not change the task version"
+    );
+    assert_eq!(
+        listed["attachments"],
+        json!([{
+            "id":file["id"], "filename":"guide.txt", "content_type":"text/plain", "size_bytes":data.len(),
+            "created_at":file["created_at"], "created_by":MAYA, "created_by_name":"Maya Lind", "agent_ref":null,
+            "content_url":format!("/api/v1/files/{id}/content"),
+        }])
+    );
+    let (status, denied) = call(&t, &app, &tom, "GET", &task_path, Value::Null).await;
+    assert_eq!(status, 404, "{denied}");
+    assert_eq!(denied["code"], "not_found");
+    let (status, removed) = call(
+        &t,
+        &app,
+        &maya,
+        "DELETE",
+        &format!("/api/v1/files/{id}"),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(status, 204, "{removed}");
+    let (status, listed) = call(&t, &app, &maya, "GET", &task_path, Value::Null).await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(listed["attachments"], json!([]));
+    assert_eq!(listed["version"], task["version"]);
+}
+#[tokio::test]
+async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks_refuse() {
+    let test = TestDb::new().await.unwrap();
+    grant_platform_roles(&test).await;
+    let mut cfg = config(&test, &[]);
+    let mut files = FilesConfig::new("fictional-tasks-test");
+    // The production S3 signer needs only these fictional settings for registration.
+    // Bucket creation is off and these tests never send a PUT to the resulting URL.
+    files.s3=Some(serde_json::from_value(json!({"endpoint":"https://storage.wrapt.example","region":"fictional","access_key_id":"fictional-access","secret_access_key":"fictional-secret"})).unwrap());
+    cfg.files = Some(files);
+    let t = build_on(test, cfg, ProcessRole::Server, vec![]).await;
+    let cx = wrapt_core::Ctx::system("tasks.files.tests", t.clock.clone());
+    t.app
+        .platform
+        .graph
+        .sync_registry(&t.app.platform.db, &cx)
+        .await
+        .unwrap();
+    load_fixture_people(&t).await;
+    let app = http_app(&t);
+    let maya = browser(&t, &app, MAYA).await;
+    let tom = browser(&t, &app, TOM).await;
+    let (status, task) = call(
+        &t,
+        &app,
+        &maya,
+        "POST",
+        "/api/v1/tasks",
+        json!({"title":"Fictional file owner"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{task}");
+    assert_eq!(task["key"], "T-1");
+    let upload = |owner: &str| json!({"filename":"fictional.png","content_type":"image/png","size":64,"purpose":"attachment","owner_ref":owner});
+    let (status, body) = call(
+        &t,
+        &app,
+        &tom,
+        "POST",
+        "/api/v1/files/uploads",
+        upload("T-1"),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["mode"], "single");
+    assert!(body["upload_id"].is_string());
+    let spec = crate::support::spec::Spec::new(&wrapt_app::http::document(&t.app).unwrap());
+    spec.check(
+        "POST",
+        "/api/v1/files/uploads",
+        201,
+        "application/json",
+        &body,
+    );
+    let (status, body) = call(
+        &t,
+        &app,
+        &maya,
+        "POST",
+        "/api/v1/tasks",
+        json!({"title":"Restricted owner","visibility":"restricted"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["key"], "T-2");
+    let (status, body) = call(
+        &t,
+        &app,
+        &tom,
+        "POST",
+        "/api/v1/files/uploads",
+        upload("T-2"),
+    )
+    .await;
+    assert_eq!(status, 404, "{body}");
+    assert_eq!(body["code"], "not_found");
+    let (status, body) = call(
+        &t,
+        &app,
+        &maya,
+        "PATCH",
+        "/api/v1/admin/settings/tasks.enabled",
+        json!({"value":{"all":false}}),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    t.app.platform.settings.load().await.unwrap();
+    let (status, body) = call(
+        &t,
+        &app,
+        &tom,
+        "POST",
+        "/api/v1/files/uploads",
+        upload("T-1"),
+    )
+    .await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(body["code"], "forbidden");
+}

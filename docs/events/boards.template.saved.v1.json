@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Payload of `boards.template.saved`: a board was saved as a company template.",
+  "properties": {
+    "category": {
+      "description": "The template's category.",
+      "type": "string"
+    },
+    "item_count": {
+      "description": "How many items the template holds.",
+      "format": "int32",
+      "type": "integer"
+    },
+    "scope": {
+      "description": "The template's scope (`company`).",
+      "type": "string"
+    },
+    "source_ref": {
+      "description": "The board the template was made from (it is unchanged).",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_ref",
+    "category",
+    "scope",
+    "item_count"
+  ],
+  "title": "BoardTemplateSavedV1",
+  "type": "object"
+}
