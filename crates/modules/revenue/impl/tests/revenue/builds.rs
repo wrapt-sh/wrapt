@@ -484,3 +484,115 @@ async fn the_latest_write_not_the_first_decides_what_the_cutoff_leaves_pending()
     assert!(dirty.is_some(), "the 09:59 write is newer than the cutoff");
     w.test.close().await.unwrap();
 }
+
+/// Puts the import of `key` in a state: `started` while it runs, `done` when it finished.
+async fn import(w: &World, key: &str, started: Option<&str>, done: Option<&str>, status: &str) {
+    sqlx::query(
+        "UPDATE revenue.source SET backfill_started_at = $2::timestamptz, last_backfill_at = $3::timestamptz, status = $4 WHERE key = $1",
+    )
+    .bind(key)
+    .bind(started)
+    .bind(done)
+    .bind(status)
+    .execute(w.test.admin())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_first_build_waits_for_the_whole_first_import() {
+    let w = World::with_runner().await;
+    w.bare_source("toucan").await;
+    let svc = svc(&w);
+    // The import has run for ten minutes, and its rows made the data dirty.
+    import(&w, "toucan", Some("2026-07-01T09:50:00Z"), None, "active").await;
+    w.clock.set(at("2026-07-01T10:00:00Z"));
+    state(&w, Some("2026-07-01T09:55:00Z"), None, false).await;
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+    // Neither the nightly build nor a source that stopped half-way publishes half the history.
+    state(&w, Some("2026-07-01T09:55:00Z"), None, true).await;
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+    import(
+        &w,
+        "toucan",
+        Some("2026-07-01T09:50:00Z"),
+        None,
+        "invalid_credentials",
+    )
+    .await;
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+
+    // The import ends at 10:05. A build cuts its data two minutes before its start, so one that
+    // starts at 10:06 would miss the import's end.
+    import(&w, "toucan", None, Some("2026-07-01T10:05:00Z"), "active").await;
+    state(
+        &w,
+        Some("2026-07-01T10:05:00Z"),
+        Some("2026-07-01T09:49:00Z"),
+        false,
+    )
+    .await;
+    w.clock.set(at("2026-07-01T10:06:00Z"));
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+    // At 10:07 it covers all of it, and it does not wait for the half hour since the last start.
+    w.clock.set(at("2026-07-01T10:07:00Z"));
+    let first = svc
+        .run_build_tick()
+        .await
+        .unwrap()
+        .expect("the first build");
+    assert_eq!(first.data_through, Some(at("2026-07-01T10:05:00Z")));
+
+    // It fails: the next one follows the usual rhythm, not every minute.
+    finish_in_flight(&w).await;
+    state(
+        &w,
+        Some("2026-07-01T10:07:30Z"),
+        Some("2026-07-01T10:07:00Z"),
+        false,
+    )
+    .await;
+    w.clock.set(at("2026-07-01T10:12:00Z"));
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+    w.clock.set(at("2026-07-01T10:37:00Z"));
+    assert!(svc.run_build_tick().await.unwrap().is_some());
+    w.test.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_second_account_does_not_hold_the_numbers_of_the_first() {
+    let w = World::with_runner().await;
+    w.bare_source("toucan").await;
+    w.bare_source("quince").await;
+    let svc = svc(&w);
+    import(&w, "toucan", None, Some("2026-07-01T08:00:00Z"), "active").await;
+    import(&w, "quince", Some("2026-07-01T09:50:00Z"), None, "active").await;
+    w.clock.set(at("2026-07-01T10:00:00Z"));
+    state(&w, Some("2026-07-01T09:55:00Z"), None, false).await;
+    // Nothing is published yet: the first numbers wait for both.
+    assert!(svc.run_build_tick().await.unwrap().is_none());
+    // An account that stopped half-way does not hold the finished one for ever.
+    import(
+        &w,
+        "quince",
+        Some("2026-07-01T09:50:00Z"),
+        None,
+        "invalid_credentials",
+    )
+    .await;
+    assert!(svc.run_build_tick().await.unwrap().is_some());
+    // With numbers on the page, a running import holds nothing.
+    reset(&w).await;
+    sqlx::query(
+        "INSERT INTO revenue.build (id, number, database, kind, status, trigger, is_current)
+         VALUES ($1, 1, 'revenue_b1', 'incremental', 'published', 'dirty', true)",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .execute(w.test.admin())
+    .await
+    .unwrap();
+    import(&w, "quince", Some("2026-07-01T09:50:00Z"), None, "active").await;
+    state(&w, Some("2026-07-01T09:55:00Z"), None, false).await;
+    assert!(svc.run_build_tick().await.unwrap().is_some());
+    w.test.close().await.unwrap();
+}

@@ -63,6 +63,9 @@ pub const BACKFILL_KINDS: [&str; 10] = [
 pub struct BackfillArgs {
     /// The source.
     pub source_id: Uuid,
+    /// Only the timer of a run that starts later: it enqueues the job that reads.
+    #[serde(default)]
+    pub timer: bool,
 }
 
 /// A query over the columns of [`SourceFull`] (a macro, so the SQL stays a literal).
@@ -307,6 +310,9 @@ impl Service {
                 self.resume_in(&mut tx, id, "reconnected").await?;
             }
             let summary = Self::summary(&mut tx, id).await?;
+            if forced && Self::read_term(cx).allows(summary.project_id) {
+                self.start_first_import_now(&mut tx, id).await?;
+            }
             tx.commit().await.map_err(unavailable)?;
             // A source of a project the caller does not reach is never confirmed (ADR-0112).
             if !Self::read_term(cx).allows(summary.project_id) {
@@ -451,9 +457,9 @@ impl Service {
 
     /// Starts a backfill run, or adds `kinds` (every kind when `None`) to the run under way, and
     /// makes sure a job will pick it up: at once when `force`, else in the next night window. A
-    /// forced request moves a waiting job's start forward; the job re-reads the start every
-    /// ten minutes at most. With `since` the windows start there instead of at the account's first
-    /// object (a partial backfill after an event gap); a full request widens a partial run.
+    /// forced request also starts a run that still waits for the night. With `since` the windows
+    /// start there instead of at the account's first object (a partial backfill after an event
+    /// gap); a full request widens a partial run.
     pub(crate) async fn request_backfill_in(
         &self,
         tx: &mut Tx,
@@ -511,6 +517,30 @@ impl Service {
             .await
     }
 
+    /// Moves a first import that still waits for the night to now. The connect flow's event makes
+    /// the source too, and when it is handled before the administrator's own request, the request
+    /// finds the source and an import planned for the night.
+    async fn start_first_import_now(&self, tx: &mut Tx, id: Uuid) -> Result<(), RevenueError> {
+        let warehouse_id: Option<String> = sqlx::query_scalar(
+            "SELECT warehouse_id FROM revenue.source
+             WHERE id = $1 AND status = 'active' AND last_backfill_at IS NULL
+               AND backfill_started_at IS NOT NULL AND backfill_not_before > $2",
+        )
+        .bind(id)
+        .bind(self.deps.clock.now())
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(unavailable)?;
+        match warehouse_id {
+            // No kind is added: the run already plans them all.
+            Some(warehouse_id) => {
+                self.request_backfill_in(tx, id, &warehouse_id, Some(Vec::new()), None, true)
+                    .await
+            }
+            None => Ok(()),
+        }
+    }
+
     pub(crate) async fn enqueue_backfill(
         &self,
         tx: &mut Tx,
@@ -519,11 +549,22 @@ impl Service {
         not_before: Timestamp,
     ) -> Result<(), RevenueError> {
         let jobs = self.deps.jobs.get().ok_or(RevenueError::Unavailable)?;
-        let mut draft = JobDraft::new(BACKFILL, &BackfillArgs { source_id: id })
-            .unique_key(&format!("backfill:{warehouse_id}"));
-        if not_before > self.deps.clock.now() {
-            draft = draft.run_at(not_before);
-        }
+        // Two jobs with two keys. The one that reads is unique, so a source is never read twice at
+        // the same time. A start that lies ahead gets a timer beside it: a job in the queue cannot
+        // be moved, and with one key a request to start now would find the waiting job and wait.
+        let timer = not_before > self.deps.clock.now();
+        let args = BackfillArgs {
+            source_id: id,
+            timer,
+        };
+        let draft = JobDraft::new(BACKFILL, &args);
+        let draft = if timer {
+            draft
+                .unique_key(&format!("backfill-timer:{warehouse_id}"))
+                .run_at(not_before)
+        } else {
+            draft.unique_key(&format!("backfill:{warehouse_id}"))
+        };
         jobs.enqueue(tx, draft).await.map_err(unavailable)?;
         Ok(())
     }

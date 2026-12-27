@@ -100141,6 +100141,77 @@
         },
         "additionalProperties": false
       },
+      "RevenueImportPart": {
+        "type": "object",
+        "description": "How far one group of an import's objects is. Stripe does not say how many objects an account\nhas, so the progress is counted in months of history.",
+        "required": [
+          "read",
+          "months_done",
+          "months"
+        ],
+        "properties": {
+          "months": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Months of history to read, over the group's object kinds."
+          },
+          "months_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Months of history read, over the group's object kinds."
+          },
+          "read": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Objects read so far."
+          }
+        }
+      },
+      "RevenueImportProgress": {
+        "type": "object",
+        "description": "A running import of one source's Stripe history.",
+        "required": [
+          "source_id",
+          "first",
+          "planned",
+          "customers",
+          "payments"
+        ],
+        "properties": {
+          "customers": {
+            "$ref": "#/components/schemas/RevenueImportPart",
+            "description": "Customers, products, prices and subscriptions."
+          },
+          "first": {
+            "type": "boolean",
+            "description": "Whether this is the source's first import: there are no numbers of it yet."
+          },
+          "payments": {
+            "$ref": "#/components/schemas/RevenueImportPart",
+            "description": "Invoices, charges, refunds, credit notes, balance transactions and checkout sessions."
+          },
+          "planned": {
+            "type": "boolean",
+            "description": "Whether the months to read are known already."
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The source."
+          },
+          "starts_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it starts, if it still waits (an import nobody asked for starts in the night)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "RevenueLine": {
         "type": "object",
         "description": "MRR on a card or row, for holders of `dc:revenue`.",
@@ -100233,6 +100304,13 @@
                 "type": "null"
               }
             ]
+          },
+          "imports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevenueImportProgress"
+            },
+            "description": "The imports under way, in the order of `sources`; empty when none runs."
           },
           "in_flight_build": {
             "oneOf": [
