@@ -22,8 +22,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "ddd9478aedbd52b7a5d2162f7e6eddac64223fe9",
-          "sha256": "13df7478a7b9eeca92dfca253b1f15f19af26c2e309e9412b0f43962e2745333",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "300c85099d2ffba7042f57fd1d5ff8416594a79a35986ed0d38fc4b0bb2111e2",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -46,8 +46,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "e50871c12cc8fcb12c9db3487249a83f135bb56470fc61c50c052a4396e0a672",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "ad333fbb829abedb70a5ed3aeb902e4d9ec28456828d1322b616dbab80c93ce5",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -70,8 +70,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "e1e7a0ff3567fcc6082e4c2f2a80a87355583756da3c5cb3286a020d32e6775a",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "bbfce4ff9231dbb252728923f7b13cd322b84c7965cd7c00082193a3f20bb7af",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -94,8 +94,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "12e736ca47ea4eeb887c5b14988aba5da8d5be61ccfa797078f391d7b216972a",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "268f306a2c165626c01fbf291e68b72a11039e82cb4036ea928d6877491c3916",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -118,8 +118,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "cd921097ae837fc07b31779fc920f1ab51f08573735103240192d0bdc0595373",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "b7d16f2d309ddc4e5ea029f81bf998278f0ee68c60b5458e08ada94569221310",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -142,8 +142,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "a82edcdc5e44e5c07b1144499bfd0a3142311e619bb5dfc5becac0f6032db458",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "143332ef7f433c11faa8c92e53f5ab7845317f4353dbe518838ffd8619c62330",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -166,8 +166,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "2e3c620c6e91397d14c43d2da9270fcaa0111c764eebd361fd9225b979e1e51c",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "2d29a657140616384cd8b60e0ce62d8c7440e0acd8cde81d307efdaa22ab04e8",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -192,8 +192,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "96a9eea9698e2cd14abae1a3d84d78ab5d9d631c8ae839067ff3bc17860e9369",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "5c94a4482c16e51ab43669a170e96980b91be44751f0a133a984420ec3e7ba00",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -213,8 +213,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "18dcf263aecf15cd0bc2af6f2d09660a6f7a07510745afb6a5914840ea618ab4",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "2a5c39e3f8fc64a2a9d6103262d4bce64eb9d84f2558e66707117e58b7459a6d",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -238,8 +238,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "00189856d645cfd545153f3106746710bfc37eb06d768a250732c810c1f4dd53",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "864f33bbe4640e1ed0b1603231d6a105168708917c2755b106a265687ba7d5b5",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -259,8 +259,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "ccf60b19a3d27b6edc89551a5a935652b8f49d19a43ce7a7b5a281f1f5036b3b",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "90e9bc6bdfd04747dce65a76df7ca83d3a038a842dd5b8aaaa98f5099fd31619",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -283,8 +283,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "ac8a7c9dd72f3712eec7e9255415d7cf6425a745c3649196fbf98749ea593a64",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "aba7c1acca75f936bda9875fcb91d4e87738a7185c84ad987a9a30dc0a4a15ff",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -304,8 +304,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "0f8dd161831e43516c52148d4e70826316f9d74994e74486ca3269744238015e",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "61e2b5ba5aba56886e0bba98292c11caca8cd46890e2cd7a4291f68028e8d268",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -328,8 +328,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "c9200d9bae5890f36713c799e274568e545035983268d0c3c6f538b284eed4e3",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "0510ac8280e9f6a2d56d9f87f46df9498177a221538395cc4e6ba58924a4405a",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -352,8 +352,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "a60845551dc67e786db790f77ae25051525a3495298bed6e60fdfa5acd959e38",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "29c8eb95f32438ddee63fe32c09b0e9c4adf9dd65fda757f4799401f26c39e5a",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -376,8 +376,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "1a1f67547620d88059f420e9b1bc4d0a896948c9",
-          "sha256": "4c64130c54769cea65464c438d5d4f2b11e85aa53c0f578ca19b850fccb99354",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "1e383fe9061894dd9005372b472cf647b066ac393958c182321e7ba20a58b21f",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -397,8 +397,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "42accdbfb76a06cefbd457f8f0c310ad114bf234",
-          "sha256": "9da8d96c879d47b36649f4c819da3bece5cc3fde4836e945f5334a671034d2c7",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "849791329b6992e3281ff4222310cf8b73842ec1c31f4a59b92a377d8b69dd4f",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -418,8 +418,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "c5dc4928ea40e7106ed169c7d71e1d8ef9b5231a",
-          "sha256": "9669bb94b64dc65210ac982cccfc59b7265c73f4fb1fc5da966c8beca0ff57de",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "f80a8bc84ffaa4d6c60c85f2f1837e73231a4adfcc464a1c4759a13be0dcb49b",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
@@ -439,8 +439,8 @@
       "versions": [
         {
           "version": "0.1.0",
-          "commit": "703c3993e87feaa19ca0a5756d1de56b328c21da",
-          "sha256": "28aa3eba5b5d5fcfc24780ac79da74294af1d79b9668e04d0a95448590677555",
+          "commit": "20bd210c227a4d05b6e12f223f155174b7c25e59",
+          "sha256": "0eb7abaf1ba1ffd86180f239f6d548361685391d55e1758dbcdca68121e0db40",
           "compat": {
             "wrapt": ">=0.1, <1",
             "plugin_api": "1"
