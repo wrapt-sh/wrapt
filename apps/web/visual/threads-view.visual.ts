@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -74,6 +75,7 @@ async function signIn(page: Page, path: string, theme: 'light' | 'dark', person 
 }
 
 const settle = async (page: Page) => {
+  await liveDot(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

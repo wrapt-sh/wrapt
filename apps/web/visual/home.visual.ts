@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { liveDot } from './live-dot.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -30,7 +31,9 @@ async function wordsSettled(page: Page, words: readonly string[]) {
   }
 }
 
-async function settled(page: Page) {
+async function settled(page: Page, { guest = false } = {}) {
+  // A guest has no Threads in the navigation, so no live dot either.
+  if (!guest) await liveDot(page);
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: /^Loading/ })).toHaveCount(0);
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
@@ -254,7 +257,7 @@ for (const theme of ['light', 'dark'] as const) {
       ).toBeVisible();
       await expect(page.getByRole('region', { name: 'Needs you' })).toBeVisible();
       await wordsSettled(page, ['Needs you', 'Live now']);
-      await settled(page);
+      await settled(page, { guest: true });
       await expect(page.getByRole('textbox', { name: 'Describe the work' })).toHaveCount(0);
       await expect(word(page, 'Finish setting up')).toHaveCount(0);
       await expect(word(page, 'Jump back in')).toHaveCount(0);
