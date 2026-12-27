@@ -50,6 +50,7 @@ async function labelConnector(page: Page, label: string) {
 async function namesResolved(scope: Locator) {
   await expect(scope.locator('[data-slot="share-member"]').first()).toBeVisible();
   await expect(scope.locator('[data-person-avatar="loading"]')).toHaveCount(0);
+  await expect(scope.getByLabel('Loading name')).toHaveCount(0);
   await expect(scope).not.toContainText('this person');
 }
 

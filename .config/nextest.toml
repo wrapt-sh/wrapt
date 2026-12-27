@@ -6,11 +6,11 @@
 move-end-to-end = { max-threads = 2 }
 
 [[profile.default.overrides]]
-filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
+filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
 test-group = 'move-end-to-end'
 
 [[profile.ci.overrides]]
-filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
+filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
 test-group = 'move-end-to-end'
 
 [profile.ci]
