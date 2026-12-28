@@ -193,6 +193,41 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<wrapt_directory_api::Ensured, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn ensure_organization(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::EnsureOrganization,
+    ) -> Result<wrapt_directory_api::EnsuredOrganization, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn source_on_since(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+    ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn source_made(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[uuid::Uuid],
+    ) -> Result<std::collections::BTreeMap<uuid::Uuid, String>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn claim_source_made(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::ClaimRecord,
+    ) -> Result<Option<wrapt_directory_api::ClaimedRecord>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn take_over(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: uuid::Uuid,
+    ) -> Result<(), DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
     async fn present_entities(
         &self,
         _: &mut (dyn std::any::Any + Send),

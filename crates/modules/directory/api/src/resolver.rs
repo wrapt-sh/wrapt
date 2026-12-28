@@ -160,6 +160,20 @@ pub trait DirectoryResolver: Send + Sync {
         hint: &str,
     ) -> Result<OrganizationResolution, DirectoryError>;
 
+    /// As [`resolve_organization`](Self::resolve_organization), for the plugin whose creation
+    /// sources make organizations: it also finds the ones only its own sources made. Every other
+    /// answer treats a record only a source made as unknown.
+    ///
+    /// # Errors
+    /// As [`resolve_organization`](Self::resolve_organization).
+    async fn resolve_organization_for(
+        &self,
+        cx: &Ctx,
+        project: Uuid,
+        hint: &str,
+        plugin: &str,
+    ) -> Result<OrganizationResolution, DirectoryError>;
+
     /// Who an address is, creating nothing: the CRM's `resolve_person` with `CreatePolicy::Never`.
     ///
     /// # Errors

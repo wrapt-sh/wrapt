@@ -4,10 +4,11 @@ use uuid::Uuid;
 use wrapt_core::Timestamp;
 
 use crate::{
-    AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, DirectoryError, DomainRule,
-    EnsurePerson, Ensured, IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror,
-    OrganizationUpsert, PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity,
-    RetractIdentifier, RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
+    AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, ClaimRecord, ClaimedRecord,
+    DirectoryError, DomainRule, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization,
+    IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror, OrganizationUpsert,
+    PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity, RetractIdentifier,
+    RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
 };
 
 /// Writes into the Directory inside the caller's own database transaction. A handle is bound to
@@ -37,13 +38,63 @@ pub trait DirectoryWrites: Send + Sync {
     /// when [`CreationPolicy`](crate::CreationPolicy) allows. An existing person gets the caller's
     /// assertions; a new one is registered, written with the caller as its only source and
     /// reverse-written as the legacy rows the previous release reads, unadopted. It never creates
-    /// an organization. Fails with [`DirectoryError::Unavailable`] for a caller without a
+    /// an organization. A record only a creation source made is unknown to the policies that
+    /// always apply; one of them that would have created the person takes it over. Takes
+    /// [`MERGE_ERASURE_LOCK`](crate::MERGE_ERASURE_LOCK) shared first, so the caller holds no
+    /// row lock yet. Fails with [`DirectoryError::Unavailable`] for a caller without a
     /// delegation or a writer without the resolver configuration.
     async fn ensure_person(
         &self,
         tx: &mut (dyn std::any::Any + Send),
         request: &EnsurePerson,
     ) -> Result<Ensured, DirectoryError>;
+
+    /// Finds or creates the organization of a business domain from a creation source of the
+    /// caller's plugin (ADR-0126 section 6): only while an administrator has the source switched
+    /// on, never for a free-mail, disposable, internal or ignored domain, and with the caller as
+    /// its only source. An organization that is known already gains nothing. It is the only way
+    /// a plugin other than the one that manages organizations creates one.
+    async fn ensure_organization(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        request: &EnsureOrganization,
+    ) -> Result<EnsuredOrganization, DirectoryError>;
+
+    /// Since when an administrator has a creation source of the caller's plugin switched on;
+    /// `None` while it creates nothing. A plugin that has to look for arrivals asks this first
+    /// and reads nothing while the source is off.
+    async fn source_on_since(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        source: &str,
+    ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError>;
+
+    /// Which of `ids` exist only because a creation source made them, with the source: no rule
+    /// that always applies would have created them, and no plugin has taken them over.
+    async fn source_made(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        ids: &[Uuid],
+    ) -> Result<std::collections::BTreeMap<Uuid, String>, DirectoryError>;
+
+    /// Makes a record a creation source made an ordinary one, because the caller creates it by
+    /// its own rules: it loses the mark and the data class of the source. Does nothing for
+    /// another record.
+    async fn take_over(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        id: Uuid,
+    ) -> Result<(), DirectoryError>;
+
+    /// Before the caller creates a record: the one that only a creation source made and that
+    /// holds one of its addresses or domains, made an ordinary one with the caller's title. The
+    /// unadopted legacy rows of it are gone, so the caller writes its own with this id and number
+    /// instead of registering a new entity. `None` when there is none.
+    async fn claim_source_made(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        claim: &ClaimRecord,
+    ) -> Result<Option<ClaimedRecord>, DirectoryError>;
 
     /// Inserts or updates a person (mirroring the writer's row and standard columns).
     async fn upsert_person(

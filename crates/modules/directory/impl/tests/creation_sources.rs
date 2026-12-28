@@ -474,7 +474,7 @@ async fn caller_cannot_change_sources() {
             .await
             .unwrap();
         let error = sqlx::query(sql).execute(&mut *tx).await.expect_err(sql);
-        let code = error.as_database_error().and_then(|e| e.code());
+        let code = error.as_database_error().and_then(sqlx::error::DatabaseError::code);
         assert_eq!(code.as_deref(), Some("42501"), "{sql}: {error}");
     }
     assert_eq!(api.source(GUESTS).await["enabled"], true);

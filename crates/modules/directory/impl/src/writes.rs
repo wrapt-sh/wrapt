@@ -198,6 +198,16 @@ fn tx_of(any: &mut (dyn Any + Send)) -> Result<&mut Tx, DirectoryError> {
         .ok_or(DirectoryError::NotATransaction)
 }
 
+/// Takes the shared erasure lock, before anything else: a running erasure holds it exclusively.
+async fn erasure_shared(any: &mut (dyn Any + Send)) -> Result<(), DirectoryError> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+        .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+        .execute(&mut **tx_of(any)?)
+        .await
+        .map_err(|e| db_error(&DbError::from_sqlx(e)))?;
+    Ok(())
+}
+
 /// Opens the delegated scope on the caller's transaction and runs `$body` in it with `$c` the
 /// connection (the Directory's role) and `$who` the writer's identity. `$fenced` refuses the
 /// write while the purge fence is set. The events the body collected are written to the outbox
@@ -292,8 +302,80 @@ impl DirectoryWrites for DirectoryWriter {
             .as_deref()
             .ok_or(DirectoryError::Unavailable)?;
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        erasure_shared(tx).await?;
         scoped!(self, tx, true, |scope, _c, who| crate::ensure::run(
-            graph, config, scope, &who, request
+            graph,
+            config,
+            &self.declared,
+            scope,
+            &who,
+            request
+        )
+        .await)
+    }
+
+    async fn ensure_organization(
+        &self,
+        tx: &mut (dyn Any + Send),
+        request: &wrapt_directory_api::EnsureOrganization,
+    ) -> Result<wrapt_directory_api::EnsuredOrganization, DirectoryError> {
+        let config = self
+            .resolver
+            .as_deref()
+            .ok_or(DirectoryError::Unavailable)?;
+        let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        scoped!(self, tx, true, |scope, _c, who| {
+            crate::ensure::organization(graph, config, &self.declared, scope, &who, request).await
+        })
+    }
+
+    async fn source_made(
+        &self,
+        tx: &mut (dyn Any + Send),
+        ids: &[Uuid],
+    ) -> Result<std::collections::BTreeMap<Uuid, String>, DirectoryError> {
+        scoped!(self, tx, false, |c, _who| crate::creation::source_made_of(
+            c, ids
+        )
+        .await
+        .map_err(Fail::from))
+    }
+
+    async fn source_on_since(
+        &self,
+        tx: &mut (dyn Any + Send),
+        source: &str,
+    ) -> Result<Option<Timestamp>, DirectoryError> {
+        let source = self
+            .declared
+            .sources
+            .iter()
+            .find(|s| s.id == source)
+            .ok_or_else(|| {
+                DirectoryError::Invalid("the plugin declares no such creation source".to_owned())
+            })?;
+        scoped!(self, tx, false, |c, _who| crate::creation::on_since(
+            c, source
+        )
+        .await)
+    }
+
+    async fn claim_source_made(
+        &self,
+        tx: &mut (dyn Any + Send),
+        claim: &wrapt_directory_api::ClaimRecord,
+    ) -> Result<Option<wrapt_directory_api::ClaimedRecord>, DirectoryError> {
+        let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        scoped!(self, tx, true, |scope, _c, who| crate::creation::claim(
+            graph, scope, &who, claim
+        )
+        .await)
+    }
+
+    async fn take_over(&self, tx: &mut (dyn Any + Send), id: Uuid) -> Result<(), DirectoryError> {
+        let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        scoped!(self, tx, true, |scope, _c, who| crate::creation::take_over(
+            graph, scope, &who, id
         )
         .await)
     }
@@ -517,12 +599,7 @@ impl DirectoryWrites for DirectoryWriter {
     }
 
     async fn purge_source(&self, tx: &mut (dyn Any + Send)) -> Result<(), DirectoryError> {
-        // The shared erasure lock, before anything else: a running erasure holds it exclusively.
-        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
-            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
-            .execute(&mut **tx_of(tx)?)
-            .await
-            .map_err(|e| db_error(&DbError::from_sqlx(e)))?;
+        erasure_shared(tx).await?;
         scoped!(self, tx, false, |scope, _c, who| purge_source(
             self.graph.as_ref(),
             scope,
@@ -844,7 +921,7 @@ pub(crate) fn invalid<T>(text: &str) -> Done<T> {
 }
 
 /// The plugin whose rules the Directory holds in DR4 (the CRM, the only writer of rules).
-const RULE_SOURCE: &str = "crm";
+pub(crate) const RULE_SOURCE: &str = "crm";
 
 /// The plugin with a trash of its own: a trashed organization it is a source of stands in its
 /// trash (the CRM, the only plugin that deletes organizations and restores them).
@@ -981,7 +1058,7 @@ pub(crate) async fn upsert_person(
     Ok(())
 }
 
-async fn upsert_organization(
+pub(crate) async fn upsert_organization(
     c: &mut PgConnection,
     who: &Who<'_>,
     o: &OrganizationUpsert,
@@ -1875,6 +1952,9 @@ async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity:
 /// rows, which carry another origin, are never touched).
 pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>) -> Done<()> {
     let c: &mut PgConnection = tx;
+    // The switches go first: this waits for the creations that read one as on, so the rows below
+    // are all there are, and a creation that starts later finds its source off.
+    crate::creation::forget_plugin(&mut *c, who.source).await?;
     for sql in [
         "DELETE FROM directory.identifier_assertion WHERE source_plugin = $1",
         "DELETE FROM directory.relation_assertion WHERE source_plugin = $1",
@@ -1883,7 +1963,6 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
     ] {
         sqlx::query(sql).bind(who.source).execute(&mut *c).await?;
     }
-    crate::creation::forget_plugin(&mut *c, who.source).await?;
     close_unsupported(c).await?;
     if who.source == RULE_SOURCE {
         // The match overrides were hand-made in this plugin and can name addresses: they go
@@ -2150,7 +2229,7 @@ async fn revive(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, id: Uuid) -> 
 }
 
 /// A graph change that another step made already (or an entity without a graph row) is no error.
-fn settled(done: Result<(), GraphError>) -> Done<()> {
+pub(crate) fn settled(done: Result<(), GraphError>) -> Done<()> {
     match done {
         Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => Ok(()),
         Err(e) => Err(e.into()),

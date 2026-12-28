@@ -22,6 +22,7 @@ use wrapt_crm_api::{
     SubjectKind, SuggestedDomain, Suggestion, SuggestionState,
 };
 use wrapt_db::Tx;
+use wrapt_directory_api::EntityKind;
 use wrapt_shell_api::{InboxDraft, PrimaryAction};
 
 use super::{
@@ -334,6 +335,13 @@ impl Service {
         }
         Ok(
             match company_lookup(tx, cx.principal(), project, Some(&who.domain), None).await? {
+                // A company that only a creation source made is unknown here: what a meeting or a
+                // sign-up creates does not depend on the switch of that source.
+                Lookup::Found(hit)
+                    if hit.unadopted && !self.source_made(tx, &[hit.id]).await?.is_empty() =>
+                {
+                    Resolved::none(MatchRule::UnknownBusinessDomain)
+                }
                 Lookup::Found(hit) => Resolved::found(hit, MatchRule::DomainExact),
                 Lookup::Hidden => Resolved::none(MatchRule::NoMatch),
                 Lookup::Missing => Resolved::none(MatchRule::UnknownBusinessDomain),
@@ -341,6 +349,100 @@ impl Service {
         )
     }
 
+    /// Which of these unadopted records exist only because a creation source made them (ADR-0126
+    /// section 6). The CRM adopts such a record only when it would create it itself, and until
+    /// then does not know it.
+    pub(crate) async fn source_made(
+        &self,
+        tx: &mut Tx,
+        unadopted: &[Uuid],
+    ) -> Result<BTreeSet<Uuid>, Failure> {
+        if unadopted.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        Ok(self
+            .dir()
+            .source_made(tx, unadopted)
+            .await?
+            .into_keys()
+            .collect())
+    }
+
+    /// The answer of a write that gave one of `values` (domains or addresses) to the record
+    /// `which`. Refused because a record that only a creation source made holds the value, the
+    /// CRM did not show that record, so nobody could act on the refusal: it is adopted now, and
+    /// the answer names it for the person to open or merge.
+    pub(crate) async fn name_source_made<T>(
+        &self,
+        cx: &Ctx,
+        kind: EntityKind,
+        which: Which,
+        values: &[String],
+        outcome: Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        if values.is_empty()
+            || !matches!(
+                outcome,
+                Err(Failure::Error(CrmError::Conflict { .. })
+                    | Failure::Db(wrapt_db::DbError::Conflict { .. }))
+            )
+        {
+            return outcome;
+        }
+        let (number, id) = match which {
+            Which::Number(n) => (n, Uuid::nil()),
+            Which::Id(id) => (-1, id),
+        };
+        let sql = match kind {
+            EntityKind::Organization => {
+                "SELECT h.id, h.number FROM crm.company o \
+                 JOIN crm.company h ON h.project_id IS NOT DISTINCT FROM o.project_id AND h.id <> o.id \
+                 JOIN crm.company_domain v ON v.company_id = h.id \
+                 WHERE (o.number = $1 OR o.id = $2) AND v.domain = ANY($3) \
+                   AND h.origin = $4 AND h.deleted_at IS NULL ORDER BY h.number"
+            }
+            EntityKind::Person => {
+                "SELECT h.id, h.number FROM crm.person o \
+                 JOIN crm.person h ON h.project_id IS NOT DISTINCT FROM o.project_id AND h.id <> o.id \
+                 JOIN crm.person_email v ON v.person_id = h.id \
+                 WHERE (o.number = $1 OR o.id = $2) AND v.email = ANY($3) \
+                   AND h.origin = $4 AND h.deleted_at IS NULL ORDER BY h.number"
+            }
+        };
+        let mut tx = self.begin(cx).await?;
+        let holders: Vec<(Uuid, i64)> = sqlx::query_as(sql)
+            .bind(number)
+            .bind(id)
+            .bind(values)
+            .bind(repo::UNADOPTED_ORIGIN)
+            .fetch_all(&mut *tx)
+            .await?;
+        let ids: Vec<Uuid> = holders.iter().map(|h| h.0).collect();
+        let made = self.source_made(&mut tx, &ids).await?;
+        let Some((id, number)) = holders.into_iter().find(|h| made.contains(&h.0)) else {
+            return outcome;
+        };
+        let origin = super::companies::origin_of(cx, None);
+        let prefix = match kind {
+            EntityKind::Organization => {
+                self.adopt_company(&mut tx, cx, id, origin).await?;
+                COMPANY
+            }
+            EntityKind::Person => {
+                self.adopt_person(&mut tx, cx, id, origin).await?;
+                PERSON
+            }
+        };
+        tx.commit().await?;
+        Err(CrmError::Conflict {
+            existing: Some(format!("{prefix}-{number}")),
+        }
+        .into())
+    }
+
+    /// The person of an address, the address exactly and then its normalised key. A person that
+    /// only a creation source made is unknown here, as a company is in
+    /// [`company_for`](Self::company_for).
     pub(crate) async fn person_for(
         &self,
         tx: &mut Tx,
@@ -363,9 +465,10 @@ impl Service {
             .push_bind(key.clone())
             .push(" AND p.deleted_at IS NULL AND p.status = 'active' AND ");
             repo::push_in_project(&mut q, "p.project_id", project);
-            q.push(" ORDER BY p.number LIMIT 1");
-            if let Some(row) = q.build().fetch_optional(&mut **tx).await? {
-                return Ok(Some(PersonHit {
+            q.push(" ORDER BY p.number");
+            let mut hits = Vec::new();
+            for row in q.build().fetch_all(&mut **tx).await? {
+                hits.push(PersonHit {
                     id: row.try_get("id")?,
                     number: row.try_get("number")?,
                     name: row
@@ -374,7 +477,12 @@ impl Service {
                     readable: row.try_get("readable")?,
                     rule,
                     unadopted: row.try_get("unadopted")?,
-                }));
+                });
+            }
+            let unadopted: Vec<Uuid> = hits.iter().filter(|h| h.unadopted).map(|h| h.id).collect();
+            let made = self.source_made(tx, &unadopted).await?;
+            if let Some(hit) = hits.into_iter().find(|h| !made.contains(&h.id)) {
+                return Ok(Some(hit));
             }
         }
         Ok(None)
@@ -404,6 +512,7 @@ impl Service {
         .execute(&mut **tx)
         .await?;
         if done.rows_affected() > 0 {
+            self.dir().take_over(tx, id).await?;
             mirror::mirror_person(tx, self.dir(), id).await?;
             // The record is now the CRM's: the same change event as any update, so search, the
             // analytics sync and the activity feed see it.
@@ -447,6 +556,7 @@ impl Service {
         .execute(&mut **tx)
         .await?;
         if done.rows_affected() > 0 {
+            self.dir().take_over(tx, id).await?;
             mirror::mirror_company_row(tx, self.dir(), id).await?;
             let r = repo::read_company_any(tx, cx.principal(), Which::Id(id), true, false).await?;
             let mut changes = std::collections::BTreeMap::new();

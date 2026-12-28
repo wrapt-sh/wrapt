@@ -1509,6 +1509,11 @@ recorded! {
 
         register_entity(entity: &wrapt_directory_api::RegisterEntity) -> wrapt_directory_api::RegisteredEntity;
         ensure_person(request: &wrapt_directory_api::EnsurePerson) -> wrapt_directory_api::Ensured;
+        ensure_organization(request: &wrapt_directory_api::EnsureOrganization) -> wrapt_directory_api::EnsuredOrganization;
+        source_on_since(source: &str) -> Option<wrapt_core::Timestamp>;
+        source_made(ids: &[Uuid]) -> std::collections::BTreeMap<Uuid, String>;
+        take_over(id: Uuid) -> ();
+        claim_source_made(claim: &wrapt_directory_api::ClaimRecord) -> Option<wrapt_directory_api::ClaimedRecord>;
         upsert_person(person: &wrapt_directory_api::PersonUpsert) -> ();
         upsert_organization(organization: &wrapt_directory_api::OrganizationUpsert) -> ();
         upsert_account(account: &wrapt_directory_api::AccountUpsert) -> Uuid;

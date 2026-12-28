@@ -416,6 +416,66 @@ async fn the_previous_releases_organization_statements_run_against_trashed_by() 
     assert!(problems.is_empty(), "{problems:?}");
 }
 
+/// The `directory.person` upsert of the previous release (before `creation_source`), frozen verbatim
+/// with its parameters filled in, and what its adoption and purge run. The organization's are in
+/// [`N1_ORGANIZATION_STATEMENTS`]. Never regenerate; a later release adds its own frozen copy.
+const N1_CREATED_RECORD_STATEMENTS: &[&str] = &[
+    "INSERT INTO directory.person AS t (id, number, project_id, version, visibility, \
+     acl_principals, data_class, created_at, updated_at, created_by, updated_by, created_via, \
+     updated_via, archived_at, deleted_at, display_name, status, merged_into, sources) \
+     VALUES ('00000000-0000-7000-8000-0000000000a1'::uuid, 990001, '{project}'::uuid, 1, 'org', '{}'::uuid[], NULL, now(), now(), '{user}'::uuid, '{user}'::uuid, '{}'::jsonb, '{}'::jsonb, NULL, NULL, 'Una Fixture', 'active', NULL, \
+             ARRAY['crm'::text]) \
+     ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, project_id = EXCLUDED.project_id, \
+       version = EXCLUDED.version, visibility = EXCLUDED.visibility, \
+       acl_principals = EXCLUDED.acl_principals, data_class = EXCLUDED.data_class, \
+       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, \
+       created_by = EXCLUDED.created_by, updated_by = EXCLUDED.updated_by, \
+       created_via = EXCLUDED.created_via, updated_via = EXCLUDED.updated_via, \
+       archived_at = EXCLUDED.archived_at, deleted_at = EXCLUDED.deleted_at, \
+       display_name = EXCLUDED.display_name, status = EXCLUDED.status, \
+       merged_into = EXCLUDED.merged_into, \
+       sources = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(array_append(t.sources, 'crm'::text)) s) \
+     WHERE (t.number, t.project_id, t.version, t.visibility, t.acl_principals, t.data_class, \
+            t.created_at, t.updated_at, t.created_by, t.updated_by, t.created_via, \
+            t.updated_via, t.archived_at, t.deleted_at, t.display_name, t.status, t.merged_into) \
+           IS DISTINCT FROM \
+           (EXCLUDED.number, EXCLUDED.project_id, EXCLUDED.version, EXCLUDED.visibility, \
+            EXCLUDED.acl_principals, EXCLUDED.data_class, EXCLUDED.created_at, \
+            EXCLUDED.updated_at, EXCLUDED.created_by, EXCLUDED.updated_by, \
+            EXCLUDED.created_via, EXCLUDED.updated_via, EXCLUDED.archived_at, \
+            EXCLUDED.deleted_at, EXCLUDED.display_name, EXCLUDED.status, EXCLUDED.merged_into) \
+        OR NOT ('crm'::text = ANY(t.sources)) \
+     RETURNING 1",
+    "UPDATE directory.person SET sources = array_remove(sources, 'crm') \
+     WHERE 'crm' = ANY(sources) RETURNING id, cardinality(sources) AS left_over",
+    "SELECT EXISTS (SELECT 1 FROM directory.person WHERE 'crm' = ANY(sources))",
+];
+
+#[tokio::test]
+async fn the_previous_releases_statements_run_against_the_records_of_creation_sources() {
+    let t = TestDb::new().await.unwrap();
+    // The expand: one nullable column per table that the previous release never writes.
+    let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT table_name, is_nullable, column_default FROM information_schema.columns \
+         WHERE table_schema = 'directory' AND table_name IN ('person', 'organization') \
+         AND column_name = 'creation_source' ORDER BY table_name",
+    )
+    .fetch_all(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        columns,
+        [
+            ("organization".to_owned(), "YES".to_owned(), None),
+            ("person".to_owned(), "YES".to_owned(), None)
+        ]
+    );
+    run_as_directory(&t, N1_CREATED_RECORD_STATEMENTS).await;
+    run_as_directory(&t, N1_ORGANIZATION_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 /// Runs frozen statements one by one against the migrated database and rolls each back. An
 /// insert runs as the migrator (its foreign keys read schemas the bare test database does not
 /// grant to the Directory's role), the rest under the Directory's.

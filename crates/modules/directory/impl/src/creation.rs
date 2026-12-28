@@ -8,23 +8,27 @@
 //! the administrator confirmed is still the installed one: an update that changes the statement
 //! stops the source until somebody confirms the new one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde_json::json;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
-use wrapt_core::principal::PrincipalKind;
+use wrapt_core::principal::{DataClassSet, PrincipalKind};
 use wrapt_core::{Ctx, Timestamp, Version};
 use wrapt_db::{Db, Tx};
-use wrapt_directory_api::{DirectoryError, PluginLabels};
+use wrapt_directory_api::{
+    ClaimRecord, ClaimedRecord, DirectoryError, EntityKind, EntityUpdatedV1, IdentifierKind,
+    PluginLabels, SourceArrival, Visibility,
+};
 use wrapt_events::audit;
 use wrapt_events::{AuditCategory, AuditDraft, AuditOutcome};
-use wrapt_plugin_sdk::directory::CreationSource;
+use wrapt_graph::{Acl, EntityMetaPatch, Graph};
+use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirectory};
 
 use crate::SCHEMA;
 use crate::extensions::ExtensionCatalog;
-use crate::writes::{Done, Fail, ensure_open, finish};
+use crate::writes::{Done, Fail, Who, about, draft, ensure_open, finish, settled};
 
 /// Why a request about the sources has no answer.
 #[derive(Debug)]
@@ -108,19 +112,212 @@ pub(crate) struct Listed {
     pub(crate) switch: Switch,
 }
 
-/// Whether the source creates records now, read in the caller's transaction: a switch-off waits
-/// for the creations that saw it on, and a creation that starts after the switch-off committed
-/// sees it off.
-pub(crate) async fn is_on(c: &mut PgConnection, source: &CreationSource) -> Done<bool> {
-    let row: Option<bool> = sqlx::query_scalar(
-        "SELECT enabled AND statement_version IS NOT DISTINCT FROM $2 \
-         FROM directory.creation_source WHERE id = $1 FOR SHARE",
+/// Which records a lookup by an address or a domain finds.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Records<'a> {
+    /// The ordinary ones. A record that only a creation source made is unknown to the rules that
+    /// always apply, so what they create and link does not depend on a switch.
+    Ordinary,
+    /// Those and the ones the sources of this plugin made.
+    WithMadeBy(&'a str),
+    /// Every one.
+    All,
+}
+
+impl Records<'_> {
+    /// Pushes the condition on the row `alias`.
+    pub(crate) fn push(self, q: &mut QueryBuilder<Postgres>, alias: &str) {
+        match self {
+            Self::All => {}
+            Self::Ordinary => {
+                q.push(" AND NOT ").push(source_made(alias));
+            }
+            Self::WithMadeBy(plugin) => {
+                q.push(" AND (NOT ")
+                    .push(source_made(alias))
+                    .push(format!(
+                        " OR split_part({alias}.creation_source, '.', 1) = "
+                    ))
+                    .push_bind(plugin.to_owned())
+                    .push(")");
+            }
+        }
+    }
+}
+
+/// The SQL condition that says a record of `directory.person` or `directory.organization` exists
+/// only because a creation source made it. The CRM's claim counts besides the mark: a release
+/// that does not know the mark adopts a record without clearing it.
+pub(crate) fn source_made(alias: &str) -> String {
+    format!(
+        "({alias}.creation_source IS NOT NULL AND NOT ('{}' = ANY({alias}.sources)))",
+        crate::writes::RULE_SOURCE
+    )
+}
+
+/// The source `id` of the writing plugin, for what it creates.
+pub(crate) fn declared<'a>(
+    provides: &'a ProvidesDirectory,
+    id: &str,
+    creates: CreatedRecord,
+) -> Done<&'a CreationSource> {
+    provides
+        .sources
+        .iter()
+        .find(|s| s.id == id && s.creates == creates)
+        .ok_or_else(|| {
+            Fail::Dir(DirectoryError::Invalid(
+                "the plugin declares no such creation source".to_owned(),
+            ))
+        })
+}
+
+/// Which of `ids` only a creation source made, with the source.
+pub(crate) async fn source_made_of(
+    c: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, String>, sqlx::Error> {
+    let sql = format!(
+        "SELECT t.id, t.creation_source FROM directory.person t WHERE t.id = ANY($1) AND {made} \
+         UNION ALL SELECT t.id, t.creation_source FROM directory.organization t \
+         WHERE t.id = ANY($1) AND {made}",
+        made = source_made("t")
+    );
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(ids)
+        .fetch_all(c)
+        .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Makes the record an ordinary one: the mark goes, and with it the data class the source gave
+/// it. Its change time moves, so a plugin that follows the changed records sees it.
+pub(crate) async fn take_over(graph: &Graph, tx: &mut Tx, who: &Who<'_>, id: Uuid) -> Done<()> {
+    for (table, event) in [
+        ("person", "directory.person.updated"),
+        ("organization", "directory.organization.updated"),
+    ] {
+        let row: Option<(String, Vec<Uuid>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE directory.{table} SET creation_source = NULL, data_class = NULL, \
+             updated_at = now() WHERE id = $1 AND creation_source IS NOT NULL \
+             RETURNING visibility, acl_principals"
+        )))
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?;
+        let Some((visibility, principals)) = row else {
+            continue;
+        };
+        let acl = Acl {
+            visibility: if visibility == Visibility::Restricted.as_str() {
+                wrapt_graph::Visibility::Restricted
+            } else {
+                wrapt_graph::Visibility::Org
+            },
+            principals,
+            data_class: None,
+        };
+        settled(
+            graph
+                .set_acl(tx, id, &acl, DataClassSet::empty())
+                .await
+                .map(|_| ()),
+        )?;
+        if who.emit
+            && let Some(about) = about(tx, id).await?
+        {
+            who.push(draft(
+                event,
+                &about,
+                &EntityUpdatedV1 {
+                    id,
+                    reference: about.reference.clone(),
+                    source_plugin: who.source.to_owned(),
+                },
+            ));
+        }
+        return Ok(());
+    }
+    Ok(())
+}
+
+/// [`DirectoryWrites::claim_source_made`](wrapt_directory_api::DirectoryWrites::claim_source_made).
+pub(crate) async fn claim(
+    graph: &Graph,
+    tx: &mut Tx,
+    who: &Who<'_>,
+    claim: &ClaimRecord,
+) -> Done<Option<ClaimedRecord>> {
+    let (table, kind) = match claim.kind {
+        EntityKind::Person => ("person", IdentifierKind::Email),
+        EntityKind::Organization => ("organization", IdentifierKind::Domain),
+    };
+    let sql = format!(
+        "SELECT t.id, t.number FROM directory.identifier i \
+         JOIN directory.{table} t ON t.id = i.entity_id \
+         WHERE i.project_id = $1 AND i.kind = $2 AND i.valid_to IS NULL \
+           AND (i.value_norm = ANY($3) OR i.match_key = ANY($4)) \
+           AND t.status = 'active' AND {} \
+         ORDER BY i.value_norm = ANY($3) DESC, t.number LIMIT 1 FOR UPDATE OF t",
+        source_made("t")
+    );
+    let found: Option<(Uuid, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(claim.project)
+        .bind(kind.as_str())
+        .bind(&claim.values)
+        .bind(&claim.match_keys)
+        .fetch_optional(&mut **tx)
+        .await?;
+    let Some((id, number)) = found else {
+        return Ok(None);
+    };
+    take_over(graph, tx, who, id).await?;
+    crate::legacy::delete_unadopted(tx, &[id]).await?;
+    settled(
+        graph
+            .update_entity(
+                tx,
+                id,
+                EntityMetaPatch {
+                    title: Some(claim.title.clone()),
+                    ..EntityMetaPatch::default()
+                },
+            )
+            .await,
+    )?;
+    Ok(Some(ClaimedRecord { id, number }))
+}
+
+/// Since when the source creates records, `None` while it does not. Read in the caller's
+/// transaction: a switch-off waits for the creations that saw it on, and a creation that starts
+/// after the switch-off committed sees it off.
+pub(crate) async fn on_since(
+    c: &mut PgConnection,
+    source: &CreationSource,
+) -> Done<Option<Timestamp>> {
+    let since: Option<Option<Timestamp>> = sqlx::query_scalar(
+        "SELECT changed_at FROM directory.creation_source \
+         WHERE id = $1 AND enabled AND statement_version = $2 FOR SHARE",
     )
     .bind(&source.id)
     .bind(source.statement_version())
     .fetch_optional(c)
     .await?;
-    Ok(row.unwrap_or(false))
+    Ok(since.flatten())
+}
+
+/// Whether the source creates a record for this arrival: it is on, and the arrival is not older
+/// than the switch.
+pub(crate) async fn takes(
+    c: &mut PgConnection,
+    source: &CreationSource,
+    arrival: SourceArrival,
+) -> Done<bool> {
+    let since = on_since(c, source).await?;
+    Ok(match arrival {
+        SourceArrival::At(at) => since.is_some_and(|since| at >= since),
+        SourceArrival::Backfill => since.is_some(),
+    })
 }
 
 /// Forgets the switches of a purged plugin: installed again, its sources start off.
@@ -283,12 +480,13 @@ impl Sources {
         };
         sqlx::query(
             "UPDATE directory.creation_source SET enabled = $2, statement_version = $3, \
-             changed_by = $4, changed_at = now(), version = version + 1 WHERE id = $1",
+             changed_by = $4, changed_at = $5, version = version + 1 WHERE id = $1",
         )
         .bind(id)
         .bind(enabled)
         .bind(&confirmed)
         .bind(cx.principal().user_id.as_uuid())
+        .bind(cx.now())
         .execute(&mut **tx)
         .await?;
         let action = if enabled { "enabled" } else { "disabled" };

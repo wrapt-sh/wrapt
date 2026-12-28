@@ -47,13 +47,14 @@ pub use rules::{DomainRule, MatchOverride, RuleSet};
 pub use search::{OrganizationSearchFacets, PersonSearchFacets, SearchFacets};
 pub use types::{
     Account, AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, AssertionMethod,
-    AssertionRecord, CreationPolicy, DecisionRecord, DomainRuleKind, EnsurePerson, Ensured,
-    EnsuredPerson, EntityKind, Identifier, IdentifierKind, KeptRow, MergeChoices, MergeDone,
-    MergeEntities, MergeMirror, MergeRecord, MergeSide, MergeWatermark, Organization,
-    OrganizationLink, OrganizationStatus, OrganizationUpsert, Person, PersonStatus, PersonUpsert,
-    RegisterEntity, RegisteredEntity, Relation, RelationKind, ResolveRule, RetractIdentifier,
-    RetractRelation, SourceEntity, SourceKind, StandardColumns, TrashOutcome, UnmergeCounts,
-    UnmergeDone, UnmergeMirror, Visibility,
+    AssertionRecord, ClaimRecord, ClaimedRecord, CreationPolicy, DecisionRecord, DomainRuleKind,
+    EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization, EnsuredPerson, EntityKind,
+    Identifier, IdentifierKind, KeptRow, MergeChoices, MergeDone, MergeEntities, MergeMirror,
+    MergeRecord, MergeSide, MergeWatermark, Organization, OrganizationLink, OrganizationStatus,
+    OrganizationUpsert, Person, PersonStatus, PersonUpsert, RegisterEntity, RegisteredEntity,
+    Relation, RelationKind, ResolveRule, RetractIdentifier, RetractRelation, SourceArrival,
+    SourceEntity, SourceKind, StandardColumns, TrashOutcome, UnmergeCounts, UnmergeDone,
+    UnmergeMirror, Visibility,
 };
 pub use writes::DirectoryWrites;
 

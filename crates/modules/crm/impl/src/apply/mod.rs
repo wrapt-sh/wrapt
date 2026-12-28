@@ -1450,7 +1450,7 @@ impl Handler {
                 let mut tx = s.begin(cx).await.map_err(|f| from_failure(f, false))?;
                 let names: Vec<&str> = domains.iter().map(|d| d.0.as_str()).collect();
                 let held = s
-                    .first_held(&mut tx, cx.principal(), project, names)
+                    .first_held_by_another(&mut tx, cx.principal(), project, names)
                     .await
                     .map_err(|f| from_failure(f, false))?;
                 let _ = tx.rollback().await;

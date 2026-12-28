@@ -16,7 +16,7 @@ use wrapt_crm_api::{
     FieldChange, FieldEntity, Origin, Relationship,
 };
 use wrapt_db::{DbError, Tx};
-use wrapt_directory_api::{EntityKind, RegisterEntity, Visibility};
+use wrapt_directory_api::{ClaimRecord, EntityKind, RegisterEntity, Visibility};
 use wrapt_graph::{EntityMetaPatch, EntityState};
 use wrapt_identity::UserStatus;
 
@@ -290,6 +290,20 @@ impl Service {
         project: Uuid,
     ) -> Result<Company, Failure> {
         self.writable(cx, Some(project)).await?;
+        // A company that only a creation source made becomes this one: it keeps its key.
+        let claimed = self
+            .dir()
+            .claim_source_made(
+                tx,
+                &ClaimRecord {
+                    project,
+                    kind: EntityKind::Organization,
+                    title: name.clone(),
+                    values: domain_names(domains),
+                    match_keys: Vec::new(),
+                },
+            )
+            .await?;
         if let Some(existing) = self
             .first_held(
                 tx,
@@ -309,11 +323,11 @@ impl Service {
             .execute(&mut **tx)
             .await?;
         let custom = custom::validate_new(tx, FieldEntity::Company, project, &input.custom).await?;
-        let id = Uuid::now_v7();
+        let id = claimed.map_or_else(Uuid::now_v7, |c| c.id);
         let actor = serde_json::to_value(cx.actor()).map_err(unavailable)?;
         let mut row = CompanyRow {
             id,
-            number: 0,
+            number: claimed.map_or(0, |c| c.number),
             version: Version::INITIAL,
             visibility: "org".into(),
             acl_principals: Vec::new(),
@@ -337,24 +351,26 @@ impl Service {
         };
         // The Directory owns the `C` prefix (DR5b): it draws the number and writes the graph row
         // with module `directory`, in this transaction.
-        let key = self
-            .dir()
-            .register_entity(
-                tx,
-                &RegisterEntity {
-                    id,
-                    kind: EntityKind::Organization,
-                    title: row.name.clone(),
-                    chip_state: Some(row.status.clone()),
-                    project_id: Some(project),
-                    visibility: Visibility::Org,
-                    acl_principals: Vec::new(),
-                    data_class: None,
-                },
-            )
-            .await?
-            .key;
-        row.number = i64::try_from(key.number()).map_err(unavailable)?;
+        if claimed.is_none() {
+            let key = self
+                .dir()
+                .register_entity(
+                    tx,
+                    &RegisterEntity {
+                        id,
+                        kind: EntityKind::Organization,
+                        title: row.name.clone(),
+                        chip_state: Some(row.status.clone()),
+                        project_id: Some(project),
+                        visibility: Visibility::Org,
+                        acl_principals: Vec::new(),
+                        data_class: None,
+                    },
+                )
+                .await?
+                .key;
+            row.number = i64::try_from(key.number()).map_err(unavailable)?;
+        }
         repo::insert_company(tx, &row).await?;
         for (i, (domain, source)) in domains.iter().enumerate() {
             sqlx::query(
@@ -459,6 +475,25 @@ impl Service {
         Ok(None)
     }
 
+    /// [`first_held`](Self::first_held) for a creation: a company that only a creation source made
+    /// is no obstacle, the creation takes it over.
+    pub(crate) async fn first_held_by_another<'a>(
+        &self,
+        tx: &mut Tx,
+        p: &Principal,
+        project: Uuid,
+        domains: impl IntoIterator<Item = &'a str>,
+    ) -> Result<Option<Option<String>>, Failure> {
+        for domain in domains {
+            if let Some(holder) = domain_holder(tx, p, project, domain).await?
+                && self.source_made(tx, &[holder.id]).await?.is_empty()
+            {
+                return Ok(Some(holder.readable_key));
+            }
+        }
+        Ok(None)
+    }
+
     pub(crate) async fn update_company_in(
         &self,
         cx: &Ctx,
@@ -469,8 +504,9 @@ impl Service {
         self.enabled(cx)?;
         let which = repo::parse_key(COMPANY, key).ok_or(CrmError::NotFound)?;
         let (name, website, source) = self.prep_company_patch(&patch).await?;
+        let domains: Vec<String> = website.iter().flatten().map(|w| w.domain.clone()).collect();
         let (s, caller) = (self.clone(), cx.clone());
-        in_tx(&self.deps.db, cx, move |tx| {
+        let outcome = in_tx(&self.deps.db, cx, move |tx| {
             let (s, cx, patch, name, website, source) = (
                 s.clone(),
                 caller.clone(),
@@ -487,7 +523,9 @@ impl Service {
                 Ok(company)
             })
         })
-        .await
+        .await;
+        self.name_source_made(cx, EntityKind::Organization, which, &domains, outcome)
+            .await
     }
 
     /// Checks a company patch before any row is touched: the cleaned name, website and source.
@@ -1079,7 +1117,7 @@ impl Service {
             }
         })
         .await;
-        match outcome {
+        let outcome = match outcome {
             Err(Failure::Db(DbError::Conflict {
                 constraint: Some(ref name),
                 ..
@@ -1109,7 +1147,9 @@ impl Service {
                 Err(CrmError::Conflict { existing }.into())
             }
             other => other,
-        }
+        };
+        self.name_source_made(cx, EntityKind::Organization, which, &[domain], outcome)
+            .await
     }
 
     pub(crate) async fn remove_domain_in(
@@ -1297,6 +1337,8 @@ impl Service {
 
 /// Who holds a domain.
 pub(crate) struct Holder {
+    /// Its id.
+    pub(crate) id: Uuid,
     /// The holder's key when the viewer can read the live company; trashed or unreadable holders
     /// are not named.
     pub(crate) readable_key: Option<String>,
@@ -1308,7 +1350,7 @@ pub(crate) async fn domain_holder(
     project: Uuid,
     domain: &str,
 ) -> Result<Option<Holder>, Failure> {
-    let mut q = sqlx::QueryBuilder::new("SELECT c.number, c.deleted_at, (");
+    let mut q = sqlx::QueryBuilder::new("SELECT c.id, c.number, c.deleted_at, (");
     repo::visible(&mut q, p, "c")?;
     q.push(") AS readable FROM crm.company_domain d JOIN crm.company c ON c.id = d.company_id WHERE d.domain = ")
         .push_bind(domain.to_owned());
@@ -1321,6 +1363,7 @@ pub(crate) async fn domain_holder(
     let deleted: Option<wrapt_core::Timestamp> = row.try_get("deleted_at")?;
     let readable: bool = row.try_get("readable")?;
     Ok(Some(Holder {
+        id: row.try_get("id")?,
         readable_key: (readable && deleted.is_none()).then(|| format!("{COMPANY}-{number}")),
     }))
 }

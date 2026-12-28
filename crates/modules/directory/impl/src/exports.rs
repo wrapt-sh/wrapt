@@ -10,6 +10,9 @@
 //! `organization.updated_at`; person keys `greatest(person.updated_at, identifier.valid_from)`.
 //! `updated_at` is the CRM's own copied standard column, so it equals the CRM export's time.
 //!
+//! A record that only a creation source made is in none of them until a plugin creates it by its
+//! own rules: reports name the companies and people the CRM would show.
+//!
 //! Closed identifiers (a released domain, a replaced address) are returned as `removed` rows
 //! only when `since` is given, at their `valid_to`, and only when no current identifier holds
 //! the same value (a value that moved to another owner is that owner's row): a superset of the
@@ -34,6 +37,8 @@ use wrapt_directory_api::{
 use wrapt_identifiers::{email_hmac, normalize_domain};
 
 use crate::SCHEMA;
+
+use crate::creation::source_made;
 
 /// A trashed or merged organization.
 const GONE: &str = "(o.deleted_at IS NOT NULL OR o.status = 'merged')";
@@ -216,18 +221,20 @@ fn key(number: i64, prefix: char) -> String {
 /// The domain identifiers: current ones, and with `$1` the released ones that no current
 /// identifier holds again.
 fn domain_rows() -> String {
+    let made = source_made("o");
     format!(
         "SELECT i.value_norm AS domain, i.entity_id AS company_id, o.number, \
                 i.project_id AS project_id, {GONE} AS removed, \
                 greatest(i.valid_from, o.updated_at) AS t, i.value_norm AS k1, \
                 i.project_id::text || ':' || i.id::text AS k2 \
          FROM directory.identifier i JOIN directory.organization o ON o.id = i.entity_id \
-         WHERE i.kind = 'domain' AND i.valid_to IS NULL \
+         WHERE i.kind = 'domain' AND i.valid_to IS NULL AND NOT {made} \
          UNION ALL \
          SELECT i.value_norm, i.entity_id, o.number, i.project_id, true, \
                 i.valid_to, i.value_norm, i.project_id::text || ':' || i.id::text \
          FROM directory.identifier i JOIN directory.organization o ON o.id = i.entity_id \
          WHERE i.kind = 'domain' AND i.valid_to IS NOT NULL AND $1::timestamptz IS NOT NULL \
+           AND NOT {made} \
            AND NOT EXISTS (SELECT 1 FROM directory.identifier c WHERE c.kind = 'domain' \
                            AND c.project_id = i.project_id AND c.value_norm = i.value_norm \
                            AND c.valid_to IS NULL)"
@@ -377,7 +384,8 @@ impl DirectoryExports for DirectoryExporter {
         let inner = format!(
             "SELECT o.id, o.number, o.name, o.status, {GONE} AS removed, \
                     o.updated_at AS t, o.id::text AS k1, ''::text AS k2 \
-             FROM directory.organization o"
+             FROM directory.organization o WHERE NOT {}",
+            source_made("o")
         );
         let (rows, next) = fetch(&mut tx, "companies", &inner, since, &page).await?;
         let rows = rows
@@ -499,17 +507,19 @@ async fn candidates(
     limit: Option<i64>,
 ) -> Result<Vec<Candidate>, DirectoryError> {
     let (at, exact) = from.map_or((None, false), |(t, exact)| (Some(t), exact));
-    let rows = sqlx::query(
+    let made = source_made("p");
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT * FROM ( \
              SELECT i.value_norm AS email, i.project_id, i.id, p.id AS person_id, p.number, \
                     (p.status <> 'active' OR p.deleted_at IS NOT NULL) AS removed, \
                     greatest(p.updated_at, i.valid_from) AS t \
              FROM directory.identifier i JOIN directory.person p ON p.id = i.entity_id \
-             WHERE i.kind = 'email' AND i.valid_to IS NULL \
+             WHERE i.kind = 'email' AND i.valid_to IS NULL AND NOT {made} \
              UNION ALL \
              SELECT i.value_norm, i.project_id, i.id, p.id, p.number, true, i.valid_to \
              FROM directory.identifier i JOIN directory.person p ON p.id = i.entity_id \
              WHERE i.kind = 'email' AND i.valid_to IS NOT NULL AND $1::timestamptz IS NOT NULL \
+               AND NOT {made} \
                AND NOT EXISTS (SELECT 1 FROM directory.identifier c WHERE c.kind = 'email' \
                                AND c.project_id = i.project_id AND c.value_norm = i.value_norm \
                                AND c.valid_to IS NULL)) x \
@@ -517,7 +527,7 @@ async fn candidates(
            AND ($2::timestamptz IS NULL \
                 OR (CASE WHEN $3 THEN t = $2 ELSE t > $2 END)) \
          ORDER BY t, email, id LIMIT $4",
-    )
+    )))
     .bind(since)
     .bind(at)
     .bind(exact)

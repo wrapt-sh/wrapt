@@ -132,7 +132,7 @@ pub const fn crm_rule(rule: ResolveRule) -> MatchRule {
         ResolveRule::EmailNormalised => MatchRule::EmailNormalised,
         ResolveRule::UnknownBusinessDomain => MatchRule::UnknownBusinessDomain,
         ResolveRule::Erased => MatchRule::Erased,
-        ResolveRule::NoMatch => MatchRule::NoMatch,
+        ResolveRule::NoMatch | ResolveRule::SourceOff => MatchRule::NoMatch,
     }
 }
 

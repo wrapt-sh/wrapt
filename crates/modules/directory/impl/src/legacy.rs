@@ -9,9 +9,10 @@
 //! unadopted rows of `crates/apps/app/tests/fixtures/r2_shape.sql` part 2.
 //!
 //! This is the only file of the Directory that touches `crm.*` (the `xtask` literal-SQL rule has
-//! an exception for it). It writes base rows only (`person`, `person_email`, `affiliation`),
-//! never a CRM facet (deal, owner, next action, timeline). It deletes only the unadopted rows (`origin = 'directory'`) of a person it is purging, and an
-//! existing row stays as it is on write (`ON CONFLICT DO NOTHING`).
+//! an exception for it). It writes base rows only (`person`, `person_email`, `affiliation`, and
+//! `company` with its `company_domain` for an organization a creation source made), never a CRM
+//! facet (deal, owner, next action, timeline). It deletes only the unadopted rows
+//! (`origin = 'directory'`) of a record it is purging, and an existing row stays as it is.
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -21,8 +22,8 @@ use wrapt_core::Timestamp;
 /// The `origin` of a legacy row the CRM has not adopted (the CRM's `repo::UNADOPTED_ORIGIN`).
 pub(crate) const UNADOPTED: &str = "directory";
 
-/// The base fields of a person the Directory writes for the CRM's tables.
-pub(crate) struct LegacyPerson<'a> {
+/// The base fields of a person or a company the Directory writes for the CRM's tables.
+pub(crate) struct LegacyBase<'a> {
     pub(crate) id: Uuid,
     pub(crate) number: i64,
     pub(crate) project: Uuid,
@@ -46,7 +47,7 @@ pub(crate) async fn person_origin(
 /// Writes the legacy base row of a person, unadopted. Does nothing when the row exists.
 pub(crate) async fn write_person(
     c: &mut PgConnection,
-    p: &LegacyPerson<'_>,
+    p: &LegacyBase<'_>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO crm.person (id, number, project_id, created_at, updated_at, created_by, \
@@ -134,9 +135,61 @@ pub(crate) async fn write_affiliation(
     Ok(())
 }
 
-/// Deletes the legacy rows the Directory wrote for people it is deleting (a purge left them with
-/// no source): the unadopted `crm.person` rows and their addresses and affiliations. A row with
-/// another origin is the CRM's (adopted) and stays.
+/// Whether a legacy row holds `domain` in `project`, whatever the state of its company.
+pub(crate) async fn domain_held(
+    c: &mut PgConnection,
+    project: Uuid,
+    domain: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM crm.company_domain WHERE project_id = $1 AND domain = $2)",
+    )
+    .bind(project)
+    .bind(domain)
+    .fetch_one(c)
+    .await
+}
+
+/// Writes the legacy rows of a new organization, unadopted: the company and its one domain. A
+/// domain another writer took since the caller looked is an error, and the caller's transaction
+/// rolls back.
+pub(crate) async fn write_company(
+    c: &mut PgConnection,
+    o: &LegacyBase<'_>,
+    domain: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO crm.company (id, number, project_id, created_at, updated_at, created_by, \
+         updated_by, created_via, updated_via, name, origin) \
+         VALUES ($1, $2, $3, $4, $4, $5, $5, $6, $6, $7, $8)",
+    )
+    .bind(o.id)
+    .bind(o.number)
+    .bind(o.project)
+    .bind(o.at)
+    .bind(o.actor)
+    .bind(o.via)
+    .bind(o.name)
+    .bind(UNADOPTED)
+    .execute(&mut *c)
+    .await?;
+    sqlx::query(
+        "INSERT INTO crm.company_domain (domain, company_id, is_primary, source, created_at, \
+         project_id) VALUES ($1, $2, true, $3, $4, $5)",
+    )
+    .bind(domain)
+    .bind(o.id)
+    .bind(UNADOPTED)
+    .bind(o.at)
+    .bind(o.project)
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// Deletes the legacy rows the Directory wrote for records it is deleting (a purge left them with
+/// no source): the unadopted people and companies with their addresses, domains and
+/// affiliations. A row with another origin is the CRM's (adopted) and stays.
 pub(crate) async fn delete_unadopted(
     c: &mut PgConnection,
     ids: &[Uuid],
@@ -147,6 +200,9 @@ pub(crate) async fn delete_unadopted(
         "DELETE FROM crm.affiliation a USING crm.person p \
          WHERE a.person_id = p.id AND p.id = ANY($1) AND p.origin = $2",
         "DELETE FROM crm.person WHERE id = ANY($1) AND origin = $2",
+        "DELETE FROM crm.company_domain d USING crm.company c \
+         WHERE d.company_id = c.id AND c.id = ANY($1) AND c.origin = $2",
+        "DELETE FROM crm.company WHERE id = ANY($1) AND origin = $2",
     ] {
         sqlx::query(sql)
             .bind(ids)

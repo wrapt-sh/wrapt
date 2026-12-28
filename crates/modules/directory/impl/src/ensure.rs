@@ -7,24 +7,32 @@
 
 use std::sync::Arc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
+use wrapt_core::principal::DataClass;
 use wrapt_core::time::SystemClock;
 use wrapt_core::{Actor, Ctx, Timestamp};
 use wrapt_db::Tx;
 use wrapt_directory_api::{
-    AssertIdentifier, AssertOutcome, AssertRelation, CreationPolicy, DirectoryError, EnsurePerson,
-    Ensured, EnsuredPerson, EntityKind, ErasedProbe, IdentifierKind, OrganizationLink,
-    PersonStatus, PersonUpsert, RegisterEntity, RelationKind, ResolveRule, StandardColumns,
-    Visibility,
+    AssertIdentifier, AssertOutcome, AssertRelation, AssertionMethod, CreationPolicy,
+    DirectoryError, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization, EnsuredPerson,
+    EntityKind, ErasedProbe, IdentifierKind, OrganizationLink, OrganizationStatus,
+    OrganizationUpsert, PersonStatus, PersonUpsert, RegisterEntity, RelationKind, ResolveRule,
+    ResolvedRef, StandardColumns, Visibility,
 };
+use wrapt_graph::Graph;
 use wrapt_identifiers::{normalize_domain, normalize_email};
+use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirectory};
 
+use crate::creation::{self, Records};
 use crate::legacy;
-use crate::resolver::{ResolverConfig, Who, organization_for_with, person_for_with};
+use crate::resolver::{
+    PersonHit, ResolverConfig, Vis, Who, organization_for_with, person_for_with, who_of,
+};
 use crate::writes::{
-    Done, Fail, Who as Writer, assert_identifier, assert_relation, register, upsert_person,
+    Done, Fail, Who as Writer, assert_identifier, assert_relation, register, upsert_organization,
+    upsert_person,
 };
 
 /// The data class an address carries (the CRM mirror's fallback for an address).
@@ -65,6 +73,79 @@ fn invalid(what: &str) -> Fail {
 
 fn db(error: sqlx::Error) -> Fail {
     Fail::from(error)
+}
+
+/// The creation source an arrival comes from, and what it keeps with the address.
+struct Arrival<'a> {
+    source: &'a CreationSource,
+    evidence: &'a Value,
+}
+
+/// The class a source gives what it creates, as the graph and the rows take it.
+fn class_of(source: &CreationSource) -> Done<DataClass> {
+    source
+        .data_class
+        .parse()
+        .map_err(|_| Fail::Dir(DirectoryError::Internal("source data class".to_owned())))
+}
+
+/// Marks the new record of `table` as made by the source.
+async fn mark(c: &mut PgConnection, table: &str, id: Uuid, source: &CreationSource) -> Done<()> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE directory.{table} SET creation_source = $2 WHERE id = $1"
+    )))
+    .bind(id)
+    .bind(&source.id)
+    .execute(c)
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
+/// The standard columns of a record `actor` creates now.
+fn created_now(actor: &Actor, now: Timestamp, class: Option<DataClass>) -> Done<StandardColumns> {
+    let via = serde_json::to_value(actor).map_err(|_| invalid("the actor"))?;
+    let user = actor.user_id().as_uuid();
+    Ok(StandardColumns {
+        version: 1,
+        visibility: Visibility::Org,
+        acl_principals: Vec::new(),
+        data_class: class.map(|c| c.as_str().to_owned()),
+        created_at: now,
+        updated_at: now,
+        created_by: user,
+        updated_by: user,
+        created_via: via.clone(),
+        updated_via: via,
+        archived_at: None,
+        deleted_at: None,
+    })
+}
+
+async fn now(c: &mut PgConnection) -> Done<Timestamp> {
+    sqlx::query_scalar("SELECT now()")
+        .fetch_one(c)
+        .await
+        .map_err(db)
+}
+
+/// Pushes who the writer's reads show a row to: a system actor reads everything, any other one
+/// the rows with visibility `org` and those whose ACL names it.
+fn readable_by(
+    actor: &Actor,
+) -> impl Fn(&mut QueryBuilder<Postgres>, &str) -> Result<(), DirectoryError> + Sync + use<> {
+    let user = actor.user_id().as_uuid();
+    let all = matches!(actor, Actor::System { .. });
+    move |q, alias| {
+        if all {
+            q.push("TRUE");
+        } else {
+            q.push(format!("({alias}.visibility = 'org' OR "));
+            q.push_bind(user);
+            q.push(format!(" = ANY({alias}.acl_principals))"));
+        }
+        Ok(())
+    }
 }
 
 fn held_fail() -> Fail {
@@ -111,13 +192,86 @@ async fn erased(cfg: &ResolverConfig, probe: &ErasedProbe<'_>) -> Done<bool> {
     Ok(false)
 }
 
+/// The person of the address for this arrival, and whether the record goes on as it is.
+enum Known {
+    /// An ordinary person, or for an arrival of a source also one a source made.
+    Person(PersonHit),
+    /// An ordinary person met by a source: nothing is added to it.
+    Settled(PersonHit),
+    Nobody,
+}
+
+/// Looks the address up. A person that only a source made is unknown to a rule that always
+/// applies, unless that rule would create the person now: then it takes the record over.
+async fn known(
+    graph: &Graph,
+    scope: &mut Tx,
+    who: &Writer<'_>,
+    vis: Vis<'_>,
+    (project, n): (Uuid, &wrapt_identifiers::NormalizedEmail),
+    arrival: Option<&Arrival<'_>>,
+    creates: bool,
+) -> Done<Known> {
+    let ordinary = person_for_with(scope, vis, project, n, Records::Ordinary).await?;
+    if let Some(hit) = ordinary {
+        return Ok(if arrival.is_some() {
+            Known::Settled(hit)
+        } else {
+            Known::Person(hit)
+        });
+    }
+    let Some(hit) = person_for_with(scope, vis, project, n, Records::All).await? else {
+        return Ok(Known::Nobody);
+    };
+    if arrival.is_some() {
+        return Ok(Known::Person(hit));
+    }
+    if !creates || !hit.readable {
+        return Ok(Known::Nobody);
+    }
+    creation::take_over(graph, scope, who, hit.person.id).await?;
+    Ok(Known::Person(hit))
+}
+
+fn found(hit: &PersonHit) -> EnsuredPerson {
+    EnsuredPerson {
+        id: hit.person.id,
+        number: hit.person.number,
+        created: false,
+    }
+}
+
 pub(crate) async fn run(
-    graph: &wrapt_graph::Graph,
+    graph: &Graph,
     cfg: &ResolverConfig,
+    provides: &ProvidesDirectory,
     scope: &mut Tx,
     who: &Writer<'_>,
     req: &EnsurePerson,
 ) -> Done<Ensured> {
+    // The switch comes first: an arrival of a source that is off leaves no trace.
+    let arrival = match &req.policy {
+        CreationPolicy::IfSourceEnabled {
+            source,
+            arrival,
+            evidence,
+        } => {
+            let source = creation::declared(provides, source, CreatedRecord::Person)?;
+            if !creation::takes(scope, source, *arrival).await? {
+                return Ok(Ensured {
+                    person: None,
+                    organization: None,
+                    rule: ResolveRule::SourceOff,
+                });
+            }
+            Some(Arrival { source, evidence })
+        }
+        CreationPolicy::Never | CreationPolicy::IfOrgKnown | CreationPolicy::Always => None,
+    };
+    let class = arrival.as_ref().map(|a| class_of(a.source)).transpose()?;
+    let evidence = arrival
+        .as_ref()
+        .map_or_else(|| json!({}), |a| a.evidence.clone());
     let n = normalize_email(&req.email).map_err(|_| invalid("the address is not an email"))?;
     let domain = normalize_domain(&n.domain).map_err(|_| invalid("the address is not an email"))?;
     // The erasure guard comes first: an erased address is never matched, asserted or created.
@@ -136,18 +290,7 @@ pub(crate) async fn run(
         .actor()
         .cloned()
         .ok_or(Fail::Dir(DirectoryError::Unavailable))?;
-    let user = actor.user_id().as_uuid();
-    let all = matches!(actor, Actor::System { .. });
-    let vis = move |q: &mut QueryBuilder<Postgres>, alias: &str| -> Result<(), DirectoryError> {
-        if all {
-            q.push("TRUE");
-        } else {
-            q.push(format!("({alias}.visibility = 'org' OR "));
-            q.push_bind(user);
-            q.push(format!(" = ANY({alias}.acl_principals))"));
-        }
-        Ok(())
-    };
+    let vis = readable_by(&actor);
     let project = req.project;
     let (organization, rule, org_id) = match req.organization {
         OrganizationLink::ByDomain => {
@@ -158,7 +301,7 @@ pub(crate) async fn run(
             };
             let resolved = {
                 let c: &mut PgConnection = scope;
-                organization_for_with(c, cfg, &vis, project, &resolve_who)
+                organization_for_with(c, cfg, &vis, project, &resolve_who, Records::Ordinary)
                     .await
                     .map_err(Fail::Dir)?
             };
@@ -185,13 +328,29 @@ pub(crate) async fn run(
         OrganizationLink::None => (None, ResolveRule::NoMatch, None),
     };
 
-    let hit = {
-        let c: &mut PgConnection = scope;
-        person_for_with(c, &vis, project, &n)
-            .await
-            .map_err(Fail::Dir)?
+    let allowed = match req.policy {
+        CreationPolicy::Never => false,
+        CreationPolicy::IfOrgKnown => org_id.is_some(),
+        CreationPolicy::Always | CreationPolicy::IfSourceEnabled { .. } => true,
     };
-    if let Some(hit) = hit {
+    let known = known(
+        graph,
+        scope,
+        who,
+        &vis,
+        (project, &n),
+        arrival.as_ref(),
+        allowed,
+    )
+    .await?;
+    if let Known::Settled(hit) = &known {
+        return Ok(Ensured {
+            person: hit.readable.then(|| found(hit)),
+            organization,
+            rule: hit.rule,
+        });
+    }
+    if let Known::Person(hit) = known {
         if !hit.readable {
             return Ok(Ensured {
                 person: None,
@@ -214,8 +373,8 @@ pub(crate) async fn run(
                 is_primary: hit.primary,
                 method: req.method,
                 confidence: None,
-                evidence: json!({}),
-                data_class: Some(PII.to_owned()),
+                evidence,
+                data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
             },
         )
         .await?;
@@ -223,7 +382,7 @@ pub(crate) async fn run(
         // a concurrent writer moved it, and the caller's transaction rolls back.
         held_elsewhere(outcome)?;
         if let Some(org) = org_id {
-            assert_relation(c, who, &works_at(project, hit.person.id, org, req)).await?;
+            assert_relation(c, who, &works_at(project, hit.person.id, org, req, class)).await?;
         }
         repair_legacy(
             c,
@@ -235,22 +394,13 @@ pub(crate) async fn run(
         )
         .await?;
         return Ok(Ensured {
-            person: Some(EnsuredPerson {
-                id: hit.person.id,
-                number: hit.person.number,
-                created: false,
-            }),
+            person: Some(found(&hit)),
             organization,
             rule: hit.rule,
         });
     }
 
     // Nothing found: create when the policy allows. An organization is never created.
-    let allowed = match req.policy {
-        CreationPolicy::Never => false,
-        CreationPolicy::IfOrgKnown => org_id.is_some(),
-        CreationPolicy::Always => true,
-    };
     if !allowed {
         let rule = if org_id.is_some() {
             ResolveRule::NoMatch
@@ -286,18 +436,16 @@ pub(crate) async fn run(
             project_id: Some(project),
             visibility: Visibility::Org,
             acl_principals: Vec::new(),
-            data_class: None,
+            data_class: class,
         },
     )
     .await?
     .key;
     let number = i64::try_from(key.number()).map_err(|_| invalid("the key number"))?;
     let c: &mut PgConnection = scope;
-    let now: Timestamp = sqlx::query_scalar("SELECT now()")
-        .fetch_one(&mut *c)
-        .await
-        .map_err(db)?;
-    let via = serde_json::to_value(&actor).map_err(|_| invalid("the actor"))?;
+    let now = now(c).await?;
+    let standard = created_now(&actor, now, class)?;
+    let (user, via) = (standard.created_by, standard.created_via.clone());
     upsert_person(
         c,
         who,
@@ -305,26 +453,16 @@ pub(crate) async fn run(
             id,
             number,
             project_id: project,
-            standard: StandardColumns {
-                version: 1,
-                visibility: Visibility::Org,
-                acl_principals: Vec::new(),
-                data_class: None,
-                created_at: now,
-                updated_at: now,
-                created_by: user,
-                updated_by: user,
-                created_via: via.clone(),
-                updated_via: via.clone(),
-                archived_at: None,
-                deleted_at: None,
-            },
+            standard,
             display_name: Some(name.clone()),
             status: PersonStatus::Active,
             merged_into: None,
         },
     )
     .await?;
+    if let Some(arrival) = &arrival {
+        mark(c, "person", id, arrival.source).await?;
+    }
     let outcome = assert_identifier(
         c,
         who,
@@ -337,8 +475,8 @@ pub(crate) async fn run(
             is_primary: true,
             method: req.method,
             confidence: None,
-            evidence: json!({}),
-            data_class: Some(PII.to_owned()),
+            evidence,
+            data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
         },
     )
     .await?;
@@ -346,11 +484,11 @@ pub(crate) async fn run(
     // the check above): the error rolls the caller's transaction back.
     held_elsewhere(outcome)?;
     if let Some(org) = org_id {
-        assert_relation(c, who, &works_at(project, id, org, req)).await?;
+        assert_relation(c, who, &works_at(project, id, org, req, class)).await?;
     }
     legacy::write_person(
         c,
-        &legacy::LegacyPerson {
+        &legacy::LegacyBase {
             id,
             number,
             project,
@@ -384,7 +522,159 @@ pub(crate) async fn run(
     })
 }
 
-fn works_at(project: Uuid, person: Uuid, org: Uuid, req: &EnsurePerson) -> AssertRelation {
+/// Whether an organization, whatever its state, already holds the domain in the Directory or in
+/// the legacy rows.
+async fn domain_held(c: &mut PgConnection, project: Uuid, domain: &str) -> Done<bool> {
+    let directory: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM directory.identifier WHERE project_id = $1 \
+         AND kind = 'domain' AND value_norm = $2 AND valid_to IS NULL)",
+    )
+    .bind(project)
+    .bind(domain)
+    .fetch_one(&mut *c)
+    .await
+    .map_err(db)?;
+    Ok(directory || legacy::domain_held(c, project, domain).await.map_err(db)?)
+}
+
+/// `ensure_organization`: the organization of a business domain, created by a source that is on.
+pub(crate) async fn organization(
+    graph: &Graph,
+    cfg: &ResolverConfig,
+    provides: &ProvidesDirectory,
+    scope: &mut Tx,
+    who: &Writer<'_>,
+    req: &EnsureOrganization,
+) -> Done<EnsuredOrganization> {
+    let answer = |organization, created, rule| EnsuredOrganization {
+        organization,
+        created,
+        rule,
+    };
+    let source = creation::declared(provides, &req.source, CreatedRecord::Organization)?;
+    if !creation::takes(scope, source, req.arrival).await? {
+        return Ok(answer(None, false, ResolveRule::SourceOff));
+    }
+    let class = class_of(source)?;
+    let asked = who_of(&req.hint, "the hint is no domain or address")?;
+    let (project, domain) = (req.project, asked.domain.clone());
+    // Two arrivals of one domain at the same time are one organization: the second one waits
+    // and then finds what the first one created.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("directory.domain:{project}:{domain}"))
+        .execute(&mut **scope)
+        .await
+        .map_err(db)?;
+    let actor = scope
+        .actor()
+        .cloned()
+        .ok_or(Fail::Dir(DirectoryError::Unavailable))?;
+    let resolved = organization_for_with(
+        scope,
+        cfg,
+        &readable_by(&actor),
+        project,
+        &asked,
+        Records::All,
+    )
+    .await?;
+    if resolved.found || resolved.resolution.rule != ResolveRule::UnknownBusinessDomain {
+        return Ok(answer(
+            resolved.resolution.organization,
+            false,
+            resolved.resolution.rule,
+        ));
+    }
+    // A trashed organization keeps its domain: it is neither revived nor made a second time.
+    if domain_held(scope, project, &domain).await? {
+        return Ok(answer(None, false, ResolveRule::NoMatch));
+    }
+    let name = free_text(Some(&req.name)).unwrap_or_else(|| domain.clone());
+    let id = Uuid::now_v7();
+    let status = OrganizationStatus::Active;
+    let key = register(
+        graph,
+        scope,
+        &RegisterEntity {
+            id,
+            kind: EntityKind::Organization,
+            title: name.clone(),
+            chip_state: Some(status.as_str().to_owned()),
+            project_id: Some(project),
+            visibility: Visibility::Org,
+            acl_principals: Vec::new(),
+            data_class: Some(class),
+        },
+    )
+    .await?
+    .key;
+    let number = i64::try_from(key.number()).map_err(|_| invalid("the key number"))?;
+    let c: &mut PgConnection = scope;
+    let now = now(c).await?;
+    let standard = created_now(&actor, now, Some(class))?;
+    legacy::write_company(
+        c,
+        &legacy::LegacyBase {
+            id,
+            number,
+            project,
+            name: &name,
+            actor: standard.created_by,
+            via: &standard.created_via,
+            at: now,
+        },
+        &domain,
+    )
+    .await
+    .map_err(db)?;
+    upsert_organization(
+        c,
+        who,
+        &OrganizationUpsert {
+            id,
+            number,
+            project_id: project,
+            standard,
+            name: name.clone(),
+            website: None,
+            status,
+            merged_into: None,
+        },
+    )
+    .await?;
+    mark(c, "organization", id, source).await?;
+    let outcome = assert_identifier(
+        c,
+        who,
+        &AssertIdentifier {
+            project_id: project,
+            entity_id: id,
+            kind: IdentifierKind::Domain,
+            value: domain,
+            match_key: None,
+            is_primary: true,
+            method: AssertionMethod::DomainExact,
+            confidence: None,
+            evidence: req.evidence.clone(),
+            data_class: Some(class.as_str().to_owned()),
+        },
+    )
+    .await?;
+    held_elsewhere(outcome)?;
+    Ok(answer(
+        Some(ResolvedRef { id, number, name }),
+        true,
+        ResolveRule::DomainExact,
+    ))
+}
+
+fn works_at(
+    project: Uuid,
+    person: Uuid,
+    org: Uuid,
+    req: &EnsurePerson,
+    class: Option<DataClass>,
+) -> AssertRelation {
     AssertRelation {
         project_id: project,
         kind: RelationKind::WorksAt,
@@ -393,7 +683,7 @@ fn works_at(project: Uuid, person: Uuid, org: Uuid, req: &EnsurePerson) -> Asser
         method: req.method,
         confidence: None,
         evidence: json!({}),
-        data_class: None,
+        data_class: class.map(|c| c.as_str().to_owned()),
         valid_from: None,
     }
 }
@@ -434,7 +724,7 @@ async fn repair_legacy(
     if origin.is_none() {
         legacy::write_person(
             c,
-            &legacy::LegacyPerson {
+            &legacy::LegacyBase {
                 id: person,
                 number,
                 project,

@@ -17,6 +17,10 @@
 //!   trimmed (`events.consumer_gap`) is adopted all the same. It runs on a schedule and right
 //!   after the CRM is enabled ([`request_directory_adopt`]).
 //!
+//! A record that only a creation source made (ADR-0126 section 6) is not adopted: the CRM shows
+//! what its own rules would have created. When one of them creates the record after all, the CRM
+//! takes it over (`Service::create_person_tx`, `create_company_tx`).
+//!
 //! [`origin_for`] is the one place that maps a creating plugin and actor to an origin.
 
 use std::sync::Arc;
@@ -205,6 +209,14 @@ impl EventHandler for Adopt {
                 tx.commit().await.map_err(retryable)?;
                 return Ok(());
             }
+            let made = service
+                .source_made(&mut tx, &[event.subject.id])
+                .await
+                .map_err(retryable)?;
+            if !made.is_empty() {
+                tx.commit().await.map_err(retryable)?;
+                return Ok(());
+            }
             if event.event_type == "directory.person.created" {
                 service
                     .adopt_directory_person(&mut tx, cx.ctx(), event.subject.id, origin, true)
@@ -352,13 +364,22 @@ impl CrmDirectoryAdopt {
                 .map_err(failed)?
                 .into_iter()
                 .collect();
+        let open: Vec<Uuid> = open_people.iter().chain(&open_companies).copied().collect();
+        let made = service
+            .source_made(&mut tx, &open)
+            .await
+            .map_err(|_| failed("source made"))?;
         let mut adopted = 0u64;
         for changed in page {
             let (id, sources, via, person) = match changed {
-                Changed::Person(p) if open_people.contains(&p.row.id) => {
+                Changed::Person(p)
+                    if open_people.contains(&p.row.id) && !made.contains(&p.row.id) =>
+                {
                     (p.row.id, &p.sources, &p.row.standard.created_via, true)
                 }
-                Changed::Organization(o) if open_companies.contains(&o.row.id) => {
+                Changed::Organization(o)
+                    if open_companies.contains(&o.row.id) && !made.contains(&o.row.id) =>
+                {
                     (o.row.id, &o.sources, &o.row.standard.created_via, false)
                 }
                 _ => continue,
