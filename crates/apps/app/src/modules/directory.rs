@@ -386,6 +386,21 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<bool, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn source_statements_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: Option<uuid::Uuid>,
+        _: i64,
+    ) -> Result<Vec<wrapt_directory_api::SourceStatement>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn end_source_statements(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[uuid::Uuid],
+    ) -> Result<u64, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
     async fn source_entities_after(
         &self,
         _: &mut (dyn std::any::Any + Send),

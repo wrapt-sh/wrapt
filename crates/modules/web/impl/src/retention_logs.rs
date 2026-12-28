@@ -1,5 +1,5 @@
-//! Retention of the bookkeeping tables of Web (retention plan D1): the job kind
-//! `web.retention_logs`.
+//! Retention of the bookkeeping tables of Web (retention plan D1) and of what its creation
+//! sources told the Directory (ADR-0126 section 10): the job kind `web.retention_logs`.
 //!
 //! No foreign key points into these tables and none holds personal data:
 //!
@@ -10,6 +10,10 @@
 //!   requests. A finished row goes 365 days after `finished_at`; a queued or running one never.
 //! * `tracking_alert` (`web_tracking_alert_days`, 180): a resolved alert goes 180 days after
 //!   `resolved_at`; an open one stays.
+//!
+//! Then it ends what the creation sources wrote about addresses that no identity in Analytics has
+//! any more. It has no clock of its own for them: they go when Analytics let the identity go,
+//! under the retention, the overrides and the legal holds of Analytics.
 //!
 //! The job reads no purge fence and no plugin gate: a disabled or purging plugin still sheds its
 //! bookkeeping.
@@ -25,7 +29,7 @@ use wrapt_db::Db;
 use wrapt_db::retention::{Purged, RetentionError, Rule};
 use wrapt_jobs::{JobCtx, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule};
 
-use crate::SCHEMA;
+use crate::{SCHEMA, VisitorPeople};
 
 /// The job kind and the schedule's name.
 pub const KIND: &str = "web.retention_logs";
@@ -72,6 +76,7 @@ pub async fn purge_logs(
 
 struct RetentionLogs {
     config: RetentionConfig,
+    people: Arc<dyn VisitorPeople>,
 }
 
 impl JobHandler for RetentionLogs {
@@ -86,6 +91,14 @@ impl JobHandler for RetentionLogs {
                 tracking_alert = report.tracking_alert.deleted,
                 "deleted old bookkeeping rows of Web"
             );
+            let ended = self
+                .people
+                .end_unkept_visitors(cx.cx())
+                .await
+                .map_err(|_| JobError::retryable("could not end statements about visitors"))?;
+            if ended > 0 {
+                tracing::info!(ended, "ended statements about visitors Analytics let go");
+            }
             Ok(())
         })
     }
@@ -93,7 +106,10 @@ impl JobHandler for RetentionLogs {
 
 /// The `web.retention_logs` kind and its handler.
 #[must_use]
-pub fn retention_job(config: RetentionConfig) -> (JobSpec, Arc<dyn JobHandler>) {
+pub fn retention_job(
+    config: RetentionConfig,
+    people: Arc<dyn VisitorPeople>,
+) -> (JobSpec, Arc<dyn JobHandler>) {
     (
         JobSpec {
             kind: KIND,
@@ -102,7 +118,7 @@ pub fn retention_job(config: RetentionConfig) -> (JobSpec, Arc<dyn JobHandler>) 
             timeout: Duration::from_secs(30 * 60),
             critical: false,
         },
-        Arc::new(RetentionLogs { config }),
+        Arc::new(RetentionLogs { config, people }),
     )
 }
 

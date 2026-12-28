@@ -1539,6 +1539,8 @@ recorded! {
         copy_rules(rules: &wrapt_directory_api::RuleSet) -> ();
         place_identifiers(placements: &[wrapt_directory_api::PlaceIdentifier]) -> u64;
         forget_identifiers(kind: &str, values: &[String]) -> ();
+        source_statements_after(after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::SourceStatement>;
+        end_source_statements(ids: &[Uuid]) -> u64;
         identified_after(kind: &str, after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::IdentifiedEntity>;
         identifier_values_after(kind: &str, after: Option<&str>, limit: i64) -> Vec<String>;
         write_attributes(entity: Uuid, values: &std::collections::BTreeMap<String, serde_json::Value>) -> bool;

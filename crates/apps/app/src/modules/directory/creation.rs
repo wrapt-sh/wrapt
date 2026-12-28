@@ -5,9 +5,10 @@
 //! `source_plugin` of everything written and the Directory reverse-writes the legacy CRM rows the
 //! CRM adopts when it is back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
+use futures_core::future::BoxFuture;
 use uuid::Uuid;
 use wrapt_core::{Ctx, Timestamp};
 use wrapt_db::{Db, Schema, Tx};
@@ -66,8 +67,12 @@ pub(crate) struct Creator {
     schema: Schema,
     writer: Arc<dyn DirectoryWrites>,
     projects: wrapt_projects::Projects,
+    privacy: wrapt_privacy::Privacy,
     gate: DirectoryGate,
 }
+
+/// How many statements of a source one transaction looks at.
+const STATEMENTS: i64 = 200;
 
 impl Creator {
     /// The creator of `plugin`, whose own schema is `schema`.
@@ -77,8 +82,14 @@ impl Creator {
             schema,
             writer: writes_of(p, plugin),
             projects: p.projects.clone(),
+            privacy: p.privacy.clone(),
             gate: gate(p),
         }
+    }
+
+    /// The database of the plugin's transactions.
+    pub(crate) const fn db(&self) -> &Db {
+        &self.db
     }
 
     /// Whether the Directory serves right now (enabled, copy complete and clean); creating
@@ -152,6 +163,54 @@ impl Creator {
             .writer
             .ensure_organization(tx, request)
             .await)
+    }
+
+    /// Ends what the creation sources of the plugin wrote about an address the plugin keeps
+    /// nowhere any more (ADR-0126 section 10); returns how many statements ended. `kept` answers
+    /// which of the addresses it still keeps; when it fails, nothing of the page ends. A person
+    /// under a legal hold keeps everything. Runs whatever the state of the plugin is; while the
+    /// Directory is being purged there is nothing to do.
+    pub(crate) async fn end_unkept<'a>(
+        &self,
+        cx: &Ctx,
+        kept: impl Fn(Vec<String>) -> BoxFuture<'a, Result<HashSet<String>, DirectoryError>>,
+    ) -> Result<u64, DirectoryError> {
+        let holds = self.privacy.snapshot_holds().await.map_err(|error| {
+            tracing::warn!(%error, "directory statements: the legal holds are unavailable");
+            DirectoryError::Unavailable
+        })?;
+        let mut total = 0;
+        let mut after = None;
+        loop {
+            let mut tx = self.begin(cx).await?;
+            let page = self
+                .writer
+                .source_statements_after(&mut tx, after, STATEMENTS)
+                .await;
+            let page = match page {
+                Err(DirectoryError::Fenced) => return Ok(total),
+                page => page?,
+            };
+            let Some(last) = page.last() else {
+                return Ok(total);
+            };
+            after = Some(last.id);
+            let kept = kept(page.iter().map(|s| s.address.clone()).collect()).await?;
+            let over: Vec<Uuid> = page
+                .iter()
+                .filter(|s| !kept.contains(&s.address) && !holds.is_held(s.person))
+                .map(|s| s.id)
+                .collect();
+            if over.is_empty() {
+                let _ = tx.rollback().await;
+                continue;
+            }
+            total += self.writer.end_source_statements(&mut tx, &over).await?;
+            tx.commit().await.map_err(|error| {
+                tracing::warn!(%error, "directory statements: commit failed");
+                DirectoryError::Unavailable
+            })?;
+        }
     }
 
     async fn begin(&self, cx: &Ctx) -> Result<Tx, DirectoryError> {

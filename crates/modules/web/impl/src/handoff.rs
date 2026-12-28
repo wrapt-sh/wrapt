@@ -523,6 +523,17 @@ pub trait VisitorPeople: Send + Sync {
         cx: &Ctx,
         visitor: &SourceVisitor<'_>,
     ) -> Result<(), PeopleError>;
+
+    /// Ends what the sources wrote about an address no identity in Analytics has any more, be it
+    /// for its retention, an erasure or a purge; returns how many statements ended. What Web said
+    /// by another rule and what other plugins say stay, and so does the person. Works while Web
+    /// Analytics or Analytics is off. The default does nothing.
+    ///
+    /// # Errors
+    /// [`PeopleError`]; nothing ends for an identity that could not be read.
+    async fn end_unkept_visitors(&self, _cx: &Ctx) -> Result<u64, PeopleError> {
+        Ok(0)
+    }
 }
 
 /// The creation sources Web feeds (ADR-0126 section 6).

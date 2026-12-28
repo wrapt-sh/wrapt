@@ -71,7 +71,7 @@ pub use calendar::{
     series_horizon_schedule, zoom_host_job,
 };
 pub use control::{RunStart, regenerate, retry};
-pub use crm::guests::{EarlierGuest, EarlierGuests, earlier_guests, is_earlier_guest};
+pub use crm::guests::{EarlierGuest, EarlierGuests, earlier_guests, is_earlier_guest, kept_guests};
 pub use crm::{
     CRM_DOMAIN_CONSUMER, CRM_FEED_CONSUMER, CRM_MATCH_KIND, CRM_MERGED_CONSUMER, CRM_MERGED_KIND,
     CRM_REMATCH_DOMAIN_KIND, CRM_REMATCH_KIND, CRM_SWEEP_KIND, DIRECTORY_MERGED_RECONCILE,

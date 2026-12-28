@@ -643,6 +643,31 @@ impl DirectoryWrites for DirectoryWriter {
         })
     }
 
+    async fn source_statements_after(
+        &self,
+        tx: &mut (dyn Any + Send),
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<wrapt_directory_api::SourceStatement>, DirectoryError> {
+        erasure_shared(tx).await?;
+        scoped!(self, tx, true, |c, who| crate::source_statements::after(
+            c, &who, after, limit
+        )
+        .await)
+    }
+
+    async fn end_source_statements(
+        &self,
+        tx: &mut (dyn Any + Send),
+        ids: &[Uuid],
+    ) -> Result<u64, DirectoryError> {
+        erasure_shared(tx).await?;
+        scoped!(self, tx, true, |c, who| crate::source_statements::end(
+            c, &who, ids
+        )
+        .await)
+    }
+
     async fn identified_after(
         &self,
         tx: &mut (dyn Any + Send),
@@ -1344,13 +1369,13 @@ pub(crate) enum Subject {
 }
 
 impl Subject {
-    const fn table(self) -> &'static str {
+    pub(crate) const fn table(self) -> &'static str {
         match self {
             Self::Identifier => "identifier_assertion",
             Self::Relation => "relation_assertion",
         }
     }
-    const fn column(self) -> &'static str {
+    pub(crate) const fn column(self) -> &'static str {
         match self {
             Self::Identifier => "identifier_id",
             Self::Relation => "relation_id",

@@ -207,6 +207,49 @@ pub async fn made_of(t: &TestApp) -> Vec<String> {
     made(t).await.into_iter().map(|m| m.value).collect()
 }
 
+/// What the plugins say about the address: each with whether it still says so, and the addresses
+/// of the CRM's own rows. Empty when nothing is left of it.
+pub async fn told(t: &TestApp, email: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT a.source_plugin || CASE WHEN a.valid_to IS NULL THEN '' ELSE ' (ended)' END \
+         FROM directory.identifier i \
+         LEFT JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
+         WHERE i.value_norm = $1 \
+         UNION ALL SELECT 'row of the CRM' FROM crm.person_email WHERE email = $1 ORDER BY 1",
+    )
+    .bind(email)
+    .fetch_all(t.test.admin())
+    .await
+    .unwrap()
+}
+
+/// The sources of the person called `name`.
+pub async fn sources_of(t: &TestApp, name: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT sources FROM directory.person WHERE display_name = $1")
+        .bind(name)
+        .fetch_one(t.test.admin())
+        .await
+        .unwrap()
+}
+
+/// Lets the CRM create the person `name` with the address, whoever made it before.
+pub async fn crm_creates(t: &TestApp, name: &str, email: &str) {
+    let cx = Ctx::system("sources.tests", t.app.platform.clock.clone());
+    let body = json!({"full_name": name, "emails": [{"email": email}]});
+    wrapt_app::modules::crm::service(&t.app.platform)
+        .create_person(&cx, serde_json::from_value(body).unwrap())
+        .await
+        .unwrap();
+}
+
+/// Places a legal hold on `reference`.
+pub async fn hold(admin: &Admin, reference: &str) {
+    let body = json!({"ref": reference, "reason": "Dispute pending"});
+    let uri = "/api/v1/admin/privacy/legal-holds";
+    let (status, held) = admin.call("POST", uri, Some(body), None).await;
+    assert_eq!(status, 200, "{held}");
+}
+
 /// How many people and organizations the Directory and the CRM hold.
 pub async fn held(t: &TestApp) -> (i64, i64, i64, i64) {
     sqlx::query_as(

@@ -11,8 +11,9 @@
 //! This is the only file of the Directory that touches `crm.*` (the `xtask` literal-SQL rule has
 //! an exception for it). It writes base rows only (`person`, `person_email`, `affiliation`, and
 //! `company` with its `company_domain` for an organization a creation source made), never a CRM
-//! facet (deal, owner, next action, timeline). It deletes only the unadopted rows
-//! (`origin = 'directory'`) of a record it is purging, and an existing row stays as it is.
+//! facet (deal, owner, next action, timeline). It deletes only unadopted rows
+//! (`origin = 'directory'`): those of a record it is purging, and the address and the affiliation
+//! that ended with the statement of a creation source. An existing row stays as it is.
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -130,6 +131,46 @@ pub(crate) async fn write_affiliation(
     .bind(organization)
     .bind(UNADOPTED)
     .bind(at)
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// Deletes the legacy copy of an address the Directory holds no more, of a person the CRM has not
+/// adopted. An adopted person's address is the CRM's.
+pub(crate) async fn forget_email(
+    c: &mut PgConnection,
+    project: Uuid,
+    email: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM crm.person_email e USING crm.person p \
+         WHERE e.person_id = p.id AND e.project_id = $1 AND e.email = $2 AND p.origin = $3 \
+           AND NOT EXISTS (SELECT 1 FROM directory.identifier i WHERE i.project_id = $1 \
+             AND i.kind = 'email' AND i.value_norm = $2 AND i.valid_to IS NULL)",
+    )
+    .bind(project)
+    .bind(email)
+    .bind(UNADOPTED)
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// Deletes the legacy copy of where a person the CRM has not adopted works.
+pub(crate) async fn forget_affiliation(
+    c: &mut PgConnection,
+    person: Uuid,
+    organization: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM crm.affiliation a USING crm.person p \
+         WHERE a.person_id = p.id AND p.id = $1 AND a.company_id = $2 AND p.origin = $3 \
+           AND a.source = $3",
+    )
+    .bind(person)
+    .bind(organization)
+    .bind(UNADOPTED)
     .execute(c)
     .await?;
     Ok(())

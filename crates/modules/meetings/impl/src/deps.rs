@@ -316,6 +316,17 @@ pub trait ParticipantDirectory: Send + Sync {
     ) -> Result<(), DirectoryLinkError> {
         Ok(())
     }
+
+    /// Ends what the source wrote about an address that no meeting it takes keeps any more
+    /// ([`kept_guests`](crate::kept_guests)); returns how many statements ended. What Meetings
+    /// said by another rule and what other plugins say stay, and so does the person. Works while
+    /// Meetings is off. The default does nothing.
+    ///
+    /// # Errors
+    /// [`DirectoryLinkError`]; nothing ends for a meeting that could not be read.
+    async fn end_unkept_guests(&self, _cx: &Ctx) -> Result<u64, DirectoryLinkError> {
+        Ok(0)
+    }
 }
 
 /// A matched meeting whose guests a creation source may make people of: never a private or a

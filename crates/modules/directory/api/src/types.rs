@@ -148,6 +148,17 @@ pub struct SourceEntity {
     pub external_key: Option<String>,
 }
 
+/// What a creation source of the asking plugin says about the address of a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceStatement {
+    /// The statement.
+    pub id: Uuid,
+    /// The person it is about.
+    pub person: Uuid,
+    /// The address, as the Directory keeps it.
+    pub address: String,
+}
+
 /// The ADR-0003 standard columns, copied from the writing plugin's own row so that the Directory
 /// mirrors them exactly.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -735,8 +746,10 @@ pub enum CreationPolicy {
         source: String,
         /// When what the caller reports arrived.
         arrival: SourceArrival,
-        /// What the source keeps with the address: ids, sites, touches and times, as its
-        /// statement says; never a value the statement does not name.
+        /// What the source keeps with the address, an object: ids, sites, touches and times, as
+        /// its statement says; never a value the statement does not name. The Directory adds
+        /// which source it is, so that the plugin finds the statement again when it has to end
+        /// ([`source_statements_after`](crate::DirectoryWrites::source_statements_after)).
         evidence: Value,
     },
 }

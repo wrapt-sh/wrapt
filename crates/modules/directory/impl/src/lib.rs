@@ -37,6 +37,7 @@ mod registration;
 mod resolver;
 mod search;
 mod source;
+mod source_statements;
 mod unmerge;
 mod writes;
 

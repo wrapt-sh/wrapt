@@ -328,6 +328,16 @@ impl PrivacyHandler for MeetingsPrivacy {
                 .map_err(|_| unavailable_store())?;
             report.add(MERGE_MOVE, "meetings.merge_move", gone);
         }
+        // What the creation source told the Directory follows the guests: it has no window.
+        let ended = self
+            .deps
+            .directory
+            .end_unkept_guests(&cx.ctx)
+            .await
+            .map_err(|_| PrivacyError::Unavailable("the Directory is unavailable".to_owned()))?;
+        if ended > 0 {
+            tracing::info!(ended, "ended statements about guests no meeting keeps");
+        }
         Ok(report)
     }
 }

@@ -8,7 +8,7 @@ use crate::{
     DirectoryError, DomainRule, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization,
     IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror, OrganizationUpsert,
     PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity, RetractIdentifier,
-    RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
+    RetractRelation, RuleSet, SourceEntity, SourceKind, SourceStatement, TrashOutcome,
 };
 
 /// Writes into the Directory inside the caller's own database transaction. A handle is bound to
@@ -187,6 +187,30 @@ pub trait DirectoryWrites: Send + Sync {
         kind: &str,
         values: &[String],
     ) -> Result<(), DirectoryError>;
+
+    /// The addresses of people that the creation sources of this plugin wrote (ADR-0126 section
+    /// 10), after `after` in id order, ended ones and those of a record another plugin took over
+    /// included. The plugin compares them with the data they came from and ends the others
+    /// ([`end_source_statements`](Self::end_source_statements)) in the same transaction, which
+    /// holds them until it ends. Takes [`MERGE_ERASURE_LOCK`](crate::MERGE_ERASURE_LOCK) shared
+    /// first, so the caller holds no row lock yet.
+    async fn source_statements_after(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<SourceStatement>, DirectoryError>;
+
+    /// Deletes statements of this plugin's creation sources with their evidence, and what
+    /// followed from them: an address nobody else names goes, and where the person works ends
+    /// with the last address the sources named. The statements of other plugins and of this
+    /// plugin's other rules stay, and so does the record, without this plugin among its sources
+    /// when nothing else of it is left. Answers how many ended.
+    async fn end_source_statements(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        ids: &[Uuid],
+    ) -> Result<u64, DirectoryError>;
 
     /// The live records a kind this plugin declared can identify, after `after` in id order, each
     /// with what the plugin matches on and the values of `kind` it has now. One query.

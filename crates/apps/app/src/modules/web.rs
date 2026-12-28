@@ -164,11 +164,13 @@ fn crm_handle<T: ?Sized>(p: &Platform, service: Arc<T>) -> Optional<T> {
     )
 }
 
-/// Web's use of the Directory (release R2): the delegated writer of `web-analytics`, and the
-/// properties, which say to which project a product or a site belongs.
+/// Web's use of the Directory (release R2): the delegated writer of `web-analytics`, the
+/// properties, which say to which project a product or a site belongs, and the persons Analytics
+/// keeps.
 struct DirectoryPeople(
     super::directory::creation::Creator,
     Arc<dyn wrapt_analytics_api::PropertyDirectory>,
+    Arc<dyn wrapt_analytics_api::PersonDirectory>,
 );
 
 impl DirectoryPeople {
@@ -275,6 +277,25 @@ impl wrapt_web::VisitorPeople for DirectoryPeople {
                 _ => wrapt_web::PeopleError::Unavailable,
             })
     }
+
+    async fn end_unkept_visitors(&self, cx: &Ctx) -> Result<u64, wrapt_web::PeopleError> {
+        self.0
+            .end_unkept(cx, |addresses| {
+                Box::pin(async move {
+                    let kept = self
+                        .2
+                        .kept_addresses(cx, &addresses)
+                        .await
+                        .map_err(|error| {
+                            tracing::warn!(%error, "web: the kept identities are unavailable");
+                            wrapt_directory_api::DirectoryError::Unavailable
+                        })?;
+                    Ok(kept.into_iter().map(|k| k.email).collect())
+                })
+            })
+            .await
+            .map_err(|_| wrapt_web::PeopleError::Unavailable)
+    }
 }
 
 /// The web module's dependencies on a built platform (the tests build services from it).
@@ -307,6 +328,7 @@ pub fn deps(p: &Platform) -> WebDeps {
         ),
         people: Arc::new(DirectoryPeople(
             super::directory::creation::Creator::new(p, "web-analytics", wrapt_web::SCHEMA),
+            analytics.clone(),
             analytics.clone(),
         )),
         jobs: p.late_jobs.clone(),
@@ -413,8 +435,11 @@ fn build(app: &mut AppBuilder, tools: wrapt_web::LateWebTools) {
     app.schedule(wrapt_web::company_visits_schedule());
     app.job_kind_with(|p| wrapt_web::buying_signals_job(deps(p)));
     app.schedule(wrapt_web::buying_signals_schedule());
-    // Retention of the bookkeeping tables (retention plan D1); runs while the plugin is off.
-    app.job_kind_with(|p| wrapt_web::retention_logs::retention_job((*p.retention).clone()));
+    // Retention of the bookkeeping tables (retention plan D1) and of what the creation sources
+    // told the Directory; runs while the plugin is off.
+    app.job_kind_with(|p| {
+        wrapt_web::retention_logs::retention_job((*p.retention).clone(), deps(p).people)
+    });
     app.schedule(wrapt_web::retention_logs::retention_schedule());
     let signal_jobs: wrapt_web::JobsSlot = Arc::default();
     app.consumer(wrapt_web::company_signals_consumer(signal_jobs.clone()));

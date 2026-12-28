@@ -31,6 +31,7 @@ use crate::legacy;
 use crate::resolver::{
     PersonHit, ResolverConfig, Vis, Who, organization_for_with, person_for_with, who_of,
 };
+use crate::source_statements::{mark_of, marked, of_address};
 use crate::writes::{
     Done, Fail, Who as Writer, assert_identifier, assert_relation, register, upsert_organization,
     upsert_person,
@@ -79,7 +80,7 @@ fn db(error: sqlx::Error) -> Fail {
 /// The creation source an arrival comes from, and what it keeps with the address.
 struct Arrival<'a> {
     source: &'a CreationSource,
-    evidence: &'a Value,
+    evidence: Value,
 }
 
 /// The class a source gives what it creates, as the graph and the rows take it.
@@ -368,7 +369,10 @@ pub(crate) async fn run(
             if !creation::takes(scope, source, *arrival).await? {
                 return Ok(NOBODY_OFF);
             }
-            Some(Arrival { source, evidence })
+            Some(Arrival {
+                source,
+                evidence: marked(source, evidence)?,
+            })
         }
         CreationPolicy::Never | CreationPolicy::IfOrgKnown | CreationPolicy::Always => None,
     };
@@ -458,6 +462,16 @@ pub(crate) async fn run(
             });
         }
         let c: &mut PgConnection = scope;
+        // A rule that only finds people repeats what a source of its plugin said: the statement
+        // stays the source's and ends with what the source took it from.
+        let evidence = if arrival.is_none() && !allowed {
+            of_address(c, who, project, &hit.value)
+                .await?
+                .unwrap_or(evidence)
+        } else {
+            evidence
+        };
+        let mark = mark_of(&evidence);
         // The stored address that matched is the one the caller supports (a match by key adds no
         // second address), keeping its primary flag.
         let outcome = assert_identifier(
@@ -481,7 +495,8 @@ pub(crate) async fn run(
         // a concurrent writer moved it, and the caller's transaction rolls back.
         held_elsewhere(outcome)?;
         if let Some(org) = org_id {
-            assert_relation(c, who, &works_at(project, hit.person.id, org, req, class)).await?;
+            let works_at = works_at(project, hit.person.id, org, req, class, mark);
+            assert_relation(c, who, &works_at).await?;
         }
         repair_legacy(
             c,
@@ -562,6 +577,7 @@ pub(crate) async fn run(
     if let Some(arrival) = &arrival {
         mark(c, "person", id, arrival.source).await?;
     }
+    let mark = mark_of(&evidence);
     let outcome = assert_identifier(
         c,
         who,
@@ -583,7 +599,7 @@ pub(crate) async fn run(
     // the check above): the error rolls the caller's transaction back.
     held_elsewhere(outcome)?;
     if let Some(org) = org_id {
-        assert_relation(c, who, &works_at(project, id, org, req, class)).await?;
+        assert_relation(c, who, &works_at(project, id, org, req, class, mark)).await?;
     }
     legacy::write_person(
         c,
@@ -773,6 +789,7 @@ fn works_at(
     org: Uuid,
     req: &EnsurePerson,
     class: Option<DataClass>,
+    evidence: Value,
 ) -> AssertRelation {
     AssertRelation {
         project_id: project,
@@ -781,7 +798,7 @@ fn works_at(
         to_id: org,
         method: req.method,
         confidence: None,
-        evidence: json!({}),
+        evidence,
         data_class: class.map(|c| c.as_str().to_owned()),
         valid_from: None,
     }

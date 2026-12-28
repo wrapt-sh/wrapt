@@ -1,12 +1,12 @@
 //! The guests a creation source may make people of (ADR-0126 section 6): those of a meeting that
 //! was just matched, and those of the earlier meetings for an administrator's back-fill.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 use wrapt_core::{Ctx, Timestamp};
 use wrapt_crm_api::Participant;
-use wrapt_db::Tx;
+use wrapt_db::{Db, Tx};
 use wrapt_meetings_api::MeetingsError;
 
 use super::Inputs;
@@ -109,6 +109,55 @@ pub async fn is_earlier_guest(
     email: &str,
 ) -> Result<bool, MeetingsError> {
     still_there(tx, place, email).await.map_err(unread)
+}
+
+/// The addresses among `emails` that a guest of a meeting the source takes still has: the
+/// meeting is there, and neither its retention, a purge nor an erasure blanked the guest. An
+/// address is answered as Meetings writes it. A host of `emails` that stands for one in another
+/// script adds every guest at such a host, because Meetings writes those as they came.
+///
+/// # Errors
+/// A store failure.
+pub async fn kept_guests(
+    db: &Db,
+    cx: &Ctx,
+    emails: &[String],
+) -> Result<Vec<String>, MeetingsError> {
+    kept(db, cx, emails).await.map_err(unread)
+}
+
+async fn kept(db: &Db, cx: &Ctx, emails: &[String]) -> Result<Vec<String>, Failure> {
+    let mut tx = Tx::begin(db, SCHEMA, cx).await?;
+    let mut guests: Vec<(String, Uuid)> = sqlx::query_as(
+        "SELECT DISTINCT email, meeting_id FROM meetings.participant \
+         WHERE email = ANY($1) AND NOT internal AND NOT is_room",
+    )
+    .bind(emails)
+    .fetch_all(&mut *tx)
+    .await?;
+    if emails.iter().any(|e| e.contains("xn--")) {
+        guests.extend(
+            sqlx::query_as::<_, (String, Uuid)>(
+                "SELECT DISTINCT email, meeting_id FROM meetings.participant \
+                 WHERE octet_length(email) > char_length(email) AND NOT internal AND NOT is_room",
+            )
+            .fetch_all(&mut *tx)
+            .await?,
+        );
+    }
+    let ids: Vec<Uuid> = guests.iter().map(|g| g.1).collect();
+    let taken: HashSet<Uuid> =
+        sqlx::query_as::<_, MeetingRow>("SELECT * FROM meetings.meeting WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .filter(taken)
+            .map(|m| m.id)
+            .collect();
+    tx.rollback().await?;
+    guests.retain(|g| taken.contains(&g.1));
+    Ok(guests.into_iter().map(|g| g.0).collect())
 }
 
 fn unread(error: Failure) -> MeetingsError {

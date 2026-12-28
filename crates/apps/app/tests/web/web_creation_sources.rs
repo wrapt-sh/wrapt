@@ -11,7 +11,9 @@ use wrapt_core::time::Clock;
 use wrapt_crm_api::{EraseMode, SubjectIdentifiers};
 use wrapt_jobs::JobError;
 
-use crate::support::sources::{Admin, after_the_list, counts, held, made, made_of, serve};
+use crate::support::sources::{
+    Admin, after_the_list, counts, crm_creates, held, hold, made, made_of, serve, sources_of, told,
+};
 use crate::web_identification::{World, form_traits};
 
 const SIGNUPS: &str = "web-analytics.product_signups";
@@ -59,6 +61,21 @@ impl World {
             .clock
             .advance(jiff::SignedDuration::from_mins(minutes));
         self.now();
+    }
+
+    /// The daily retention job of Web.
+    async fn retention(&self) {
+        let p = &self.t.app.platform;
+        p.plugin_gate.refresh(&p.plugins).await.unwrap();
+        let cx = Ctx::system("sources.tests", self.clock());
+        let mut tx = wrapt_db::Tx::begin(self.t.test.db(), wrapt_web::SCHEMA, &cx)
+            .await
+            .unwrap();
+        let jobs = p.late_jobs.get().unwrap();
+        let draft = wrapt_jobs::JobDraft::new(wrapt_web::retention_logs::KIND, &json!({}));
+        jobs.enqueue(&mut tx, draft).await.unwrap();
+        tx.commit().await.unwrap();
+        self.settle().await;
     }
 
     async fn erase(&self, email: &str) {
@@ -138,7 +155,12 @@ async fn product_signups_become_people_only_while_their_source_is_on() {
         assert!(person.sources.contains(&"web-analytics".to_owned()));
         assert!(!person.sources.contains(&"crm".to_owned()));
         let kept: Vec<&String> = person.evidence.as_object().unwrap().keys().collect();
-        assert_eq!(kept, ["product", "signed_up_at"], "{}", person.evidence);
+        assert_eq!(
+            kept,
+            ["creation_source", "product", "signed_up_at"],
+            "{}",
+            person.evidence
+        );
         assert_eq!(person.evidence["product"], "acme");
     }
     // Only the organization that was known is linked, and none is created.
@@ -276,7 +298,10 @@ async fn identified_visitors_become_people_only_while_their_source_is_on() {
     assert_eq!(vic.creation_source, VISITORS);
     assert_eq!(vic.data_class.as_deref(), Some("analytics.pii"));
     let kept: Vec<&String> = vic.evidence.as_object().unwrap().keys().collect();
-    assert_eq!(kept, ["first_visit", "last_visit", "site"]);
+    assert_eq!(
+        kept,
+        ["creation_source", "first_visit", "last_visit", "site"]
+    );
     assert_eq!(vic.evidence["site"], "acme");
     assert_eq!(w.known_visitors().await, 0, "handed over once");
     assert_eq!(made(&w.t).await, people);
@@ -505,4 +530,97 @@ async fn a_visitor_whose_identity_is_gone_is_not_added_by_a_back_fill() {
     assert_eq!(run["state"], "finished", "{run}");
     assert_eq!(counts(&run), [1, 0, 0, 2]);
     assert_eq!(made_of(&w.t).await, ["vic@visitor.example"]);
+}
+
+/// What the sources wrote about a visitor ends when Analytics keeps no identity with the address
+/// any more, also while Web Analytics is off. Another identity or a legal hold keeps it, and so
+/// does what another plugin says. The record stays.
+#[tokio::test]
+async fn what_a_visit_told_ends_when_no_identity_keeps_the_address() {
+    let Some((w, admin)) = world("web_sources_expiry").await else {
+        return;
+    };
+    admin.switch(SIGNUPS, true).await;
+    admin.switch(VISITORS, true).await;
+    w.wait(1);
+    w.visits("ada", "ada@visitor.example").await;
+    w.visits("kim", "kim@kestrel-robotics.example").await;
+    w.visits("eli", "eli@visitor.example").await;
+    w.visits("eli2", "eli@visitor.example").await;
+    w.visits("hal", "hal@visitor.example").await;
+    w.visits("tia", "tia@visitor.example").await;
+    w.visits("vic", "vic@visitor.example").await;
+    w.signs_up("mia", "mia@unknown.example").await;
+    w.hands_over().await;
+    w.wait(11);
+    w.known_visitors().await;
+    w.settle().await;
+    assert_eq!(made_of(&w.t).await.len(), 7);
+    let works_at = "SELECT count(*) FROM directory.relation r JOIN directory.person p \
+                      ON p.id = r.from_id WHERE p.display_name = 'KIM'";
+    let affiliated = "SELECT count(*) FROM crm.affiliation a JOIN crm.person p \
+                        ON p.id = a.person_id WHERE p.full_name = 'KIM'";
+    assert_eq!((w.count(works_at).await, w.count(affiliated).await), (1, 1));
+    crm_creates(&w.t, "Tia Example", "tia@visitor.example").await;
+    let hal = w
+        .count("SELECT number FROM directory.person WHERE display_name = 'HAL'")
+        .await;
+    hold(&admin, &format!("P-{hal}")).await;
+
+    for sql in [
+        "UPDATE analytics.person SET first_seen = first_seen - interval '26 months', \
+           last_seen_at = last_seen_at - interval '26 months' \
+         WHERE user_id IN ('ada', 'kim', 'eli', 'hal', 'tia', 'mia')",
+        "UPDATE plugins.plugin SET state = 'disabled' WHERE id = 'web-analytics'",
+    ] {
+        sqlx::query(sql).execute(w.t.test.admin()).await.unwrap();
+    }
+    w.retention().await;
+    assert_eq!(made_of(&w.t).await.len(), 6, "Analytics still has them all");
+
+    let before = held(&w.t).await;
+    w.t.app.platform.privacy.plan_sweep().await.unwrap();
+    w.settle().await;
+    let left = "SELECT count(*) FROM analytics.person WHERE user_id IN ('ada', 'eli', 'hal')";
+    assert_eq!(w.count(left).await, 0, "the retention of Analytics");
+    for (table, name) in [("person", "away"), ("away", "person")] {
+        let sql = format!("ALTER TABLE analytics.{table} RENAME TO {name}");
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(w.t.test.admin())
+            .await
+            .unwrap();
+        if name == "away" {
+            let cx = Ctx::system("sources.tests", w.clock());
+            let failed = w.deps().people.end_unkept_visitors(&cx).await;
+            assert!(failed.is_err(), "{failed:?}");
+        }
+    }
+    assert_eq!(made_of(&w.t).await.len(), 6, "what cannot be read stays");
+    w.retention().await;
+    assert_eq!(
+        made_of(&w.t).await,
+        [
+            "eli@visitor.example",
+            "hal@visitor.example",
+            "vic@visitor.example"
+        ],
+        "another identity, a held person, a recent visit"
+    );
+    for (name, email) in [
+        ("ADA", "ada@visitor.example"),
+        ("KIM", "kim@kestrel-robotics.example"),
+        ("MIA", "mia@unknown.example"),
+    ] {
+        assert!(told(&w.t, email).await.is_empty(), "{email}");
+        assert!(sources_of(&w.t, name).await.is_empty(), "{name}");
+    }
+    assert_eq!((w.count(works_at).await, w.count(affiliated).await), (0, 0));
+    assert_eq!(held(&w.t).await, before, "no record is deleted");
+    assert_eq!(
+        told(&w.t, "tia@visitor.example").await,
+        ["crm", "row of the CRM"]
+    );
+    assert_eq!(sources_of(&w.t, "Tia Example").await, ["crm"]);
+    // The Directory and the CRM still hold the same.
+    serve(&w.t).await;
 }

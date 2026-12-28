@@ -296,7 +296,7 @@ async fn source_on_creates_new_arrivals_only() {
             "una.fixture@stranger.example".to_owned(),
             "fxdep".to_owned(),
             Some("analytics.pii".to_owned()),
-            json!({"source": VISITORS, "site": "acme"}),
+            json!({"source": VISITORS, "site": "acme", "creation_source": VISITORS}),
         )]
     );
     // The previous release's rows: unadopted, so the CRM does not show the person.

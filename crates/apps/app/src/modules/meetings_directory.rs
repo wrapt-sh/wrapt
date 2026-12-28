@@ -235,6 +235,25 @@ impl ParticipantDirectory for DirectoryParticipants {
         Ok(())
     }
 
+    async fn end_unkept_guests(&self, cx: &Ctx) -> Result<u64, DirectoryLinkError> {
+        self.creator
+            .end_unkept(cx, |addresses| {
+                Box::pin(async move {
+                    let kept = wrapt_meetings::kept_guests(self.creator.db(), cx, &addresses)
+                        .await
+                        .map_err(|_| DirectoryError::Unavailable)?;
+                    // The Directory keeps an address with its host in ASCII.
+                    Ok(kept
+                        .iter()
+                        .filter_map(|e| normalize_email(e).ok())
+                        .map(|n| n.email)
+                        .collect())
+                })
+            })
+            .await
+            .map_err(|e| Self::failure(&e))
+    }
+
     async fn link(
         &self,
         cx: &Ctx,

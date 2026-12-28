@@ -55,8 +55,8 @@ pub use types::{
     MergeRecord, MergeSide, MergeWatermark, Organization, OrganizationLink, OrganizationStatus,
     OrganizationUpsert, Person, PersonStatus, PersonUpsert, RegisterEntity, RegisteredEntity,
     Relation, RelationKind, ResolveRule, RetractIdentifier, RetractRelation, SourceArrival,
-    SourceEntity, SourceKind, StandardColumns, TrashOutcome, UnmergeCounts, UnmergeDone,
-    UnmergeMirror, Visibility,
+    SourceEntity, SourceKind, SourceStatement, StandardColumns, TrashOutcome, UnmergeCounts,
+    UnmergeDone, UnmergeMirror, Visibility,
 };
 pub use writes::DirectoryWrites;
 

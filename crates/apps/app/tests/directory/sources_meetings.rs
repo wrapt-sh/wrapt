@@ -11,7 +11,10 @@ use wrapt_jobs::JobDraft;
 use wrapt_projects_api::DEFAULT_PROJECT_ID;
 use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 
-use crate::support::sources::{Admin, after_the_list, counts, held, isolate, made, made_of, serve};
+use crate::support::sources::{
+    Admin, after_the_list, counts, crm_creates, held, hold, isolate, made, made_of, serve,
+    sources_of, told,
+};
 use crate::support::{MAYA, TestApp, app_with, load_fixture_people, sync_jobs};
 
 const GUESTS: &str = "meetings.guests";
@@ -129,6 +132,39 @@ impl W {
         .unwrap();
         tx.commit().await.unwrap();
         self.settle().await;
+    }
+
+    /// The meetings happened, with notes, longer ago than Meetings keeps them.
+    async fn long_ago(&self, meetings: &[Uuid]) {
+        for meeting in meetings {
+            for sql in [
+                "UPDATE meetings.meeting SET status = 'imported', \
+                   scheduled_start = scheduled_start - interval '40 months', \
+                   scheduled_end = scheduled_end - interval '40 months' WHERE id = $1",
+                "INSERT INTO meetings.capture (id, meeting_id, provider, provider_ref, \
+                   owner_user_id, status, summary_md) \
+                 SELECT gen_random_uuid(), id, 'granola', 'not_' || number, owner_user_id, \
+                   'imported', 'Fictional notes.' FROM meetings.meeting WHERE id = $1",
+            ] {
+                sqlx::query(sql)
+                    .bind(meeting)
+                    .execute(self.t.test.admin())
+                    .await
+                    .unwrap();
+            }
+        }
+    }
+
+    /// The daily retention run.
+    async fn sweep(&self) {
+        self.t.app.platform.privacy.plan_sweep().await.unwrap();
+        self.settle().await;
+        let failed: Vec<String> =
+            sqlx::query_scalar("SELECT module FROM privacy.sweep WHERE status <> 'done'")
+                .fetch_all(self.t.test.admin())
+                .await
+                .unwrap();
+        assert!(failed.is_empty(), "{failed:?}");
     }
 
     async fn settle(&self) {
@@ -259,7 +295,10 @@ async fn every_guest_becomes_a_person_only_while_the_source_is_on() {
         assert_eq!(person.creation_source, GUESTS);
         assert_eq!(person.sources, ["meetings"]);
         assert_eq!(person.data_class.as_deref(), Some("crm.pii"));
-        assert_eq!(person.evidence, json!({"meeting": "M-9010"}));
+        assert_eq!(
+            person.evidence,
+            json!({"meeting": "M-9010", "creation_source": GUESTS})
+        );
     }
     assert_eq!(held(&w.t).await.0, by_rule.0 + 3, "and Bea by the rule");
     // The meeting shows who the CRM knows, as before.
@@ -373,7 +412,10 @@ async fn earlier_guests_are_added_by_a_back_fill() {
     let people = made(&w.t).await;
     assert_eq!(people.len(), 1);
     assert_eq!(people[0].value, "sam@stranger.example");
-    assert_eq!(people[0].evidence, json!({"meeting": "M-9002"}));
+    assert_eq!(
+        people[0].evidence,
+        json!({"meeting": "M-9002", "creation_source": GUESTS})
+    );
     assert_eq!(held(&w.t).await.0, before.0 + 1);
 }
 
@@ -424,4 +466,127 @@ async fn a_guest_is_not_added_by_a_back_fill_once_the_meeting_is_closed_to_it() 
     assert_eq!(run["state"], "finished", "{run}");
     assert_eq!(counts(&run), [1, 0, 0, 3]);
     assert_eq!(made_of(&w.t).await, ["ann@stranger.example"]);
+}
+
+/// What the source wrote about a guest ends when no meeting it would take keeps the address: the
+/// notes are past the retention, the meeting is not to be imported, was deleted or became
+/// private. Another meeting or a legal hold keeps it, and so does what another plugin says. The
+/// record stays.
+#[tokio::test]
+async fn what_a_meeting_told_ends_when_no_meeting_keeps_the_guest() {
+    let w = world().await;
+    w.admin.switch(GUESTS, true).await;
+    let mut meetings = Vec::new();
+    for (key, guest) in [
+        (9001, "ann@stranger.example"),
+        (9002, "pip@stranger.example"),
+        (9003, "del@stranger.example"),
+        (9004, "pru@stranger.example"),
+        (9005, "eva@stranger.example"),
+        (9006, "eva@stranger.example"),
+        (9007, "hal@stranger.example"),
+        (9008, "tia@stranger.example"),
+        (9009, "ivo@stranger.example"),
+        (9010, "sam@stranger.example"),
+        // The Directory keeps the host in ASCII.
+        (9011, "uli@bücher.example"),
+    ] {
+        meetings.push(w.matched(w.meeting(key), &[guest]).await);
+    }
+    assert_eq!(made_of(&w.t).await.len(), 10);
+    // The CRM makes Tia its own, and Meetings meets her there once more.
+    crm_creates(&w.t, "Tia Example", "tia@stranger.example").await;
+    w.matches(meetings[7]).await;
+    let both = ["crm", "meetings", "row of the CRM"];
+    assert_eq!(told(&w.t, "tia@stranger.example").await, both);
+    // The purge and a hold know a meeting by its entity.
+    sqlx::query(
+        "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility) \
+         SELECT id, 'M', number, 'meetings', 'meeting', title, 'org' FROM meetings.meeting",
+    )
+    .execute(w.t.test.admin())
+    .await
+    .unwrap();
+    hold(&w.admin, "M-9007").await;
+    let ivo: i64 =
+        sqlx::query_scalar("SELECT number FROM directory.person WHERE display_name = 'Guest ivo'")
+            .fetch_one(w.t.test.admin())
+            .await
+            .unwrap();
+    hold(&w.admin, &format!("P-{ivo}")).await;
+
+    w.sweep().await;
+    assert_eq!(made_of(&w.t).await.len(), 9, "every meeting is still there");
+
+    w.long_ago(&[
+        meetings[0],
+        meetings[4],
+        meetings[6],
+        meetings[7],
+        meetings[8],
+    ])
+    .await;
+    for (sql, meeting) in [
+        (
+            "UPDATE meetings.meeting SET record_decision = 'skip' WHERE id = $1",
+            1,
+        ),
+        (
+            "UPDATE meetings.meeting SET deleted_at = now() WHERE id = $1",
+            2,
+        ),
+        (
+            "UPDATE meetings.meeting SET record_decision = 'import_private' WHERE id = $1",
+            3,
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(meetings[meeting])
+            .execute(w.t.test.admin())
+            .await
+            .unwrap();
+    }
+    let before = held(&w.t).await;
+    // The retention runs whatever the state of the plugin is.
+    sqlx::query("UPDATE plugins.plugin SET state = 'disabled' WHERE id = 'meetings'")
+        .execute(w.t.test.admin())
+        .await
+        .unwrap();
+    w.sweep().await;
+    assert_eq!(
+        made_of(&w.t).await,
+        [
+            "eva@stranger.example",
+            "hal@stranger.example",
+            "ivo@stranger.example",
+            "sam@stranger.example",
+            "uli@xn--bcher-kva.example"
+        ],
+        "another meeting, a held meeting, a held person, two recent meetings"
+    );
+    for gone in ["ann", "pip", "del", "pru"] {
+        assert!(
+            told(&w.t, &format!("{gone}@stranger.example"))
+                .await
+                .is_empty(),
+            "{gone}"
+        );
+        assert!(sources_of(&w.t, &format!("Guest {gone}")).await.is_empty());
+    }
+    assert_eq!(held(&w.t).await, before, "no record is deleted");
+    assert_eq!(
+        told(&w.t, "tia@stranger.example").await,
+        ["crm", "row of the CRM"]
+    );
+    assert_eq!(sources_of(&w.t, "Tia Example").await, ["crm"]);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM directory.identifier_assertion WHERE evidence ->> 'meeting' \
+           NOT IN ('M-9005', 'M-9006', 'M-9007', 'M-9009', 'M-9010', 'M-9011')",
+    )
+    .fetch_one(w.t.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(left, 0, "nor what it was based on");
+    // The Directory and the CRM still hold the same.
+    serve(&w.t).await;
 }
