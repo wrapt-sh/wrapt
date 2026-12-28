@@ -79,6 +79,7 @@ const JOB_NEEDS: &[(&str, &str)] = &[
     ("analytics.crm_sync", "crm"),
     // The base dimensions come from the Directory whatever the CRM's state (DR4, ADR-0126
     // section 14).
+    ("analytics.directory_identifiers", "directory"),
     ("analytics.directory_sync", "directory"),
     ("web.company_signals", "crm"),
     ("product.company_signals", "crm"),

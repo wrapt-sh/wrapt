@@ -292,6 +292,8 @@ pub struct AnalyticsPrivacy {
     pub(crate) service: Service,
     /// `[analytics] email_pepper`: the key of the email HMACs in `dim.person_email` (D20).
     pub(crate) email_pepper: Option<Vec<u8>>,
+    /// Analytics' write handle of the Directory.
+    pub(crate) directory: Option<Arc<dyn wrapt_directory_api::DirectoryWrites>>,
 }
 
 impl std::fmt::Debug for AnalyticsPrivacy {
@@ -307,6 +309,35 @@ impl AnalyticsPrivacy {
         Self {
             service: crate::service::service(deps),
             email_pepper: None,
+            directory: None,
+        }
+    }
+
+    /// The Directory, which forgets the users and accounts this handler deletes in the same
+    /// transaction (ADR-0126 section 10).
+    #[must_use]
+    pub fn with_directory(
+        mut self,
+        directory: Arc<dyn wrapt_directory_api::DirectoryWrites>,
+    ) -> Self {
+        self.directory = Some(directory);
+        self
+    }
+
+    /// Deletes the values of `kind` from the Directory. A refusal fails the caller, which runs
+    /// again: personal data must not stay behind.
+    pub(crate) async fn forget_identifiers(
+        &self,
+        tx: &mut wrapt_db::Tx,
+        kind: &str,
+        values: &[String],
+    ) -> Result<(), PrivacyError> {
+        match &self.directory {
+            Some(directory) if !values.is_empty() => directory
+                .forget_identifiers(tx, kind, values)
+                .await
+                .map_err(unavailable),
+            _ => Ok(()),
         }
     }
 

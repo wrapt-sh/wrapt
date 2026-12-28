@@ -132,7 +132,11 @@
       "id": "analytics",
       "version": "0.1.0",
       "path": "crates/modules/analytics",
-      "manifest_sha256": "5fb4379092304c6d8209e7db38bccf7a523bb09d7608206ae60a6d8fff81b064"
+      "manifest_sha256": "8763024fdb4237d9613d0b5f857f91c98d4b47a939d2dcd773db3247dcde012c",
+      "directory_keys": {
+        "analytics.account": "identifier/account/<namespace>:<account_id>",
+        "analytics.user": "identifier/person/<namespace>:<user_id>"
+      }
     },
     {
       "id": "ab-tests",

@@ -31,6 +31,7 @@ mod http;
 mod http_catalog;
 mod http_query;
 mod http_registry;
+mod identifiers;
 mod identity;
 mod jobs;
 mod keys;
@@ -123,6 +124,10 @@ pub use health::{
     run_tracking_health, tracking_health_job, tracking_health_schedule,
 };
 pub use health_inbox::{TRACKING_DEGRADED, inbox_describers, inbox_types};
+pub use identifiers::{
+    DIRECTORY_IDENTIFIERS_KIND, DirectoryIdentifiersDeps, directory_identifiers_job,
+    directory_identifiers_schedule, request_directory_identifiers,
+};
 pub use identity::events::module_events as account_module_events;
 pub use identity::job::{GraphWriteForTest, write_graph_for_test};
 pub use identity::push::{PushGate, PushProbe, PushReport, push_pending, push_pending_with};

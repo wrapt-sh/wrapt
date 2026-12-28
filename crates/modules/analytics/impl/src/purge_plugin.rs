@@ -17,6 +17,7 @@
 //! 2. ClickHouse: the data tables are truncated (the erasure ledger `erased_subjects` and the
 //!    consent evidence `consent_records` stay) and the `events_compact_<week>` staging tables the
 //!    compaction job leaves are dropped, twice;
+//!    Then the Directory deletes what Analytics asserted there (ADR-0126 section 11);
 //! 3. the raw and PII archive buckets are emptied; the handler fails while objects remain;
 //! 4. the unpublished outbox rows of the modules `analytics` and `product` are deleted (Analytics
 //!    emits the `product.*` events, Product none);
@@ -49,6 +50,7 @@ use wrapt_analytics_ingest::rows::ConsentRecordRow;
 use wrapt_clickhouse::ClickHouse;
 use wrapt_core::Ctx;
 use wrapt_db::Tx;
+use wrapt_directory_api::DirectoryWrites;
 use wrapt_graph::GraphError;
 use wrapt_plugins_api::{PluginPurge, PurgeCtx, PurgeFailure};
 use wrapt_search_api::SearchService;
@@ -136,6 +138,7 @@ pub struct AnalyticsPluginPurge {
     deps: AnalyticsDeps,
     search: Arc<dyn SearchService>,
     derived: Vec<Arc<dyn DerivedDataPurge>>,
+    directory: Option<Arc<dyn DirectoryWrites>>,
     expiry_gate: Option<ExpiryGate>,
 }
 
@@ -152,6 +155,7 @@ impl AnalyticsPluginPurge {
             deps,
             search,
             derived: Vec::new(),
+            directory: None,
             expiry_gate: None,
         }
     }
@@ -161,6 +165,14 @@ impl AnalyticsPluginPurge {
     #[must_use]
     pub fn with_expiry_gate(mut self, gate: ExpiryGate) -> Self {
         self.expiry_gate = Some(gate);
+        self
+    }
+
+    /// The handler with Analytics' write handle of the Directory, which deletes the product users
+    /// and accounts Analytics asserted there.
+    #[must_use]
+    pub fn with_directory(mut self, directory: Arc<dyn DirectoryWrites>) -> Self {
+        self.directory = Some(directory);
         self
     }
 
@@ -231,6 +243,8 @@ impl PluginPurge for AnalyticsPluginPurge {
         for port in &self.derived {
             port.purge_derived().await.map_err(derived_failure)?;
         }
+        // 2c. What Analytics asserted in the Directory.
+        self.purge_directory_source(&system).await?;
         // 3. The archive buckets.
         self.purge_archive().await?;
         // 4. The outbox.
@@ -255,6 +269,39 @@ impl PluginPurge for AnalyticsPluginPurge {
 }
 
 impl AnalyticsPluginPurge {
+    /// Step 2c: the Directory deletes what Analytics asserted there (ADR-0126 section 11). The step
+    /// waits for a running C15 erasure through the shared lock `purge_source` takes first
+    /// (`wrapt_directory_api::MERGE_ERASURE_LOCK`), and runs again on a transient conflict.
+    async fn purge_directory_source(&self, cx: &Ctx) -> Result<(), PurgeFailure> {
+        let Some(directory) = &self.directory else {
+            return Ok(());
+        };
+        // A deadlock or serialization failure (`Transient`) aborts the transaction; it runs again
+        // whole, a bounded number of times. `purge_source` is idempotent.
+        let policy = wrapt_db::RetryPolicy::default();
+        let mut attempt = 1_u32;
+        loop {
+            let mut tx = Tx::begin(&self.deps.db, SCHEMA, cx).await.map_err(store)?;
+            match directory.purge_source(&mut tx).await {
+                Ok(()) => match tx.commit().await {
+                    Ok(()) => return Ok(()),
+                    Err(e)
+                        if attempt < policy.max_attempts
+                            && wrapt_db::Transient::is_transient_conflict(&e) => {}
+                    Err(e) => return Err(store(e)),
+                },
+                Err(e) if attempt < policy.max_attempts && e.is_transient() => {
+                    let _ = tx.rollback().await;
+                }
+                Err(e) => return Err(store(e)),
+            }
+            let nanos = cx.now().as_jiff().subsec_nanosecond().unsigned_abs();
+            let jitter = f64::from(nanos % 2000) / 1000.0 - 1.0;
+            tokio::time::sleep(policy.delay(attempt, jitter)).await;
+            attempt += 1;
+        }
+    }
+
     /// Step 0: queued Analytics jobs are cancelled; a running one makes the handler fail (the
     /// fence stops its writes, and the admin retries once it has ended).
     async fn cancel_jobs(&self, system: &Ctx) -> Result<(), PurgeFailure> {

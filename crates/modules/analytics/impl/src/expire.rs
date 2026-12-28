@@ -5,7 +5,8 @@
 //!   (`first_seen` when it was never set) is older than the cutoff go with their identity links,
 //!   account memberships and merge audit; identity links whose own activity is older go alone (an
 //!   old device of an active person); memberships whose `last_seen` is older go; accounts without
-//!   members and not updated since the cutoff go. Anything under a legal hold (the person id, or
+//!   members and not updated since the cutoff go. The Directory forgets the identifiers of the
+//!   deleted users and accounts in the same transaction. Anything under a legal hold (the person id, or
 //!   the anonymous id's own person id) stays; accounts are companies and have no hold. Each page
 //!   runs in one transaction under the namespace locks of the identity job, re-checks the age
 //!   under the lock, deletes the Postgres rows and commits an `analytics.expiry_obligation` row
@@ -34,6 +35,7 @@ use wrapt_privacy_api::{Cutoffs, ExpireReport, PrivacyCtx, PrivacyError};
 
 use crate::SCHEMA;
 use crate::dedupe::database;
+use crate::identifiers;
 use crate::identity::lock_namespaces;
 use crate::privacy::{
     AnalyticsPrivacy, RULE_IDENTIFICATIONS, RULE_IDENTITIES, RULE_TOMBSTONES, authorize,
@@ -255,16 +257,23 @@ impl AnalyticsPrivacy {
                     .await
                     .map_err(unavailable)?;
                 // Re-checked under the lock: the identity job may have seen the person again.
-                let gone: Vec<Uuid> = sqlx::query_scalar(
+                let deleted_rows: Vec<(Uuid, String, String)> = sqlx::query_as(
                     "DELETE FROM analytics.person
                       WHERE person_id = ANY($1) AND COALESCE(last_seen_at, first_seen) < $2
-                  RETURNING person_id",
+                  RETURNING person_id, namespace, user_id",
                 )
                 .bind(&candidates)
                 .bind(cutoff)
                 .fetch_all(&mut *tx)
                 .await
                 .map_err(store_error)?;
+                let users: Vec<String> = deleted_rows
+                    .iter()
+                    .map(|(_, ns, user)| identifiers::value(ns, user))
+                    .collect();
+                self.forget_identifiers(&mut tx, identifiers::USER, &users)
+                    .await?;
+                let gone: Vec<Uuid> = deleted_rows.into_iter().map(|(id, _, _)| id).collect();
                 let links = sqlx::query(
                     "DELETE FROM analytics.identity_link WHERE person_id = ANY($1)
                   RETURNING namespace, anonymous_id",
@@ -543,13 +552,18 @@ impl AnalyticsPrivacy {
             if gone.is_empty() {
                 return Ok(deleted);
             }
+            let mut pairs = Vec::new();
+            for row in &gone {
+                let ns: String = row.try_get("namespace").map_err(store_error)?;
+                let account: String = row.try_get("account_id").map_err(store_error)?;
+                pairs.push((ns, account));
+            }
+            let accounts: Vec<String> = (pairs.iter())
+                .map(|(ns, account)| identifiers::value(ns, account))
+                .collect();
+            self.forget_identifiers(&mut tx, identifiers::ACCOUNT, &accounts)
+                .await?;
             let pending = if ch.is_some() {
-                let mut pairs = Vec::new();
-                for row in &gone {
-                    let ns: String = row.try_get("namespace").map_err(store_error)?;
-                    let account: String = row.try_get("account_id").map_err(store_error)?;
-                    pairs.push((ns, account));
-                }
                 Some(obligation::record(&mut tx, Work::Accounts(pairs), probe.timing).await?)
             } else {
                 None

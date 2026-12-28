@@ -66,8 +66,8 @@ fn writers_of(
 /// The write handle of `plugin` for adapters that build their handles from the platform alone
 /// (the CRM's `deps` is called from many modules): the same writer `DirectoryHandles` hands
 /// out, from the platform's delegations. A plugin that holds no delegation gets a handle that
-/// refuses every write, so a mistake in the manifests surfaces as `Unavailable`, never as a
-/// write without the Directory.
+/// refuses every write with `Unavailable`, and the composition fails when an adapter asked for
+/// one, so a mistake in the manifests never reaches a running server.
 pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites> {
     writers_of(
         &platform.delegations,
@@ -76,7 +76,12 @@ pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryW
         &resolve::resolver_config(platform),
     )
     .remove(plugin)
-    .unwrap_or_else(|| Arc::new(NoDelegation))
+    .unwrap_or_else(|| {
+        platform
+            .delegations
+            .refuse(plugin, wrapt_directory_api::MODULE);
+        Arc::new(NoDelegation)
+    })
 }
 
 /// The write handle of `plugin` for tests and tools: the same writer the plugin's adapter uses

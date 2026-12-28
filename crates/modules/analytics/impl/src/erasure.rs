@@ -357,6 +357,11 @@ impl AnalyticsPrivacy {
             .await
             .map_err(unavailable)?
             .rows_affected();
+        let users: Vec<String> = (expanded.user_ids.iter())
+            .flat_map(|(ns, users)| users.iter().map(|u| crate::identifiers::value(ns, u)))
+            .collect();
+        self.forget_identifiers(&mut tx, crate::identifiers::USER, &users)
+            .await?;
         let links_deleted = sqlx::query(
             "DELETE FROM analytics.identity_link
               WHERE person_id = ANY($1)
