@@ -12,6 +12,8 @@ use wrapt_http::{ApiError, Ctx, IfMatch, Json, Versioned, precondition};
 use wrapt_plugin_sdk::directory::{CreatedRecord, LawfulBasis};
 
 use super::DirectoryHttp;
+use super::backfills::DirectoryBackfill;
+use crate::backfill::Run;
 use crate::creation::{Listed, Refusal};
 
 /// What a source creates.
@@ -88,6 +90,10 @@ pub(crate) struct DirectoryCreationSource {
     pub(crate) changed_by: Option<Uuid>,
     /// When.
     pub(crate) changed_at: Option<Timestamp>,
+    /// Whether the records that existed before can be added too.
+    pub(crate) backfill: bool,
+    /// The last time they were.
+    pub(crate) last_backfill: Option<DirectoryBackfill>,
 }
 
 /// Every creation source of the installed plugins.
@@ -110,8 +116,8 @@ pub(crate) struct DirectoryCreationSourcePatch {
     pub(crate) statement_version: Option<String>,
 }
 
-impl From<Listed> for DirectoryCreationSource {
-    fn from(l: Listed) -> Self {
+impl DirectoryCreationSource {
+    fn new(l: Listed, backfill: bool, last: Option<Run>) -> Self {
         let state = if !l.available {
             DirectorySourceState::Unavailable
         } else if !l.switch.enabled {
@@ -146,6 +152,8 @@ impl From<Listed> for DirectoryCreationSource {
             version: l.switch.version().get(),
             changed_by: l.switch.changed_by,
             changed_at: l.switch.changed_at,
+            backfill,
+            last_backfill: last.map(Into::into),
         }
     }
 }
@@ -180,6 +188,24 @@ pub(super) fn refused(refusal: Refusal) -> ApiError {
     }
 }
 
+impl DirectoryHttp {
+    /// The sources with their back-fills.
+    async fn described(
+        &self,
+        cx: &Ctx,
+        listed: Vec<Listed>,
+    ) -> Result<Vec<DirectoryCreationSource>, ApiError> {
+        let mut last = self.backfills.latest(cx).await.map_err(refused)?;
+        Ok(listed
+            .into_iter()
+            .map(|l| {
+                let (offers, run) = (self.backfills.offers(&l.source), last.remove(&l.source.id));
+                DirectoryCreationSource::new(l, offers, run)
+            })
+            .collect())
+    }
+}
+
 /// The creation sources of the installed plugins, each with what it creates and collects, why, on
 /// what legal basis, and whether it is switched on. Administrators only, in their own session.
 #[utoipa::path(get, path = "/directory/sources", operation_id = "directory_sources", tag = "directory",
@@ -189,9 +215,9 @@ pub(super) async fn get_sources(
     cx: Ctx,
 ) -> Result<Json<DirectoryCreationSources>, ApiError> {
     let items = s.sources.list(&cx).await.map_err(refused)?;
-    Ok(Json(DirectoryCreationSources {
-        items: items.into_iter().map(Into::into).collect(),
-    }))
+    s.described(&cx, items)
+        .await
+        .map(|items| Json(DirectoryCreationSources { items }))
 }
 
 /// Switches a creation source on or off. Administrators only, in their own session: never an
@@ -225,5 +251,11 @@ pub(super) async fn patch_source(
         )
         .await
         .map_err(refused)?;
-    Ok(Versioned::new(listed.switch.version(), listed.into()))
+    let version = listed.switch.version();
+    let source = s
+        .described(&cx, vec![listed])
+        .await?
+        .pop()
+        .ok_or_else(|| ApiError::from_code(ErrorCode::Internal))?;
+    Ok(Versioned::new(version, source))
 }

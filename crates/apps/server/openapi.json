@@ -25786,6 +25786,203 @@
         }
       }
     },
+    "/api/v1/directory/backfills/{id}": {
+      "get": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "How far a back-fill is. Administrators only, in their own session.",
+        "operationId": "directory_backfill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The back-fill's id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The back-fill",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryBackfill"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/sources": {
+      "get": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "The creation sources of the installed plugins, each with what it creates and collects, why, on\nwhat legal basis, and whether it is switched on. Administrators only, in their own session.",
+        "operationId": "directory_sources",
+        "responses": {
+          "200": {
+            "description": "The sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryCreationSources"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/sources/{id}": {
+      "patch": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Switches a creation source on or off. Administrators only, in their own session: never an\nagent, a service account or an access token. Switching on takes the `statement_version` that\nwas shown; 409 with the `reason` `statement_changed` when it is not the current one, or\n`plugin_not_enabled`. It affects what arrives from then on. Switching off deletes nothing.\n`If-Match` with the source's `version` is required (428 without it, 412 when it is stale).",
+        "operationId": "directory_source_set",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The source, `<plugin>.<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version of the source, `\"3\"`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryCreationSourcePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryCreationSource"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/sources/{id}:backfill": {
+      "post": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Starts adding the earlier records of a source, in the background. Takes the token of a preview\nthe same administrator asked for in the last 15 minutes. 409 with the `reason`\n`preview_expired`, `backfill_running`, `source_off` or `plugin_not_enabled`.",
+        "operationId": "directory_source_backfill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The source, `<plugin>.<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryBackfillStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The back-fill that was started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryBackfill"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/directory/sources/{id}:previewBackfill": {
+      "post": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Counts what adding the earlier records of a source would do: how many would be created, and\nhow many are skipped and why. Nothing is created. Administrators only, in their own session.\n409 with the `reason` `source_off`, `plugin_not_enabled` or `backfill_unsupported`.",
+        "operationId": "directory_source_preview_backfill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The source, `<plugin>.<name>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The numbers and the token that starts it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryBackfillPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/directory/{ref}": {
       "get": {
         "tags": [
@@ -68343,6 +68540,168 @@
           }
         }
       },
+      "DirectoryBackfill": {
+        "type": "object",
+        "description": "A back-fill that was started.",
+        "required": [
+          "id",
+          "source",
+          "state",
+          "requested_by",
+          "total",
+          "done",
+          "created",
+          "erased",
+          "known",
+          "excluded"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many people or organizations were created."
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many were looked at so far."
+          },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many were skipped because the person was erased."
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many had an address or a domain that is never added."
+          },
+          "finished_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it ended."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its id, the token it was started with."
+          },
+          "known": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many were known already."
+          },
+          "requested_by": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who started it."
+          },
+          "source": {
+            "type": "string",
+            "description": "The source."
+          },
+          "started_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/DirectoryBackfillState",
+            "description": "Where it is."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records the preview counted."
+          }
+        }
+      },
+      "DirectoryBackfillPreview": {
+        "type": "object",
+        "description": "What adding the earlier records of a source would do now.",
+        "required": [
+          "preview_token",
+          "expires_at",
+          "eligible",
+          "erased",
+          "known",
+          "excluded",
+          "outside_retention"
+        ],
+        "properties": {
+          "eligible": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many people or organizations would be created."
+          },
+          "erased": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are skipped because the person was erased."
+          },
+          "excluded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many have an address or a domain that is never added: free mail for an organization,\ndisposable, internal and ignored domains."
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "Until when the token works: 15 minutes."
+          },
+          "known": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are known already."
+          },
+          "outside_retention": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many are older than the plugin keeps its data."
+          },
+          "preview_token": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Starts exactly this back-fill, once, for the administrator who asked."
+          }
+        }
+      },
+      "DirectoryBackfillStart": {
+        "type": "object",
+        "description": "The preview to start.",
+        "required": [
+          "preview_token"
+        ],
+        "properties": {
+          "preview_token": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `preview_token` of the preview the administrator saw."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DirectoryBackfillState": {
+        "type": "string",
+        "description": "What became of a back-fill.",
+        "enum": [
+          "running",
+          "finished",
+          "stopped",
+          "failed"
+        ]
+      },
       "DirectoryCandidate": {
         "type": "object",
         "description": "A possible duplicate (administrators only).",
@@ -68384,6 +68743,160 @@
               "$ref": "#/components/schemas/DirectoryCandidate"
             },
             "description": "At most 20."
+          }
+        }
+      },
+      "DirectoryCreationSource": {
+        "type": "object",
+        "description": "A source from which a plugin can create people or organizations, with its switch.",
+        "required": [
+          "id",
+          "plugin",
+          "plugin_name",
+          "creates",
+          "label",
+          "description",
+          "collects",
+          "purpose",
+          "lawful_basis",
+          "data_class",
+          "statement_version",
+          "enabled",
+          "state",
+          "version",
+          "backfill"
+        ],
+        "properties": {
+          "backfill": {
+            "type": "boolean",
+            "description": "Whether the records that existed before can be added too."
+          },
+          "changed_at": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who changed the switch last."
+          },
+          "collects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The data it starts to keep."
+          },
+          "creates": {
+            "$ref": "#/components/schemas/DirectorySourceCreates",
+            "description": "What it creates."
+          },
+          "data_class": {
+            "type": "string",
+            "description": "The data class of the records only this source knows."
+          },
+          "description": {
+            "type": "string",
+            "description": "Which records it creates."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The position of the switch."
+          },
+          "id": {
+            "type": "string",
+            "description": "`<plugin>.<name>`."
+          },
+          "label": {
+            "type": "string",
+            "description": "The name of the switch."
+          },
+          "last_backfill": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryBackfill",
+                "description": "The last time they were."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lawful_basis": {
+            "$ref": "#/components/schemas/DirectorySourceBasis",
+            "description": "The legal basis."
+          },
+          "plugin": {
+            "type": "string",
+            "description": "The plugin that declares it."
+          },
+          "plugin_name": {
+            "type": "string",
+            "description": "The plugin's display name."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "What the data is for."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DirectorySourceState",
+            "description": "Whether it creates records now."
+          },
+          "statement_version": {
+            "type": "string",
+            "description": "The version of this statement, which switching on confirms."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The version of the switch, for `If-Match`."
+          }
+        }
+      },
+      "DirectoryCreationSourcePatch": {
+        "type": "object",
+        "description": "The new position of a switch.",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "On or off."
+          },
+          "statement_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `statement_version` the administrator confirmed. Required to switch on."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DirectoryCreationSources": {
+        "type": "object",
+        "description": "Every creation source of the installed plugins.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryCreationSource"
+            },
+            "description": "The sources, by plugin."
           }
         }
       },
@@ -69221,6 +69734,34 @@
             "description": "The plugin's state."
           }
         }
+      },
+      "DirectorySourceBasis": {
+        "type": "string",
+        "description": "The legal basis of keeping what a source collects.",
+        "enum": [
+          "contract",
+          "legitimate_interest",
+          "legal_obligation",
+          "consent"
+        ]
+      },
+      "DirectorySourceCreates": {
+        "type": "string",
+        "description": "What a source creates.",
+        "enum": [
+          "person",
+          "organization"
+        ]
+      },
+      "DirectorySourceState": {
+        "type": "string",
+        "description": "Whether a source creates records now.",
+        "enum": [
+          "off",
+          "on",
+          "needs_confirmation",
+          "unavailable"
+        ]
       },
       "DirectoryUnmergeBody": {
         "type": "object",

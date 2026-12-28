@@ -5,6 +5,7 @@
 //! (ADR-0002), so the caller's transaction travels type-erased.
 #![warn(missing_docs)]
 
+mod backfill;
 mod error;
 mod events;
 mod exports;
@@ -20,6 +21,7 @@ mod search;
 mod types;
 mod writes;
 
+pub use backfill::{BackfillCandidate, BackfillCandidates, BackfillPage, BackfillRequest};
 pub use error::DirectoryError;
 pub use events::{
     EntityCreatedV1, EntityErasedV1, EntityMergedV1, EntityUnmergedV1, EntityUpdatedV1,

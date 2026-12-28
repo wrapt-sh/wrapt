@@ -7,20 +7,14 @@ mod support;
 
 use std::sync::{Arc, Mutex};
 
-use axum::body::Body;
-use axum::http::{Request, header};
 use serde_json::{Value, json};
 use support::Fx;
-use uuid::Uuid;
+use support::http::ADMIN;
 use wrapt_core::Ctx;
-use wrapt_core::auth::Authenticated;
-use wrapt_core::id::UserId;
-use wrapt_core::principal::{Principal, PrincipalKind, Role};
 use wrapt_db::{Schema, Tx};
 use wrapt_directory::{DirectoryHttp, DirectoryHttpDeps, ExtensionCatalog, PluginExtensions};
 use wrapt_directory_api::{DirectoryError, DirectoryWrites, PluginLabel, PluginLabels};
-use wrapt_http::testing::StaticAuthenticator;
-use wrapt_http::{HttpApp, HttpConfig, HttpContext, layers};
+use wrapt_http::HttpApp;
 use wrapt_testkit::manual_clock;
 
 const GUESTS: &str = "alpha.guests";
@@ -112,8 +106,6 @@ struct Api {
     installed: Installed,
 }
 
-const ADMIN: &str = "admin";
-
 impl Api {
     async fn new() -> Self {
         let fx = Fx::new().await;
@@ -136,35 +128,10 @@ impl Api {
             )),
             events,
             projects: None,
+            backfills: Arc::default(),
+            jobs: wrapt_jobs::LateJobs::new(),
         }));
-        let parts = routes.split().unwrap();
-        let user = UserId::from_uuid(fx.user);
-        let who = |principal: Principal| Authenticated {
-            principal: Arc::new(principal),
-            credential_id: Uuid::now_v7(),
-            access_fingerprint: "fp-fictional".to_owned(),
-            csrf_token: Some("csrf-fictional".to_owned()),
-        };
-        let mut plugin = Principal::new(user, Role::Admin, PrincipalKind::Session);
-        plugin.plugin_id = Some("alpha".to_owned());
-        let auth = [
-            (ADMIN, Role::Admin, PrincipalKind::Session),
-            ("member", Role::Member, PrincipalKind::Session),
-            ("pat", Role::Admin, PrincipalKind::Pat),
-            ("service", Role::Admin, PrincipalKind::ServiceAccount),
-            ("agent", Role::Admin, PrincipalKind::Agent),
-        ]
-        .into_iter()
-        .fold(StaticAuthenticator::new(), |auth, (name, role, kind)| {
-            auth.with_token(name, who(Principal::new(user, role, kind)))
-        })
-        .with_token("plugin", who(plugin));
-        let cx = HttpContext::new(
-            HttpConfig::new("https://wrapt.example"),
-            Arc::new(auth),
-            manual_clock(),
-        );
-        let app = layers::apply(parts.router, &parts.routes, Arc::new(cx));
+        let app = support::http::app(&fx, routes, manual_clock());
         Self { fx, app, installed }
     }
 
@@ -176,35 +143,7 @@ impl Api {
         if_match: Option<&str>,
         body: Option<Value>,
     ) -> (u16, Value, Option<String>) {
-        let mut request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::AUTHORIZATION, format!("Bearer {who}"))
-            .header(header::ORIGIN, "https://wrapt.example")
-            .header("x-csrf-token", "csrf-fictional");
-        if let Some(tag) = if_match {
-            request = request.header(header::IF_MATCH, tag);
-        }
-        let body = match body {
-            Some(value) => {
-                request = request.header(header::CONTENT_TYPE, "application/merge-patch+json");
-                Body::from(serde_json::to_vec(&value).unwrap())
-            }
-            None => Body::empty(),
-        };
-        let response = tower::ServiceExt::oneshot(self.app.clone(), request.body(body).unwrap())
-            .await
-            .unwrap();
-        let status = response.status().as_u16();
-        let tag = response
-            .headers()
-            .get(header::ETAG)
-            .map(|v| v.to_str().unwrap().to_owned());
-        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-            .await
-            .unwrap();
-        let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        (status, body, tag)
+        support::http::send(&self.app, who, method, path, if_match, body).await
     }
 
     async fn list(&self) -> Vec<Value> {
@@ -271,7 +210,7 @@ async fn sources_default_off() {
     assert_eq!(ids, [GUESTS, "beta.payers"]);
     let guests = &sources[0];
     let version = guests["statement_version"].as_str().unwrap();
-    assert_eq!(version.len(), 16);
+    assert_eq!(version.len(), 32);
     assert_eq!(
         guests,
         &json!({
@@ -281,7 +220,7 @@ async fn sources_default_off() {
             "collects": ["Email", "Name, if given"], "purpose": "Know whom we met",
             "lawful_basis": "legitimate_interest", "data_class": "crm.pii",
             "statement_version": version, "enabled": false, "state": "off", "version": 1,
-            "changed_by": null, "changed_at": null,
+            "changed_by": null, "changed_at": null, "backfill": false, "last_backfill": null,
         })
     );
     // The plugin that is off is listed, and says so.
@@ -474,7 +413,9 @@ async fn caller_cannot_change_sources() {
             .await
             .unwrap();
         let error = sqlx::query(sql).execute(&mut *tx).await.expect_err(sql);
-        let code = error.as_database_error().and_then(sqlx::error::DatabaseError::code);
+        let code = error
+            .as_database_error()
+            .and_then(sqlx::error::DatabaseError::code);
         assert_eq!(code.as_deref(), Some("42501"), "{sql}: {error}");
     }
     assert_eq!(api.source(GUESTS).await["enabled"], true);

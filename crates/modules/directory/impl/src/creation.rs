@@ -49,6 +49,12 @@ pub(crate) enum Refusal {
     Directory(DirectoryError),
 }
 
+/// The source belongs to a plugin that is not enabled.
+pub(crate) const PLUGIN_OFF: Refusal = Refusal::Conflict(
+    "plugin_not_enabled",
+    "The plugin of this source is not enabled.",
+);
+
 impl From<Fail> for Refusal {
     fn from(fail: Fail) -> Self {
         Self::Directory(finish(fail))
@@ -320,13 +326,14 @@ pub(crate) async fn takes(
     })
 }
 
-/// Forgets the switches of a purged plugin: installed again, its sources start off.
+/// Forgets the switches of a purged plugin, and then its back-fills: installed again, its
+/// sources start off.
 pub(crate) async fn forget_plugin(c: &mut PgConnection, plugin: &str) -> Done<()> {
     sqlx::query("DELETE FROM directory.creation_source WHERE split_part(id, '.', 1) = $1")
         .bind(plugin)
-        .execute(c)
+        .execute(&mut *c)
         .await?;
-    Ok(())
+    crate::backfill::forget_plugin(c, plugin).await
 }
 
 /// The sources of the installed plugins, for administrators.
@@ -339,7 +346,7 @@ pub(crate) struct Sources {
 
 /// Only a person who is an administrator, in their own session: no token, no agent, no service
 /// account and no plugin.
-fn admin_session(cx: &Ctx) -> Result<(), Refusal> {
+pub(crate) fn admin_session(cx: &Ctx) -> Result<(), Refusal> {
     let p = cx.principal();
     if p.kind == PrincipalKind::Session && crate::peek::is_admin(cx) {
         Ok(())
@@ -458,10 +465,7 @@ impl Sources {
                 ));
             }
             if !available {
-                return Err(Refusal::Conflict(
-                    "plugin_not_enabled",
-                    "The plugin of this source is not enabled.",
-                ));
+                return Err(PLUGIN_OFF);
             }
         }
         let same = if enabled {
@@ -500,7 +504,11 @@ impl Sources {
     }
 
     /// The source `id` as its plugin declares it now, and whether the plugin is enabled.
-    async fn declared(&self, cx: &Ctx, id: &str) -> Result<(bool, CreationSource), Refusal> {
+    pub(crate) async fn declared(
+        &self,
+        cx: &Ctx,
+        id: &str,
+    ) -> Result<(bool, CreationSource), Refusal> {
         self.extensions
             .installed(cx)
             .await?
@@ -525,7 +533,7 @@ impl Sources {
 
 /// Records `action` in the audit trail, in `tx`: ids, versions and counts, never an address or a
 /// name.
-async fn record(
+pub(crate) async fn record(
     tx: &mut Tx,
     cx: &Ctx,
     action: &str,
@@ -559,7 +567,7 @@ async fn switches(
 }
 
 /// The switch of `id`, locked for the transaction; a source nobody has touched gets its row.
-async fn lock(c: &mut PgConnection, id: &str) -> Result<Switch, sqlx::Error> {
+pub(crate) async fn lock(c: &mut PgConnection, id: &str) -> Result<Switch, sqlx::Error> {
     sqlx::query(
         "INSERT INTO directory.creation_source (id, enabled) VALUES ($1, false) \
          ON CONFLICT (id) DO NOTHING",

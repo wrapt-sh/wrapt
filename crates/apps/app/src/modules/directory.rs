@@ -16,6 +16,7 @@ use crate::{AppBuilder, Platform};
 pub(crate) mod creation;
 pub mod resolve;
 pub mod seam;
+mod sources;
 
 /// The Directory's handles, empty until the platform exists. A dependent plugin's adapter keeps
 /// a clone from the registration `Lates` and asks for its writer when it builds its own handles
@@ -27,7 +28,7 @@ pub(crate) struct DirectoryHandles {
 
 struct Built {
     reads: Arc<dyn DirectoryReads>,
-    writers: BTreeMap<String, Arc<dyn DirectoryWrites>>,
+    writers: BTreeMap<String, DirectoryWriter>,
 }
 
 /// One writer per plugin that holds a delegation of the Directory. The writer carries the
@@ -40,24 +41,22 @@ fn writers_of(
     graph: &wrapt_graph::Graph,
     events: &wrapt_events::Events,
     resolver: &wrapt_directory::ResolverConfig,
-) -> BTreeMap<String, Arc<dyn DirectoryWrites>> {
+) -> BTreeMap<String, DirectoryWriter> {
     delegations
         .pairs()
         .filter(|(_, foundation)| *foundation == wrapt_directory_api::MODULE)
         .filter_map(|(dependent, foundation)| {
             let delegation = delegations.get(dependent, foundation)?;
-            let writer: Arc<dyn DirectoryWrites> = Arc::new(
-                DirectoryWriter::new(delegation.clone())
-                    .with_graph(graph.clone())
-                    .with_events(events.clone())
-                    .with_resolver(resolver.clone())
-                    .with_declared(
-                        first_party_directory()
-                            .get(dependent)
-                            .cloned()
-                            .unwrap_or_default(),
-                    ),
-            );
+            let writer = DirectoryWriter::new(delegation.clone())
+                .with_graph(graph.clone())
+                .with_events(events.clone())
+                .with_resolver(resolver.clone())
+                .with_declared(
+                    first_party_directory()
+                        .get(dependent)
+                        .cloned()
+                        .unwrap_or_default(),
+                );
             Some((dependent.to_owned(), writer))
         })
         .collect()
@@ -76,12 +75,15 @@ pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryW
         &resolve::resolver_config(platform),
     )
     .remove(plugin)
-    .unwrap_or_else(|| {
-        platform
-            .delegations
-            .refuse(plugin, wrapt_directory_api::MODULE);
-        Arc::new(NoDelegation)
-    })
+    .map_or_else(
+        || -> Arc<dyn DirectoryWrites> {
+            platform
+                .delegations
+                .refuse(plugin, wrapt_directory_api::MODULE);
+            Arc::new(NoDelegation)
+        },
+        |writer| Arc::new(writer),
+    )
 }
 
 /// The write handle of `plugin` for tests and tools: the same writer the plugin's adapter uses
@@ -478,7 +480,8 @@ impl DirectoryHandles {
     /// The write handle for `plugin`: `None` while the manifests give it no delegation of the
     /// Directory (it does not require it) or before the platform exists.
     pub(crate) fn writes_for(&self, plugin: &str) -> Option<Arc<dyn DirectoryWrites>> {
-        self.built.get()?.writers.get(plugin).cloned()
+        let writer = self.built.get()?.writers.get(plugin).cloned()?;
+        Some(Arc::new(writer))
     }
 
     /// The read handle (the Directory's own transactions), once the platform exists.
@@ -593,8 +596,21 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 merges: merges(p),
                 events: p.events.clone(),
                 projects: Some(Arc::new(p.projects.clone())),
+                backfills: sources::wired(p),
+                jobs: p.late_jobs.clone(),
             },
         ))
+    });
+    // The earlier records of a creation source an administrator asked for (ADR-0126 section 6).
+    app.job_kind_with(|p| {
+        wrapt_directory::source_backfill_job(
+            p.db.clone(),
+            sources::wired(p),
+            Arc::new(InstalledExtensions {
+                plugins: p.plugins.clone(),
+            }),
+            p.clock.clone(),
+        )
     });
     app.registry_source_with(|db| wrapt_directory::registry_source(db.clone()));
     // The people and company documents (ADR-0126 section 12): the Directory's rows plus the

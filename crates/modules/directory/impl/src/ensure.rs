@@ -15,9 +15,9 @@ use wrapt_core::time::SystemClock;
 use wrapt_core::{Actor, Ctx, Timestamp};
 use wrapt_db::Tx;
 use wrapt_directory_api::{
-    AssertIdentifier, AssertOutcome, AssertRelation, AssertionMethod, CreationPolicy,
-    DirectoryError, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization, EnsuredPerson,
-    EntityKind, ErasedProbe, IdentifierKind, OrganizationLink, OrganizationStatus,
+    AssertIdentifier, AssertOutcome, AssertRelation, AssertionMethod, BackfillRequest,
+    CreationPolicy, DirectoryError, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization,
+    EnsuredPerson, EntityKind, ErasedProbe, IdentifierKind, OrganizationLink, OrganizationStatus,
     OrganizationUpsert, PersonStatus, PersonUpsert, RegisterEntity, RelationKind, ResolveRule,
     ResolvedRef, StandardColumns, Visibility,
 };
@@ -25,6 +25,7 @@ use wrapt_graph::Graph;
 use wrapt_identifiers::{normalize_domain, normalize_email};
 use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirectory};
 
+use crate::backfill::Met;
 use crate::creation::{self, Records};
 use crate::legacy;
 use crate::resolver::{
@@ -165,8 +166,7 @@ fn held_elsewhere(outcome: AssertOutcome) -> Result<(), Fail> {
 
 /// Whether a person, whatever its state, already holds the address in the Directory or in the
 /// legacy rows.
-async fn address_held(scope: &mut Tx, project: Uuid, email: &str) -> Done<bool> {
-    let c: &mut PgConnection = scope;
+async fn address_held(c: &mut PgConnection, project: Uuid, email: &str) -> Done<bool> {
     let directory: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM directory.identifier WHERE project_id = $1 \
          AND kind = 'email' AND value_norm = $2 AND valid_to IS NULL)",
@@ -241,6 +241,100 @@ fn found(hit: &PersonHit) -> EnsuredPerson {
     }
 }
 
+/// Whether the Directory takes the text as an address.
+pub(crate) fn is_address(email: &str) -> bool {
+    normalize_email(email).is_ok_and(|n| normalize_domain(&n.domain).is_ok())
+}
+
+/// Whether the Directory takes the text as a domain, or as an address at one.
+pub(crate) fn is_domain(hint: &str) -> bool {
+    who_of(hint, "").is_ok()
+}
+
+/// What two earlier records of one person or organization share.
+pub(crate) fn key_of(request: &BackfillRequest) -> Option<(Uuid, String)> {
+    match request {
+        BackfillRequest::Person(p) => normalize_email(&p.email)
+            .ok()
+            .map(|n| (p.project, n.match_key)),
+        BackfillRequest::Organization(o) => who_of(&o.hint, "").ok().map(|w| (o.project, w.domain)),
+    }
+}
+
+/// What [`run`] and [`organization`] would meet for a source that is on, writing nothing: the
+/// numbers an administrator sees before a back-fill.
+pub(crate) async fn outlook(
+    cfg: &ResolverConfig,
+    c: &mut PgConnection,
+    request: &BackfillRequest,
+) -> Done<Met> {
+    // The job is a system actor: it reads every row.
+    let vis = |q: &mut QueryBuilder<Postgres>, _: &str| {
+        q.push("TRUE");
+        Ok(())
+    };
+    match request {
+        BackfillRequest::Person(p) => {
+            let Ok(n) = normalize_email(&p.email) else {
+                return Ok(Met::Excluded);
+            };
+            let Ok(domain) = normalize_domain(&n.domain) else {
+                return Ok(Met::Excluded);
+            };
+            let probe = ErasedProbe {
+                email: &n.email,
+                match_key: &n.match_key,
+            };
+            if erased(cfg, &probe).await? {
+                return Ok(Met::Erased);
+            }
+            if p.organization == OrganizationLink::ByDomain {
+                let asked = Who {
+                    host: n.domain.clone(),
+                    domain,
+                    email: Some(n.clone()),
+                };
+                let found =
+                    organization_for_with(c, cfg, &vis, p.project, &asked, Records::Ordinary)
+                        .await?;
+                if kept_out(found.resolution.rule) {
+                    return Ok(Met::Excluded);
+                }
+            }
+            let known = person_for_with(c, &vis, p.project, &n, Records::All)
+                .await?
+                .is_some()
+                || address_held(c, p.project, &n.email).await?;
+            Ok(if known { Met::Known } else { Met::Nobody })
+        }
+        BackfillRequest::Organization(o) => {
+            let Ok(asked) = who_of(&o.hint, "") else {
+                return Ok(Met::Excluded);
+            };
+            let found =
+                organization_for_with(c, cfg, &vis, o.project, &asked, Records::All).await?;
+            Ok(if found.found {
+                Met::Known
+            } else if found.resolution.rule != ResolveRule::UnknownBusinessDomain {
+                Met::Excluded
+            } else if domain_held(c, o.project, &asked.domain).await? {
+                Met::Known
+            } else {
+                Met::Nobody
+            })
+        }
+    }
+}
+
+/// The web intake's rule: nothing is matched, asserted or created for the workspace's own
+/// domains, service domains and disposable providers.
+const fn kept_out(rule: ResolveRule) -> bool {
+    matches!(
+        rule,
+        ResolveRule::Internal | ResolveRule::Ignored | ResolveRule::Disposable
+    )
+}
+
 pub(crate) async fn run(
     graph: &Graph,
     cfg: &ResolverConfig,
@@ -307,12 +401,7 @@ pub(crate) async fn run(
             };
             let organization = resolved.resolution.organization.clone();
             let rule = resolved.resolution.rule;
-            // The web intake's rule: nothing is matched, asserted or created for the workspace's
-            // own domains, service domains and disposable providers.
-            if matches!(
-                rule,
-                ResolveRule::Internal | ResolveRule::Ignored | ResolveRule::Disposable
-            ) {
+            if kept_out(rule) {
                 return Ok(Ensured {
                     person: None,
                     organization: None,

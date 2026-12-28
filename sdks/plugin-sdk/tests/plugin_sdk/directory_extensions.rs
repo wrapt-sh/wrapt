@@ -173,7 +173,7 @@ fn a_source_follows_the_rules_of_the_other_declarations() {
 fn the_statement_version_covers_what_is_confirmed() {
     let source = good("directory-sources").provides.directory.sources[0].clone();
     let version = source.statement_version();
-    assert_eq!(version.len(), 16);
+    assert_eq!(version.len(), 32);
     let mut relabelled = source.clone();
     relabelled.label = "Customers who pay".to_owned();
     assert_eq!(relabelled.statement_version(), version);

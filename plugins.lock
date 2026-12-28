@@ -84,7 +84,7 @@
       "id": "directory",
       "version": "0.1.0",
       "path": "crates/modules/directory",
-      "manifest_sha256": "f5627182c08ad00b7d8b2555089104f910091ce4d24f1d3b06aab79214614e09"
+      "manifest_sha256": "e9f511fab8234c7c1978d9a0f6f598d9e0a43d4898bf5136ed38569fc915e370"
     },
     {
       "id": "shell",

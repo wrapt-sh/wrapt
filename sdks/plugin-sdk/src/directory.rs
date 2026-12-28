@@ -261,7 +261,8 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
 impl CreationSource {
     /// The version of the statement an administrator confirms: it changes with everything the
     /// confirmation is about, not with the name of the switch or whether earlier records can be
-    /// added.
+    /// added. 32 hexadecimal digits, a form the audit trail takes for an id and never for a
+    /// phone number.
     #[must_use]
     pub fn statement_version(&self) -> String {
         let statement = json!([
@@ -272,8 +273,8 @@ impl CreationSource {
             self.lawful_basis,
             self.data_class,
         ]);
-        let mut digest = String::with_capacity(16);
-        for byte in &Sha256::digest(statement.to_string().as_bytes())[..8] {
+        let mut digest = String::with_capacity(32);
+        for byte in &Sha256::digest(statement.to_string().as_bytes())[..16] {
             use fmt::Write as _;
             // Writing to a string does not fail.
             let _ = write!(digest, "{byte:02x}");

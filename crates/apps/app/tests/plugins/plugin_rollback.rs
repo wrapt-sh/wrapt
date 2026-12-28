@@ -476,6 +476,35 @@ async fn the_previous_releases_statements_run_against_the_records_of_creation_so
     assert!(problems.is_empty(), "{problems:?}");
 }
 
+/// What the previous release (before `creation_backfill`) runs on the switches of the creation
+/// sources: its purges of one plugin and of the Directory, frozen verbatim with their parameters
+/// filled in. Never regenerate; a later release adds its own frozen copy.
+const N1_CREATION_SOURCE_STATEMENTS: &[&str] = &[
+    "DELETE FROM directory.creation_source WHERE split_part(id, '.', 1) = 'fixture'",
+    "DELETE FROM directory.creation_source WHERE ctid IN \
+     (SELECT ctid FROM directory.creation_source LIMIT 1000)",
+];
+
+/// The previous release does not know the back-fills: a source it purges with a back-fill
+/// running, finished or only previewed goes without them, so nothing may tie the two tables.
+#[tokio::test]
+async fn the_previous_releases_purge_runs_against_the_backfills_of_creation_sources() {
+    let t = TestDb::new().await.unwrap();
+    for sql in [
+        "INSERT INTO directory.creation_source (id, enabled) VALUES ('fixture.people', true)",
+        "INSERT INTO directory.creation_backfill (id, source, statement_version, state, \
+         requested_by, created_at, expires_at, eligible, erased, known, excluded, \
+         outside_retention) SELECT gen_random_uuid(), 'fixture.people', 'v', s, u.id, now(), \
+         now(), 1, 0, 0, 0, 0 FROM unnest(ARRAY['previewed', 'running', 'finished']) s, \
+         (SELECT id FROM identity.\"user\" LIMIT 1) u",
+    ] {
+        t.admin().execute(sql).await.unwrap();
+    }
+    run_as_directory(&t, N1_CREATION_SOURCE_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 /// Runs frozen statements one by one against the migrated database and rolls each back. An
 /// insert runs as the migrator (its foreign keys read schemas the bare test database does not
 /// grant to the Directory's role), the rest under the Directory's.

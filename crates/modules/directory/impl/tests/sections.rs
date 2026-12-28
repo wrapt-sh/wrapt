@@ -152,6 +152,8 @@ async fn get(fx: &Fx, knows: &[Uuid], reference: &str) -> (Value, Vec<(String, V
         )),
         events,
         projects: None,
+        backfills: Arc::default(),
+        jobs: wrapt_jobs::LateJobs::new(),
     }));
     let parts = routes.split().unwrap();
     let member = Principal::new(

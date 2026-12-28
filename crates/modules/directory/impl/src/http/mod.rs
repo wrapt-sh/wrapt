@@ -4,6 +4,7 @@
 //! administrators switch on and off (section 6). Authorization stays in the reads, in the merger
 //! and in the sources; the handlers map their failures to problems (ADR-0004).
 
+mod backfills;
 pub(crate) mod dto;
 mod merge;
 mod sources;
@@ -17,8 +18,10 @@ use wrapt_db::Db;
 use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels, SectionProvider};
 use wrapt_events::Events;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
+use wrapt_jobs::LateJobs;
 use wrapt_projects_api::ProjectDirectory;
 
+use crate::backfill::{BackfillSources, Backfills};
 use crate::creation::Sources;
 use crate::extensions::ExtensionCatalog;
 use crate::fields::{Denied, Door};
@@ -37,6 +40,7 @@ pub struct DirectoryHttp {
     merges: Arc<dyn DirectoryMerges>,
     door: Door,
     sources: Sources,
+    backfills: Backfills,
 }
 
 /// The handles [`DirectoryHttp`] is built from.
@@ -50,6 +54,10 @@ pub struct DirectoryHttpDeps {
     pub plugins: Arc<dyn PluginLabels>,
     /// What the installed plugins add.
     pub extensions: Arc<dyn ExtensionCatalog>,
+    /// The sources whose earlier records can be added.
+    pub backfills: Arc<BackfillSources>,
+    /// The jobs registry, which runs a back-fill.
+    pub jobs: LateJobs,
     /// The sections plugins show on a record.
     pub sections: Vec<Arc<dyn SectionProvider>>,
     /// The administrators' merge and undo.
@@ -70,12 +78,19 @@ impl DirectoryHttp {
     /// The routes over `deps`.
     #[must_use]
     pub fn new(deps: DirectoryHttpDeps) -> Self {
+        let sources = Sources {
+            db: deps.db.clone(),
+            plugins: Arc::clone(&deps.plugins),
+            extensions: Arc::clone(&deps.extensions),
+        };
         Self {
-            sources: Sources {
+            backfills: Backfills {
                 db: deps.db.clone(),
-                plugins: Arc::clone(&deps.plugins),
-                extensions: Arc::clone(&deps.extensions),
+                sources: sources.clone(),
+                wired: deps.backfills,
+                jobs: deps.jobs,
             },
+            sources,
             reader: Reader {
                 db: deps.db,
                 access_module: deps.access_module,
@@ -272,6 +287,9 @@ pub fn routes(http: DirectoryHttp) -> ApiRouter {
     let api = ApiRouter::<DirectoryHttp>::new()
         .routes(routes!(sources::get_sources))
         .routes(routes!(sources::patch_source))
+        .routes(routes!(backfills::post_preview))
+        .routes(routes!(backfills::post_backfill))
+        .routes(routes!(backfills::get_backfill))
         .routes(routes!(get_peek))
         .routes(routes!(get_candidates))
         .routes(routes!(patch_attributes))

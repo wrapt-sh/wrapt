@@ -278,6 +278,49 @@ async fn whole<T>(
     done
 }
 
+/// The back-fill of the plugin's creation sources (ADR-0126 section 6).
+impl DirectoryWriter {
+    /// What a record of the plugin's list would meet now, read in a transaction of the
+    /// Directory.
+    pub(crate) async fn outlook(
+        &self,
+        c: &mut PgConnection,
+        request: &wrapt_directory_api::BackfillRequest,
+    ) -> Result<crate::backfill::Met, DirectoryError> {
+        let config = self
+            .resolver
+            .as_deref()
+            .ok_or(DirectoryError::Unavailable)?;
+        crate::ensure::outlook(config, c, request)
+            .await
+            .map_err(finish)
+    }
+
+    /// Creates one record of a run and moves the run on, in the plugin's transaction `tx`.
+    pub(crate) async fn backfill_one(
+        &self,
+        tx: &mut Tx,
+        step: &crate::backfill::Step<'_>,
+    ) -> Result<crate::backfill::Met, DirectoryError> {
+        let config = self
+            .resolver
+            .as_deref()
+            .ok_or(DirectoryError::Unavailable)?;
+        let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        let any: &mut (dyn Any + Send) = tx;
+        erasure_shared(any).await?;
+        scoped!(self, any, true, |scope, _c, who| crate::backfill::one(
+            graph,
+            config,
+            &self.declared,
+            scope,
+            &who,
+            step
+        )
+        .await)
+    }
+}
+
 #[async_trait::async_trait]
 impl DirectoryWrites for DirectoryWriter {
     async fn register_entity(

@@ -36,7 +36,8 @@ uuid.workspace = true
 workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
 
 [dev-dependencies]
-wrapt-testkit = { path = "../../../platform/testkit" }
+jiff.workspace = true
+wrapt-testkit = { path = "../../../platform/testkit", features = ["jobs"] }
 wrapt-http = { path = "../../../platform/http", features = ["testing"] }
 tokio.workspace = true
 tower.workspace = true
