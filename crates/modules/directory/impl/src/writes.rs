@@ -507,8 +507,13 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         entity: Uuid,
     ) -> Result<(), DirectoryError> {
-        scoped!(self, tx, false, |c, who| purge_entity(c, &who, entity)
-            .await)
+        scoped!(self, tx, false, |scope, _c, who| purge_entity(
+            self.graph.as_ref(),
+            scope,
+            &who,
+            entity
+        )
+        .await)
     }
 
     async fn purge_source(&self, tx: &mut (dyn Any + Send)) -> Result<(), DirectoryError> {
@@ -540,6 +545,20 @@ impl DirectoryWrites for DirectoryWriter {
         person: &PersonUpsert,
     ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
         scoped!(self, tx, true, |c, who| trash_person(c, &who, person).await)
+    }
+
+    async fn trash_organization(
+        &self,
+        tx: &mut (dyn Any + Send),
+        organization: &OrganizationUpsert,
+    ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
+        scoped!(self, tx, true, |scope, _c, who| trash_organization(
+            self.graph.as_ref(),
+            scope,
+            &who,
+            organization
+        )
+        .await)
     }
 
     async fn mark_backfill_complete(
@@ -827,6 +846,10 @@ pub(crate) fn invalid<T>(text: &str) -> Done<T> {
 /// The plugin whose rules the Directory holds in DR4 (the CRM, the only writer of rules).
 const RULE_SOURCE: &str = "crm";
 
+/// The plugin with a trash of its own: a trashed organization it is a source of stands in its
+/// trash (the CRM, the only plugin that deletes organizations and restores them).
+const TRASH_SOURCE: &str = "crm";
+
 /// The base tables that hold entities, with the table name used in statements.
 const ENTITY_TABLES: [&str; 3] = ["person", "organization", "account"];
 
@@ -839,6 +862,20 @@ pub(crate) async fn ensure_open(c: &mut PgConnection) -> Done<()> {
         return Err(Fail::Dir(DirectoryError::Fenced));
     }
     Ok(())
+}
+
+/// Whether the plugin holds one of the entities in its own trash while another plugin keeps it
+/// (`organization.trashed_by`): until it restores the organization it says nothing about it, also
+/// not that a person works there.
+async fn in_own_trash(c: &mut PgConnection, who: &Who<'_>, ids: [Uuid; 2]) -> Done<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM directory.organization WHERE id = ANY($1) \
+         AND $2 = ANY(trashed_by) AND NOT ($2 = ANY(sources)))",
+    )
+    .bind(ids.as_slice())
+    .bind(who.source)
+    .fetch_one(c)
+    .await?)
 }
 
 /// Adds the plugin to the `sources` of the entity (it can live in any of the three tables).
@@ -972,6 +1009,7 @@ async fn upsert_organization(
            archived_at = EXCLUDED.archived_at, deleted_at = EXCLUDED.deleted_at, \
            name = EXCLUDED.name, website = EXCLUDED.website, status = EXCLUDED.status, \
            merged_into = EXCLUDED.merged_into, \
+           trashed_by = array_remove(t.trashed_by, $20::text), \
            sources = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(array_append(t.sources, $20::text)) s) \
          WHERE (t.number, t.project_id, t.version, t.visibility, t.acl_principals, t.data_class, \
                 t.created_at, t.updated_at, t.created_by, t.updated_by, t.created_via, \
@@ -1401,6 +1439,9 @@ pub(crate) async fn assert_relation(
     who: &Who<'_>,
     a: &AssertRelation,
 ) -> Done<()> {
+    if in_own_trash(c, who, [a.from_id, a.to_id]).await? {
+        return Ok(());
+    }
     let existing: Option<Uuid> = sqlx::query_scalar(
         "SELECT id FROM directory.relation WHERE project_id = $1 AND kind = $2 AND from_id = $3 \
          AND to_id = $4 AND valid_to IS NULL FOR UPDATE",
@@ -1781,7 +1822,17 @@ async fn close_unsupported(c: &mut PgConnection) -> Done<()> {
     Ok(())
 }
 
-async fn purge_entity(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> {
+async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity: Uuid) -> Done<()> {
+    let c: &mut PgConnection = tx;
+    // The plugin's own trash is over as well.
+    sqlx::query(
+        "UPDATE directory.organization SET trashed_by = array_remove(trashed_by, $2) \
+         WHERE id = $1 AND $2 = ANY(trashed_by)",
+    )
+    .bind(entity)
+    .bind(who.source)
+    .execute(&mut *c)
+    .await?;
     sqlx::query(
         "UPDATE directory.identifier_assertion a SET valid_to = now() FROM directory.identifier i \
          WHERE a.identifier_id = i.id AND i.entity_id = $1 AND a.source_plugin = $2 AND a.valid_to IS NULL",
@@ -1813,9 +1864,9 @@ async fn purge_entity(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done
         gone |= left == Some(0);
     }
     if gone {
-        delete_entity_rows(c, &[entity]).await?;
+        return delete_entity_rows(c, &[entity]).await;
     }
-    Ok(())
+    revive(graph, tx, who, entity).await
 }
 
 /// Deletes what the caller asserted (see [`DirectoryWrites::purge_source`]). An entity left with no
@@ -1867,6 +1918,34 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
     // The survival rule: `DirectoryReads::purge_counts` reads the same predicate ahead (an entity
     // whose `sources` is empty once `array_remove(sources, source)` is applied is deleted).
     let mut gone: Vec<Uuid> = Vec::new();
+    // The plugin's own trash goes with it: an organization it held there and nobody asserts has
+    // nothing left.
+    let mut held: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE directory.organization SET trashed_by = array_remove(trashed_by, $1) \
+         WHERE $1 = ANY(trashed_by) RETURNING id",
+    )
+    .bind(who.source)
+    .fetch_all(&mut *c)
+    .await?;
+    gone.extend(
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT id FROM directory.organization WHERE id = ANY($1) AND sources = '{}'",
+        )
+        .bind(&held)
+        .fetch_all(&mut *c)
+        .await?,
+    );
+    // An organization only this plugin asserts, while another one holds it in its trash, goes to
+    // that trash: the state it would have had without this plugin, restorable as long.
+    let handed: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE directory.organization SET status = 'trashed', deleted_at = now(), \
+           updated_at = now(), sources = trashed_by, trashed_by = '{}' \
+         WHERE sources = ARRAY[$1::text] AND trashed_by <> '{}' \
+           AND status IN ('active', 'hidden') RETURNING id",
+    )
+    .bind(who.source)
+    .fetch_all(&mut *c)
+    .await?;
     for table in ENTITY_TABLES {
         let rows = sqlx::query(AssertSqlSafe(format!(
             "UPDATE directory.{table} SET sources = array_remove(sources, $1) \
@@ -1876,26 +1955,36 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
         .fetch_all(&mut *c)
         .await?;
         for row in rows {
+            let id = row.try_get("id")?;
             if row.try_get::<i32, _>("left_over")? == 0 {
-                gone.push(row.try_get("id")?);
+                gone.push(id);
+            } else {
+                held.push(id);
             }
         }
     }
-    if !gone.is_empty() {
-        if let Some(graph) = graph {
-            for id in &gone {
-                // Deleted goes to purged; an entity that is already purged, erased or has no
-                // graph row has nothing left to take (a second purge, or the CRM's own step).
-                match graph.delete(tx, *id).await {
-                    Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => {}
-                    Err(e) => return Err(e.into()),
-                }
-                match graph.purge(tx, *id).await {
-                    Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => {}
-                    Err(e) => return Err(e.into()),
-                }
-            }
+    if let Some(graph) = graph {
+        for id in &handed {
+            settled(graph.delete(tx, *id).await)?;
         }
+        for id in &gone {
+            // Deleted goes to purged; an entity that is already purged, erased or has no graph row
+            // has nothing left to take (a second purge, or the CRM's own step).
+            settled(graph.delete(tx, *id).await)?;
+            settled(graph.purge(tx, *id).await)?;
+        }
+    }
+    // What stands in the trash although another plugin asserts it comes back for that plugin.
+    let trashed: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM directory.organization WHERE id = ANY($1) AND status = 'trashed' ORDER BY id",
+    )
+    .bind(&held)
+    .fetch_all(&mut **tx)
+    .await?;
+    for id in trashed {
+        revive(graph, tx, who, id).await?;
+    }
+    if !gone.is_empty() {
         let c: &mut PgConnection = tx;
         crate::legacy::delete_unadopted(c, &gone).await?;
         delete_entity_rows(c, &gone).await?;
@@ -1979,13 +2068,104 @@ async fn trash_person(
         return Ok(TrashOutcome::Trashed);
     }
     // Another plugin asserts the person: this plugin's facet goes, the person stays as it is.
-    // Each retraction goes through the ordinary path, so its event is emitted (design D5).
+    release(c, who, p.id).await?;
+    Ok(TrashOutcome::Kept)
+}
+
+/// A plugin deleted an organization (see [`DirectoryWrites::trash_organization`]).
+async fn trash_organization(
+    graph: Option<&Graph>,
+    tx: &mut Tx,
+    who: &Who<'_>,
+    o: &OrganizationUpsert,
+) -> Done<wrapt_directory_api::TrashOutcome> {
+    use wrapt_directory_api::TrashOutcome;
+    let held: Option<(Vec<String>, bool)> = sqlx::query_as(
+        "SELECT sources, $2 = ANY(trashed_by) FROM directory.organization WHERE id = $1 FOR UPDATE",
+    )
+    .bind(o.id)
+    .bind(who.source)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (sources, released) = held.unwrap_or_default();
+    let mine = sources.iter().any(|s| s == who.source);
+    if released && !mine {
+        // The plugin's part went when it deleted the organization; nothing is left to take.
+        return Ok(TrashOutcome::Kept);
+    }
+    if !sources.iter().any(|s| s != who.source) {
+        upsert_organization(tx, who, o).await?;
+        return Ok(TrashOutcome::Trashed);
+    }
+    release(tx, who, o.id).await?;
+    sqlx::query(
+        "UPDATE directory.organization SET trashed_by = array_append(array_remove(trashed_by, $2), $2) \
+         WHERE id = $1",
+    )
+    .bind(o.id)
+    .bind(who.source)
+    .execute(&mut **tx)
+    .await?;
+    revive(graph, tx, who, o.id).await?;
+    Ok(TrashOutcome::Kept)
+}
+
+/// Brings an organization that stands in the trash back for the plugins that still assert it
+/// (deleted by a release that did not keep it, or asserted by another plugin since): the row and
+/// its graph entity are active again. Does nothing to an organization that is not in the trash,
+/// that nobody asserts or that [`TRASH_SOURCE`] still has in its own.
+async fn revive(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, id: Uuid) -> Done<()> {
+    let revived: bool = sqlx::query(
+        "UPDATE directory.organization SET status = 'active', deleted_at = NULL, updated_at = now() \
+         WHERE id = $1 AND status = 'trashed' AND cardinality(sources) > 0 \
+           AND NOT ($2 = ANY(sources))",
+    )
+    .bind(id)
+    .bind(TRASH_SOURCE)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if !revived {
+        return Ok(());
+    }
+    if let Some(graph) = graph {
+        settled(graph.restore(tx, id).await)?;
+    }
+    if who.emit
+        && let Some(about) = about(tx, id).await?
+    {
+        who.push(draft(
+            "directory.organization.updated",
+            &about,
+            &EntityUpdatedV1 {
+                id,
+                reference: about.reference.clone(),
+                source_plugin: who.source.to_owned(),
+            },
+        ));
+    }
+    Ok(())
+}
+
+/// A graph change that another step made already (or an entity without a graph row) is no error.
+fn settled(done: Result<(), GraphError>) -> Done<()> {
+    match done {
+        Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Ends everything the plugin says about an entity another plugin asserts too: its identifiers,
+/// relations and fields, and the plugin among its sources. Each retraction goes through the
+/// ordinary path, so its event is emitted (design D5).
+async fn release(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> {
     let identifiers: Vec<(Uuid, String, String)> = sqlx::query_as(
         "SELECT i.project_id, i.kind, i.value_norm FROM directory.identifier i \
          JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
          WHERE i.entity_id = $1 AND a.source_plugin = $2 AND a.valid_to IS NULL ORDER BY i.id",
     )
-    .bind(p.id)
+    .bind(entity)
     .bind(who.source)
     .fetch_all(&mut *c)
     .await?;
@@ -2009,7 +2189,7 @@ async fn trash_person(
          WHERE (r.from_id = $1 OR r.to_id = $1) AND a.source_plugin = $2 AND a.valid_to IS NULL \
          ORDER BY r.id",
     )
-    .bind(p.id)
+    .bind(entity)
     .bind(who.source)
     .fetch_all(&mut *c)
     .await?;
@@ -2041,18 +2221,22 @@ async fn trash_person(
          WHERE entity_id = $1 AND source_plugin = $2 AND valid_to IS NULL",
     ] {
         sqlx::query(sql)
-            .bind(p.id)
+            .bind(entity)
             .bind(who.source)
             .execute(&mut *c)
             .await?;
     }
     close_unsupported(c).await?;
-    sqlx::query("UPDATE directory.person SET sources = array_remove(sources, $2) WHERE id = $1")
-        .bind(p.id)
+    for table in ENTITY_TABLES {
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE directory.{table} SET sources = array_remove(sources, $2) WHERE id = $1"
+        )))
+        .bind(entity)
         .bind(who.source)
-        .execute(c)
+        .execute(&mut *c)
         .await?;
-    Ok(TrashOutcome::Kept)
+    }
+    Ok(())
 }
 
 /// Inserts the one `directory.sync_state` row as the migration seeds it, unless it is there. The

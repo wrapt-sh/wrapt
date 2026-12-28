@@ -207,7 +207,8 @@ pub trait DirectoryWrites: Send + Sync {
     ) -> Result<(), DirectoryError>;
 
     /// Mirrors a hard delete: retracts this plugin's assertions on the entity and deletes its
-    /// rows when no other source remains. Works while the fence is set.
+    /// rows when no other source remains. An organization that stood in the trash and that another
+    /// plugin asserts is active again, with its graph entity. Works while the fence is set.
     async fn purge_entity(
         &self,
         tx: &mut (dyn std::any::Any + Send),
@@ -245,6 +246,21 @@ pub trait DirectoryWrites: Send + Sync {
         &self,
         tx: &mut (dyn std::any::Any + Send),
         person: &PersonUpsert,
+    ) -> Result<TrashOutcome, DirectoryError>;
+
+    /// The plugin deleted the organization (`organization.status` is `Trashed`): the rule of
+    /// [`trash_person`](Self::trash_person). When another plugin still asserts it, this plugin's
+    /// assertions and its source are retracted and the organization and its graph entity stay
+    /// active ([`TrashOutcome::Kept`]). The Directory remembers that the plugin holds it in its
+    /// trash: until an active [`upsert_organization`](Self::upsert_organization) restores it or
+    /// [`purge_entity`](Self::purge_entity) ends the trash, the plugin's relations to it are not
+    /// written, and a purge of the last plugin that asserts it hands it to this plugin's trash.
+    /// Otherwise the row is written as trashed with this plugin as its source and its assertions
+    /// kept ([`TrashOutcome::Trashed`]: the caller deletes the graph entity).
+    async fn trash_organization(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        organization: &OrganizationUpsert,
     ) -> Result<TrashOutcome, DirectoryError>;
 
     /// Records that the copy from this plugin's existing rows is complete.

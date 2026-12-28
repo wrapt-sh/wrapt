@@ -9,6 +9,7 @@ mod support;
 
 mod authz_equivalence;
 mod caller_replay;
+mod company_trash;
 mod creation;
 mod creation_replay;
 mod crm_role;

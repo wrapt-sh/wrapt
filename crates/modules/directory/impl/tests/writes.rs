@@ -9,7 +9,8 @@ use support::Fx;
 use uuid::Uuid;
 use wrapt_directory_api::{
     AssertOutcome, AssertionMethod, DirectoryError, DirectoryReads, DirectoryWrites, EntityKind,
-    IdentifierKind, MergeMirror, PersonStatus, RetractIdentifier, TrashOutcome,
+    IdentifierKind, MergeMirror, OrganizationStatus, OrganizationUpsert, PersonStatus,
+    RelationKind, RetractIdentifier, TrashOutcome,
 };
 
 const EMAIL: &str = "ada@alpha.example";
@@ -705,6 +706,96 @@ async fn trash_person_keeps_a_person_another_plugin_asserts_and_trashes_the_rest
             .await
             .unwrap();
     assert_eq!(status, ("active".to_owned(), false));
+}
+
+/// The organization with its deletion, as the plugin that deletes it writes it.
+fn trashed_organization(fx: &Fx, o: &OrganizationUpsert) -> OrganizationUpsert {
+    let mut gone = o.clone();
+    gone.status = OrganizationStatus::Trashed;
+    gone.standard.version = 2;
+    gone.standard.deleted_at = Some(fx.cx.now());
+    gone
+}
+
+/// A delete that meets another plugin's first statement about the organization waits for it and
+/// keeps the organization.
+#[tokio::test]
+async fn a_delete_waits_for_a_statement_another_plugin_is_making() {
+    let fx = Fx::new().await;
+    let o = fx.organization(1, "Alpha");
+    let mut tx = fx.begin().await;
+    Fx::crm().upsert_organization(&mut tx, &o).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let mut stating = fx.begin().await;
+    let mut domain = fx.email(o.id, "alpha.example", AssertionMethod::DomainExact);
+    domain.kind = IdentifierKind::Domain;
+    Fx::other()
+        .assert_identifier(&mut stating, &domain)
+        .await
+        .unwrap();
+    let mut deleting = fx.begin().await;
+    let gone = trashed_organization(&fx, &o);
+    let delete = tokio::spawn(async move {
+        let outcome = Fx::crm().trash_organization(&mut deleting, &gone).await;
+        deleting.commit().await.unwrap();
+        outcome
+    });
+    assert!(
+        fx.lock_waited("transactionid").await,
+        "the delete waits for the row"
+    );
+    stating.commit().await.unwrap();
+    assert_eq!(delete.await.unwrap().unwrap(), TrashOutcome::Kept);
+    assert_eq!(fx.sources("organization", o.id).await, ["fxdep"]);
+}
+
+/// A plugin that holds an organization in its trash says nothing about it until it restores it:
+/// neither a repeated delete nor a person who works there brings it back as a source.
+#[tokio::test]
+async fn a_plugin_says_nothing_about_an_organization_in_its_trash() {
+    let fx = Fx::new().await;
+    let (o, p) = (fx.organization(1, "Alpha"), fx.person(2, "Ada"));
+    let (crm, other) = (Fx::crm(), Fx::other());
+    let mut tx = fx.begin().await;
+    crm.upsert_organization(&mut tx, &o).await.unwrap();
+    crm.upsert_person(&mut tx, &p).await.unwrap();
+    other.upsert_organization(&mut tx, &o).await.unwrap();
+    crm.assert_relation(&mut tx, &fx.works_at(p.id, o.id))
+        .await
+        .unwrap();
+    let gone = trashed_organization(&fx, &o);
+    for _ in 0..2 {
+        assert_eq!(
+            crm.trash_organization(&mut tx, &gone).await.unwrap(),
+            TrashOutcome::Kept
+        );
+        crm.sync_relations(
+            &mut tx,
+            p.id,
+            RelationKind::WorksAt,
+            &[fx.works_at(p.id, o.id)],
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    let works = "SELECT count(*) FROM directory.relation WHERE valid_to IS NULL";
+    assert_eq!(fx.sources("organization", o.id).await, ["fxdep"]);
+    assert_eq!(fx.count(works).await, 0);
+    // The other plugin is free to say it.
+    let mut tx = fx.begin().await;
+    other
+        .assert_relation(&mut tx, &fx.works_at(p.id, o.id))
+        .await
+        .unwrap();
+    crm.upsert_organization(&mut tx, &o).await.unwrap();
+    crm.assert_relation(&mut tx, &fx.works_at(p.id, o.id))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(fx.sources("organization", o.id).await, ["crm", "fxdep"]);
+    assert_eq!(fx.count(works).await, 1);
 }
 
 #[tokio::test]

@@ -16,7 +16,7 @@ use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 use wrapt_directory_api::{
     AssertRelation, DirectoryError, DirectoryWrites, EntityKind, IdentifierKind, MergeEntities,
-    MergeMirror, OrganizationStatus, PersonStatus, RelationKind, TrashOutcome,
+    MergeMirror, OrganizationStatus, OrganizationUpsert, PersonStatus, RelationKind, TrashOutcome,
 };
 
 use super::snapshot::{self, AccountSelect, Select};
@@ -127,6 +127,43 @@ pub(crate) async fn mirror_company(
     company_snapshot(tx, dir, snap).await
 }
 
+/// Writes a company's own row. One in the CRM's trash goes through
+/// [`DirectoryWrites::trash_organization`]: the answer is true when another plugin still asserts
+/// it, so the CRM's part is gone from the Directory and the organization stays.
+async fn organization_row(
+    tx: &mut Tx,
+    dir: &dyn DirectoryWrites,
+    row: &OrganizationUpsert,
+) -> Result<bool, Failure> {
+    if row.status == OrganizationStatus::Trashed {
+        return Ok(dir.trash_organization(erased(tx), row).await? == TrashOutcome::Kept);
+    }
+    dir.upsert_organization(erased(tx), row).await?;
+    Ok(false)
+}
+
+/// The company came back from the CRM's trash, where the Directory may have kept it for another
+/// plugin without the CRM's part: everything the CRM says about it is written again, the contacts
+/// who work there included.
+pub(crate) async fn mirror_restored_company(
+    tx: &mut Tx,
+    dir: &dyn DirectoryWrites,
+    id: Uuid,
+) -> Result<(), Failure> {
+    mirror_company(tx, dir, id).await?;
+    let contacts: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT person_id FROM crm.affiliation WHERE company_id = $1 AND is_current \
+         ORDER BY person_id",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?;
+    for person in contacts {
+        mirror_person(tx, dir, person).await?;
+    }
+    Ok(())
+}
+
 /// Writes one snapshot of a company (shared with the back-fill).
 pub(crate) async fn company_snapshot(
     tx: &mut Tx,
@@ -135,7 +172,9 @@ pub(crate) async fn company_snapshot(
 ) -> Result<(), Failure> {
     organization_chain(tx, dir, snap.upsert.merged_into).await?;
     let id = snap.upsert.id;
-    dir.upsert_organization(erased(tx), &snap.upsert).await?;
+    if organization_row(tx, dir, &snap.upsert).await? {
+        return Ok(());
+    }
     dir.sync_identifiers(erased(tx), id, IdentifierKind::Domain, &snap.domains)
         .await?;
     let mut billed = Vec::new();
@@ -173,20 +212,21 @@ pub(crate) async fn company_snapshot(
     Ok(())
 }
 
-/// Mirrors only the company's own row (a change that touches no domain or link: the version
-/// bump of a contact change, a tombstone repointed by a later merge).
+/// Mirrors only the company's own row (a change that touches no domain or link: a delete, the
+/// version bump of a contact change, a tombstone repointed by a later merge). Returns whether the
+/// company was deleted in the CRM while another plugin still asserts it in the Directory: its
+/// graph entity stays active then.
 pub(crate) async fn mirror_company_row(
     tx: &mut Tx,
     dir: &dyn DirectoryWrites,
     id: Uuid,
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     share(tx, "company", id).await?;
     let Some(row) = snapshot::company_rows(tx, Select::One(id)).await?.pop() else {
-        return Ok(());
+        return Ok(false);
     };
     organization_chain(tx, dir, row.merged_into).await?;
-    dir.upsert_organization(erased(tx), &row).await?;
-    Ok(())
+    organization_row(tx, dir, &row).await
 }
 
 /// Writes the survivors of a merged company, oldest ancestor first.
@@ -206,7 +246,7 @@ async fn organization_chain(
         chain.push(row);
     }
     for row in chain.iter().rev() {
-        dir.upsert_organization(erased(tx), row).await?;
+        organization_row(tx, dir, row).await?;
     }
     Ok(())
 }

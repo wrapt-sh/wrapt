@@ -207,6 +207,13 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn trash_organization(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::OrganizationUpsert,
+    ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
     async fn upsert_person(
         &self,
         _: &mut (dyn std::any::Any + Send),

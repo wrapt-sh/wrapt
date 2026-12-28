@@ -457,7 +457,7 @@ impl DirectoryReads for DirectoryReader {
                 sqlx::query_scalar(
                     "SELECT id FROM directory.person WHERE id = ANY($2) AND $1 = ANY(sources) \
                      UNION SELECT id FROM directory.organization \
-                       WHERE id = ANY($2) AND $1 = ANY(sources) \
+                       WHERE id = ANY($2) AND ($1 = ANY(sources) OR $1 = ANY(trashed_by)) \
                      UNION SELECT id FROM directory.account \
                        WHERE id = ANY($2) AND $1 = ANY(sources)",
                 )
@@ -483,21 +483,31 @@ impl DirectoryReads for DirectoryReader {
                     std::collections::BTreeMap::new();
                 for table in ["person", "organization"] {
                     // The rule of `purge_source`: it removes `source` from `sources` and deletes
-                    // the entity that is left with none.
+                    // the entity that is left with none, unless another plugin holds the
+                    // organization in its own trash (`holders`: who keeps it then).
+                    let holders = if table == "person" {
+                        "array_remove(sources, $1)"
+                    } else {
+                        "CASE WHEN cardinality(array_remove(sources, $1)) > 0 \
+                              THEN array_remove(sources, $1) ELSE array_remove(trashed_by, $1) END"
+                    };
+                    let known = if table == "person" {
+                        "$1 = ANY(sources)"
+                    } else {
+                        "($1 = ANY(sources) OR (sources = '{}' AND $1 = ANY(trashed_by)))"
+                    };
                     let (deleted, kept): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                        "SELECT count(*) FILTER (WHERE cardinality(array_remove(sources, $1)) = 0), \
-                                count(*) FILTER (WHERE cardinality(array_remove(sources, $1)) > 0) \
+                        "SELECT count(*) FILTER (WHERE cardinality({holders}) = 0), \
+                                count(*) FILTER (WHERE cardinality({holders}) > 0) \
                          FROM directory.{table} \
-                         WHERE $1 = ANY(sources) AND status NOT IN ('merged', 'erased')"
+                         WHERE {known} AND status NOT IN ('merged', 'erased')"
                     )))
                     .bind(&source)
                     .fetch_one(&mut *c)
                     .await?;
                     let by: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                        "SELECT k, count(*) FROM directory.{table} t, \
-                                unnest(array_remove(t.sources, $1)) k \
-                         WHERE $1 = ANY(t.sources) AND t.status NOT IN ('merged', 'erased') \
-                         GROUP BY k"
+                        "SELECT k, count(*) FROM directory.{table}, unnest({holders}) k \
+                         WHERE {known} AND status NOT IN ('merged', 'erased') GROUP BY k"
                     )))
                     .bind(&source)
                     .fetch_all(&mut *c)
@@ -518,11 +528,13 @@ impl DirectoryReads for DirectoryReader {
                 }
                 out.kept_by = keepers
                     .into_iter()
-                    .map(|(plugin, (people, organizations))| wrapt_directory_api::PurgeKeeper {
-                        plugin,
-                        people,
-                        organizations,
-                    })
+                    .map(
+                        |(plugin, (people, organizations))| wrapt_directory_api::PurgeKeeper {
+                            plugin,
+                            people,
+                            organizations,
+                        },
+                    )
                     .collect();
                 Ok(out)
             })
@@ -536,7 +548,8 @@ impl DirectoryReads for DirectoryReader {
             Box::pin(async move {
                 sqlx::query_scalar(
                     "SELECT EXISTS (SELECT 1 FROM directory.person WHERE $1 = ANY(sources)) \
-                         OR EXISTS (SELECT 1 FROM directory.organization WHERE $1 = ANY(sources)) \
+                         OR EXISTS (SELECT 1 FROM directory.organization \
+                                    WHERE $1 = ANY(sources) OR $1 = ANY(trashed_by)) \
                          OR EXISTS (SELECT 1 FROM directory.account WHERE $1 = ANY(sources))",
                 )
                 .bind(&source)

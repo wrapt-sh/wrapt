@@ -1525,6 +1525,7 @@ recorded! {
         purge_entity(entity: Uuid) -> ();
         present_entities(ids: &[Uuid]) -> Vec<Uuid>;
         trash_person(person: &wrapt_directory_api::PersonUpsert) -> wrapt_directory_api::TrashOutcome;
+        trash_organization(organization: &wrapt_directory_api::OrganizationUpsert) -> wrapt_directory_api::TrashOutcome;
         source_entities_after(kind: wrapt_directory_api::SourceKind, after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::SourceEntity>;
         upsert_domain_rule(rule: &wrapt_directory_api::DomainRule) -> ();
         delete_domain_rule(pattern: &str) -> ();

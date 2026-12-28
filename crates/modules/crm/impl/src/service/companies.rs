@@ -17,7 +17,7 @@ use wrapt_crm_api::{
 };
 use wrapt_db::{DbError, Tx};
 use wrapt_directory_api::{EntityKind, RegisterEntity, Visibility};
-use wrapt_graph::EntityMetaPatch;
+use wrapt_graph::{EntityMetaPatch, EntityState};
 use wrapt_identity::UserStatus;
 
 use super::{
@@ -913,7 +913,14 @@ impl Service {
         r.updated_by = cx.actor().user_id().as_uuid();
         r.updated_via = serde_json::to_value(cx.actor()).map_err(unavailable)?;
         repo::save_company(tx, &r).await?;
-        mirror::mirror_company_row(tx, self.dir(), r.id).await?;
+        // Another plugin that still asserts the company in the Directory keeps it (and its graph
+        // entity) active; the CRM's row is in the trash either way (ADR-0126 section 10).
+        let kept = if delete {
+            mirror::mirror_company_row(tx, self.dir(), r.id).await?
+        } else {
+            mirror::mirror_restored_company(tx, self.dir(), r.id).await?;
+            false
+        };
         if !delete {
             // Restored open deals go back into columns that may have changed: take each column
             // lock (in id order) before any deal row lock.
@@ -948,8 +955,12 @@ impl Service {
             .await?
         };
         if delete {
-            self.deps.graph.delete(tx, r.id).await?;
-        } else {
+            if !kept {
+                self.deps.graph.delete(tx, r.id).await?;
+            }
+        } else if self.deps.graph.entity_states(tx, &[r.id]).await?.get(&r.id)
+            != Some(&EntityState::Active)
+        {
             self.deps.graph.restore(tx, r.id).await?;
         }
         for id in deal_ids {

@@ -298,6 +298,11 @@ impl DirectoryDrift {
             .collect();
         let emails = identifiers(&mut tx, &ids, "email", plugin).await?;
         let works = relations(&mut tx, &ids, "works_at", plugin).await?;
+        let employers: Vec<Uuid> = mirrors
+            .iter()
+            .flat_map(|m| m.works_at.iter().map(|r| r.to_id))
+            .collect();
+        let released = in_trash_of(&mut tx, &employers, plugin).await?;
         let _ = tx.rollback().await;
         let mut bad = Vec::new();
         for m in mirrors {
@@ -317,6 +322,7 @@ impl DirectoryDrift {
             let want_works: BTreeSet<Fact> = m
                 .works_at
                 .iter()
+                .filter(|r| !released.contains(&r.to_id))
                 .map(|r| (r.project_id, r.to_id.to_string(), None, false))
                 .collect();
             // A person the plugin deleted while another plugin still asserts it stays as it is,
@@ -396,6 +402,7 @@ impl DirectoryDrift {
             .collect();
         let domains = identifiers(&mut tx, &ids, "domain", plugin).await?;
         let billed = billed_as(&mut tx, &ids, plugin).await?;
+        let released = in_trash_of(&mut tx, &ids, plugin).await?;
         let _ = tx.rollback().await;
         let mut bad = Vec::new();
         for m in mirrors {
@@ -425,9 +432,14 @@ impl DirectoryDrift {
                     )
                 })
                 .collect();
-            let same = rows.get(&id) == Some(&m.upsert)
-                && domains.get(&id).cloned().unwrap_or_default() == want_domains
-                && billed.get(&id).cloned().unwrap_or_default() == want_billed;
+            // An organization the plugin deleted while another plugin asserts it stays without the
+            // plugin's source and assertions, as a person does.
+            let kept = m.upsert.status == wrapt_directory_api::OrganizationStatus::Trashed
+                && released.contains(&id);
+            let same = kept
+                || (rows.get(&id) == Some(&m.upsert)
+                    && domains.get(&id).cloned().unwrap_or_default() == want_domains
+                    && billed.get(&id).cloned().unwrap_or_default() == want_billed);
             if !same {
                 bad.push(id);
             }
@@ -659,6 +671,25 @@ fn random() -> u128 {
     let mut lo = state.build_hasher();
     lo.write_u8(2);
     (u128::from(hi.finish()) << 64) | u128::from(lo.finish())
+}
+
+/// The organizations among `ids` that `plugin` holds in its own trash while another plugin keeps
+/// them: the plugin asserts nothing about them.
+async fn in_trash_of(
+    c: &mut PgConnection,
+    ids: &[Uuid],
+    plugin: &str,
+) -> Result<HashSet<Uuid>, DirectoryError> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM directory.organization WHERE id = ANY($1) AND $2 = ANY(trashed_by) \
+         AND NOT ($2 = ANY(sources))",
+    )
+    .bind(ids)
+    .bind(plugin)
+    .fetch_all(c)
+    .await
+    .map_err(read_failure)?;
+    Ok(ids.into_iter().collect())
 }
 
 /// The current identifiers of `kind` on the entities that `plugin` supports with a current

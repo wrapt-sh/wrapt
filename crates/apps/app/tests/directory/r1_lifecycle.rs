@@ -165,7 +165,23 @@ async fn company_paths(w: &World, label: &str, co: &str, person: &str) {
         "{label}: relation asserted again"
     );
 
-    // Trash and restore.
+    // Trash and restore. An organization another plugin asserts too stays in the Directory while
+    // it is in the CRM's trash; one only the CRM asserts goes with it.
+    let kept = count(
+        w,
+        "SELECT count(*) FROM directory.organization WHERE id = $1 \
+         AND array_remove(sources, 'crm') <> '{}'",
+        &[id],
+        &[],
+    )
+    .await
+        == 1;
+    assert_eq!(kept, label == "Adopted", "{label}: another source");
+    let (graph, status) = if kept {
+        ("active", "active")
+    } else {
+        ("deleted", "trashed")
+    };
     w.crm
         .delete_company(&w.admin, co, None)
         .await
@@ -180,11 +196,7 @@ async fn company_paths(w: &World, label: &str, co: &str, person: &str) {
         .is_some(),
         "{label}: trashed"
     );
-    assert_eq!(
-        graph_row(&w.t, co).await.1,
-        "deleted",
-        "{label}: graph state"
-    );
+    assert_eq!(graph_row(&w.t, co).await.1, graph, "{label}: graph state");
     assert_eq!(
         scalar::<String>(
             &w.t,
@@ -192,7 +204,7 @@ async fn company_paths(w: &World, label: &str, co: &str, person: &str) {
             id
         )
         .await,
-        "trashed",
+        status,
         "{label}: Directory mirror"
     );
     w.crm

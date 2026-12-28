@@ -10,7 +10,7 @@ use wrapt_plugins_api::PluginState;
 use wrapt_privacy_api::{LegalHolds, PrivacyCtx, PrivacyHandler};
 use wrapt_projects_api::DEFAULT_PROJECT_ID;
 
-use crate::merge::{W, force_state, world};
+use crate::merge::{W, force_state, world, world_with_files};
 use crate::support::MAYA;
 
 const VIA: &str = r#"{"kind":"test"}"#;
@@ -281,7 +281,7 @@ pub(crate) async fn suggestion(w: &W, customer: &str, company: Uuid) -> Uuid {
 }
 
 pub(crate) async fn revenue_world() -> (W, Uuid, Uuid) {
-    let w = world().await;
+    let w = world_with_files().await;
     force_state(&w.t, "revenue", PluginState::Enabled).await;
     let (_, survivor) = w.company("Kestrel Robotics", "kestrel.example").await;
     let (_, loser) = w
