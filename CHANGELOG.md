@@ -4,6 +4,8 @@ What people who use or run Wrapt will notice. The newest change comes first.
 
 ## Unreleased
 
+- **Installing:** `install.sh --cli` installs only the `wrapt` command line, which starts a server with Docker (`docs/self-hosting.md`). Without the option it does the same, because there is no desktop app until it is signed. On Windows, `install.ps1` says so and names the way through WSL 2.
+- **Upgrading your own server:** `wrapt server upgrade` downloads every image, the web app's included, before it changes anything, and refuses a version older than the running one. When it fails it says what still runs.
 - **Admin:** Users, Grants and the sign-in requests know everybody, not only the first 50 people.
 - **Web Analytics:** the first administrator who opens it is asked which site to measure, when visitors may be measured and how the site sends its visits, and then sees the first one arrive. It gives the forwarding rule for Cloudflare, Vercel, Caddy and nginx, and an agent can make both changes. It can be skipped and opened again from the settings.
 - **Product Analytics:** the first administrator who opens it is asked which app to measure and where its events come from, gets the code for the app and a key for the server, and sees the first event arrive.

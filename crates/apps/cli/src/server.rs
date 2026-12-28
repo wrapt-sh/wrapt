@@ -1642,7 +1642,7 @@ fn prepare_home(stack: &Stack, settings: &Settings) -> Outcome {
     if let Some(version) = &settings.version {
         text = set_version(&text, version);
     } else if is_empty("WRAPT_VERSION", &text) {
-        text = set_version(&text, env!("CARGO_PKG_VERSION"));
+        text = set_version(&text, crate::VERSION);
     }
     if let Some(port) = settings.port {
         text = set_env_value(&text, "WRAPT_PORT", &port.to_string());
@@ -1940,6 +1940,11 @@ async fn up(stack: &Stack, args: &UpArgs, io: &mut Io) -> Outcome {
     }
     preflight_warnings(stack, io);
 
+    // Docker's own progress is not shown, and the images are several hundred megabytes.
+    let _ = writeln!(
+        io.err,
+        "starting version {version}; the first start downloads its images, which can take several minutes"
+    );
     if has_roles_marker(&stack.compose_text_saved()) {
         provision_roles(stack, &secrets)?;
     }
@@ -2271,6 +2276,53 @@ fn backup(
     result
 }
 
+/// Whether both versions are SemVer and `new` comes before `old`.
+fn is_older(new: &str, old: &str) -> bool {
+    match (semver::Version::parse(new), semver::Version::parse(old)) {
+        (Ok(new), Ok(old)) => new < old,
+        _ => false,
+    }
+}
+
+/// The images the services mount as volumes (the web app) in the output of `docker compose config
+/// --format json`.
+fn image_volumes(config: &str) -> Result<Vec<String>, Fail> {
+    let config: serde_json::Value = serde_json::from_str(config)
+        .map_err(|_| Fail::step("`docker compose config` printed something that is not JSON"))?;
+    let mut images: Vec<String> = config["services"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, service)| service["volumes"].as_array())
+        .flatten()
+        .filter(|volume| volume["type"] == "image")
+        .filter_map(|volume| volume["source"].as_str().map(str::to_owned))
+        .collect();
+    images.sort();
+    images.dedup();
+    Ok(images)
+}
+
+/// Fetches every image of version `new`, while the version that runs is still the one written down.
+/// `docker compose pull` leaves out images that are mounted as a volume, so the web app is pulled
+/// by name; otherwise a missing one would show only at the restart.
+fn pull_images(stack: &Stack, new: &str, secrets: &[String]) -> Outcome {
+    let at_new = |mut command: Command| {
+        command.env("WRAPT_VERSION", new);
+        command.env("WORKPLACE_VERSION", new); // legacy (ADR-0124): removed in WR3
+        command
+    };
+    let output = stack.output(at_new(stack.compose(&["pull"])))?;
+    check("`docker compose pull`", &output, secrets)?;
+    let config = stack.output(at_new(stack.compose(&["config", "--format", "json"])))?;
+    check("`docker compose config`", &config, secrets)?;
+    for image in image_volumes(&String::from_utf8_lossy(&config.stdout))? {
+        let output = stack.output(stack.plain(&["pull", &image]))?;
+        check(&format!("`docker pull {image}`"), &output, secrets)?;
+    }
+    Ok(())
+}
+
 async fn upgrade(stack: &Stack, args: &UpgradeArgs, io: &mut Io) -> Outcome {
     let env_path = stack.env_path();
     let env_text = fs::read_to_string(&env_path).map_err(|_| {
@@ -2285,7 +2337,13 @@ async fn upgrade(stack: &Stack, args: &UpgradeArgs, io: &mut Io) -> Outcome {
     let new = args
         .image_version
         .clone()
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+        .unwrap_or_else(|| crate::VERSION.to_owned());
+    if is_older(&new, &old) {
+        return Err(Fail::usage(format!(
+            "{new} is older than {old}, which this server runs, and an older server refuses a newer \
+database. For a newer release install the newest `wrapt` first; to go back, restore a backup"
+        )));
+    }
     let user = env_value(&env_text, "WRAPT_PG_USER")
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "workplace".to_owned());
@@ -2320,16 +2378,18 @@ async fn upgrade(stack: &Stack, args: &UpgradeArgs, io: &mut Io) -> Outcome {
     let _ = writeln!(io.out, "backup: {}", dump.display());
     let _ = writeln!(io.out, "roles: {}", globals.display());
 
-    let mut pull = stack.compose(&["pull"]);
-    pull.env("WRAPT_VERSION", &new);
-    pull.env("WORKPLACE_VERSION", &new); // legacy (ADR-0124): removed in WR3
-    let output = stack.output(pull)?;
-    check("`docker compose pull`", &output, &secrets)?;
+    if let Err(fail) = pull_images(stack, &new, &secrets) {
+        let _ = writeln!(
+            io.err,
+            "Version {new} could not be downloaded. Nothing has changed: {old} keeps running."
+        );
+        return Err(fail);
+    }
 
     // An instance started before a feature key existed gets it now; every other line stays as it
     // is.
     let extra = fs::read_to_string(stack.home.join("extra.env")).unwrap_or_default();
-    let next = adopt_feature_keys(&set_version(&adopt_legacy_env(&env_text), &new), &extra);
+    let next = adopt_feature_keys(&env_text, &extra);
     let next = fill_keys(&next, feature_key_names(), generate_secret)?;
     let next = fill_role_keys(&next, generate_secret)?;
     // A stack with runner links on gets the proxy key its older `.env` lacks (RS2 D8).
@@ -2385,12 +2445,16 @@ async fn upgrade(stack: &Stack, args: &UpgradeArgs, io: &mut Io) -> Outcome {
     if let Err(fail) = provision_roles(stack, &secrets) {
         let _ = writeln!(
             io.err,
-            "{}",
-            restore_steps(stack, &user, &db, &dump, &globals, &old, &new)
+            "The server was not restarted: {old} keeps running, and no migration ran. Solve the problem \
+below and run `wrapt server upgrade` again. The backup is kept at {dump}.",
+            dump = dump.display(),
         );
         return Err(fail);
     }
 
+    // Written down only now: until the restart `.env` names the version that runs, so an upgrade that
+    // stopped earlier can be run again and still knows which version to go back to.
+    rewrite(&env_path, &set_version(&next, &new))?;
     let started = stack.compose_ok("`docker compose up -d`", &["up", "-d"], &secrets);
     let ready = match started {
         Ok(_) => {
@@ -2413,7 +2477,14 @@ async fn upgrade(stack: &Stack, args: &UpgradeArgs, io: &mut Io) -> Outcome {
         );
         return Err(fail);
     }
-    let _ = writeln!(io.out, "upgraded: {old} -> {new}");
+    if old == new {
+        let _ = writeln!(
+            io.out,
+            "version: {new} (as before). For a newer release install the newer `wrapt` first, then run this again"
+        );
+    } else {
+        let _ = writeln!(io.out, "upgraded: {old} -> {new}");
+    }
     Ok(())
 }
 

@@ -41,6 +41,7 @@ rustls.workspace = true
 tokio = { workspace = true, features = ["rt", "net", "macros", "time", "io-util", "io-std", "process", "signal"] }
 serde.workspace = true
 serde_json.workspace = true
+semver.workspace = true
 keyring-core.workspace = true
 open.workspace = true
 sha2.workspace = true

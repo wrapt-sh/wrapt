@@ -46,6 +46,10 @@ pub struct GateInput {
     pub publish_var: Option<String>,
     /// Repository variable `RELEASE_IMAGES_ENABLED`.
     pub images_var: Option<String>,
+    /// Dispatch input for the unsigned desktop apps.
+    pub desktop_input: Option<String>,
+    /// Repository variable `RELEASE_DESKTOP_ENABLED`.
+    pub desktop_var: Option<String>,
     /// The commit.
     pub sha: String,
 }
@@ -57,6 +61,13 @@ pub struct Gate {
     pub publish: bool,
     /// Build and push images.
     pub images: bool,
+    /// Build the desktop apps (Mac, Linux, Windows) and the cask. They are not signed yet, so this is
+    /// off by default, for the files of the run as much as for the release: both can be downloaded
+    /// from a public repository.
+    pub desktop_apps: bool,
+    /// The version has a suffix (`-rc.1`): GitHub marks the release as a test version and never as
+    /// the latest one.
+    pub prerelease: bool,
     /// The version.
     pub version: String,
     /// The commit.
@@ -762,10 +773,18 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
     };
 
     let is_true = |v: &Option<String>| v.as_deref().map(str::trim) == Some("true");
-    let (want_publish, want_images) = if dispatch {
-        (is_true(&input.publish_input), is_true(&input.images_input))
+    let (want_publish, want_images, desktop_apps) = if dispatch {
+        (
+            is_true(&input.publish_input),
+            is_true(&input.images_input),
+            is_true(&input.desktop_input),
+        )
     } else {
-        (is_true(&input.publish_var), is_true(&input.images_var))
+        (
+            is_true(&input.publish_var),
+            is_true(&input.images_var),
+            is_true(&input.desktop_var),
+        )
     };
     let publish = want_publish && is_tag;
     if want_publish && !is_tag {
@@ -778,9 +797,17 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
     if want_images && !publish {
         notes.push("images need publish to be on, so they are off".into());
     }
+    if !desktop_apps {
+        notes.push(
+            "the desktop apps are not signed yet, so this run builds none of them and no cask"
+                .into(),
+        );
+    }
     Ok(Gate {
         publish,
         images,
+        desktop_apps,
+        prerelease: version.contains('-'),
         version,
         sha: input.sha.clone(),
         notes,
@@ -807,6 +834,19 @@ pub fn run_check(archive: &Path, kind: Option<&str>, root: &Path) -> Result<i32>
     Ok(0)
 }
 
+/// The outputs of the `plan` job of `release.yml`, one `key=value` line each.
+#[must_use]
+pub fn gate_lines(g: &Gate) -> Vec<String> {
+    vec![
+        format!("publish={}", g.publish),
+        format!("images={}", g.images),
+        format!("desktop_apps={}", g.desktop_apps),
+        format!("prerelease={}", g.prerelease),
+        format!("version={}", g.version),
+        format!("sha={}", g.sha),
+    ]
+}
+
 /// CLI entry of `release-gate`.
 ///
 /// # Errors
@@ -816,9 +856,8 @@ pub fn run_gate(input: &GateInput) -> Result<i32> {
     for n in &g.notes {
         eprintln!("note: {n}");
     }
-    println!("publish={}", g.publish);
-    println!("images={}", g.images);
-    println!("version={}", g.version);
-    println!("sha={}", g.sha);
+    for line in gate_lines(&g) {
+        println!("{line}");
+    }
     Ok(0)
 }

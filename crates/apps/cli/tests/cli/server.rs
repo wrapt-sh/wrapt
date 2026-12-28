@@ -51,6 +51,7 @@ if [ "$1" = compose ]; then
     if [ "$5" = move ]; then key="$key-move"; fi
   fi
   if [ "$key" = version ]; then key="compose-version"; fi
+  if [ "$key" = config ] && [ "$2" = --format ]; then key="config-json"; fi
   if [ "$key" = up ]; then case " $* " in *" --wait "*) key="up-wait" ;; esac; fi
 fi
 if [ -f "$D/canned/$key.out" ]; then cat "$D/canned/$key.out"; fi
@@ -93,6 +94,7 @@ impl Fx {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         std::fs::create_dir(root.join("canned")).unwrap();
+        std::fs::write(root.join("canned/config-json.out"), CONFIG_JSON).unwrap();
         let docker = root.join("docker");
         std::fs::write(&docker, SCRIPT.replace("@DIR@", root.to_str().unwrap())).unwrap();
         std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -341,6 +343,20 @@ fn link(port: u16) -> String {
     format!("http://localhost:{port}/setup#token=tok-fictional-1")
 }
 
+/// What `docker compose config --format json` prints: the parts the upgrade reads. The image of the
+/// web app is mounted as a volume, and `docker compose pull` leaves those out.
+const CONFIG_JSON: &str = r#"{
+  "name": "workplace",
+  "services": {
+    "postgres": { "image": "postgres:17.11", "volumes": [
+      { "type": "volume", "source": "postgres-data", "target": "/var/lib/postgresql/data" } ] },
+    "server": { "image": "registry.example/wrapt:new", "volumes": [
+      { "type": "volume", "source": "files-data", "target": "/var/lib/wrapt/files" } ] },
+    "volumes-init": { "image": "registry.example/wrapt:new", "volumes": [
+      { "type": "image", "source": "registry.example/wrapt-web:new", "target": "/web", "read_only": true } ] }
+  }
+}"#;
+
 /// A fixture with a ready instance and a first `up` already done at `version`.
 async fn running(version: &str) -> (Fx, Instance) {
     let fx = Fx::new();
@@ -420,7 +436,7 @@ async fn the_first_up_writes_the_files_and_calls_docker_in_order() {
         assert!(!seen.contains(&raw), "{k} repeats another secret");
         seen.push(raw);
     }
-    assert_eq!(value(&env, "WRAPT_VERSION"), env!("CARGO_PKG_VERSION"));
+    assert_eq!(value(&env, "WRAPT_VERSION"), wrapt_cli::VERSION);
     assert_eq!(value(&env, "WRAPT_PORT"), port);
     assert_eq!(
         value(&env, "WRAPT_PUBLIC_URL"),
@@ -1136,6 +1152,8 @@ async fn upgrade_backs_up_first_then_pulls_writes_the_version_and_restarts() {
             "exec -T postgres pg_dump -U workplace -d workplace --format=custom",
             "exec -T postgres pg_dumpall -U workplace --globals-only",
             "pull",
+            "config --format json",
+            "pull registry.example/wrapt-web:new",
             "up -d --wait --wait-timeout 120 postgres",
             "exec -T postgres wrapt-pg-roles provision",
             "exec -T postgres wrapt-pg-roles verify",
@@ -1143,14 +1161,16 @@ async fn upgrade_backs_up_first_then_pulls_writes_the_version_and_restarts() {
         ]
     );
     let calls = fx.calls();
-    assert_eq!(calls[3].envver, "1.1.0", "pull sees the target version");
+    for call in &calls[3..5] {
+        assert_eq!(call.envver, "1.1.0", "pull sees the target version");
+        assert_eq!(
+            value(&call.env, "WRAPT_VERSION"),
+            "1.0.0",
+            ".env is unchanged during the pull"
+        );
+    }
     assert_eq!(
-        value(&calls[3].env, "WRAPT_VERSION"),
-        "1.0.0",
-        ".env is unchanged during the pull"
-    );
-    assert_eq!(
-        value(&calls[7].env, "WRAPT_VERSION"),
+        value(&calls[9].env, "WRAPT_VERSION"),
         "1.1.0",
         ".env is written before up"
     );
@@ -1322,9 +1342,113 @@ async fn a_pull_failure_leaves_env_alone_and_keeps_the_dump() {
         .await;
     assert_eq!(code, 1);
     assert!(err.contains("docker compose pull"), "{err}");
+    assert!(
+        err.contains("Nothing has changed: 1.0.0 keeps running"),
+        "{err}"
+    );
     assert_eq!(fx.env_text(), env_before);
     assert!(!fx.subs().iter().any(|s| s == "up -d"));
     assert_eq!(backups(&fx).len(), 2);
+}
+
+/// `docker compose pull` does not fetch the web app, which is mounted. Without a pull of its
+/// own a missing web image showed only at the restart, after the new version was written down.
+#[tokio::test]
+async fn a_missing_web_image_stops_the_upgrade_before_anything_changes() {
+    let (fx, _inst) = running("1.0.0").await;
+    let env_before = fx.env_text();
+    fx.canned("exec-postgres-pg_dump", "out", "dump");
+    fx.canned("exec-postgres-pg_dumpall", "out", "CREATE ROLE r;\n");
+    // `docker pull <image>`, not `docker compose pull`: the fake keys it by its first word too, so
+    // only the call for the web image may fail.
+    std::fs::write(
+        &fx.docker,
+        SCRIPT.replace("@DIR@", fx.root().to_str().unwrap()).replace(
+            "exit \"$code\"",
+            "if [ \"$1 $2\" = \"pull registry.example/wrapt-web:new\" ]; then echo 'denied' >&2; exit 1; fi\nexit \"$code\"",
+        ),
+    )
+    .unwrap();
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("registry.example/wrapt-web:new") && err.contains("denied"),
+        "{err}"
+    );
+    assert!(
+        err.contains("Nothing has changed: 1.0.0 keeps running"),
+        "{err}"
+    );
+    assert_eq!(fx.env_text(), env_before);
+    assert!(
+        !fx.subs().iter().any(|s| s.starts_with("up")),
+        "{:?}",
+        fx.subs()
+    );
+}
+
+/// The logins are created before the restart, so when that fails the old server still runs on
+/// unchanged data. Telling the person to drop the database would be the wrong advice.
+#[tokio::test]
+async fn a_failure_before_the_restart_does_not_ask_for_a_restore() {
+    let (fx, _inst) = running("1.0.0").await;
+    fx.canned("exec-postgres-pg_dump", "out", "dump");
+    fx.canned("exec-postgres-pg_dumpall", "out", "CREATE ROLE r;\n");
+    fx.canned("exec-postgres-wrapt-pg-roles", "code", "1");
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("1.0.0 keeps running") && err.contains("wrapt server upgrade"),
+        "{err}"
+    );
+    assert!(!err.contains("dropdb"), "{err}");
+    assert!(!fx.subs().iter().any(|s| s == "up -d"));
+
+    // The version that runs is still the one written down, so a second try knows it: when that one
+    // does not come up, its steps lead back to 1.0.0. The new passwords stay.
+    let env = fx.env_text();
+    assert_eq!(value(&env, "WRAPT_VERSION"), "1.0.0");
+    let password = value(&env, "WRAPT_PG_APP_PASSWORD");
+    assert!(!password.is_empty());
+    std::fs::remove_file(fx.root().join("canned/exec-postgres-wrapt-pg-roles.code")).unwrap();
+    fx.canned("up", "code", "1");
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 1);
+    assert!(err.contains("from 1.0.0 to 1.1.0"), "{err}");
+    assert!(err.contains("Set WRAPT_VERSION back to 1.0.0"), "{err}");
+    assert_eq!(value(&fx.env_text(), "WRAPT_PG_APP_PASSWORD"), password);
+}
+
+/// An older server refuses a newer database, so going back is a restore and never an upgrade. It is
+/// what a person gets who runs `wrapt server upgrade` with an old `wrapt`.
+#[tokio::test]
+async fn an_older_version_is_refused_before_anything_happens() {
+    let (fx, _inst) = running("1.10.0").await;
+    for older in ["1.9.0", "1.10.0-rc.1"] {
+        let (code, _, err) = fx.wp(&["server", "upgrade", "--version", older]).await;
+        assert_eq!(code, 2, "{older}: {err}");
+        assert!(
+            err.contains(older) && err.contains("1.10.0") && err.contains("newest `wrapt`"),
+            "{err}"
+        );
+        assert!(fx.calls().is_empty(), "{:?}", fx.subs());
+    }
+}
+
+/// Running the upgrade to the same version again is allowed (it repairs), but it says that there
+/// was nothing newer, and why.
+#[tokio::test]
+async fn the_same_version_says_that_a_newer_one_needs_a_newer_wrapt() {
+    let (fx, _inst) = running("1.0.0").await;
+    fx.canned("exec-postgres-pg_dump", "out", "dump");
+    fx.canned("exec-postgres-pg_dumpall", "out", "CREATE ROLE r;\n");
+    let (code, out, err) = fx.wp(&["server", "upgrade", "--version", "1.0.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("upgraded:"), "{out}");
+    assert!(
+        out.contains("version: 1.0.0 (as before)") && out.contains("newer `wrapt`"),
+        "{out}"
+    );
 }
 
 #[tokio::test]

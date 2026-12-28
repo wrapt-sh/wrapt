@@ -70,6 +70,17 @@ pub use crate::store::{
     KeyringStore, MemoryStore, MigratingStore, Secret, TokenStore, UnavailableStore,
 };
 
+/// The version of this program: the release it was built for (`WRAPT_RELEASE` at build time, set by
+/// the release workflow), else the crate's version. `wrapt server` runs the images of this version.
+pub const VERSION: &str = version_of(option_env!("WRAPT_RELEASE"), env!("CARGO_PKG_VERSION"));
+
+const fn version_of(release: Option<&'static str>, own: &'static str) -> &'static str {
+    match release {
+        Some(release) if !release.is_empty() => release,
+        _ => own,
+    }
+}
+
 /// Where output goes.
 pub struct Io {
     /// Standard input: argument and Markdown sources named `-`, and secrets read from stdin.
@@ -564,4 +575,16 @@ async fn api(args: &ApiArgs, client: &Client) -> Result<Value, CliError> {
     client
         .api(&method, &args.path, &headers, body.as_ref())
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version_of;
+
+    #[test]
+    fn a_release_build_carries_the_release_version_and_any_other_build_the_crate_version() {
+        assert_eq!(version_of(Some("0.2.0-rc.1"), "0.1.0"), "0.2.0-rc.1");
+        assert_eq!(version_of(None, "0.1.0"), "0.1.0");
+        assert_eq!(version_of(Some(""), "0.1.0"), "0.1.0");
+    }
 }

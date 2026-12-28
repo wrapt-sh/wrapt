@@ -81,7 +81,7 @@ run.sh up | down | image | schema | seed [--reset] | dbt <args> | check | all
 
 ## Licences and notices
 
-This image is **not published**. It is a local tool image that no workflow pushes ("no prebuilt image", OS1c-3); it gets no notice files or source bundle, and a guard in `dev/licences/image-sources.mjs` fails if `release.yml` ever pushes it. Do not publish it without extending that mechanism.
+A release publishes the target `image` as `ghcr.io/wrapt-sh/wrapt-dbt` (`docs/releasing.md`). `/usr/share/doc/wrapt/` in it holds `LICENSE`, `NOTICE`, `SOURCE-NOTICE.txt`, `image-inventory.tsv` (Debian packages) and `python-packages.tsv`. The corresponding source of the Debian packages is the release's `wrapt-dbt-<version>-<arch>-source.tar`.
 
 - **Base and distribution:** `python:3.12.16-slim` is Debian-based (the Python images follow the current Debian stable; the digest in the Dockerfile fixes the exact release). Its Debian base utilities (bash, coreutils, glibc and the like) are GPL and LGPL; the Dockerfile installs no apt package of its own, and no ffmpeg or git.
 - **Python packages:** the 64 pins in `requirements.txt`. The `licences` workflow's `python` job checks them against the allow-list (`dev/licences/gate.mjs`). Their licence texts are not collected into a notices file by OS1c (out of scope there); each package's `dist-info` inside the image carries its own `LICENSE`.

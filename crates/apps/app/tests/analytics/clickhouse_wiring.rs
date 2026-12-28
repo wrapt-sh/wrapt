@@ -262,6 +262,47 @@ async fn migrate_applies_the_analytics_schema_and_a_second_run_applies_nothing()
     assert_eq!(env.ledger_count().await, ANALYTICS_MIGRATIONS as u64);
 }
 
+/// A person whose upgrade failed restores the Postgres dump and starts the older version again. The
+/// analytics store is not in that dump and stays as the newer version left it, so the older server
+/// has to start with it. The command `migrate` still refuses it.
+#[tokio::test]
+async fn an_older_server_starts_with_a_store_that_a_newer_version_migrated() {
+    let Some(env) = Env::new("an_older_server_starts_with_a_newer_store").await else {
+        return;
+    };
+    let app = env.app().await;
+    // On an empty store the start migrates like the command.
+    let first = migrate::run_at_start(&app).await.unwrap();
+    let schemas = first.clickhouse.schemas().unwrap();
+    assert_eq!(of(schemas, "analytics").applied.len(), ANALYTICS_MIGRATIONS);
+
+    let ledger = format!("{}.schema_migrations", env.analytics());
+    let execute = async |sql: String| {
+        env.handle.client().query_raw(&sql).execute().await.unwrap();
+    };
+    execute(format!(
+        "INSERT INTO {ledger} (version, name, checksum) \
+         VALUES (99991231000000, 'from_a_newer_release', '{}')",
+        "0".repeat(64)
+    ))
+    .await;
+    let refused = migrate::run(&app, Some(2)).await.unwrap_err().to_string();
+    assert!(refused.contains("99991231000000"), "{refused}");
+    let started = migrate::run_at_start(&app).await.unwrap();
+    let schemas = started.clickhouse.schemas().unwrap();
+    assert_eq!(schemas.len(), 3);
+    assert!(schemas.iter().all(|s| s.applied.is_empty()));
+    assert_eq!(of(schemas, "analytics").skipped.len(), ANALYTICS_MIGRATIONS);
+
+    // A store that also lacks a migration of this version is not one that it can work with.
+    execute(format!(
+        "ALTER TABLE {ledger} DELETE WHERE version = 20261205100000 SETTINGS mutations_sync = 1"
+    ))
+    .await;
+    let refused = migrate::run_at_start(&app).await.unwrap_err().to_string();
+    assert!(refused.contains("99991231000000"), "{refused}");
+}
+
 /// Review M2: the ClickHouse step waits for the Postgres advisory lock another session holds.
 #[tokio::test]
 async fn migrate_waits_for_the_advisory_lock_before_it_touches_clickhouse() {

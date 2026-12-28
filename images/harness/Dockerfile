@@ -59,7 +59,10 @@ COPY sdks/plugin-sdk/ sdks/plugin-sdk/
 COPY sdks/runner-api/ sdks/runner-api/
 COPY sdks/runner-sdk/ sdks/runner-sdk/
 COPY workspace-hack/ workspace-hack/
-RUN cargo build --release --locked -p wrapt-server -p wrapt-worker -p wrapt-collect -p wrapt-sandbox -p wrapt-cli \
+# The `wrapt` in the image starts servers of its own version, so a release build tells it which one.
+ARG HARNESS_RELEASE=dev
+RUN if [ "$HARNESS_RELEASE" != "dev" ]; then export WRAPT_RELEASE="$HARNESS_RELEASE"; fi \
+ && cargo build --release --locked -p wrapt-server -p wrapt-worker -p wrapt-collect -p wrapt-sandbox -p wrapt-cli \
  && mkdir -p /out \
  && cp target/release/wrapt-server target/release/wrapt-worker target/release/wrapt-collect \
     target/release/wrapt-sandbox target/release/wrapt /out/ \

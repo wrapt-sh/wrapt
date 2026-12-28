@@ -30,7 +30,7 @@ fn help_and_version() {
     let out = wrapt().arg("--version").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     let text = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(text.trim(), format!("wrapt {}", env!("CARGO_PKG_VERSION")));
+    assert_eq!(text.trim(), format!("wrapt {}", wrapt_cli::VERSION));
 }
 
 #[test]
