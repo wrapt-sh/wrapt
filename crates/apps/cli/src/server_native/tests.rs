@@ -1668,9 +1668,9 @@ fn stamped_config(fx: &Fx) -> Config {
 #[test]
 fn the_release_version_is_the_stamped_config_value_else_the_program_version() {
     let fx = Fx::new();
-    assert_eq!(release_version(&fx.bin), env!("CARGO_PKG_VERSION"));
+    assert_eq!(release_version(&fx.bin), crate::VERSION);
     stamp(&fx, "");
-    assert_eq!(release_version(&fx.bin), env!("CARGO_PKG_VERSION"));
+    assert_eq!(release_version(&fx.bin), crate::VERSION);
     stamp(&fx, "1.2.3");
     assert_eq!(release_version(&fx.bin), "1.2.3");
 }

@@ -347,6 +347,12 @@ pub enum Command {
         /// The value of the repository variable `RELEASE_IMAGES_ENABLED`.
         #[arg(long)]
         images_var: Option<String>,
+        /// The dispatch `desktop_apps` input.
+        #[arg(long)]
+        desktop_input: Option<String>,
+        /// The value of the repository variable `RELEASE_DESKTOP_ENABLED`.
+        #[arg(long)]
+        desktop_var: Option<String>,
         /// The commit.
         #[arg(long)]
         sha: String,
@@ -570,6 +576,8 @@ pub fn run(cli: &Cli) -> anyhow::Result<i32> {
             images_input,
             publish_var,
             images_var,
+            desktop_input,
+            desktop_var,
             sha,
         } => dist::run_gate(&dist::GateInput {
             event: event.clone(),
@@ -580,6 +588,8 @@ pub fn run(cli: &Cli) -> anyhow::Result<i32> {
             images_input: images_input.clone(),
             publish_var: publish_var.clone(),
             images_var: images_var.clone(),
+            desktop_input: desktop_input.clone(),
+            desktop_var: desktop_var.clone(),
             sha: sha.clone(),
         }),
         Command::Squawk { manifest_path } => db::squawk(manifest_path.as_deref()),

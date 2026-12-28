@@ -838,7 +838,7 @@ pub async fn serve_with(
     // The web app is checked first: a missing file refuses the start before anything else runs.
     let site = http::static_site(app)?;
     if app.platform.server.auto_migrate {
-        let report = migrate::run(app, None)
+        let report = migrate::run_at_start(app)
             .await
             .map_err(|e| format!("auto-migrate failed: {e}"))?;
         tracing::info!(

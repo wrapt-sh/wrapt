@@ -700,6 +700,7 @@ fn gate(
         publish_var: o(publish_var),
         images_var: o(images_var),
         sha: "0123abcdef".into(),
+        ..GateInput::default()
     })
 }
 
@@ -760,6 +761,13 @@ fn harness_image_stamps_the_release_version() {
     assert!(
         harness.contains("ARG HARNESS_RELEASE") && harness.contains("/app/config/default.toml")
     );
+    // The `wrapt` in the image starts servers of its own version, like the one in the archives.
+    let build = d
+        .split("AS rust-build\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\nFROM ").next())
+        .expect("rust-build stage");
+    assert!(build.contains("ARG HARNESS_RELEASE") && build.contains("WRAPT_RELEASE="));
 }
 
 /// The unchanged chart runs `harness-*`; the pre-sweep names stay links to the Wrapt binaries
@@ -1010,6 +1018,107 @@ fn gate_dispatch_from_a_tag() {
     assert!(e.contains("1.2.4") && e.contains("1.2.3"), "{e}");
 }
 
+/// No desktop app is signed yet, so no run builds one unless the switch asks for it: the files of a
+/// run on a public repository can be downloaded by anybody who is signed in.
+#[test]
+fn gate_leaves_the_desktop_apps_out_unless_their_switch_is_on() {
+    let run = |event: &str, input: Option<&str>, var: Option<&str>| {
+        release_gate(&GateInput {
+            event: event.into(),
+            ref_type: "tag".into(),
+            ref_name: "v1.2.3".into(),
+            // Publishing everything else does not turn the desktop apps on.
+            publish_input: Some("true".into()),
+            images_input: Some("true".into()),
+            publish_var: Some("true".into()),
+            images_var: Some("true".into()),
+            desktop_input: input.map(str::to_string),
+            desktop_var: var.map(str::to_string),
+            sha: "0123abcdef".into(),
+            ..GateInput::default()
+        })
+        .expect("gate")
+    };
+    for off in [
+        run("push", None, None),
+        run("push", None, Some("")),
+        run("push", None, Some("TRUE")),
+        // A tag push reads the variable, a dispatch the input.
+        run("push", Some("true"), None),
+        run("workflow_dispatch", None, None),
+        run("workflow_dispatch", Some("false"), None),
+        run("workflow_dispatch", None, Some("true")),
+    ] {
+        assert!(off.publish && off.images && !off.desktop_apps);
+        assert!(off.notes.iter().any(|n| n.contains("desktop")), "says so");
+    }
+    for on in [
+        run("push", None, Some("true")),
+        run("workflow_dispatch", Some("true"), None),
+    ] {
+        assert!(on.desktop_apps);
+        assert!(on.notes.is_empty());
+    }
+}
+
+/// The switch works without publishing too: that is how somebody tries the bundles.
+#[test]
+fn gate_builds_the_desktop_apps_on_a_branch_when_asked() {
+    let g = release_gate(&GateInput {
+        event: "workflow_dispatch".into(),
+        ref_type: "branch".into(),
+        ref_name: "main".into(),
+        version_input: Some("1.2.3".into()),
+        desktop_input: Some("true".into()),
+        sha: "0123abcdef".into(),
+        ..GateInput::default()
+    })
+    .expect("gate");
+    assert!(g.desktop_apps && !g.publish);
+}
+
+#[test]
+fn gate_marks_a_version_with_a_suffix_as_a_test_version() {
+    let prerelease = |tag: &str| {
+        release_gate(&GateInput {
+            event: "push".into(),
+            ref_type: "tag".into(),
+            ref_name: tag.into(),
+            sha: "0123abcdef".into(),
+            ..GateInput::default()
+        })
+        .expect("gate")
+        .prerelease
+    };
+    assert!(prerelease("v0.1.0-rc.1"));
+    assert!(!prerelease("v0.1.0"));
+}
+
+/// What the workflow reads: one `key=value` line each.
+#[test]
+fn gate_prints_one_line_per_output() {
+    let g = release_gate(&GateInput {
+        event: "push".into(),
+        ref_type: "tag".into(),
+        ref_name: "v1.2.3-rc.1".into(),
+        publish_var: Some("true".into()),
+        sha: "0123abcdef".into(),
+        ..GateInput::default()
+    })
+    .expect("gate");
+    assert_eq!(
+        xtask::dist::gate_lines(&g),
+        [
+            "publish=true",
+            "images=false",
+            "desktop_apps=false",
+            "prerelease=true",
+            "version=1.2.3-rc.1",
+            "sha=0123abcdef",
+        ]
+    );
+}
+
 #[test]
 fn gate_rejects_bad_tags_and_shas() {
     for t in ["1.2.3", "v1.2", "vlatest", "release-1", "v"] {
@@ -1096,10 +1205,7 @@ fn release_publishing_jobs_are_gated_by_the_plan() {
             "{name}: publish steps need write permission only here"
         );
         if publishes || writes {
-            let cond = body
-                .lines()
-                .find(|l| l.trim_start().starts_with("if:"))
-                .unwrap_or_else(|| panic!("{name} publishes without an if"));
+            let cond = condition(&body);
             assert!(
                 cond.contains("needs.plan.outputs.publish == 'true'"),
                 "{name}: {cond}"
@@ -1122,6 +1228,171 @@ fn release_publishing_jobs_are_gated_by_the_plan() {
     assert!(text.contains("--verify-tag"));
     assert!(
         !text.contains("secrets.") && !text.contains("github.token") || !text.contains("secrets.")
+    );
+}
+
+/// The names in the `needs:` of a job.
+fn needs(body: &str) -> Vec<String> {
+    let line = body
+        .lines()
+        .find_map(|l| l.strip_prefix("    needs: "))
+        .unwrap_or_default();
+    line.trim_matches(['[', ']'])
+        .split(',')
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// The `if` of a job (not of its steps) on one line, also when it is folded over several.
+fn condition(body: &str) -> String {
+    let mut lines = body.lines().skip_while(|l| !l.starts_with("    if:"));
+    let first = lines.next().unwrap_or_default();
+    let more = lines.take_while(|l| l.starts_with("      "));
+    let first = first.trim_start().trim_start_matches("if:").trim();
+    let text: Vec<&str> = std::iter::once(first.trim_start_matches(">-"))
+        .chain(more.map(str::trim))
+        .collect();
+    text.join(" ").trim().to_string()
+}
+
+/// Every job that comes after `name`, also through other jobs.
+fn jobs_after<'a>(jobs: &'a [(String, String)], name: &str) -> Vec<&'a (String, String)> {
+    let mut found = vec![name.to_string()];
+    loop {
+        let next = jobs
+            .iter()
+            .find(|(n, b)| !found.contains(n) && needs(b).iter().any(|x| found.contains(x)));
+        match next {
+            Some((n, _)) => found.push(n.clone()),
+            None => break,
+        }
+    }
+    jobs.iter()
+        .filter(|(n, _)| found[1..].contains(n))
+        .collect()
+}
+
+const DESKTOP_ON: &str = "needs.plan.outputs.desktop_apps == 'true'";
+
+/// The desktop bundles, and the cask that names the Mac app, exist only when the gate says so: the
+/// jobs that make them are skipped, and nobody downloads what was not made.
+#[test]
+fn release_builds_the_desktop_apps_only_when_the_gate_says_so() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let body = |name: &str| &jobs.iter().find(|(n, _)| n == name).expect(name).1;
+    assert!(body("plan").contains("DESKTOP_INPUT: ${{ inputs.desktop_apps }}"));
+    assert!(body("plan").contains("DESKTOP_VAR: ${{ vars.RELEASE_DESKTOP_ENABLED }}"));
+    assert!(on_section(&text).contains("      desktop_apps:\n"));
+    assert!(!text.to_lowercase().contains("mac_app"), "one switch only");
+
+    assert_eq!(condition(body("desktop")), DESKTOP_ON);
+    assert!(condition(body("cask")).contains(DESKTOP_ON));
+    for (name, body) in &jobs {
+        for step in body.split("\n      - ").skip(1) {
+            if step.contains("pattern: desktop-*") || step.contains("name: cask\n") {
+                let guarded = step.contains(&format!("if: {DESKTOP_ON}")) || name == "cask";
+                assert!(guarded, "{name}: {step}");
+            }
+        }
+    }
+}
+
+/// The tools for the local runner include Anthropic's Agent SDK, whose terms do not let anybody pass
+/// it on. Only the desktop apps use that archive, so without their switch it is not even built: the
+/// files of a run on a public repository can be downloaded.
+#[test]
+fn release_builds_the_tools_of_the_local_runner_only_with_the_desktop_apps() {
+    let text = workflow("release.yml");
+    let steps: Vec<&str> = text
+        .split("\n      - ")
+        .filter(|s| s.contains("xtask host-toolchain") || s.contains("dist toolchain"))
+        .collect();
+    assert_eq!(steps.len(), 1, "one step builds and packs them: {steps:?}");
+    assert!(
+        steps[0].contains(&format!("if: {DESKTOP_ON}\n")),
+        "{}",
+        steps[0]
+    );
+}
+
+/// GitHub skips every job behind a skipped one, unless its own `if` asks about the run. So a job
+/// behind `desktop` asks, or a release without desktop apps would have no checksums, no images and
+/// nothing published, with a green run. And because it asks, it also has to name what it needs: a
+/// job that ran out of time counts as cancelled, and `failure()` is false for it.
+#[test]
+fn release_jobs_behind_the_desktop_job_run_without_it_and_stop_after_a_failure() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let after = jobs_after(&jobs, "desktop");
+    let names: Vec<&str> = after.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "checksums",
+            "cask",
+            "publish",
+            "images",
+            "sources",
+            "images-manifest"
+        ]
+    );
+    for (name, body) in after {
+        let cond = condition(body);
+        let parts: Vec<&str> = cond.split(" && ").collect();
+        for part in ["!cancelled()", "!failure()"] {
+            assert!(parts.contains(&part), "{name} lacks {part}: {cond}");
+        }
+        for need in needs(body).iter().filter(|n| *n != "plan") {
+            let done = format!("needs.{need}.result == 'success'");
+            // The two jobs with the switch: done, or not asked for.
+            let or_off = format!("({done} || needs.plan.outputs.desktop_apps != 'true')");
+            let wanted = if ["desktop", "cask"].contains(&need.as_str()) {
+                or_off
+            } else {
+                done
+            };
+            assert!(
+                parts.contains(&wanted.as_str()),
+                "{name} lacks {wanted}: {cond}"
+            );
+        }
+    }
+}
+
+/// The release stays a draft until a maintainer has checked it, and a version such as
+/// `0.1.0-rc.1` never becomes the latest one, which the installers download.
+#[test]
+fn release_is_a_draft_and_a_test_version_is_marked() {
+    let text = workflow("release.yml");
+    let create = text
+        .split("gh release create")
+        .nth(1)
+        .expect("create")
+        .lines()
+        .next()
+        .expect("line");
+    assert!(
+        create.contains("--draft") && create.contains("--verify-tag"),
+        "{create}"
+    );
+    assert!(text.contains("PRERELEASE: ${{ needs.plan.outputs.prerelease }}"));
+    assert!(text.contains("flags+=(--prerelease)"));
+}
+
+/// The web image holds files only, but Docker on an Arm machine refuses an image that names
+/// another processor: "no matching manifest for linux/arm64".
+#[test]
+fn release_publishes_the_web_image_for_both_processors() {
+    let text = workflow("release.yml");
+    let step = text
+        .split("\n      - ")
+        .find(|s| s.contains("target: harness-web"))
+        .expect("web image step");
+    assert!(
+        step.contains("platforms: linux/amd64,linux/arm64\n"),
+        "{step}"
     );
 }
 

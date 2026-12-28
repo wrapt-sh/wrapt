@@ -10,7 +10,7 @@ We answer in the report, keep you posted there, and name you in the advisory unl
 
 ## Which versions get fixes
 
-The newest release, and `main`. There is no packaged release yet, so for now that means `main`.
+The newest release, and `main`. As long as there is no release, that means `main`.
 
 ## Good to know
 

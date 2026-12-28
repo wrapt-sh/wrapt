@@ -7,10 +7,15 @@ name: release
 #                            attach the archives to a GitHub Release
 #   RELEASE_IMAGES_ENABLED   repository variable (tag push) or the `images` input (dispatch):
 #                            also push the public images to GHCR (needs publish)
-# Both default to off. Never turn them on before the rename to Wrapt (BS2), ADR-0114's
-# publication prerequisites and, for images, OS1c-2 and OS1c-3 have landed. The decision logic is
-# `cargo xtask release-gate` (the `plan` job); every other job reads only its outputs. Publishing
-# needs a tag `v<version>`; a dispatch from a branch builds and checks but never publishes.
+#   RELEASE_DESKTOP_ENABLED  repository variable (tag push) or the `desktop_apps` input (dispatch):
+#                            also build the desktop apps (Mac, Linux, Windows) and the Homebrew
+#                            cask. Off until they are signed: the artifacts of a run on a public
+#                            repository can be downloaded by anybody who is signed in to GitHub,
+#                            published or not
+# All default to off. The decision logic is `cargo xtask release-gate` (the `plan` job); every other
+# job reads only its outputs. Publishing needs a tag `v<version>`; a dispatch from a branch builds
+# and checks but never publishes. The GitHub Release is made as a draft: a maintainer checks it and
+# makes it public, which is also the moment the installers' "latest" address moves to it.
 #
 # With the switches off the run builds every archive, checks its layout and checksum
 # (`cargo xtask dist-check`) and keeps the archives as workflow artifacts for 14 days. Credentials:
@@ -35,6 +40,11 @@ on:
         required: false
         type: boolean
         default: false
+      desktop_apps:
+        description: Also build the unsigned desktop apps and the cask (anybody signed in to GitHub can download the files of this run)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +64,8 @@ jobs:
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
       images: ${{ steps.gate.outputs.images }}
+      desktop_apps: ${{ steps.gate.outputs.desktop_apps }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
       version: ${{ steps.gate.outputs.version }}
       sha: ${{ steps.gate.outputs.sha }}
     steps:
@@ -77,12 +89,15 @@ jobs:
           IMAGES_INPUT: ${{ inputs.images }}
           PUBLISH_VAR: ${{ vars.RELEASE_PUBLISH_ENABLED }}
           IMAGES_VAR: ${{ vars.RELEASE_IMAGES_ENABLED }}
+          DESKTOP_INPUT: ${{ inputs.desktop_apps }}
+          DESKTOP_VAR: ${{ vars.RELEASE_DESKTOP_ENABLED }}
         run: |
           set -euo pipefail
           cargo xtask release-gate \
             --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME" --sha "$SHA" \
             --version-input "$VERSION_INPUT" --publish-input "$PUBLISH_INPUT" \
             --images-input "$IMAGES_INPUT" --publish-var "$PUBLISH_VAR" --images-var "$IMAGES_VAR" \
+            --desktop-input "$DESKTOP_INPUT" --desktop-var "$DESKTOP_VAR" \
             | tee -a "$GITHUB_OUTPUT"
 
   # The web app and the two browser bundles the collector serves, built once (the Dockerfile's
@@ -146,17 +161,21 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist
-      # The toolchain archive's `npm ci` of the agent driver needs a system Node and npm.
+      # The `npm ci` of the agent driver, for the tools of the local runner, needs a system Node and npm.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
       # The sandbox, the thread daemon and the console gateway are built for macOS too: the local
       # runner starts them natively (the gateway gives its threads the console, LC1).
+      # `wrapt` runs the images of its own version, so it has to know the version of the release.
       - name: Build the binaries
+        env:
+          WRAPT_RELEASE: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           cargo build --release --locked -p wrapt-server -p wrapt-worker -p wrapt-collect -p wrapt-cli \
             -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
+          [ "$(target/release/wrapt --version)" = "wrapt $WRAPT_RELEASE" ]
       - name: Assemble and check the archives
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -170,13 +189,23 @@ jobs:
               --version "$VERSION" --web-dir apps/web/dist --out release-out
             cargo xtask dist-check "release-out/$kind-$VERSION-$TARGET.tar.gz" --kind "$kind"
           done
-          # The toolchain is built natively per target; it downloads its pinned Node itself. The
-          # setup-node step above provides the system npm that its `npm ci` of agent-driver uses.
+          ls -l release-out
+      # The tools the local runner of the desktop app starts, built natively per target. It downloads
+      # its pinned Node itself; the setup-node step above provides the system npm that its `npm ci` of
+      # agent-driver uses. Only with the desktop switch, for the files of the run too: it contains
+      # Anthropic's Agent SDK, whose terms do not let us pass it on. That has to be solved before
+      # the switch is turned on for a public release (docs/releasing.md).
+      - name: Assemble and check the tools of the local runner
+        if: needs.plan.outputs.desktop_apps == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
           cargo xtask host-toolchain --out toolchain-out --with-deps --target "$TARGET"
           cargo xtask dist toolchain --bin-path toolchain-out --target "$TARGET" \
             --version "$VERSION" --out release-out
           cargo xtask dist-check "release-out/toolchain-$VERSION-$TARGET.tar.gz" --kind toolchain
-          ls -l release-out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archives-${{ matrix.target }}
@@ -189,8 +218,15 @@ jobs:
   # server and the runner resources assembled from this run's archives; the Windows bundle carries
   # the shell alone and runs no xtask (xtask does not compile on Windows). The bundles are renamed
   # wrapt-desktop-<version>-<target>.<ext> with a .sha256 file each; `checksums` folds them into
-  # SHA256SUMS and `publish` (off by default) is the only job that uploads them.
+  # SHA256SUMS and `publish` (off by default) attaches them to the release. Without the desktop
+  # switch the job is skipped, and so is `cask`.
+  #
+  # GitHub skips every job behind a skipped one, directly or through others, unless its own `if` asks
+  # about the run. So every job from here on asks, `!cancelled() && !failure()`, and names the jobs it
+  # cannot do without: a job that ran out of time counts as cancelled, and `failure()` is false for it.
+  # xtask/tests/xtask_tests/dist.rs checks that.
   desktop:
+    if: needs.plan.outputs.desktop_apps == 'true'
     needs: [plan, archives]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -325,6 +361,10 @@ jobs:
           if-no-files-found: error
 
   checksums:
+    if: >-
+      !cancelled() && !failure()
+      && needs.archives.result == 'success'
+      && (needs.desktop.result == 'success' || needs.plan.outputs.desktop_apps != 'true')
     needs: [plan, archives, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -339,6 +379,7 @@ jobs:
           merge-multiple: true
           path: release-out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.desktop_apps == 'true'
         with:
           pattern: desktop-*
           merge-multiple: true
@@ -376,6 +417,10 @@ jobs:
   # The Homebrew cask for the macOS bundles, rendered from the final SHA256SUMS. Publishing it to a
   # tap is off; it is attached to the release like the archives.
   cask:
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.desktop_apps == 'true'
+      && needs.checksums.result == 'success'
     needs: [plan, checksums]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -410,7 +455,12 @@ jobs:
 
   # Everything below this line publishes. Each job runs only when the plan allows it.
   publish:
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.publish == 'true'
+      && needs.archives.result == 'success' && needs.checksums.result == 'success'
+      && (needs.desktop.result == 'success' || needs.plan.outputs.desktop_apps != 'true')
+      && (needs.cask.result == 'success' || needs.plan.outputs.desktop_apps != 'true')
     needs: [plan, archives, desktop, checksums, cask]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -423,11 +473,13 @@ jobs:
           merge-multiple: true
           path: release-out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.desktop_apps == 'true'
         with:
           pattern: desktop-*
           merge-multiple: true
           path: release-out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.desktop_apps == 'true'
         with:
           name: cask
           path: release-out
@@ -440,17 +492,25 @@ jobs:
           name: SHA256SUMS
           path: release-out
       # --verify-tag: the release attaches to the tag that was built; gh never creates the tag.
-      - name: Create the GitHub Release
+      # A draft, because the images and their sources are not there yet: until a maintainer makes it
+      # public, nobody is sent to files whose server cannot start (docs/releasing.md).
+      - name: Create the GitHub Release as a draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes release-out/*
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --draft --verify-tag "${flags[@]}" --title "$TAG" --generate-notes release-out/*
 
   images:
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+      && needs.checksums.result == 'success'
     needs: [plan, checksums]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -479,7 +539,6 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: |
-          # The public name moves with the rename to Wrapt (BS2).
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "server=ghcr.io/$owner/wrapt" >> "$GITHUB_OUTPUT"
           echo "web=ghcr.io/$owner/wrapt-web" >> "$GITHUB_OUTPUT"
@@ -515,7 +574,8 @@ jobs:
             GIT_SHA=${{ needs.plan.outputs.sha }}
             RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           outputs: type=image,name=${{ steps.names.outputs.dbt }},push-by-digest=true,name-canonical=true,push=true
-      # The web image is only files, so one platform is enough.
+      # The web image is only files, the same for both processors, so one machine makes both. Both have
+      # to be named: Docker on an Arm machine refuses an image that names only the other one.
       - name: Push the web image
         if: matrix.suffix == 'amd64'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -523,7 +583,7 @@ jobs:
           context: .
           file: images/harness/Dockerfile
           target: harness-web
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           build-args: HARNESS_RELEASE=${{ needs.plan.outputs.version }}
           tags: ${{ steps.names.outputs.web }}:${{ needs.plan.outputs.version }}
           push: true
@@ -547,7 +607,10 @@ jobs:
   # GitHub Release. images-manifest, which makes the version tag public, waits for it, so a missing
   # source package or a failed upload stops the tag.
   sources:
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+      && needs.images.result == 'success' && needs.publish.result == 'success'
     needs: [plan, images, publish]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -622,7 +685,10 @@ jobs:
           gh release upload "$TAG" "$name" "$name.sha256" --clobber
 
   images-manifest:
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+      && needs.images.result == 'success' && needs.sources.result == 'success'
     needs: [plan, images, sources]
     runs-on: ubuntu-24.04
     timeout-minutes: 15

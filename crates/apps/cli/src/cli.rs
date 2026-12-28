@@ -50,7 +50,7 @@ pub struct SearchArgs {
 #[derive(Debug, Parser)]
 #[command(
     name = "wrapt",
-    version,
+    version = crate::VERSION,
     about = "The Wrapt command line",
     long_about = "The Wrapt command line.\n\n\
         Server: --server, else WRAPT_URL, else http://127.0.0.1:8080.\n\

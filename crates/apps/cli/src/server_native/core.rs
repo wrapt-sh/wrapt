@@ -274,7 +274,7 @@ pub(crate) async fn run(args: &RunArgs, env: &Env, io: &mut Io) -> u8 {
 /// there), else the version of this program.
 pub(super) fn release_version(bin_dir: &Path) -> String {
     stamped_version(&bin_dir.join("config").join("default.toml"))
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned())
+        .unwrap_or_else(|| crate::VERSION.to_owned())
 }
 
 /// `version` under `[release]` in a config file; `None` when absent, empty or unreadable.
