@@ -121,7 +121,7 @@ wrapt server upgrade
 
 `--version <V>` names another version. A version older than the running one is refused. With the version that already runs, the command restarts the server and says that there was nothing newer.
 
-Order, which is the contract: (1) a database dump into `~/.workplace/server/backups/wrapt-<UTC time>-v<old version>.dump` and, beside it, the cluster roles as `….globals.sql` (a `pg_dump` archive holds no roles; the upgrade stops here if either fails and keeps neither file; nothing else has changed); (2) pull the images of the new version, the web app's included; (3) record the version in `.env`, with the two database-login passwords if the stack does not have them yet (see Database logins); (4) start Postgres and create or check the two logins; (5) restart; (6) wait for readiness. The server migrates its database itself on start (`auto_migrate`, self-host profile only; one server per instance). Migrations only go forward, so **to go back you restore the dump**; an older server refuses a newer database.
+Order, which is the contract: (1) a database dump into `~/.workplace/server/backups/wrapt-<UTC time>-v<old version>.dump` and, beside it, the cluster roles as `….globals.sql` (a `pg_dump` archive holds no roles; the upgrade stops here if either fails and keeps neither file; nothing else has changed); (2) pull the images of the new version, the web app's included; (3) add to `.env` what this release needs and the stack does not have yet, such as the two database-login passwords (see Database logins); (4) start Postgres and create or check the two logins; (5) record the version in `.env` and restart; (6) wait for readiness. The server migrates its database itself on start (`auto_migrate`, self-host profile only; one server per instance). Migrations only go forward, so **to go back you restore the dump**; an older server refuses a newer database.
 
 Read the release notes first. Never skip a release marked "migration barrier": upgrade to it, run it, then continue.
 
@@ -134,7 +134,7 @@ Read the release notes first. Never skip a release marked "migration barrier": u
 **If the upgrade fails**, the command says what runs now. The dump always stays.
 
 - An image could not be downloaded: nothing has changed, and the old version keeps running.
-- The database logins could not be created (step 4): the old version keeps running, but `.env` already names the new one. Run the upgrade again, or set `WRAPT_VERSION` back.
+- The database logins could not be created (step 4): the old version keeps running. Run the upgrade again.
 - The new version does not come up (steps 5 and 6): the command prints the steps that restore the dump and start the old version. It does not roll back by itself. The analytics store (ClickHouse) is not in the dump. It stays as the new version left it, and the old version works with it.
 
 ## Database logins

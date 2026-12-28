@@ -63,7 +63,7 @@ services:
   # an image only when it creates a container: after a restart of the computer the mount is an empty
   # folder, and a server with that mount does not start. For the same reason this service copies
   # nothing when its own mount is empty. The entry page goes last, so a copy that was cut short is
-  # made again.
+  # made again. `{} +` and not `{} \;`: only then does `find` fail when a copy fails.
   volumes-init:
     image: ${WRAPT_IMAGE:-${WORKPLACE_IMAGE:-ghcr.io/wrapt-sh/wrapt}}:${WRAPT_VERSION:-${WORKPLACE_VERSION:-}}
     user: "0:0"
@@ -75,7 +75,7 @@ services:
         chown 10001:10001 /var/lib/wrapt/files /var/lib/wrapt/plugins
         if [ ! -f /web/index.html ] || cmp -s /web/index.html /dist/index.html; then exit 0; fi
         find /dist -mindepth 1 -delete
-        find /web -mindepth 1 -maxdepth 1 ! -name index.html -exec cp -R {} /dist/ \;
+        find /web -mindepth 1 -maxdepth 1 ! -name index.html -exec sh -c 'cp -R "$$@" /dist/' copy {} +
         cp /web/index.html /dist/index.html
     volumes:
       - files-data:/var/lib/wrapt/files

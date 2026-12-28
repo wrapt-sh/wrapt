@@ -194,7 +194,7 @@ settings() { on 'sha256sum ~/.workplace/server/.env ~/.workplace/server/*.env ~/
 
 say "Install $old and start it, as docs/self-hosting.md says"
 on "$install"
-on "$path; wrapt --version; time wrapt server up --with-analytics > ~/up.out" 
+on "$path; wrapt --version; time wrapt server up --with-analytics > ~/up.out"
 on "grep -v 'setup link\|setup code' ~/up.out; docker images"
 
 say "The first administrator signs in, and makes a task, a file, a site and a visit"

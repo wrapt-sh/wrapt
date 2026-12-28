@@ -2389,7 +2389,7 @@ database. For a newer release install the newest `wrapt` first; to go back, rest
     // An instance started before a feature key existed gets it now; every other line stays as it
     // is.
     let extra = fs::read_to_string(stack.home.join("extra.env")).unwrap_or_default();
-    let next = adopt_feature_keys(&set_version(&adopt_legacy_env(&env_text), &new), &extra);
+    let next = adopt_feature_keys(&env_text, &extra);
     let next = fill_keys(&next, feature_key_names(), generate_secret)?;
     let next = fill_role_keys(&next, generate_secret)?;
     // A stack with runner links on gets the proxy key its older `.env` lacks (RS2 D8).
@@ -2445,15 +2445,16 @@ database. For a newer release install the newest `wrapt` first; to go back, rest
     if let Err(fail) = provision_roles(stack, &secrets) {
         let _ = writeln!(
             io.err,
-            "The server was not restarted: {old} keeps running, and no migration ran. {env} already \
-names {new}. Run `wrapt server upgrade` again, or set WRAPT_VERSION back to {old} there to stay on it. \
-The backup is kept at {dump}.",
-            env = env_path.display(),
+            "The server was not restarted: {old} keeps running, and no migration ran. Solve the problem \
+below and run `wrapt server upgrade` again. The backup is kept at {dump}.",
             dump = dump.display(),
         );
         return Err(fail);
     }
 
+    // Written down only now: until the restart `.env` names the version that runs, so an upgrade that
+    // stopped earlier can be run again and still knows which version to go back to.
+    rewrite(&env_path, &set_version(&next, &new))?;
     let started = stack.compose_ok("`docker compose up -d`", &["up", "-d"], &secrets);
     let ready = match started {
         Ok(_) => {

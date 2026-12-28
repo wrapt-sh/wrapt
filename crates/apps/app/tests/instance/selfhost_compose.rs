@@ -680,6 +680,88 @@ fn the_server_survives_a_restart_of_the_computer_without_its_image_mount() {
     assert!(init.contains("[ ! -f /web/index.html ]"), "{init}");
 }
 
+/// Runs what `volumes-init` runs, on folders below `at` instead of the container's. `cp` fails for
+/// the file named `broken`.
+#[cfg(unix)]
+fn copy_the_web_app(at: &Path, broken: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    let text = compose();
+    let script: String = text
+        .split("\n  volumes-init:\n")
+        .nth(1)
+        .and_then(|s| s.split("      - |\n").nth(1))
+        .and_then(|s| s.split("    volumes:\n").next())
+        .unwrap()
+        .lines()
+        .map(|l| format!("{}\n", l.trim_start()))
+        .collect::<String>()
+        .replace("$$", "$");
+    let path = |name: &str| at.join(name).to_str().unwrap().to_owned();
+    let script = script
+        .replace("/var/lib/wrapt", &path("data"))
+        .replace("/web", &path("web"))
+        .replace("/dist", &path("dist"));
+    let bin = at.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for (name, body) in [
+        ("chown", "exit 0".to_owned()),
+        (
+            "cp",
+            format!(
+                "for f in \"$@\"; do case \"$f\" in */{broken}) \
+                 echo 'no space left' >&2; bad=1 ;; esac; done\n\
+                 [ -z \"$bad\" ] || exit 1\nexec /bin/cp \"$@\""
+            ),
+        ),
+    ] {
+        std::fs::write(bin.join(name), format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(bin.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    std::process::Command::new("/bin/sh")
+        .args(["-c", &script])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .status()
+        .unwrap()
+        .success()
+}
+
+/// A file that could not be copied stops the start. The entry page is what says that the copy is
+/// whole, so it must not be there then, or no later start would repair the rest.
+#[cfg(unix)]
+#[test]
+fn a_web_app_that_was_copied_in_part_stops_the_start_and_is_copied_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path();
+    std::fs::create_dir_all(at.join("web/assets")).unwrap();
+    std::fs::create_dir_all(at.join("dist/old")).unwrap();
+    for (name, body) in [
+        ("web/index.html", "new"),
+        ("web/assets/app.js", "app"),
+        ("web/with space.svg", "icon"),
+        ("web/sw.js", "worker"),
+        ("dist/index.html", "old"),
+        ("dist/old/app.js", "old"),
+    ] {
+        std::fs::write(at.join(name), body).unwrap();
+    }
+    assert!(!copy_the_web_app(at, "sw.js"), "the start goes on");
+    assert!(!at.join("dist/index.html").exists());
+
+    assert!(copy_the_web_app(at, "none"));
+    let read = |name: &str| std::fs::read_to_string(at.join("dist").join(name)).unwrap();
+    assert_eq!(read("index.html"), "new");
+    assert_eq!(read("assets/app.js"), "app");
+    assert_eq!(read("with space.svg"), "icon");
+    assert_eq!(read("sw.js"), "worker");
+    assert!(!at.join("dist/old").exists(), "the old version is gone");
+
+    // After a restart of the computer the mount is empty: what was copied stays.
+    std::fs::remove_dir_all(at.join("web")).unwrap();
+    std::fs::create_dir(at.join("web")).unwrap();
+    assert!(copy_the_web_app(at, "none"));
+    assert_eq!(read("index.html"), "new");
+}
+
 #[test]
 fn every_wrapt_variable_in_the_file_is_documented_in_the_example() {
     let text = compose();

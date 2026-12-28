@@ -1401,9 +1401,22 @@ async fn a_failure_before_the_restart_does_not_ask_for_a_restore() {
         err.contains("1.0.0 keeps running") && err.contains("wrapt server upgrade"),
         "{err}"
     );
-    assert!(err.contains("WRAPT_VERSION"), "{err}");
     assert!(!err.contains("dropdb"), "{err}");
     assert!(!fx.subs().iter().any(|s| s == "up -d"));
+
+    // The version that runs is still the one written down, so a second try knows it: when that one
+    // does not come up, its steps lead back to 1.0.0. The new passwords stay.
+    let env = fx.env_text();
+    assert_eq!(value(&env, "WRAPT_VERSION"), "1.0.0");
+    let password = value(&env, "WRAPT_PG_APP_PASSWORD");
+    assert!(!password.is_empty());
+    std::fs::remove_file(fx.root().join("canned/exec-postgres-wrapt-pg-roles.code")).unwrap();
+    fx.canned("up", "code", "1");
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 1);
+    assert!(err.contains("from 1.0.0 to 1.1.0"), "{err}");
+    assert!(err.contains("Set WRAPT_VERSION back to 1.0.0"), "{err}");
+    assert_eq!(value(&fx.env_text(), "WRAPT_PG_APP_PASSWORD"), password);
 }
 
 /// An older server refuses a newer database, so going back is a restore and never an upgrade. It is
