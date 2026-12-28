@@ -780,6 +780,8 @@ impl BuildStarter for FakeStarter {
 pub struct RunScript {
     /// `poll` answers `Running` this many times before the exit.
     pub running_polls: usize,
+    /// The invocation is gone after those polls instead of exiting (the runner restarted).
+    pub lost: bool,
     /// The exit code.
     pub code: i32,
     /// `manifest.json`.
@@ -792,6 +794,7 @@ impl Default for RunScript {
     fn default() -> Self {
         Self {
             running_polls: 0,
+            lost: false,
             code: 0,
             manifest: b"{}".to_vec(),
             run_results: br#"{"results":[]}"#.to_vec(),
@@ -809,6 +812,7 @@ pub type StartHook = Arc<
 
 struct Running {
     polls_left: usize,
+    lost: bool,
     code: i32,
     artefacts: Artefacts,
 }
@@ -927,6 +931,7 @@ impl DbtRunner for FakeRunner {
             name.clone(),
             Running {
                 polls_left: script.running_polls,
+                lost: script.lost,
                 code: script.code,
                 artefacts: Artefacts {
                     manifest: script.manifest,
@@ -939,13 +944,14 @@ impl DbtRunner for FakeRunner {
 
     async fn poll(&self, handle: &RunnerHandle) -> Result<RunnerState, RunnerError> {
         let mut inner = self.inner.lock().unwrap();
-        let run = inner
-            .live
-            .get_mut(&handle.0)
-            .ok_or_else(|| RunnerError::Failed("unknown invocation".to_owned()))?;
+        let run = inner.live.get_mut(&handle.0).ok_or(RunnerError::Lost)?;
         if run.polls_left > 0 {
             run.polls_left -= 1;
             return Ok(RunnerState::Running);
+        }
+        if run.lost {
+            inner.live.remove(&handle.0);
+            return Err(RunnerError::Lost);
         }
         Ok(RunnerState::Exited { code: run.code })
     }

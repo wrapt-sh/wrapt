@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
   ViewBarSlot,
+  useAwaitsAdminSetup,
   useCurrentUser,
   useShortcut,
   useShortcutScope,
   type ShortcutBinding,
 } from '@/shell/sdk';
-import { refreshReports, statusQuery, summaryQuery } from '../api';
+import { connectedQuery, refreshReports, statusQuery, summaryQuery } from '../api';
 import { effectiveSource, nextSource, sourcesCombine, subtitle } from '../format';
 import { useSearchPatch } from '../hooks/useRevenueSearch';
 import type { RevenueSearch } from '../search-params';
@@ -23,7 +24,7 @@ import { MovementsTab } from './MovementsTab';
 import { OverviewTab } from './OverviewTab';
 import { SegmentsTab } from './SegmentsTab';
 import { SourceSwitcher } from './SourceSwitcher';
-import { BackfillProgress, ConnectStripe, RevenueHidden } from './States';
+import { AwaitsSetup, BackfillProgress, ConnectStripe, RevenueHidden } from './States';
 
 const TAB_CLASS =
   'inline-flex h-6.5 cursor-pointer items-center rounded-sm border border-transparent px-2.5 text-md font-medium whitespace-nowrap text-fg-2 hover:bg-hover hover:text-fg aria-[current=page]:border-line-2 aria-[current=page]:bg-surface aria-[current=page]:text-fg aria-[current=page]:shadow-sm';
@@ -67,6 +68,9 @@ export function RevenueScreen({ search }: { search: RevenueSearch }) {
   const user = useCurrentUser();
   const patch = useSearchPatch<RevenueSearch>();
   const hiddenByClass = user.dataClasses !== undefined && !user.dataClasses.includes('dc:revenue');
+  // Not set up says more than "hidden" to somebody who could not see numbers either way.
+  const awaitsSetup = useAwaitsAdminSetup('revenue');
+  const connected = useQuery({ ...connectedQuery(), enabled: awaitsSetup });
   const status = useQuery({ ...statusQuery(), enabled: !hiddenByClass });
   const now = useNow();
 
@@ -92,6 +96,13 @@ export function RevenueScreen({ search }: { search: RevenueSearch }) {
   const customerCount = summary.data?.tiles.active_customers;
   const tab: Tab = search.tab ?? 'overview';
 
+  if (awaitsSetup && connected.data?.sources.length === 0) return <AwaitsSetup />;
+  if (awaitsSetup && connected.isPending)
+    return (
+      <p role="status" className="px-6 pt-5 text-fg-3">
+        Loading
+      </p>
+    );
   if (hiddenByClass || refused(status.error))
     return <RevenueHidden admin={user.role === 'admin'} />;
   if (!data) {
@@ -107,7 +118,7 @@ export function RevenueScreen({ search }: { search: RevenueSearch }) {
   }
   if (data.sources.length === 0) return <ConnectStripe admin={user.role === 'admin'} />;
   if (!data.current_build) {
-    return <BackfillProgress sources={data.sources} inFlight={data.in_flight_build?.status} />;
+    return <BackfillProgress status={data} />;
   }
 
   const Body = BODY[tab];

@@ -1,0 +1,24 @@
+Source code notice
+
+This image contains unmodified Debian packages. Their exact versions and the
+source packages they were built from are listed in image-inventory.tsv in this
+directory (/usr/share/doc/wrapt/image-inventory.tsv).
+
+The corresponding source of the GPL, LGPL and other copyleft packages in this
+image is attached to the release page of this image:
+
+  @RELEASE_URL@
+
+Each Debian package keeps its own copyright and licence notice in
+/usr/share/doc/<package>/copyright.
+
+The Python packages are listed with their versions and licences in
+python-packages.tsv in this directory. They are the unmodified packages of
+pypi.org, in /usr/local/lib/python3.12/site-packages; each keeps its licence in
+its own <package>.dist-info directory. A package without such a file is under
+the Apache License 2.0, whose text is in LICENSE in this directory. The packages
+under the Mozilla Public License (certifi, pathspec) are installed as source.
+The licence of Python itself is /usr/local/lib/python3.12/LICENSE.txt.
+
+The licences of the Wrapt software itself are in LICENSE and NOTICE in this
+directory.

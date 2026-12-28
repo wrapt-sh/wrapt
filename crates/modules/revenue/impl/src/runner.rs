@@ -98,7 +98,11 @@ pub enum RunnerError {
     /// No runner is configured (`runner = "none"`).
     #[error("no dbt runner is configured")]
     Unavailable,
-    /// The runner could not do what was asked (Docker refused, the invocation is gone, ...).
+    /// The runner works and does not know the invocation: its container was removed, or the
+    /// service that ran it restarted. Nothing of it runs any more.
+    #[error("the dbt runner no longer has the invocation")]
+    Lost,
+    /// The runner could not do what was asked (Docker refused, the service does not answer, ...).
     #[error("the dbt runner failed: {0}")]
     Failed(String),
 }
@@ -109,6 +113,20 @@ pub trait DbtRunner: Send + Sync {
     /// Whether builds can run at all (the status shows it; the tick and `POST /builds` need it).
     fn configured(&self) -> bool;
 
+    /// Whether the runner would take an invocation now. A runner that cannot be asked cheaply is
+    /// taken at its configuration's word.
+    ///
+    /// # Errors
+    /// [`RunnerError::Unavailable`] without a runner, [`RunnerError::Failed`] when it does not
+    /// answer or refuses this server.
+    async fn check(&self) -> Result<(), RunnerError> {
+        if self.configured() {
+            Ok(())
+        } else {
+            Err(RunnerError::Unavailable)
+        }
+    }
+
     /// Starts the invocation.
     ///
     /// # Errors
@@ -118,7 +136,8 @@ pub trait DbtRunner: Send + Sync {
     /// Whether the invocation still runs, and its exit code once it does not.
     ///
     /// # Errors
-    /// [`RunnerError::Failed`] when the invocation is unknown or the runner cannot tell.
+    /// [`RunnerError::Lost`] when the runner is sure that the invocation is gone,
+    /// [`RunnerError::Failed`] when it cannot tell.
     async fn poll(&self, handle: &RunnerHandle) -> Result<RunnerState, RunnerError>;
 
     /// `manifest.json` and `run_results.json` of a finished invocation.

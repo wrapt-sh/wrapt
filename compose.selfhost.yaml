@@ -15,6 +15,8 @@
 # (a single-node Garage as the S3 file store; `wrapt server up --with-garage` on a new stack
 # generates its four keys, writes `garage.env` for the server and turns the profile on in `.env`).
 # `wrapt server up --with-clickhouse` does the same for `clickhouse` (the password, `clickhouse.env`).
+# `wrapt server up --with-analytics` turns on `clickhouse` and `analytics`: the service that
+# calculates revenue (its token, `analytics.env`).
 # Two database logins exist besides the Postgres superuser: `harness_app` (the server and the worker
 # connect as it) and `harness_migrator` (the migrations connect as it). The superuser is only for
 # creating them (the script `wrapt-pg-roles`, run on first init and again by `wrapt server up` and
@@ -94,8 +96,11 @@ services:
       - path: garage.env
         required: false
       # Written by `wrapt server up --with-clickhouse` (the connection to the clickhouse profile).
-      # It is read last: it wins over the same name in extra.env.
+      # It is read after extra.env: it wins over the same name there.
       - path: clickhouse.env
+        required: false
+      # Written by `wrapt server up --with-analytics` (where revenue is calculated).
+      - path: analytics.env
         required: false
       # Written by `wrapt server up` for a server Wrapt created (OV4g): `setup.env` holds the hash of
       # the setup code (0600, removed once an admin exists), `pairing.env` this server's own stable
@@ -118,6 +123,8 @@ services:
       # feature that needs it stays off or refuses to store data) until `wrapt server up` or
       # `wrapt server upgrade` adds it.
       WRAPT__REVENUE__ARCHIVE__MASTER_KEY: ${WRAPT__REVENUE__ARCHIVE__MASTER_KEY:-${WORKPLACE__REVENUE__ARCHIVE__MASTER_KEY:-}}
+      # An installation is the real thing, so it takes live Stripe keys; development does not.
+      WRAPT__INTEGRATIONS__STRIPE__ALLOW_LIVE: "true"
       WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY: ${WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY:-${WORKPLACE__INTEGRATIONS__LOCAL_MASTER_KEY:-}}
       WRAPT__THREADS__SEAT_KEY: ${WRAPT__THREADS__SEAT_KEY:-${WORKPLACE__THREADS__SEAT_KEY:-}}
       WRAPT__FILES__MEDIA__GRANT_KEY: ${WRAPT__FILES__MEDIA__GRANT_KEY:-${WORKPLACE__FILES__MEDIA__GRANT_KEY:-}}
@@ -270,6 +277,37 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # Calculates revenue from the Stripe data in ClickHouse: it runs dbt when the server asks for it
+  # with the token (images/dbt/service). Reachable from the other services only. It gets the
+  # ClickHouse login and nothing else of the installation, and the server needs no Docker access.
+  revenue-dbt:
+    image: ${WRAPT_DBT_IMAGE:-ghcr.io/wrapt-sh/wrapt-dbt}:${WRAPT_VERSION:-${WORKPLACE_VERSION:-}}
+    profiles: ["analytics"]
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["python", "/opt/wrapt-dbt/service/wrapt_dbt_service.py"]
+    environment:
+      WRAPT_DBT_SERVICE_TOKEN: ${WRAPT_DBT_TOKEN:-}
+      DBT_CLICKHOUSE_HOST: clickhouse
+      DBT_CLICKHOUSE_PORT: "8123"
+      DBT_CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}
+      DBT_CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-}}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as r; r.urlopen("http://127.0.0.1:8700/health", timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
 configs:
   pg-roles:

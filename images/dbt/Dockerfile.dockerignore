@@ -7,6 +7,12 @@
 !crates/modules/revenue/dbt/tests/
 !images/dbt/requirements.txt
 !images/dbt/profiles/profiles.yml
+!images/dbt/service/wrapt_dbt_service.py
+!images/dbt/python-packages.py
+!images/dbt/SOURCE-NOTICE.txt
+!dev/licences/image-inventory.sh
+!LICENSE
+!NOTICE
 **/target/
 **/logs/
 **/.env*

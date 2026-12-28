@@ -390,6 +390,7 @@ async fn revenue_is_unavailable_and_the_other_modules_work_in_every_state_but_en
         // Revenue: routes answer 404 plugin_unavailable and no tool is listed.
         for route in [
             "/api/v1/revenue/status",
+            "/api/v1/revenue/catalog",
             "/api/v1/revenue/catalog/prices",
             "/api/v1/revenue/builds",
         ] {

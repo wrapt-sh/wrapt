@@ -7,6 +7,12 @@ import { wsHandlers } from './realtime';
 import { seedMockCrmInbox, seedMockLoopInbox } from './inbox';
 import { seedMockGoogleConnections } from './integrations';
 import { seedMockLaptopWrapt } from './laptop-runners';
+import {
+  startMockCrmSetup,
+  startMockRevenueSetup,
+  type MockRevenueSetupScenario,
+  type MockSetupScenario,
+} from './plugin-setup';
 import { addMockDependentPlugin, addMockFoundationPlugins, addMockServicePlugin } from './plugins';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
@@ -122,6 +128,15 @@ export function startMockWorker(): Promise<void> {
     if (localStorage.getItem('wrapt.mock.runners') === 'burst') addBurstFixtures();
   } catch {
     // No storage: the default runners.
+  }
+  // The setup of a plugin on first launch: a project in which nobody has opened the plugin yet.
+  try {
+    const setup = localStorage.getItem('wrapt.mock.setup');
+    if (setup?.startsWith('crm') === true) startMockCrmSetup(setup as MockSetupScenario);
+    if (setup?.startsWith('revenue') === true)
+      startMockRevenueSetup(setup as MockRevenueSetupScenario);
+  } catch {
+    // No storage: every plugin is in use.
   }
   // The pages that mirror the mockup, for side-by-side screenshots (UI5 D13).
   seedMirrorNotes();

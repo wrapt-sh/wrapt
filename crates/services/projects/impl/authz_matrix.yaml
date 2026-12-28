@@ -18,6 +18,7 @@ actions:
   - members_read
   - members_write
   - module_switch
+  - module_setup
   - bind_resource
   - edit_resource
   - change_currency
@@ -25,24 +26,24 @@ actions:
 rows:
   - name: workspace admin
     actor: ws_admin
-    expect: { read: allow, list_all: allow, create: allow, update: allow, archive: allow, members_read: allow, members_write: allow, module_switch: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: allow }
+    expect: { read: allow, list_all: allow, create: allow, update: allow, archive: allow, members_read: allow, members_write: allow, module_switch: allow, module_setup: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: allow }
 
   - name: project admin
     actor: project_admin
-    expect: { read: allow, list_all: forbidden, create: forbidden, update: allow, archive: forbidden, members_read: allow, members_write: allow, module_switch: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: forbidden }
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: allow, archive: forbidden, members_read: allow, members_write: allow, module_switch: allow, module_setup: allow, bind_resource: allow, edit_resource: allow, change_currency: allow, activate: forbidden }
 
   - name: project member
     actor: member
-    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, module_setup: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
 
   - name: guest member of the project
     actor: guest_member
-    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
+    expect: { read: allow, list_all: forbidden, create: forbidden, update: forbidden, archive: forbidden, members_read: allow, members_write: forbidden, module_switch: forbidden, module_setup: forbidden, bind_resource: forbidden, edit_resource: forbidden, change_currency: forbidden, activate: forbidden }
 
   - name: a member of other projects only
     actor: non_member
-    expect: { read: not_found, list_all: forbidden, create: forbidden, update: not_found, archive: forbidden, members_read: not_found, members_write: not_found, module_switch: not_found, bind_resource: not_found, edit_resource: not_found, change_currency: not_found, activate: forbidden }
+    expect: { read: not_found, list_all: forbidden, create: forbidden, update: not_found, archive: forbidden, members_read: not_found, members_write: not_found, module_switch: not_found, module_setup: not_found, bind_resource: not_found, edit_resource: not_found, change_currency: not_found, activate: forbidden }
 
   - name: agent (even with an admin's identity)
     actor: agent
-    expect: { read: agent_unsupported, list_all: agent_unsupported, create: agent_unsupported, update: agent_unsupported, archive: agent_unsupported, members_read: agent_unsupported, members_write: agent_unsupported, module_switch: agent_unsupported, bind_resource: agent_unsupported, edit_resource: agent_unsupported, change_currency: agent_unsupported, activate: agent_unsupported }
+    expect: { read: agent_unsupported, list_all: agent_unsupported, create: agent_unsupported, update: agent_unsupported, archive: agent_unsupported, members_read: agent_unsupported, members_write: agent_unsupported, module_switch: agent_unsupported, module_setup: agent_unsupported, bind_resource: agent_unsupported, edit_resource: agent_unsupported, change_currency: agent_unsupported, activate: agent_unsupported }

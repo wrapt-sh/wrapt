@@ -89,36 +89,45 @@ export const catalogPricesQuery = (
    * connected stays quiet; the admin screen needs the failure to say "Connect Stripe".
    */
   options: { quiet?: boolean } = {},
-) => ({
-  ...auxQueryOptions<CatalogPrice[]>({
-    module: 'crm',
-    name: 'catalog-prices',
-    params: options.quiet === true ? { ...params, quiet: true } : params,
-    fetch: async (signal): Promise<FetchResultLike<CatalogPrice[]>> => {
-      const items: CatalogPrice[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < MAX_PAGES; page += 1) {
-        const result = await moduleRequest<CatalogPage>('GET', '/api/v1/revenue/catalog/prices', {
-          query: { ...clean(params), limit: 200, ...(cursor === undefined ? {} : { cursor }) },
-          signal,
-        });
-        if (
-          options.quiet === true &&
-          result.error !== undefined &&
-          catalogFailure(result) === 'no_source'
-        )
-          return { data: [], response: new Response(null, { status: 200 }) };
-        if (result.error !== undefined || !result.response.ok || !result.data)
-          return { error: result.error, response: result.response };
-        items.push(...result.data.items);
-        cursor = result.data.next_cursor ?? undefined;
-        if (cursor === undefined) return { data: items, response: result.response };
-      }
-      throw new Error('The price catalog has more pages than the screen reads');
-    },
-  }),
-  staleTime: options.quiet === true ? 5 * 60_000 : 30_000,
-});
+) => {
+  // Two projects may each have a Stripe account, so the read names the project.
+  const project = currentProjectSlug();
+  return {
+    ...auxQueryOptions<CatalogPrice[]>({
+      module: 'crm',
+      name: 'catalog-prices',
+      params: keyOf(options.quiet === true ? { ...params, quiet: true } : params, project),
+      fetch: async (signal): Promise<FetchResultLike<CatalogPrice[]>> => {
+        const items: CatalogPrice[] = [];
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_PAGES; page += 1) {
+          const result = await moduleRequest<CatalogPage>('GET', '/api/v1/revenue/catalog/prices', {
+            query: {
+              ...clean(params),
+              ...scopeOf(project),
+              limit: 200,
+              ...(cursor === undefined ? {} : { cursor }),
+            },
+            signal,
+          });
+          if (
+            options.quiet === true &&
+            result.error !== undefined &&
+            catalogFailure(result) === 'no_source'
+          )
+            return { data: [], response: new Response(null, { status: 200 }) };
+          if (result.error !== undefined || !result.response.ok || !result.data)
+            return { error: result.error, response: result.response };
+          items.push(...result.data.items);
+          cursor = result.data.next_cursor ?? undefined;
+          if (cursor === undefined) return { data: items, response: result.response };
+        }
+        throw new Error('The price catalog has more pages than the screen reads');
+      },
+    }),
+    staleTime: options.quiet === true ? 5 * 60_000 : 30_000,
+  };
+};
 
 export const catalogProductsQuery = (params: { q?: string | undefined } = {}) => ({
   ...auxQueryOptions<CatalogProduct[]>({

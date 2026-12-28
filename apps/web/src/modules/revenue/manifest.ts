@@ -17,6 +17,11 @@ export default defineModule({
   basePath: '/revenue',
   // A top-menu item after Web and Product (nav.config.ts order; mockup/app.js).
   nav: { placement: 'top', order: 90 },
+  // Whoever connects Stripe and gives access to revenue: a workspace administrator (ADR-0009).
+  setup: {
+    asks: 'workspace_admin',
+    Setup: lazy(() => import('./setup/RevenueSetup').then((m) => ({ default: m.RevenueSetup }))),
+  },
   // Customers are `stripe:<source>:<cus_id>`, not a graph prefix (D21): an external ref the
   // shell opens in the peek drawer through the module's own `Peek` (no ledger row, no search kind).
   externalRefs: [

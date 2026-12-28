@@ -2,6 +2,7 @@ import { Button } from '@wrapt/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState, type SyntheticEvent } from 'react';
+import { useCurrentUser } from '@/shell/sdk';
 import { sourceCommand, sourcesQuery, type SourceCommand } from '../../api';
 import { dayEnd, dayStart, relativeTime } from '../../format';
 import type { RevenueSourceSummary as Source } from '../../types';
@@ -157,6 +158,7 @@ function SourceRow({
 export function SourcesSettings() {
   const sources = useQuery(sourcesQuery());
   const [notice, setNotice] = useState<string | null>(null);
+  const user = useCurrentUser();
   const [failure, setFailure] = useState<string | null>(null);
   const [replaying, setReplaying] = useState<string | null>(null);
   const run = useMutation({
@@ -194,13 +196,24 @@ export function SourcesSettings() {
         title="Sources"
         note="Stripe accounts Revenue reads"
         actions={
-          <Link
-            to="/admin/$section"
-            params={{ section: 'integrations' }}
-            className="text-accent-ink hover:underline"
-          >
-            Connect Stripe
-          </Link>
+          <span className="flex items-center gap-3">
+            <Link
+              to="/admin/$section"
+              params={{ section: 'integrations' }}
+              className="text-accent-ink hover:underline"
+            >
+              Connect Stripe
+            </Link>
+            {user.role === 'admin' ? (
+              <Button
+                size="sm"
+                nativeButton={false}
+                render={<Link to="/revenue" search={{ setup: 1 }} />}
+              >
+                Set up again
+              </Button>
+            ) : null}
+          </span>
         }
       >
         {notice ? <Result>{notice}</Result> : null}

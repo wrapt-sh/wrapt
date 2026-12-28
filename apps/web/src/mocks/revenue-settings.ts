@@ -12,7 +12,8 @@ import type {
 } from '@wrapt/api-client/platform';
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import { authenticate, etag, expectedVersion, problem, roleOf, versionConflict } from './http';
-import { mockRevenue, revenueUser } from './revenue';
+import { currentMockConnections } from './integrations';
+import { mockRevenue, mockImportProgress, mockSource, revenueUser } from './revenue';
 
 /*
  * The Revenue settings endpoints for `pnpm dev:mock` and the tests (DT7c-b S4): sources and their
@@ -312,6 +313,27 @@ export const settingsHandlers: HttpHandler[] = [
     '/api/v1/revenue/sources',
     () => admin() ?? HttpResponse.json({ items: mockRevenue.status.sources }),
   ),
+  // An account that is bound to the project becomes its source; the same one again is that source.
+  http.post('/api/v1/revenue/sources', async ({ request }) => {
+    const { body, denied } = await write(request);
+    if (denied) return denied;
+    const input = body as { connection_id?: string } | null;
+    const connection = currentMockConnections().find((c) => c.id === input?.connection_id);
+    if (connection?.provider !== 'stripe') return problem(404, 'not_found', 'Connection not found');
+    const known = mockRevenue.status.sources.find(
+      (s) => s.stripe_account_id === connection.external_account_id,
+    );
+    if (known) return HttpResponse.json(known);
+    const key = `source_${String(mockRevenue.status.sources.length + 1)}`;
+    const row = mockSource(key, connection.display_name.replace('Stripe · ', ''));
+    row.stripe_account_id = connection.external_account_id;
+    if (mockRevenue.importsFirst) {
+      row.last_backfill_at = null;
+      mockRevenue.status.imports = [mockImportProgress(row.id)];
+    }
+    mockRevenue.status.sources.push(row);
+    return HttpResponse.json(row, { status: 201 });
+  }),
   sourceCommand('pause'),
   sourceCommand('resume'),
   sourceCommand('pull'),

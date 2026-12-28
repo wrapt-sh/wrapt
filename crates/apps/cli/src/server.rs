@@ -143,13 +143,14 @@ const GARAGE_SECRETS: [&str; 4] = [
     GARAGE_SECRET_KEY,
 ];
 /// Every setting of `.env` whose value must never be printed.
-const SECRET_KEYS: [&str; 11] = [
+const SECRET_KEYS: [&str; 12] = [
     PG_PASSWORD,
     APP_PASSWORD,
     MIGRATOR_PASSWORD,
     PEPPER,
     PROVIDER_KEY,
     CH_PASSWORD,
+    DBT_TOKEN,
     GARAGE_RPC_SECRET,
     GARAGE_ADMIN_TOKEN,
     GARAGE_ACCESS_KEY,
@@ -168,6 +169,13 @@ const CLICKHOUSE_PROFILE: &str = "clickhouse";
 const CLICKHOUSE_ENV_NAME: &str = "clickhouse.env";
 /// Where the server reaches ClickHouse on the Compose network.
 const CLICKHOUSE_INTERNAL_URL: &str = "http://clickhouse:8123";
+/// The `analytics` profile (ADR-0133), the file with the server's settings for it, and the token
+/// the server and the `revenue-dbt` service share.
+const ANALYTICS_PROFILE: &str = "analytics";
+const ANALYTICS_ENV_NAME: &str = "analytics.env";
+const DBT_TOKEN: &str = "WRAPT_DBT_TOKEN";
+/// Where the server reaches the service that calculates revenue on the Compose network.
+const DBT_INTERNAL_URL: &str = "http://revenue-dbt:8700";
 /// The Compose profile of the Garage file store and the file with the server's S3 settings.
 const GARAGE_PROFILE: &str = "garage";
 const GARAGE_ENV_NAME: &str = "garage.env";
@@ -267,6 +275,11 @@ pub struct UpArgs {
     /// password, turns the `clickhouse` profile on and writes `clickhouse.env`; later runs keep it.
     #[arg(long)]
     pub with_clickhouse: bool,
+    /// Run everything the analytics plugins need: ClickHouse (as `--with-clickhouse`) and the
+    /// service that calculates revenue. It makes the keys itself, turns the `analytics` profile
+    /// on and writes `analytics.env`; later runs keep it.
+    #[arg(long)]
+    pub with_analytics: bool,
     /// The host name of the app (for example wrapt.example.com): HTTPS through Caddy for it and the
     /// files host. It writes the five settings the `caddy` profile needs. Not with `--url`.
     #[arg(long, value_name = "HOST")]
@@ -579,7 +592,7 @@ impl SecretKind {
             Self::Hex24
         } else if key == GARAGE_ACCESS_KEY {
             Self::GarageKeyId
-        } else if key == GARAGE_SECRET_KEY || key == GARAGE_RPC_SECRET {
+        } else if [GARAGE_SECRET_KEY, GARAGE_RPC_SECRET, DBT_TOKEN].contains(&key) {
             Self::Hex32
         } else {
             Self::Base64x32
@@ -1039,6 +1052,17 @@ WRAPT__CLICKHOUSE__PASSWORD={password}\n"
     )
 }
 
+/// The text of `analytics.env`: where the server has revenue calculated. The values are literal
+/// (Compose does not interpolate an `env_file`), so the file is private.
+fn analytics_env_text(dbt_token: &str) -> String {
+    format!(
+        "# Written by `wrapt server up` while the analytics profile is on; edits are overwritten.\n\
+WRAPT__REVENUE__DBT__RUNNER=service\n\
+WRAPT__REVENUE__DBT__URL={DBT_INTERNAL_URL}\n\
+WRAPT__REVENUE__DBT__TOKEN={dbt_token}\n"
+    )
+}
+
 /// The text of `garage.env`: the server's S3 settings for the `garage` profile. The values are
 /// literal (Compose does not interpolate an `env_file`), so the file is private.
 fn garage_env_text(access_key: &str, secret_key: &str, public_endpoint: &str) -> String {
@@ -1359,6 +1383,7 @@ struct Settings {
     url: Option<String>,
     with_garage: bool,
     with_clickhouse: bool,
+    with_analytics: bool,
     /// `--domain`: the app host and the files host.
     domain: Option<(String, String)>,
     home_network: bool,
@@ -1440,19 +1465,37 @@ WRAPT_SERVER_HOME"
     Ok(())
 }
 
-/// `--with-clickhouse` needs a saved Compose file that reads `clickhouse.env`; an older one would
-/// start ClickHouse and never connect the server to it.
-fn check_clickhouse_allowed(stack: &Stack) -> Outcome {
+/// `flag` needs a saved Compose file that reads `env_name`; an older one would start the service
+/// and never connect the server to it.
+fn check_compose_reads(stack: &Stack, flag: &str, env_name: &str) -> Outcome {
+    let line = format!("- path: {env_name}");
     if let Ok(saved) = fs::read_to_string(stack.compose_path())
-        && !saved.lines().any(|l| l.trim() == "- path: clickhouse.env")
+        && !saved.lines().any(|l| l.trim() == line)
     {
         return Err(Fail::usage(format!(
-            "--with-clickhouse: the saved {COMPOSE_NAME} in {} does not read {CLICKHOUSE_ENV_NAME} (an older release); \
+            "{flag}: the saved {COMPOSE_NAME} in {} does not read {env_name} (an older release); \
 move it aside and run again, and it is replaced by this release's file",
             stack.home.display()
         )));
     }
     Ok(())
+}
+
+/// `text` with `profile` in `COMPOSE_PROFILES` and a value for `secret`, both as Compose reads
+/// them; what is there stays.
+fn with_profile_and_secret(text: &str, profile: &str, secret: &str) -> Result<String, Fail> {
+    let mut text = text.to_owned();
+    if compose_value(&text, secret).is_none() {
+        let value = generate_secret(SecretKind::of_key(secret))?;
+        text = set_effective_value(&text, secret, &dotenv_encode(&value));
+    }
+    // The list as Compose reads it (quotes and comment gone), written back encoded.
+    let current = compose_value(&text, "COMPOSE_PROFILES").unwrap_or_default();
+    if !has_profile(&current, profile) {
+        let merged = merge_profile(&current, profile);
+        text = set_effective_value(&text, "COMPOSE_PROFILES", &dotenv_encode(&merged));
+    }
+    Ok(text)
 }
 
 /// Whether a public URL points at this machine (`localhost` or a loopback address, as
@@ -1579,26 +1622,24 @@ fn prepare_home(stack: &Stack, settings: &Settings) -> Outcome {
         }
         text = set_env_value(&text, "WRAPT_FILES_UPSTREAM", GARAGE_UPSTREAM);
     }
-    // ClickHouse is connected by the flag, and kept connected by the runs that follow it: the
-    // profile is on and `clickhouse.env` is there. A profile set by hand (the settings in
-    // `extra.env`) has no such file and is left exactly as it is.
+    // ClickHouse and the analytics services are connected by their flag, and kept connected by the
+    // runs that follow it: the profile is on and the settings file is there. A profile set by hand
+    // (the settings in `extra.env`) has no such file and is left exactly as it is.
+    let kept = |text: &str, profile: &str, path: &Path| {
+        let profiles = compose_value(text, "COMPOSE_PROFILES").unwrap_or_default();
+        has_profile(&profiles, profile) && path.is_file()
+    };
     let clickhouse_env_path = stack.home.join(CLICKHOUSE_ENV_NAME);
+    let analytics_env_path = stack.home.join(ANALYTICS_ENV_NAME);
+    let analytics = settings.with_analytics || kept(&text, ANALYTICS_PROFILE, &analytics_env_path);
     let clickhouse = settings.with_clickhouse
-        || (has_profile(
-            &compose_value(&text, "COMPOSE_PROFILES").unwrap_or_default(),
-            CLICKHOUSE_PROFILE,
-        ) && clickhouse_env_path.is_file());
+        || settings.with_analytics
+        || kept(&text, CLICKHOUSE_PROFILE, &clickhouse_env_path);
     if clickhouse {
-        if compose_value(&text, CH_PASSWORD).is_none() {
-            let secret = generate_secret(SecretKind::of_key(CH_PASSWORD))?;
-            text = set_effective_value(&text, CH_PASSWORD, &dotenv_encode(&secret));
-        }
-        // The list as Compose reads it (quotes and comment gone), written back encoded.
-        let current = compose_value(&text, "COMPOSE_PROFILES").unwrap_or_default();
-        if !has_profile(&current, CLICKHOUSE_PROFILE) {
-            let merged = merge_profile(&current, CLICKHOUSE_PROFILE);
-            text = set_effective_value(&text, "COMPOSE_PROFILES", &dotenv_encode(&merged));
-        }
+        text = with_profile_and_secret(&text, CLICKHOUSE_PROFILE, CH_PASSWORD)?;
+    }
+    if analytics {
+        text = with_profile_and_secret(&text, ANALYTICS_PROFILE, DBT_TOKEN)?;
     }
     if created {
         create_new_file(&env_path, &text, 0o600)?;
@@ -1623,6 +1664,13 @@ fn prepare_home(stack: &Stack, settings: &Settings) -> Outcome {
         write_private(
             &clickhouse_env_path,
             &clickhouse_env_text(&dotenv_encode(&user), &dotenv_encode(&password)),
+        )?;
+    }
+    if analytics {
+        let token = compose_value(&text, DBT_TOKEN).unwrap_or_default();
+        write_private(
+            &analytics_env_path,
+            &analytics_env_text(&dotenv_encode(&token)),
         )?;
     }
     if garage {
@@ -1785,7 +1833,10 @@ async fn up(stack: &Stack, args: &UpArgs, io: &mut Io) -> Outcome {
         check_garage_allowed(stack)?;
     }
     if args.with_clickhouse {
-        check_clickhouse_allowed(stack)?;
+        check_compose_reads(stack, "--with-clickhouse", CLICKHOUSE_ENV_NAME)?;
+    }
+    if args.with_analytics {
+        check_compose_reads(stack, "--with-analytics", ANALYTICS_ENV_NAME)?;
     }
     prepare_home(
         stack,
@@ -1795,6 +1846,7 @@ async fn up(stack: &Stack, args: &UpArgs, io: &mut Io) -> Outcome {
             url,
             with_garage: args.with_garage,
             with_clickhouse: args.with_clickhouse,
+            with_analytics: args.with_analytics,
             domain,
             home_network: args.home_network,
             setup_hash,
@@ -2888,6 +2940,7 @@ WORKPLACE__REVENUE__ARCHIVE__MASTER_KEY=oldarchive\n# a comment\n";
             url: None,
             with_garage: false,
             with_clickhouse: false,
+            with_analytics: false,
             domain: None,
             home_network: false,
             setup_hash: None,

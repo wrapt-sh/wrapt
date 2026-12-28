@@ -9,6 +9,7 @@ import { handlers } from '@/mocks/handlers';
 import { MOCK_USERS } from '@/mocks/fixtures';
 import {
   mockProjectsBootstrap,
+  openMockModuleSetup,
   resetMockProjects,
   seedMockupProjects,
   setIsolation,
@@ -20,7 +21,8 @@ import { mockGithubRepos, mockThreads, resetMockThreads } from '@/mocks/threads'
 import { FIXTURE_PROJECTS, uuid } from '@/mocks/threads-fixtures';
 import type { AdminUser } from '@wrapt/api-client/platform';
 import { mockBootstrap } from '@/shell/mocks/user';
-import type { Role } from '@/shell/sdk';
+import type { ModuleManifest, Role } from '@/shell/sdk';
+import { fixtureModules } from '@/test/fixtures/modules';
 import { renderShell, signInMock, type MockSignedIn } from '@/shell/states/test-harness';
 import { maintenanceStore } from '@/shell/system/maintenance-store';
 import { getProjectsState, initProjects, lastProjectKey, resetProjects } from '../store';
@@ -64,6 +66,11 @@ afterEach(() => {
   setDataLayer(undefined);
 });
 
+/** The fixtures' modules; the CRM has a setup, as in the app. */
+const MODULES: ModuleManifest[] = fixtureModules.map((m) =>
+  m.id === 'crm' ? { ...m, setup: { asks: 'project_admin', Setup: () => null } } : m,
+);
+
 const MAYA = 0;
 const INES = 3;
 const OMAR = 4;
@@ -77,7 +84,12 @@ async function openProjects(index = MAYA, role: Role = 'admin', isolation = fals
   // The project store holds the person's projects with their roles, as the boot step fills it.
   const projects = mockProjectsBootstrap(signed.userId, role).projects;
   initProjects({ ...mockBootstrap, isolation, projects });
-  return renderShell('/admin/projects', { role, userId: signed.userId, api: signed.api });
+  return renderShell('/admin/projects', {
+    role,
+    userId: signed.userId,
+    api: signed.api,
+    modules: MODULES,
+  });
 }
 
 const writes = () => requests.filter((r) => r.method !== 'GET');
@@ -336,6 +348,32 @@ describe('Admin → Projects: Modules', () => {
     expect(sent('POST', '/api/v1/projects/halcyon/modules/tasks:disable')).toHaveLength(1);
     await waitFor(() => {
       expect(sent('GET', '/api/v1/bootstrap').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('opens the setup of a module, for the first time and again', async () => {
+    openMockModuleSetup('crm');
+    const user = userEvent.setup();
+    const { router } = await openProjects(MAYA, 'admin', true);
+    await openProject(user, 'Halcyon');
+    await openTab(user, 'Modules');
+    await user.click(await screen.findByRole('button', { name: 'CRM: Set up' }));
+    await waitFor(() => {
+      expect(router.state.location.publicHref).toBe('/halcyon/crm?setup=1');
+    });
+  });
+
+  it('says that a setup was done before, and offers none for a module that is off', async () => {
+    const user = userEvent.setup();
+    await openProjects();
+    await openProject(user, 'Halcyon');
+    await openTab(user, 'Modules');
+    expect(await screen.findByRole('button', { name: 'CRM: Set up again' })).toBeVisible();
+    // A module without a setup has no button.
+    expect(screen.queryByRole('button', { name: /^Tasks: / })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'CRM' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /^CRM: Set up/ })).toBeNull();
     });
   });
 
@@ -888,6 +926,7 @@ describe('Admin → Projects: who sees what', () => {
       'aria-disabled',
       'true',
     );
+    expect(screen.queryByRole('button', { name: /^CRM: Set up/ })).toBeNull();
     await openTab(user, 'Members');
     // Not Maya: the wrapt shows its fixture name for the signed-in person's own row too.
     expect(await screen.findByRole('combobox', { name: 'Role of Tom Becker' })).toBeDisabled();
@@ -908,6 +947,8 @@ describe('Admin → Projects: who sees what', () => {
       'aria-disabled',
       'true',
     );
+    // The CRM's setup is for project admins too.
+    expect(screen.getByRole('button', { name: /^CRM: Set up/ })).toBeVisible();
   });
 
   it('shows the no-access state to a member who administers no project', async () => {

@@ -3779,6 +3779,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/analytics/parts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which server parts the analytics plugins have here. Administrators only. */
+    get: operations['analytics_parts'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/analytics/properties': {
     parameters: {
       query?: never;
@@ -9808,6 +9825,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/projects/{slug}/modules/{module}:finishSetup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Records that the module's setup was finished or skipped in the project, so the app does not
+     *     offer it by itself again. A finished setup stays finished.
+     */
+    post: operations['projects_modules_finish_setup'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/projects/{slug}/resources': {
     parameters: {
       query?: never;
@@ -10012,6 +10049,26 @@ export interface paths {
      *     `table=series|prepayments|windows` for the CSV.
      */
     get: operations['revenue_cashflow_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/revenue/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Whether Stripe prices can be read on this server, and the project's connected sources
+     *     (`revenue:read`, no data class).
+     */
+    get: operations['revenue_catalog_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -13745,6 +13802,13 @@ export interface components {
       /** @description The operand. */
       value?: unknown;
     };
+    /** @description The server parts of the analytics plugins. */
+    AnalyticsParts: {
+      /** @description The service that calculates revenue. */
+      revenue: components['schemas']['PartState'];
+      /** @description The analytics store (ClickHouse). */
+      store: components['schemas']['PartState'];
+    };
     /**
      * @description The project a row belongs to (ADR-0112): id, slug and name. Shown only while projects are
      *     isolated; while isolation is off the field is absent and nothing else changes.
@@ -14907,6 +14971,7 @@ export interface components {
       enabled: boolean;
       /** @description The module id of the manifest. */
       id: string;
+      setup?: components['schemas']['ProjectModuleSetup'] | null;
     };
     /** @description An ancestor in a page's breadcrumbs. */
     Breadcrumb: {
@@ -16546,6 +16611,23 @@ export interface components {
     CatalogProductList: {
       /** @description The products. */
       items: components['schemas']['CatalogProduct'][];
+    };
+    /** @description A Stripe source the catalog can be read from. */
+    CatalogSource: {
+      /** @description Short key of the source. */
+      key: string;
+      /** @description Its name. */
+      label: string;
+    };
+    /** @description `GET /api/v1/revenue/catalog`: whether prices can be read here, and from which accounts. */
+    CatalogState: {
+      /**
+       * @description Whether this server has the analytics store the prices are kept in. Without it no source
+       *     can offer a price.
+       */
+      available: boolean;
+      /** @description The connected Stripe sources of the project, ordered by key. */
+      sources: components['schemas']['CatalogSource'][];
     };
     /** @description One tier of a tiered price, in minor units of the currency used. */
     CatalogTier: {
@@ -28689,6 +28771,11 @@ export interface components {
        */
       url: string;
     };
+    /**
+     * @description One part of the installation.
+     * @enum {string}
+     */
+    PartState: 'ready' | 'missing' | 'unreachable';
     /** @description One presigned URL: a PUT of part `n` (`n = 1` for a single upload). */
     PartUrl: {
       /**
@@ -30578,6 +30665,17 @@ export interface components {
       /** @description Every switchable module with its state. */
       items: components['schemas']['ProjectModuleState'][];
     };
+    /**
+     * @description How the setup of a module in a project ended. A module that needs choices asks an administrator
+     *     when they first open it in the project, and once only.
+     * @enum {string}
+     */
+    ProjectModuleSetup: 'done' | 'skipped';
+    /** @description `POST /projects/{slug}/modules/{module}:finishSetup`. */
+    ProjectModuleSetupBody: {
+      /** @description How the setup ended. */
+      outcome: components['schemas']['ProjectModuleSetup'];
+    };
     /** @description The switch of one module in one project. A module with no row is on. */
     ProjectModuleState: {
       /** @description When. */
@@ -30589,6 +30687,7 @@ export interface components {
       module: string;
       /** @description The project. */
       project_id: components['schemas']['ProjectId'];
+      setup?: components['schemas']['ProjectModuleSetup'] | null;
     };
     /** @description A project to choose in the start dialog. */
     ProjectOption: {
@@ -32164,6 +32263,44 @@ export interface components {
       /** @description The published view. */
       view: components['schemas']['FactView'];
     };
+    /**
+     * @description How far one group of an import's objects is. Stripe does not say how many objects an account
+     *     has, so the progress is counted in months of history.
+     */
+    RevenueImportPart: {
+      /**
+       * Format: int64
+       * @description Months of history to read, over the group's object kinds.
+       */
+      months: number;
+      /**
+       * Format: int64
+       * @description Months of history read, over the group's object kinds.
+       */
+      months_done: number;
+      /**
+       * Format: int64
+       * @description Objects read so far.
+       */
+      read: number;
+    };
+    /** @description A running import of one source's Stripe history. */
+    RevenueImportProgress: {
+      /** @description Customers, products, prices and subscriptions. */
+      customers: components['schemas']['RevenueImportPart'];
+      /** @description Whether this is the source's first import: there are no numbers of it yet. */
+      first: boolean;
+      /** @description Invoices, charges, refunds, credit notes, balance transactions and checkout sessions. */
+      payments: components['schemas']['RevenueImportPart'];
+      /** @description Whether the months to read are known already. */
+      planned: boolean;
+      /**
+       * Format: uuid
+       * @description The source.
+       */
+      source_id: string;
+      starts_at?: components['schemas']['Timestamp'] | null;
+    };
     /** @description MRR on a card or row, for holders of `dc:revenue`. */
     RevenueLine: {
       /** @description ISO currency. */
@@ -32199,6 +32336,8 @@ export interface components {
       checks_failing_since?: components['schemas']['Timestamp'] | null;
       current_build?: components['schemas']['BuildSummary'] | null;
       data_through?: components['schemas']['Timestamp'] | null;
+      /** @description The imports under way, in the order of `sources`; empty when none runs. */
+      imports?: components['schemas']['RevenueImportProgress'][];
       in_flight_build?: components['schemas']['BuildSummary'] | null;
       last_failure?: components['schemas']['BuildFailure'] | null;
       /** @description Whether a dbt runner is configured. */
@@ -48352,6 +48491,45 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  analytics_parts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The parts and their state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnalyticsParts'];
+        };
+      };
+      /** @description Sign-in required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   analytics_properties_list: {
     parameters: {
       query?: {
@@ -60545,6 +60723,39 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  projects_modules_finish_setup: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description A client-chosen key (1 to 64 visible ASCII characters); a retry with the same key returns the first outcome. */
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        /** @description The slug or id. */
+        slug: string;
+        /** @description The module id of the manifest. */
+        module: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProjectModuleSetupBody'];
+      };
+    };
+    responses: {
+      /** @description The module's state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProjectModuleState'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   projects_resources_list: {
     parameters: {
       query?: never;
@@ -61022,6 +61233,33 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CashflowReport'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  revenue_catalog_get: {
+    parameters: {
+      query?: {
+        /**
+         * @description The project (slug or id; ADR-0112) whose sources are listed; `all` covers every project
+         *     the caller reaches. Ignored while project isolation is off.
+         */
+        project?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The state of the catalog */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CatalogState'];
         };
       };
       default: components['responses']['Problem'];

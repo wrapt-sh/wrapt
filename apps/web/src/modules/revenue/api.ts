@@ -37,6 +37,7 @@ import type {
   SeatSettings,
   SeatSettingsPatch,
   SourceList,
+  StripeCatalog,
   RevenueSourceSummary,
   UnmappedList,
 } from './types';
@@ -60,6 +61,20 @@ export const statusQuery = () => ({
   }),
   refetchInterval: STATUS_REFRESH_MS,
   refetchIntervalInBackground: false,
+});
+
+/**
+ * Whether the project has a Stripe account, for everybody who can open Revenue: the status is
+ * only for people who may see the numbers.
+ */
+export const connectedQuery = () => ({
+  ...auxQueryOptions<StripeCatalog>({
+    module: 'revenue',
+    name: 'connected',
+    params: {},
+    fetch: (signal) => moduleRequest<StripeCatalog>('GET', '/api/v1/revenue/catalog', { signal }),
+  }),
+  retry: false,
 });
 
 /**

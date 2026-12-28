@@ -333,14 +333,17 @@ pub enum DbtRunnerKind {
     None,
     /// The `wrapt-dbt` image run through the `docker` CLI (local development; ECS is GO1).
     Docker,
+    /// The `wrapt-dbt` image running next to the server as a service (an installation, ADR-0133).
+    Service,
 }
 
-/// `[revenue.dbt]`: the dbt runner. It holds no secret: the ClickHouse password is read from the
-/// environment variable that `password_env` names and passed to the container by name.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+/// `[revenue.dbt]`: the dbt runner. The ClickHouse password is never here: the Docker runner reads
+/// it from the environment variable that `password_env` names and passes it to the container by
+/// name; the service has it as its own setting.
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RevenueDbtConfig {
-    /// `none` (default) or `docker`.
+    /// `none` (default), `docker` or `service`.
     #[serde(default)]
     pub runner: DbtRunnerKind,
     /// The `wrapt-dbt` image to run, `wrapt-dbt:<tag>`.
@@ -361,6 +364,31 @@ pub struct RevenueDbtConfig {
     /// The name of the environment variable that holds that user's password.
     #[serde(default)]
     pub password_env: Option<String>,
+    /// `service`: the address of the service, `http://revenue-dbt:8700`.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// `service`: the token it asks for. `wrapt server up --with-analytics` makes it.
+    #[serde(default)]
+    pub token: Option<Secret>,
+}
+
+impl Clone for RevenueDbtConfig {
+    fn clone(&self) -> Self {
+        Self {
+            runner: self.runner,
+            image: self.image.clone(),
+            network: self.network.clone(),
+            host: self.host.clone(),
+            port: self.port,
+            user: self.user.clone(),
+            password_env: self.password_env.clone(),
+            url: self.url.clone(),
+            token: self
+                .token
+                .as_ref()
+                .map(|s| Secret::new(s.expose().to_owned())),
+        }
+    }
 }
 
 /// `[revenue.archive]`: how the raw Stripe archive seals customer PII (plan DT7c D8).

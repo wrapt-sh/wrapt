@@ -64,6 +64,11 @@ export default defineModule({
     },
   ],
   gate: { feature: 'crm.enabled' },
+  // Where deal values come from: asked once per project, when somebody first opens the CRM there.
+  setup: {
+    asks: 'project_admin',
+    Setup: lazy(() => import('./setup/CrmSetup').then((m) => ({ default: m.CrmSetup }))),
+  },
   refs: [
     {
       prefix: 'C',

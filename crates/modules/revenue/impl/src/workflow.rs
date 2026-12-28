@@ -69,6 +69,9 @@ pub struct BuildData {
     /// The runner's handle of the invocation in flight.
     #[serde(default)]
     pub handle: Option<String>,
+    /// How often the runner lost an invocation of this build.
+    #[serde(default)]
+    pub lost: u32,
     /// When the run started (the 45-minute timeout counts from here).
     #[serde(default)]
     pub started_at: Option<Timestamp>,
@@ -150,6 +153,12 @@ const POLL_EVERY: jiff::SignedDuration = jiff::SignedDuration::from_secs(15);
 const BUILD_TIMEOUT: jiff::SignedDuration = jiff::SignedDuration::from_mins(45);
 /// Attempts at starting the runner before the build fails with `runner_unavailable`.
 const START_ATTEMPTS: u32 = 3;
+/// Invocations a build may lose and start again. A runner that restarts once is normal (an
+/// upgrade, a reboot); one that keeps losing them is broken.
+const MAX_LOST: u32 = 2;
+/// The failure of a build whose runner did not work. The data is as good as before, so it stays
+/// due (see [`BuildWorkflow::fail`]).
+const RUNNER_UNAVAILABLE: &str = "runner_unavailable";
 /// The tests the incremental build runs after `dbt run`.
 const CRITICAL: &str = "tag:critical";
 /// The nightly build skips the fixtures that only real data can meet.
@@ -220,14 +229,26 @@ impl BuildWorkflow {
         }
     }
 
-    /// Starts `command` and sleeps until the first poll.
+    /// What dbt does in `phase` of this kind of build.
+    fn command(data: &BuildData, phase: Phase) -> DbtCommand {
+        match phase {
+            Phase::Test => DbtCommand::Test {
+                select: CRITICAL.to_owned(),
+            },
+            Phase::Run if data.kind == BuildKind::Nightly.as_str() => DbtCommand::Build {
+                exclude: REAL_DATA.to_owned(),
+            },
+            Phase::Run => DbtCommand::Run,
+        }
+    }
+
+    /// Starts the invocation of `phase` and sleeps until the first poll.
     async fn begin_invocation(
         &self,
         cx: &mut StepCx<BuildData>,
-        command: DbtCommand,
         phase: Phase,
     ) -> Result<Next, StepError> {
-        let invocation = Self::invocation(cx.data(), command);
+        let invocation = Self::invocation(cx.data(), Self::command(cx.data(), phase));
         match self.deps.runner.start(invocation).await {
             Ok(handle) => {
                 let data = cx.data_mut();
@@ -240,13 +261,13 @@ impl BuildWorkflow {
             }
             Err(RunnerError::Unavailable) => Ok(give_up(
                 cx,
-                "runner_unavailable",
+                RUNNER_UNAVAILABLE,
                 "no dbt runner is configured",
             )),
-            Err(RunnerError::Failed(message)) => {
+            Err(error @ (RunnerError::Failed(_) | RunnerError::Lost)) => {
                 tracing::warn!(
                     attempt = cx.attempt(),
-                    message,
+                    %error,
                     "the dbt runner could not start"
                 );
                 if cx.attempt() < START_ATTEMPTS {
@@ -254,7 +275,7 @@ impl BuildWorkflow {
                 } else {
                     Ok(give_up(
                         cx,
-                        "runner_unavailable",
+                        RUNNER_UNAVAILABLE,
                         "the dbt runner could not start the build",
                     ))
                 }
@@ -287,40 +308,43 @@ impl BuildWorkflow {
         .await
         .map_err(transient)?;
         tx.commit().await.map_err(transient)?;
-        let command = if cx.data().kind == BuildKind::Nightly.as_str() {
-            DbtCommand::Build {
-                exclude: REAL_DATA.to_owned(),
-            }
-        } else {
-            DbtCommand::Run
-        };
-        self.begin_invocation(cx, command, Phase::Run).await
+        self.begin_invocation(cx, Phase::Run).await
     }
 
     async fn test(&self, cx: &mut StepCx<BuildData>) -> Result<Next, StepError> {
         self.set_status(cx, "testing", &["running", "testing"])
             .await?;
-        self.begin_invocation(
-            cx,
-            DbtCommand::Test {
-                select: CRITICAL.to_owned(),
-            },
-            Phase::Test,
-        )
-        .await
+        self.begin_invocation(cx, Phase::Test).await
     }
 
     async fn poll(&self, cx: &mut StepCx<BuildData>) -> Result<Next, StepError> {
         let Some(name) = cx.data().handle.clone() else {
             return Ok(give_up(
                 cx,
-                "runner_unavailable",
+                RUNNER_UNAVAILABLE,
                 "the build lost its dbt invocation",
             ));
         };
         let handle = RunnerHandle(name);
         let now = cx.ctx().now();
         match self.deps.runner.poll(&handle).await {
+            // The runner restarted. dbt replaces what the broken run left in the build database,
+            // so the same phase starts again; the timeout still counts from the first start.
+            Err(RunnerError::Lost) => {
+                let data = cx.data_mut();
+                data.lost += 1;
+                let (lost, phase, number) = (data.lost, data.phase, data.number);
+                tracing::warn!(build = number, lost, "the dbt runner lost the invocation");
+                if lost > MAX_LOST {
+                    cx.data_mut().handle = None;
+                    return Ok(give_up(
+                        cx,
+                        RUNNER_UNAVAILABLE,
+                        "the dbt runner kept losing the build",
+                    ));
+                }
+                self.begin_invocation(cx, phase).await
+            }
             Err(error) => {
                 tracing::warn!(attempt = cx.attempt(), %error, "polling dbt failed");
                 if cx.attempt() < 5 {
@@ -330,7 +354,7 @@ impl BuildWorkflow {
                     cx.data_mut().handle = None;
                     Ok(give_up(
                         cx,
-                        "runner_unavailable",
+                        RUNNER_UNAVAILABLE,
                         "the dbt runner stopped answering",
                     ))
                 }
@@ -540,6 +564,17 @@ impl BuildWorkflow {
             )
             .await
             .map_err(transient)?;
+            if failure.code == RUNNER_UNAVAILABLE {
+                // The start took the data off the list. Without new data the next build would be
+                // the nightly one.
+                sqlx::query(
+                    "UPDATE revenue.build_state SET dirty_since = COALESCE(dirty_since, $1) WHERE id = 1",
+                )
+                .bind(data.data_through)
+                .execute(&mut *tx)
+                .await
+                .map_err(transient)?;
+            }
             if failure.code == "tests_failed" {
                 let tests_failed: i64 = sqlx::query_scalar(
                     "SELECT COALESCE(tests_failed, 0) FROM revenue.build WHERE id = $1",
@@ -624,6 +659,7 @@ impl BuildStarter for WorkflowStarter {
             timezone: build.reporting_timezone.clone(),
             phase: Phase::Run,
             handle: None,
+            lost: 0,
             started_at: None,
             failure: None,
         };

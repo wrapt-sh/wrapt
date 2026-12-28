@@ -4,7 +4,7 @@
 # secrets. The container needs network access to ClickHouse only.
 
 # python:3.12.16-slim, multi-arch index digest (linux/amd64 in CI, linux/arm64 on the Mac).
-FROM python:3.12.16-slim@sha256:6b25cbe6577518889d553cdd5a5da97d259348d8f6e45b527dd731caaba27a07
+FROM python:3.12.16-slim@sha256:6b25cbe6577518889d553cdd5a5da97d259348d8f6e45b527dd731caaba27a07 AS image
 
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.revision=$GIT_SHA \
@@ -22,11 +22,28 @@ COPY crates/modules/revenue/dbt/models/ /opt/wrapt-dbt/project/models/
 COPY crates/modules/revenue/dbt/macros/ /opt/wrapt-dbt/project/macros/
 COPY crates/modules/revenue/dbt/tests/ /opt/wrapt-dbt/project/tests/
 COPY images/dbt/profiles/profiles.yml /opt/wrapt-dbt/profiles/profiles.yml
+# A second way to start the image: a service that runs dbt when the server asks (an installation).
+#   --entrypoint python ... /opt/wrapt-dbt/service/wrapt_dbt_service.py
+COPY images/dbt/service/wrapt_dbt_service.py /opt/wrapt-dbt/service/wrapt_dbt_service.py
 
 # Fixed non-root user. /tmp/dbt (target and logs) is the only writable place.
 RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin dbt \
     && mkdir -p /tmp/dbt && chown dbt:dbt /tmp/dbt \
     && chmod -R a-w /opt/wrapt-dbt
+
+# Notices, package lists and the source notice (ADR-0114), as in the server image: root-owned.
+COPY --chmod=0644 LICENSE /usr/share/doc/wrapt/
+COPY --chmod=0644 NOTICE /usr/share/doc/wrapt/
+COPY --chmod=0755 dev/licences/image-inventory.sh /usr/local/share/wrapt/image-inventory.sh
+COPY --chmod=0644 images/dbt/python-packages.py /usr/local/share/wrapt/python-packages.py
+COPY --chmod=0644 images/dbt/SOURCE-NOTICE.txt /usr/local/share/wrapt/SOURCE-NOTICE.txt
+ARG RELEASE_URL="the release page of the project repository"
+RUN sh /usr/local/share/wrapt/image-inventory.sh > /usr/share/doc/wrapt/image-inventory.tsv \
+ && python /usr/local/share/wrapt/python-packages.py > /usr/share/doc/wrapt/python-packages.tsv \
+ && RELEASE_URL="$RELEASE_URL" awk '{ i = index($0, "@RELEASE_URL@"); if (i) $0 = substr($0, 1, i - 1) ENVIRON["RELEASE_URL"] substr($0, i + 13); print }' \
+    /usr/local/share/wrapt/SOURCE-NOTICE.txt > /usr/share/doc/wrapt/SOURCE-NOTICE.txt \
+ && chmod -R a+rX /usr/share/doc/wrapt \
+ && test -s /usr/share/doc/wrapt/image-inventory.tsv && test -s /usr/share/doc/wrapt/python-packages.tsv
 
 # No telemetry, no version check, no update ping.
 ENV DBT_PROJECT_DIR=/opt/wrapt-dbt/project \

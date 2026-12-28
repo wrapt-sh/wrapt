@@ -98,6 +98,19 @@ const GLYPHS = {
       <path d="M7 8v8M17 10.5c0 3.8-5 3-9.2 5.7" />
     </>
   ),
+  boxes: (
+    <>
+      <rect x="3.5" y="12.8" width="7.5" height="7" rx="1.4" />
+      <rect x="13" y="12.8" width="7.5" height="7" rx="1.4" />
+      <rect x="8.25" y="4" width="7.5" height="7" rx="1.4" />
+    </>
+  ),
+  plus: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.4" />
+      <path d="M12 9v6M9 12h6" />
+    </>
+  ),
   later: (
     <>
       <circle cx="12" cy="12" r="8.2" />

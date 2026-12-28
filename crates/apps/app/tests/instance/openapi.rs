@@ -327,6 +327,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/analytics/health",
         "/api/v1/analytics/impact:query",
         "/api/v1/analytics/metrics/{key}:query",
+        "/api/v1/analytics/parts",
         "/api/v1/analytics/properties",
         "/api/v1/analytics/properties/{slug}",
         "/api/v1/analytics/properties/{slug}/consent-policies",
@@ -854,6 +855,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/projects/{slug}/modules",
         "/api/v1/projects/{slug}/modules/{module}:enable",
         "/api/v1/projects/{slug}/modules/{module}:disable",
+        "/api/v1/projects/{slug}/modules/{module}:finishSetup",
         "/api/v1/projects/{slug}/resources",
         "/api/v1/projects/{slug}/resources/{id}",
         // Loops (AG7): the loop, its versions, lifecycle, runs and templates
@@ -971,6 +973,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/outreach/messages/{id}",
         "/api/v1/revenue/builds",
         "/api/v1/revenue/cashflow",
+        "/api/v1/revenue/catalog",
         "/api/v1/revenue/catalog/prices",
         "/api/v1/revenue/catalog/prices/{price_id}",
         "/api/v1/revenue/catalog/products",

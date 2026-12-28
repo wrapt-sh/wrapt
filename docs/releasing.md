@@ -62,7 +62,7 @@ Both are unset or false by default. Publication needs a tag `v<version>`: the `r
 1. The licence checks are green on the release commit (`licences.yml`: Rust, npm, Go and Python packages, REUSE, notices).
 2. For images: the `selfhost-boot` run of the release commit is green, including its `notices` job. The thread image is not part of a release yet.
 3. The versions in `Cargo.toml` match the release: the archive and the image stamp cover the config, not the binary's own `--version`.
-4. After the first image push, the packages on GHCR start private. A maintainer makes `wrapt` and `wrapt-web` public in the package settings and confirms an anonymous `docker pull`.
+4. After the first image push, the packages on GHCR start private. A maintainer makes `wrapt`, `wrapt-web` and `wrapt-dbt` public in the package settings and confirms an anonymous `docker pull`.
 
 Then a maintainer sets the variable (or runs the workflow by hand from the tag with the input) and pushes the tag. Coding agents never create tags.
 
@@ -72,4 +72,4 @@ Then a maintainer sets the variable (or runs the workflow by hand from the tag w
 - It also runs the installers' offline tests, renders the cask from fixture checksums and bundles the shell as a `.deb` and an NSIS installer.
 - Locally: `cargo xtask dist wrapt --bin-path target/release/wrapt --target <triple> --version 0.0.0-test --out /tmp/release-out`, then `cargo xtask dist-check /tmp/release-out/wrapt-0.0.0-test-<triple>.tar.gz --kind wrapt`.
 
-The `selfhost-boot` workflow (OS3d-2) builds the `harness` and `harness-web` images from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret.
+The `selfhost-boot` workflow (OS3d-2) builds the `harness` and `harness-web` images from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. The third released image, `wrapt-dbt`, is built and tested by `revenue-dbt.yml`.

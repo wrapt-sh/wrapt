@@ -224,9 +224,9 @@ describe('Revenue empty and hidden states (D24)', () => {
     mockRevenue.status = { runner_configured: true, sources: [] };
     await open('/revenue', { user: MAYA });
     expect(await screen.findByText('Connect Stripe', { selector: 'p' })).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Connect Stripe' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Set up Revenue' })).toHaveAttribute(
       'href',
-      '/revenue/settings/sources',
+      '/revenue?setup=1',
     );
   });
 
@@ -235,7 +235,7 @@ describe('Revenue empty and hidden states (D24)', () => {
     mockRevenue.anyone = true;
     await open('/revenue', { user: TOM, dataClasses: ['dc:revenue'] });
     expect(await screen.findByText('Ask a revenue admin')).toBeVisible();
-    expect(screen.queryByRole('link', { name: 'Connect Stripe' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Set up Revenue' })).toBeNull();
   });
 
   it('shows the first import as the empty state until a build is published', async () => {
@@ -249,6 +249,26 @@ describe('Revenue empty and hidden states (D24)', () => {
     expect(await screen.findByText('Importing your Stripe history')).toBeVisible();
     expect(screen.getByText('Importing')).toBeVisible();
     expect(screen.queryByRole('navigation', { name: 'Revenue sections' })).toBeNull();
+  });
+
+  it('says how far the first import is', async () => {
+    const [first] = mockRevenue.status.sources;
+    if (!first) throw new Error('fixture');
+    mockRevenue.status = {
+      runner_configured: true,
+      sources: [{ ...first, last_backfill_at: null }],
+      imports: [
+        {
+          source_id: first.id,
+          first: true,
+          planned: true,
+          customers: { read: 40, months_done: 40, months: 40 },
+          payments: { read: 90, months_done: 20, months: 60 },
+        },
+      ],
+    };
+    await open('/revenue');
+    expect(await screen.findByText('Importing, 60%')).toBeVisible();
   });
 
   it('does nothing on 1 to 8 or s in an empty state', async () => {

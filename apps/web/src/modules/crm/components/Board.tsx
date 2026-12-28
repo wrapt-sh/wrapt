@@ -20,6 +20,7 @@ import {
   usePeek,
   usePhoneLayout,
   useShortcut,
+  useAwaitsAdminSetup,
   usePluginEnabled,
   useShortcutScope,
   useWriteState,
@@ -75,6 +76,7 @@ export function Board({ search }: { search: CrmSearch }) {
   // The next action is a Tasks task: Tasks off, no `n` binding and no next-action prompts (PL7).
   const tasks = usePluginEnabled('tasks');
   const phone = usePhoneLayout();
+  const awaitsSetup = useAwaitsAdminSetup('crm');
   const board = useQuery(boardQuery({ q }));
   const pipeline = useQuery(pipelineQuery());
   const [more, setMore] = useState<Record<string, More>>({});
@@ -679,6 +681,9 @@ export function Board({ search }: { search: CrmSearch }) {
             }}
           />
         </div>
+      )}
+      {awaitsSetup && cards.length === 0 && q === undefined && (
+        <p className="px-6 pt-3 text-md text-fg-2">An administrator can set up the CRM.</p>
       )}
       <fieldset
         id="crm-board"

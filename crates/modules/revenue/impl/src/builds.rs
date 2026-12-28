@@ -9,6 +9,10 @@
 //! flight rests on two things: the `build_state` row is locked for the decision, and the partial
 //! unique index `build_one_in_flight` refuses a second queued or running build.
 //!
+//! The first numbers wait for the first import: until a build is published, the tick starts none
+//! while an account's history is still being read, and none whose cutoff would miss its end. The
+//! first build after that starts at once, whatever the cadence says. A manual build is not held.
+//!
 //! Frozen inputs: the build's `data_through` is `now - 120 s`, the cutoff dbt receives as
 //! `raw_cutoff`. Dirty is cleared at the start; a raw write after the start sets it again. A write
 //! with `_fetched_at` between the cutoff and the start is therefore waited for until the next
@@ -157,6 +161,17 @@ fn vars_hash(timezone: &str) -> String {
         .collect()
 }
 
+/// What the tick may do before any build was published.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FirstNumbers {
+    /// A build is published, or no import decides anything: the usual rules.
+    Usual,
+    /// A first import still runs, or its end is newer than a build's cutoff would be.
+    Hold,
+    /// An import ended after the last start: build without waiting for the cadence.
+    Due,
+}
+
 struct State {
     dirty_since: Option<Timestamp>,
     last_started_at: Option<Timestamp>,
@@ -214,6 +229,40 @@ impl Service {
         .await
         .map_err(unavailable)?;
         Ok(!done)
+    }
+
+    /// Whether the first numbers have to wait for an import, or are due because one ended. An
+    /// account that stopped half-way, or whose import waits for the night, does not hold one that
+    /// is complete.
+    async fn first_numbers(
+        tx: &mut Tx,
+        now: Timestamp,
+        last_started_at: Option<Timestamp>,
+    ) -> Result<FirstNumbers, RevenueError> {
+        let (published, hold, imported_at): (bool, bool, Option<Timestamp>) = sqlx::query_as(
+            "WITH done AS (SELECT max(last_backfill_at) AS at FROM revenue.source)
+             SELECT EXISTS (SELECT 1 FROM revenue.build WHERE is_current),
+                    EXISTS (SELECT 1 FROM revenue.source
+                            WHERE backfill_started_at IS NOT NULL AND last_backfill_at IS NULL
+                              AND (done.at IS NULL
+                                   OR (status = 'active' AND COALESCE(backfill_not_before, $1) <= $1)))
+                    OR COALESCE(done.at > $1 - make_interval(secs => $2), false),
+                    done.at
+             FROM done",
+        )
+        .bind(now)
+        .bind(f64::from(i32::try_from(CUTOFF_LAG_SECONDS).unwrap_or(120)))
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(unavailable)?;
+        Ok(match (published, hold, imported_at) {
+            (true, _, _) => FirstNumbers::Usual,
+            (false, true, _) => FirstNumbers::Hold,
+            (false, false, Some(at)) if last_started_at.is_none_or(|last| last < at) => {
+                FirstNumbers::Due
+            }
+            (false, false, _) => FirstNumbers::Usual,
+        })
     }
 
     async fn lock_state(tx: &mut Tx) -> Result<State, RevenueError> {
@@ -375,7 +424,8 @@ impl Service {
                 .await
                 .map_err(unavailable)?;
         }
-        let kind = if Self::in_flight(&mut tx).await? {
+        let first = Self::first_numbers(&mut tx, now, state.last_started_at).await?;
+        let kind = if first == FirstNumbers::Hold || Self::in_flight(&mut tx).await? {
             None
         } else if pending {
             Some((BuildKind::Nightly, "nightly"))
@@ -386,7 +436,7 @@ impl Service {
                 now.as_jiff().duration_since(last.as_jiff())
                     >= jiff::SignedDuration::from_mins(cadence)
             });
-            elapsed.then_some((BuildKind::Incremental, "dirty"))
+            (elapsed || first == FirstNumbers::Due).then_some((BuildKind::Incremental, "dirty"))
         } else {
             None
         };
