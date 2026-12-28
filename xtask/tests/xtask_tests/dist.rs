@@ -1299,6 +1299,24 @@ fn release_builds_the_desktop_apps_only_when_the_gate_says_so() {
     }
 }
 
+/// The tools for the local runner include Anthropic's Agent SDK, whose terms do not let anybody pass
+/// it on. Only the desktop apps use that archive, so without their switch it is not even built: the
+/// files of a run on a public repository can be downloaded.
+#[test]
+fn release_builds_the_tools_of_the_local_runner_only_with_the_desktop_apps() {
+    let text = workflow("release.yml");
+    let steps: Vec<&str> = text
+        .split("\n      - ")
+        .filter(|s| s.contains("xtask host-toolchain") || s.contains("dist toolchain"))
+        .collect();
+    assert_eq!(steps.len(), 1, "one step builds and packs them: {steps:?}");
+    assert!(
+        steps[0].contains(&format!("if: {DESKTOP_ON}\n")),
+        "{}",
+        steps[0]
+    );
+}
+
 /// GitHub skips every job behind a skipped one, unless its own `if` asks about the run. So a job
 /// behind `desktop` asks, or a release without desktop apps would have no checksums, no images and
 /// nothing published, with a green run. And because it asks, it also has to name what it needs: a

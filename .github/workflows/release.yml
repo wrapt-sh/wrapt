@@ -161,7 +161,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist
-      # The toolchain archive's `npm ci` of the agent driver needs a system Node and npm.
+      # The `npm ci` of the agent driver, for the tools of the local runner, needs a system Node and npm.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -189,13 +189,23 @@ jobs:
               --version "$VERSION" --web-dir apps/web/dist --out release-out
             cargo xtask dist-check "release-out/$kind-$VERSION-$TARGET.tar.gz" --kind "$kind"
           done
-          # The toolchain is built natively per target; it downloads its pinned Node itself. The
-          # setup-node step above provides the system npm that its `npm ci` of agent-driver uses.
+          ls -l release-out
+      # The tools the local runner of the desktop app starts, built natively per target. It downloads
+      # its pinned Node itself; the setup-node step above provides the system npm that its `npm ci` of
+      # agent-driver uses. Only with the desktop switch, for the files of the run too: it contains
+      # Anthropic's Agent SDK, whose terms do not let us pass it on. That has to be solved before
+      # the switch is turned on for a public release (docs/releasing.md).
+      - name: Assemble and check the tools of the local runner
+        if: needs.plan.outputs.desktop_apps == 'true'
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
           cargo xtask host-toolchain --out toolchain-out --with-deps --target "$TARGET"
           cargo xtask dist toolchain --bin-path toolchain-out --target "$TARGET" \
             --version "$VERSION" --out release-out
           cargo xtask dist-check "release-out/toolchain-$VERSION-$TARGET.tar.gz" --kind toolchain
-          ls -l release-out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: archives-${{ matrix.target }}
