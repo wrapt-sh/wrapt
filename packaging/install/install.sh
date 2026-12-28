@@ -1,15 +1,19 @@
 #!/bin/sh
 # Wrapt installer for macOS and Linux.
 #
-#   curl -fsSL <release base>/install.sh | sh
+#   curl -fsSL <release base>/install.sh | sh                the desktop app
+#   curl -fsSL <release base>/install.sh | sh -s -- --cli    the `wrapt` command line only, which
+#                                                            starts a server with Docker
 #
 # Downloads the desktop bundle for this computer and the release's SHA256SUMS, verifies the
 # checksum (a mismatch installs nothing), installs the app and the tools it needs, and opens it.
+# A release without a desktop app for this computer (the Mac app is not released until it is signed)
+# gives the command line instead, and says so.
 #
 # Environment (all optional; the tests use them to redirect every write):
 #   WRAPT_INSTALL_BASE_URL      where the bundle and SHA256SUMS are downloaded from
 #   WRAPT_INSTALL_APPLICATIONS  the Applications folder on a Mac (default /Applications)
-#   WRAPT_INSTALL_BIN_DIR       where the AppImage goes on Linux (default ~/.local/bin)
+#   WRAPT_INSTALL_BIN_DIR       where the command line, and the AppImage on Linux, go (default ~/.local/bin)
 #   WRAPT_INSTALL_OS_RELEASE    the os-release file to read (default /etc/os-release)
 #   WRAPT_INSTALL_PGDG_SCRIPT   the PostgreSQL apt repository setup script (default from postgresql-common)
 #   WRAPT_INSTALL_CASK          the Homebrew cask to install (default wrapt-sh/wrapt/wrapt)
@@ -39,6 +43,14 @@ have() {
   command -v "$1" >/dev/null 2>&1
 }
 
+cli_only=no
+for arg in "$@"; do
+  case "$arg" in
+    --cli) cli_only=yes ;;
+    *) die "unknown option $arg (the only one is --cli: install the command line, not the desktop app)" ;;
+  esac
+done
+
 # --- Platform ---------------------------------------------------------------------------------
 
 os=$(uname -s)
@@ -54,6 +66,7 @@ case "$os" in
   Linux)
     case "$arch" in
       x86_64 | amd64) target=x86_64-unknown-linux-gnu ;;
+      arm64 | aarch64) target=aarch64-unknown-linux-gnu ;;
       *) die "this computer's architecture ($arch) is not supported" ;;
     esac
     ;;
@@ -83,18 +96,6 @@ else
   mode=appimage
 fi
 
-# Root rights are needed only for the .deb path.
-sudo_cmd=
-if [ "$mode" = deb ]; then
-  if [ "$(id -u)" != 0 ]; then
-    if have sudo; then
-      sudo_cmd=sudo
-    else
-      die "installing needs administrator rights; run this as root or install sudo"
-    fi
-  fi
-fi
-
 # --- Download and verify ----------------------------------------------------------------------
 
 have curl || die "download failed: curl is not installed"
@@ -118,21 +119,86 @@ sha256_of() {
 
 fetch SHA256SUMS
 
-# The bundle's file name carries the version: wrapt-desktop-<version>-<target>.<ext>.
-bundle=$(awk -v t="$target" -v e="$ext" '
-  { name = $2; sub(/^\*/, "", name) }
-  name ~ ("^wrapt-desktop-.*-" t "\\." e "$") { found = name }
-  END { if (found != "") print found }
-' "$WORK/SHA256SUMS")
-[ -n "$bundle" ] || die "download failed: this release has no desktop bundle for $target"
+# listed <pattern>: the file of the release whose whole name matches, or nothing.
+listed() {
+  awk -v p="^$1\$" '
+    { name = $2; sub(/^\*/, "", name) }
+    name ~ p { found = name }
+    END { if (found != "") print found }
+  ' "$WORK/SHA256SUMS"
+}
 
-expected=$(awk -v n="$bundle" '{ name = $2; sub(/^\*/, "", name); if (name == n) { print $1; exit } }' "$WORK/SHA256SUMS")
-fetch "$bundle"
-actual=$(sha256_of "$WORK/$bundle")
-if [ "$actual" != "$expected" ]; then
-  rm -f "$WORK/$bundle"
-  die "checksum mismatch for $bundle; nothing was installed"
+# fetch_checked <file name>: downloads a file of the release and compares its checksum.
+fetch_checked() {
+  expected=$(awk -v n="$1" '{ name = $2; sub(/^\*/, "", name); if (name == n) { print $1; exit } }' "$WORK/SHA256SUMS")
+  fetch "$1"
+  actual=$(sha256_of "$WORK/$1")
+  if [ "$actual" != "$expected" ]; then
+    rm -f "$WORK/$1"
+    die "checksum mismatch for $1; nothing was installed"
+  fi
+}
+
+# --- The command line -------------------------------------------------------------------------
+
+install_cli() {
+  # The archives carry the version: wrapt-<version>-<target>.tar.gz. wrapt-server-... is another one.
+  archive=$(listed "wrapt-[0-9].*-${target}[.]tar[.]gz")
+  [ -n "$archive" ] || die "download failed: this release has no command line for $target"
+  fetch_checked "$archive"
+  tar -xzf "$WORK/$archive" -C "$WORK" || die "cannot unpack $archive"
+  program="$WORK/${archive%.tar.gz}/wrapt"
+  if ! version=$("$program" --version 2>"$WORK/error"); then
+    cat "$WORK/error" >&2
+    die "wrapt does not run on this computer; nothing was installed. On Linux it needs the C library of Ubuntu 24.04, Debian 13, Fedora 40 or anything newer"
+  fi
+  mkdir -p "$BIN_DIR"
+  # Moved into place whole, so a wrapt that is running keeps its own file.
+  new="$BIN_DIR/.wrapt.new"
+  if ! { cp "$program" "$new" && chmod 755 "$new" && mv -f "$new" "$BIN_DIR/wrapt"; }; then
+    die "cannot write $BIN_DIR/wrapt"
+  fi
+
+  echo "Installed $version as $BIN_DIR/wrapt."
+  case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *) echo "Your shell does not look there yet. For this terminal run: export PATH=\"$BIN_DIR:\$PATH\"" ;;
+  esac
+  have docker || echo "The server runs in Docker, which is not installed here: https://docs.docker.com/get-started/get-docker/"
+  echo "To start a new Wrapt server on this computer with Docker, run: wrapt server up"
+  echo "To move a server you already have to this version, run: wrapt server upgrade"
+}
+
+if [ "$cli_only" = yes ]; then
+  install_cli
+  exit 0
 fi
+
+# The bundle's file name carries the version: wrapt-desktop-<version>-<target>.<ext>.
+bundle=$(listed "wrapt-desktop-.*-${target}[.]$ext")
+if [ -z "$bundle" ]; then
+  if [ "$os" = Darwin ]; then
+    echo "There is no Mac app yet: it is released once it is signed. This installs the command line instead."
+  else
+    echo "This release has no desktop app for this computer. This installs the command line instead."
+  fi
+  install_cli
+  exit 0
+fi
+
+# Root rights are needed only for the .deb path.
+sudo_cmd=
+if [ "$mode" = deb ]; then
+  if [ "$(id -u)" != 0 ]; then
+    if have sudo; then
+      sudo_cmd=sudo
+    else
+      die "installing needs administrator rights; run this as root or install sudo"
+    fi
+  fi
+fi
+
+fetch_checked "$bundle"
 
 # --- Install ----------------------------------------------------------------------------------
 

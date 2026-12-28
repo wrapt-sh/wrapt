@@ -19,7 +19,7 @@ BIN="$T/bin"
 SYS="$T/sys"
 mkdir -p "$BIN" "$SYS"
 for tool in awk grep sed mktemp cp rm mkdir chmod cat dirname basename head tail sort tr cut \
-  env date wc ls mv touch shasum sha256sum printf sleep; do
+  env date wc ls mv touch shasum sha256sum printf sleep tar gzip; do
   real=$(command -v "$tool" 2>/dev/null || true)
   case "$real" in /*) ln -s "$real" "$SYS/$tool" ;; esac
 done
@@ -77,15 +77,38 @@ for f in "wrapt-desktop-$V-aarch64-apple-darwin.dmg" "wrapt-desktop-$V-x86_64-ap
   "wrapt-desktop-$V-x86_64-unknown-linux-gnu.deb" "wrapt-desktop-$V-x86_64-unknown-linux-gnu.AppImage"; do
   mk "$f"
 done
-(cd "$SERVE" && for f in wrapt-desktop-*; do sum "$f" | awk '{print $1 "  " $2}'; done > SHA256SUMS)
+# The command line, as `cargo xtask dist` packs it: one top folder named like the archive.
+# mk_cli <folder> <target> <version> <exit code of the program>
+mk_cli() {
+  top="wrapt-$3-$2"
+  mkdir -p "$T/pack/$top"
+  printf '#!/bin/sh\n[ "%s" = 0 ] || { echo "GLIBC_9.99 not found" >&2; exit %s; }\necho "wrapt %s"\n' "$4" "$4" "$3" > "$T/pack/$top/wrapt"
+  chmod 755 "$T/pack/$top/wrapt"
+  echo licence > "$T/pack/$top/LICENSE"
+  tar -C "$T/pack" -czf "$1/$top.tar.gz" "$top"
+  rm -rf "$T/pack"
+}
+for t in aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+  mk_cli "$SERVE" "$t" "$V" 0
+  mk "wrapt-server-$V-$t.tar.gz"
+done
+sums() { (cd "$1" && for f in wrapt-*; do sum "$f" | awk '{print $1 "  " $2}'; done > SHA256SUMS); }
+sums "$SERVE"
 BASE="file://$SERVE"
+# A release as it is until the Mac app is signed: every archive, and no .dmg.
+NOMAC="$T/serve-nomac"
+mkdir -p "$NOMAC"
+cp "$SERVE"/wrapt-* "$NOMAC/"
+rm "$NOMAC"/*.dmg
+sums "$NOMAC"
 
 # --- Runner -----------------------------------------------------------------------------------
 
 # run_case <name> <os> <arch>. Knobs (set in the environment of the call; they are reset after):
-# WITH_BREW=1, OSREL=<text>, UID_=<number>, PG17=0|1, NO_SUDO=1, BASE_OVERRIDE=<url>.
+# WITH_BREW=1, OSREL=<text>, UID_=<number>, PG17=0|1, NO_SUDO=1, BASE_OVERRIDE=<url>, ARG=<argument
+# of the installer>, OLD=1 (an older wrapt is installed), ON_PATH=1 (the bin folder is on PATH).
 # Sets OUT, RC, LOG, APPS and BINDIR.
-WITH_BREW=0 OSREL='' UID_=1000 PG17=1 NO_SUDO=0 BASE_OVERRIDE=''
+WITH_BREW=0 OSREL='' UID_=1000 PG17=1 NO_SUDO=0 BASE_OVERRIDE='' ARG='' OLD=0 ON_PATH=0
 run_case() {
   name=$1 os=$2 arch=$3
   case_dir="$T/case-$name"
@@ -94,6 +117,9 @@ run_case() {
   APPS="$case_dir/apps" BINDIR="$case_dir/bindir" LOG="$case_dir/log"
   : > "$LOG"
   printf '%s\n' "$OSREL" > "$case_dir/os-release"
+  if [ "$OLD" = 1 ]; then echo old > "$BINDIR/wrapt"; fi
+  path="$case_dir/fakes:$SYS"
+  if [ "$ON_PATH" = 1 ]; then path="$BINDIR:$path"; fi
   # The case's PATH holds the fakes and a few real tools; brew and sudo only when the case wants them.
   for f in "$BIN"/*; do
     b=$(basename "$f")
@@ -103,13 +129,13 @@ run_case() {
   done
   OUT=$(
     env -i \
-      PATH="$case_dir/fakes:$SYS" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" \
+      PATH="$path" HOME="$case_dir/home" TMPDIR="$case_dir/tmp" \
       FAKE_OS="$os" FAKE_ARCH="$arch" FAKE_LOG="$LOG" FAKE_UID="$UID_" FAKE_PG17="$PG17" \
       WRAPT_INSTALL_BASE_URL="${BASE_OVERRIDE:-$BASE}" \
       WRAPT_INSTALL_APPLICATIONS="$APPS" WRAPT_INSTALL_BIN_DIR="$BINDIR" \
       WRAPT_INSTALL_OS_RELEASE="$case_dir/os-release" \
       WRAPT_INSTALL_PGDG_SCRIPT="$BIN/pgdg-setup" \
-      /bin/sh "$INSTALL" 2>&1
+      /bin/sh "$INSTALL" ${ARG:+"$ARG"} 2>&1
   )
   RC=$?
 }
@@ -192,7 +218,7 @@ expect mismatch-brew "brew not run" 'log_lacks "brew install"'
 done_case "A checksum mismatch is refused and installs nothing"
 
 # 6. Unsupported architecture and operating system.
-run_case arch Linux aarch64
+run_case arch Linux armv7l
 expect arch "non-zero exit" '[ "$RC" != 0 ]'
 expect arch "says not supported" 'echo "$OUT" | grep -q "not supported"'
 expect arch "nothing downloaded" '[ ! -s "$LOG" ]'
@@ -221,7 +247,60 @@ expect noadmin "says administrator rights" 'echo "$OUT" | grep -q "administrator
 expect noadmin "nothing installed" 'log_lacks apt-get'
 done_case "Missing administrator rights are refused"
 
-# 9. User-visible text names no internal packages.
+# 9. The command line alone (--cli): for a server, where a desktop app has no place.
+OSREL='ID=ubuntu
+ID_LIKE=debian' NO_SUDO=1 ARG=--cli run_case cli Linux x86_64
+expect cli "exit 0" '[ "$RC" = 0 ]'
+expect cli "wrapt installed" '[ "$("$BINDIR/wrapt" --version)" = "wrapt $V" ]'
+expect cli "the wrapt archive, not another one" 'log_has "/wrapt-$V-x86_64-unknown-linux-gnu.tar.gz"'
+expect cli "no desktop app, no apt, no sudo" 'log_lacks wrapt-desktop && log_lacks apt-get && log_lacks sudo'
+expect cli "names the next command" 'echo "$OUT" | grep -q "wrapt server up"'
+expect cli "says how to reach it" 'echo "$OUT" | grep -q "$BINDIR" && echo "$OUT" | grep -q PATH'
+OLD=1 ON_PATH=1 ARG=--cli run_case cli-again Linux aarch64
+expect cli-again "exit 0" '[ "$RC" = 0 ]'
+expect cli-again "the new one replaced the old one" '[ "$("$BINDIR/wrapt" --version)" = "wrapt $V" ]'
+expect cli-again "arm archive" 'log_has "aarch64-unknown-linux-gnu.tar.gz"'
+expect cli-again "no word about PATH" '! echo "$OUT" | grep -q PATH'
+expect cli-again "nothing else left in the folder" '[ "$(ls -A "$BINDIR")" = wrapt ]'
+done_case "--cli installs the command line only, and again over an older one"
+
+# 10. No desktop app for this computer in the release: the command line, and plain words about it.
+BASE_OVERRIDE="file://$NOMAC" WITH_BREW=1 run_case mac-noapp Darwin arm64
+expect mac-noapp "exit 0" '[ "$RC" = 0 ]'
+expect mac-noapp "wrapt installed" '[ "$("$BINDIR/wrapt" --version)" = "wrapt $V" ]'
+expect mac-noapp "says there is no Mac app yet" 'echo "$OUT" | grep -q "no Mac app yet"'
+expect mac-noapp "names the next command and Docker" 'echo "$OUT" | grep -q "wrapt server up" && echo "$OUT" | grep -q Docker'
+expect mac-noapp "nothing of the app" 'log_lacks brew && log_lacks hdiutil && log_lacks "^open"'
+run_case linux-arm Linux aarch64
+expect linux-arm "exit 0" '[ "$RC" = 0 ]'
+expect linux-arm "wrapt installed" '[ -x "$BINDIR/wrapt" ]'
+expect linux-arm "says there is no desktop app for it" 'echo "$OUT" | grep -q "no desktop app for this computer"'
+done_case "Without a desktop app for the computer the command line is installed, and it says so"
+
+# 11. The command line is refused when it is not the released one or does not start here.
+BADCLI="$T/serve-badcli"
+mkdir -p "$BADCLI"
+cp "$NOMAC"/* "$BADCLI/"
+echo tampered > "$BADCLI/wrapt-$V-aarch64-apple-darwin.tar.gz"
+BASE_OVERRIDE="file://$BADCLI" OLD=1 run_case cli-mismatch Darwin arm64
+expect cli-mismatch "non-zero exit" '[ "$RC" != 0 ]'
+expect cli-mismatch "says checksum mismatch" 'echo "$OUT" | grep -q "checksum mismatch"'
+expect cli-mismatch "the old one stays" '[ "$(cat "$BINDIR/wrapt")" = old ]'
+OLDOS="$T/serve-oldos"
+mkdir -p "$OLDOS"
+mk_cli "$OLDOS" x86_64-unknown-linux-gnu "$V" 1
+sums "$OLDOS"
+BASE_OVERRIDE="file://$OLDOS" OLD=1 ARG=--cli run_case cli-oldos Linux x86_64
+expect cli-oldos "non-zero exit" '[ "$RC" != 0 ]'
+expect cli-oldos "says it does not run here, and where it does" 'echo "$OUT" | grep -q "does not run on this computer" && echo "$OUT" | grep -q "GLIBC_9.99" && echo "$OUT" | grep -q "Ubuntu"'
+expect cli-oldos "the old one stays" '[ "$(cat "$BINDIR/wrapt")" = old ]'
+ARG=--clu run_case badarg Linux x86_64
+expect badarg "non-zero exit" '[ "$RC" != 0 ]'
+expect badarg "names the argument" 'echo "$OUT" | grep -q -- "--clu"'
+expect badarg "nothing downloaded" '[ ! -s "$LOG" ]'
+done_case "A command line that is not the released one, or does not start, is refused"
+
+# 12. User-visible text names no internal packages.
 if grep -nE 'OV[0-9]|ADR-[0-9]' "$INSTALL" >/dev/null; then
   fail text "install.sh names an internal package or ADR"
 fi
