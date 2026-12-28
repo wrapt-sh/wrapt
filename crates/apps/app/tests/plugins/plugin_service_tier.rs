@@ -24,7 +24,7 @@ const MARKET: &str = "example-market";
 const ID: &str = "acme-sync";
 const HOST: &str = "localhost:5173";
 
-struct Browser {
+pub(crate) struct Browser {
     cookie: String,
     csrf: String,
 }
@@ -36,7 +36,13 @@ impl Browser {
         Self { cookie, csrf }
     }
 
-    fn request(&self, method: &str, path: &str, body: Option<&Value>, key: &str) -> Request<Body> {
+    pub(crate) fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        key: &str,
+    ) -> Request<Body> {
         let b = Request::builder()
             .method(method)
             .uri(path)
@@ -62,7 +68,12 @@ fn json_body(b: axum::http::request::Builder, body: Option<&Value>) -> Request<B
 }
 
 /// A request with the plugin token as bearer on the public listener.
-fn as_plugin(token: &str, method: &str, path: &str, body: Option<&Value>) -> Request<Body> {
+pub(crate) fn as_plugin(
+    token: &str,
+    method: &str,
+    path: &str,
+    body: Option<&Value>,
+) -> Request<Body> {
     let b = Request::builder()
         .method(method)
         .uri(path)
@@ -73,7 +84,7 @@ fn as_plugin(token: &str, method: &str, path: &str, body: Option<&Value>) -> Req
     json_body(b, body)
 }
 
-async fn call(app: &HttpApp, req: Request<Body>) -> (u16, Value) {
+pub(crate) async fn call(app: &HttpApp, req: Request<Body>) -> (u16, Value) {
     let res = send(app, req, None).await;
     let status = res.status().as_u16();
     (status, body_json(res).await)
@@ -83,10 +94,10 @@ async fn status_of(app: &HttpApp, req: Request<Body>) -> u16 {
     send(app, req, None).await.status().as_u16()
 }
 
-struct World {
-    t: TestApp,
-    app: HttpApp,
-    maya: Browser,
+pub(crate) struct World {
+    pub(crate) t: TestApp,
+    pub(crate) app: HttpApp,
+    pub(crate) maya: Browser,
     fx: market::Fixture,
     _svc: String,
 }
@@ -100,6 +111,11 @@ async fn world() -> World {
 }
 
 async fn world_with(permissions: Value) -> World {
+    world_of(|release| release.permissions(permissions)).await
+}
+
+/// A world whose marketplace offers one release of the service plugin, as `shape` makes it.
+pub(crate) async fn world_of(shape: impl FnOnce(market::Release) -> market::Release) -> World {
     // The signing secret is sealed with the integrations vault: it needs a master key
     // (base64 of 32 fictional bytes).
     let test = wrapt_testkit::TestDb::new().await.unwrap();
@@ -137,11 +153,9 @@ async fn world_with(permissions: Value) -> World {
     assert!(status < 300, "{status} {body}");
     let fx = market::Fixture::new();
     let service_endpoint = "http://127.0.0.1:9".to_owned();
-    let release = fx.release(
-        market::Release::service(ID, "1.0.0", &service_endpoint)
-            .compat(">=0.1, <2")
-            .permissions(permissions),
-    );
+    let release = fx.release(shape(
+        market::Release::service(ID, "1.0.0", &service_endpoint).compat(">=0.1, <2"),
+    ));
     let opts = market::IndexOpts::signed(MARKET, &fx.key);
     fx.publish(&opts, vec![fx.entry(&[&release])]);
     let (status, body) = call(
@@ -169,7 +183,7 @@ async fn world_with(permissions: Value) -> World {
 }
 
 /// Plans and installs the plugin as the admin; returns the install answer's plugin object.
-async fn install(w: &World) -> Value {
+pub(crate) async fn install(w: &World) -> Value {
     let (status, plan) = call(
         &w.app,
         w.maya.request(

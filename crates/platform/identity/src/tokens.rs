@@ -35,12 +35,11 @@ pub(crate) const PLUGIN_PREFIX: &str = "hrn_plg_";
 /// The module of the internal sandbox API's permission; it belongs to a service account alone.
 pub(crate) const SANDBOX_MODULE: &str = "sandbox";
 
-/// The Directory's module: this release parses its scopes but never stores one (DR5a).
+/// The Directory's module: only a plugin account holds its scopes (ADR-0126).
 pub(crate) const DIRECTORY_MODULE: &str = "directory";
 
-/// Whether `module` is a module no preset, consent list or stored scope list may name in this
-/// release: `sandbox` (a service-account scope) and `directory` (not storable until the release
-/// before it can read it).
+/// Whether `module` is a module no preset, consent list or token of a person or an agent may
+/// name: `sandbox` (a service-account scope) and `directory` (a plugin account's).
 pub(crate) fn is_unlisted_module(module: &str) -> bool {
     module == SANDBOX_MODULE || module == DIRECTORY_MODULE
 }

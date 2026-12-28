@@ -25821,6 +25821,51 @@
         }
       }
     },
+    "/api/v1/directory/{ref}/attributes": {
+      "patch": {
+        "tags": [
+          "directory"
+        ],
+        "summary": "Sets fields of the calling plugin on a person, an organization or a product account. Only the\ntoken of a plugin that runs as its own service may call it, with `directory:write` and only\nfor fields the plugin's approved manifest declares. A value that does not fit its field is 422\nwith a pointer to the field, and then nothing is set. 409 with the `reason` `merged` or\n`trashed` for a record that is gone.",
+        "operationId": "directory_set_attributes",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "description": "A person or organization key, `P-n` or `C-n`, or an account's, `<namespace>:<account id>`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DirectoryFieldsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The plugin's fields on the record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryFields"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/directory/{ref}/candidates": {
       "get": {
         "tags": [
@@ -68216,9 +68261,17 @@
         "type": "object",
         "description": "A product account of an organization.",
         "required": [
-          "sources"
+          "sources",
+          "attributes"
         ],
         "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryAttribute"
+            },
+            "description": "The fields plugins added to the account."
+          },
           "hidden": {
             "oneOf": [
               {
@@ -68243,6 +68296,50 @@
               "null"
             ],
             "description": "The account key (`toucan:ws_88`); `null` when hidden."
+          }
+        }
+      },
+      "DirectoryAttribute": {
+        "type": "object",
+        "description": "A field a plugin added.",
+        "required": [
+          "key",
+          "label",
+          "source"
+        ],
+        "properties": {
+          "hidden": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryHidden",
+                "description": "What opens a hidden value."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "`<plugin>.<field>`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What people read (the key, when the plugin no longer declares the field)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DirectorySource",
+            "description": "The plugin that set it."
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`text`, `number`, `date`, `select`, `multi_select`, `user`, `ref`, `url` or `checkbox`;\n`null` when the plugin no longer declares the field."
+          },
+          "value": {
+            "description": "The value; `null` when the reader does not hold its data class."
           }
         }
       },
@@ -68290,6 +68387,45 @@
           }
         }
       },
+      "DirectoryFields": {
+        "type": "object",
+        "description": "A plugin's own fields on a record.",
+        "required": [
+          "ref",
+          "attributes"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryAttribute"
+            },
+            "description": "The fields the plugin set there."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The record."
+          }
+        }
+      },
+      "DirectoryFieldsBody": {
+        "type": "object",
+        "description": "The body of `PATCH /directory/{ref}/attributes`.",
+        "required": [
+          "attributes"
+        ],
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "description": "The plugin's own fields by key, `<plugin>.<field>`; `null` removes one, and a field left\nout stays as it is.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "DirectoryHidden": {
         "type": "object",
         "description": "What a reader would need to hold to see a value or a name: the data classes of its current\nassertions.",
@@ -68330,6 +68466,13 @@
             "type": "string",
             "description": "`email`, `domain`, or the kind a plugin registered."
           },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What people read for a kind a plugin registered; `null` for `email` and `domain`."
+          },
           "primary": {
             "type": "boolean",
             "description": "Whether it is the record's primary identifier of its kind."
@@ -68363,7 +68506,7 @@
               "string",
               "null"
             ],
-            "description": "The field, for `field`."
+            "description": "The field, for `field`; its key, for `attribute`."
           },
           "id": {
             "type": [
@@ -68371,7 +68514,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The row, for every table but `field`."
+            "description": "The row, for every table but `attribute` and `field`."
           },
           "reason": {
             "type": "string",
@@ -68379,7 +68522,7 @@
           },
           "table": {
             "type": "string",
-            "description": "`identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link` or\n`field`."
+            "description": "`identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link`,\n`attribute` (a field a plugin added) or `field`."
           }
         }
       },
@@ -68607,6 +68750,7 @@
           "status",
           "known_to",
           "identifiers",
+          "attributes",
           "relations",
           "people",
           "accounts",
@@ -68620,6 +68764,13 @@
               "$ref": "#/components/schemas/DirectoryAccount"
             },
             "description": "An organization's product accounts; empty for a person."
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectoryAttribute"
+            },
+            "description": "The fields plugins added, in key order."
           },
           "can_merge": {
             "type": "boolean",
@@ -68830,7 +68981,8 @@
           "assertions",
           "relations",
           "graph_links",
-          "aliases"
+          "aliases",
+          "attributes"
         ],
         "properties": {
           "aliases": {
@@ -68842,6 +68994,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Identifier and relation assertions reopened."
+          },
+          "attributes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Fields that plugins added, given back to the record that came back."
           },
           "graph_links": {
             "type": "integer",

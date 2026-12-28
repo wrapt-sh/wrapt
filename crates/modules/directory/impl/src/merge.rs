@@ -652,26 +652,6 @@ impl DirectoryMerger {
         }
     }
 
-    /// Refuses a merge in an archived project (`Refused("project_archived")`).
-    async fn writable(&self, cx: &Ctx, project: Uuid) -> Result<(), DirectoryError> {
-        let Some(projects) = self.projects.as_deref() else {
-            return Ok(());
-        };
-        if !cx.principal().projects.is_scoped() {
-            return Ok(());
-        }
-        let found = projects
-            .find(&project.to_string())
-            .await
-            .map_err(|_| DirectoryError::Unavailable)?;
-        match found {
-            Some(r) if r.project.status == ProjectStatus::Archived => {
-                Err(DirectoryError::Refused("project_archived".to_owned()))
-            }
-            _ => Ok(()),
-        }
-    }
-
     /// Administrators only, never an agent.
     pub(crate) fn admin_only(cx: &Ctx) -> Result<(), DirectoryError> {
         let p = cx.principal();
@@ -707,7 +687,7 @@ impl DirectoryMerger {
             return Err(DirectoryError::NotFound);
         }
         for r in &rows {
-            self.writable(cx, r.project).await?;
+            writable(self.projects.as_deref(), cx, r.project).await?;
             let visibility = AuthzVisibility::parse(&r.visibility)
                 .ok_or_else(|| DirectoryError::Internal("visibility".to_owned()))?;
             let data_class = r
@@ -786,6 +766,30 @@ impl DirectoryMerger {
         }
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)
+    }
+}
+
+/// Refuses a write in an archived project (`Refused("project_archived")`).
+pub(crate) async fn writable(
+    projects: Option<&dyn ProjectDirectory>,
+    cx: &Ctx,
+    project: Uuid,
+) -> Result<(), DirectoryError> {
+    let Some(projects) = projects else {
+        return Ok(());
+    };
+    if !cx.principal().projects.is_scoped() {
+        return Ok(());
+    }
+    let found = projects
+        .find(&project.to_string())
+        .await
+        .map_err(|_| DirectoryError::Unavailable)?;
+    match found {
+        Some(r) if r.project.status == ProjectStatus::Archived => {
+            Err(DirectoryError::Refused("project_archived".to_owned()))
+        }
+        _ => Ok(()),
     }
 }
 

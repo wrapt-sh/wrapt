@@ -45,6 +45,7 @@ mod meetings_plugin_states;
 mod meta_ads_plugin_states;
 mod notes_plugin_states;
 mod plugin_content_runtime;
+mod plugin_directory_fields;
 mod plugin_gating;
 mod plugin_harness_delivery;
 mod plugin_maintenance;

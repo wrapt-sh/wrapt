@@ -1,6 +1,6 @@
 //! The Directory's REST routes (ADR-0126 section 13, plan DR5c part 2) under `/api/v1/directory`:
-//! the peek of a person or an organization, its duplicate candidates, and the administrators'
-//! merge and undo. Authorization stays in the reads and in the merger; the handlers map their
+//! the peek of a person or an organization, its duplicate candidates, the administrators' merge
+//! and undo, and the fields a plugin that runs as its own service sets. Authorization stays in the reads and in the merger; the handlers map their
 //! failures to problems (ADR-0004).
 
 pub(crate) mod dto;
@@ -13,41 +13,69 @@ use utoipa_axum::routes;
 use wrapt_core::ErrorCode;
 use wrapt_db::Db;
 use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels};
+use wrapt_events::Events;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
+use wrapt_projects_api::ProjectDirectory;
 
+use crate::extensions::ExtensionCatalog;
+use crate::fields::{Denied, Door};
 use crate::peek::{Failed, Reader, is_admin};
 use dto::{
-    DirectoryCandidates, DirectoryMergeBody, DirectoryMergeDone, DirectoryPeek,
-    DirectoryUnmergeBody, DirectoryUnmergeDone,
+    DirectoryCandidates, DirectoryFields, DirectoryFieldsBody, DirectoryMergeBody,
+    DirectoryMergeDone, DirectoryPeek, DirectoryUnmergeBody, DirectoryUnmergeDone,
 };
 use merge::Refused;
 
 /// What the routes read from: the platform's database, the module whose access rules decide who
-/// may read a person or an organization, and the plugins' names and states.
+/// may read a person or an organization, the plugins' names and states, and what they add.
 #[derive(Clone)]
 pub struct DirectoryHttp {
     reader: Reader,
     merges: Arc<dyn DirectoryMerges>,
+    door: Door,
+}
+
+/// The handles [`DirectoryHttp`] is built from.
+pub struct DirectoryHttpDeps {
+    /// The platform's database.
+    pub db: Db,
+    /// The module whose access rules apply to people and organizations (the CRM's, as for the
+    /// merges).
+    pub access_module: String,
+    /// The plugins' names and states.
+    pub plugins: Arc<dyn PluginLabels>,
+    /// What the installed plugins add.
+    pub extensions: Arc<dyn ExtensionCatalog>,
+    /// The administrators' merge and undo.
+    pub merges: Arc<dyn DirectoryMerges>,
+    /// The platform's events: a plugin's fields announce the change of the record.
+    pub events: Events,
+    /// The registry that says whether a project is archived.
+    pub projects: Option<Arc<dyn ProjectDirectory>>,
+}
+
+impl std::fmt::Debug for DirectoryHttpDeps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectoryHttpDeps").finish_non_exhaustive()
+    }
 }
 
 impl DirectoryHttp {
-    /// The routes' dependencies. `access_module` is the module whose access rules apply to people
-    /// and organizations (the CRM's, as for the merges); `merges` is the administrators' merge
-    /// and undo.
+    /// The routes over `deps`.
     #[must_use]
-    pub fn new(
-        db: Db,
-        access_module: String,
-        plugins: Arc<dyn PluginLabels>,
-        merges: Arc<dyn DirectoryMerges>,
-    ) -> Self {
+    pub fn new(deps: DirectoryHttpDeps) -> Self {
         Self {
             reader: Reader {
-                db,
-                access_module,
-                plugins,
+                db: deps.db,
+                access_module: deps.access_module,
+                plugins: deps.plugins,
+                extensions: deps.extensions,
             },
-            merges,
+            merges: deps.merges,
+            door: Door {
+                events: deps.events,
+                projects: deps.projects,
+            },
         }
     }
 }
@@ -103,6 +131,29 @@ fn refused(refused: Refused) -> ApiError {
                 ApiError::from_code(ErrorCode::Internal)
             }
         },
+    }
+}
+
+fn denied(denied: Denied) -> ApiError {
+    match denied {
+        Denied::Forbidden(detail) => ApiError::from_code(ErrorCode::Forbidden).with_detail(detail),
+        Denied::NotFound => ApiError::from_code(ErrorCode::NotFound),
+        Denied::Fields(errors) => {
+            ApiError::from_code(ErrorCode::ValidationFailed).with_errors(errors)
+        }
+        Denied::Gone(reason) => ApiError::from_code(ErrorCode::Conflict)
+            .with_detail("The record was merged into another one or is in the trash.")
+            .with_extension("reason", reason),
+        Denied::Archived => ApiError::from_code(ErrorCode::ProjectArchived)
+            .with_extension("reason", "project_archived"),
+        Denied::Directory(DirectoryError::NotFound) => ApiError::from_code(ErrorCode::NotFound),
+        Denied::Directory(
+            DirectoryError::Fenced | DirectoryError::Unavailable | DirectoryError::Transient(_),
+        ) => ApiError::from_code(ErrorCode::ServiceUnavailable),
+        Denied::Directory(error) => {
+            tracing::error!(%error, "directory: a plugin's fields were not set");
+            ApiError::from_code(ErrorCode::Internal)
+        }
     }
 }
 
@@ -182,11 +233,34 @@ async fn post_unmerge(
         .map_err(refused)
 }
 
+/// Sets fields of the calling plugin on a person, an organization or a product account. Only the
+/// token of a plugin that runs as its own service may call it, with `directory:write` and only
+/// for fields the plugin's approved manifest declares. A value that does not fit its field is 422
+/// with a pointer to the field, and then nothing is set. 409 with the `reason` `merged` or
+/// `trashed` for a record that is gone.
+#[utoipa::path(patch, path = "/directory/{ref}/attributes", operation_id = "directory_set_attributes", tag = "directory",
+    params(("ref" = String, Path, description = "A person or organization key, `P-n` or `C-n`, or an account's, `<namespace>:<account id>`.")),
+    request_body = DirectoryFieldsBody,
+    responses((status = 200, description = "The plugin's fields on the record", body = DirectoryFields)))]
+async fn patch_attributes(
+    State(s): State<DirectoryHttp>,
+    cx: Ctx,
+    Path(reference): Path<String>,
+    Json(body): Json<DirectoryFieldsBody>,
+) -> Result<Json<DirectoryFields>, ApiError> {
+    s.reader
+        .set_fields(&s.door, &cx, &reference, &body.attributes)
+        .await
+        .map(Json)
+        .map_err(denied)
+}
+
 /// The Directory's routes, mounted at `/api/v1`.
 pub fn routes(http: DirectoryHttp) -> ApiRouter {
     let api = ApiRouter::<DirectoryHttp>::new()
         .routes(routes!(get_peek))
         .routes(routes!(get_candidates))
+        .routes(routes!(patch_attributes))
         .routes(routes!(post_merge))
         .routes(routes!(post_unmerge));
     ApiRouter::<DirectoryHttp>::new()

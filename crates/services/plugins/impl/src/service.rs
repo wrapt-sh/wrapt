@@ -185,6 +185,17 @@ pub(crate) fn is_http_service(row: &PluginRow) -> bool {
     row.tier == "service" && row.kind != "runner"
 }
 
+/// An installed plugin, as [`Plugins::installed`] reads it.
+#[derive(Debug, Clone)]
+pub struct InstalledPlugin {
+    /// The plugin id.
+    pub id: String,
+    /// Its state.
+    pub state: PluginState,
+    /// The manifest of its installed version, unless it is first-party.
+    pub manifest: Option<Manifest>,
+}
+
 /// One of the changes of state.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -303,6 +314,34 @@ impl Plugins {
     pub(crate) async fn catalog(&self, tx: &mut Tx) -> Result<PluginCatalog, PluginsError> {
         let installed = repo::installed_manifests(tx).await.map_err(sqlx_err)?;
         Ok(self.deps.catalog.with_installed(&installed))
+    }
+
+    /// Every installed plugin with its state, and the stored manifest of a plugin that is not
+    /// first-party (the composition root embeds the others). One read, for what a request asks of
+    /// all plugins at once.
+    ///
+    /// # Errors
+    /// A database failure.
+    pub async fn installed(&self, cx: &Ctx) -> Result<Vec<InstalledPlugin>, PluginsError> {
+        let mut tx = self.begin(cx).await?;
+        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let mut manifests: std::collections::HashMap<String, serde_json::Value> =
+            repo::installed_manifests(&mut tx)
+                .await
+                .map_err(sqlx_err)?
+                .into_iter()
+                .collect();
+        tx.rollback().await.map_err(|e| db(&e))?;
+        Ok(rows
+            .into_iter()
+            .map(|r| InstalledPlugin {
+                state: PluginState::parse(&r.state).unwrap_or(PluginState::Disabled),
+                manifest: manifests
+                    .remove(&r.id)
+                    .and_then(|v| serde_json::from_value(v).ok()),
+                id: r.id,
+            })
+            .collect())
     }
 
     pub(crate) fn view(catalog: &PluginCatalog, row: &PluginRow) -> PluginView {
@@ -765,20 +804,27 @@ impl PluginsService for Plugins {
         if !blockers.is_empty() {
             return Err(PluginsError::PurgeBlocked(blockers));
         }
-        if let Some(handler) = self.deps.purges.get(id) {
+        let run = async |handler: &dyn wrapt_plugins_api::PluginPurge| {
             handler
                 .purge(PurgeCtx { plugin: id, cx })
                 .await
                 .map_err(|e| {
                     tracing::error!(plugin = id, error = %e, "plugin purge handler failed");
                     PluginsError::PurgeFailed
-                })?;
+                })
+        };
+        if let Some(handler) = self.deps.purges.get(id) {
+            run(handler.as_ref()).await?;
         } else if tier == "content" {
             // A content plugin has no tables: its data is the stored files (D14).
             self.purge_content(&mut tx, id).await?;
         } else if http_service {
             // A service plugin: its token (already revoked by the remove), documents, deliveries,
-            // credential links and health, then its stored files (PL8 D8).
+            // credential links and health, then its stored files (PL8 D8). What other plugins
+            // hold for it (its fields on people and organizations) goes first.
+            for handler in self.deps.purges.for_service_plugins() {
+                run(handler.as_ref()).await?;
+            }
             self.revoke_credentials(cx, &mut tx, id).await?;
             service_repo::purge_plugin_rows(&mut tx, id)
                 .await

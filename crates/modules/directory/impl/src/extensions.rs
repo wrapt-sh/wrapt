@@ -14,7 +14,7 @@ use uuid::Uuid;
 use wrapt_core::fields::{FieldDef, validate};
 use wrapt_core::{Ctx, FieldError};
 use wrapt_directory_api::{
-    AssertionMethod, DirectoryError, EntityUpdatedV1, IdentifiedEntity, PlaceIdentifier,
+    AssertionMethod, DirectoryError, EntityKind, EntityUpdatedV1, IdentifiedEntity, PlaceIdentifier,
 };
 use wrapt_plugin_sdk::directory::{
     Attribute, DirectoryEntity, IdentifierKind, ProvidesDirectory, ValueFormat,
@@ -54,10 +54,33 @@ pub trait ExtensionCatalog: Send + Sync {
     async fn installed(&self, cx: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError>;
 }
 
+/// The declaration's name of a merge entity.
+pub(crate) const fn entity_of(kind: EntityKind) -> DirectoryEntity {
+    match kind {
+        EntityKind::Person => DirectoryEntity::Person,
+        EntityKind::Organization => DirectoryEntity::Organization,
+    }
+}
+
 /// Whether `kind` was added by a plugin (`<plugin>.<name>`), and is not one of the Directory's
 /// own.
 pub(crate) fn is_added(kind: &str) -> bool {
     kind.contains('.')
+}
+
+impl PluginExtensions {
+    /// The declaration of the identifier kind `kind`, if it is this plugin's.
+    pub(crate) fn kind(&self, kind: &str) -> Option<&IdentifierKind> {
+        self.provides
+            .identifier_kinds
+            .iter()
+            .find(|k| k.kind == kind)
+    }
+
+    /// The declaration of the field `key`, if it is this plugin's.
+    pub(crate) fn attribute(&self, key: &str) -> Option<&Attribute> {
+        self.provides.attributes.iter().find(|a| a.key == key)
+    }
 }
 
 /// The plugin that owns an added kind or field: its namespace.

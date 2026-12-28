@@ -1790,7 +1790,7 @@ async fn purge_entity(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done
 /// source goes with its rows: its graph entity is deleted and purged in the Directory's scope
 /// and the unadopted legacy CRM rows the Directory wrote for it are deleted too (the CRM's own
 /// rows, which carry another origin, are never touched).
-async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>) -> Done<()> {
+pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>) -> Done<()> {
     let c: &mut PgConnection = tx;
     for sql in [
         "DELETE FROM directory.identifier_assertion WHERE source_plugin = $1",

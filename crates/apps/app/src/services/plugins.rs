@@ -5,7 +5,8 @@
 //! The purge safeguards ask the privacy service; a plugin without a purge handler is refused
 //! (`plugin_purge_unsupported`) until its module registers one.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use wrapt_core::Ctx;
@@ -148,6 +149,23 @@ const MANIFESTS: &[&str] = &[
 pub fn first_party_catalog() -> PluginCatalog {
     PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
         .unwrap_or_else(|e| unreachable!("an embedded first-party manifest is invalid: {e}"))
+}
+
+/// What each first-party plugin adds to the Directory (`provides.directory`), by plugin id; a
+/// plugin that adds nothing is left out.
+pub(crate) fn first_party_directory()
+-> &'static BTreeMap<String, wrapt_plugin_sdk::directory::ProvidesDirectory> {
+    static DECLARED: LazyLock<BTreeMap<String, wrapt_plugin_sdk::directory::ProvidesDirectory>> =
+        LazyLock::new(|| {
+            let options = wrapt_plugin_sdk::manifest::Options { first_party: true };
+            MANIFESTS
+                .iter()
+                .filter_map(|text| wrapt_plugin_sdk::manifest::parse_with(text, &options).ok())
+                .map(|m| (m.plugin.id, m.provides.directory))
+                .filter(|(_, provides)| !provides.is_empty())
+                .collect()
+        });
+    &DECLARED
 }
 
 /// The service's migrator and routes.

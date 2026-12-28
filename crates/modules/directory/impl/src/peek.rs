@@ -7,10 +7,13 @@
 //!   else is "not found", so existence is not revealed.
 //! * **Redaction (section 9).** An identifier's value is visible when the reader holds the data
 //!   class of at least one current assertion of it; an assertion with no class counts as
-//!   `crm.pii`. A name follows the same rule over the entity's assertions (identifiers,
-//!   relations and attributes); an entity with no assertion shows its name, because the row's own
-//!   class was already checked when the row was opened. There is no field-level provenance for
+//!   `crm.pii`. A name follows the same rule over the entity's own assertions (addresses,
+//!   domains and relations); an entity with none shows its name, because the row's own class was
+//!   already checked when the row was opened. There is no field-level provenance for
 //!   `display_name` in the schema, so the entity's assertions stand for it.
+//! * **What plugins add** (section 7) is gated by the data class its plugin declared, and by
+//!   nothing else than the record when it declared none. It says nothing about the name: a
+//!   reader of a plugin's identifiers does not learn a name by it, and its class hides none.
 //! * **A merged-away record** is shown as it was: its rows closed by the merge (their `valid_to`
 //!   is the merge's `at`), and its name from the merge record's snapshot, because the merge
 //!   cleared the person's name.
@@ -32,10 +35,11 @@ use wrapt_db::{Db, Tx};
 use wrapt_directory_api::{EntityKind, PluginLabel, PluginLabels};
 
 use crate::SCHEMA;
+use crate::extensions::{ExtensionCatalog, PluginExtensions, is_added};
 use crate::http::dto::{
-    DirectoryAccount, DirectoryCandidate, DirectoryHidden, DirectoryIdentifier, DirectoryKnownTo,
-    DirectoryMerge, DirectoryMergedInto, DirectoryPeek, DirectoryPluginName, DirectoryRelated,
-    DirectoryRelation, DirectorySource,
+    DirectoryAccount, DirectoryAttribute, DirectoryCandidate, DirectoryHidden, DirectoryIdentifier,
+    DirectoryKnownTo, DirectoryMerge, DirectoryMergedInto, DirectoryPeek, DirectoryPluginName,
+    DirectoryRelated, DirectoryRelation, DirectorySource,
 };
 
 /// The plugins that move facets on a merge (ADR-0126 section 8).
@@ -78,18 +82,19 @@ pub(crate) struct Reader {
     pub(crate) db: Db,
     pub(crate) access_module: String,
     pub(crate) plugins: Arc<dyn PluginLabels>,
+    pub(crate) extensions: Arc<dyn ExtensionCatalog>,
 }
 
 /// A person's or an organization's row, as the peek reads it.
-struct Entity {
-    id: Uuid,
+pub(crate) struct Entity {
+    pub(crate) id: Uuid,
     kind: EntityKind,
     number: i64,
-    project: Uuid,
+    pub(crate) project: Uuid,
     visibility: String,
     acl: Vec<Uuid>,
     data_class: Option<String>,
-    status: String,
+    pub(crate) status: String,
     name: Option<String>,
     sources: Vec<String>,
 }
@@ -162,7 +167,7 @@ fn entity(row: &PgRow, kind: EntityKind) -> Result<Entity, sqlx::Error> {
 const ENTITY_COLUMNS: &str = "id, number, project_id, visibility, acl_principals, data_class, \
                               status, sources";
 
-async fn entity_by_number(
+pub(crate) async fn row_by_number(
     c: &mut PgConnection,
     kind: EntityKind,
     number: i64,
@@ -217,7 +222,7 @@ async fn id_of(
 }
 
 /// Whether `p` may read `e`: the call and the resource the merger builds.
-fn may_read(p: &Principal, module: &str, e: &Entity) -> bool {
+pub(crate) fn may_read(p: &Principal, module: &str, e: &Entity) -> bool {
     let Some(visibility) = AuthzVisibility::parse(&e.visibility) else {
         return false;
     };
@@ -252,8 +257,8 @@ fn held(alias: &str) -> String {
     )
 }
 
-/// The data class ids of the current assertions of each entity: identifiers, relations (both
-/// ends) and attributes. An assertion with no class is `None`.
+/// The data class ids of the current assertions of each entity: identifiers and relations (both
+/// ends), without what plugins added. An assertion with no class is `None`.
 type Classes = HashMap<Uuid, Vec<Option<String>>>;
 
 async fn classes_of(
@@ -265,12 +270,12 @@ async fn classes_of(
     if ids.is_empty() {
         return Ok(out);
     }
-    let (i, a, r, x) = (held("i"), held("a"), held("r"), held("x"));
+    let (i, a, r) = (held("i"), held("a"), held("r"));
     let rows = sqlx::query(AssertSqlSafe(format!(
         "SELECT t.id, t.class FROM ( \
            SELECT i.entity_id AS id, a.data_class AS class FROM directory.identifier i \
              JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
-             WHERE i.entity_id = ANY($1) AND {i} AND {a} \
+             WHERE i.entity_id = ANY($1) AND i.kind NOT LIKE '%.%' AND {i} AND {a} \
            UNION ALL \
            SELECT r.from_id, a.data_class FROM directory.relation r \
              JOIN directory.relation_assertion a ON a.relation_id = r.id \
@@ -279,9 +284,6 @@ async fn classes_of(
            SELECT r.to_id, a.data_class FROM directory.relation r \
              JOIN directory.relation_assertion a ON a.relation_id = r.id \
              WHERE r.to_id = ANY($1) AND {r} AND {a} \
-           UNION ALL \
-           SELECT x.entity_id, x.data_class FROM directory.attribute x \
-             WHERE x.entity_id = ANY($1) AND {x} \
          ) t"
     )))
     .bind(ids)
@@ -319,6 +321,15 @@ fn hidden(classes: DataClassSet, asserted: &[Option<String>]) -> Option<Director
     Some(DirectoryHidden {
         needs: needs.into_iter().collect(),
     })
+}
+
+/// As [`hidden`], for a value a plugin added: with no declared class, whoever opens the record
+/// sees it.
+fn hidden_added(classes: DataClassSet, asserted: &[Option<String>]) -> Option<DirectoryHidden> {
+    if asserted.iter().any(Option::is_none) {
+        return None;
+    }
+    hidden(classes, asserted)
 }
 
 /// A relation is listed only when the reader holds the class of at least one of its current
@@ -409,22 +420,23 @@ impl Labels {
             .map_or_else(|| "purged".to_owned(), |l| l.state.clone())
     }
 
+    fn source(&self, a: &Assertion) -> DirectorySource {
+        DirectorySource {
+            plugin: a.plugin.clone(),
+            name: self.name(&a.plugin),
+            state: self.state(&a.plugin),
+            method: a.method.clone(),
+            since: a.since,
+        }
+    }
+
     fn sources(&self, asserted: &[Assertion]) -> Vec<DirectorySource> {
-        asserted
-            .iter()
-            .map(|a| DirectorySource {
-                plugin: a.plugin.clone(),
-                name: self.name(&a.plugin),
-                state: self.state(&a.plugin),
-                method: a.method.clone(),
-                since: a.since,
-            })
-            .collect()
+        asserted.iter().map(|a| self.source(a)).collect()
     }
 }
 
-struct Assertion {
-    plugin: String,
+pub(crate) struct Assertion {
+    pub(crate) plugin: String,
     method: String,
     class: Option<String>,
     since: Timestamp,
@@ -462,7 +474,47 @@ struct Rel {
 struct Facts {
     identifiers: Vec<Ident>,
     relations: Vec<Rel>,
-    attributes: Vec<(String, Option<String>)>,
+}
+
+/// A field a plugin added to `entity`.
+pub(crate) struct Attr {
+    entity: Uuid,
+    key: String,
+    value: serde_json::Value,
+    pub(crate) source: Assertion,
+}
+
+/// The fields of `ids` as they held at `as_of`, in key order.
+pub(crate) async fn attributes_of(
+    c: &mut PgConnection,
+    ids: &[Uuid],
+    as_of: Option<Timestamp>,
+) -> Result<Vec<Attr>, sqlx::Error> {
+    sqlx::query(AssertSqlSafe(format!(
+        "SELECT x.entity_id, x.key, x.value, x.source_plugin, x.method, x.data_class, \
+                x.valid_from FROM directory.attribute x \
+         WHERE x.entity_id = ANY($1) AND {} ORDER BY x.entity_id, x.key",
+        held("x")
+    )))
+    .bind(ids)
+    .bind(as_of)
+    .fetch_all(c)
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(Attr {
+            entity: row.try_get("entity_id")?,
+            key: row.try_get("key")?,
+            value: row.try_get("value")?,
+            source: Assertion {
+                plugin: row.try_get("source_plugin")?,
+                method: row.try_get("method")?,
+                class: row.try_get("data_class")?,
+                since: row.try_get("valid_from")?,
+            },
+        })
+    })
+    .collect()
 }
 
 async fn facts(
@@ -532,22 +584,9 @@ async fn facts(
         }
     }
 
-    let x = held("x");
-    let attributes = sqlx::query(AssertSqlSafe(format!(
-        "SELECT x.source_plugin, x.data_class FROM directory.attribute x \
-         WHERE x.entity_id = $1 AND {x}"
-    )))
-    .bind(id)
-    .bind(as_of)
-    .fetch_all(c)
-    .await?
-    .iter()
-    .map(|row| Ok((row.try_get("source_plugin")?, row.try_get("data_class")?)))
-    .collect::<Result<_, sqlx::Error>>()?;
     Ok(Facts {
         identifiers: identifiers.into_iter().map(|(_, i)| i).collect(),
         relations,
-        attributes,
     })
 }
 
@@ -589,6 +628,25 @@ fn normalized(column: &str) -> String {
     NORMALIZED.replace("{}", column)
 }
 
+/// A plugin's field as the reader sees it.
+fn attribute_view(
+    classes: DataClassSet,
+    labels: &Labels,
+    installed: &[PluginExtensions],
+    a: &Attr,
+) -> DirectoryAttribute {
+    let declared = installed.iter().find_map(|e| e.attribute(&a.key));
+    let gate = hidden_added(classes, std::slice::from_ref(&a.source.class));
+    DirectoryAttribute {
+        key: a.key.clone(),
+        label: declared.map_or_else(|| a.key.clone(), |d| d.label.clone()),
+        field_type: declared.map(|d| d.field_type.as_str().to_owned()),
+        value: gate.is_none().then(|| a.value.clone()),
+        hidden: gate,
+        source: labels.source(&a.source),
+    }
+}
+
 impl Reader {
     async fn begin(&self, cx: &Ctx) -> Result<Tx, Failed> {
         Tx::begin(&self.db, SCHEMA, cx)
@@ -606,6 +664,40 @@ impl Reader {
                 .map(|l| (l.id.clone(), l))
                 .collect(),
         )
+    }
+
+    /// The module whose access rules open a person or an organization for `p`: the Directory's own
+    /// for a plugin that runs as its own service (`directory:read` opens it, and so does
+    /// `crm:read`), the access module for everybody else.
+    pub(crate) fn module_for(&self, p: &Principal) -> &str {
+        if p.plugin_id.is_some() {
+            wrapt_directory_api::MODULE
+        } else {
+            &self.access_module
+        }
+    }
+
+    /// What the installed plugins add. Without an answer the values are shown under their keys.
+    async fn installed(&self, cx: &Ctx) -> Vec<PluginExtensions> {
+        self.extensions.installed(cx).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "directory: what plugins add is unavailable for the peek");
+            Vec::new()
+        })
+    }
+
+    /// `rows` as the caller sees them.
+    pub(crate) async fn attribute_views(&self, cx: &Ctx, rows: &[Attr]) -> Vec<DirectoryAttribute> {
+        if rows.is_empty() {
+            return Vec::new();
+        }
+        let labels = self
+            .labels(rows.iter().map(|a| a.source.plugin.clone()).collect())
+            .await;
+        let installed = self.installed(cx).await;
+        let classes = effective_classes(cx.principal());
+        rows.iter()
+            .map(|a| attribute_view(classes, &labels, &installed, a))
+            .collect()
     }
 
     /// The ids of the records of `kind` numbered `from` and `into`, each unless it was erased: the
@@ -688,9 +780,9 @@ impl Reader {
         let mut tx = self.begin(cx).await?;
         let out = async {
             let p = cx.principal();
-            let found = entity_by_number(&mut tx, kind, number).await?;
+            let found = row_by_number(&mut tx, kind, number).await?;
             let Some(e) =
-                found.filter(|e| e.status != "erased" && may_read(p, &self.access_module, e))
+                found.filter(|e| e.status != "erased" && may_read(p, self.module_for(p), e))
             else {
                 return Err(Failed::NotFound);
             };
@@ -714,9 +806,9 @@ impl Reader {
         let p = cx.principal();
         let classes = effective_classes(p);
         let admin = is_admin(cx);
-        let found = entity_by_number(c, kind, number).await?;
-        let Some(e) = found.filter(|e| e.status != "erased" && may_read(p, &self.access_module, e))
-        else {
+        let module = self.module_for(p);
+        let found = row_by_number(c, kind, number).await?;
+        let Some(e) = found.filter(|e| e.status != "erased" && may_read(p, module, e)) else {
             return Err(Failed::NotFound);
         };
 
@@ -765,7 +857,7 @@ impl Reader {
             .filter(|r| {
                 // The merge of a related record is shown even though it is merged away; an
                 // erased or trashed one never is.
-                r.status != "erased" && r.status != "trashed" && may_read(p, &self.access_module, r)
+                r.status != "erased" && r.status != "trashed" && may_read(p, module, r)
             })
             .map(|r| (r.id, r))
             .collect();
@@ -798,10 +890,16 @@ impl Reader {
             HashMap::new()
         };
 
+        // The fields plugins added to the record and to its accounts, in one read.
+        let mut with_fields: Vec<Uuid> = account_keys.keys().copied().collect();
+        with_fields.push(e.id);
+        let fields = attributes_of(c, &with_fields, as_of).await?;
+
         // The record's own name, as it was for a merged-away record.
         let own_classes: Vec<Option<String>> = facts
             .identifiers
             .iter()
+            .filter(|i| !is_added(&i.kind))
             .flat_map(|i| i.asserted.iter().map(|a| a.class.clone()))
             .chain(
                 facts
@@ -809,7 +907,6 @@ impl Reader {
                     .iter()
                     .flat_map(|r| r.asserted.iter().map(|a| a.class.clone())),
             )
-            .chain(facts.attributes.iter().map(|(_, class)| class.clone()))
             .collect();
         let own_name = e
             .name
@@ -828,10 +925,21 @@ impl Reader {
         for rel in &facts.relations {
             note(&rel.asserted);
         }
-        plugin_ids.extend(facts.attributes.iter().map(|(plugin, _)| plugin.clone()));
+        for a in fields.iter().filter(|a| a.entity == e.id) {
+            plugin_ids.insert(a.source.plugin.clone());
+        }
         let known: Vec<String> = plugin_ids.iter().cloned().collect();
+        plugin_ids.extend(fields.iter().map(|a| a.source.plugin.clone()));
         plugin_ids.extend(MOVERS.iter().map(|m| (*m).to_owned()));
         let labels = self.labels(plugin_ids).await;
+        let installed = self.installed(cx).await;
+        let fields_of = |id: Uuid| -> Vec<DirectoryAttribute> {
+            fields
+                .iter()
+                .filter(|a| a.entity == id)
+                .map(|a| attribute_view(classes, &labels, &installed, a))
+                .collect()
+        };
 
         let known_to = known
             .iter()
@@ -847,9 +955,21 @@ impl Reader {
             .map(|i| {
                 let classes_of_value: Vec<Option<String>> =
                     i.asserted.iter().map(|a| a.class.clone()).collect();
-                let gate = hidden(classes, &classes_of_value);
+                let added = is_added(&i.kind);
+                let gate = if added {
+                    hidden_added(classes, &classes_of_value)
+                } else {
+                    hidden(classes, &classes_of_value)
+                };
+                let label = added.then(|| {
+                    installed
+                        .iter()
+                        .find_map(|p| p.kind(&i.kind))
+                        .map_or_else(|| i.kind.clone(), |k| k.label.clone())
+                });
                 DirectoryIdentifier {
                     kind: i.kind.clone(),
+                    label,
                     value: gate.is_none().then(|| i.value.clone()),
                     primary: i.primary,
                     hidden: gate,
@@ -903,6 +1023,7 @@ impl Reader {
                     value: gate.is_none().then(|| key.clone()),
                     hidden: gate,
                     sources: labels.sources(&rel.asserted),
+                    attributes: fields_of(account),
                 });
             }
         }
@@ -981,6 +1102,7 @@ impl Reader {
             name_hidden,
             known_to,
             identifiers,
+            attributes: fields_of(e.id),
             relations,
             people,
             accounts,

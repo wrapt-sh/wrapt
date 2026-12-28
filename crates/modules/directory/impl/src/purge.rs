@@ -282,6 +282,57 @@ impl DirectoryPluginPurge {
     }
 }
 
+/// Deletes what a plugin that runs as its own service asserted in the Directory (its fields),
+/// with the records nothing else holds: such a plugin has no purge handler that could call
+/// `DirectoryWrites::purge_source`, so the plugins service calls this one in its purge.
+pub struct DirectoryServicePluginPurge {
+    db: Db,
+    graph: Graph,
+}
+
+impl std::fmt::Debug for DirectoryServicePluginPurge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectoryServicePluginPurge")
+            .finish_non_exhaustive()
+    }
+}
+
+impl DirectoryServicePluginPurge {
+    /// A handler over the database and the graph.
+    #[must_use]
+    pub const fn new(db: Db, graph: Graph) -> Self {
+        Self { db, graph }
+    }
+}
+
+#[async_trait]
+impl PluginPurge for DirectoryServicePluginPurge {
+    /// The plugin that holds the data; the purged one is in the context.
+    fn plugin(&self) -> &str {
+        PLUGIN
+    }
+
+    async fn purge(&self, ctx: PurgeCtx<'_>) -> Result<(), PurgeFailure> {
+        let mut tx = Tx::begin(&self.db, SCHEMA, ctx.cx).await.map_err(store)?;
+        // The shared erasure lock first, as `DirectoryWrites::purge_source` takes it.
+        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+            .execute(&mut *tx)
+            .await
+            .map_err(store)?;
+        let who = crate::writes::Who {
+            source: ctx.plugin,
+            actor: None,
+            emit: false,
+            out: std::sync::Mutex::new(Vec::new()),
+        };
+        crate::writes::purge_source(Some(&self.graph), &mut tx, &who)
+            .await
+            .map_err(|e| store(crate::writes::finish(e)))?;
+        tx.commit().await.map_err(store)
+    }
+}
+
 /// Clears the purge fence when the plugin is enabled again: only a fence set before the enable
 /// began, so a delayed enable cannot undo a later purge. Idempotent.
 ///

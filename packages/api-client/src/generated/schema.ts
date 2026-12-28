@@ -6566,6 +6566,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/directory/{ref}/attributes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Sets fields of the calling plugin on a person, an organization or a product account. Only the
+     *     token of a plugin that runs as its own service may call it, with `directory:write` and only
+     *     for fields the plugin's approved manifest declares. A value that does not fit its field is 422
+     *     with a pointer to the field, and then nothing is set. 409 with the `reason` `merged` or
+     *     `trashed` for a record that is gone.
+     */
+    patch: operations['directory_set_attributes'];
+    trace?: never;
+  };
   '/api/v1/directory/{ref}/candidates': {
     parameters: {
       query?: never;
@@ -20063,11 +20086,30 @@ export interface components {
     Direction: 'increase' | 'decrease';
     /** @description A product account of an organization. */
     DirectoryAccount: {
+      /** @description The fields plugins added to the account. */
+      attributes: components['schemas']['DirectoryAttribute'][];
       hidden?: components['schemas']['DirectoryHidden'] | null;
       /** @description The plugins that assert the link. */
       sources: components['schemas']['DirectorySource'][];
       /** @description The account key (`toucan:ws_88`); `null` when hidden. */
       value?: string | null;
+    };
+    /** @description A field a plugin added. */
+    DirectoryAttribute: {
+      hidden?: components['schemas']['DirectoryHidden'] | null;
+      /** @description `<plugin>.<field>`. */
+      key: string;
+      /** @description What people read (the key, when the plugin no longer declares the field). */
+      label: string;
+      /** @description The plugin that set it. */
+      source: components['schemas']['DirectorySource'];
+      /**
+       * @description `text`, `number`, `date`, `select`, `multi_select`, `user`, `ref`, `url` or `checkbox`;
+       *     `null` when the plugin no longer declares the field.
+       */
+      type?: string | null;
+      /** @description The value; `null` when the reader does not hold its data class. */
+      value?: unknown;
     };
     /** @description A possible duplicate (administrators only). */
     DirectoryCandidate: {
@@ -20083,6 +20125,23 @@ export interface components {
       /** @description At most 20. */
       candidates: components['schemas']['DirectoryCandidate'][];
     };
+    /** @description A plugin's own fields on a record. */
+    DirectoryFields: {
+      /** @description The fields the plugin set there. */
+      attributes: components['schemas']['DirectoryAttribute'][];
+      /** @description The record. */
+      ref: string;
+    };
+    /** @description The body of `PATCH /directory/{ref}/attributes`. */
+    DirectoryFieldsBody: {
+      /**
+       * @description The plugin's own fields by key, `<plugin>.<field>`; `null` removes one, and a field left
+       *     out stays as it is.
+       */
+      attributes: {
+        [key: string]: unknown;
+      };
+    };
     /**
      * @description What a reader would need to hold to see a value or a name: the data classes of its current
      *     assertions.
@@ -20096,6 +20155,8 @@ export interface components {
       hidden?: components['schemas']['DirectoryHidden'] | null;
       /** @description `email`, `domain`, or the kind a plugin registered. */
       kind: string;
+      /** @description What people read for a kind a plugin registered; `null` for `email` and `domain`. */
+      label?: string | null;
       /** @description Whether it is the record's primary identifier of its kind. */
       primary: boolean;
       /** @description The plugins that assert it. */
@@ -20105,18 +20166,18 @@ export interface components {
     };
     /** @description A row an undo left as it is now, because it changed after the merge (ids and the reason only). */
     DirectoryKept: {
-      /** @description The field, for `field`. */
+      /** @description The field, for `field`; its key, for `attribute`. */
       field?: string | null;
       /**
        * Format: uuid
-       * @description The row, for every table but `field`.
+       * @description The row, for every table but `attribute` and `field`.
        */
       id?: string | null;
       /** @description `changed_after_merge` or `deleted_after_merge`. */
       reason: string;
       /**
-       * @description `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link` or
-       *     `field`.
+       * @description `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link`,
+       *     `attribute` (a field a plugin added) or `field`.
        */
       table: string;
     };
@@ -20202,6 +20263,8 @@ export interface components {
     DirectoryPeek: {
       /** @description An organization's product accounts; empty for a person. */
       accounts: components['schemas']['DirectoryAccount'][];
+      /** @description The fields plugins added, in key order. */
+      attributes: components['schemas']['DirectoryAttribute'][];
       /** @description Whether the caller may merge this record into another. */
       can_merge: boolean;
       /** @description Possible duplicates; `null` unless the caller is an administrator. */
@@ -20295,6 +20358,11 @@ export interface components {
        * @description Identifier and relation assertions reopened.
        */
       assertions: number;
+      /**
+       * Format: int64
+       * @description Fields that plugins added, given back to the record that came back.
+       */
+      attributes: number;
       /**
        * Format: int64
        * @description Links moved back or re-inserted.
@@ -54213,6 +54281,34 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DirectoryPeek'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_set_attributes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A person or organization key, `P-n` or `C-n`, or an account's, `<namespace>:<account id>`. */
+        ref: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DirectoryFieldsBody'];
+      };
+    };
+    responses: {
+      /** @description The plugin's fields on the record */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryFields'];
         };
       };
       default: components['responses']['Problem'];

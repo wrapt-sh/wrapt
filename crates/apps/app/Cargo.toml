@@ -99,6 +99,7 @@ wrapt-privacy = { path = "../../services/privacy/impl" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-relocation = { path = "../../services/relocation/impl" }
 wrapt-relocation-api = { path = "../../services/relocation/api" }
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-plugins = { path = "../../services/plugins/impl" }
 wrapt-plugins-api = { path = "../../services/plugins/api" }
 wrapt-integrations-granola = { path = "../../services/integrations/granola" }
@@ -187,8 +188,6 @@ wrapt-integrations-google = { path = "../../services/integrations/google", featu
 wrapt-egress = { path = "../../sandbox/egress" }
 # `testing` lets the e2e test reach local upstreams through the address guard's exemption.
 wrapt-egress-api = { path = "../../services/egress/api", features = ["testing"] }
-# The first-party plugin manifests are checked against the composed app (tests/plugin_manifests.rs).
-wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 # OV4b: the paired-runner test signs `Wrapt-Runner-Proof` headers with a machine key.
 wrapt-runner-pairing = { path = "../../sandbox/pairing" }
 # OV4c: the loopback link test builds the machine's end of the link.

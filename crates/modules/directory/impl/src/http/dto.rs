@@ -55,6 +55,8 @@ pub(crate) struct DirectorySource {
 pub(crate) struct DirectoryIdentifier {
     /// `email`, `domain`, or the kind a plugin registered.
     pub(crate) kind: String,
+    /// What people read for a kind a plugin registered; `null` for `email` and `domain`.
+    pub(crate) label: Option<String>,
     /// The value; `null` when the reader holds no data class of its assertions.
     pub(crate) value: Option<String>,
     /// Whether it is the record's primary identifier of its kind.
@@ -63,6 +65,45 @@ pub(crate) struct DirectoryIdentifier {
     pub(crate) hidden: Option<DirectoryHidden>,
     /// The plugins that assert it.
     pub(crate) sources: Vec<DirectorySource>,
+}
+
+/// A field a plugin added.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub(crate) struct DirectoryAttribute {
+    /// `<plugin>.<field>`.
+    pub(crate) key: String,
+    /// What people read (the key, when the plugin no longer declares the field).
+    pub(crate) label: String,
+    /// `text`, `number`, `date`, `select`, `multi_select`, `user`, `ref`, `url` or `checkbox`;
+    /// `null` when the plugin no longer declares the field.
+    #[serde(rename = "type")]
+    pub(crate) field_type: Option<String>,
+    /// The value; `null` when the reader does not hold its data class.
+    pub(crate) value: Option<serde_json::Value>,
+    /// What opens a hidden value.
+    pub(crate) hidden: Option<DirectoryHidden>,
+    /// The plugin that set it.
+    pub(crate) source: DirectorySource,
+}
+
+/// The body of `PATCH /directory/{ref}/attributes`.
+#[derive(Debug, Clone, PartialEq, Deserialize, garde::Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DirectoryFieldsBody {
+    /// The plugin's own fields by key, `<plugin>.<field>`; `null` removes one, and a field left
+    /// out stays as it is.
+    #[garde(skip)]
+    pub(crate) attributes: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+/// A plugin's own fields on a record.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub(crate) struct DirectoryFields {
+    /// The record.
+    #[serde(rename = "ref")]
+    pub(crate) reference: String,
+    /// The fields the plugin set there.
+    pub(crate) attributes: Vec<DirectoryAttribute>,
 }
 
 /// A related person or organization.
@@ -87,7 +128,7 @@ pub(crate) struct DirectoryRelation {
 }
 
 /// A product account of an organization.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub(crate) struct DirectoryAccount {
     /// The account key (`toucan:ws_88`); `null` when hidden.
     pub(crate) value: Option<String>,
@@ -95,6 +136,8 @@ pub(crate) struct DirectoryAccount {
     pub(crate) hidden: Option<DirectoryHidden>,
     /// The plugins that assert the link.
     pub(crate) sources: Vec<DirectorySource>,
+    /// The fields plugins added to the account.
+    pub(crate) attributes: Vec<DirectoryAttribute>,
 }
 
 /// Where a merged-away record went.
@@ -154,7 +197,7 @@ pub(crate) struct DirectoryCandidates {
 }
 
 /// The peek of a person or an organization.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub(crate) struct DirectoryPeek {
     /// The key, `P-n` or `C-n`.
     #[serde(rename = "ref")]
@@ -173,6 +216,8 @@ pub(crate) struct DirectoryPeek {
     pub(crate) known_to: Vec<DirectoryKnownTo>,
     /// Current identifiers, each with the plugins that assert it.
     pub(crate) identifiers: Vec<DirectoryIdentifier>,
+    /// The fields plugins added, in key order.
+    pub(crate) attributes: Vec<DirectoryAttribute>,
     /// Relations from the record to people and organizations the reader may read.
     pub(crate) relations: Vec<DirectoryRelation>,
     /// An organization's people the reader may read (at most 50); empty for a person.
