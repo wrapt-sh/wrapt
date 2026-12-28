@@ -4,6 +4,7 @@ What people who use or run Wrapt will notice. The newest change comes first.
 
 ## Unreleased
 
+- **Contacts:** plugins can add their own identifiers, fields and sections to people, organizations and accounts. Revenue adds a company's Stripe customers and a Billing section, and Analytics adds the product users and accounts it knows of the contacts you already have. For now they are in the API answer of a contact (`GET /api/v1/directory/{ref}`). A plugin that runs as its own service sets its fields with the new permission `directory:write`.
 - **Installing:** `install.sh --cli` installs only the `wrapt` command line, which starts a server with Docker (`docs/self-hosting.md`). Without the option it does the same, because there is no desktop app until it is signed. On Windows, `install.ps1` says so and names the way through WSL 2.
 - **Upgrading your own server:** `wrapt server upgrade` downloads every image, the web app's included, before it changes anything, and refuses a version older than the running one. When it fails it says what still runs.
 - **Admin:** Users, Grants and the sign-in requests know everybody, not only the first 50 people.

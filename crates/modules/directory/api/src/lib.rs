@@ -8,6 +8,7 @@
 mod error;
 mod events;
 mod exports;
+mod extensions;
 mod lock;
 mod merges;
 mod mirror;
@@ -28,6 +29,9 @@ pub use exports::{
     AccountCompanyRow, CompanyBaseRow, CompanyDomainRow, DirectoryDimensionsPurge,
     DirectoryExports, ExportBatch, ExportCompanyStatus, ExportPage, MAX_EXPORT_PAGE, PersonKeyRow,
     ProjectCompanyDomainRow, RedirectRow,
+};
+pub use extensions::{
+    IdentifiedEntity, PlaceIdentifier, SectionField, SectionProvider, SectionValue,
 };
 pub use lock::MERGE_ERASURE_LOCK;
 pub use merges::DirectoryMerges;

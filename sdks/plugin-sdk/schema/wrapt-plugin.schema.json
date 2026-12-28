@@ -230,6 +230,9 @@
         },
         "capabilities": {
           "$ref": "#/$defs/stringList"
+        },
+        "directory": {
+          "$ref": "#/$defs/providesDirectory"
         }
       }
     },
@@ -712,6 +715,168 @@
     }
   ],
   "$defs": {
+    "directoryEntity": {
+      "type": "string",
+      "enum": [
+        "person",
+        "organization",
+        "account"
+      ]
+    },
+    "directoryKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z][a-z0-9_]*$",
+      "maxLength": 100
+    },
+    "directoryLabel": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "providesDirectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identifier_kinds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "entity",
+              "label",
+              "format"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/directoryKey"
+              },
+              "entity": {
+                "$ref": "#/$defs/directoryEntity"
+              },
+              "label": {
+                "$ref": "#/$defs/directoryLabel"
+              },
+              "format": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "data_class": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "attributes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "entity",
+              "label",
+              "type"
+            ],
+            "properties": {
+              "key": {
+                "$ref": "#/$defs/directoryKey"
+              },
+              "entity": {
+                "$ref": "#/$defs/directoryEntity"
+              },
+              "label": {
+                "$ref": "#/$defs/directoryLabel"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text",
+                  "number",
+                  "date",
+                  "select",
+                  "multi_select",
+                  "user",
+                  "ref",
+                  "url",
+                  "checkbox"
+                ]
+              },
+              "options": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "choices": {
+                    "$ref": "#/$defs/stringList"
+                  },
+                  "allow_other": {
+                    "type": "boolean"
+                  },
+                  "integer": {
+                    "type": "boolean"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "max_len": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "max_lines": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "prefixes": {
+                    "$ref": "#/$defs/stringList"
+                  }
+                }
+              },
+              "data_class": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "entities"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/directoryKey"
+              },
+              "title": {
+                "$ref": "#/$defs/directoryLabel"
+              },
+              "entities": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "person",
+                    "organization"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "stringList": {
       "type": "array",
       "items": {

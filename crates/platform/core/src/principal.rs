@@ -424,11 +424,10 @@ pub enum PrincipalKind {
 /// (`/api/internal/sandbox/*`, ADR-0055), held only by the egress tier's service account. A scope
 /// on it opens no table and no tool, so granting it elsewhere grants nothing but that API.
 ///
-/// `directory` is the Directory's module (ADR-0126). This release only **parses** a stored
-/// `directory:*` scope (the next release may store one); it never writes one: the PAT presets,
-/// the CLI and desktop consent lists skip it and every place that stores a scope list refuses
-/// it (DR5a), because the release before this one cannot read such a list. Until `P` and `C`
-/// move, a `crm:*` scope is what opens a `directory` row ([`scope_sources`]).
+/// `directory` is the Directory's module (ADR-0126). Only the account of a plugin that runs as
+/// its own service holds `directory:read` or `directory:write` (to set its own fields); the PAT
+/// presets, the CLI and desktop consent lists skip the module and every other place that stores
+/// a scope list refuses it. A `crm:*` scope also opens a `directory` row ([`scope_sources`]).
 pub const MODULES: &[&str] = &[
     "tasks",
     "notes",

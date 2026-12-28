@@ -81,6 +81,8 @@ export const directoryHandlers = [
       status: 'active',
       name,
       identifiers: [],
+      attributes: [],
+      sections: [],
       known_to: [],
       relations: [],
       people: [],
@@ -116,7 +118,14 @@ export const directoryHandlers = [
       into_ref: ref,
       merge_id: found.merge_id,
       kept: [],
-      restored: { aliases: 0, assertions: 3, graph_links: 2, identifiers: 2, relations: 1 },
+      restored: {
+        aliases: 0,
+        assertions: 3,
+        attributes: 0,
+        graph_links: 2,
+        identifiers: 2,
+        relations: 1,
+      },
     });
   }),
   http.get('/api/v1/plugins/:id/purge-preview', ({ params }) => {

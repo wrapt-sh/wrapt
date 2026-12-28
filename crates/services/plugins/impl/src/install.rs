@@ -16,6 +16,7 @@ use wrapt_core::Ctx;
 use wrapt_db::Tx;
 use wrapt_events::AuditOutcome;
 use wrapt_plugin_sdk::PLUGIN_API;
+use wrapt_plugin_sdk::directory::{changed_keys, removed_keys};
 use wrapt_plugin_sdk::git::Source;
 use wrapt_plugin_sdk::manifest::{self, Manifest, Options, Permissions, Tier};
 use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry, VersionEntry};
@@ -418,6 +419,10 @@ impl Plugins {
         let old_endpoint = old_manifest
             .as_ref()
             .and_then(|m| m.service.as_ref().map(|s| s.endpoint.clone()));
+        let old_directory_keys = old_manifest
+            .as_ref()
+            .map(|m| m.provides.directory.key_types())
+            .unwrap_or_default();
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
@@ -499,6 +504,20 @@ impl Plugins {
         let parsed = manifest::parse_with(&verified.manifest_text, &Options { first_party: false })
             .map_err(|e| refusal(&Refusal::from_manifest_error(&e)))?;
         compare_manifest(&entry, &version, &parsed).map_err(|r| refusal(&r))?;
+        // The values the installed version stored keep their type (ADR-0126 section 7).
+        let new_directory_keys = parsed.provides.directory.key_types();
+        if let Some((key, _, _)) = changed_keys(&old_directory_keys, &new_directory_keys)
+            .into_iter()
+            .next()
+        {
+            return Err(refusal(&Refusal::DirectoryKeyTypeChanged(key)));
+        }
+        if let Some(key) = removed_keys(&old_directory_keys, &new_directory_keys)
+            .into_iter()
+            .next()
+        {
+            return Err(refusal(&Refusal::DirectoryKeyRemoved(key)));
+        }
         if !parsed.compat.wrapt.matches(&core)
             || parsed.compat.plugin_api.parse::<u64>().ok() != Some(PLUGIN_API)
         {

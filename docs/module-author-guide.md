@@ -477,6 +477,44 @@ A **foundation** is a first-party native plugin that holds shared records other 
 
 **Per project.** A foundation has no per-project switch: it is on in every project while the plugin is enabled, it is not listed in Admin → Projects, and `projects.module_state` rows for it are ignored.
 
+## 21b. Adding identifiers, fields and sections to people, organizations and accounts (DR6a, ADR-0126 section 7)
+
+A plugin can add three things to the Directory's records. It names the Directory in `dependencies.requires` or `dependencies.optional` and declares them in its manifest:
+
+```json
+"provides": { "directory": {
+  "identifier_kinds": [{ "kind": "acme-billing.customer", "entity": "organization", "label": "Billing customer",
+                         "format": "<source>:<customer>", "data_class": "revenue" }],
+  "attributes": [{ "key": "acme-billing.plan", "entity": "organization", "label": "Plan", "type": "select",
+                   "options": { "choices": ["free", "team"] }, "data_class": "revenue" }],
+  "sections": [{ "id": "acme-billing.billing", "title": "Billing", "entities": ["organization"] }]
+} },
+"extends": { "directory": { "point": "directory.entity.section", "version": "1" } }
+```
+
+Every key starts with the plugin's id. `entity` is `person`, `organization` or `account` (a section is for people and organizations; an account's fields are shown with its organization). A `data_class` is one the manifest asks for; without it everybody who may open the record sees the value. The `extends` entry is needed for sections only.
+
+| Tier | Identifiers | Fields | Sections |
+|---|---|---|---|
+| `native` | yes | yes | yes |
+| `service` | no | yes, over REST | no |
+| `content` | no | no | no |
+
+**`plugin-check` rules.** `directory-namespace` (a key without the plugin's id), `directory-edge` (no dependency on the Directory, or a section without the `extends` entry), `directory-key-type-changed` and `directory-key-removed`: `plugins.lock` keeps the type of every key, a key never changes its record, its type or an identifier's format, and it is never dropped, because its values stay stored. Use a new key beside the old one instead. The marketplace refuses such an upgrade too (`directory_key_type_changed`, `directory_key_removed`). Labels, choices, limits and data classes may change.
+
+**Writing from a native plugin.** Ask the composition for the plugin's handle, `super::directory::writes_of(p, "<your id>")`, and call it in your own transaction: the Directory's rows commit or roll back with yours. A plugin with no dependency on the Directory that asks for a handle stops the app from starting.
+- `place_identifiers`: puts a value on a record, moves it, or ends it. Repeating it changes nothing. One wrong value refuses the whole batch.
+- `forget_identifiers`: deletes values with their history. Call it from your erasure and your retention.
+- `write_attributes`: sets fields; `null` removes one. A wrong type refuses the whole write.
+- `identified_after` and `identifier_values_after`: page through the records and your values, for a back-fill job. Add the job to `JOB_NEEDS` with `directory`.
+- `purge_source`: call it from your purge, in its own transaction.
+
+You name records the Directory already has; you cannot create one. Your identifiers and fields hold a record like any other assertion: a person the CRM deletes stays while you identify or describe them, so end what you no longer know. An account takes identifiers once it belongs to an organization.
+
+**Writing from a service plugin.** Ask for the scope `directory:write` and send `PATCH /api/v1/directory/{ref}/attributes` with `{ "attributes": { "acme-survey.score": 80 } }`. `ref` is `P-n`, `C-n` or an account's `<namespace>:<account id>`. Only the declared fields of the plugin itself are taken, and only on records its token can open. The purge of the plugin deletes them.
+
+**Showing a section.** Implement `SectionProvider` (`wrapt-directory-api`) and add it to the list in `crates/apps/app/src/modules/directory.rs`. `facets_for_many` gets a batch of records and the reader's context: answer with one read, check your own data classes and projects, and leave out a record you have nothing to say about. `GET /api/v1/directory/{ref}` calls the providers of the enabled plugins only; one that fails is shown as not available and does not fail the record. Test that a batch equals its single reads.
+
 ## 22. Contributing a per-person onboarding step (OS6e)
 
 The shell owns the first-run checklist (ADR-0109) and keeps a registry of steps (`crates/modules/shell/impl/src/onboarding.rs`, ADR-0120 section 8). A step has an id, an owner (`core` or your module namespace), a title, a description, a kind (`connection` of a provider, or `self_report`) and is satisfied by the person's own connection or tick. Give the step your module namespace as owner and it is hidden whenever your plugin is not enabled. An admin sets each step to `required`, `optional` or `off` in Admin, Onboarding (`PATCH /api/v1/admin/onboarding/steps/{id}`); a new instance defaults to `optional`. Never ship a step as required by default. The web draws a step it has no copy for from the server's title, description, kind and provider, so a new step needs no client change. The static list is in the shell; a content-tier harness registers more at runtime through `harness.onboarding[]` (PL6): the shell merges a `StepSource` after the static list, each step is owned by the plugin (`Plugin(<id>)`), has the id `<plugin>.<id>`, is hidden while the plugin is not enabled, takes the same admin policy, and an item whose id equals a core step id is dropped (the core wins).

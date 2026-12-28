@@ -21,7 +21,12 @@
     "optional": {}
   },
   "provides": {
-    "extension_points": [],
+    "extension_points": [
+      {
+        "id": "directory.entity.section",
+        "version": "1"
+      }
+    ],
     "capabilities": []
   },
   "native": {

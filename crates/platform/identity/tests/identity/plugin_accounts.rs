@@ -402,14 +402,28 @@ async fn a_plugin_switched_off_in_a_project_loses_that_project_while_isolation_i
     assert_eq!(principal.projects, ProjectSet::Unscoped);
 }
 
+/// A plugin account may read the Directory and set its own fields there; only its administrators
+/// hold more, and no other kind of token holds either yet.
 #[tokio::test]
-async fn a_plugin_account_refuses_any_directory_scope() {
+async fn a_plugin_account_holds_directory_read_and_write_never_admin() {
     let f = seeded().await;
     let accounts = f.identity.plugin_accounts();
-    for bad in ["directory:read", "directory:write"] {
-        let r = accounts
-            .create(&sys(&f), &spec("acme-scoring", &[bad], &[]))
-            .await;
-        assert!(matches!(r, Err(IdentityError::Invalid(_))), "{bad}: {r:?}");
-    }
+    let made = accounts
+        .create(
+            &sys(&f),
+            &spec("acme-scoring", &["directory:read", "directory:write"], &[]),
+        )
+        .await
+        .unwrap();
+    let Authentication::ServiceAccount { principal, .. } = resolve(&f, &made.token).await.unwrap()
+    else {
+        panic!("expected a service account");
+    };
+    let scopes = principal.scopes.clone().unwrap();
+    assert!(scopes.opens_module("directory", wrapt_core::principal::ScopeLevel::Write));
+    assert!(!scopes.opens_module("crm", wrapt_core::principal::ScopeLevel::Read));
+    let r = accounts
+        .create(&sys(&f), &spec("acme-other", &["directory:admin"], &[]))
+        .await;
+    assert!(matches!(r, Err(IdentityError::Invalid(_))), "{r:?}");
 }

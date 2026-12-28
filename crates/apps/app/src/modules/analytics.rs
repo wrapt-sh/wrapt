@@ -343,6 +343,20 @@ async fn require_collect(
 
 /// The purge handler (PL7, ADR-0115) and the hook that clears its fence when the plugin is
 /// enabled again; the gate opens after it.
+/// Analytics' write handle of the Directory, which its manifest names as optional.
+fn directory(p: &Platform) -> Arc<dyn wrapt_directory_api::DirectoryWrites> {
+    super::directory::writes_of(p, wrapt_analytics_api::MODULE)
+}
+
+/// The privacy handler over the platform handles.
+#[doc(hidden)]
+#[must_use]
+pub fn privacy(p: &Platform) -> wrapt_analytics::AnalyticsPrivacy {
+    wrapt_analytics::AnalyticsPrivacy::new(deps(p))
+        .with_email_pepper(email_pepper(p))
+        .with_directory(directory(p))
+}
+
 fn register_purge(p: &Platform) {
     let search = Arc::new(wrapt_search::Search::new(wrapt_search::SearchDeps {
         db: p.db.clone(),
@@ -353,7 +367,8 @@ fn register_purge(p: &Platform) {
         wrapt_analytics::AnalyticsPluginPurge::new(deps(p), search)
             // A/B empties its own first-exposure table (ADR-0002): Analytics never truncates
             // another module's table.
-            .with_derived(super::ab_derived::derived_purges(p)),
+            .with_derived(super::ab_derived::derived_purges(p))
+            .with_directory(directory(p)),
     ));
     let for_enable = deps(p);
     p.plugin_gate.on_enable(
@@ -365,7 +380,9 @@ fn register_purge(p: &Platform) {
                 // Only a fence set before this enable began: a later purge keeps it.
                 wrapt_analytics::clear_purge_fence_before(&deps, &cx, started)
                     .await
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.to_string())?;
+                // The product users of the people in Contacts, asserted at once.
+                wrapt_analytics::request_directory_identifiers(&deps, &cx, started).await
             })
         }),
     );
@@ -552,17 +569,22 @@ fn build(app: &mut AppBuilder, tools: wrapt_analytics::LateProductTools) {
     // Directory serves; the plugin gate holds it while the Directory is not enabled.
     app.job_kind_with(|p| wrapt_analytics::directory_sync_job(directory_sync_deps(p)));
     app.schedule(wrapt_analytics::directory_sync_schedule());
+    // The product users and accounts of the people and accounts in the Directory (ADR-0126
+    // section 7); held while the Directory is not enabled.
+    app.job_kind_with(|p| {
+        wrapt_analytics::directory_identifiers_job(wrapt_analytics::DirectoryIdentifiersDeps {
+            base: deps(p),
+            directory: directory(p),
+        })
+    });
+    app.schedule(wrapt_analytics::directory_identifiers_schedule());
     app.job_kind_with(|p| wrapt_analytics::erasure_delete_job(deps(p)));
     app.schedule(wrapt_analytics::erasure_delete_schedule());
     app.job_kind_with(|p| wrapt_analytics::erasure_purge_job(deps(p)));
     app.schedule(wrapt_analytics::erasure_purge_schedule());
     // C15 (ADR-0019, plan DT3 D23): erasure, access, and the sweeper rules `analytics.identities`
     // (25 months after last activity) and `analytics.erasure_tombstones` (60 days).
-    app.privacy_with(|p| {
-        wrapt_analytics::privacy_entry(Arc::new(
-            wrapt_analytics::AnalyticsPrivacy::new(deps(p)).with_email_pepper(email_pepper(p)),
-        ))
-    });
+    app.privacy_with(|p| wrapt_analytics::privacy_entry(Arc::new(privacy(p))));
     // Development seed: PA-FR-25's initial metric drafts (DT4b B7). Idempotent; the owner
     // confirms them before anything is certified.
     let seeded = shared.clone();

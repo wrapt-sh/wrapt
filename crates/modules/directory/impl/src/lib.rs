@@ -22,6 +22,8 @@ pub fn migrator_spec() -> MigratorSpec {
 mod drift;
 mod ensure;
 mod exports;
+mod extensions;
+mod fields;
 mod http;
 mod legacy;
 mod merge;
@@ -41,12 +43,15 @@ pub use drift::{
     drift_check_schedules,
 };
 pub use exports::DirectoryExporter;
-pub use http::{DirectoryHttp, routes};
+pub use extensions::{ExtensionCatalog, PluginExtensions};
+pub use http::{DirectoryHttp, DirectoryHttpDeps, routes};
 pub use merge::DirectoryMerger;
 pub use privacy::{
     DirectoryPrivacyHandler, DirectorySubjectResolver, PERSON_TRASH_RULE, privacy_entry,
 };
-pub use purge::{DELETE_ORDER, DirectoryPluginPurge, clear_purge_fence_before};
+pub use purge::{
+    DELETE_ORDER, DirectoryPluginPurge, DirectoryServicePluginPurge, clear_purge_fence_before,
+};
 pub use reads::DirectoryReader;
 pub use registration::{module_events, module_graph};
 pub use resolver::ResolverConfig;

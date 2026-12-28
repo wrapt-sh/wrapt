@@ -767,6 +767,7 @@ impl World {
             projects: None,
             router: None,
             directory_reads: None,
+            directory: None,
         };
         late.set(deps.clone());
         let (spec, handler) = wrapt_revenue::backfill_job(deps.clone());

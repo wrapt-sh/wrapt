@@ -17,7 +17,9 @@
 //! * `plugins.lock` is current: `order` is the topological order of `requires` (ties broken by the
 //!   position in `migrators.toml`), `migration_order` is the schema list of `migrators.toml`
 //!   copied verbatim and frozen (it never follows `requires`: Threads requires Loops and still
-//!   migrates first), and every entry carries the SHA-256 of its manifest.
+//!   migrates first), and every entry carries the SHA-256 of its manifest;
+//! * a plugin adds only its own keys to the Directory (`provides.directory`), depends on it when it
+//!   does, and never gives a key another type than the committed lock recorded.
 //!
 //! What a plugin registers at run time is compared with its manifest by the `wrapt-app`
 //! test `plugin_manifests` (it needs the composed app), not here.
@@ -31,7 +33,8 @@ use anyhow::{Context, Result};
 use semver::Version;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use wrapt_plugin_sdk::manifest::{self, Manifest, Options};
+use wrapt_plugin_sdk::directory::{DirectoryRule, changed_keys, removed_keys};
+use wrapt_plugin_sdk::manifest::{self, Manifest, ManifestError, Options};
 use wrapt_plugin_sdk::{PLUGIN_API, SCHEMA_JSON};
 
 use crate::metadata;
@@ -118,6 +121,17 @@ pub enum Rule {
     /// The `delegates` list of a `migrators.toml` entry differs from the one derived from the
     /// manifests (or a non-foundation has one): the delegated scope of ADR-0126 section 2.
     FoundationDelegation,
+    /// A key of `provides.directory` does not start with the plugin's id (ADR-0126 section 7).
+    DirectoryNamespace,
+    /// A plugin with `provides.directory` does not depend on the Directory, or its sections do
+    /// not extend the Directory's extension point.
+    DirectoryEdge,
+    /// A declared key of the Directory has another type than in the committed `plugins.lock`:
+    /// values of the old type are stored under it.
+    DirectoryKeyTypeChanged,
+    /// A key of the Directory in the committed `plugins.lock` is not declared any more: its
+    /// values are still stored, and only the lock knows their type.
+    DirectoryKeyRemoved,
 }
 
 impl Rule {
@@ -151,6 +165,10 @@ impl Rule {
             Self::FoundationRequires => "foundation-requires",
             Self::FoundationOrder => "foundation-order",
             Self::FoundationDelegation => "foundation-delegation",
+            Self::DirectoryNamespace => "directory-namespace",
+            Self::DirectoryEdge => "directory-edge",
+            Self::DirectoryKeyTypeChanged => "directory-key-type-changed",
+            Self::DirectoryKeyRemoved => "directory-key-removed",
         }
     }
 }
@@ -318,10 +336,24 @@ pub fn load(root: &Path) -> Result<(Vec<Plugin>, Vec<Violation>)> {
                     sha256: sha256_hex(&bytes),
                 });
             }
-            Err(e) => violations.push(violation(Rule::ManifestInvalid, name, e.to_string())),
+            Err(e) => violations.push(violation(manifest_rule(&e), name, e.to_string())),
         }
     }
     Ok((plugins, violations))
+}
+
+/// The rule a manifest the SDK refuses breaks.
+fn manifest_rule(error: &ManifestError) -> Rule {
+    match error {
+        ManifestError::DirectoryInvalid { rule, .. } => match rule {
+            DirectoryRule::Namespace => Rule::DirectoryNamespace,
+            DirectoryRule::Edge => Rule::DirectoryEdge,
+            DirectoryRule::Tier | DirectoryRule::DataClass | DirectoryRule::Shape => {
+                Rule::ManifestInvalid
+            }
+        },
+        _ => Rule::ManifestInvalid,
+    }
 }
 
 /// The `[[migrator]]` entries of `crates/platform/db/migrators.toml`, in file order.
@@ -1153,6 +1185,9 @@ struct LockEntry<'a> {
     version: String,
     path: &'a str,
     manifest_sha256: &'a str,
+    /// The keys the plugin adds to the Directory and their types, which never change.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    directory_keys: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -1230,6 +1265,7 @@ pub fn render_lock_with(
             version: p.manifest.plugin.version.to_string(),
             path: &p.path,
             manifest_sha256: &p.sha256,
+            directory_keys: p.manifest.provides.directory.key_types(),
         })
         .collect();
     let lock = Lock {
@@ -1317,6 +1353,7 @@ fn lock_problems(
         }
     }
     out.extend(registration_problems(&committed, plugins));
+    out.extend(changed_directory_keys(&committed, plugins));
     if !acyclic {
         return out;
     }
@@ -1333,6 +1370,50 @@ fn lock_problems(
             "the file differs from the manifests; run `cargo xtask plugin-lock` and commit it",
         )),
         Err(_) => {}
+    }
+    out
+}
+
+/// The keys of `provides.directory` whose type is not the one the committed lock recorded, and the
+/// recorded ones that are gone: the values stored under them have the old type, so a new type needs
+/// a new key, and a key that was dropped could come back with any (ADR-0126 section 7).
+fn changed_directory_keys(committed: &str, plugins: &[Plugin]) -> Vec<Violation> {
+    let Ok(doc) = serde_json::from_str::<serde_json::Value>(committed) else {
+        return Vec::new();
+    };
+    let entries = doc.get("plugins").and_then(serde_json::Value::as_array);
+    let mut out = Vec::new();
+    for entry in entries.into_iter().flatten() {
+        let Some(before) = entry
+            .get("directory_keys")
+            .and_then(|keys| serde_json::from_value(keys.clone()).ok())
+        else {
+            continue;
+        };
+        let Some(p) = plugins
+            .iter()
+            .find(|p| entry.get("id").and_then(serde_json::Value::as_str) == Some(p.id()))
+        else {
+            continue;
+        };
+        let after = p.manifest.provides.directory.key_types();
+        for key in removed_keys(&before, &after) {
+            out.push(violation(
+                Rule::DirectoryKeyRemoved,
+                p.id(),
+                format!("`{key}` is not declared any more; its values are stored, so keep it"),
+            ));
+        }
+        for (key, old, new) in changed_keys(&before, &after) {
+            out.push(violation(
+                Rule::DirectoryKeyTypeChanged,
+                p.id(),
+                format!(
+                    "`{key}` was {old:?} and is {new:?} now; values of the old type are stored \
+                     under it, so give the new type a new key"
+                ),
+            ));
+        }
     }
     out
 }
@@ -1484,12 +1565,15 @@ pub fn lock(root: &Path, check_only: bool) -> Result<Vec<Violation>> {
             format!("requires cycle {}", cycle.join(" -> ")),
         ));
     }
+    let committed = fs::read_to_string(root.join(LOCK_PATH)).ok();
+    if let Some(committed) = &committed {
+        violations.extend(changed_directory_keys(committed, &plugins));
+    }
     if !violations.is_empty() {
         violations.sort();
         return Ok(violations);
     }
     let migrators = migrators(root)?;
-    let committed = fs::read_to_string(root.join(LOCK_PATH)).ok();
     let frozen = committed.as_deref().and_then(frozen_of);
     let frozen_registration = committed.as_deref().and_then(frozen_registration_of);
     let fresh = render_lock_with(

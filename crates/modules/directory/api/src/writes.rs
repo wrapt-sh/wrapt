@@ -5,9 +5,9 @@ use wrapt_core::Timestamp;
 
 use crate::{
     AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, DirectoryError, DomainRule,
-    EnsurePerson, Ensured, MatchOverride, MergeDone, MergeEntities, MergeMirror,
-    OrganizationUpsert, PersonUpsert, RegisterEntity, RegisteredEntity, RetractIdentifier,
-    RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
+    EnsurePerson, Ensured, IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror,
+    OrganizationUpsert, PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity,
+    RetractIdentifier, RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
 };
 
 /// Writes into the Directory inside the caller's own database transaction. A handle is bound to
@@ -15,9 +15,9 @@ use crate::{
 /// a namespace. Every method takes the caller's `wrapt_db::Tx` type-erased (this crate has no
 /// database dependency) and fails with [`DirectoryError::NotATransaction`] for anything else.
 /// While the purge fence is set, every method except [`mark_erased`](Self::mark_erased),
-/// [`purge_entity`](Self::purge_entity), [`purge_source`](Self::purge_source) and
-/// [`present_entities`](Self::present_entities) fails with
-/// [`DirectoryError::Fenced`]. Upserts write the full row and change nothing when it is equal.
+/// [`forget_identifiers`](Self::forget_identifiers), [`purge_entity`](Self::purge_entity),
+/// [`purge_source`](Self::purge_source) and [`present_entities`](Self::present_entities) fails
+/// with [`DirectoryError::Fenced`]. Upserts write the full row and change nothing when it is equal.
 #[async_trait::async_trait]
 pub trait DirectoryWrites: Send + Sync {
     /// Registers a person or an organization with the graph (DR5b: the Directory owns the `P` and
@@ -115,6 +115,57 @@ pub trait DirectoryWrites: Send + Sync {
         kind: crate::IdentifierKind,
         values: &[AssertIdentifier],
     ) -> Result<(), DirectoryError>;
+
+    /// Puts values of the identifier kinds this plugin declared (ADR-0126 section 7) where they
+    /// belong now, and answers how many moved. Only the plugin writes its kinds, so a value that
+    /// another record of the project holds moves to the named one; nothing conflicts. Fails with
+    /// [`DirectoryError::Invalid`] for a kind this plugin did not declare or a value that does not
+    /// have the declared form. A call that fails, for whatever reason, has written nothing.
+    async fn place_identifiers(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        placements: &[PlaceIdentifier],
+    ) -> Result<u64, DirectoryError>;
+
+    /// Deletes values of a kind this plugin declared, their history included: an erasure, or the
+    /// end of the plugin's own retention.
+    async fn forget_identifiers(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        kind: &str,
+        values: &[String],
+    ) -> Result<(), DirectoryError>;
+
+    /// The live records a kind this plugin declared can identify, after `after` in id order, each
+    /// with what the plugin matches on and the values of `kind` it has now. One query.
+    async fn identified_after(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        kind: &str,
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<IdentifiedEntity>, DirectoryError>;
+
+    /// The values of a kind this plugin declared, ended ones included, after `after` in value
+    /// order: what a plugin compares with its own data to forget what it no longer has.
+    async fn identifier_values_after(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        kind: &str,
+        after: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<String>, DirectoryError>;
+
+    /// Sets the fields this plugin declared (ADR-0126 section 7) on a person, an organization or
+    /// an account; a `null` removes one. Values follow the declared type. Answers whether anything
+    /// changed. Fails with [`DirectoryError::Invalid`] naming the fields, never a value, and
+    /// writes nothing then.
+    async fn write_attributes(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        entity: Uuid,
+        values: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<bool, DirectoryError>;
 
     /// Makes this plugin's relation assertions of `kind` from `from` exactly `targets`.
     async fn sync_relations(

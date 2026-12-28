@@ -154,6 +154,7 @@ pub trait PluginPurge: Send + Sync {
 #[derive(Clone, Default)]
 pub struct PluginPurges {
     handlers: Arc<RwLock<Vec<Arc<dyn PluginPurge>>>>,
+    service_plugins: Arc<RwLock<Vec<Arc<dyn PluginPurge>>>>,
 }
 
 impl std::fmt::Debug for PluginPurges {
@@ -171,6 +172,28 @@ impl PluginPurges {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         list.retain(|h| h.plugin() != handler.plugin());
         list.push(handler);
+    }
+
+    /// Registers a handler for what the plugin [`PluginPurge::plugin`] holds on behalf of
+    /// plugins that run as their own service, which have no handler of their own: it is called in
+    /// the purge of each of them, whose id is in [`PurgeCtx::plugin`]. Replaces an earlier one of
+    /// the same holder.
+    pub fn register_for_service_plugins(&self, handler: Arc<dyn PluginPurge>) {
+        let mut list = self
+            .service_plugins
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        list.retain(|h| h.plugin() != handler.plugin());
+        list.push(handler);
+    }
+
+    /// The handlers of [`Self::register_for_service_plugins`].
+    #[must_use]
+    pub fn for_service_plugins(&self) -> Vec<Arc<dyn PluginPurge>> {
+        self.service_plugins
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The handler of `plugin`, when it registered one.

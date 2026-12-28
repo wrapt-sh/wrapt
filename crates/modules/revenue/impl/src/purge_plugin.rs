@@ -25,7 +25,8 @@
 //!    warehouse was ever provisioned;
 //! 3. the raw archive bucket is emptied, every key with all its versions;
 //! 4. the Stripe customer entities leave the graph (links and content cleared, tombstones and the
-//!    reserved keys stay);
+//!    reserved keys stay), and what Revenue asserted in the Directory goes, with the records
+//!    nothing else holds;
 //! 5. the unpublished outbox rows are deleted;
 //! 6. the Revenue rows are deleted table by table in foreign-key order, in batches
 //!    ([`DELETE_ORDER`]); the sealing keys go last, after the archive objects. Kept: the
@@ -242,6 +243,7 @@ impl PluginPurge for RevenuePluginPurge {
         self.purge_archive().await?;
         // 4. Graph.
         self.purge_graph(ctx.cx).await?;
+        self.purge_directory_source(ctx.cx).await?;
         // 5. The outbox.
         self.drop_outbox(&system).await?;
         // 6. Rows.
@@ -429,6 +431,39 @@ impl RevenuePluginPurge {
             };
             tx.commit().await.map_err(store)?;
             after = last;
+        }
+    }
+
+    /// Step 4: the Directory deletes what Revenue asserted there (ADR-0126 section 11). The step
+    /// waits for a running C15 erasure through the shared lock `purge_source` takes first
+    /// (`wrapt_directory_api::MERGE_ERASURE_LOCK`), and runs again on a transient conflict.
+    async fn purge_directory_source(&self, cx: &Ctx) -> Result<(), PurgeFailure> {
+        let Some(directory) = &self.deps.directory else {
+            return Ok(());
+        };
+        // A deadlock or serialization failure (`Transient`) aborts the transaction; it runs again
+        // whole, a bounded number of times. `purge_source` is idempotent.
+        let policy = wrapt_db::RetryPolicy::default();
+        let mut attempt = 1_u32;
+        loop {
+            let mut tx = Tx::begin(&self.deps.db, SCHEMA, cx).await.map_err(store)?;
+            match directory.purge_source(&mut tx).await {
+                Ok(()) => match tx.commit().await {
+                    Ok(()) => return Ok(()),
+                    Err(e)
+                        if attempt < policy.max_attempts
+                            && wrapt_db::Transient::is_transient_conflict(&e) => {}
+                    Err(e) => return Err(store(e)),
+                },
+                Err(e) if attempt < policy.max_attempts && e.is_transient() => {
+                    let _ = tx.rollback().await;
+                }
+                Err(e) => return Err(store(e)),
+            }
+            let nanos = cx.now().as_jiff().subsec_nanosecond().unsigned_abs();
+            let jitter = f64::from(nanos % 2000) / 1000.0 - 1.0;
+            tokio::time::sleep(policy.delay(attempt, jitter)).await;
+            attempt += 1;
         }
     }
 

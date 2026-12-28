@@ -84,7 +84,7 @@
       "id": "directory",
       "version": "0.1.0",
       "path": "crates/modules/directory",
-      "manifest_sha256": "7bf7459c3be81cbb5cd8e3618b8d21245fe9645173e92a1be6d0c0447cd10327"
+      "manifest_sha256": "f5627182c08ad00b7d8b2555089104f910091ce4d24f1d3b06aab79214614e09"
     },
     {
       "id": "shell",
@@ -132,7 +132,11 @@
       "id": "analytics",
       "version": "0.1.0",
       "path": "crates/modules/analytics",
-      "manifest_sha256": "5fb4379092304c6d8209e7db38bccf7a523bb09d7608206ae60a6d8fff81b064"
+      "manifest_sha256": "8763024fdb4237d9613d0b5f857f91c98d4b47a939d2dcd773db3247dcde012c",
+      "directory_keys": {
+        "analytics.account": "identifier/account/<namespace>:<account_id>",
+        "analytics.user": "identifier/person/<namespace>:<user_id>"
+      }
     },
     {
       "id": "ab-tests",
@@ -156,7 +160,10 @@
       "id": "revenue",
       "version": "0.1.0",
       "path": "crates/modules/revenue",
-      "manifest_sha256": "35b2fa721e864b48762b6387e949d1b3f65a05e8c1905a8233b1fc85a8b47c80"
+      "manifest_sha256": "b6b33dda0f387bd57d5fab8d947ffde1eb9d66e23e8de76cc05243f34dc6ab81",
+      "directory_keys": {
+        "revenue.stripe_customer": "identifier/organization/<source>:<customer>"
+      }
     },
     {
       "id": "boards",

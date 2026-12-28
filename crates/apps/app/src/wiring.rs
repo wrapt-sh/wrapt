@@ -1317,6 +1317,7 @@ async fn compose(
             ));
         }
     }
+    problems.extend(platform.delegations.problems());
     if !problems.is_empty() {
         return Err(BuildError::Registration { problems });
     }

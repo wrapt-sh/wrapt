@@ -13,6 +13,7 @@ mod access;
 mod archive;
 mod archive_claim;
 mod backfill;
+mod billing;
 mod builds;
 mod catalog;
 mod catalog_refetch;
@@ -27,6 +28,7 @@ mod events;
 mod fence;
 mod fetch;
 mod http;
+mod identifiers;
 mod inbox;
 mod ledger;
 mod links;
@@ -67,6 +69,7 @@ pub use archive::{
     archive_flush_schedule, object_key, open_fields, probe_pii_key, read_object, row_of_line,
 };
 pub use backfill::backfill_job;
+pub use billing::BillingSection;
 pub use builds::{
     BUILD_TICK, BuildStarter, CUTOFF_LAG_SECONDS, LoggingStarter, QueuedBuild, build_tick_job,
     build_tick_schedule,
@@ -83,6 +86,10 @@ pub use directory::{AccountCompany, CompanyDirectory, CompanyInfo, NoCrm, applie
 pub use drift::{DRIFT_SWEEP, SweepArgs, drift_job, drift_sweep_schedule};
 pub use fence::{clear_purge_fence, clear_purge_fence_before, set_purge_fence};
 pub use fetch::{FETCH, FETCH_DELAY, FetchArgs, fetch_job};
+pub use identifiers::{
+    DIRECTORY_IDENTIFIERS, directory_identifiers_job, directory_identifiers_schedule,
+    request_directory_identifiers,
+};
 pub use inbox::{
     CHECKS_FAILED, INBOX_CONSUMER, LateInbox, RevenueAdmins, SYNC_FAILED, UNMAPPED_DIGEST,
     UNMAPPED_DIGEST_JOB, condition_checks, inbox_consumer, inbox_types, send_unmapped_digest,

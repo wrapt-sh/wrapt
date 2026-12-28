@@ -26,7 +26,24 @@
   },
   "provides": {
     "extension_points": [],
-    "capabilities": []
+    "capabilities": [],
+    "directory": {
+      "identifier_kinds": [
+        {
+          "kind": "analytics.user",
+          "entity": "person",
+          "label": "Product user",
+          "format": "<namespace>:<user_id>",
+          "data_class": "analytics.pii"
+        },
+        {
+          "kind": "analytics.account",
+          "entity": "account",
+          "label": "Product account",
+          "format": "<namespace>:<account_id>"
+        }
+      ]
+    }
   },
   "native": {
     "api_crate": "crates/modules/analytics/api",
@@ -71,6 +88,7 @@
       "analytics.compaction",
       "analytics.crm_sync",
       "analytics.dedupe_rate",
+      "analytics.directory_identifiers",
       "analytics.directory_sync",
       "analytics.erasure_delete",
       "analytics.erasure_purge",

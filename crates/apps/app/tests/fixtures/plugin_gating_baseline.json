@@ -397,6 +397,7 @@
   "PATCH /api/v1/crm/pipelines/{slug}/stages/{key}",
   "PATCH /api/v1/crm/signal-rules/{key}",
   "PATCH /api/v1/deals/{key}",
+  "PATCH /api/v1/directory/{ref}/attributes",
   "PATCH /api/v1/loops/{key}",
   "PATCH /api/v1/me",
   "PATCH /api/v1/me/passkeys/{id}",

@@ -10,6 +10,7 @@ use wrapt_directory_api::{DirectoryError, DirectoryReads, DirectoryWrites};
 
 use crate::plugin_gate::PluginGate;
 use crate::services::plugin_delegations::PluginDelegations;
+use crate::services::plugins::first_party_directory;
 use crate::{AppBuilder, Platform};
 
 pub(crate) mod creation;
@@ -33,7 +34,7 @@ struct Built {
 /// delegation, so its plugin id is the `source_plugin` of everything it writes, and the
 /// platform's graph (it registers `P`/`C` entities, DR5b), events (it emits `directory.*`
 /// inside the delegated scope) and the resolver configuration (`ensure_person` applies the CRM's
-/// matching rules without the CRM).
+/// matching rules without the CRM), and what its plugin's manifest adds.
 fn writers_of(
     delegations: &PluginDelegations,
     graph: &wrapt_graph::Graph,
@@ -49,7 +50,13 @@ fn writers_of(
                 DirectoryWriter::new(delegation.clone())
                     .with_graph(graph.clone())
                     .with_events(events.clone())
-                    .with_resolver(resolver.clone()),
+                    .with_resolver(resolver.clone())
+                    .with_declared(
+                        first_party_directory()
+                            .get(dependent)
+                            .cloned()
+                            .unwrap_or_default(),
+                    ),
             );
             Some((dependent.to_owned(), writer))
         })
@@ -59,8 +66,8 @@ fn writers_of(
 /// The write handle of `plugin` for adapters that build their handles from the platform alone
 /// (the CRM's `deps` is called from many modules): the same writer `DirectoryHandles` hands
 /// out, from the platform's delegations. A plugin that holds no delegation gets a handle that
-/// refuses every write, so a mistake in the manifests surfaces as `Unavailable`, never as a
-/// write without the Directory.
+/// refuses every write with `Unavailable`, and the composition fails when an adapter asked for
+/// one, so a mistake in the manifests never reaches a running server.
 pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites> {
     writers_of(
         &platform.delegations,
@@ -69,7 +76,12 @@ pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryW
         &resolve::resolver_config(platform),
     )
     .remove(plugin)
-    .unwrap_or_else(|| Arc::new(NoDelegation))
+    .unwrap_or_else(|| {
+        platform
+            .delegations
+            .refuse(plugin, wrapt_directory_api::MODULE);
+        Arc::new(NoDelegation)
+    })
 }
 
 /// The write handle of `plugin` for tests and tools: the same writer the plugin's adapter uses
@@ -119,6 +131,46 @@ impl wrapt_directory_api::PluginLabels for PluginNames {
                 Vec::new()
             }
         }
+    }
+}
+
+/// What the installed plugins add to the Directory: the embedded manifests of the first-party
+/// plugins and the stored ones of the others, with each plugin's state.
+struct InstalledExtensions {
+    plugins: wrapt_plugins::Plugins,
+}
+
+#[async_trait::async_trait]
+impl wrapt_directory::ExtensionCatalog for InstalledExtensions {
+    async fn hold(&self, tx: &mut wrapt_db::Tx) -> Result<(), DirectoryError> {
+        self.plugins.hold(tx).await.map_err(|error| {
+            tracing::warn!(%error, "directory: the installed plugins could not be held");
+            DirectoryError::Unavailable
+        })
+    }
+
+    async fn installed(
+        &self,
+        cx: &wrapt_core::Ctx,
+    ) -> Result<Vec<wrapt_directory::PluginExtensions>, DirectoryError> {
+        let installed = self.plugins.installed(cx).await.map_err(|error| {
+            tracing::warn!(%error, "directory: the installed plugins could not be read");
+            DirectoryError::Unavailable
+        })?;
+        Ok(installed
+            .into_iter()
+            .filter_map(|p| {
+                let provides = match p.manifest {
+                    Some(manifest) => manifest.provides.directory,
+                    None => first_party_directory().get(&p.id)?.clone(),
+                };
+                (!provides.is_empty()).then(|| wrapt_directory::PluginExtensions {
+                    enabled: p.state == wrapt_plugins_api::PluginState::Enabled,
+                    plugin: p.id,
+                    provides,
+                })
+            })
+            .collect())
     }
 }
 
@@ -323,6 +375,47 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<bool, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn place_identifiers(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[wrapt_directory_api::PlaceIdentifier],
+    ) -> Result<u64, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn forget_identifiers(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: &[String],
+    ) -> Result<(), DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn identified_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: Option<uuid::Uuid>,
+        _: i64,
+    ) -> Result<Vec<wrapt_directory_api::IdentifiedEntity>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn identifier_values_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: Option<&str>,
+        _: i64,
+    ) -> Result<Vec<String>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn write_attributes(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: uuid::Uuid,
+        _: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<bool, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
 }
 
 // The reads handle is for the Directory's own consumers (later steps).
@@ -439,17 +532,26 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
         .migrations(wrapt_directory::migrator_spec())
         .graph(wrapt_directory::module_graph())
         .events(wrapt_directory::module_events());
-    // The peek, its candidates, and the administrators' merge and undo (ADR-0126 section 13,
-    // DR5c): the Directory's own routes, behind the Directory's plugin gate.
+    // The peek, its candidates, the administrators' merge and undo (ADR-0126 section 13, DR5c) and
+    // the fields of service plugins (section 7): the Directory's own routes, behind its plugin
+    // gate.
     app.routes_with(|p| {
         wrapt_directory::routes(wrapt_directory::DirectoryHttp::new(
-            p.db.clone(),
-            resolve::resolver_config(p).access_module,
-            Arc::new(PluginNames {
-                plugins: p.plugins.clone(),
-                clock: p.clock.clone(),
-            }),
-            merges(p),
+            wrapt_directory::DirectoryHttpDeps {
+                db: p.db.clone(),
+                access_module: resolve::resolver_config(p).access_module,
+                plugins: Arc::new(PluginNames {
+                    plugins: p.plugins.clone(),
+                    clock: p.clock.clone(),
+                }),
+                extensions: Arc::new(InstalledExtensions {
+                    plugins: p.plugins.clone(),
+                }),
+                sections: vec![super::revenue::billing_section(p)],
+                merges: merges(p),
+                events: p.events.clone(),
+                projects: Some(Arc::new(p.projects.clone())),
+            },
         ))
     });
     app.registry_source_with(|db| wrapt_directory::registry_source(db.clone()));
@@ -491,6 +593,10 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                     projects: None,
                 })),
             ),
+        ));
+        // What a plugin that runs as its own service added goes with its purge.
+        p.plugin_purges.register_for_service_plugins(Arc::new(
+            wrapt_directory::DirectoryServicePluginPurge::new(p.db.clone(), p.graph.clone()),
         ));
         // The purge fence is cleared when the plugin is enabled again; the gate opens after it.
         let (db, clock) = (p.db.clone(), p.clock.clone());

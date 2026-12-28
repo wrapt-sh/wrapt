@@ -266,7 +266,8 @@ pub async fn lock_customer(
 
 /// Replaces the current link of a customer with `new`, when it differs: closes the old row,
 /// inserts the new one (none when `new` is empty), bumps the customer's revision, enqueues the
-/// dictionary push and emits `revenue.customer.mapped`. The caller holds [`lock_customer`].
+/// dictionary push, moves the customer's identifier in the Directory and emits
+/// `revenue.customer.mapped`. The caller holds [`lock_customer`].
 /// Returns the revision of the change, or `None` when nothing changed.
 ///
 /// # Errors
@@ -325,6 +326,15 @@ pub async fn replace_link(
     }
     let revision = bump_customer_revision(tx, source.id, customer, now).await?;
     enqueue_push(deps, tx, DictTable::CustomerLinks).await?;
+    crate::identifiers::follow(
+        deps,
+        tx,
+        &source.key,
+        customer,
+        old_sides.company.as_ref(),
+        new.company.as_ref(),
+    )
+    .await?;
     emit(
         &deps.events,
         tx,
@@ -383,6 +393,7 @@ pub async fn erase_customer(
         },
     )
     .await?;
+    crate::identifiers::forget(deps, tx, &source.key, customer).await?;
     let links = sqlx::query(
         "DELETE FROM revenue.customer_link WHERE source_id = $1 AND stripe_customer_id = $2",
     )

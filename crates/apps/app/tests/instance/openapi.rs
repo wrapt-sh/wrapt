@@ -938,6 +938,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/crm/match-overrides",
         "/api/v1/crm/match-overrides/{id}",
         "/api/v1/directory/{ref}",
+        "/api/v1/directory/{ref}/attributes",
         "/api/v1/directory/{ref}/candidates",
         "/api/v1/directory/{ref}:merge",
         "/api/v1/directory/{ref}:unmerge",

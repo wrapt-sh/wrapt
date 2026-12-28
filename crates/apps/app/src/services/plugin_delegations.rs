@@ -6,7 +6,8 @@
 //! dependent `requires` or names `optional`; it is the same rule `plugin-check` applies to the
 //! manifests (`foundation-delegation`) and the migrate bootstrap applies to the login roles.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use wrapt_db::{Delegation, Schema};
 use wrapt_plugins::PluginCatalog;
@@ -47,6 +48,8 @@ pub struct PluginDelegations {
     allowed: BTreeMap<(String, String), Result<Delegation, DelegationRefused>>,
     catalog: PluginCatalog,
     schemas: BTreeMap<String, Vec<Schema>>,
+    /// The pairs an adapter asked for and the manifests do not allow.
+    refused: Arc<Mutex<BTreeSet<(String, String)>>>,
 }
 
 impl PluginDelegations {
@@ -70,7 +73,33 @@ impl PluginDelegations {
             allowed,
             catalog: catalog.clone(),
             schemas: schemas.clone(),
+            refused: Arc::default(),
         }
+    }
+
+    /// Notes that an adapter asked for a write handle its plugin has no delegation for.
+    pub(crate) fn refuse(&self, dependent: &str, foundation: &str) {
+        self.refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((dependent.to_owned(), foundation.to_owned()));
+    }
+
+    /// The handles that were asked for and refused while the app was composed, each as a reason
+    /// not to start: every write through such a handle would be lost.
+    pub(crate) fn problems(&self) -> Vec<String> {
+        self.refused
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(dependent, foundation)| {
+                let why = self
+                    .issue(dependent, foundation)
+                    .err()
+                    .map_or_else(String::new, |e| format!(": {e}"));
+                format!("`{dependent}` cannot write to the foundation `{foundation}`{why}")
+            })
+            .collect()
     }
 
     /// The delegation of `foundation` to `dependent`.

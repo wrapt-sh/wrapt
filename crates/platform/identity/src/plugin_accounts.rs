@@ -112,11 +112,6 @@ fn check_spec(spec: &PluginAccountSpec) -> Result<(), IdentityError> {
         match scope {
             Scope::Module { module, level } => {
                 let m = module.as_str();
-                if m == "directory" {
-                    return Err(IdentityError::Invalid(
-                        "directory scopes cannot be granted yet",
-                    ));
-                }
                 if m == "plugins"
                     || m == "sandbox"
                     || matches!(level, wrapt_core::principal::ScopeLevel::Admin)

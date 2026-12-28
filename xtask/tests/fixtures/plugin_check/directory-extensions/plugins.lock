@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "order": [
+    "directory",
+    "billing"
+  ],
+  "migration_order": [
+    "events",
+    "plugins",
+    "directory",
+    "billing"
+  ],
+  "registration_order": [
+    "directory",
+    "billing"
+  ],
+  "plugins": [
+    {
+      "id": "directory",
+      "version": "0.1.0",
+      "path": "crates/modules/directory",
+      "manifest_sha256": "c8df7e9546b965557b664c25adfd3a92d8343ec34270ab87d7132ee8161a6b49"
+    },
+    {
+      "id": "billing",
+      "version": "0.1.0",
+      "path": "crates/modules/billing",
+      "manifest_sha256": "6449d93777bf31cdf08dd2c2b4f2f52334f47094b685937767c94fc4cbf81cfb",
+      "directory_keys": {
+        "billing.customer": "identifier/organization/<source>:<customer>",
+        "billing.seats": "number/account"
+      }
+    }
+  ]
+}

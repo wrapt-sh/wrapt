@@ -33,6 +33,8 @@ const PLAN_CODES = [
   'fetch_failed',
   'archive_too_large',
   'plugin_dependent_incompatible',
+  'directory_key_type_changed',
+  'directory_key_removed',
 ];
 
 function refused(moduleCode: string, extra: Record<string, unknown> = {}, status = 409): ApiError {
