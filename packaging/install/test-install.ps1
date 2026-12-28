@@ -113,3 +113,5 @@ if ($script:failures -gt 0) {
     exit 1
 }
 Write-Host 'all installer tests passed'
+# The refusals above ran installers that end with 1, and GitHub's step would end with that.
+exit 0
