@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { invalidateQueries } from '@/data/bound-queries';
 import { StepUpPrompt, isStepUpRequired } from '../auth/StepUp';
-import { everyUserQuery, grantsQuery } from '../admin/queries';
+import { grantsQuery, usersQuery } from '../admin/queries';
 import { useShellServices } from '../services';
 import { CardChoices } from '../setup/look/choices';
 import { IconBox, Line } from '../setup/look/parts';
@@ -39,7 +39,7 @@ export function useAccessStep({ dataClass, title, line, reason }: AccessStepProp
   step: SetupStep | null;
 } {
   const { api, user } = useShellServices();
-  const users = useQuery({ ...everyUserQuery(api), retry: false });
+  const users = useQuery({ ...usersQuery(api), retry: false });
   const grants = useQuery({ ...grantsQuery(api), retry: false });
   const [who, setWho] = useState<Who>('me');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());

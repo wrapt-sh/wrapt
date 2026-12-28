@@ -9,24 +9,15 @@ import type { FetchResultLike } from '@wrapt/api-client/query';
 import { listQueryOptions } from '@/data/bound-queries';
 import type { PlatformApi } from '@/data/api';
 
-/** `['shell','list','users']` (plan D15, D23): the first page of `GET /api/v1/admin/users`. */
+/**
+ * `['shell','list','users']` (plan D15, D23): everybody, every page of `GET /api/v1/admin/users`
+ * in one list. A page that fails fails the read, so a part of the people is never taken for
+ * everybody.
+ */
 export const usersQuery = (api: PlatformApi) =>
   listQueryOptions<Page<AdminUser>>({
     module: 'shell',
     collection: 'users',
-    fetch: (signal) => api.request<Page<AdminUser>>('GET', '/api/v1/admin/users', { signal }),
-  });
-
-/**
- * `['shell','list','users',{every:true}]`: everybody, every page of `GET /api/v1/admin/users` in
- * one list. For a decision about all people: a page that fails fails the read, so a part of the
- * people is never taken for everybody. What refreshes `usersQuery` refreshes this list too.
- */
-export const everyUserQuery = (api: PlatformApi) =>
-  listQueryOptions<Page<AdminUser>>({
-    module: 'shell',
-    collection: 'users',
-    params: { every: true },
     fetch: async (signal) => {
       const items: AdminUser[] = [];
       let cursor: string | undefined;
