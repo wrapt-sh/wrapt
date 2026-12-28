@@ -881,6 +881,77 @@ fn a_dropped_directory_key_cannot_come_back_with_another_type() {
     }
 }
 
+/// A creation source next to the other declarations: the lock does not record it, and one that is
+/// dropped or renamed is no refusal, because a source holds no values.
+#[test]
+fn a_plugin_may_declare_creation_sources() {
+    let repo = rule_fixture("directory-extensions");
+    let lock = repo.lock_json();
+    repo.edit("billing", |d| {
+        d["provides"]["directory"]["sources"] = serde_json::json!([source()]);
+    });
+    repo.relock();
+    assert_eq!(repo.check(), Vec::<Violation>::new());
+    let keys = |lock: &Value| {
+        lock["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["directory_keys"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&repo.lock_json()), keys(&lock));
+}
+
+fn source() -> Value {
+    serde_json::json!({
+        "id": "billing.paying_customers", "creates": "organization", "label": "Paying customers",
+        "description": "A customer with a paid plan becomes an organization.",
+        "collects": ["Company name", "Company domain"],
+        "purpose": "Know which organizations pay", "lawful_basis": "legitimate_interest",
+        "data_class": "revenue", "backfill": true
+    })
+}
+
+#[test]
+fn a_creation_source_that_breaks_a_rule_is_named() {
+    let broken = |change: fn(&mut Value), rule: Rule| {
+        let repo = rule_fixture("directory-extensions");
+        repo.edit("billing", |d| {
+            let mut s = source();
+            change(&mut s);
+            d["provides"]["directory"]["sources"] = serde_json::json!([s]);
+        });
+        assert_fails_with(&repo, rule);
+    };
+    // Whatever the value: a source starts off, and no manifest says otherwise.
+    broken(
+        |s| s["default"] = false.into(),
+        Rule::DirectorySourceDefault,
+    );
+    broken(|s| s["default"] = true.into(), Rule::DirectorySourceDefault);
+    broken(|s| s["default"] = Value::Null, Rule::DirectorySourceDefault);
+    broken(
+        |s| s["id"] = "directory.paying_customers".into(),
+        Rule::DirectoryNamespace,
+    );
+    broken(
+        |s| s["lawful_basis"] = "marketing".into(),
+        Rule::SchemaInvalid,
+    );
+    broken(
+        |s| s["collects"] = serde_json::json!([]),
+        Rule::SchemaInvalid,
+    );
+    broken(|s| s["purpose"] = " ".into(), Rule::SchemaInvalid);
+    broken(
+        |s| {
+            s.as_object_mut().unwrap().remove("data_class");
+        },
+        Rule::SchemaInvalid,
+    );
+}
+
 #[test]
 fn the_directory_rules_have_their_names() {
     for (rule, name) in [
@@ -888,6 +959,7 @@ fn the_directory_rules_have_their_names() {
         (Rule::DirectoryEdge, "directory-edge"),
         (Rule::DirectoryKeyTypeChanged, "directory-key-type-changed"),
         (Rule::DirectoryKeyRemoved, "directory-key-removed"),
+        (Rule::DirectorySourceDefault, "directory-source-default"),
     ] {
         assert_eq!(rule.name(), name);
     }

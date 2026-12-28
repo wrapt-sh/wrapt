@@ -19,7 +19,8 @@
 //!   copied verbatim and frozen (it never follows `requires`: Threads requires Loops and still
 //!   migrates first), and every entry carries the SHA-256 of its manifest;
 //! * a plugin adds only its own keys to the Directory (`provides.directory`), depends on it when it
-//!   does, and never gives a key another type than the committed lock recorded.
+//!   does, never gives a key another type than the committed lock recorded, and gives no creation
+//!   source a default: every source starts switched off.
 //!
 //! What a plugin registers at run time is compared with its manifest by the `wrapt-app`
 //! test `plugin_manifests` (it needs the composed app), not here.
@@ -132,6 +133,9 @@ pub enum Rule {
     /// A key of the Directory in the committed `plugins.lock` is not declared any more: its
     /// values are still stored, and only the lock knows their type.
     DirectoryKeyRemoved,
+    /// A creation source of the Directory names a default: every source starts switched off
+    /// (ADR-0126 section 6).
+    DirectorySourceDefault,
 }
 
 impl Rule {
@@ -169,6 +173,7 @@ impl Rule {
             Self::DirectoryEdge => "directory-edge",
             Self::DirectoryKeyTypeChanged => "directory-key-type-changed",
             Self::DirectoryKeyRemoved => "directory-key-removed",
+            Self::DirectorySourceDefault => "directory-source-default",
         }
     }
 }
@@ -325,6 +330,12 @@ pub fn load(root: &Path) -> Result<(Vec<Plugin>, Vec<Violation>)> {
             for e in errors {
                 violations.push(violation(Rule::SchemaInvalid, name.clone(), e));
             }
+            // A rule with a name of its own says more than the schema's "not allowed".
+            if let Err(e) = manifest::parse_with(&text, &options)
+                && manifest_rule(&e) != Rule::ManifestInvalid
+            {
+                violations.push(violation(manifest_rule(&e), name, e.to_string()));
+            }
             continue;
         }
         match manifest::parse_with(&text, &options) {
@@ -348,6 +359,7 @@ fn manifest_rule(error: &ManifestError) -> Rule {
         ManifestError::DirectoryInvalid { rule, .. } => match rule {
             DirectoryRule::Namespace => Rule::DirectoryNamespace,
             DirectoryRule::Edge => Rule::DirectoryEdge,
+            DirectoryRule::SourceDefault => Rule::DirectorySourceDefault,
             DirectoryRule::Tier | DirectoryRule::DataClass | DirectoryRule::Shape => {
                 Rule::ManifestInvalid
             }

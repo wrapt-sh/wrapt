@@ -1,5 +1,6 @@
-//! `provides.directory` (ADR-0126 section 7): the identifiers, fields and sections a plugin adds
-//! to the people, organizations and accounts of the Directory.
+//! `provides.directory` (ADR-0126 sections 6 and 7): the identifiers, fields and sections a plugin
+//! adds to the people, organizations and accounts of the Directory, and the sources from which it
+//! can create people and organizations once an administrator switches them on.
 //!
 //! Every key is `<plugin id>.<name>`, so a plugin can only add its own. A declaration is
 //! additive: the type of a key never changes from one version of a plugin to the next
@@ -9,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Number;
+use serde_json::{Number, json};
+use sha2::{Digest, Sha256};
 
 use crate::manifest::{Manifest, ManifestError, Tier};
 
@@ -172,6 +174,114 @@ pub struct Section {
     pub entities: Vec<DirectoryEntity>,
 }
 
+/// What a creation source creates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CreatedRecord {
+    /// A person.
+    Person,
+    /// An organization.
+    Organization,
+}
+
+impl CreatedRecord {
+    /// The stored text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Organization => "organization",
+        }
+    }
+}
+
+/// The GDPR Art. 6 basis of keeping the records of a source: the bases of the privacy registry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LawfulBasis {
+    /// Art. 6(1)(b).
+    Contract,
+    /// Art. 6(1)(f).
+    LegitimateInterest,
+    /// Art. 6(1)(c).
+    LegalObligation,
+    /// Art. 6(1)(a).
+    Consent,
+}
+
+impl LawfulBasis {
+    /// The stored text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Contract => "contract",
+            Self::LegitimateInterest => "legitimate_interest",
+            Self::LegalObligation => "legal_obligation",
+            Self::Consent => "consent",
+        }
+    }
+}
+
+/// A source from which the plugin can create people or organizations beyond the rules that always
+/// apply. It starts switched off, and an administrator who switches it on confirms its statement:
+/// what it creates and collects, why, and on what basis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreationSource {
+    /// `<plugin id>.<name>`.
+    pub id: String,
+    /// What it creates.
+    pub creates: CreatedRecord,
+    /// The name of the switch.
+    pub label: String,
+    /// Which records it creates, in a sentence.
+    pub description: String,
+    /// The personal and company data the plugin starts to keep with a record it creates.
+    pub collects: Vec<String>,
+    /// What the data is for.
+    pub purpose: String,
+    /// The basis it is kept on.
+    pub lawful_basis: LawfulBasis,
+    /// Who may see a record nobody else added, and the values the source gives it.
+    pub data_class: String,
+    /// Whether an administrator can also add the records that existed before the switch was
+    /// turned on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub backfill: bool,
+    /// Never allowed: every source starts switched off. Read only to refuse it by name.
+    #[serde(default, deserialize_with = "present", skip_serializing)]
+    default: bool,
+}
+
+/// `true` for a field that is there, whatever its value.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    serde::de::IgnoredAny::deserialize(d).map(|_| true)
+}
+
+impl CreationSource {
+    /// The version of the statement an administrator confirms: it changes with everything the
+    /// confirmation is about, not with the name of the switch or whether earlier records can be
+    /// added.
+    #[must_use]
+    pub fn statement_version(&self) -> String {
+        let statement = json!([
+            self.creates,
+            self.description,
+            self.collects,
+            self.purpose,
+            self.lawful_basis,
+            self.data_class,
+        ]);
+        let mut digest = String::with_capacity(16);
+        for byte in &Sha256::digest(statement.to_string().as_bytes())[..8] {
+            use fmt::Write as _;
+            // Writing to a string does not fail.
+            let _ = write!(digest, "{byte:02x}");
+        }
+        digest
+    }
+}
+
 /// The `provides.directory` table.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -185,13 +295,19 @@ pub struct ProvidesDirectory {
     /// Sections.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+    /// Creation sources.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<CreationSource>,
 }
 
 impl ProvidesDirectory {
     /// Whether the plugin adds nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.identifier_kinds.is_empty() && self.attributes.is_empty() && self.sections.is_empty()
+        self.identifier_kinds.is_empty()
+            && self.attributes.is_empty()
+            && self.sections.is_empty()
+            && self.sources.is_empty()
     }
 
     /// The type of every key that holds values, as the lock records it: `identifier/<entity>/
@@ -315,6 +431,8 @@ pub enum DirectoryRule {
     Tier,
     /// A data class the plugin does not ask for.
     DataClass,
+    /// A creation source names a default: every source starts switched off.
+    SourceDefault,
     /// A declaration is malformed.
     Shape,
 }
@@ -326,6 +444,7 @@ impl fmt::Display for DirectoryRule {
             Self::Edge => "dependency",
             Self::Tier => "tier",
             Self::DataClass => "data class",
+            Self::SourceDefault => "source default",
             Self::Shape => "shape",
         })
     }
@@ -377,6 +496,42 @@ fn check_label(what: &str, text: &str) -> Result<(), ManifestError> {
     Ok(())
 }
 
+/// A sentence of a source's statement: 1 to 300 characters.
+fn check_sentence(id: &str, what: &str, text: &str) -> Result<(), ManifestError> {
+    if text.trim().is_empty() || text.chars().count() > 300 {
+        return Err(broken(
+            DirectoryRule::Shape,
+            format!("{id:?} needs {what} of 1 to 300 characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_source(s: &CreationSource) -> Result<(), ManifestError> {
+    if s.default {
+        return Err(broken(
+            DirectoryRule::SourceDefault,
+            format!(
+                "{:?} names a default: every source starts switched off, and an administrator \
+                 switches it on",
+                s.id
+            ),
+        ));
+    }
+    check_sentence(&s.id, "a description", &s.description)?;
+    check_sentence(&s.id, "a purpose", &s.purpose)?;
+    if s.collects.is_empty() || s.collects.len() > 20 {
+        return Err(broken(
+            DirectoryRule::Shape,
+            format!("{:?} must say what it collects, in 1 to 20 entries", s.id),
+        ));
+    }
+    for what in &s.collects {
+        check_sentence(&s.id, "entries of collects", what)?;
+    }
+    Ok(())
+}
+
 fn check_options(a: &Attribute) -> Result<(), ManifestError> {
     let choice = matches!(
         a.field_type,
@@ -400,12 +555,13 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     let id = &m.plugin.id;
     match m.plugin.tier {
         Tier::Native => {}
-        Tier::Service if d.identifier_kinds.is_empty() && d.sections.is_empty() => {}
+        Tier::Service
+            if d.identifier_kinds.is_empty() && d.sections.is_empty() && d.sources.is_empty() => {}
         Tier::Service => {
             return Err(broken(
                 DirectoryRule::Tier,
-                "a service plugin can add attributes only: identifiers and sections need a \
-                 native plugin",
+                "a service plugin can add attributes only: identifiers, sections and creation \
+                 sources need a native plugin",
             ));
         }
         Tier::Content => {
@@ -450,6 +606,11 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
             d.sections
                 .iter()
                 .map(|s| (s.id.as_str(), s.title.as_str(), None)),
+        )
+        .chain(
+            d.sources
+                .iter()
+                .map(|s| (s.id.as_str(), s.label.as_str(), Some(s.data_class.as_str()))),
         );
     for (key, label, class) in ids {
         check_key(id, key)?;
@@ -482,6 +643,9 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     }
     for a in &d.attributes {
         check_options(a)?;
+    }
+    for s in &d.sources {
+        check_source(s)?;
     }
     for s in &d.sections {
         let unique: BTreeSet<_> = s.entities.iter().collect();

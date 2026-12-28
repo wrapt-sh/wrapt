@@ -733,6 +733,12 @@
       "minLength": 1,
       "maxLength": 80
     },
+    "directoryStatement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "pattern": "\\S"
+    },
     "providesDirectory": {
       "type": "object",
       "additionalProperties": false,
@@ -871,6 +877,68 @@
                     "organization"
                   ]
                 }
+              }
+            }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "creates",
+              "label",
+              "description",
+              "collects",
+              "purpose",
+              "lawful_basis",
+              "data_class"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/directoryKey"
+              },
+              "creates": {
+                "type": "string",
+                "enum": [
+                  "person",
+                  "organization"
+                ]
+              },
+              "label": {
+                "$ref": "#/$defs/directoryLabel"
+              },
+              "description": {
+                "$ref": "#/$defs/directoryStatement"
+              },
+              "collects": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 20,
+                "items": {
+                  "$ref": "#/$defs/directoryStatement"
+                }
+              },
+              "purpose": {
+                "$ref": "#/$defs/directoryStatement"
+              },
+              "lawful_basis": {
+                "type": "string",
+                "enum": [
+                  "contract",
+                  "legitimate_interest",
+                  "legal_obligation",
+                  "consent"
+                ]
+              },
+              "data_class": {
+                "type": "string",
+                "minLength": 1
+              },
+              "backfill": {
+                "type": "boolean"
               }
             }
           }

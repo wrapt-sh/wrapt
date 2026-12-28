@@ -1,0 +1,65 @@
+{
+  "plugin": {
+    "id": "acme-billing",
+    "name": "Billing",
+    "version": "1.0.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-billing",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional billing plugin."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "optional": {
+      "directory": ">=0.1, <1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": [],
+    "directory": {
+      "sources": [
+        {
+          "id": "acme-billing.paying_customers",
+          "creates": "organization",
+          "label": "Paying customers",
+          "description": "A customer with a paid plan and a business domain becomes an organization.",
+          "collects": [
+            "Company name",
+            "Company domain"
+          ],
+          "purpose": "Know which organizations pay, before anyone adds them by hand",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "revenue",
+          "backfill": true,
+          "default": false
+        },
+        {
+          "id": "acme-billing.billing_contacts",
+          "creates": "person",
+          "label": "Billing contacts",
+          "description": "The contact of an invoice becomes a person.",
+          "collects": [
+            "Email",
+            "Name, if given"
+          ],
+          "purpose": "Know whom to ask about an invoice",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "revenue"
+        }
+      ]
+    }
+  },
+  "permissions": {
+    "data_classes": [
+      "revenue"
+    ]
+  }
+}

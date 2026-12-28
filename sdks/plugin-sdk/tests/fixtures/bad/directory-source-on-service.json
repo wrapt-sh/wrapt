@@ -1,0 +1,69 @@
+{
+  "plugin": {
+    "id": "acme-survey",
+    "name": "Survey",
+    "version": "1.0.0",
+    "kind": "module",
+    "tier": "service",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-survey",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional survey plugin."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {
+      "directory": ">=0.1, <1"
+    }
+  },
+  "service": {
+    "endpoint": "http://acme-survey.example:8080"
+  },
+  "provides": {
+    "directory": {
+      "attributes": [
+        {
+          "key": "acme-survey.score",
+          "entity": "person",
+          "label": "Survey score",
+          "type": "number",
+          "options": {
+            "min": 0,
+            "max": 10
+          },
+          "data_class": "crm.pii"
+        }
+      ],
+      "sources": [
+        {
+          "id": "acme-survey.paying_customers",
+          "creates": "organization",
+          "label": "Paying customers",
+          "description": "A customer with a paid plan and a business domain becomes an organization.",
+          "collects": [
+            "Company name",
+            "Company domain"
+          ],
+          "purpose": "Know which organizations pay, before anyone adds them by hand",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "revenue",
+          "backfill": true
+        }
+      ]
+    }
+  },
+  "permissions": {
+    "scopes": [
+      "directory:write"
+    ],
+    "data_classes": [
+      "crm.pii",
+      "revenue"
+    ]
+  }
+}
