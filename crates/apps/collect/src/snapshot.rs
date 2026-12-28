@@ -1,13 +1,17 @@
-//! The snapshot client (plan DT3 D2): pulls the configuration snapshot from the monolith's
-//! internal route with a service-account bearer token, sends the last `ETag` as
-//! `If-None-Match`, refreshes periodically, and keeps the last good snapshot on any failure.
-//! The edge is not ready before the first successful load.
+//! The snapshot client (plan DT3 D2): asks its source for the configuration snapshot, refreshes
+//! periodically, and keeps the last good snapshot on any failure. The collector is not ready
+//! before the first successful load.
+//!
+//! The separate edge asks the monolith's internal route ([`HttpSource`]) with a service-account
+//! bearer token, and sends the last `ETag` as `If-None-Match`. The server of an installation gives
+//! its own source (ADR-0133 section 2).
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use reqwest::StatusCode;
 use reqwest::header::{ETAG, IF_NONE_MATCH};
 use tokio_util::sync::CancellationToken;
@@ -79,13 +83,121 @@ pub trait Quiesce: Send + Sync + std::fmt::Debug {
     fn resume(&self);
 }
 
-impl Quiesce for crate::batch::Ingestor {
-    fn quiesce(&self) -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
-        Box::pin(crate::batch::Ingestor::quiesce(self))
-    }
+/// What a collector says about itself when it asks for the snapshot.
+#[derive(Debug, Clone, Copy)]
+pub struct CollectorState<'a> {
+    /// The instance (the pod incarnation id).
+    pub instance: &'a str,
+    /// `accepting`, or `quiesced` once it stopped and wrote everything out because a snapshot
+    /// said so.
+    pub state: &'static str,
+}
 
-    fn resume(&self) {
-        crate::batch::Ingestor::resume(self);
+/// Where the snapshot comes from.
+#[async_trait]
+pub trait SnapshotSource: Send + Sync + std::fmt::Debug {
+    /// Records `collector` and answers the snapshot; `None` when the one given before is still
+    /// current. `held` is false while the collector has none, and then `None` is no answer.
+    ///
+    /// # Errors
+    /// The text for the log. It carries no secret and no address.
+    async fn fetch(
+        &self,
+        collector: CollectorState<'_>,
+        held: bool,
+    ) -> Result<Option<CollectSnapshot>, String>;
+}
+
+/// The monolith's internal route.
+#[derive(Debug)]
+pub struct HttpSource {
+    url: String,
+    token: Secret,
+    http: reqwest::Client,
+    etag: Mutex<Option<String>>,
+}
+
+impl HttpSource {
+    /// A source for `url`.
+    ///
+    /// # Panics
+    /// The HTTP client cannot be built (a broken TLS setup).
+    #[must_use]
+    pub fn new(url: String, token: Secret, timeout: Duration) -> Self {
+        // reqwest is built without a TLS provider; the repo's choice is ring.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        #[allow(clippy::expect_used)]
+        let http = reqwest::Client::builder()
+            .timeout(timeout)
+            .build()
+            .expect("the HTTP client builds");
+        Self {
+            url,
+            token,
+            http,
+            etag: Mutex::new(None),
+        }
+    }
+}
+
+#[async_trait]
+impl SnapshotSource for HttpSource {
+    async fn fetch(
+        &self,
+        collector: CollectorState<'_>,
+        held: bool,
+    ) -> Result<Option<CollectSnapshot>, String> {
+        let known = self
+            .etag
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let mut request = self
+            .http
+            .get(&self.url)
+            .bearer_auth(self.token.expose())
+            .header("x-collect-state", collector.state)
+            .header("x-collect-instance", collector.instance);
+        // A tag without a stored snapshot would answer 304 forever.
+        if let (Some(tag), true) = (&known, held) {
+            request = request.header(IF_NONE_MATCH, tag);
+        }
+        let response = request.send().await.map_err(|e| describe(&e))?;
+        let status = response.status();
+        if status == StatusCode::NOT_MODIFIED && held {
+            return Ok(None);
+        }
+        if status != StatusCode::OK {
+            return Err(format!(
+                "the snapshot route answered HTTP {}",
+                status.as_u16()
+            ));
+        }
+        let tag = response
+            .headers()
+            .get(ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        if response
+            .content_length()
+            .is_some_and(|n| n > MAX_BODY_BYTES as u64)
+        {
+            return Err("the snapshot is too large".to_owned());
+        }
+        let body = response.bytes().await.map_err(|e| describe(&e))?;
+        if body.len() > MAX_BODY_BYTES {
+            return Err("the snapshot is too large".to_owned());
+        }
+        let snapshot: CollectSnapshot = serde_json::from_slice(&body)
+            .map_err(|_| "the snapshot is not valid JSON".to_owned())?;
+        if snapshot.schema_version > SNAPSHOT_SCHEMA_VERSION {
+            return Err(format!(
+                "the snapshot has schema version {}, newer than {SNAPSHOT_SCHEMA_VERSION}",
+                snapshot.schema_version
+            ));
+        }
+        *self.etag.lock().unwrap_or_else(PoisonError::into_inner) = tag;
+        Ok(Some(snapshot))
     }
 }
 
@@ -103,11 +215,10 @@ pub enum Refresh {
 /// Pulls the snapshot.
 #[derive(Debug)]
 pub struct SnapshotClient {
-    config: SnapshotClientConfig,
-    http: reqwest::Client,
+    source: Arc<dyn SnapshotSource>,
+    refresh: Duration,
     handle: SnapshotHandle,
     readiness: Readiness,
-    etag: Mutex<Option<String>>,
     /// What the edge reports on every request: `accepting`, or `quiesced` once it stopped and
     /// flushed because a snapshot said so.
     state: Mutex<&'static str>,
@@ -116,25 +227,30 @@ pub struct SnapshotClient {
 }
 
 impl SnapshotClient {
-    /// A client that stores into `handle` and flips `readiness` on the first load.
+    /// A client of the internal route that stores into `handle` and flips `readiness` on the
+    /// first load.
     ///
     /// # Panics
-    /// The HTTP client cannot be built (a broken TLS setup).
+    /// As [`HttpSource::new`].
     #[must_use]
     pub fn new(config: SnapshotClientConfig, handle: SnapshotHandle, readiness: Readiness) -> Self {
-        // reqwest is built without a TLS provider; the repo's choice is ring.
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        #[allow(clippy::expect_used)]
-        let http = reqwest::Client::builder()
-            .timeout(config.timeout)
-            .build()
-            .expect("the HTTP client builds");
+        let source = HttpSource::new(config.url, config.token, config.timeout);
+        Self::of(Arc::new(source), config.refresh, handle, readiness)
+    }
+
+    /// A client that asks `source` every `refresh`.
+    #[must_use]
+    pub fn of(
+        source: Arc<dyn SnapshotSource>,
+        refresh: Duration,
+        handle: SnapshotHandle,
+        readiness: Readiness,
+    ) -> Self {
         Self {
-            config,
-            http,
+            source,
+            refresh,
             handle,
             readiness,
-            etag: Mutex::new(None),
             state: Mutex::new(STATE_ACCEPTING),
             instance: format!("collect-{}", uuid::Uuid::now_v7().simple()),
             quiesce: None,
@@ -197,90 +313,52 @@ impl SnapshotClient {
         }
     }
 
-    /// One conditional request.
+    /// Asks the source once.
     pub async fn refresh(&self) -> Refresh {
-        match self.fetch().await {
-            Ok(outcome) => outcome,
-            Err(message) => Refresh::Failed(message),
-        }
-    }
-
-    async fn fetch(&self) -> Result<Refresh, String> {
-        let known = self
-            .etag
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        let mut request = self
-            .http
-            .get(&self.config.url)
-            .bearer_auth(self.config.token.expose())
-            .header("x-collect-state", self.reported())
-            .header("x-collect-instance", &self.instance);
-        // A tag without a stored snapshot would answer 304 forever.
-        if let (Some(tag), true) = (&known, self.handle.current().is_some()) {
-            request = request.header(IF_NONE_MATCH, tag);
-        }
-        let response = request.send().await.map_err(|e| describe(&e))?;
-        let status = response.status();
-        if status == StatusCode::NOT_MODIFIED && self.handle.current().is_some() {
-            if let Some(current) = self.handle.current() {
-                self.apply_accepting(current.accepting).await;
+        let held = self.handle.current();
+        let collector = CollectorState {
+            instance: &self.instance,
+            state: self.reported(),
+        };
+        match (self.source.fetch(collector, held.is_some()).await, held) {
+            (Ok(Some(snapshot)), _) => {
+                let accepting = snapshot.accepting;
+                self.handle.set(snapshot);
+                self.readiness.set_ready();
+                self.apply_accepting(accepting).await;
+                Refresh::Loaded
             }
-            return Ok(Refresh::NotModified);
+            (Ok(None), Some(current)) => {
+                self.apply_accepting(current.accepting).await;
+                Refresh::NotModified
+            }
+            (Ok(None), None) => Refresh::Failed("the source has no snapshot".to_owned()),
+            (Err(message), _) => Refresh::Failed(message),
         }
-        if status != StatusCode::OK {
-            return Err(format!(
-                "the snapshot route answered HTTP {}",
-                status.as_u16()
-            ));
-        }
-        let tag = response
-            .headers()
-            .get(ETAG)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-        if response
-            .content_length()
-            .is_some_and(|n| n > MAX_BODY_BYTES as u64)
-        {
-            return Err("the snapshot is too large".to_owned());
-        }
-        let body = response.bytes().await.map_err(|e| describe(&e))?;
-        if body.len() > MAX_BODY_BYTES {
-            return Err("the snapshot is too large".to_owned());
-        }
-        let snapshot: CollectSnapshot = serde_json::from_slice(&body)
-            .map_err(|_| "the snapshot is not valid JSON".to_owned())?;
-        if snapshot.schema_version > SNAPSHOT_SCHEMA_VERSION {
-            return Err(format!(
-                "the snapshot has schema version {}, newer than {SNAPSHOT_SCHEMA_VERSION}",
-                snapshot.schema_version
-            ));
-        }
-        let accepting = snapshot.accepting;
-        self.handle.set(snapshot);
-        *self.etag.lock().unwrap_or_else(PoisonError::into_inner) = tag;
-        self.readiness.set_ready();
-        self.apply_accepting(accepting).await;
-        Ok(Refresh::Loaded)
     }
 
     /// Refreshes until `cancel` fires: at once, then every `refresh` (every second or so until
     /// the first load, so a starting edge becomes ready quickly).
     pub async fn run(self, cancel: CancellationToken) {
+        // A failure that repeats is logged once.
+        let mut failing: Option<String> = None;
         loop {
             match self.refresh().await {
-                Refresh::Loaded => tracing::info!("config snapshot loaded"),
-                Refresh::NotModified => {}
+                Refresh::Loaded => {
+                    tracing::info!("config snapshot loaded");
+                    failing = None;
+                }
+                Refresh::NotModified => failing = None,
+                Refresh::Failed(message) if failing.as_ref() == Some(&message) => {}
                 Refresh::Failed(message) => {
                     tracing::warn!(%message, "config snapshot refresh failed; keeping the last good one");
+                    failing = Some(message);
                 }
             }
             let wait = if self.handle.current().is_some() {
-                self.config.refresh
+                self.refresh
             } else {
-                self.config.refresh.min(Duration::from_secs(1))
+                self.refresh.min(Duration::from_secs(1))
             };
             tokio::select! {
                 () = cancel.cancelled() => return,

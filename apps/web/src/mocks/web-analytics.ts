@@ -69,6 +69,8 @@ export interface MockWeb {
   virtualCounts: Map<string, number>;
   /** The live feed, oldest first; the cursor is the number of events already served. */
   feed: LiveEvent[];
+  /** Whose data the countries of visits come from; the default server does not say. */
+  countrySource: 'db_ip' | 'other' | 'none' | undefined;
 }
 
 const WHEN = '2026-10-20T09:00:00Z';
@@ -389,6 +391,7 @@ export const mockWeb: MockWeb = {
   writes: [],
   noData: new Set(),
   live: initialLive(),
+  countrySource: undefined,
 };
 
 export function resetMockWeb(): void {
@@ -399,6 +402,7 @@ export function resetMockWeb(): void {
   mockWeb.writes = [];
   mockWeb.noData = new Set();
   mockWeb.live = initialLive();
+  mockWeb.countrySource = undefined;
   Object.assign(mockWeb, initialEvents());
   resetMockCompanies();
 }
@@ -753,8 +757,9 @@ const touch = (p: AnalyticsProperty): void => {
   syncSummary(p);
 };
 
+/** A key of its own, the same in every run: pictures show it. */
 const key = (kind: string, slug: string): string =>
-  `${kind}_${slug.replaceAll('-', '_')}_${String(Math.floor(Math.random() * 9000 + 1000))}`;
+  `${kind}_${slug.replaceAll('-', '_')}_${String(++counter).padStart(4, '0')}`;
 
 function checkHosts(errors: FieldProblem[], hosts: unknown): void {
   if (hosts === undefined || hosts === null) return;
@@ -848,11 +853,41 @@ const plainRules = (v: ChannelRuleVersion): ChannelRules => ({
   created_by: v.created_by ?? null,
 });
 
+/** The consent policy of a new property (ADR-0068). */
+const defaultPolicy = (): { default_mode: ConsentMode; modes: Record<string, ConsentMode> } => ({
+  default_mode: 'full',
+  modes: {
+    CH: 'consent_required',
+    EEA: 'consent_required',
+    FR: 'exempt_measurement',
+    UK: 'consent_required',
+  },
+});
+
+/** A host belongs to one property, in whichever project. */
+function hostTaken(hosts: unknown, own?: string): boolean {
+  const wanted = new Set(
+    Array.isArray(hosts) ? hosts.map((h: unknown) => (object(h) ? h['host'] : undefined)) : [],
+  );
+  return mockWeb.admin.some((p) => p.slug !== own && p.hosts.some((h) => wanted.has(h.host)));
+}
+const hostConflict = () =>
+  problem(409, 'conflict', 'Conflict', {
+    reason: 'conflict',
+    detail: 'a host is already used by another property',
+  });
+
 const adminHandlers: HttpHandler[] = [
   http.get('/api/v1/analytics/properties', ({ request }) => {
     const auth = adminGuard(request, false);
     if (auth instanceof Response) return auth;
-    return HttpResponse.json({ items: mockWeb.admin });
+    // Without `project` the server reads the caller's only project; `all` names each one's home.
+    const project = new URL(request.url).searchParams.get('project');
+    const items =
+      project === null || project === 'all'
+        ? mockWeb.admin
+        : mockWeb.admin.filter((p) => (p.project?.slug ?? 'default') === project);
+    return HttpResponse.json({ items });
   }),
   http.post('/api/v1/analytics/properties', async ({ request }) => {
     const auth = adminGuard(request, true);
@@ -881,6 +916,7 @@ const adminHandlers: HttpHandler[] = [
         reason: 'slug_in_use',
         detail: 'The slug is already used.',
       });
+    if (hostTaken(body['hosts'])) return hostConflict();
     const now = new Date().toISOString();
     const kind = body['kind'] as AnalyticsProperty['kind'];
     const made: AnalyticsProperty = {
@@ -890,7 +926,7 @@ const adminHandlers: HttpHandler[] = [
       kind,
       namespace: isString(namespace) ? namespace : String(slug),
       timezone: isString(body['timezone']) ? body['timezone'] : 'UTC',
-      cookie_domain: null,
+      cookie_domain: isString(body['cookie_domain']) ? body['cookie_domain'] : null,
       hosts: ((body['hosts'] as AnalyticsProperty['hosts'] | undefined) ?? []).map((h) => ({
         host: h.host,
         environment: h.environment ?? 'production',
@@ -908,7 +944,7 @@ const adminHandlers: HttpHandler[] = [
           revoked_at: null,
         },
       ],
-      consent_policy: { version: 1, created_at: now, default_mode: 'full', modes: {} },
+      consent_policy: { version: 1, created_at: now, ...defaultPolicy() },
       created_at: now,
       updated_at: now,
       version: 1,
@@ -960,6 +996,7 @@ const adminHandlers: HttpHandler[] = [
       checkHosts(errors, body['hosts']);
       checkNetworks(errors, body['internal_networks']);
       if (errors.length > 0) return invalid(errors);
+      if (hostTaken(body['hosts'], found.slug)) return hostConflict();
       if (isString(body['name'])) found.name = body['name'].trim();
       if (isString(body['timezone'])) found.timezone = body['timezone'];
       if ('cookie_domain' in body)
@@ -1260,7 +1297,11 @@ export const webHandlers: HttpHandler[] = [
   http.get('/api/v1/web/properties', ({ request }) => {
     const auth = guard(request, false);
     if (auth instanceof Response) return auth;
-    return HttpResponse.json({ items: mockWeb.properties });
+    const { properties, countrySource } = mockWeb;
+    return HttpResponse.json({
+      items: properties,
+      ...(countrySource === undefined ? {} : { country_source: countrySource }),
+    });
   }),
   http.get<{ property: string }>('/api/v1/web/properties/:property', ({ request, params }) => {
     const auth = guard(request, false);

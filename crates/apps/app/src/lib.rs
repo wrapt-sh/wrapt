@@ -19,6 +19,7 @@ pub mod agent_catalog;
 pub mod audit;
 mod builder;
 pub mod cli;
+pub mod collector;
 pub mod config;
 pub mod demo;
 pub mod egress;

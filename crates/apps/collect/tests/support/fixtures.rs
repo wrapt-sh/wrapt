@@ -119,7 +119,9 @@ pub struct Req {
 }
 
 impl Req {
-    /// A browser request from Germany (via the trusted country header).
+    /// A browser request from `country` (via the trusted country header). One from the US comes
+    /// from New York: the policy has an entry for California, so a US visitor without a state
+    /// gets that entry's stricter mode.
     pub fn browser(country: &'static str) -> Self {
         Self {
             endpoint: Endpoint::Browser,
@@ -127,7 +129,7 @@ impl Req {
             ua: UA,
             cookies: "",
             country: Some(country),
-            region: None,
+            region: (country == "US").then_some("NY"),
         }
     }
 
@@ -171,6 +173,7 @@ pub fn run(
         property,
         snapshot,
         client_ip: Some(req.ip.parse().unwrap()),
+        hint_ip: None,
         user_agent: req.ua,
         cookies: &cookies,
         country_header: req.country,

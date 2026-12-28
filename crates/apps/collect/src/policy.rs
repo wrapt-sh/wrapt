@@ -16,6 +16,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use wrapt_analytics_api::SnapshotConsentPolicy;
 
+use crate::consent::country_mode;
+
 /// How long a signed policy is valid, seconds.
 pub const POLICY_LIFETIME_SECS: i64 = 24 * 3600;
 /// A signed policy is reused for this long before it is signed again, seconds.
@@ -94,8 +96,9 @@ impl PolicySigner {
 
     /// The signed policy of a property: reused until [`RESIGN_AFTER_SECS`] after it was issued,
     /// then signed again with a new `issued_at`. Subdivision entries (`US-CA`) stay out of the
-    /// document: the SDK verifiers accept two-letter country keys only, and the edge itself
-    /// resolves subdivisions when it enforces the policy.
+    /// document, because the SDK verifiers accept two-letter country keys only. The SDKs cannot
+    /// tell a subdivision, so its country gets the strictest mode it could have
+    /// ([`country_mode`]); the edge itself resolves subdivisions when it enforces the policy.
     #[must_use]
     pub fn token(
         &self,
@@ -120,9 +123,13 @@ impl PolicySigner {
     fn sign(&self, policy: &SnapshotConsentPolicy, issued_at: i64) -> String {
         let modes: BTreeMap<&str, &str> = policy
             .modes
-            .iter()
-            .filter(|(k, _)| k.len() == 2)
-            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .keys()
+            .map(|key| {
+                key.split_once('-')
+                    .map_or(key.as_str(), |(country, _)| country)
+            })
+            .filter(|country| country.len() == 2)
+            .map(|country| (country, country_mode(policy, country).as_str()))
             .collect();
         let header = json!({"alg": "EdDSA", "kid": self.kid});
         let payload = PolicyPayload {

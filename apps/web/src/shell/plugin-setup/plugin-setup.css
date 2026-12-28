@@ -35,6 +35,18 @@
 .ob3-ps .ob3-cards .ob3-card:disabled {
   opacity: 0.5;
 }
+.ob3-ps .ps-rec {
+  display: block;
+  margin-top: 8px;
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+/* Two fields side by side. */
+.ob3-ps .ps-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
 .ob3-ps .ob3-panel {
   width: min(560px, 100%);
   gap: 14px;
@@ -129,6 +141,7 @@
   padding-block: 6px;
   overflow-x: auto;
   font: 12.5px/1.55 var(--mono);
+  tab-size: 4;
 }
 .ob3-ps .ps-code code {
   font: inherit;
@@ -143,6 +156,21 @@
 }
 .ob3-ps .ps-hint {
   margin: -6px 0 0;
+  color: var(--fg-3);
+  font-size: 13px;
+}
+.ob3-ps .ps-hints a {
+  color: var(--fg-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* What to look out for, one sentence per line. */
+.ob3-ps .ps-hints {
+  display: grid;
+  gap: 2px;
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
   color: var(--fg-3);
   font-size: 13px;
 }
@@ -170,6 +198,13 @@
   }
   .ob3-ps .ob3-cards .ob3-card {
     min-height: 0;
+  }
+  .ob3-ps .ps-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Most of them take two lines here. */
+  .ob3-ps .ps-hints {
+    gap: 6px;
   }
   .ob3-ps .ob3-head.dense h2 {
     font-size: 28px;

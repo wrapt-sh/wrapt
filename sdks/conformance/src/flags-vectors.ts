@@ -337,6 +337,40 @@ export function loadPolicyVectors(dir = join(FLAGS_DIR, 'policy')): PolicyVector
   );
 }
 
+/** Which mode a policy gives for a country value: an unknown country gets the strictest one. */
+export interface PolicyModeCase {
+  name: string;
+  /** The two members of the policy document that decide the mode. */
+  policy: Pick<PolicyDocument, 'default_mode' | 'modes'>;
+  /** The value of the country header; `null` when the header is absent. */
+  country: string | null;
+  mode: (typeof POLICY_MODES)[number];
+}
+
+export function validatePolicyModes(cases: unknown, file = 'policy/modes.json'): PolicyModeCase[] {
+  if (!Array.isArray(cases) || cases.length === 0) return bad(file, 'must be a non-empty array');
+  const names = new Set<string>();
+  for (const [i, c] of cases.entries()) {
+    if (!isObj(c) || typeof c.name !== 'string' || names.has(c.name))
+      return bad(file, `cases[${i}].name`);
+    names.add(c.name);
+    if (!isObj(c.policy)) return bad(file, `cases[${i}].policy must be an object`);
+    // The members that do not decide the mode are filled in, so the shape check is the same.
+    const doc = { version: 0, issued_at: 0, expires_at: 0, consent_cookie: '_', ...c.policy };
+    const e = policyShapeError(doc);
+    if (e) bad(file, `cases[${i}].policy: ${e}`);
+    if (c.country !== null && typeof c.country !== 'string')
+      bad(file, `cases[${i}].country must be a string or null`);
+    if (!(POLICY_MODES as readonly unknown[]).includes(c.mode))
+      bad(file, `cases[${i}].mode must be one of ${POLICY_MODES.join(', ')}`);
+  }
+  return cases as PolicyModeCase[];
+}
+
+export function loadPolicyModes(dir = join(FLAGS_DIR, 'policy')): PolicyModeCase[] {
+  return validatePolicyModes(readJson(join(dir, 'modes.json')), join(dir, 'modes.json'));
+}
+
 export interface PolicyKey {
   /** base64url raw 32-byte public key (what `public-keys.json` holds). */
   publicKey: string;

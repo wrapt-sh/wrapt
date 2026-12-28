@@ -26,6 +26,7 @@
 !LICENSES/
 !dev/licences/image-inventory.sh
 !images/harness/SOURCE-NOTICE.txt
+!images/harness/country-table.sh
 **/target/
 **/node_modules/
 **/dist/

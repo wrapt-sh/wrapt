@@ -1,22 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { expectNoSeriousA11yViolations } from './support/a11y.ts';
+import { newProject } from './support/projects.ts';
 import { MAYA_STATE } from './support/users.ts';
 
 test.use({ storageState: MAYA_STATE });
 
 /** The setups on first launch (PRD-15 section 5.5), each in a project nobody has worked in yet. */
-
-async function newProject(page: Page, slug: string): Promise<string> {
-  const base = process.env.WRAPT_E2E_BASE_URL ?? 'http://localhost:15173';
-  const boot = await page.request.get('/api/v1/bootstrap', { headers: { Origin: base } });
-  const { csrf_token } = (await boot.json()) as { csrf_token: string };
-  const created = await page.request.post('/api/v1/projects', {
-    headers: { Origin: base, 'X-CSRF-Token': csrf_token, 'Idempotency-Key': `e2e-${slug}` },
-    data: { slug, name: slug },
-  });
-  expect(created.status(), await created.text()).toBe(201);
-  return slug;
-}
 
 test('the CRM of a new project asks where deal values come from, once', async ({ page }) => {
   test.setTimeout(120_000);
@@ -76,3 +65,32 @@ test('Revenue says which part of the server is missing, and can wait', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Revenue' })).toBeVisible();
   await expect(missing).toBeHidden();
 });
+
+for (const { name, path, slug, question } of [
+  { name: 'Web analytics', path: 'web', slug: 'web', question: 'Which site?' },
+  { name: 'Product analytics', path: 'product', slug: 'product', question: 'Which app?' },
+]) {
+  test(`${name} says which part of the server is missing, and can wait`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const project = await newProject(page, `${slug}-${Date.now().toString(36)}`);
+
+    // The journeys' server neither stores nor collects events.
+    const missing = page.getByRole('heading', { name: `${name} needs one more part` });
+    await page.goto(`/${project}/${path}`);
+    await expect(missing).toBeVisible();
+    await expect(page.getByText('wrapt server up --with-analytics')).toBeVisible();
+    await expect(page.getByRole('heading', { name: question })).toBeHidden();
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByText(/^Not there yet/)).toBeVisible();
+    await page.getByRole('button', { name: 'Skip for now' }).click();
+    await expect(missing).toBeHidden();
+
+    // It does not come back, and the empty page opens it again.
+    await page.reload();
+    await page.getByRole('link', { name: `Set up ${name}` }).click();
+    await expect(missing).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(missing).toBeHidden();
+  });
+}

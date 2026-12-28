@@ -72,7 +72,8 @@ type Config struct {
 	// replaces a built-in key of the same kid.
 	PolicyKeys map[string]string
 	// CountryHeader names the request header with the visitor's country
-	// (default CloudFront-Viewer-Country).
+	// (default CloudFront-Viewer-Country). Without a country in it the strictest
+	// mode of the policy applies.
 	CountryHeader string
 	// CookieDomain sets Domain= on the _hx_id cookie when issuing it.
 	CookieDomain string

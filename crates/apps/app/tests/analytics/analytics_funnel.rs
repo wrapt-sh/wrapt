@@ -99,6 +99,7 @@ impl Edge {
                 region_header: "CloudFront-Viewer-Country-Region".into(),
                 trust_country_header: true,
                 trust_forwarded_host: false,
+                way: wrapt_collect::Way::Edge,
             }),
             policy: None,
             scripts: Arc::new(ScriptFiles::default()),
@@ -136,6 +137,7 @@ impl Edge {
             Request::post("/v1/e")
                 .header("content-type", "text/plain")
                 .header("cloudfront-viewer-country", "US")
+                .header("cloudfront-viewer-country-region", "NY")
                 .header("user-agent", fixtures::UA)
                 .header("origin", format!("https://{HOST}"))
                 .body(Body::from(body.to_string()))

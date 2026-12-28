@@ -484,6 +484,11 @@ jobs:
           echo "server=ghcr.io/$owner/wrapt" >> "$GITHUB_OUTPUT"
           echo "web=ghcr.io/$owner/wrapt-web" >> "$GITHUB_OUTPUT"
           echo "dbt=ghcr.io/$owner/wrapt-dbt" >> "$GITHUB_OUTPUT"
+      # The country table of the server image: of this month, or of the month before while the new
+      # one is not out yet. Without either the build fails.
+      - name: The month of the country table
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Push the server image by digest
         id: server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -494,6 +499,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             HARNESS_RELEASE=${{ needs.plan.outputs.version }}
+            COUNTRY_TABLE_MONTH=${{ steps.month.outputs.month }}
             RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           outputs: type=image,name=${{ steps.names.outputs.server }},push-by-digest=true,name-canonical=true,push=true
       # The service that calculates revenue (`wrapt server up --with-analytics`).

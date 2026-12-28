@@ -12,5 +12,13 @@ image is attached to the release page of this image:
 Each package keeps its own copyright and licence notice in
 /usr/share/doc/<package>/copyright.
 
+/app/geo/country.mmdb gives the country of a network address. It is the
+unmodified database "IP to Country Lite" by DB-IP, under the Creative Commons
+Attribution 4.0 International licence:
+
+  IP Geolocation by DB-IP (https://db-ip.com)
+  https://db-ip.com/db/download/ip-to-country-lite
+  https://creativecommons.org/licenses/by/4.0/
+
 The licences of the Wrapt software itself are in LICENSE and NOTICE in this
 directory; third-party notices are in THIRD_PARTY_NOTICES.md and in notices/.

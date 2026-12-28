@@ -16,7 +16,8 @@
 # generates its four keys, writes `garage.env` for the server and turns the profile on in `.env`).
 # `wrapt server up --with-clickhouse` does the same for `clickhouse` (the password, `clickhouse.env`).
 # `wrapt server up --with-analytics` turns on `clickhouse` and `analytics`: the service that
-# calculates revenue (its token, `analytics.env`).
+# calculates revenue, and a server that receives the visits of your sites (their keys,
+# `analytics.env`).
 # Two database logins exist besides the Postgres superuser: `harness_app` (the server and the worker
 # connect as it) and `harness_migrator` (the migrations connect as it). The superuser is only for
 # creating them (the script `wrapt-pg-roles`, run on first init and again by `wrapt server up` and
@@ -74,6 +75,8 @@ services:
     init: true
     restart: unless-stopped
     command: ["wrapt-server", "serve", "--with-worker"]
+    # The server finishes its running jobs and writes out the last visits first, for up to 30 s.
+    stop_grace_period: 40s
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,7 +102,8 @@ services:
       # It is read after extra.env: it wins over the same name there.
       - path: clickhouse.env
         required: false
-      # Written by `wrapt server up --with-analytics` (where revenue is calculated).
+      # Written by `wrapt server up --with-analytics`: the server receives visits, and where revenue
+      # is calculated.
       - path: analytics.env
         required: false
       # Written by `wrapt server up` for a server Wrapt created (OV4g): `setup.env` holds the hash of
@@ -384,6 +388,12 @@ configs:
     content: |
       #!/bin/sh
       exec /usr/local/bin/wrapt-pg-roles provision
+  # `/_hx/*` are the visits of your sites. A site forwards them here, and X-Forwarded-Host and
+  # X-Forwarded-For then name the site and its visitor, so Caddy keeps them on these paths
+  # (X-Real-IP it never touches). It still adds the address it sees as the last entry of
+  # X-Forwarded-For, the one the server trusts (WRAPT__HTTP__TRUSTED_PROXY_HOPS=1). On every other
+  # path it replaces both by its own view, so nobody can send them along.
+  # A site passes the answers on as its own, so they do not say that HTTP/3 is spoken here.
   caddyfile:
     content: |
       {$$WRAPT_APP_DOMAIN} {
@@ -392,6 +402,11 @@ configs:
         ${WRAPT_RUNNER_LINK_UPSTREAM:+request_header @wrapt_runner Connection Upgrade}
         ${WRAPT_RUNNER_LINK_UPSTREAM:+${WRAPT_RUNNER_PROXY_KEY:+request_header @wrapt_runner X-Wrapt-Proxy-Key ${WRAPT_RUNNER_PROXY_KEY}}}
         ${WRAPT_RUNNER_LINK_UPSTREAM:+reverse_proxy @wrapt_runner ${WRAPT_RUNNER_LINK_UPSTREAM}}
+        header /_hx/* -Alt-Svc
+        request_header /_hx/* -X-Forwarded-Proto
+        reverse_proxy /_hx/* server:8080 {
+          trusted_proxies 0.0.0.0/0 ::/0
+        }
         reverse_proxy server:8080
       }
       {$$WRAPT_FILES_DOMAIN} {

@@ -22,7 +22,7 @@ use wrapt_events::audit::{self, AuditCategory, AuditDraft, AuditOutcome};
 use wrapt_settings::Settings;
 
 use crate::exec::Executor;
-use crate::project::{Term, WEB, lock_namespace};
+use crate::project::{WEB, lock_namespace};
 use crate::{ENABLED, SCHEMA, keys, regions, validate};
 
 macro_rules! select_property {
@@ -240,9 +240,9 @@ impl Service {
         project: Option<&str>,
     ) -> Result<PropertyList, AnalyticsError> {
         self.admin(cx)?;
-        let (term, _) = self.resolve_read(cx, WEB, project).await?;
+        let term = self.resolve_properties(cx, project).await?;
         let mut tx = self.begin(cx).await?;
-        let mut items = load_filtered(&mut tx, &term).await?;
+        let mut items = load_filtered(&mut tx, term.clause(), term.ids()).await?;
         self.attach_projects(cx, &mut items).await?;
         Ok(PropertyList { items })
     }
@@ -255,14 +255,17 @@ impl Service {
         self.admin(cx)?;
         let mut tx = self.begin(cx).await?;
         let mut property = load(&mut tx, slug).await?;
-        self.check_visible(cx, &property)?;
+        if !Self::sees_property(cx, property.kind, property.project_id) {
+            return Err(AnalyticsError::NotFound);
+        }
         self.attach_projects(cx, std::slice::from_mut(&mut property))
             .await?;
         Ok(property)
     }
 
-    /// Fails `NotFound` when the caller does not reach the property's project (or the module is
-    /// off there): a property of another project is never confirmed.
+    /// Fails `NotFound` when the caller does not reach the property's project (or Web is off
+    /// there): a property of another project is never confirmed. For other modules, whose reports
+    /// are Web's; the administrators' routes ask by kind.
     pub(crate) fn check_visible(
         &self,
         cx: &Ctx,
@@ -335,14 +338,14 @@ impl Service {
             Some(l) => validate::text("/write_key_label", l, 200)?,
             None => "default".to_owned(),
         };
-        let resolved = self.resolve_write(cx, WEB, project).await?;
+        let resolved = self.resolve_new_property(cx, body.kind, project).await?;
         // With no project directory the first project owns the row (the column is contracted in PJ8b).
         let project_id = Some(
             resolved.map_or(wrapt_projects_api::DEFAULT_PROJECT_ID, |r| {
                 r.project.id.as_uuid()
             }),
         );
-        self.authorize_in_project(cx, WEB, Action::Write, project_id)
+        self.authorize_property(cx, Action::Write, body.kind, project_id)
             .await?;
         let now = cx.now();
         let browser_key = keys::browser_key()?;
@@ -457,8 +460,8 @@ impl Service {
             .transpose()?;
         let now = cx.now();
         let mut tx = self.begin_write(cx).await?;
-        let (id, version, project) = lock(&mut tx, slug, None).await?;
-        self.authorize_in_project(cx, WEB, Action::Write, project)
+        let (id, version, kind, project) = lock(&mut tx, slug, None).await?;
+        self.authorize_property(cx, Action::Write, kind, project)
             .await?;
         if let Some(expected) = expected.filter(|e| *e != version) {
             let _ = expected;
@@ -532,8 +535,8 @@ impl Service {
         );
         let new_key = keys::browser_key()?;
         let mut tx = self.begin_write(cx).await?;
-        let (id, version, project) = lock(&mut tx, slug, None).await?;
-        self.authorize_in_project(cx, WEB, Action::Write, project)
+        let (id, version, kind, project) = lock(&mut tx, slug, None).await?;
+        self.authorize_property(cx, Action::Write, kind, project)
             .await?;
         sqlx::query(
             "DELETE FROM analytics.browser_key WHERE property_id = $1 AND expires_at <= $2",
@@ -591,8 +594,8 @@ impl Service {
         let secret = keys::write_key()?;
         let key_id = Uuid::now_v7();
         let mut tx = self.begin_write(cx).await?;
-        let (id, version, project) = lock(&mut tx, slug, None).await?;
-        self.authorize_in_project(cx, WEB, Action::Write, project)
+        let (id, version, kind, project) = lock(&mut tx, slug, None).await?;
+        self.authorize_property(cx, Action::Write, kind, project)
             .await?;
         sqlx::query(
             "INSERT INTO analytics.write_key (id, property_id, hash, label, created_at)
@@ -635,8 +638,8 @@ impl Service {
         self.admin(cx)?;
         let now = cx.now();
         let mut tx = self.begin_write(cx).await?;
-        let (id, version, project) = lock(&mut tx, slug, None).await?;
-        self.authorize_in_project(cx, WEB, Action::Write, project)
+        let (id, version, kind, project) = lock(&mut tx, slug, None).await?;
+        self.authorize_property(cx, Action::Write, kind, project)
             .await?;
         let exists: Option<Option<Timestamp>> = sqlx::query_scalar(
             "SELECT revoked_at FROM analytics.write_key WHERE id = $1 AND property_id = $2",
@@ -687,8 +690,8 @@ impl Service {
             regions::normalize(body.default_mode, &body.modes).map_err(AnalyticsError::Invalid)?;
         let now = cx.now();
         let mut tx = self.begin_write(cx).await?;
-        let (id, version, project) = lock(&mut tx, slug, None).await?;
-        self.authorize_in_project(cx, WEB, Action::Write, project)
+        let (id, version, kind, project) = lock(&mut tx, slug, None).await?;
+        self.authorize_property(cx, Action::Write, kind, project)
             .await?;
         let latest: i32 = sqlx::query_scalar(
             "SELECT coalesce(max(version), 0) FROM analytics.consent_policy WHERE property_id = $1",
@@ -721,9 +724,9 @@ async fn lock(
     conn: &mut PgConnection,
     slug: &str,
     expected: Option<Version>,
-) -> Result<(i16, Version, Option<Uuid>), AnalyticsError> {
+) -> Result<(i16, Version, PropertyKind, Option<Uuid>), AnalyticsError> {
     let row = sqlx::query(
-        "SELECT id, version, project_id FROM analytics.property WHERE slug = $1 FOR UPDATE",
+        "SELECT id, version, kind, project_id FROM analytics.property WHERE slug = $1 FOR UPDATE",
     )
     .bind(slug)
     .fetch_optional(&mut *conn)
@@ -732,12 +735,14 @@ async fn lock(
     .ok_or(AnalyticsError::NotFound)?;
     let id: i16 = row.try_get("id").map_err(unavailable)?;
     let version: Version = row.try_get("version").map_err(unavailable)?;
+    let kind: String = row.try_get("kind").map_err(unavailable)?;
+    let kind = PropertyKind::parse(&kind).ok_or(AnalyticsError::Internal)?;
     let project: Option<Uuid> = row.try_get("project_id").map_err(unavailable)?;
     if let Some(expected) = expected.filter(|e| *e != version) {
         let _ = expected;
         return Err(AnalyticsError::VersionConflict { current: version });
     }
-    Ok((id, version, project))
+    Ok((id, version, kind, project))
 }
 
 async fn bump(
@@ -858,35 +863,26 @@ pub(crate) async fn load(conn: &mut PgConnection, slug: &str) -> Result<Property
         .ok_or(AnalyticsError::NotFound)
 }
 
-/// The properties by slug that pass the project `term` (the legacy query when it is
-/// [`Term::Legacy`]).
+/// The properties by slug that pass the project condition `clause` over the id lists `ids` (every
+/// property without one).
 pub(crate) async fn load_filtered(
     conn: &mut PgConnection,
-    term: &Term,
+    clause: Option<String>,
+    ids: impl IntoIterator<Item = Vec<Uuid>>,
 ) -> Result<Vec<Property>, AnalyticsError> {
-    let rows = match term.clause("project_id", 1) {
-        None => {
-            sqlx::query(select_property!("ORDER BY slug"))
-                .fetch_all(&mut *conn)
-                .await
-        }
-        Some(clause) => {
-            let sql = format!("{}WHERE {clause} ORDER BY slug", select_property!(""));
-            sqlx::query(sqlx::AssertSqlSafe(sql))
-                .bind(term.ids())
-                .fetch_all(&mut *conn)
-                .await
-        }
+    let ids = clause.is_some().then_some(ids).into_iter().flatten();
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(list_sql(clause)));
+    for ids in ids {
+        query = query.bind(ids);
     }
-    .map_err(unavailable)?;
+    let rows = query.fetch_all(&mut *conn).await.map_err(unavailable)?;
     assemble(conn, rows).await
 }
 
-/// The SQL of the property list for `term`: for [`Term::Legacy`] exactly the text of the list
-/// before projects (golden test).
-#[cfg(test)]
-pub(crate) fn list_sql(term: &Term) -> String {
-    match term.clause("project_id", 1) {
+/// The SQL of the property list: without a condition exactly the text of the list before projects
+/// (golden test).
+fn list_sql(clause: Option<String>) -> String {
+    match clause {
         None => select_property!("ORDER BY slug").to_owned(),
         Some(clause) => format!("{}WHERE {clause} ORDER BY slug", select_property!("")),
     }
@@ -1027,12 +1023,13 @@ async fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::project::Term;
 
     /// Golden: with isolation off (no project term) the property list is the legacy statement.
     #[test]
     fn the_legacy_list_sql_is_unchanged() {
         assert_eq!(
-            list_sql(&Term::Legacy),
+            list_sql(Term::Legacy.clause("project_id", 1)),
             "SELECT id, slug, name, kind, namespace, timezone, cookie_domain, version, \
              created_at, updated_at, project_id FROM analytics.property ORDER BY slug"
         );
@@ -1040,9 +1037,9 @@ mod tests {
 
     #[test]
     fn a_scoped_list_adds_the_project_term_before_the_order() {
-        let sql = list_sql(&Term::In(vec![Uuid::nil()]));
+        let sql = list_sql(Term::In(vec![Uuid::nil()]).clause("project_id", 1));
         assert!(sql.ends_with("FROM analytics.property WHERE project_id = ANY($1) ORDER BY slug"));
-        let sql = list_sql(&Term::NotIn(Vec::new()));
+        let sql = list_sql(Term::NotIn(Vec::new()).clause("project_id", 1));
         assert!(
             sql.contains("WHERE (project_id IS NOT NULL AND project_id <> ALL($1)) ORDER BY slug")
         );

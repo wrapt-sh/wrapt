@@ -28,6 +28,17 @@ export function rememberedStep(): string | undefined {
   return path === window.location.pathname ? id : undefined;
 }
 
+let kept = false;
+
+/**
+ * The person goes somewhere from the question and comes back to it (a job handed to an agent), so
+ * leaving the setup the next time does not drop it.
+ */
+export function keepStep(): void {
+  kept = true;
+}
+
 export function forgetStep(): void {
-  store()?.removeItem(KEY);
+  if (!kept) store()?.removeItem(KEY);
+  kept = false;
 }

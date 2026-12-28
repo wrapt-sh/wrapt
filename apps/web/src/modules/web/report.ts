@@ -174,6 +174,15 @@ export function countryName(code: string): string {
   }
 }
 
+/** Codes for a visitor whose country nobody could tell. */
+const UNKNOWN: ReadonlySet<string> = new Set(['', '(none)', 'ZZ', 'XX', 'T1']);
+
+export const isCountry = (code: string): boolean => !UNKNOWN.has(code);
+
+/** The country of one visit, inside a sentence. */
+export const visitCountry = (code: string): string =>
+  isCountry(code) ? countryName(code) : 'country unknown';
+
 // ---- filters --------------------------------------------------------------------------------
 
 export const FILTER_FIELDS = [

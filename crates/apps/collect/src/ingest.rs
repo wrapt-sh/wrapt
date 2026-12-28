@@ -5,6 +5,9 @@
 //!   are set per D10; CORS echoes an origin on the property's host list.
 //! - `GET /_hx/s.js`, `/_hx/sx.js`: the tracker prefixed with the visitor's region policy;
 //!   `/_hx/a.js`, `/_hx/f.js`, `/_hx/x.js`: served as built; `GET /_hx/policy`: the signed policy.
+//!
+//! [`edge_router`] serves the separate edge; [`installation_router`] the server of an installation,
+//! which sites reach through their own host ([`crate::way`], ADR-0133 section 3).
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -19,7 +22,7 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use http_body_util::{BodyExt as _, LengthLimitError, Limited};
@@ -29,19 +32,19 @@ use wrapt_analytics_api::{CollectSnapshot, PropertyKind, SnapshotProperty};
 use crate::batch::{BrowserAdmission, Ingestor, OVERLOAD_RETRY_AFTER_SECS, Rows, ServerAck};
 use crate::clock::Clock;
 use crate::config::{CollectConfig, ScriptsConfig};
-use crate::consent::resolve_mode;
 use crate::cookies::{RequestCookies, new_uuid_v7};
 use crate::enrich::url::find_host;
-use crate::enrich::{country_code, region_code};
+use crate::enrich::{Whereabouts, country_code, region_code};
 use crate::http::{Readiness, router as health_router};
 use crate::pipeline::{Endpoint, Outcome, Pipeline, RequestContext};
 use crate::policy::PolicySigner;
 use crate::snapshot::SnapshotHandle;
+use crate::way::{self, Visitor, Way};
 use crate::wire::{self, BodyError, MAX_BROWSER_REQUEST_BYTES, MAX_SERVER_REQUEST_BYTES};
 
 /// `Retry-After` of a request refused because the snapshot or a sink is not available, seconds.
 const UNAVAILABLE_RETRY_AFTER_SECS: u32 = 5;
-/// The shared-cache lifetime of the scripts and the policy, seconds.
+/// How long the scripts and the policy may be cached, seconds.
 const CACHE_SECS: u32 = 300;
 const JS_TYPE: &str = "text/javascript; charset=utf-8";
 
@@ -56,6 +59,23 @@ pub struct HttpSettings {
     pub trust_country_header: bool,
     /// `X-Forwarded-Host` is trusted to name the site's host (a proxy sits in front).
     pub trust_forwarded_host: bool,
+    /// Where the collector stands: how it learns the site, the visitor and the country.
+    pub way: Way,
+}
+
+impl HttpSettings {
+    /// Inside the server of an installation, behind `own_proxies` proxies of its own: no header
+    /// names the country.
+    #[must_use]
+    pub fn installation(own_proxies: u8) -> Self {
+        Self {
+            country_header: String::new(),
+            region_header: String::new(),
+            trust_country_header: false,
+            trust_forwarded_host: false,
+            way: Way::Installation { own_proxies },
+        }
+    }
 }
 
 impl From<&CollectConfig> for HttpSettings {
@@ -65,6 +85,7 @@ impl From<&CollectConfig> for HttpSettings {
             region_header: c.region_header.clone(),
             trust_country_header: c.trust_country_header,
             trust_forwarded_host: c.trusted_proxy_hops > 0,
+            way: Way::Edge,
         }
     }
 }
@@ -152,6 +173,33 @@ pub fn edge_router(state: EdgeState) -> Router {
     health.merge(ingest)
 }
 
+/// The routes the server of an installation serves next to its own (ADR-0133 section 3). Whatever
+/// else begins with `/_hx/` is answered 404 here, so the web app never answers for it.
+pub fn installation_router(state: EdgeState) -> Router {
+    Router::new()
+        .route("/v1/batch", post(server_batch))
+        .route("/_hx/e", post(browser_events).options(browser_preflight))
+        .route("/_hx/s.js", get(script_s))
+        .route("/_hx/sx.js", get(script_sx))
+        .route("/_hx/a.js", get(script_a))
+        .route("/_hx/f.js", get(script_f))
+        .route("/_hx/x.js", get(script_x))
+        .route("/_hx/policy", get(policy_route))
+        .route("/_hx/{*other}", any(nothing_here))
+        .with_state(state)
+}
+
+/// The same paths while the server does not collect: 404.
+pub fn closed_router() -> Router {
+    Router::new()
+        .route("/v1/batch", any(nothing_here))
+        .route("/_hx/{*other}", any(nothing_here))
+}
+
+async fn nothing_here() -> Response {
+    error(StatusCode::NOT_FOUND, "not found")
+}
+
 // ---------------------------------------------------------------------------------------------
 // Small helpers
 
@@ -192,6 +240,41 @@ fn socket_ip(req: &Request) -> Option<IpAddr> {
     req.extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip())
+}
+
+/// The visitor's address as the way in names it.
+fn visitor(state: &EdgeState, headers: &HeaderMap, socket: Option<IpAddr>) -> Visitor {
+    match state.settings.way {
+        Way::Edge => Visitor {
+            ip: state
+                .pipeline
+                .enricher()
+                .client_ip(socket, header(headers, "x-forwarded-for")),
+            hint: None,
+        },
+        Way::Installation { own_proxies } => way::visitor(headers, own_proxies),
+    }
+}
+
+/// What the request says about where its visitor is. No header names the country to an
+/// installation: anybody could send it.
+fn whereabouts<'a>(
+    state: &EdgeState,
+    headers: &'a HeaderMap,
+    socket: Option<IpAddr>,
+) -> Whereabouts<'a> {
+    let Visitor { ip, hint } = visitor(state, headers, socket);
+    let from_cdn = |name: &str| {
+        (state.settings.way == Way::Edge)
+            .then(|| header(headers, name))
+            .flatten()
+    };
+    Whereabouts {
+        ip,
+        hint,
+        country_header: from_cdn(&state.settings.country_header),
+        region_header: from_cdn(&state.settings.region_header),
+    }
 }
 
 fn sha256_hex(text: &str) -> String {
@@ -329,15 +412,12 @@ async fn server_batch(State(state): State<EdgeState>, req: Request) -> Response 
     }
     let now = state.clock.now();
     let cookies = RequestCookies::default();
-    let client_ip = state
-        .pipeline
-        .enricher()
-        .client_ip(socket, header(&headers, "x-forwarded-for"));
     let ctx = RequestContext {
         endpoint: Endpoint::Server,
         property,
         snapshot: &snapshot,
-        client_ip,
+        client_ip: visitor(&state, &headers, socket).ip,
+        hint_ip: None,
         user_agent: header(&headers, USER_AGENT.as_str()).unwrap_or(""),
         cookies: &cookies,
         country_header: None,
@@ -480,19 +560,17 @@ async fn browser_inner(
         return (too_many_requests(OVERLOAD_RETRY_AFTER_SECS), id);
     }
     let cookies = RequestCookies::parse(header(&headers, COOKIE.as_str()).unwrap_or(""));
-    let client_ip = state
-        .pipeline
-        .enricher()
-        .client_ip(socket, header(&headers, "x-forwarded-for"));
+    let from = whereabouts(state, &headers, socket);
     let ctx = RequestContext {
         endpoint: Endpoint::Browser,
         property,
         snapshot,
-        client_ip,
+        client_ip: from.ip,
+        hint_ip: from.hint,
         user_agent: header(&headers, USER_AGENT.as_str()).unwrap_or(""),
         cookies: &cookies,
-        country_header: header(&headers, &state.settings.country_header),
-        region_header: header(&headers, &state.settings.region_header),
+        country_header: from.country_header,
+        region_header: from.region_header,
         received_at: now,
         sent_at: parse_sent_at(body.sent_at.as_deref()),
         batch_id: new_uuid_v7(now),
@@ -526,13 +604,18 @@ fn property_by_host<'a>(
     snapshot: &'a CollectSnapshot,
     headers: &HeaderMap,
 ) -> Option<&'a SnapshotProperty> {
-    let forwarded = state
-        .settings
-        .trust_forwarded_host
-        .then(|| header(headers, "x-forwarded-host"))
-        .flatten()
-        .and_then(|h| h.split(',').next());
-    let raw = forwarded.or_else(|| header(headers, "host"))?.trim();
+    let raw = match state.settings.way {
+        Way::Installation { .. } => way::site_host(headers)?,
+        Way::Edge => {
+            let forwarded = state
+                .settings
+                .trust_forwarded_host
+                .then(|| header(headers, "x-forwarded-host"))
+                .flatten()
+                .and_then(|h| h.split(',').next());
+            forwarded.or_else(|| header(headers, "host"))?.trim()
+        }
+    };
     let host = raw.rsplit_once(':').map_or(raw, |(h, port)| {
         if port.bytes().all(|b| b.is_ascii_digit()) {
             h
@@ -610,22 +693,9 @@ fn region_script(state: &EdgeState, req: &Request, name: &str) -> Response {
         return error(StatusCode::NOT_FOUND, "unknown host");
     };
     let settings = &state.settings;
-    let country_header = header(headers, &settings.country_header);
-    let region_header = header(headers, &settings.region_header);
-    let client_ip = state
-        .pipeline
-        .enricher()
-        .client_ip(socket_ip(req), header(headers, "x-forwarded-for"));
-    let location = state
-        .pipeline
-        .enricher()
-        .locate(client_ip, country_header, region_header);
+    let from = whereabouts(state, headers, socket_ip(req));
     let policy = &property.consent_policy;
-    let region = resolve_mode(
-        policy,
-        location.country.as_deref(),
-        location.subdivision_key().as_deref(),
-    );
+    let (_, region) = state.pipeline.enricher().region(policy, &from);
     let mut body = format!(
         "self.__hxp={{\"mode\":\"{}\",\"version\":{}}};\n",
         region.mode.as_str(),
@@ -636,14 +706,14 @@ fn region_script(state: &EdgeState, req: &Request, name: &str) -> Response {
 
     let trusted_country = settings
         .trust_country_header
-        .then(|| country_code(country_header))
+        .then(|| country_code(from.country_header))
         .flatten();
     // Which headers decided the mode: `None` means a header-independent answer is impossible.
     let vary: Option<Vec<&str>> = trusted_country.and_then(|country| {
         let prefix = format!("{country}-");
         if !policy.modes.keys().any(|k| k.starts_with(&prefix)) {
             Some(vec![settings.country_header.as_str()])
-        } else if region_code(region_header).is_some() {
+        } else if region_code(from.region_header).is_some() {
             Some(vec![
                 settings.country_header.as_str(),
                 settings.region_header.as_str(),
@@ -652,9 +722,23 @@ fn region_script(state: &EdgeState, req: &Request, name: &str) -> Response {
             None
         }
     });
-    match vary {
+    let mut response = match vary {
         Some(vary) => script_response(body, &format!("public, max-age={CACHE_SECS}"), &vary),
         None => script_response(body, &format!("private, max-age={CACHE_SECS}"), &[]),
+    };
+    keep_out_of_caches(state, &mut response);
+    response
+}
+
+/// An answer that depends on the site or the visitor: on an installation it passes through the
+/// CDN of the site, which may ignore `private` and does not know what the answer depends on.
+fn keep_out_of_caches(state: &EdgeState, response: &mut Response) {
+    if state.settings.way != Way::Edge {
+        for name in ["cdn-cache-control", "surrogate-control"] {
+            response
+                .headers_mut()
+                .insert(name, HeaderValue::from_static("no-store"));
+        }
     }
 }
 
@@ -684,9 +768,11 @@ async fn policy_route(State(state): State<EdgeState>, req: Request) -> Response 
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/jose"));
     headers.insert(
         CACHE_CONTROL,
-        HeaderValue::from_str(&format!("public, max-age={CACHE_SECS}"))
+        // The forwarded host selects the property, and a shared cache may not know that.
+        HeaderValue::from_str(&format!("private, max-age={CACHE_SECS}"))
             .unwrap_or_else(|_| HeaderValue::from_static("no-store")),
     );
     headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    keep_out_of_caches(&state, &mut response);
     response
 }

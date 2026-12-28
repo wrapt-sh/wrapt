@@ -185,14 +185,22 @@ pub async fn clear_purge_fence_before(
 /// `Internal` when the store does not answer.
 pub async fn accepting(deps: &AnalyticsDeps, cx: &Ctx) -> Result<bool, AnalyticsError> {
     let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await.map_err(unavailable)?;
+    let stopped = collectors_stop(&mut tx).await.map_err(unavailable)?;
+    tx.rollback().await.map_err(unavailable)?;
+    Ok(!stopped)
+}
+
+/// Whether a purge has told the collectors to stop.
+///
+/// # Errors
+/// A database failure.
+pub(crate) async fn collectors_stop(tx: &mut Tx) -> Result<bool, sqlx::Error> {
     let stopped: Option<bool> = sqlx::query_scalar(
         "SELECT purging_since IS NOT NULL OR quiesce FROM analytics.purge_fence WHERE id",
     )
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(unavailable)?;
-    tx.rollback().await.map_err(unavailable)?;
-    Ok(!stopped.unwrap_or(false))
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(stopped.unwrap_or(false))
 }
 
 /// Records that a collector `instance` asked for a snapshot and reported `state` (`accepting` or
@@ -223,6 +231,38 @@ pub async fn record_collector_seen(
     )
     .bind(&instance)
     .bind(state)
+    .execute(&mut *tx)
+    .await
+    .map_err(unavailable)?;
+    tx.commit().await.map_err(unavailable)
+}
+
+/// Records that the collector `instance` of a server started (ADR-0133). `alone` names the
+/// collectors it takes the place of (`<alone>-…`): a server that is the only one knows that they
+/// are gone, also after a crash, and a purge does not wait for them. The new row stays as the
+/// evidence that a collector was here ([`super::purge_plugin`]).
+///
+/// # Errors
+/// `Internal` when the store does not answer.
+pub async fn record_collector_started(
+    deps: &AnalyticsDeps,
+    cx: &Ctx,
+    instance: &str,
+    alone: Option<&str>,
+) -> Result<(), AnalyticsError> {
+    let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await.map_err(unavailable)?;
+    if let Some(name) = alone {
+        sqlx::query("DELETE FROM analytics.collector_seen WHERE starts_with(instance, $1)")
+            .bind(format!("{name}-"))
+            .execute(&mut *tx)
+            .await
+            .map_err(unavailable)?;
+    }
+    sqlx::query(
+        "INSERT INTO analytics.collector_seen (instance, state, seen_at) \
+         VALUES ($1, 'accepting', clock_timestamp()) ON CONFLICT (instance) DO NOTHING",
+    )
+    .bind(instance)
     .execute(&mut *tx)
     .await
     .map_err(unavailable)?;

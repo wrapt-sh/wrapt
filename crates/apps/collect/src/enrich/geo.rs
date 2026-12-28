@@ -10,6 +10,7 @@ use std::net::IpAddr;
 use maxminddb::Reader;
 use serde::Deserialize;
 
+use super::country_code;
 use crate::config::GeoConfig;
 
 /// A failure to read a database.
@@ -80,6 +81,15 @@ struct AsnRecord {
     autonomous_system_organization: Option<String>,
 }
 
+/// Whose table gives the countries, as the file itself says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountryTable {
+    /// DB-IP's. Its free tables ask for a link to db-ip.com where their results are shown.
+    DbIp,
+    /// Another one.
+    Other,
+}
+
 /// The two optional readers.
 #[derive(Default)]
 pub struct Geo {
@@ -112,21 +122,21 @@ impl Geo {
                 }
             }
         };
-        let geo = Self {
+        Self {
             city: load("city", &config.city_db),
             asn: load("asn", &config.asn_db),
-        };
-        if config.city_db.is_none() {
-            tracing::warn!(
-                "no [collect.geo] city_db configured; country and city come only from the CDN header"
-            );
         }
-        if config.asn_db.is_none() {
-            tracing::warn!(
-                "no [collect.geo] asn_db configured; the ASN and the datacenter bot rule are off"
-            );
-        }
-        geo
+    }
+
+    /// The open table that knows countries. A file with countries only will do.
+    #[must_use]
+    pub fn countries(&self) -> Option<CountryTable> {
+        let table = self.city.as_ref()?;
+        Some(if table.metadata().database_type.starts_with("DBIP-") {
+            CountryTable::DbIp
+        } else {
+            CountryTable::Other
+        })
     }
 
     /// Builds from database bytes (tests generate them in memory).
@@ -150,11 +160,7 @@ impl Geo {
             .and_then(|r| r.lookup(ip).ok())
             .and_then(|r| r.decode::<CityRecord>().ok().flatten())
         {
-            info.country = record
-                .country
-                .and_then(|c| c.iso_code)
-                .map(|c| c.to_ascii_uppercase())
-                .filter(|c| c.len() == 2);
+            info.country = country_code(record.country.and_then(|c| c.iso_code).as_deref());
             if let Some(sub) = record.subdivisions.into_iter().next() {
                 info.subdivision_code = sub
                     .iso_code

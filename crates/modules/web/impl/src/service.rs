@@ -57,6 +57,8 @@ pub struct WebDeps {
     pub people: Arc<dyn crate::VisitorPeople>,
     /// The jobs registry, bound after composition; a rebuild request enqueues its job through it.
     pub jobs: wrapt_jobs::LateJobs,
+    /// Whose data the countries of visits come from: known once the server receives visits.
+    pub country_source: Arc<dyn Fn() -> wrapt_web_api::CountrySource + Send + Sync>,
 }
 
 /// The web service.

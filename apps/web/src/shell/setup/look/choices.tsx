@@ -127,7 +127,7 @@ export function Pictures<T extends string>(props: ChoicesProps<T, PictureChoice<
 }
 
 export interface OptionChoice<T extends string> extends Choice<T> {
-  icon: ReactNode;
+  icon?: ReactNode;
 }
 
 /** Compact choices in a row: an icon, a title and one line. */
@@ -152,6 +152,8 @@ export function Options<T extends string>({
 
 export interface CardChoice<T extends string> extends OptionChoice<T> {
   pill?: ReactNode;
+  /** A word below the line: `Recommended`. */
+  note?: string;
 }
 
 /** Cards that are themselves the choice. */
@@ -169,7 +171,12 @@ export function CardChoices<T extends string>(props: ChoicesProps<T, CardChoice<
           {option.icon}
           <span className="ob3-ct">{option.title}</span>
           {option.pill}
-          {option.line === undefined ? null : <span className="ob3-cd">{option.line}</span>}
+          {option.line === undefined ? null : (
+            <span className="ob3-cd">
+              {option.line}
+              {option.note === undefined ? null : <span className="ps-rec"> {option.note}</span>}
+            </span>
+          )}
         </>
       )}
     </ChoiceGroup>

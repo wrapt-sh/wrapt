@@ -68,6 +68,10 @@ export interface MockProduct {
   usages: Map<string, MetricUsage[]>;
   /** The event registry of the namespace (DT6b I2): strict mode, plan version and definitions. */
   registry: { strict: boolean; version: number; defs: EventDefinition[] };
+  /** Nothing has sent an event yet (the setup on first launch). */
+  quiet: boolean;
+  /** What an app that was just connected has sent, oldest first: the live feed of one property. */
+  arrived: { property: string; event: string; path: string; at: string }[];
   writes: {
     method: string;
     path: string;
@@ -465,6 +469,8 @@ function initial(): MockProduct {
     ],
     usages: initialUsages(),
     registry: { strict: false, version: 1, defs: [] },
+    quiet: false,
+    arrived: [],
     writes: [],
   };
 }
@@ -740,7 +746,9 @@ function liveResult(query: AdHocQuery, pii: boolean, meta: AdHocResult['meta']):
     after?: string | null;
     limit?: number | null;
   };
-  const stored = STREAM.map(([event, account, user, path], i) => ({
+  const property = (q.filters ?? []).find((f) => f.field === 'property')?.value;
+  const own = mockProduct.arrived.filter((e) => e.property === property).toReversed();
+  const seeds = STREAM.map(([event, account, user, path], i) => ({
     account,
     user,
     shown: {
@@ -755,18 +763,34 @@ function liveResult(query: AdHocQuery, pii: boolean, meta: AdHocResult['meta']):
       ...(pii ? { account_id: account, user_id: user } : {}),
     },
   }));
-  const filters = q.filters ?? [];
+  const stored =
+    property === undefined
+      ? seeds
+      : own.map(({ event, path, at }, i) => ({
+          account: '',
+          user: '',
+          shown: {
+            uuid: `00000000-0000-7000-9100-${String(own.length - i).padStart(12, '0')}`,
+            timestamp: at,
+            event,
+            path,
+            country: 'DE',
+            device_type: 'desktop',
+            referrer_domain: '',
+          },
+        }));
+  const filters = (q.filters ?? []).filter((f) => f.field !== 'property');
   const afterMs = q.after ? Number(q.after.split(':')[0]) : null;
   const events = stored
     .filter((row) =>
       filters.every((f) => {
         if (f.op !== 'eq') return true;
-        const own: Record<string, string> = {
+        const fields: Record<string, string> = {
           event: row.shown.event,
           account_id: row.account,
           user_id: row.user,
         };
-        return own[f.field] === f.value;
+        return fields[f.field] === f.value;
       }),
     )
     .map((row) => row.shown)
@@ -924,6 +948,7 @@ const SEEN: SeenEvent[] = [
  * yet (volume 0).
  */
 function catalogEvents(): SeenEvent[] {
+  if (mockProduct.quiet) return [];
   const defs = mockProduct.registry.defs;
   const row = (e: SeenEvent): SeenEvent => {
     const def = defs.find((d) => d.namespace === e.namespace && d.name === e.event);

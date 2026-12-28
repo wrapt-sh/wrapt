@@ -50,6 +50,22 @@ gateway_accounts = []
 # Free-mail domains that never identify a company (ADR-0066); replaces the built-in list when set.
 # free_mail_domains = ["gmail.com", "outlook.com"]
 
+# [analytics.collector]
+# The collector inside the server (ADR-0133): it receives the visits of this installation's sites,
+# which forward their /_hx/ here. `wrapt server up --with-analytics` switches it on and makes the
+# key. It needs [clickhouse] and a files store.
+# enabled = false
+# The key that signs /_hx/policy: 32 random bytes as base64. Never commit a real value.
+# policy_signing_key = ""
+# policy_key_id = "policy-1"
+# The built scripts of the tracker and of the flags SDK.
+# scripts_dir = "sdks/analytics-web/dist"
+# flags_dir = "sdks/flags-web/dist"
+# A MaxMind-format table that gives the country of an address; the server's image has one.
+# country_db = "geo/country.mmdb"
+# The most bytes of events that wait to be written; more are dropped and counted.
+# queue_bytes = 33554432
+
 # [revenue.archive]
 # The master key that wraps the per-customer data keys of the raw Stripe archive (plan DT7c D8):
 # 32 random bytes as base64. Set WRAPT__REVENUE__ARCHIVE__MASTER_KEY outside development;

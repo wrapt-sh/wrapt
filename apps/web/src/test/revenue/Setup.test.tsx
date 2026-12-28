@@ -206,7 +206,7 @@ describe('without the analytics parts', () => {
 
   it('names the part that calculates revenue too', async () => {
     startMockRevenueSetup('revenue');
-    mockParts.state = { store: 'ready', revenue: 'missing' };
+    mockParts.state = { ...mockParts.state, revenue: 'missing' };
     await page();
     expect(await heading('Revenue needs one more part')).toBeVisible();
   });

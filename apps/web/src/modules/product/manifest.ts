@@ -11,6 +11,12 @@ export default defineModule({
   // A top-menu item right after Web (nav.config.ts order; mockup/app.js).
   nav: { placement: 'top', order: 80 },
   gate: { feature: 'product.enabled' },
+  // Which app, where its events come from and how they get here (PRD-15 section 5.5). Only a
+  // workspace administrator may create an app.
+  setup: {
+    asks: 'workspace_admin',
+    Setup: lazy(() => import('./setup/ProductSetup').then((m) => ({ default: m.ProductSetup }))),
+  },
   // `MET-n` (ADR-0008): a catalog metric, shown by its name wherever a chip or link names it.
   refs: [
     {

@@ -185,8 +185,42 @@ func (c *Client) fetchPolicy(ctx context.Context, url string) (*policy, error) {
 	return verifyPolicy(string(body), c.keys, c.now())
 }
 
-// modeFor returns the collection mode of a country and the consent cookie
-// name. Without a valid policy it is consent_required for every country.
+var countryHeaderRe = regexp.MustCompile(`^[ \t]*([A-Za-z]{2})[ \t]*$`)
+
+// countryOf returns the country a header value names, in upper case, or ""
+// when it names none: no value, not two ASCII letters (Cloudflare sends T1 for
+// Tor), or the codes XX and ZZ, which stand for "unknown".
+func countryOf(value string) string {
+	m := countryHeaderRe.FindStringSubmatch(value)
+	if m == nil {
+		return ""
+	}
+	if cc := strings.ToUpper(m[1]); cc != "XX" && cc != "ZZ" {
+		return cc
+	}
+	return ""
+}
+
+// strictest returns the strictest mode anywhere in the policy, the default
+// included.
+func (p *policy) strictest() analytics.Mode {
+	used := map[analytics.Mode]bool{p.DefaultMode: true}
+	for _, m := range p.Modes {
+		used[m] = true
+	}
+	for _, m := range []analytics.Mode{analytics.ConsentRequired, analytics.ExemptMeasurement} {
+		if used[m] {
+			return m
+		}
+	}
+	return analytics.Full
+}
+
+// modeFor returns the collection mode of a country (a countryOf result) and
+// the consent cookie name. A country without an entry gets the default mode.
+// An unknown country ("") gets the strictest mode of the policy: the visitor
+// may be in any of its countries. Without a valid policy the mode is
+// consent_required for everybody.
 func (c *Client) modeFor(ctx context.Context, country string) (analytics.Mode, string) {
 	p := c.currentPolicy(ctx)
 	if p == nil {
@@ -196,7 +230,10 @@ func (c *Client) modeFor(ctx context.Context, country string) (analytics.Mode, s
 	if cookie == "" {
 		cookie = analytics.ConsentCookie
 	}
-	if m, ok := p.Modes[strings.ToUpper(country)]; ok && country != "" {
+	if country == "" {
+		return p.strictest(), cookie
+	}
+	if m, ok := p.Modes[country]; ok {
 		return m, cookie
 	}
 	return p.DefaultMode, cookie

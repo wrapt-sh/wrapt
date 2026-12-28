@@ -61,7 +61,15 @@ selects the collection mode from the signed policy, and an `_hx_id` cookie is is
 when the mode and the `_hx_consent` mirror allow it. Otherwise there is no cookie, the visitor is not
 enrolled and sees the default. With no valid policy every country is `consent_required`. The
 built-in keyring is empty until DT3 issues the production key; pass `policyKeys: {kid: base64url
-raw Ed25519 key}` meanwhile. Server renders never log exposures; the browser module does, using
+raw Ed25519 key}` meanwhile.
+
+A country without an entry in the policy gets its `default_mode`. An **unknown** country gets the
+strictest mode anywhere in the policy, `default_mode` included: no header, a value that is not two
+ASCII letters (Cloudflare sends `T1` for Tor), `XX` or `ZZ`. So if your proxy does not pass the
+country on (`countryHeader` names another header), one country that requires consent makes everybody
+wait for consent. Upper and lower case, and spaces around the value, make no difference.
+
+Server renders never log exposures; the browser module does, using
 `bootstrap()` (`assigned`, `forced`, `payload_version`). `bootstrap().attributes` holds the caller's
 attributes only, never a unit id.
 

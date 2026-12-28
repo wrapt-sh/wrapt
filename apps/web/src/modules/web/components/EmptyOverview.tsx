@@ -1,17 +1,20 @@
 import { Button, Icon } from '@wrapt/ui';
 import { Link } from '@tanstack/react-router';
 import { Copy } from 'lucide-react';
-import { notify } from '@/shell/sdk';
+import { notify, useAwaitsAdminSetup } from '@/shell/sdk';
 import { consentRows, trackerSnippet } from '../format';
 import { ADMIN_HREF } from '../permissions';
 import type { WebProperty } from '../types';
+import { AwaitsSetup } from './AwaitsSetup';
 import { Panel } from './parts';
 
 /**
  * The empty state of a property that has no reports yet (PRD-06 section 6): the tracker snippet and
- * the consent configuration. Admins get a link to the admin section to change it.
+ * the consent configuration. Admins get a link to the admin section to change it, and to the setup,
+ * which also has the forwarding rule. Before anybody set it up, everybody else reads who can.
  */
 export function EmptyOverview({ property, admin }: { property: WebProperty; admin: boolean }) {
+  const awaits = useAwaitsAdminSetup('web');
   const key = property.browser_key ?? '';
   const snippet = trackerSnippet(key === '' ? 'BROWSER_KEY' : key);
   const copy = (): void => {
@@ -19,6 +22,7 @@ export function EmptyOverview({ property, admin }: { property: WebProperty; admi
       notify({ title: 'Copied' });
     });
   };
+  if (awaits) return <AwaitsSetup />;
   return (
     <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-2">
       <div className="flex flex-col gap-1 text-md min-[900px]:col-span-2">
@@ -28,6 +32,17 @@ export function EmptyOverview({ property, admin }: { property: WebProperty; admi
           appear here once the first ones arrive. If none show up after that, ask an admin whether
           analytics storage is set up on this server.
         </p>
+        {admin ? (
+          <p>
+            <Link
+              to="/web"
+              search={{ setup: 1, property: property.slug }}
+              className="text-accent-ink hover:underline"
+            >
+              Set up Web analytics
+            </Link>
+          </p>
+        ) : null}
       </div>
       <Panel
         title="Tracker"

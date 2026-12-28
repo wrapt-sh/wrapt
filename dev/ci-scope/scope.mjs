@@ -92,6 +92,9 @@ export const SELFHOST_PATHS = [
   'dev/selfhost-revenue-check.py',
   'images/dbt/**',
   'dev/selfhost-runner-link-check.sh',
+  'dev/selfhost-caddy-check.sh',
+  'dev/selfhost-site-rules-check.sh',
+  'apps/web/src/shell/plugin-setup/forwarding.ts',
   // What the workflow itself runs; a test compares this list with its steps.
   'dev/ci-scope/image-sources.mjs',
   '.github/actions/rust-deps/**',

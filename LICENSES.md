@@ -13,6 +13,8 @@ These parts were written by others and keep their own licence and notice:
 | The Inter and JetBrains Mono fonts (`third_party/fonts`) | OFL-1.1 |
 | Licence texts of the programs in the thread image (`images/thread/third-party`) | Kept as published |
 
+The server image also carries a table that this repository does not: IP to Country Lite by [DB-IP](https://db-ip.com), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its build fetches it (`images/harness/country-table.sh`).
+
 The full texts are in [`LICENSES/`](LICENSES/), under their SPDX names. The packages that are published on their own (`sdks/*`, `packages/api-client`, `packages/config`, `packages/plugin-panel-sdk`, `packages/ui`) also carry a `LICENSE` and a `NOTICE`.
 
 The licence covers the code, not the name Wrapt or its logo.

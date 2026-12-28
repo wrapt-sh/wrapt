@@ -255,6 +255,7 @@ fn a_cookieless_message_with_no_client_address_is_dropped() {
         property: &s.properties[0],
         snapshot: &s,
         client_ip: None,
+        hint_ip: None,
         user_agent: UA,
         cookies: &cookies,
         country_header: Some("FR"),

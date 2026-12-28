@@ -7,8 +7,10 @@ use crate::support;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 use support::fixtures::*;
+use wrapt_analytics_api::{ConsentMode, SnapshotConsentPolicy};
 use wrapt_analytics_ingest::rows::enums;
-use wrapt_collect::consent::DropReason;
+use wrapt_collect::consent::{DropReason, UNKNOWN, resolve_mode};
+use wrapt_collect::enrich::country_code;
 use wrapt_collect::pipeline::Endpoint;
 
 fn one(country: &'static str, message: Value) -> wrapt_collect::pipeline::Outcome {
@@ -165,7 +167,11 @@ fn the_policy_lookup_is_subdivision_then_country_then_default() {
         "full",
         "no entry: the country, then the default"
     );
-    assert_eq!(mode_of("US", None), "full");
+    assert_eq!(
+        mode_of("US", None),
+        "consent_required",
+        "no state: the strictest mode the country could have"
+    );
     assert_eq!(
         mode_of("DE", Some("BY")),
         "consent_required",
@@ -1128,4 +1134,124 @@ fn goal_snapshot_for_all() -> wrapt_analytics_api::CollectSnapshot {
 #[test]
 fn endpoint_kind_is_distinct() {
     assert_ne!(Endpoint::Browser, Endpoint::Server);
+}
+
+// ---------------------------------------------------------------------------------------------
+// What cannot be told (ADR-0133 section 4)
+
+fn policy_of(default_mode: ConsentMode, modes: &[(&str, ConsentMode)]) -> SnapshotConsentPolicy {
+    SnapshotConsentPolicy {
+        version: 1,
+        default_mode,
+        modes: modes.iter().map(|(k, m)| ((*k).to_owned(), *m)).collect(),
+    }
+}
+
+#[test]
+fn an_unknown_country_gets_the_strictest_mode_of_the_policy() {
+    use ConsentMode::{ConsentRequired, ExemptMeasurement, Full};
+    let cases = [
+        (policy_of(Full, &[]), Full),
+        (
+            policy_of(Full, &[("FR", ExemptMeasurement)]),
+            ExemptMeasurement,
+        ),
+        (
+            policy_of(Full, &[("FR", ExemptMeasurement), ("DE", ConsentRequired)]),
+            ConsentRequired,
+        ),
+        (
+            policy_of(Full, &[("US-CA", ConsentRequired)]),
+            ConsentRequired,
+        ),
+        (policy_of(ConsentRequired, &[("US", Full)]), ConsentRequired),
+        (
+            policy_of(ExemptMeasurement, &[("US", Full)]),
+            ExemptMeasurement,
+        ),
+    ];
+    for (policy, mode) in cases {
+        let region = resolve_mode(&policy, None, None);
+        assert_eq!(region.mode, mode, "{policy:?}");
+        assert_eq!(region.key, UNKNOWN);
+        // A known country without an entry still gets the default.
+        assert_eq!(
+            resolve_mode(&policy, Some("JP"), None).mode,
+            policy.default_mode
+        );
+    }
+}
+
+#[test]
+fn an_unknown_state_gets_the_strictest_mode_of_its_country() {
+    use ConsentMode::{ConsentRequired, ExemptMeasurement, Full};
+    let policy = policy_of(
+        Full,
+        &[
+            ("US-CA", ConsentRequired),
+            ("CA", ExemptMeasurement),
+            ("CA-ON", Full),
+        ],
+    );
+    let mode = |country, state| resolve_mode(&policy, Some(country), state).mode;
+    assert_eq!(mode("US", None), ConsentRequired);
+    assert_eq!(mode("US", Some("US-CA")), ConsentRequired);
+    assert_eq!(mode("US", Some("US-NY")), Full);
+    // The country's own mode counts too, and `CA` is Canada here, never California.
+    assert_eq!(mode("CA", None), ExemptMeasurement);
+    assert_eq!(mode("CA", Some("CA-ON")), Full);
+    assert_eq!(mode("CA", Some("CA-QC")), ExemptMeasurement);
+}
+
+#[test]
+fn a_visitor_from_nowhere_is_not_stored_without_consent() {
+    let messages = || vec![page(1, consent("unknown"))];
+    for country in ["XX", "ZZ", "T1", ""] {
+        // An address that is not in the table.
+        let req = Req::browser(country).ip("10.0.0.7");
+        let out = run(pipeline(true), &snapshot(), &req, messages());
+        assert!(nothing_stored(&out), "{country:?}");
+    }
+    let req = Req::browser("JP").ip("10.0.0.7");
+    let out = run(pipeline(true), &snapshot(), &req, messages());
+    assert_eq!(out.events.len(), 1, "the default is for a known country");
+}
+
+/// The cases the SDKs run too: which mode a policy gives for the value of a country header.
+#[test]
+fn the_collector_and_the_sdks_agree_on_the_mode_of_every_country_value() {
+    #[derive(serde::Deserialize)]
+    struct Policy {
+        default_mode: String,
+        modes: std::collections::BTreeMap<String, String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        policy: Policy,
+        country: Option<String>,
+        mode: String,
+    }
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../sdks/conformance/vectors/flags/policy/modes.json"
+    );
+    let cases: Vec<Case> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(cases.len() > 40, "{}", cases.len());
+    let parse = |mode: &str| ConsentMode::parse(mode).unwrap();
+    for case in cases {
+        let policy = SnapshotConsentPolicy {
+            version: 1,
+            default_mode: parse(&case.policy.default_mode),
+            modes: case
+                .policy
+                .modes
+                .iter()
+                .map(|(country, mode)| (country.clone(), parse(mode)))
+                .collect(),
+        };
+        let country = country_code(case.country.as_deref());
+        let region = resolve_mode(&policy, country.as_deref(), None);
+        assert_eq!(region.mode.as_str(), case.mode, "{}", case.name);
+    }
 }

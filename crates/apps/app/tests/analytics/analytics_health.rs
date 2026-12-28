@@ -457,6 +457,7 @@ async fn the_health_endpoint_returns_what_the_edge_counted() {
             region_header: "CloudFront-Viewer-Country-Region".into(),
             trust_country_header: true,
             trust_forwarded_host: false,
+            way: wrapt_collect::Way::Edge,
         }),
         policy: None,
         scripts: Arc::new(ScriptFiles::default()),

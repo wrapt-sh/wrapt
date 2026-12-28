@@ -42,7 +42,10 @@ export interface FlagsOptions {
   policyUrl?: string;
   /** Extra policy verification keys: `kid` to base64url raw 32-byte Ed25519 public key. */
   policyKeys?: Record<string, string>;
-  /** Default `cloudfront-viewer-country`. */
+  /**
+   * Default `cloudfront-viewer-country`. Without a country in it the strictest mode of the policy
+   * applies.
+   */
   countryHeader?: string;
   cookieDomain?: string;
   /** Default true; false only for tests over plain HTTP. */

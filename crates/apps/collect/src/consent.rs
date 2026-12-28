@@ -71,23 +71,85 @@ pub struct Region {
     pub key: String,
 }
 
-/// Policy lookup: subdivision (`US-CA`), then country (`DE`), then the default.
+/// The [`Region::key`] of a visitor whose country cannot be told.
+pub const UNKNOWN: &str = "unknown";
+
+/// The stricter of two modes: `consent_required`, then `exempt_measurement`, then `full`.
+#[must_use]
+pub fn stricter(a: ConsentMode, b: ConsentMode) -> ConsentMode {
+    let rank = |mode| match mode {
+        ConsentMode::Full => 0,
+        ConsentMode::ExemptMeasurement => 1,
+        ConsentMode::ConsentRequired => 2,
+    };
+    if rank(b) > rank(a) { b } else { a }
+}
+
+/// The modes of the policy's entries for subdivisions of `country`.
+fn subdivision_modes<'a>(
+    policy: &'a SnapshotConsentPolicy,
+    country: &'a str,
+) -> impl Iterator<Item = ConsentMode> + 'a {
+    policy
+        .modes
+        .iter()
+        .filter(move |(key, _)| key.split_once('-').is_some_and(|(c, _)| c == country))
+        .map(|(_, mode)| *mode)
+}
+
+/// The mode of a country whose subdivision is not known: the stricter of the country's own mode
+/// and those of its subdivisions.
+#[must_use]
+pub fn country_mode(policy: &SnapshotConsentPolicy, country: &str) -> ConsentMode {
+    let own = policy
+        .modes
+        .get(country)
+        .copied()
+        .unwrap_or(policy.default_mode);
+    subdivision_modes(policy, country).fold(own, stricter)
+}
+
+/// Policy lookup: subdivision (`US-CA`), then country (`DE`), then the default, which is for a
+/// country without an entry. What cannot be told gets the strictest mode it could have (ADR-0133
+/// section 4): an unknown country the strictest of the whole policy, an unknown subdivision the
+/// strictest of its country.
 #[must_use]
 pub fn resolve_mode(
     policy: &SnapshotConsentPolicy,
     country: Option<&str>,
     subdivision: Option<&str>,
 ) -> Region {
-    for key in [subdivision, country].into_iter().flatten() {
-        let key = key.to_ascii_uppercase();
-        if let Some(mode) = policy.modes.get(&key) {
-            return Region { mode: *mode, key };
-        }
+    let Some(country) = country.map(str::to_ascii_uppercase) else {
+        return Region {
+            mode: policy
+                .modes
+                .values()
+                .copied()
+                .fold(policy.default_mode, stricter),
+            key: UNKNOWN.to_owned(),
+        };
+    };
+    let subdivision = subdivision.map(str::to_ascii_uppercase);
+    let entry = |key: &str| policy.modes.get(key).copied();
+    if let Some(key) = &subdivision
+        && let Some(mode) = entry(key)
+    {
+        return Region {
+            mode,
+            key: key.clone(),
+        };
     }
-    Region {
-        mode: policy.default_mode,
-        key: "default".to_owned(),
-    }
+    let mode = if subdivision.is_some() {
+        entry(&country).unwrap_or(policy.default_mode)
+    } else {
+        country_mode(policy, &country)
+    };
+    let key = if entry(&country).is_some() {
+        country
+    } else {
+        "default".to_owned()
+    };
+    Region { mode, key }
 }
 
 /// Why a message is dropped without being stored. Drops are counted, never reported to the

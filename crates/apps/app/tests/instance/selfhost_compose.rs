@@ -1086,14 +1086,32 @@ fn migrate_gets_the_clickhouse_connection_and_waits_for_the_store_when_it_is_the
 // `wrapt server up --with-analytics` (ADR-0133)
 // -------------------------------------------------------------------------------------------
 
-/// What `wrapt server up --with-analytics` writes into `analytics.env` (`analytics_env_text` in
-/// `crates/apps/cli/src/server.rs`; the CLI tests assert the same lines).
+/// The revenue settings that `wrapt server up --with-analytics` writes into `analytics.env`
+/// (`analytics_env_text` in `crates/apps/cli/src/server.rs`; the CLI tests assert the same lines).
 fn analytics_env_sample() -> BTreeMap<String, String> {
     parse_env(
-        "WRAPT__REVENUE__DBT__RUNNER=service\n\
-         WRAPT__REVENUE__DBT__URL=http://revenue-dbt:8700\n\
-         WRAPT__REVENUE__DBT__TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", // gitleaks:allow
+        &[
+            "WRAPT__REVENUE__DBT__RUNNER=service",
+            "WRAPT__REVENUE__DBT__URL=http://revenue-dbt:8700",
+            "WRAPT__REVENUE__DBT__TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", // gitleaks:allow
+            "WRAPT__ANALYTICS__COLLECTOR__ENABLED=true",
+            "WRAPT__ANALYTICS__COLLECTOR__POLICY_SIGNING_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", // gitleaks:allow
+        ]
+        .join("\n"),
     )
+}
+
+#[test]
+fn a_stopped_server_gets_the_time_it_needs_to_finish() {
+    let server = service("server").join("\n");
+    let seconds: u64 = server
+        .split_once("stop_grace_period: ")
+        .and_then(|(_, rest)| rest.split_once("s\n"))
+        .expect("Docker's own 10 s are too short")
+        .0
+        .parse()
+        .unwrap();
+    assert!(seconds > wrapt_app::worker::DEFAULT_DRAIN_TIMEOUT.as_secs());
 }
 
 #[test]
@@ -1101,13 +1119,21 @@ fn an_analytics_env_makes_the_server_ask_the_revenue_service_and_without_it_noth
     use wrapt_app::config::DbtRunnerKind;
     let mut vars = server_env(&sample_env());
     vars.extend(analytics_env_sample());
-    let dbt = load(vars).unwrap().revenue.dbt;
+    let config = load(vars).unwrap();
+    let collector = &config.analytics.collector;
+    assert!(collector.enabled && collector.policy_signing_key.is_some());
+    assert!(
+        !format!("{collector:?}").contains("AAECAwQF"),
+        "{collector:?}"
+    );
+    let dbt = config.revenue.dbt;
     assert_eq!(dbt.runner, DbtRunnerKind::Service);
     assert!(!format!("{dbt:?}").contains("0123456789abcdef"), "{dbt:?}");
     let runner = wrapt_app::ServiceRunner::from_config(&dbt).expect("complete");
     assert!(format!("{runner:?}").contains("http://revenue-dbt:8700"));
-    let none = load(server_env(&sample_env())).unwrap().revenue.dbt;
-    assert_eq!(none.runner, DbtRunnerKind::None);
+    let without = load(server_env(&sample_env())).unwrap();
+    assert!(!without.analytics.collector.enabled);
+    assert_eq!(without.revenue.dbt.runner, DbtRunnerKind::None);
 
     let server = service("server").join("\n");
     let clickhouse = server.find("path: clickhouse.env").unwrap();
@@ -1147,6 +1173,51 @@ fn the_revenue_service_is_internal_and_has_only_what_it_needs() {
     }
     let example = parse_env(&example());
     assert_eq!(example.get("WRAPT_DBT_TOKEN").map(String::as_str), Some(""));
+}
+
+/// The key that signs the consent policy is in `.env` (empty in the example) and reaches the
+/// server in `analytics.env` only: a line for the collector in the `environment:` block would win
+/// over that file and turn it off, or on, for everybody.
+#[test]
+fn the_collector_is_configured_by_analytics_env_only() {
+    let documented = example();
+    let lines: Vec<&str> = documented.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "WRAPT_COLLECT_POLICY_KEY=")
+        .expect("the example documents WRAPT_COLLECT_POLICY_KEY, empty");
+    assert!(lines[at - 1].starts_with('#'), "no comment above the key");
+    assert!(
+        compose()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .all(|l| !l.contains("COLLECT")),
+        "the collector's settings do not belong in the Compose file"
+    );
+}
+
+/// On `/_hx/*`, and only there, Caddy keeps the headers with which a site's host names the site
+/// and its visitor. `dev/selfhost-caddy-check.sh` proves what the server gets, with a real Caddy.
+#[test]
+fn caddy_trusts_the_headers_of_a_sender_on_the_paths_of_visits_only() {
+    let compose = compose();
+    let lines: Vec<&str> = compose.lines().map(str::trim).collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "reverse_proxy /_hx/* server:8080 {")
+        .expect("the rule for visits");
+    assert_eq!(lines[at + 1], "trusted_proxies 0.0.0.0/0 ::/0");
+    assert_eq!(lines[at + 2], "}");
+    assert_eq!(
+        lines[at + 3],
+        "reverse_proxy server:8080",
+        "every other path keeps the plain rule"
+    );
+    // The scheme is not one of the three headers: Caddy says what it saw.
+    assert_eq!(lines[at - 1], "request_header /_hx/* -X-Forwarded-Proto");
+    // A site passes these answers on as its own; HTTP/3 is this server's, not the site's.
+    assert_eq!(lines[at - 2], "header /_hx/* -Alt-Svc");
+    assert_eq!(compose.matches("trusted_proxies").count(), 1);
 }
 
 #[test]
