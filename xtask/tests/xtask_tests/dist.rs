@@ -761,6 +761,13 @@ fn harness_image_stamps_the_release_version() {
     assert!(
         harness.contains("ARG HARNESS_RELEASE") && harness.contains("/app/config/default.toml")
     );
+    // The `wrapt` in the image starts servers of its own version, like the one in the archives.
+    let build = d
+        .split("AS rust-build\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\nFROM ").next())
+        .expect("rust-build stage");
+    assert!(build.contains("ARG HARNESS_RELEASE") && build.contains("WRAPT_RELEASE="));
 }
 
 /// The unchanged chart runs `harness-*`; the pre-sweep names stay links to the Wrapt binaries

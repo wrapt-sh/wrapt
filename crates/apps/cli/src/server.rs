@@ -1940,7 +1940,7 @@ async fn up(stack: &Stack, args: &UpArgs, io: &mut Io) -> Outcome {
     }
     preflight_warnings(stack, io);
 
-    // Docker's own progress is not shown, and the images are more than a gigabyte.
+    // Docker's own progress is not shown, and the images are several hundred megabytes.
     let _ = writeln!(
         io.err,
         "starting version {version}; the first start downloads its images, which can take several minutes"
