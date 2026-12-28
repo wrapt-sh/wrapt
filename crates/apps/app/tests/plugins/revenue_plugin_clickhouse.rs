@@ -37,6 +37,9 @@ use wrapt_files::store::memory::MemoryStore;
 use wrapt_identity::GrantTarget;
 use wrapt_jobs::JobDraft;
 use wrapt_plugins_api::{PluginState, PluginsService};
+use wrapt_privacy_api::{
+    EraseMode, Intake, RequestSource, RequestType, SubjectIdentifiers, SubjectKind,
+};
 use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 use wrapt_testkit::{TestDb, TestKitError, manual_clock};
 
@@ -390,6 +393,113 @@ async fn a_purge_keeps_the_erasure_ledger_with_a_sanitized_source_row() {
         kept[0].2, account,
         "the Stripe account reference is removed"
     );
+}
+
+/// What Revenue asserted in the Directory goes with the customer (an erasure takes the history
+/// too) and with the plugin; the organization stays, the CRM holds it.
+#[tokio::test]
+async fn an_erasure_and_a_purge_take_the_stripe_customers_from_the_directory() {
+    use wrapt_revenue_api::{LinkCustomer, RevenueMapping};
+    let Some(w) = world("rev_plug_dir").await else {
+        return;
+    };
+    let t = &w.api.t;
+    let cx = Ctx::system("revenue.directory.test", t.clock.clone());
+    let body = serde_json::from_value(json!({"name": "Kestrel Robotics",
+        "domains": ["kestrel.example"]}))
+    .unwrap();
+    let company = wrapt_app::modules::crm::service(&t.app.platform)
+        .create_company(&cx, body)
+        .await
+        .unwrap();
+    let customers: Vec<String> = sqlx::query_scalar(
+        "SELECT stripe_customer_id FROM revenue.customer_state ORDER BY 1 LIMIT 2",
+    )
+    .fetch_all(t.test.admin())
+    .await
+    .unwrap();
+    for customer in &customers {
+        let input = LinkCustomer {
+            account_ref: None,
+            company_key: Some(company.key.clone()),
+        };
+        wrapt_app::revenue_service(&t.app.platform)
+            .link_customer(&cx, "demo", customer, input)
+            .await
+            .unwrap();
+    }
+    let held = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT value_norm FROM directory.identifier \
+             WHERE kind = 'revenue.stripe_customer' ORDER BY 1",
+        )
+        .fetch_all(t.test.admin())
+        .await
+        .unwrap()
+    };
+    let value = |customer: &str| format!("demo:{customer}");
+    assert_eq!(held().await, [value(&customers[0]), value(&customers[1])]);
+
+    let request = t
+        .app
+        .platform
+        .privacy
+        .intake(
+            &admin(t),
+            Intake {
+                request_type: RequestType::Erasure,
+                subject_kind: SubjectKind::ExternalPerson,
+                identifiers: SubjectIdentifiers {
+                    stripe_customer_ids: vec![customers[0].clone()],
+                    ..SubjectIdentifiers::new(SubjectKind::ExternalPerson)
+                },
+                erase_mode: Some(EraseMode::Delete),
+                source: RequestSource::Admin,
+                received_at: None,
+                notes: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+    t.app
+        .platform
+        .privacy
+        .verify(&admin(t), request)
+        .await
+        .unwrap();
+    let jobs = drain_until_idle(
+        &t.app.jobs,
+        t.test.db(),
+        DrainOptions::new()
+            .with_clock(t.clock.clone())
+            .with_max_rounds(30),
+    );
+    let _ = support::clock::running(&t.clock, jobs).await;
+    assert_eq!(held().await, [value(&customers[1])], "erased");
+    // The warehouse deletion of the request is not what this test waits for.
+    for sql in [
+        "UPDATE privacy.request_task SET status = 'done'",
+        "UPDATE privacy.request SET status = 'completed'",
+    ] {
+        sqlx::query(sql).execute(t.test.admin()).await.unwrap();
+    }
+
+    force_state(t, PluginState::Maintenance).await;
+    t.app
+        .platform
+        .plugins
+        .purge(&admin(t), "revenue", "revenue")
+        .await
+        .unwrap();
+    assert_eq!(held().await, Vec::<String>::new(), "purged");
+    let sources: Vec<String> =
+        sqlx::query_scalar("SELECT unnest(sources) FROM directory.organization WHERE id = $1")
+            .bind(company.id)
+            .fetch_all(t.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(sources, ["crm"], "the organization stays");
 }
 
 #[tokio::test]

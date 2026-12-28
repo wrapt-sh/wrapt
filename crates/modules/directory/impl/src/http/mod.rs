@@ -12,7 +12,7 @@ use axum::extract::{Path, State};
 use utoipa_axum::routes;
 use wrapt_core::ErrorCode;
 use wrapt_db::Db;
-use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels};
+use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels, SectionProvider};
 use wrapt_events::Events;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_projects_api::ProjectDirectory;
@@ -46,6 +46,8 @@ pub struct DirectoryHttpDeps {
     pub plugins: Arc<dyn PluginLabels>,
     /// What the installed plugins add.
     pub extensions: Arc<dyn ExtensionCatalog>,
+    /// The sections plugins show on a record.
+    pub sections: Vec<Arc<dyn SectionProvider>>,
     /// The administrators' merge and undo.
     pub merges: Arc<dyn DirectoryMerges>,
     /// The platform's events: a plugin's fields announce the change of the record.
@@ -70,6 +72,7 @@ impl DirectoryHttp {
                 access_module: deps.access_module,
                 plugins: deps.plugins,
                 extensions: deps.extensions,
+                sections: deps.sections,
             },
             merges: deps.merges,
             door: Door {

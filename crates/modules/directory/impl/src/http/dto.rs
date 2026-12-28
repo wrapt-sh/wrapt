@@ -86,6 +86,74 @@ pub(crate) struct DirectoryAttribute {
     pub(crate) source: DirectorySource,
 }
 
+/// A value of a section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub(crate) enum DirectorySectionValue {
+    /// Text.
+    Text {
+        /// The text.
+        value: String,
+    },
+    /// A whole number.
+    Number {
+        /// The number.
+        value: i64,
+    },
+    /// An amount of money.
+    Money {
+        /// The amount in the currency's minor unit.
+        minor: i64,
+        /// The currency (ISO 4217, lower case).
+        currency: String,
+    },
+    /// A calendar date.
+    Date {
+        /// The date.
+        value: wrapt_core::Date,
+    },
+}
+
+impl From<wrapt_directory_api::SectionValue> for DirectorySectionValue {
+    fn from(value: wrapt_directory_api::SectionValue) -> Self {
+        use wrapt_directory_api::SectionValue;
+        match value {
+            SectionValue::Text(value) => Self::Text { value },
+            SectionValue::Number(value) => Self::Number { value },
+            SectionValue::Money { minor, currency } => Self::Money { minor, currency },
+            SectionValue::Date(value) => Self::Date { value },
+        }
+    }
+}
+
+/// One line of a section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub(crate) struct DirectorySectionField {
+    /// A stable name.
+    pub(crate) id: String,
+    /// What people read.
+    pub(crate) label: String,
+    /// The value.
+    pub(crate) value: DirectorySectionValue,
+}
+
+/// A section an enabled plugin shows on the record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub(crate) struct DirectorySection {
+    /// `<plugin>.<section>`.
+    pub(crate) id: String,
+    /// The plugin id.
+    pub(crate) plugin: String,
+    /// The plugin's display name.
+    pub(crate) name: String,
+    /// The heading.
+    pub(crate) title: String,
+    /// `false` when the plugin did not answer; `fields` is empty then.
+    pub(crate) available: bool,
+    /// The lines the reader may see.
+    pub(crate) fields: Vec<DirectorySectionField>,
+}
+
 /// The body of `PATCH /directory/{ref}/attributes`.
 #[derive(Debug, Clone, PartialEq, Deserialize, garde::Validate, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -218,6 +286,9 @@ pub(crate) struct DirectoryPeek {
     pub(crate) identifiers: Vec<DirectoryIdentifier>,
     /// The fields plugins added, in key order.
     pub(crate) attributes: Vec<DirectoryAttribute>,
+    /// The sections of the enabled plugins that know something about the record the reader may
+    /// see; empty for a merged-away or trashed record.
+    pub(crate) sections: Vec<DirectorySection>,
     /// Relations from the record to people and organizations the reader may read.
     pub(crate) relations: Vec<DirectoryRelation>,
     /// An organization's people the reader may read (at most 50); empty for a person.

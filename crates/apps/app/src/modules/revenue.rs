@@ -240,6 +240,7 @@ pub(super) fn deps(p: &Platform) -> RevenueDeps {
         directory_reads: Some(Arc::new(wrapt_directory::DirectoryReader::new(
             p.db.clone(),
         ))),
+        directory: Some(super::directory::writes_of(p, wrapt_revenue_api::MODULE)),
     }
 }
 
@@ -285,6 +286,15 @@ pub async fn request_directory_unmerged(
 ) -> Result<(), String> {
     let cx = Ctx::system("revenue.enable", p.clock.clone());
     wrapt_revenue::request_directory_unmerged(&deps(p), &cx, started).await
+}
+
+/// The Billing section Revenue shows on an organization's record.
+#[doc(hidden)]
+#[must_use]
+pub fn billing_section(p: &Platform) -> Arc<dyn wrapt_directory_api::SectionProvider> {
+    Arc::new(wrapt_revenue::BillingSection::new(wrapt_revenue::service(
+        deps(p),
+    )))
 }
 
 /// The Revenue service over the platform handles, for tests that read through the real CRM.
@@ -535,7 +545,9 @@ fn build(app: &mut AppBuilder, shared: &RevenueLate) {
                     // job waits for the gate to open), whatever became of their events.
                     wrapt_revenue::request_directory_merged(&deps, &cx, started).await?;
                     // Merges undone while Revenue was off are restored at once.
-                    wrapt_revenue::request_directory_unmerged(&deps, &cx, started).await
+                    wrapt_revenue::request_directory_unmerged(&deps, &cx, started).await?;
+                    // The Stripe customers of the current links, asserted at once.
+                    wrapt_revenue::request_directory_identifiers(&deps, &cx, started).await
                 })
             }),
         );
@@ -564,6 +576,10 @@ fn build(app: &mut AppBuilder, shared: &RevenueLate) {
         )
     });
     app.schedule(wrapt_revenue::directory_unmerged_reconcile_schedule());
+    // The Stripe customers of organizations, for the links made before Revenue asserted them
+    // (ADR-0126 section 7).
+    app.job_kind_with(|p| wrapt_revenue::directory_identifiers_job(deps(p)));
+    app.schedule(wrapt_revenue::directory_identifiers_schedule());
     // Retention of the Stripe bookkeeping tables (retention plan D1); runs while the plugin is off.
     app.job_kind_with(|p| wrapt_revenue::retention_logs::retention_job((*p.retention).clone()));
     app.schedule(wrapt_revenue::retention_logs::retention_schedule());

@@ -94,6 +94,7 @@ const JOB_NEEDS: &[(&str, &str)] = &[
     ("meetings.directory_unmerged_reconcile", "directory"),
     ("revenue.directory_merged_reconcile", "directory"),
     ("revenue.directory_unmerged_reconcile", "directory"),
+    ("revenue.directory_identifiers", "directory"),
     ("campaigns.directory_merged_reconcile", "directory"),
     ("campaigns.directory_unmerged_reconcile", "directory"),
     ("tasks.directory_merged_reconcile", "directory"),

@@ -16,6 +16,7 @@ mod crm_tolerant_reads;
 mod crm_tx;
 mod drift;
 mod extensions;
+mod extensions_revenue;
 mod flip;
 mod gate;
 mod merge;

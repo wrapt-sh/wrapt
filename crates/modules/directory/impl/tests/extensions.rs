@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use support::{CALLER, Fx};
 use uuid::Uuid;
+use wrapt_core::Ctx;
 use wrapt_core::principal::DataClass;
-use wrapt_db::Delegation;
+use wrapt_db::{Delegation, Tx};
 use wrapt_directory::DirectoryWriter;
 use wrapt_directory_api::{
     AccountUpsert, AssertionMethod, DirectoryError, DirectoryWrites, OrganizationStatus,
@@ -18,6 +19,7 @@ use wrapt_directory_api::{
 };
 use wrapt_plugin_sdk::directory::ProvidesDirectory;
 use wrapt_privacy_api::{LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind};
+use wrapt_testkit::manual_clock;
 
 const USER: &str = "fxdep.user";
 const TENANT: &str = "fxdep.tenant";
@@ -329,6 +331,52 @@ async fn an_identifier_follows_its_record() {
         Ok(0)
     );
     assert_eq!(held(&fx, b).await.last(), Some(&("eu:u2".to_owned(), true)));
+}
+
+/// Only the plugin asserts its value, so what it says now is what stands: a value a person set by
+/// hand and a rule finds later says so. The back-fill that says the same again changes nothing,
+/// not even who said it first.
+#[tokio::test]
+async fn placing_a_value_again_updates_how_it_is_known() {
+    let fx = Fx::new().await;
+    let a = person(&fx, 1, "Ada").await;
+    let by = |method: AssertionMethod, confidence: Option<f32>| PlaceIdentifier {
+        method,
+        confidence,
+        ..place(USER, "eu:u1", None, Some(a))
+    };
+    let known = async || -> (String, Option<f32>, Option<Uuid>, i64) {
+        sqlx::query_as(
+            "SELECT method, confidence, asserted_by, (SELECT count(*) FROM \
+             directory.identifier_assertion) FROM directory.identifier_assertion",
+        )
+        .fetch_one(fx.test.admin())
+        .await
+        .unwrap()
+    };
+    put(&fx, &[by(AssertionMethod::Manual, Some(1.0))])
+        .await
+        .unwrap();
+    let first = known().await;
+    assert_eq!(first, ("manual".to_owned(), Some(1.0), Some(fx.user), 1));
+
+    let system = Ctx::system("fxdep.backfill", manual_clock());
+    let mut tx = Tx::begin(fx.test.db(), CALLER, &system).await.unwrap();
+    let moved = plugin()
+        .place_identifiers(&mut tx, &[by(AssertionMethod::Manual, Some(1.0))])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!((moved, known().await), (0, first));
+
+    assert_eq!(
+        put(&fx, &[by(AssertionMethod::EmailExact, Some(0.8))]).await,
+        Ok(0)
+    );
+    assert_eq!(
+        known().await,
+        ("email_exact".to_owned(), Some(0.8), Some(fx.user), 1)
+    );
 }
 
 #[tokio::test]

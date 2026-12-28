@@ -76,6 +76,9 @@ pub struct RevenueDeps {
     /// The Directory's reads: whether a merge is already undone (the merge path skips one that
     /// is). `None` skips the check (tests and tools that apply no merge).
     pub directory_reads: Option<Arc<dyn wrapt_directory_api::DirectoryReads>>,
+    /// Revenue's write handle of the Directory: the Stripe customers of an organization
+    /// (ADR-0126 section 7). `None` asserts nothing (tests of the module alone).
+    pub directory: Option<Arc<dyn wrapt_directory_api::DirectoryWrites>>,
 }
 
 impl RevenueDeps {

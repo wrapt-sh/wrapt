@@ -535,6 +535,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 extensions: Arc::new(InstalledExtensions {
                     plugins: p.plugins.clone(),
                 }),
+                sections: vec![super::revenue::billing_section(p)],
                 merges: merges(p),
                 events: p.events.clone(),
                 projects: Some(Arc::new(p.projects.clone())),

@@ -32,14 +32,14 @@ use wrapt_core::Ctx;
 use wrapt_core::principal::DataClass;
 use wrapt_core::time::Timestamp;
 use wrapt_db::{Db, Tx};
-use wrapt_directory_api::{EntityKind, PluginLabel, PluginLabels};
+use wrapt_directory_api::{EntityKind, PluginLabel, PluginLabels, SectionProvider};
 
 use crate::SCHEMA;
-use crate::extensions::{ExtensionCatalog, PluginExtensions, is_added};
+use crate::extensions::{ExtensionCatalog, PluginExtensions, entity_of, is_added};
 use crate::http::dto::{
     DirectoryAccount, DirectoryAttribute, DirectoryCandidate, DirectoryHidden, DirectoryIdentifier,
     DirectoryKnownTo, DirectoryMerge, DirectoryMergedInto, DirectoryPeek, DirectoryPluginName,
-    DirectoryRelated, DirectoryRelation, DirectorySource,
+    DirectoryRelated, DirectoryRelation, DirectorySection, DirectorySectionField, DirectorySource,
 };
 
 /// The plugins that move facets on a merge (ADR-0126 section 8).
@@ -83,6 +83,7 @@ pub(crate) struct Reader {
     pub(crate) access_module: String,
     pub(crate) plugins: Arc<dyn PluginLabels>,
     pub(crate) extensions: Arc<dyn ExtensionCatalog>,
+    pub(crate) sections: Vec<Arc<dyn SectionProvider>>,
 }
 
 /// A person's or an organization's row, as the peek reads it.
@@ -767,6 +768,63 @@ impl Reader {
         let mut tx = self.begin(cx).await?;
         let out = self.build(&mut tx, cx, kind, number).await;
         let _ = tx.rollback().await;
+        // The plugins read their own tables, so the Directory's transaction is over by now.
+        let mut peek = out?;
+        if peek.status == "active" {
+            peek.sections = self.sections_of(cx, kind, peek.id).await;
+        }
+        Ok(peek)
+    }
+
+    /// What the enabled plugins show on the record: one batch per section, and a plugin that is
+    /// off is not asked. A section with nothing the caller may see is left out; a plugin that
+    /// fails keeps its place and says so.
+    async fn sections_of(&self, cx: &Ctx, kind: EntityKind, id: Uuid) -> Vec<DirectorySection> {
+        let mut out = Vec::new();
+        if self.sections.is_empty() {
+            return out;
+        }
+        let installed = self.installed(cx).await;
+        let labels = self
+            .labels(installed.iter().map(|e| e.plugin.clone()).collect())
+            .await;
+        for plugin in installed.iter().filter(|e| e.enabled) {
+            let Some(provider) = self.sections.iter().find(|s| s.plugin() == plugin.plugin) else {
+                continue;
+            };
+            for section in &plugin.provides.sections {
+                if !section.entities.contains(&entity_of(kind)) {
+                    continue;
+                }
+                let read = provider.facets_for_many(cx, &section.id, &[id]).await;
+                let fields = match read {
+                    Ok(mut found) => Some(found.remove(&id).unwrap_or_default()),
+                    Err(error) => {
+                        tracing::warn!(section = %section.id, %error, "directory: a section failed");
+                        None
+                    }
+                };
+                if fields.as_ref().is_some_and(Vec::is_empty) {
+                    continue;
+                }
+                out.push(DirectorySection {
+                    id: section.id.clone(),
+                    plugin: plugin.plugin.clone(),
+                    name: labels.name(&plugin.plugin),
+                    title: section.title.clone(),
+                    available: fields.is_some(),
+                    fields: fields
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|f| DirectorySectionField {
+                            id: f.id,
+                            label: f.label,
+                            value: f.value.into(),
+                        })
+                        .collect(),
+                });
+            }
+        }
         out
     }
 
@@ -1103,6 +1161,7 @@ impl Reader {
             known_to,
             identifiers,
             attributes: fields_of(e.id),
+            sections: Vec::new(),
             relations,
             people,
             accounts,

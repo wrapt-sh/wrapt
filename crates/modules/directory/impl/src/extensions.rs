@@ -6,7 +6,7 @@
 //! Only a plugin writes its kinds and fields, so its values never conflict with another
 //! plugin's: a value moves to the record the plugin names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
@@ -157,8 +157,15 @@ pub(crate) async fn place(
     items: &[PlaceIdentifier],
 ) -> Done<u64> {
     let mut moved = 0;
+    let known = known(c, who, items).await?;
     for item in items {
         let kind = declared(provides, &item.kind)?;
+        if known
+            .get(&(item.kind.clone(), item.value.clone()))
+            .is_some_and(|k| k.settles(item, kind))
+        {
+            continue;
+        }
         let formed = ValueFormat::parse(&kind.format).is_some_and(|f| f.matches(&item.value));
         if !formed || item.value.chars().count() > MAX_IDENTIFIER {
             return invalid(&format!(
@@ -169,6 +176,57 @@ pub(crate) async fn place(
         moved += u64::from(place_one(c, who, kind, item).await?);
     }
     Ok(moved)
+}
+
+/// How a value stands now.
+#[derive(sqlx::FromRow)]
+struct Known {
+    kind: String,
+    value_norm: String,
+    entity_id: Uuid,
+    method: String,
+    confidence: Option<f32>,
+    data_class: Option<String>,
+}
+
+impl Known {
+    /// Whether placing `item` would change nothing.
+    fn settles(&self, item: &PlaceIdentifier, kind: &IdentifierKind) -> bool {
+        item.to == Some(self.entity_id)
+            && item.from.is_none_or(|from| from == self.entity_id)
+            && self.method == item.method.as_str()
+            && self.confidence == item.confidence
+            && self.data_class == kind.data_class
+    }
+}
+
+/// The current values among `items` with what the plugin says about them, by kind and value: a
+/// back-fill that finds everything in place costs one statement.
+async fn known(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    items: &[PlaceIdentifier],
+) -> Done<HashMap<(String, String), Known>> {
+    let (kinds, values): (Vec<&str>, Vec<&str>) = items
+        .iter()
+        .map(|i| (i.kind.as_str(), i.value.as_str()))
+        .unzip();
+    let rows: Vec<Known> = sqlx::query_as(
+        "SELECT i.kind, i.value_norm, i.entity_id, a.method, a.confidence, a.data_class \
+         FROM directory.identifier i JOIN directory.identifier_assertion a \
+           ON a.identifier_id = i.id AND a.source_plugin = $3 AND a.valid_to IS NULL \
+         WHERE i.valid_to IS NULL \
+           AND (i.kind, i.value_norm) IN (SELECT * FROM unnest($1::text[], $2::text[]))",
+    )
+    .bind(&kinds)
+    .bind(&values)
+    .bind(who.source)
+    .fetch_all(c)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|k| ((k.kind.clone(), k.value_norm.clone()), k))
+        .collect())
 }
 
 async fn place_one(
@@ -232,7 +290,21 @@ async fn place_one(
         .await?;
         match holder {
             Some((row, entity)) if entity == to => {
-                support(c, who, Subject::Identifier, row, &claim).await?;
+                // Nobody else asserts it, so what the plugin says now replaces what it said.
+                sqlx::query(
+                    "UPDATE directory.identifier_assertion SET method = $3, confidence = $4, \
+                     data_class = $5, asserted_by = $6 \
+                     WHERE identifier_id = $1 AND source_plugin = $2 AND valid_to IS NULL AND \
+                       (method, confidence, data_class) IS DISTINCT FROM ($3, $4::real, $5::text)",
+                )
+                .bind(row)
+                .bind(who.source)
+                .bind(claim.method)
+                .bind(claim.confidence)
+                .bind(claim.data_class)
+                .bind(who.actor)
+                .execute(&mut *c)
+                .await?;
                 return Ok(changed);
             }
             Some((row, entity)) => close(c, who, row, entity, &kind.kind).await?,

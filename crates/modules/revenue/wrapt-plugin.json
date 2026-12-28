@@ -26,7 +26,33 @@
   },
   "provides": {
     "extension_points": [],
-    "capabilities": []
+    "capabilities": [],
+    "directory": {
+      "identifier_kinds": [
+        {
+          "kind": "revenue.stripe_customer",
+          "entity": "organization",
+          "label": "Stripe customer",
+          "format": "<source>:<customer>",
+          "data_class": "revenue"
+        }
+      ],
+      "sections": [
+        {
+          "id": "revenue.billing",
+          "title": "Billing",
+          "entities": [
+            "organization"
+          ]
+        }
+      ]
+    }
+  },
+  "extends": {
+    "directory": {
+      "point": "directory.entity.section",
+      "version": "1"
+    }
   },
   "native": {
     "api_crate": "crates/modules/revenue/api",
@@ -93,6 +119,7 @@
       "revenue.build_tick",
       "revenue.catalog_refetch",
       "revenue.dict_push",
+      "revenue.directory_identifiers",
       "revenue.directory_merged_reconcile",
       "revenue.directory_unmerged_reconcile",
       "revenue.drift_sweep",
