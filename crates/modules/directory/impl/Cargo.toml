@@ -17,6 +17,7 @@ wrapt-graph = { path = "../../../platform/graph" }
 wrapt-jobs = { path = "../../../platform/jobs" }
 wrapt-privacy-api = { path = "../../../services/privacy/api" }
 wrapt-identifiers = { path = "../../../platform/identifiers" }
+wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk" }
 wrapt-plugins-api = { path = "../../../services/plugins/api" }
 wrapt-projects-api = { path = "../../../services/projects/api" }
 wrapt-search-api = { path = "../../../services/search/api" }

@@ -19,6 +19,7 @@ use wrapt_directory_api::{
 };
 use wrapt_graph::{Graph, GraphError, MergeTrail, Unmerge};
 
+use crate::extensions::{drop_source, is_added, owner};
 use crate::merge::{read_rows, refused, table};
 use crate::writes::{Done, Fail, Who, about, draft};
 
@@ -45,6 +46,13 @@ struct RelationPair {
     reused: bool,
 }
 
+/// A field the merge took from the entity that went; `opened` when the survivor took its value.
+#[derive(Deserialize)]
+struct MovedAttribute {
+    key: String,
+    opened: bool,
+}
+
 #[derive(Deserialize)]
 struct Versions {
     into_after: i64,
@@ -57,6 +65,9 @@ struct Moved {
     identifier_map: Vec<IdPair>,
     assertion_map: Vec<AssertionPair>,
     relation_map: Vec<RelationPair>,
+    /// Empty in a record written before plugins could add fields.
+    #[serde(default)]
+    attribute_map: Vec<MovedAttribute>,
     primary_demoted: Vec<Uuid>,
     versions: Versions,
     into_sources_before: Vec<String>,
@@ -83,6 +94,15 @@ fn kept_field(field: &str) -> KeptRow {
         id: None,
         field: Some(field.to_owned()),
         reason: CHANGED.to_owned(),
+    }
+}
+
+fn kept_attribute(key: &str, reason: &str) -> KeptRow {
+    KeptRow {
+        table: "attribute".to_owned(),
+        id: None,
+        field: Some(key.to_owned()),
+        reason: reason.to_owned(),
     }
 }
 
@@ -197,13 +217,15 @@ async fn asserted_since(
     .await
 }
 
+/// Returns the plugins whose own identifier did not go back.
 async fn undo_identifiers(
     c: &mut PgConnection,
     survivor: Uuid,
     moved: &Moved,
     rows: &HashMap<(&'static str, Uuid), AssertionRow>,
     out: &mut (Vec<KeptRow>, UnmergeCounts),
-) -> Done<()> {
+) -> Done<Vec<String>> {
+    let mut stayed = Vec::new();
     let opened: Vec<Uuid> = moved
         .assertion_map
         .iter()
@@ -253,9 +275,11 @@ async fn undo_identifiers(
             out.1.identifiers += 1;
         } else {
             // The copy was retracted after the merge: it stays closed, unless another entity
-            // holds the value now, which no undo can reconcile.
-            let held: Option<Uuid> = sqlx::query_scalar(
-                "SELECT h.entity_id FROM directory.identifier f JOIN directory.identifier h \
+            // holds the value now, which no undo can reconcile. An identifier a plugin added has
+            // one writer, so where that plugin put the value since is right.
+            let held: Option<(String, Option<Uuid>)> = sqlx::query_as(
+                "SELECT f.kind, h.entity_id FROM directory.identifier f \
+                 LEFT JOIN directory.identifier h \
                    ON h.project_id = f.project_id AND h.kind = f.kind \
                   AND h.value_norm = f.value_norm AND h.valid_to IS NULL \
                  WHERE f.id = $1",
@@ -263,8 +287,12 @@ async fn undo_identifiers(
             .bind(m.from)
             .fetch_optional(&mut *c)
             .await?;
-            if held.is_some_and(|e| e != survivor) {
-                return conflict();
+            if let Some((kind, holder)) = held {
+                if is_added(&kind) {
+                    stayed.push(owner(&kind).to_owned());
+                } else if holder.is_some_and(|e| e != survivor) {
+                    return conflict();
+                }
             }
             out.0.push(kept("identifier", m.to, DELETED));
         }
@@ -280,7 +308,54 @@ async fn undo_identifiers(
     .bind(survivor)
     .execute(c)
     .await?;
-    Ok(())
+    Ok(stayed)
+}
+
+/// Gives the fields back: the survivor's copy goes and the loser's row is current again. A value
+/// the plugin wrote or removed after the merge (`merged_at`) stays. Returns the plugins whose
+/// field did not go back.
+async fn undo_attributes(
+    c: &mut PgConnection,
+    (loser, survivor): (Uuid, Uuid),
+    merged_at: wrapt_core::Timestamp,
+    moved: &Moved,
+    out: &mut (Vec<KeptRow>, UnmergeCounts),
+) -> Done<Vec<String>> {
+    let mut stayed = Vec::new();
+    for m in &moved.attribute_map {
+        if m.opened {
+            let copy: Option<bool> = sqlx::query_scalar(
+                "SELECT valid_to IS NULL AND valid_from = $3 FROM directory.attribute \
+                 WHERE entity_id = $1 AND key = $2 FOR UPDATE",
+            )
+            .bind(survivor)
+            .bind(&m.key)
+            .bind(merged_at)
+            .fetch_optional(&mut *c)
+            .await?;
+            if copy != Some(true) {
+                let reason = if copy.is_some() { CHANGED } else { DELETED };
+                out.0.push(kept_attribute(&m.key, reason));
+                stayed.push(owner(&m.key).to_owned());
+                continue;
+            }
+            sqlx::query("DELETE FROM directory.attribute WHERE entity_id = $1 AND key = $2")
+                .bind(survivor)
+                .bind(&m.key)
+                .execute(&mut *c)
+                .await?;
+        }
+        let reopened = sqlx::query(
+            "UPDATE directory.attribute SET valid_to = NULL WHERE entity_id = $1 AND key = $2",
+        )
+        .bind(loser)
+        .bind(&m.key)
+        .execute(&mut *c)
+        .await?
+        .rows_affected();
+        out.1.attributes += i64::try_from(reopened).unwrap_or(0);
+    }
+    Ok(stayed)
 }
 
 async fn undo_relations(
@@ -359,7 +434,7 @@ async fn undo_relations(
     Ok(())
 }
 
-/// The sources the survivor asserts now (identifiers and relations that touch it).
+/// The sources the survivor asserts now (identifiers, relations that touch it, and fields).
 async fn asserted_sources(c: &mut PgConnection, entity: Uuid) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT a.source_plugin FROM directory.identifier_assertion a \
@@ -367,7 +442,9 @@ async fn asserted_sources(c: &mut PgConnection, entity: Uuid) -> Result<Vec<Stri
           WHERE i.entity_id = $1 AND i.valid_to IS NULL AND a.valid_to IS NULL \
          UNION SELECT a.source_plugin FROM directory.relation_assertion a \
            JOIN directory.relation r ON r.id = a.relation_id \
-          WHERE (r.from_id = $1 OR r.to_id = $1) AND r.valid_to IS NULL AND a.valid_to IS NULL",
+          WHERE (r.from_id = $1 OR r.to_id = $1) AND r.valid_to IS NULL AND a.valid_to IS NULL \
+         UNION SELECT source_plugin FROM directory.attribute \
+          WHERE entity_id = $1 AND valid_to IS NULL",
     )
     .bind(entity)
     .fetch_all(c)
@@ -389,7 +466,7 @@ pub(crate) async fn run(
     let actor_json = serde_json::to_value(tx.actor())
         .map_err(|_| Fail::Dir(DirectoryError::Internal("actor".to_owned())))?;
     let row = sqlx::query(
-        "SELECT entity, from_id, into_id, snapshot, moved, undone_at IS NOT NULL AS undone, \
+        "SELECT entity, from_id, into_id, snapshot, moved, at, undone_at IS NOT NULL AS undone, \
                 undo_until, now() > undo_until AS closed \
          FROM directory.merge_record WHERE id = $1 FOR UPDATE",
     )
@@ -410,6 +487,7 @@ pub(crate) async fn run(
     }
     let moved_json: Value = row.try_get("moved")?;
     let snapshot: Value = row.try_get("snapshot")?;
+    let merged_at: wrapt_core::Timestamp = row.try_get("at")?;
     let undo_until: Option<wrapt_core::Timestamp> = row.try_get("undo_until")?;
     let (Some(undo_until), true) = (undo_until, moved_json["format"] == json!(2)) else {
         return unavailable();
@@ -460,8 +538,9 @@ pub(crate) async fn run(
     let c: &mut PgConnection = tx;
     let assertion_rows = load_assertions(c, &moved.assertion_map).await?;
     let mut out = (Vec::<KeptRow>::new(), UnmergeCounts::default());
-    undo_identifiers(c, survivor, &moved, &assertion_rows, &mut out).await?;
+    let mut stayed = undo_identifiers(c, survivor, &moved, &assertion_rows, &mut out).await?;
     undo_relations(c, &moved, &assertion_rows, &mut out).await?;
+    stayed.extend(undo_attributes(c, (loser, survivor), merged_at, &moved, &mut out).await?);
 
     // The tombstones the merge redirected point at the entity that came back again.
     sqlx::query(AssertSqlSafe(format!(
@@ -492,13 +571,23 @@ pub(crate) async fn run(
         v.sort();
         v
     };
+    let asserted = asserted_sources(&mut *c, survivor).await?;
     let (new_name, new_sources) = if version == moved.versions.into_after {
-        (before_name.clone(), sources_before.clone())
+        // What a plugin adds does not count as an edit of the record (its version stays), so the
+        // plugins that came or went since the merge are read from the rows.
+        let mut sources: Vec<String> = sources_before
+            .iter()
+            .filter(|s| sources_now.contains(s))
+            .chain(&asserted)
+            .cloned()
+            .collect();
+        sources.sort();
+        sources.dedup();
+        (before_name.clone(), sources)
     } else {
         // Keep the fields; drop only the sources nothing of the survivor asserts and that came
         // from the loser alone.
         let from_sources = text_list(&from_entity["sources"]);
-        let asserted = asserted_sources(&mut *c, survivor).await?;
         let mut keep: Vec<String> = sources_now
             .iter()
             .filter(|s| {
@@ -547,6 +636,11 @@ pub(crate) async fn run(
     .bind(&actor_json)
     .execute(&mut *c)
     .await?;
+    stayed.sort();
+    stayed.dedup();
+    for plugin in &stayed {
+        drop_source(c, loser, plugin).await?;
+    }
 
     // The graph.
     let outcome = graph

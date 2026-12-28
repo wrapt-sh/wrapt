@@ -323,6 +323,47 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<bool, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn place_identifiers(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[wrapt_directory_api::PlaceIdentifier],
+    ) -> Result<u64, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn forget_identifiers(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: &[String],
+    ) -> Result<(), DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn identified_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: Option<uuid::Uuid>,
+        _: i64,
+    ) -> Result<Vec<wrapt_directory_api::IdentifiedEntity>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn identifier_values_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+        _: Option<&str>,
+        _: i64,
+    ) -> Result<Vec<String>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn write_attributes(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: uuid::Uuid,
+        _: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<bool, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
 }
 
 // The reads handle is for the Directory's own consumers (later steps).

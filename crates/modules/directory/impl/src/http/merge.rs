@@ -167,6 +167,7 @@ fn unmerged(done: UnmergeDone) -> DirectoryUnmergeDone {
             relations: done.restored.relations,
             graph_links: done.restored.graph_links,
             aliases: done.restored.aliases,
+            attributes: done.restored.attributes,
         },
     }
 }

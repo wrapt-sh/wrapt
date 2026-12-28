@@ -22,6 +22,7 @@ pub fn migrator_spec() -> MigratorSpec {
 mod drift;
 mod ensure;
 mod exports;
+mod extensions;
 mod http;
 mod legacy;
 mod merge;
@@ -41,6 +42,7 @@ pub use drift::{
     drift_check_schedules,
 };
 pub use exports::DirectoryExporter;
+pub use extensions::{ExtensionCatalog, PluginExtensions};
 pub use http::{DirectoryHttp, routes};
 pub use merge::DirectoryMerger;
 pub use privacy::{

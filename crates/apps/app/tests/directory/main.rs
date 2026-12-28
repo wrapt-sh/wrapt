@@ -15,6 +15,7 @@ mod crm_role;
 mod crm_tolerant_reads;
 mod crm_tx;
 mod drift;
+mod extensions;
 mod flip;
 mod gate;
 mod merge;

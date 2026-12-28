@@ -79,6 +79,10 @@ text_enum! {
         ProductTrait => "product_trait",
         /// Stripe metadata.
         StripeMetadata => "stripe_metadata",
+        /// The same email address.
+        EmailExact => "email_exact",
+        /// The plugin's own data, set through its own field.
+        Plugin => "plugin",
     }
 }
 
@@ -462,13 +466,13 @@ impl MergeMirror {
 /// only; never a value).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptRow {
-    /// `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link` or
-    /// `field`.
+    /// `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link`,
+    /// `attribute` (a field a plugin added) or `field`.
     pub table: String,
-    /// The row, for every table but `field`.
+    /// The row, for every table but `attribute` and `field`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Uuid>,
-    /// The field (`display_name`, `name`, `sources`), for `field`.
+    /// The field (`display_name`, `name`, `sources`), for `field`; its key, for `attribute`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
     /// `changed_after_merge` or `deleted_after_merge`.
@@ -488,6 +492,9 @@ pub struct UnmergeCounts {
     pub graph_links: i64,
     /// Graph aliases moved back to the entity that went.
     pub aliases: i64,
+    /// Fields of plugins given back to the entity that went.
+    #[serde(default)]
+    pub attributes: i64,
 }
 
 /// What an undo did (ids and counts only, no values).

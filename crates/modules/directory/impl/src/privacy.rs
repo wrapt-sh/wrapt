@@ -346,7 +346,8 @@ impl PrivacyHandler for DirectoryPrivacyHandler {
                'is_primary', i.is_primary, 'valid_from', i.valid_from, 'valid_to', i.valid_to, \
                'person', i.entity_id, \
                'sources', COALESCE(to_jsonb(array_agg(DISTINCT a.source_plugin) \
-                 FILTER (WHERE a.source_plugin IS NOT NULL)), '[]'::jsonb)) AS data \
+                 FILTER (WHERE a.source_plugin IS NOT NULL)), '[]'::jsonb)) AS data, \
+               array_agg(DISTINCT a.data_class) FILTER (WHERE i.kind LIKE '%.%') AS classes \
              FROM directory.identifier i \
              LEFT JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
              WHERE i.entity_id = ANY($1) GROUP BY i.id ORDER BY i.entity_id, i.kind, i.value_norm",
@@ -372,11 +373,12 @@ impl PrivacyHandler for DirectoryPrivacyHandler {
         .map_err(sql_failure)?;
         push(&mut bundle, "directory.relation", &rows, &acls)?;
 
-        // The keys of the attributes and who asserted them; the values are the asserting
-        // plugin's own data and leave with its handler.
+        // The fields plugins added, with their values: a plugin that runs as its own service has
+        // no handler, and the Directory's row is the only copy.
         let rows = sqlx::query(
-            "SELECT entity_id, jsonb_build_object('key', key, 'source', source_plugin, \
-               'valid_from', valid_from, 'valid_to', valid_to) AS data \
+            "SELECT entity_id, jsonb_build_object('key', key, 'value', value, \
+               'source', source_plugin, 'valid_from', valid_from, 'valid_to', valid_to) AS data, \
+               ARRAY[data_class] AS classes \
              FROM directory.attribute WHERE entity_id = ANY($1) ORDER BY entity_id, key",
         )
         .bind(&ids)
@@ -634,10 +636,22 @@ fn push(
     for row in rows {
         let entity: Uuid = row.try_get("entity_id").map_err(sql_failure)?;
         let data: Value = row.try_get("data").map_err(sql_failure)?;
-        out.push(ExportRow {
-            acl: acls.get(&entity).cloned(),
-            data,
-        });
+        let mut acl = acls.get(&entity).cloned();
+        // The classes of a value a plugin added, where the statement reads them.
+        let classes: Option<Vec<Option<String>>> = match row.try_get("classes") {
+            Err(sqlx::Error::ColumnNotFound(_)) => None,
+            read => read.map_err(sql_failure)?,
+        };
+        if let Some(acl) = &mut acl {
+            for class in classes.into_iter().flatten().flatten() {
+                if let Ok(class) = class.parse::<DataClass>()
+                    && !acl.data_classes.contains(&class)
+                {
+                    acl.data_classes.push(class);
+                }
+            }
+        }
+        out.push(ExportRow { acl, data });
     }
     if !out.is_empty() {
         bundle.sections.push(ExportSection {

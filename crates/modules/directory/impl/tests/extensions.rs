@@ -1,0 +1,583 @@
+//! What other plugins add to people, organizations and accounts (ADR-0126 section 7): their
+//! fields and their identifiers, through the writer's handle, against a real database.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+use support::{CALLER, Fx};
+use uuid::Uuid;
+use wrapt_core::principal::DataClass;
+use wrapt_db::Delegation;
+use wrapt_directory::DirectoryWriter;
+use wrapt_directory_api::{
+    AccountUpsert, AssertionMethod, DirectoryError, DirectoryWrites, OrganizationStatus,
+    PersonStatus, PlaceIdentifier, TrashOutcome,
+};
+use wrapt_plugin_sdk::directory::ProvidesDirectory;
+use wrapt_privacy_api::{LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind};
+
+const USER: &str = "fxdep.user";
+const TENANT: &str = "fxdep.tenant";
+
+/// The plugin `fxdep` with two identifier kinds and four fields.
+fn plugin() -> DirectoryWriter {
+    let provides: ProvidesDirectory = serde_json::from_value(json!({
+        "identifier_kinds": [
+            {"kind": USER, "entity": "person", "label": "Sample user", "format": "<space>:<user>",
+             "data_class": "analytics.pii"},
+            {"kind": TENANT, "entity": "account", "label": "Sample account", "format": "<space>:<account>"},
+        ],
+        "attributes": [
+            {"key": "fxdep.score", "entity": "person", "label": "Score", "type": "number",
+             "options": {"integer": true, "min": 0, "max": 100}},
+            {"key": "fxdep.stage", "entity": "person", "label": "Stage", "type": "select",
+             "options": {"choices": ["new", "won"]}, "data_class": "revenue"},
+            {"key": "fxdep.size", "entity": "organization", "label": "Size", "type": "number"},
+            {"key": "fxdep.tier", "entity": "account", "label": "Tier", "type": "text"},
+        ],
+    }))
+    .unwrap();
+    DirectoryWriter::new(Delegation::issue(
+        "fxdep",
+        [CALLER],
+        wrapt_directory::SCHEMA,
+    ))
+    .with_declared(provides)
+}
+
+fn values(v: Value) -> BTreeMap<String, Value> {
+    serde_json::from_value(v).unwrap()
+}
+
+fn place(kind: &str, value: &str, from: Option<Uuid>, to: Option<Uuid>) -> PlaceIdentifier {
+    PlaceIdentifier {
+        kind: kind.to_owned(),
+        value: value.to_owned(),
+        from,
+        to,
+        method: AssertionMethod::EmailExact,
+        confidence: None,
+    }
+}
+
+/// A person the CRM holds.
+async fn person(fx: &Fx, number: i64, name: &str) -> Uuid {
+    let p = fx.person(number, name);
+    let mut tx = fx.begin().await;
+    Fx::crm().upsert_person(&mut tx, &p).await.unwrap();
+    tx.commit().await.unwrap();
+    p.id
+}
+
+async fn write(fx: &Fx, entity: Uuid, v: Value) -> Result<bool, DirectoryError> {
+    let mut tx = fx.begin().await;
+    let out = plugin().write_attributes(&mut tx, entity, &values(v)).await;
+    tx.commit().await.unwrap();
+    out
+}
+
+async fn put(fx: &Fx, items: &[PlaceIdentifier]) -> Result<u64, DirectoryError> {
+    let mut tx = fx.begin().await;
+    let out = plugin().place_identifiers(&mut tx, items).await;
+    tx.commit().await.unwrap();
+    out
+}
+
+/// `(value, current)` of the plugin's identifiers on `entity`, in value order.
+async fn held(fx: &Fx, entity: Uuid) -> Vec<(String, bool)> {
+    sqlx::query_as(
+        "SELECT value_norm, valid_to IS NULL FROM directory.identifier \
+         WHERE entity_id = $1 AND kind LIKE 'fxdep.%' ORDER BY value_norm, valid_from",
+    )
+    .bind(entity)
+    .fetch_all(fx.test.admin())
+    .await
+    .unwrap()
+}
+
+fn invalid(e: &DirectoryError) -> &str {
+    match e {
+        DirectoryError::Invalid(text) => text,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_field_of_the_wrong_type_is_refused() {
+    let fx = Fx::new().await;
+    let p = person(&fx, 1, "Ada").await;
+    for bad in [
+        json!({"fxdep.score": "secret-text"}),
+        json!({"fxdep.score": 7.5}),
+        json!({"fxdep.score": 101}),
+        json!({"fxdep.stage": "secret-text"}),
+        // One wrong field refuses the whole call.
+        json!({"fxdep.score": 5, "fxdep.stage": 5}),
+    ] {
+        let e = write(&fx, p, bad.clone()).await.unwrap_err();
+        let text = invalid(&e);
+        assert!(text.contains("fxdep.s"), "names the field: {bad}: {text}");
+        assert!(!text.contains("secret-text"), "never a value: {text}");
+    }
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        0
+    );
+    assert_eq!(fx.sources("person", p).await, ["crm"]);
+}
+
+#[tokio::test]
+async fn a_key_of_another_namespace_or_record_type_is_refused() {
+    let fx = Fx::new().await;
+    let p = person(&fx, 1, "Ada").await;
+    for (bad, key) in [
+        // Another plugin's, one the manifest does not declare, a core name, and two fields the
+        // manifest declares for another type of record.
+        (json!({"crm.score": 5}), "crm.score"),
+        (json!({"fxdep.unknown": 5}), "fxdep.unknown"),
+        (json!({"score": 5}), "score"),
+        (json!({"fxdep.size": 5}), "fxdep.size"),
+        (json!({"fxdep.tier": null}), "fxdep.tier"),
+    ] {
+        let e = write(&fx, p, bad).await.unwrap_err();
+        assert!(invalid(&e).contains(key), "{key}: {e}");
+    }
+    for bad in [
+        place("crm.user", "eu:u1", None, Some(p)),
+        place("email", "eu:u1", None, Some(p)),
+        place("fxdep.unknown", "eu:u1", None, Some(p)),
+        place(USER, "u1", None, Some(p)),
+        place(USER, "", None, Some(p)),
+        place(USER, &format!("eu:{}", "u".repeat(500)), None, Some(p)),
+    ] {
+        let e = put(&fx, std::slice::from_ref(&bad)).await.unwrap_err();
+        assert!(!invalid(&e).contains("uuu"), "never a value: {e}");
+    }
+    // A writer with no declaration declares nothing.
+    let mut tx = fx.begin().await;
+    let e = Fx::other()
+        .write_attributes(&mut tx, p, &values(json!({"fxdep.score": 5})))
+        .await
+        .unwrap_err();
+    assert!(invalid(&e).contains("fxdep.score"));
+    tx.rollback().await.unwrap();
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        0
+    );
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.identifier").await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_field_is_set_replaced_and_removed() {
+    let fx = Fx::new().await;
+    let p = person(&fx, 1, "Ada").await;
+    assert!(
+        write(&fx, p, json!({"fxdep.score": 5, "fxdep.stage": "new"}))
+            .await
+            .unwrap()
+    );
+    // The same values change nothing; a call with one key leaves the other.
+    assert!(!write(&fx, p, json!({"fxdep.score": 5})).await.unwrap());
+    assert!(write(&fx, p, json!({"fxdep.score": 9})).await.unwrap());
+    let rows: Vec<(String, Value, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT key, value, source_plugin, method, data_class FROM directory.attribute \
+         WHERE entity_id = $1 AND valid_to IS NULL ORDER BY key",
+    )
+    .bind(p)
+    .fetch_all(fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (
+                "fxdep.score".into(),
+                json!(9),
+                "fxdep".into(),
+                "plugin".into(),
+                None
+            ),
+            (
+                "fxdep.stage".into(),
+                json!("new"),
+                "fxdep".into(),
+                "plugin".into(),
+                Some("revenue".into())
+            ),
+        ]
+    );
+    assert_eq!(fx.sources("person", p).await, ["crm", "fxdep"]);
+    // Removing the last one leaves nothing of the plugin on the record.
+    assert!(
+        write(&fx, p, json!({"fxdep.score": null, "fxdep.stage": null}))
+            .await
+            .unwrap()
+    );
+    assert!(!write(&fx, p, json!({"fxdep.score": null})).await.unwrap());
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        0
+    );
+    assert_eq!(fx.sources("person", p).await, ["crm"]);
+}
+
+#[tokio::test]
+async fn an_organization_and_an_account_take_their_own_fields() {
+    let fx = Fx::new().await;
+    let o = fx.organization(1, "Alpha");
+    let mut tx = fx.begin().await;
+    Fx::crm().upsert_organization(&mut tx, &o).await.unwrap();
+    let account = Fx::crm()
+        .upsert_account(
+            &mut tx,
+            &AccountUpsert {
+                namespace: "eu".into(),
+                account_id: "t1".into(),
+                name: None,
+                project_id: Some(fx.project),
+            },
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(write(&fx, o.id, json!({"fxdep.size": 12.5})).await.unwrap());
+    assert!(
+        write(&fx, account, json!({"fxdep.tier": "gold"}))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        write(&fx, Uuid::now_v7(), json!({"fxdep.tier": "gold"})).await,
+        Err(DirectoryError::NotFound)
+    );
+    assert_eq!(
+        put(&fx, &[place(TENANT, "eu:t1", None, Some(account))]).await,
+        Ok(1)
+    );
+    // The kind is for accounts: an organization or a person takes nothing.
+    assert_eq!(
+        put(&fx, &[place(TENANT, "eu:t2", None, Some(o.id))]).await,
+        Ok(0)
+    );
+    assert_eq!(held(&fx, account).await, [("eu:t1".to_owned(), true)]);
+}
+
+#[tokio::test]
+async fn an_identifier_follows_its_record() {
+    let fx = Fx::new().await;
+    let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", None, Some(a))]).await,
+        Ok(1)
+    );
+    // Again: nothing moves.
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", None, Some(a))]).await,
+        Ok(0)
+    );
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", Some(a), Some(a))]).await,
+        Ok(0)
+    );
+    let class: Option<String> =
+        sqlx::query_scalar("SELECT data_class FROM directory.identifier_assertion")
+            .fetch_one(fx.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(
+        class.as_deref(),
+        Some("analytics.pii"),
+        "the declared class"
+    );
+    // To another record, whether or not the plugin names the old one.
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", None, Some(b))]).await,
+        Ok(1)
+    );
+    assert_eq!(held(&fx, a).await, [("eu:u1".to_owned(), false)]);
+    assert_eq!(held(&fx, b).await, [("eu:u1".to_owned(), true)]);
+    assert_eq!(fx.sources("person", a).await, ["crm"]);
+    assert_eq!(fx.sources("person", b).await, ["crm", "fxdep"]);
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.decision").await,
+        0,
+        "a plugin's own value is never a conflict"
+    );
+    // To nobody.
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", Some(b), None)]).await,
+        Ok(1)
+    );
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", Some(b), None)]).await,
+        Ok(0)
+    );
+    assert_eq!(held(&fx, b).await, [("eu:u1".to_owned(), false)]);
+    // A stale "from" takes nothing from the record that holds the value now.
+    put(&fx, &[place(USER, "eu:u2", None, Some(b))])
+        .await
+        .unwrap();
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u2", Some(a), None)]).await,
+        Ok(0)
+    );
+    assert_eq!(held(&fx, b).await.last(), Some(&("eu:u2".to_owned(), true)));
+}
+
+#[tokio::test]
+async fn a_merged_record_stands_for_its_survivor_and_a_gone_one_takes_nothing() {
+    let fx = Fx::new().await;
+    let keep = fx.person(1, "Ada");
+    let mut merged = fx.person(2, "Ada L.");
+    merged.status = PersonStatus::Merged;
+    merged.merged_into = Some(keep.id);
+    let mut older = fx.person(3, "A. L.");
+    older.status = PersonStatus::Merged;
+    older.merged_into = Some(merged.id);
+    let mut erased = fx.person(4, "Bea");
+    erased.status = PersonStatus::Erased;
+    erased.display_name = None;
+    let mut trashed = fx.person(5, "Cid");
+    trashed.status = PersonStatus::Trashed;
+    trashed.standard.deleted_at = Some(trashed.standard.created_at);
+    let mut org = fx.organization(1, "Alpha");
+    org.status = OrganizationStatus::Hidden;
+    let mut tx = fx.begin().await;
+    for p in [&keep, &merged, &older, &erased, &trashed] {
+        Fx::crm().upsert_person(&mut tx, p).await.unwrap();
+    }
+    Fx::crm().upsert_organization(&mut tx, &org).await.unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", None, Some(older.id))]).await,
+        Ok(1)
+    );
+    assert_eq!(held(&fx, keep.id).await, [("eu:u1".to_owned(), true)]);
+    for gone in [erased.id, trashed.id, Uuid::now_v7()] {
+        assert_eq!(
+            put(&fx, &[place(USER, "eu:u2", None, Some(gone))]).await,
+            Ok(0)
+        );
+        let e = write(&fx, gone, json!({"fxdep.score": 5}))
+            .await
+            .unwrap_err();
+        assert_eq!(e, DirectoryError::NotFound);
+    }
+    assert!(write(&fx, org.id, json!({"fxdep.size": 1})).await.unwrap());
+    assert_eq!(
+        put(&fx, &[place(USER, "eu:u1", Some(merged.id), None)]).await,
+        Ok(1)
+    );
+    assert_eq!(held(&fx, keep.id).await, [("eu:u1".to_owned(), false)]);
+}
+
+#[tokio::test]
+async fn a_plugin_lists_and_forgets_its_values() {
+    let fx = Fx::new().await;
+    let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
+    let mut tx = fx.begin().await;
+    Fx::crm()
+        .assert_identifier(
+            &mut tx,
+            &fx.email(a, "ada@alpha.example", AssertionMethod::Manual),
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    put(
+        &fx,
+        &[
+            place(USER, "eu:u1", None, Some(a)),
+            place(USER, "eu:u2", None, Some(a)),
+            place(USER, "eu:u1", None, Some(b)),
+        ],
+    )
+    .await
+    .unwrap();
+
+    let mut tx = fx.begin().await;
+    let w = plugin();
+    let all = w.identified_after(&mut tx, USER, None, 10).await.unwrap();
+    let mut seen: Vec<(Uuid, Vec<String>, Vec<String>)> = all
+        .iter()
+        .map(|e| (e.id, e.emails.clone(), e.values.clone()))
+        .collect();
+    seen.sort();
+    let mut want = vec![
+        (
+            a,
+            vec!["ada@alpha.example".to_owned()],
+            vec!["eu:u2".to_owned()],
+        ),
+        (b, vec![], vec!["eu:u1".to_owned()]),
+    ];
+    want.sort();
+    assert_eq!(seen, want);
+    let first = w.identified_after(&mut tx, USER, None, 1).await.unwrap();
+    let rest = w
+        .identified_after(&mut tx, USER, Some(first[0].id), 10)
+        .await
+        .unwrap();
+    assert_eq!((first.len(), rest.len()), (1, 1));
+    assert!(
+        w.identified_after(&mut tx, "crm.user", None, 1)
+            .await
+            .is_err()
+    );
+
+    // The value that moved is listed once; forgetting it takes its history on both records.
+    let values = w
+        .identifier_values_after(&mut tx, USER, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(values, ["eu:u1", "eu:u2"]);
+    assert_eq!(
+        w.identifier_values_after(&mut tx, USER, Some("eu:u1"), 10)
+            .await
+            .unwrap(),
+        ["eu:u2"]
+    );
+    w.forget_identifiers(&mut tx, USER, &["eu:u1".to_owned()])
+        .await
+        .unwrap();
+    assert!(
+        w.forget_identifiers(&mut tx, "email", &["ada@alpha.example".to_owned()])
+            .await
+            .is_err()
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(held(&fx, a).await, [("eu:u2".to_owned(), true)]);
+    assert_eq!(held(&fx, b).await, []);
+    assert_eq!(fx.sources("person", b).await, ["crm"]);
+}
+
+/// What a plugin adds to somebody else's record goes with the record: it does not keep a person
+/// from the trash. A plugin that holds the person itself (an address, a relation) still does.
+#[tokio::test]
+async fn an_added_identifier_does_not_keep_a_deleted_person() {
+    let fx = Fx::new().await;
+    let p = fx.person(1, "Ada");
+    let mut tx = fx.begin().await;
+    Fx::crm().upsert_person(&mut tx, &p).await.unwrap();
+    tx.commit().await.unwrap();
+    put(&fx, &[place(USER, "eu:u1", None, Some(p.id))])
+        .await
+        .unwrap();
+    write(&fx, p.id, json!({"fxdep.score": 5})).await.unwrap();
+    let mut deleted = p.clone();
+    deleted.status = PersonStatus::Trashed;
+
+    let mut tx = fx.begin().await;
+    Fx::other()
+        .assert_identifier(
+            &mut tx,
+            &fx.email(p.id, "ada@alpha.example", AssertionMethod::Form),
+        )
+        .await
+        .unwrap();
+    let kept = Fx::crm().trash_person(&mut tx, &deleted).await.unwrap();
+    assert_eq!(kept, TrashOutcome::Kept);
+    tx.rollback().await.unwrap();
+
+    let mut tx = fx.begin().await;
+    let out = Fx::crm().trash_person(&mut tx, &deleted).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(out, TrashOutcome::Trashed);
+}
+
+#[tokio::test]
+async fn a_purge_and_an_erasure_take_what_the_plugin_added() {
+    let fx = Fx::new().await;
+    let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
+    put(
+        &fx,
+        &[
+            place(USER, "eu:u1", None, Some(a)),
+            place(USER, "eu:u2", None, Some(b)),
+        ],
+    )
+    .await
+    .unwrap();
+    write(&fx, a, json!({"fxdep.score": 5})).await.unwrap();
+    write(&fx, b, json!({"fxdep.score": 6})).await.unwrap();
+    let mut tx = fx.begin().await;
+    Fx::crm().mark_erased(&mut tx, a).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(held(&fx, a).await, []);
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        1
+    );
+    let mut tx = fx.begin().await;
+    plugin().purge_source(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        0
+    );
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.identifier").await,
+        0
+    );
+    assert_eq!(
+        fx.sources("person", b).await,
+        ["crm"],
+        "the CRM still holds it"
+    );
+}
+
+/// A plugin that runs as its own service has no privacy handler, so a person's export holds the
+/// values it added, and only a reader with their data class sees them.
+#[tokio::test]
+async fn an_export_holds_the_values_a_plugin_added() {
+    let fx = Fx::new().await;
+    let p = person(&fx, 1, "Ada").await;
+    write(&fx, p, json!({"fxdep.score": 5, "fxdep.stage": "won"}))
+        .await
+        .unwrap();
+    put(&fx, &[place(USER, "eu:u1", None, Some(p))])
+        .await
+        .unwrap();
+    let mut subject = SubjectIdentifiers::new(SubjectKind::ExternalPerson);
+    subject.person_refs = vec!["P-1".to_owned()];
+    let cx = PrivacyCtx::system(
+        "directory",
+        fx.cx.clock().clone(),
+        LegalHolds::default(),
+        None,
+    );
+    let bundle = wrapt_directory::DirectoryPrivacyHandler::new(fx.test.db().clone())
+        .export(&cx, &subject)
+        .await
+        .unwrap();
+    let rows = |store: &str| -> Vec<(Value, Vec<DataClass>)> {
+        let section = bundle.sections.iter().find(|s| s.store == store).unwrap();
+        section
+            .rows
+            .iter()
+            .map(|r| (r.data["value"].clone(), r.acl.clone().unwrap().data_classes))
+            .collect()
+    };
+    assert_eq!(
+        rows("directory.attribute"),
+        [
+            (json!(5), vec![DataClass::CrmPii]),
+            (json!("won"), vec![DataClass::CrmPii, DataClass::Revenue]),
+        ]
+    );
+    assert_eq!(
+        rows("directory.identifier"),
+        [(
+            json!("eu:u1"),
+            vec![DataClass::CrmPii, DataClass::AnalyticsPii]
+        )]
+    );
+}

@@ -24,6 +24,7 @@ use wrapt_directory_api::{
 };
 use wrapt_events::{AclSnapshot, EventDraft, Events, EventsError, Subject as EventSubject};
 use wrapt_graph::{Acl, Graph, GraphError, NewEntity};
+use wrapt_plugin_sdk::directory::ProvidesDirectory;
 
 /// Writes into the Directory for one plugin.
 #[derive(Debug, Clone)]
@@ -32,6 +33,7 @@ pub struct DirectoryWriter {
     graph: Option<Graph>,
     events: Option<Events>,
     resolver: Option<std::sync::Arc<crate::resolver::ResolverConfig>>,
+    declared: std::sync::Arc<ProvidesDirectory>,
 }
 
 impl DirectoryWriter {
@@ -45,7 +47,16 @@ impl DirectoryWriter {
             graph: None,
             events: None,
             resolver: None,
+            declared: std::sync::Arc::default(),
         }
+    }
+
+    /// Gives the writer what its plugin's manifest adds to the Directory (`provides.directory`).
+    /// Without it the plugin can write no identifier kind or field of its own.
+    #[must_use]
+    pub fn with_declared(mut self, provides: ProvidesDirectory) -> Self {
+        self.declared = std::sync::Arc::new(provides);
+        self
     }
 
     /// Gives the writer the resolver configuration (workspace domains, the ledgers of erased
@@ -351,6 +362,71 @@ impl DirectoryWrites for DirectoryWriter {
             c, &who, entity, kind, values
         )
         .await)
+    }
+
+    async fn place_identifiers(
+        &self,
+        tx: &mut (dyn Any + Send),
+        placements: &[wrapt_directory_api::PlaceIdentifier],
+    ) -> Result<u64, DirectoryError> {
+        scoped!(self, tx, true, |c, who| crate::extensions::place(
+            c,
+            &who,
+            &self.declared,
+            placements
+        )
+        .await)
+    }
+
+    async fn forget_identifiers(
+        &self,
+        tx: &mut (dyn Any + Send),
+        kind: &str,
+        values: &[String],
+    ) -> Result<(), DirectoryError> {
+        scoped!(self, tx, false, |c, who| crate::extensions::forget(
+            c,
+            &who,
+            &self.declared,
+            kind,
+            values
+        )
+        .await)
+    }
+
+    async fn identified_after(
+        &self,
+        tx: &mut (dyn Any + Send),
+        kind: &str,
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<wrapt_directory_api::IdentifiedEntity>, DirectoryError> {
+        scoped!(self, tx, true, |c, _who| {
+            crate::extensions::identified_after(c, &self.declared, kind, after, limit).await
+        })
+    }
+
+    async fn identifier_values_after(
+        &self,
+        tx: &mut (dyn Any + Send),
+        kind: &str,
+        after: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<String>, DirectoryError> {
+        scoped!(self, tx, true, |c, _who| {
+            crate::extensions::values_after(c, &self.declared, kind, after, limit).await
+        })
+    }
+
+    async fn write_attributes(
+        &self,
+        tx: &mut (dyn Any + Send),
+        entity: Uuid,
+        values: &std::collections::BTreeMap<String, serde_json::Value>,
+    ) -> Result<bool, DirectoryError> {
+        scoped!(self, tx, true, |c, who| {
+            crate::extensions::write_attributes(c, &who, &self.declared, entity, values).await
+        })
     }
 
     async fn sync_relations(
@@ -722,7 +798,7 @@ const RULE_SOURCE: &str = "crm";
 /// The base tables that hold entities, with the table name used in statements.
 const ENTITY_TABLES: [&str; 3] = ["person", "organization", "account"];
 
-async fn ensure_open(c: &mut PgConnection) -> Done<()> {
+pub(crate) async fn ensure_open(c: &mut PgConnection) -> Done<()> {
     let fenced: bool =
         sqlx::query_scalar("SELECT purging_since IS NOT NULL FROM directory.purge_fence FOR SHARE")
             .fetch_one(c)
@@ -734,7 +810,7 @@ async fn ensure_open(c: &mut PgConnection) -> Done<()> {
 }
 
 /// Adds the plugin to the `sources` of the entity (it can live in any of the three tables).
-async fn add_source(c: &mut PgConnection, entity: Uuid, source: &str) -> Done<()> {
+pub(crate) async fn add_source(c: &mut PgConnection, entity: Uuid, source: &str) -> Done<()> {
     for table in ENTITY_TABLES {
         sqlx::query(AssertSqlSafe(format!(
             "UPDATE directory.{table} SET sources = \
@@ -977,7 +1053,7 @@ async fn upsert_account(c: &mut PgConnection, who: &Who<'_>, a: &AccountUpsert) 
 
 /// Which assertion table a call touches.
 #[derive(Clone, Copy)]
-enum Subject {
+pub(crate) enum Subject {
     Identifier,
     Relation,
 }
@@ -998,19 +1074,19 @@ impl Subject {
 }
 
 /// The fields of an assertion row that callers choose.
-struct Claim<'a> {
-    project: Uuid,
-    method: &'a str,
-    confidence: Option<f32>,
-    evidence: &'a serde_json::Value,
-    data_class: &'a Option<String>,
-    valid_from: Option<wrapt_core::time::Timestamp>,
+pub(crate) struct Claim<'a> {
+    pub(crate) project: Uuid,
+    pub(crate) method: &'a str,
+    pub(crate) confidence: Option<f32>,
+    pub(crate) evidence: &'a serde_json::Value,
+    pub(crate) data_class: &'a Option<String>,
+    pub(crate) valid_from: Option<wrapt_core::time::Timestamp>,
 }
 
 /// Adds or refreshes this plugin's current assertion of a subject. A manual assertion is never
 /// replaced by an automatic one; manual replaces automatic. Returns whether the plugin's assertion
 /// is new (it did not have a current one).
-async fn support(
+pub(crate) async fn support(
     c: &mut PgConnection,
     who: &Who<'_>,
     kind: Subject,
@@ -1070,7 +1146,7 @@ async fn support(
 
 /// Closes this plugin's current assertion of the subject and returns whether it had one and how
 /// many current assertions (of any plugin) remain.
-async fn withdraw(
+pub(crate) async fn withdraw(
     c: &mut PgConnection,
     who: &Who<'_>,
     kind: Subject,
@@ -1152,7 +1228,16 @@ pub(crate) async fn assert_identifier(
             .await?;
             let new_support = support(c, who, Subject::Identifier, id, &claim).await?;
             if new_support {
-                identifier_asserted(c, who, a, id, "supported").await?;
+                identifier_asserted(
+                    c,
+                    who,
+                    a.entity_id,
+                    a.kind.as_str(),
+                    claim.method,
+                    id,
+                    "supported",
+                )
+                .await?;
             }
             AssertOutcome::Supported
         }
@@ -1172,7 +1257,16 @@ pub(crate) async fn assert_identifier(
             .execute(&mut *c)
             .await?;
             support(c, who, Subject::Identifier, id, &claim).await?;
-            identifier_asserted(c, who, a, id, "added").await?;
+            identifier_asserted(
+                c,
+                who,
+                a.entity_id,
+                a.kind.as_str(),
+                claim.method,
+                id,
+                "added",
+            )
+            .await?;
             AssertOutcome::Added
         }
     };
@@ -1181,28 +1275,59 @@ pub(crate) async fn assert_identifier(
 }
 
 /// `directory.identifier.asserted` for an assertion the call added.
-async fn identifier_asserted(
+pub(crate) async fn identifier_asserted(
     c: &mut PgConnection,
     who: &Who<'_>,
-    a: &AssertIdentifier,
+    entity: Uuid,
+    kind: &str,
+    method: &str,
     id: Uuid,
     outcome: &str,
 ) -> Done<()> {
     if !who.emit {
         return Ok(());
     }
-    if let Some(about) = about(c, a.entity_id).await? {
+    if let Some(about) = about(c, entity).await? {
         who.push(draft(
             "directory.identifier.asserted",
             &about,
             &IdentifierAssertedV1 {
                 identifier_id: id,
-                entity_id: a.entity_id,
+                entity_id: entity,
                 entity_ref: about.reference.clone(),
-                kind: a.kind.as_str().to_owned(),
+                kind: kind.to_owned(),
                 source_plugin: who.source.to_owned(),
-                method: a.method.as_str().to_owned(),
+                method: method.to_owned(),
                 outcome: outcome.to_owned(),
+            },
+        ));
+    }
+    Ok(())
+}
+
+/// `directory.identifier.retracted`; `closed` when no plugin asserts the value any more.
+pub(crate) async fn identifier_retracted(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    entity: Uuid,
+    kind: &str,
+    id: Uuid,
+    closed: bool,
+) -> Done<()> {
+    if !who.emit {
+        return Ok(());
+    }
+    if let Some(about) = about(c, entity).await? {
+        who.push(draft(
+            "directory.identifier.retracted",
+            &about,
+            &IdentifierRetractedV1 {
+                identifier_id: id,
+                entity_id: entity,
+                entity_ref: about.reference.clone(),
+                kind: kind.to_owned(),
+                source_plugin: who.source.to_owned(),
+                closed,
             },
         ));
     }
@@ -1233,22 +1358,8 @@ async fn retract_identifier(
             .execute(&mut *c)
             .await?;
     }
-    if had
-        && who.emit
-        && let Some(about) = about(c, entity).await?
-    {
-        who.push(draft(
-            "directory.identifier.retracted",
-            &about,
-            &IdentifierRetractedV1 {
-                identifier_id: id,
-                entity_id: entity,
-                entity_ref: about.reference.clone(),
-                kind: r.kind.as_str().to_owned(),
-                source_plugin: who.source.to_owned(),
-                closed: left == 0,
-            },
-        ));
+    if had {
+        identifier_retracted(c, who, entity, r.kind.as_str(), id, left == 0).await?;
     }
     Ok(())
 }
@@ -1825,9 +1936,29 @@ async fn trash_person(
             .bind(p.id)
             .fetch_optional(&mut *c)
             .await?;
-    let others = held.map_or(0, |sources| {
-        sources.iter().filter(|s| s.as_str() != who.source).count()
-    });
+    // A plugin that only added its own identifiers or fields to the person does not hold it: they
+    // go with the person.
+    let held = held.unwrap_or_default();
+    let others: i64 = sqlx::query_scalar(
+        "WITH ids AS (SELECT a.source_plugin, i.kind LIKE '%.%' AS added \
+           FROM directory.identifier i \
+           JOIN directory.identifier_assertion a ON a.identifier_id = i.id AND a.valid_to IS NULL \
+           WHERE i.entity_id = $1 AND i.valid_to IS NULL) \
+         SELECT count(*) FROM unnest($2::text[]) s WHERE s <> $3 AND NOT ( \
+           (EXISTS (SELECT 1 FROM ids WHERE source_plugin = s AND added) \
+            OR EXISTS (SELECT 1 FROM directory.attribute x WHERE x.entity_id = $1 \
+                         AND x.source_plugin = s AND x.valid_to IS NULL)) \
+           AND NOT EXISTS (SELECT 1 FROM ids WHERE source_plugin = s AND NOT added) \
+           AND NOT EXISTS (SELECT 1 FROM directory.relation r \
+             JOIN directory.relation_assertion a ON a.relation_id = r.id AND a.valid_to IS NULL \
+             WHERE (r.from_id = $1 OR r.to_id = $1) AND r.valid_to IS NULL \
+               AND a.source_plugin = s))",
+    )
+    .bind(p.id)
+    .bind(&held)
+    .bind(who.source)
+    .fetch_one(&mut *c)
+    .await?;
     if others == 0 {
         // Nobody else asserts the person (or the Directory has no row yet): the row is trashed
         // with this plugin as its source and keeps its assertions until the trash rule purges it.

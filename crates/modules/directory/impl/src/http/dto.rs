@@ -258,12 +258,12 @@ pub(crate) struct DirectoryUnmergeBody {
 /// A row an undo left as it is now, because it changed after the merge (ids and the reason only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub(crate) struct DirectoryKept {
-    /// `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link` or
-    /// `field`.
+    /// `identifier`, `identifier_assertion`, `relation`, `relation_assertion`, `graph_link`,
+    /// `attribute` (a field a plugin added) or `field`.
     pub(crate) table: String,
-    /// The row, for every table but `field`.
+    /// The row, for every table but `attribute` and `field`.
     pub(crate) id: Option<Uuid>,
-    /// The field, for `field`.
+    /// The field, for `field`; its key, for `attribute`.
     pub(crate) field: Option<String>,
     /// `changed_after_merge` or `deleted_after_merge`.
     pub(crate) reason: String,
@@ -282,6 +282,8 @@ pub(crate) struct DirectoryRestored {
     pub(crate) graph_links: i64,
     /// Aliases moved back.
     pub(crate) aliases: i64,
+    /// Fields that plugins added, given back to the record that came back.
+    pub(crate) attributes: i64,
 }
 
 /// What an undo did.

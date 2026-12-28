@@ -1,0 +1,533 @@
+//! What other plugins add to people, organizations and accounts (ADR-0126 section 7): the values
+//! of the identifier kinds and fields their manifests declare. The statements run as the
+//! Directory's role, in the scope a delegated writer opened or in the Directory's own
+//! transaction (the REST door of plugins that run as their own service).
+//!
+//! Only a plugin writes its kinds and fields, so its values never conflict with another
+//! plugin's: a value moves to the record the plugin names.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, PgConnection, Row};
+use uuid::Uuid;
+use wrapt_core::fields::{FieldDef, validate};
+use wrapt_core::{Ctx, FieldError};
+use wrapt_directory_api::{
+    AssertionMethod, DirectoryError, EntityUpdatedV1, IdentifiedEntity, PlaceIdentifier,
+};
+use wrapt_plugin_sdk::directory::{
+    Attribute, DirectoryEntity, IdentifierKind, ProvidesDirectory, ValueFormat,
+};
+
+use crate::writes::{
+    Claim, Done, Fail, Subject, Who, about, add_source, draft, identifier_asserted,
+    identifier_retracted, invalid, support, withdraw,
+};
+
+/// The most a value of a field holds, serialized (the table's check).
+const MAX_VALUE_BYTES: usize = 16_384;
+/// The longest value of an identifier.
+const MAX_IDENTIFIER: usize = 500;
+/// How many merges away a record's survivor is looked for.
+const CHAIN: usize = 16;
+
+/// A plugin that adds something to the Directory, as its installed manifest declares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginExtensions {
+    /// The plugin id.
+    pub plugin: String,
+    /// Whether the plugin is enabled.
+    pub enabled: bool,
+    /// What it adds.
+    pub provides: ProvidesDirectory,
+}
+
+/// The plugins that add something to the Directory. The composition root reads them from the
+/// first-party manifests and from the manifests an administrator approved.
+#[async_trait::async_trait]
+pub trait ExtensionCatalog: Send + Sync {
+    /// Every installed plugin that adds something, in id order.
+    ///
+    /// # Errors
+    /// [`DirectoryError::Unavailable`] when the plugins cannot be read.
+    async fn installed(&self, cx: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError>;
+}
+
+/// Whether `kind` was added by a plugin (`<plugin>.<name>`), and is not one of the Directory's
+/// own.
+pub(crate) fn is_added(kind: &str) -> bool {
+    kind.contains('.')
+}
+
+/// The plugin that owns an added kind or field: its namespace.
+pub(crate) fn owner(key: &str) -> &str {
+    key.split_once('.').map_or(key, |(plugin, _)| plugin)
+}
+
+const fn table(entity: DirectoryEntity) -> &'static str {
+    entity.as_str()
+}
+
+/// A live record: the survivor of the one asked for.
+struct Live {
+    id: Uuid,
+    project: Option<Uuid>,
+}
+
+/// Follows merges from `id` to the record that stands for it now and holds that row until the
+/// transaction ends, so no merge or erasure passes it by. `None` when there is no such record;
+/// the flag is false when it was erased or trashed.
+async fn standing(
+    c: &mut PgConnection,
+    entity: DirectoryEntity,
+    id: Uuid,
+) -> Result<Option<(Live, bool)>, sqlx::Error> {
+    let columns = match entity {
+        DirectoryEntity::Account => "project_id, 'active' AS status, NULL::uuid AS merged_into",
+        _ => "project_id, status, merged_into",
+    };
+    let sql = format!(
+        "SELECT {columns} FROM directory.{} WHERE id = $1 FOR SHARE",
+        table(entity)
+    );
+    let mut id = id;
+    for _ in 0..CHAIN {
+        let Some(row) = sqlx::query(AssertSqlSafe(sql.clone()))
+            .bind(id)
+            .fetch_optional(&mut *c)
+            .await?
+        else {
+            return Ok(None);
+        };
+        if let Some(next) = row.try_get::<Option<Uuid>, _>("merged_into")? {
+            id = next;
+            continue;
+        }
+        let status: String = row.try_get("status")?;
+        return Ok(Some((
+            Live {
+                id,
+                project: row.try_get("project_id")?,
+            },
+            matches!(status.as_str(), "active" | "hidden"),
+        )));
+    }
+    Ok(None)
+}
+
+/// The declaration of `kind`; a kind another plugin declares, or nobody, is refused.
+fn declared<'a>(provides: &'a ProvidesDirectory, kind: &str) -> Done<&'a IdentifierKind> {
+    match provides.identifier_kinds.iter().find(|k| k.kind == kind) {
+        Some(k) => Ok(k),
+        None => invalid(&format!(
+            "the plugin did not declare the identifier {kind:?}"
+        )),
+    }
+}
+
+/// See [`DirectoryWrites::place_identifiers`](wrapt_directory_api::DirectoryWrites::place_identifiers).
+pub(crate) async fn place(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    provides: &ProvidesDirectory,
+    items: &[PlaceIdentifier],
+) -> Done<u64> {
+    let mut moved = 0;
+    for item in items {
+        let kind = declared(provides, &item.kind)?;
+        let formed = ValueFormat::parse(&kind.format).is_some_and(|f| f.matches(&item.value));
+        if !formed || item.value.chars().count() > MAX_IDENTIFIER {
+            return invalid(&format!(
+                "a value of {:?} is 1 to {MAX_IDENTIFIER} characters of the form {}",
+                kind.kind, kind.format
+            ));
+        }
+        moved += u64::from(place_one(c, who, kind, item).await?);
+    }
+    Ok(moved)
+}
+
+async fn place_one(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    kind: &IdentifierKind,
+    item: &PlaceIdentifier,
+) -> Done<bool> {
+    let to = match item.to {
+        Some(id) => standing(c, kind.entity, id)
+            .await?
+            .and_then(|(live, open)| open.then_some(live)),
+        None => None,
+    };
+    let mut changed = false;
+    if let Some(from) = item.from
+        && let Some((from, _)) = standing(c, kind.entity, from).await?
+        && to.as_ref().is_none_or(|t| t.id != from.id)
+    {
+        let row: Option<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM directory.identifier WHERE entity_id = $1 AND kind = $2 \
+             AND value_norm = $3 AND valid_to IS NULL FOR UPDATE",
+        )
+        .bind(from.id)
+        .bind(&kind.kind)
+        .bind(&item.value)
+        .fetch_optional(&mut *c)
+        .await?;
+        if let Some(row) = row {
+            close(c, who, row, from.id, &kind.kind).await?;
+            changed = true;
+        }
+    }
+    // An account the CRM never linked has no project yet, and an identifier needs one.
+    let Some(Live {
+        id: to,
+        project: Some(project),
+    }) = to
+    else {
+        return Ok(changed);
+    };
+    let claim = Claim {
+        project,
+        method: item.method.as_str(),
+        confidence: item.confidence,
+        evidence: &json!({}),
+        data_class: &kind.data_class,
+        valid_from: None,
+    };
+    // Another transaction may add the same value at the same moment: the insert then waits for it
+    // and adds nothing, and the next round finds its row.
+    for _ in 0..3 {
+        let holder: Option<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, entity_id FROM directory.identifier WHERE project_id = $1 AND kind = $2 \
+             AND value_norm = $3 AND valid_to IS NULL FOR UPDATE",
+        )
+        .bind(project)
+        .bind(&kind.kind)
+        .bind(&item.value)
+        .fetch_optional(&mut *c)
+        .await?;
+        match holder {
+            Some((row, entity)) if entity == to => {
+                support(c, who, Subject::Identifier, row, &claim).await?;
+                return Ok(changed);
+            }
+            Some((row, entity)) => close(c, who, row, entity, &kind.kind).await?,
+            None => {}
+        }
+        let id = Uuid::now_v7();
+        let added = sqlx::query(
+            "INSERT INTO directory.identifier (id, project_id, kind, value_norm, entity_id, \
+             is_primary) VALUES ($1, $2, $3, $4, $5, false) \
+             ON CONFLICT (project_id, kind, value_norm) WHERE valid_to IS NULL DO NOTHING",
+        )
+        .bind(id)
+        .bind(project)
+        .bind(&kind.kind)
+        .bind(&item.value)
+        .bind(to)
+        .execute(&mut *c)
+        .await?
+        .rows_affected()
+            == 1;
+        if added {
+            support(c, who, Subject::Identifier, id, &claim).await?;
+            identifier_asserted(c, who, to, &kind.kind, claim.method, id, "added").await?;
+            add_source(c, to, who.source).await?;
+            return Ok(true);
+        }
+    }
+    Err(Fail::Dir(DirectoryError::Transient("40001".to_owned())))
+}
+
+/// Ends the plugin's identifier `row` on `entity`; it stays as history.
+async fn close(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    row: Uuid,
+    entity: Uuid,
+    kind: &str,
+) -> Done<()> {
+    withdraw(c, who, Subject::Identifier, row).await?;
+    sqlx::query("UPDATE directory.identifier SET valid_to = now() WHERE id = $1")
+        .bind(row)
+        .execute(&mut *c)
+        .await?;
+    identifier_retracted(c, who, entity, kind, row, true).await?;
+    drop_source(c, entity, who.source).await
+}
+
+/// Takes the plugin off the record's sources once it asserts nothing about it any more. The
+/// record stays, also with no source left: nothing is deleted for the end of an assertion.
+pub(crate) async fn drop_source(c: &mut PgConnection, entity: Uuid, source: &str) -> Done<()> {
+    for table in ["person", "organization", "account"] {
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE directory.{table} SET sources = array_remove(sources, $2) \
+             WHERE id = $1 AND $2 = ANY(sources) \
+               AND NOT EXISTS (SELECT 1 FROM directory.identifier i \
+                 JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
+                 WHERE i.entity_id = $1 AND i.valid_to IS NULL AND a.source_plugin = $2 \
+                   AND a.valid_to IS NULL) \
+               AND NOT EXISTS (SELECT 1 FROM directory.relation r \
+                 JOIN directory.relation_assertion a ON a.relation_id = r.id \
+                 WHERE (r.from_id = $1 OR r.to_id = $1) AND r.valid_to IS NULL \
+                   AND a.source_plugin = $2 AND a.valid_to IS NULL) \
+               AND NOT EXISTS (SELECT 1 FROM directory.attribute x \
+                 WHERE x.entity_id = $1 AND x.source_plugin = $2 AND x.valid_to IS NULL)"
+        )))
+        .bind(entity)
+        .bind(source)
+        .execute(&mut *c)
+        .await?;
+    }
+    Ok(())
+}
+
+/// See [`DirectoryWrites::forget_identifiers`](wrapt_directory_api::DirectoryWrites::forget_identifiers).
+pub(crate) async fn forget(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    provides: &ProvidesDirectory,
+    kind: &str,
+    values: &[String],
+) -> Done<()> {
+    declared(provides, kind)?;
+    let gone: Vec<(Uuid, Uuid, bool)> = sqlx::query_as(
+        "DELETE FROM directory.identifier WHERE kind = $1 AND value_norm = ANY($2) \
+         RETURNING id, entity_id, valid_to IS NULL",
+    )
+    .bind(kind)
+    .bind(values)
+    .fetch_all(&mut *c)
+    .await?;
+    for (id, entity, current) in gone {
+        if current {
+            identifier_retracted(c, who, entity, kind, id, true).await?;
+            drop_source(c, entity, who.source).await?;
+        }
+    }
+    Ok(())
+}
+
+/// See [`DirectoryWrites::identified_after`](wrapt_directory_api::DirectoryWrites::identified_after).
+pub(crate) async fn identified_after(
+    c: &mut PgConnection,
+    provides: &ProvidesDirectory,
+    kind: &str,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Done<Vec<IdentifiedEntity>> {
+    let entity = declared(provides, kind)?.entity;
+    let (key, live) = match entity {
+        DirectoryEntity::Account => ("e.external_key", "e.project_id IS NOT NULL"),
+        _ => ("NULL::text", "e.status IN ('active', 'hidden')"),
+    };
+    let current = |kind: &str| {
+        format!(
+            "ARRAY(SELECT i.value_norm FROM directory.identifier i WHERE i.entity_id = e.id \
+             AND i.kind = {kind} AND i.valid_to IS NULL ORDER BY i.value_norm)"
+        )
+    };
+    let rows = sqlx::query(AssertSqlSafe(format!(
+        "SELECT e.id, {key} AS external_key, {} AS emails, {} AS held FROM directory.{} e \
+         WHERE {live} AND ($2::uuid IS NULL OR e.id > $2) ORDER BY e.id LIMIT $3",
+        current("'email'"),
+        current("$1"),
+        table(entity)
+    )))
+    .bind(kind)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(c)
+    .await?;
+    rows.iter()
+        .map(|r| {
+            Ok(IdentifiedEntity {
+                id: r.try_get("id")?,
+                emails: r.try_get("emails")?,
+                external_key: r.try_get("external_key")?,
+                values: r.try_get("held")?,
+            })
+        })
+        .collect::<Result<_, sqlx::Error>>()
+        .map_err(Fail::from)
+}
+
+/// See [`DirectoryWrites::identifier_values_after`](wrapt_directory_api::DirectoryWrites::identifier_values_after).
+pub(crate) async fn values_after(
+    c: &mut PgConnection,
+    provides: &ProvidesDirectory,
+    kind: &str,
+    after: Option<&str>,
+    limit: i64,
+) -> Done<Vec<String>> {
+    declared(provides, kind)?;
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT value_norm FROM directory.identifier \
+         WHERE kind = $1 AND ($2::text IS NULL OR value_norm > $2) ORDER BY value_norm LIMIT $3",
+    )
+    .bind(kind)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(c)
+    .await?)
+}
+
+/// The field's definition for the platform's validator; `None` when its options do not fit it.
+pub(crate) fn field_def(a: &Attribute) -> Option<FieldDef> {
+    let options = serde_json::to_value(&a.options).ok()?;
+    FieldDef::parse(&a.key, &a.label, a.field_type.as_str(), options, false).ok()
+}
+
+/// Checks `values` (a `null` removes a field) against what the plugin declared for `entity`.
+/// Errors point at `/attributes/<key>` and never hold a value.
+pub(crate) fn check_values(
+    provides: &ProvidesDirectory,
+    entity: DirectoryEntity,
+    values: &BTreeMap<String, Value>,
+) -> Result<(), Vec<FieldError>> {
+    let defs: Vec<FieldDef> = provides
+        .attributes
+        .iter()
+        .filter(|a| a.entity == entity)
+        .filter_map(field_def)
+        .collect();
+    let mut errors: Vec<FieldError> = values
+        .iter()
+        .filter(|(key, _)| !defs.iter().any(|d| d.key == **key))
+        .map(|(key, _)| {
+            error(
+                key,
+                "not_declared",
+                "The plugin does not add this field to this type of record.",
+            )
+        })
+        .collect();
+    for (key, value) in values {
+        if value.to_string().len() > MAX_VALUE_BYTES {
+            errors.push(error(key, "too_large", "A value is at most 16 KiB."));
+        } else if let Some(def) = defs.iter().find(|d| d.key == *key) {
+            let one = [(key.clone(), value.clone())].into_iter().collect();
+            if let Err(found) = validate(std::slice::from_ref(def), &one) {
+                errors.extend(found.into_iter().map(|e| error(key, &e.code, &e.message)));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
+    }
+}
+
+fn error(key: &str, code: &str, message: &str) -> FieldError {
+    let key = key.replace('~', "~0").replace('/', "~1");
+    FieldError::new(format!("/attributes/{key}"), code, message)
+}
+
+/// The type of the record `id`, whose survivor is locked for the rest of the transaction.
+async fn typed(c: &mut PgConnection, id: Uuid) -> Done<(DirectoryEntity, Live)> {
+    for entity in [
+        DirectoryEntity::Person,
+        DirectoryEntity::Organization,
+        DirectoryEntity::Account,
+    ] {
+        if let Some((live, open)) = standing(c, entity, id).await? {
+            if open {
+                return Ok((entity, live));
+            }
+            break;
+        }
+    }
+    Err(Fail::Dir(DirectoryError::NotFound))
+}
+
+/// See [`DirectoryWrites::write_attributes`](wrapt_directory_api::DirectoryWrites::write_attributes).
+pub(crate) async fn write_attributes(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    provides: &ProvidesDirectory,
+    entity: Uuid,
+    values: &BTreeMap<String, Value>,
+) -> Done<bool> {
+    let (kind, live) = typed(c, entity).await?;
+    if let Err(errors) = check_values(provides, kind, values) {
+        let list: Vec<String> = errors
+            .iter()
+            .map(|e| format!("{}: {}", e.pointer, e.code))
+            .collect();
+        return invalid(&list.join(", "));
+    }
+    let Some(project) = live.project else {
+        return Err(Fail::Dir(DirectoryError::NotFound));
+    };
+    let mut changed = false;
+    for (key, value) in values {
+        let rows = if value.is_null() {
+            sqlx::query(
+                "DELETE FROM directory.attribute \
+                 WHERE entity_id = $1 AND key = $2 AND source_plugin = $3",
+            )
+            .bind(live.id)
+            .bind(key)
+            .bind(who.source)
+            .execute(&mut *c)
+            .await?
+            .rows_affected()
+        } else {
+            let class = provides
+                .attributes
+                .iter()
+                .find(|a| a.key == *key)
+                .and_then(|a| a.data_class.as_deref());
+            sqlx::query(
+                "INSERT INTO directory.attribute AS t (entity_id, key, project_id, value, \
+                 source_plugin, method, asserted_by, data_class) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+                 ON CONFLICT (entity_id, key) DO UPDATE SET project_id = EXCLUDED.project_id, \
+                   value = EXCLUDED.value, method = EXCLUDED.method, \
+                   asserted_by = EXCLUDED.asserted_by, data_class = EXCLUDED.data_class, \
+                   valid_from = now(), valid_to = NULL \
+                 WHERE t.source_plugin = EXCLUDED.source_plugin AND (t.valid_to IS NOT NULL \
+                    OR (t.value, t.data_class) IS DISTINCT FROM (EXCLUDED.value, EXCLUDED.data_class))",
+            )
+            .bind(live.id)
+            .bind(key)
+            .bind(project)
+            .bind(value)
+            .bind(who.source)
+            .bind(AssertionMethod::Plugin.as_str())
+            .bind(who.actor)
+            .bind(class)
+            .execute(&mut *c)
+            .await?
+            .rows_affected()
+        };
+        changed |= rows > 0;
+    }
+    if !changed {
+        return Ok(false);
+    }
+    if values.values().any(|v| !v.is_null()) {
+        add_source(c, live.id, who.source).await?;
+    }
+    drop_source(c, live.id, who.source).await?;
+    if who.emit
+        && let Some(about) = about(c, live.id).await?
+    {
+        who.push(draft(
+            match kind {
+                DirectoryEntity::Person => "directory.person.updated",
+                DirectoryEntity::Organization => "directory.organization.updated",
+                DirectoryEntity::Account => "directory.account.updated",
+            },
+            &about,
+            &EntityUpdatedV1 {
+                id: live.id,
+                reference: about.reference.clone(),
+                source_plugin: who.source.to_owned(),
+            },
+        ));
+    }
+    Ok(true)
+}

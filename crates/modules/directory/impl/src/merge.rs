@@ -2,8 +2,8 @@
 //!
 //! [`run`] is the body of `DirectoryWrites::merge` and of the administrators' merges
 //! ([`DirectoryMerger`]): lock both rows in id order, refuse what the CRM refuses, move
-//! identifiers and relations (the loser's current rows close, copies open on the survivor with
-//! each source's assertion), merge the two graph rows, turn the loser into a tombstone, write the
+//! identifiers, relations and the fields plugins added (the loser's current rows close, copies
+//! open on the survivor with each source's assertion), merge the two graph rows, turn the loser into a tombstone, write the
 //! merge record and queue `directory.person.merged` or `directory.organization.merged`. It
 //! writes no plugin table.
 
@@ -58,6 +58,8 @@ struct Moves {
     assertion_map: Vec<Value>,
     /// `{from, to, reused}`.
     relation_map: Vec<Value>,
+    /// `{key, opened}`: the loser's fields, and whether the survivor took the value.
+    attribute_map: Vec<Value>,
 }
 
 pub(crate) const fn table(kind: EntityKind) -> &'static str {
@@ -108,7 +110,8 @@ pub(crate) async fn read_rows(
 }
 
 /// The rows' state as the merge's snapshot: the entity row, its current identifiers and
-/// relations.
+/// relations. The identifiers plugins added are left out: their plugin can forget a value, and
+/// no copy of it may stay behind here (the undo works from the rows, not from the snapshot).
 async fn snapshot(c: &mut PgConnection, kind: EntityKind, id: Uuid) -> Done<Value> {
     let entity: Value = sqlx::query_scalar(AssertSqlSafe(format!(
         "SELECT to_jsonb(e) FROM directory.{} e WHERE id = $1",
@@ -120,7 +123,8 @@ async fn snapshot(c: &mut PgConnection, kind: EntityKind, id: Uuid) -> Done<Valu
     let identifiers: Value = sqlx::query_scalar(
         "SELECT COALESCE(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, \
          'value_norm', value_norm, 'match_key', match_key, 'is_primary', is_primary) ORDER BY id), \
-         '[]'::jsonb) FROM directory.identifier WHERE entity_id = $1 AND valid_to IS NULL",
+         '[]'::jsonb) FROM directory.identifier WHERE entity_id = $1 AND valid_to IS NULL \
+           AND kind NOT LIKE '%.%'",
     )
     .bind(id)
     .fetch_one(&mut *c)
@@ -342,6 +346,47 @@ async fn move_relations(
     Ok(rows.len())
 }
 
+/// Moves the fields plugins added to the loser: each closes, and a copy opens on the survivor
+/// unless it has a current value of its own. A field has one row per record, so a copy replaces a
+/// closed one.
+async fn move_attributes(
+    c: &mut PgConnection,
+    loser: Uuid,
+    survivor: Uuid,
+    moves: &mut Moves,
+) -> Done<usize> {
+    let keys: Vec<String> = sqlx::query_scalar(
+        "UPDATE directory.attribute SET valid_to = now() \
+         WHERE entity_id = $1 AND valid_to IS NULL RETURNING key",
+    )
+    .bind(loser)
+    .fetch_all(&mut *c)
+    .await?;
+    let opened: Vec<String> = sqlx::query_scalar(
+        "INSERT INTO directory.attribute AS t (entity_id, key, project_id, value, source_plugin, \
+           method, confidence, evidence, asserted_by, data_class) \
+         SELECT $2, key, project_id, value, source_plugin, method, confidence, evidence, \
+           asserted_by, data_class FROM directory.attribute \
+         WHERE entity_id = $1 AND key = ANY($3) \
+         ON CONFLICT (entity_id, key) DO UPDATE SET project_id = EXCLUDED.project_id, \
+           value = EXCLUDED.value, source_plugin = EXCLUDED.source_plugin, \
+           method = EXCLUDED.method, confidence = EXCLUDED.confidence, \
+           evidence = EXCLUDED.evidence, asserted_by = EXCLUDED.asserted_by, \
+           data_class = EXCLUDED.data_class, valid_from = now(), valid_to = NULL \
+         WHERE t.valid_to IS NOT NULL RETURNING key",
+    )
+    .bind(loser)
+    .bind(survivor)
+    .bind(&keys)
+    .fetch_all(c)
+    .await?;
+    moves.attribute_map = keys
+        .iter()
+        .map(|key| json!({"key": key, "opened": opened.contains(key)}))
+        .collect();
+    Ok(keys.len())
+}
+
 /// The `primary_email` choice `From`: the survivor's current primary email stops being primary
 /// and the email that came from the loser's primary one takes its place. Returns the ids of the
 /// demoted identifiers. Nothing changes when the loser had no primary email.
@@ -427,6 +472,7 @@ pub(crate) async fn run(
     let identifiers = move_identifiers(tx, loser, survivor, &mut moves).await?;
     let identifier_assertions = moves.assertions.len();
     let relations = move_relations(tx, loser, survivor, &mut moves).await?;
+    let attributes = move_attributes(tx, loser, survivor, &mut moves).await?;
     let primary_demoted =
         if kind == EntityKind::Person && choices.primary_email == Some(MergeSide::From) {
             take_primary_email(tx, survivor, &moves).await?
@@ -507,6 +553,7 @@ pub(crate) async fn run(
     let moved = json!({
         "identifiers": identifiers,
         "relations": relations,
+        "attributes": attributes,
         "identifier_assertions": identifier_assertions,
         "assertions": moves.assertions,
         "format": 2,
@@ -515,6 +562,7 @@ pub(crate) async fn run(
         "identifier_map": ids(&moves.identifiers),
         "assertion_map": moves.assertion_map,
         "relation_map": moves.relation_map,
+        "attribute_map": moves.attribute_map,
         "primary_demoted": primary_demoted,
         "versions": {"from_after": from_after, "into_after": into_after},
         "into_sources_before": before_survivor["entity"]["sources"],
