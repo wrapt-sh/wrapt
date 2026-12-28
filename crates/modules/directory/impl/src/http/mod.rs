@@ -1,10 +1,12 @@
 //! The Directory's REST routes (ADR-0126 section 13, plan DR5c part 2) under `/api/v1/directory`:
 //! the peek of a person or an organization, its duplicate candidates, the administrators' merge
-//! and undo, and the fields a plugin that runs as its own service sets. Authorization stays in the reads and in the merger; the handlers map their
-//! failures to problems (ADR-0004).
+//! and undo, the fields a plugin that runs as its own service sets, and the creation sources
+//! administrators switch on and off (section 6). Authorization stays in the reads, in the merger
+//! and in the sources; the handlers map their failures to problems (ADR-0004).
 
 pub(crate) mod dto;
 mod merge;
+mod sources;
 
 use std::sync::Arc;
 
@@ -17,6 +19,7 @@ use wrapt_events::Events;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_projects_api::ProjectDirectory;
 
+use crate::creation::Sources;
 use crate::extensions::ExtensionCatalog;
 use crate::fields::{Denied, Door};
 use crate::peek::{Failed, Reader, is_admin};
@@ -33,6 +36,7 @@ pub struct DirectoryHttp {
     reader: Reader,
     merges: Arc<dyn DirectoryMerges>,
     door: Door,
+    sources: Sources,
 }
 
 /// The handles [`DirectoryHttp`] is built from.
@@ -67,6 +71,11 @@ impl DirectoryHttp {
     #[must_use]
     pub fn new(deps: DirectoryHttpDeps) -> Self {
         Self {
+            sources: Sources {
+                db: deps.db.clone(),
+                plugins: Arc::clone(&deps.plugins),
+                extensions: Arc::clone(&deps.extensions),
+            },
             reader: Reader {
                 db: deps.db,
                 access_module: deps.access_module,
@@ -261,6 +270,8 @@ async fn patch_attributes(
 /// The Directory's routes, mounted at `/api/v1`.
 pub fn routes(http: DirectoryHttp) -> ApiRouter {
     let api = ApiRouter::<DirectoryHttp>::new()
+        .routes(routes!(sources::get_sources))
+        .routes(routes!(sources::patch_source))
         .routes(routes!(get_peek))
         .routes(routes!(get_candidates))
         .routes(routes!(patch_attributes))

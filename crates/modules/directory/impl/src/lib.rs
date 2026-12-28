@@ -19,6 +19,7 @@ pub fn migrator_spec() -> MigratorSpec {
     MigratorSpec::new(SCHEMA, env!("CARGO_PKG_NAME"), &MIGRATOR)
 }
 
+mod creation;
 mod drift;
 mod ensure;
 mod exports;

@@ -1883,6 +1883,7 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
     ] {
         sqlx::query(sql).bind(who.source).execute(&mut *c).await?;
     }
+    crate::creation::forget_plugin(&mut *c, who.source).await?;
     close_unsupported(c).await?;
     if who.source == RULE_SOURCE {
         // The match overrides were hand-made in this plugin and can name addresses: they go
