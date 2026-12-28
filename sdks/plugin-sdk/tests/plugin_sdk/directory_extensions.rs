@@ -100,6 +100,8 @@ fn malformed_declarations_are_refused() {
         "directory-duplicate-key",
         "directory-select-without-choices",
         "directory-format-without-part",
+        // An account has no record of its own: its fields are shown with its organization.
+        "directory-section-on-account",
     ] {
         assert_eq!(broken(name).0, DirectoryRule::Shape, "{name}");
     }

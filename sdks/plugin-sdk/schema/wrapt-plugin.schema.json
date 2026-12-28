@@ -866,7 +866,10 @@
                 "minItems": 1,
                 "uniqueItems": true,
                 "items": {
-                  "$ref": "#/$defs/directoryEntity"
+                  "enum": [
+                    "person",
+                    "organization"
+                  ]
                 }
               }
             }

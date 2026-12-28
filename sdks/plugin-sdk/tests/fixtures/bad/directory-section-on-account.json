@@ -1,0 +1,85 @@
+{
+  "plugin": {
+    "id": "acme-billing",
+    "name": "Billing",
+    "version": "1.0.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/acme-billing",
+    "authors": [
+      "Example Maintainers"
+    ],
+    "description": "A fictional billing plugin."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "optional": {
+      "directory": ">=0.1, <1"
+    }
+  },
+  "extends": {
+    "directory": {
+      "point": "directory.entity.section",
+      "version": "1"
+    }
+  },
+  "provides": {
+    "extension_points": [],
+    "capabilities": [],
+    "directory": {
+      "identifier_kinds": [
+        {
+          "kind": "acme-billing.customer",
+          "entity": "organization",
+          "label": "Billing customer",
+          "format": "<source>:<customer>",
+          "data_class": "revenue"
+        }
+      ],
+      "attributes": [
+        {
+          "key": "acme-billing.plan",
+          "entity": "organization",
+          "label": "Plan",
+          "type": "select",
+          "options": {
+            "choices": [
+              "free",
+              "team"
+            ]
+          },
+          "data_class": "revenue"
+        },
+        {
+          "key": "acme-billing.seats",
+          "entity": "account",
+          "label": "Seats",
+          "type": "number",
+          "options": {
+            "integer": true,
+            "min": 0
+          }
+        }
+      ],
+      "sections": [
+        {
+          "id": "acme-billing.billing",
+          "title": "Billing",
+          "entities": [
+            "organization",
+            "account"
+          ]
+        }
+      ]
+    }
+  },
+  "permissions": {
+    "data_classes": [
+      "revenue"
+    ]
+  }
+}

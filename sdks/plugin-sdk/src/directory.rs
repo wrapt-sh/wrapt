@@ -168,7 +168,7 @@ pub struct Section {
     pub id: String,
     /// The heading.
     pub title: String,
-    /// The records it is shown on.
+    /// The records it is shown on: people, organizations or both.
     pub entities: Vec<DirectoryEntity>,
 }
 
@@ -471,6 +471,16 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     }
     for s in &d.sections {
         let unique: BTreeSet<_> = s.entities.iter().collect();
+        if s.entities.contains(&DirectoryEntity::Account) {
+            return Err(broken(
+                DirectoryRule::Shape,
+                format!(
+                    "{:?} cannot be shown on accounts: they have no record of their own, their \
+                     organization shows their fields",
+                    s.id
+                ),
+            ));
+        }
         if s.entities.is_empty() || unique.len() != s.entities.len() {
             return Err(broken(
                 DirectoryRule::Shape,
