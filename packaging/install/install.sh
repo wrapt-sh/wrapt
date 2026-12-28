@@ -7,8 +7,8 @@
 #
 # Downloads the desktop bundle for this computer and the release's SHA256SUMS, verifies the
 # checksum (a mismatch installs nothing), installs the app and the tools it needs, and opens it.
-# A release without a desktop app for this computer (the Mac app is not released until it is signed)
-# gives the command line instead, and says so.
+# A release without a desktop app for this computer (none is released until they are signed) gives
+# the command line instead, and says so.
 #
 # Environment (all optional; the tests use them to redirect every write):
 #   WRAPT_INSTALL_BASE_URL      where the bundle and SHA256SUMS are downloaded from
@@ -177,8 +177,8 @@ fi
 # The bundle's file name carries the version: wrapt-desktop-<version>-<target>.<ext>.
 bundle=$(listed "wrapt-desktop-.*-${target}[.]$ext")
 if [ -z "$bundle" ]; then
-  if [ "$os" = Darwin ]; then
-    echo "There is no Mac app yet: it is released once it is signed. This installs the command line instead."
+  if [ -z "$(listed "wrapt-desktop-.*")" ]; then
+    echo "There is no desktop app yet: it is released once it is signed. This installs the command line instead."
   else
     echo "This release has no desktop app for this computer. This installs the command line instead."
   fi

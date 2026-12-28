@@ -95,12 +95,12 @@ done
 sums() { (cd "$1" && for f in wrapt-*; do sum "$f" | awk '{print $1 "  " $2}'; done > SHA256SUMS); }
 sums "$SERVE"
 BASE="file://$SERVE"
-# A release as it is until the Mac app is signed: every archive, and no .dmg.
-NOMAC="$T/serve-nomac"
-mkdir -p "$NOMAC"
-cp "$SERVE"/wrapt-* "$NOMAC/"
-rm "$NOMAC"/*.dmg
-sums "$NOMAC"
+# A release as it is until the desktop apps are signed: every archive and no app at all.
+NOAPP="$T/serve-noapp"
+mkdir -p "$NOAPP"
+cp "$SERVE"/wrapt-* "$NOAPP/"
+rm "$NOAPP"/wrapt-desktop-*
+sums "$NOAPP"
 
 # --- Runner -----------------------------------------------------------------------------------
 
@@ -264,13 +264,36 @@ expect cli-again "no word about PATH" '! echo "$OUT" | grep -q PATH'
 expect cli-again "nothing else left in the folder" '[ "$(ls -A "$BINDIR")" = wrapt ]'
 done_case "--cli installs the command line only, and again over an older one"
 
-# 10. No desktop app for this computer in the release: the command line, and plain words about it.
-BASE_OVERRIDE="file://$NOMAC" WITH_BREW=1 run_case mac-noapp Darwin arm64
-expect mac-noapp "exit 0" '[ "$RC" = 0 ]'
-expect mac-noapp "wrapt installed" '[ "$("$BINDIR/wrapt" --version)" = "wrapt $V" ]'
-expect mac-noapp "says there is no Mac app yet" 'echo "$OUT" | grep -q "no Mac app yet"'
-expect mac-noapp "names the next command and Docker" 'echo "$OUT" | grep -q "wrapt server up" && echo "$OUT" | grep -q Docker'
-expect mac-noapp "nothing of the app" 'log_lacks brew && log_lacks hdiutil && log_lacks "^open"'
+# 10. A release without desktop apps: the command line, plain words about it, and no question for
+# administrator rights, whatever the computer is.
+no_app() {
+  # no_app <case> <target>: what every computer gets from such a release.
+  expect "$1" "exit 0" '[ "$RC" = 0 ]'
+  expect "$1" "wrapt installed" '[ "$("$BINDIR/wrapt" --version)" = "wrapt $V" ]'
+  expect "$1" "nothing else installed" '[ "$(ls -A "$BINDIR")" = wrapt ] && [ -z "$(ls -A "$APPS")" ]'
+  expect "$1" "the archive of this computer" "log_has '/wrapt-$V-$2.tar.gz'"
+  expect "$1" "says there is no desktop app yet" 'echo "$OUT" | grep -q "no desktop app yet"'
+  expect "$1" "says what it installs instead" 'echo "$OUT" | grep -q "installs the command line instead"'
+  expect "$1" "names the next command and Docker" 'echo "$OUT" | grep -q "wrapt server up" && echo "$OUT" | grep -q Docker'
+  expect "$1" "does not say that Wrapt can be opened" '! echo "$OUT" | grep -q "Open it from your applications"'
+  expect "$1" "nothing of the app" 'log_lacks wrapt-desktop && log_lacks brew && log_lacks hdiutil && log_lacks "^open" && log_lacks apt-get && log_lacks sudo'
+}
+BASE_OVERRIDE="file://$NOAPP" WITH_BREW=1 run_case mac-noapp Darwin arm64
+no_app mac-noapp aarch64-apple-darwin
+BASE_OVERRIDE="file://$NOAPP" run_case mac-noapp-intel Darwin x86_64
+no_app mac-noapp-intel x86_64-apple-darwin
+OSREL='ID=ubuntu
+ID_LIKE=debian' BASE_OVERRIDE="file://$NOAPP" run_case linux-noapp Linux x86_64
+no_app linux-noapp x86_64-unknown-linux-gnu
+OSREL='ID=debian' NO_SUDO=1 BASE_OVERRIDE="file://$NOAPP" run_case linux-noapp-nosudo Linux x86_64
+no_app linux-noapp-nosudo x86_64-unknown-linux-gnu
+OSREL='ID=fedora' BASE_OVERRIDE="file://$NOAPP" run_case linux-noapp-other Linux x86_64
+no_app linux-noapp-other x86_64-unknown-linux-gnu
+BASE_OVERRIDE="file://$NOAPP" run_case linux-noapp-arm Linux aarch64
+no_app linux-noapp-arm aarch64-unknown-linux-gnu
+done_case "A release without desktop apps gives the command line, and it says so"
+
+# 10b. A release with desktop apps, but none for this computer.
 run_case linux-arm Linux aarch64
 expect linux-arm "exit 0" '[ "$RC" = 0 ]'
 expect linux-arm "wrapt installed" '[ -x "$BINDIR/wrapt" ]'
@@ -280,7 +303,7 @@ done_case "Without a desktop app for the computer the command line is installed,
 # 11. The command line is refused when it is not the released one or does not start here.
 BADCLI="$T/serve-badcli"
 mkdir -p "$BADCLI"
-cp "$NOMAC"/* "$BADCLI/"
+cp "$NOAPP"/* "$BADCLI/"
 echo tampered > "$BADCLI/wrapt-$V-aarch64-apple-darwin.tar.gz"
 BASE_OVERRIDE="file://$BADCLI" OLD=1 run_case cli-mismatch Darwin arm64
 expect cli-mismatch "non-zero exit" '[ "$RC" != 0 ]'

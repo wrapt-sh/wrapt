@@ -3,7 +3,9 @@
 #   irm <release base>/install.ps1 | iex
 #
 # Downloads the desktop installer for this computer and the release's SHA256SUMS, verifies the
-# checksum (a mismatch installs nothing), runs the installer silently and opens the app.
+# checksum (a mismatch installs nothing), runs the installer silently and opens the app. A release
+# without a Windows app (none is released until it is signed) installs nothing and names the way that
+# works on Windows today: the server inside WSL 2.
 #
 # Environment (optional):
 #   WRAPT_INSTALL_BASE_URL   where the installer and SHA256SUMS are downloaded from
@@ -13,6 +15,13 @@
 $ErrorActionPreference = 'Stop'
 
 $DefaultBaseUrl = 'https://github.com/wrapt-sh/wrapt/releases/latest/download'
+
+# What a person on Windows can do without the app.
+$WslAdvice = @(
+    'You can run a Wrapt server on Windows inside WSL 2 with Docker and use it in the browser. In a WSL terminal run:'
+    "  curl -fsSL $DefaultBaseUrl/install.sh | sh -s -- --cli"
+    'The guide: https://github.com/wrapt-sh/wrapt/blob/main/docs/self-hosting.md'
+) -join "`n"
 
 # Downloads one file. The tests replace this function with a fake.
 function Invoke-Download {
@@ -49,7 +58,7 @@ function Install-Wrapt {
     )
 
     if ($Arch -ne 'AMD64') {
-        throw "this computer's architecture ($Arch) is not supported"
+        throw "this computer's architecture ($Arch) is not supported.`n$WslAdvice"
     }
     $target = 'x86_64-pc-windows-msvc'
 
@@ -71,7 +80,9 @@ function Install-Wrapt {
             $name = $parts[1].TrimStart('*').Trim()
             if ($name -match $pattern) { $bundle = $name; $expected = $parts[0].ToLowerInvariant() }
         }
-        if (-not $bundle) { throw "download failed: this release has no desktop installer for $target" }
+        if (-not $bundle) {
+            throw "there is no Windows app yet: it is released once it is signed. Nothing was installed.`n$WslAdvice"
+        }
 
         $bundlePath = Join-Path $work $bundle
         try { Invoke-Download -Url "$BaseUrl/$bundle" -OutFile $bundlePath }
@@ -97,6 +108,8 @@ if ($MyInvocation.InvocationName -ne '.') {
     try { Install-Wrapt }
     catch {
         [Console]::Error.WriteLine("wrapt install: $($_.Exception.Message)")
-        exit 1
+        # Only a script file has a path. With `irm ... | iex` an exit would close the person's window
+        # before they can read the line above.
+        if ($MyInvocation.MyCommand.Path) { exit 1 }
     }
 }

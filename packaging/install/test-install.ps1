@@ -74,10 +74,35 @@ Reset-Fakes $goodSums $false ''
 $r = Try-Install 'AMD64'
 Check 'a missing installer is a download failure' ((-not $r.ok) -and $r.message -match 'download failed' -and -not $script:setupRan)
 
+# A release without a Windows app: plain words, the way that works today, and nothing left behind.
+function Get-WorkFolders { @(Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Filter 'wrapt-install-*' -Directory).Count }
+$before = Get-WorkFolders
+Reset-Fakes "$(Sha256Of 'x')  wrapt-1.2.3-x86_64-unknown-linux-gnu.tar.gz`n" $false ''
+$r = Try-Install 'AMD64'
+Check 'without a Windows app it says so' ((-not $r.ok) -and $r.message -match 'no Windows app yet')
+Check 'it is not called a download failure' ($r.message -notmatch 'download failed')
+Check 'it names WSL 2 and the command to run there' ($r.message -match 'WSL 2' -and $r.message.Contains('releases/latest/download/install.sh | sh -s -- --cli'))
+Check 'nothing was downloaded but the checksums, and nothing ran' (($script:downloads -join ',') -eq 'SHA256SUMS' -and (-not $script:setupRan) -and (-not $script:opened))
+Check 'the temporary folder is gone' ((Get-WorkFolders) -eq $before)
+
+# `irm ... | iex` runs the text inside the person's own window: a refusal must not close it, or they
+# never read why. As a file it still ends with an error code. ARM64 is refused before any download.
+$ps = (Get-Process -Id $PID).Path
+$file = Join-Path $here 'install.ps1'
+$env:WRAPT_TEST_INSTALLER = $file
+$piped = & $ps -NoProfile -Command '$env:PROCESSOR_ARCHITECTURE = "ARM64"; Get-Content -Raw $env:WRAPT_TEST_INSTALLER | Invoke-Expression; "the window is still open"' 2>&1 | Out-String
+Check 'a refusal in a window says why and leaves the window open' ($piped -match 'not supported' -and $piped -match 'the window is still open')
+$env:PROCESSOR_ARCHITECTURE, $arch = 'ARM64', $env:PROCESSOR_ARCHITECTURE
+& $ps -NoProfile -File $file 2>&1 | Out-Null
+$code = $LASTEXITCODE
+$env:PROCESSOR_ARCHITECTURE = $arch
+Check 'a refusal as a file ends with an error code' ($code -eq 1)
+
 # Unsupported architecture: nothing is downloaded.
 Reset-Fakes $goodSums $true $content
 $r = Try-Install 'ARM64'
 Check 'an unsupported architecture is refused' ((-not $r.ok) -and $r.message -match 'not supported' -and $script:downloads.Count -eq 0)
+Check 'an unsupported architecture hears about WSL 2 too' ($r.message -match 'WSL 2')
 
 # No internal names in the text.
 $text = Get-Content (Join-Path $here 'install.ps1') -Raw
