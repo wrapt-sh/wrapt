@@ -311,21 +311,7 @@ async fn place_one(
         .await?;
         match holder {
             Some((row, entity)) if entity == to => {
-                // Nobody else asserts it, so what the plugin says now replaces what it said.
-                sqlx::query(
-                    "UPDATE directory.identifier_assertion SET method = $3, confidence = $4, \
-                     data_class = $5, asserted_by = $6 \
-                     WHERE identifier_id = $1 AND source_plugin = $2 AND valid_to IS NULL AND \
-                       (method, confidence, data_class) IS DISTINCT FROM ($3, $4::real, $5::text)",
-                )
-                .bind(row)
-                .bind(who.source)
-                .bind(claim.method)
-                .bind(claim.confidence)
-                .bind(claim.data_class)
-                .bind(who.actor)
-                .execute(&mut *c)
-                .await?;
+                restate(c, who, row, to, &kind.kind, &claim).await?;
                 return Ok(changed);
             }
             Some((row, entity)) => close(c, who, row, entity, &kind.kind).await?,
@@ -354,6 +340,37 @@ async fn place_one(
         }
     }
     Err(Fail::Dir(DirectoryError::Transient("40001".to_owned())))
+}
+
+/// What the plugin says about its identifier `row` now, where it differs from what it said. The
+/// old assertion ends and a new one starts, so the undo of a merge sees a later change; saying
+/// the same again writes nothing.
+async fn restate(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    row: Uuid,
+    entity: Uuid,
+    kind: &str,
+    claim: &Claim<'_>,
+) -> Done<()> {
+    let same: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM directory.identifier_assertion \
+         WHERE identifier_id = $1 AND source_plugin = $2 AND valid_to IS NULL AND \
+           (method, confidence, data_class) IS NOT DISTINCT FROM ($3, $4::real, $5::text))",
+    )
+    .bind(row)
+    .bind(who.source)
+    .bind(claim.method)
+    .bind(claim.confidence)
+    .bind(claim.data_class)
+    .fetch_one(&mut *c)
+    .await?;
+    if same {
+        return Ok(());
+    }
+    withdraw(c, who, Subject::Identifier, row).await?;
+    support(c, who, Subject::Identifier, row, claim).await?;
+    identifier_asserted(c, who, entity, kind, claim.method, row, "supported").await
 }
 
 /// Ends the plugin's identifier `row` on `entity`; it stays as history.

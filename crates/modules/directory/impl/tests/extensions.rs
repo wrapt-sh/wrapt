@@ -360,7 +360,7 @@ async fn an_identifier_follows_its_record() {
 /// hand and a rule finds later says so. The back-fill that says the same again changes nothing,
 /// not even who said it first.
 #[tokio::test]
-async fn placing_a_value_again_updates_how_it_is_known() {
+async fn placing_a_value_again_adds_an_assertion_when_it_is_known_differently() {
     let fx = Fx::new().await;
     let a = person(&fx, 1, "Ada").await;
     let by = |method: AssertionMethod, confidence: Option<f32>| PlaceIdentifier {
@@ -371,7 +371,8 @@ async fn placing_a_value_again_updates_how_it_is_known() {
     let known = async || -> (String, Option<f32>, Option<Uuid>, i64) {
         sqlx::query_as(
             "SELECT method, confidence, asserted_by, (SELECT count(*) FROM \
-             directory.identifier_assertion) FROM directory.identifier_assertion",
+             directory.identifier_assertion) FROM directory.identifier_assertion \
+             WHERE valid_to IS NULL",
         )
         .fetch_one(fx.test.admin())
         .await
@@ -398,8 +399,14 @@ async fn placing_a_value_again_updates_how_it_is_known() {
     );
     assert_eq!(
         known().await,
-        ("email_exact".to_owned(), Some(0.8), Some(fx.user), 1)
+        ("email_exact".to_owned(), Some(0.8), Some(fx.user), 2),
+        "the first assertion ended and stays as history"
     );
+    put(&fx, &[by(AssertionMethod::EmailExact, Some(0.8))])
+        .await
+        .unwrap();
+    assert_eq!(known().await.3, 2, "the same again adds nothing");
+    assert_eq!(held(&fx, a).await, [("eu:u1".to_owned(), true)]);
 }
 
 #[tokio::test]

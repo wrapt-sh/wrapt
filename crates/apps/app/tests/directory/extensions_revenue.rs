@@ -157,6 +157,70 @@ async fn a_merge_and_its_undo_keep_identifier_and_link_together() {
     assert_eq!(held(&w).await, before);
 }
 
+/// Somebody confirms a link after the merge. That is a later change, so the undo leaves the
+/// customer where it is, in Revenue and in the Directory, and the record that comes back is not
+/// said to be known to Revenue.
+#[tokio::test]
+async fn an_undo_keeps_a_link_that_was_edited_after_the_merge() {
+    let (w, loser, survivor) = revenue_world().await;
+    linked_customer(&w, "cus_one", loser).await;
+    // Revenue found the company by its domain.
+    sqlx::query(
+        "UPDATE revenue.customer_link SET company_method = 'crm_resolver_domain', \
+           company_confidence = 0.9",
+    )
+    .execute(w.t.test.admin())
+    .await
+    .unwrap();
+    back_fill(&w).await;
+    assert_eq!(
+        held(&w).await,
+        [at("quince:cus_one", loser, "domain_exact")]
+    );
+    let record = w
+        .merges()
+        .merge_organization(&w.admin, loser, survivor)
+        .await
+        .unwrap()
+        .merge_record;
+    w.drain().await;
+    run_jobs(&w).await;
+    assert_eq!(
+        held(&w).await,
+        [at("quince:cus_one", survivor, "domain_exact")]
+    );
+    link(&w, "cus_one", survivor).await;
+    let edited = [at("quince:cus_one", survivor, "manual")];
+    assert_eq!(held(&w).await, edited);
+
+    let undone = w.merges().unmerge(&w.admin, record).await.unwrap();
+    assert_eq!(held(&w).await, edited, "the undo leaves the later change");
+    assert!(
+        (undone.kept.iter()).any(|k| k.table == "identifier" && k.reason == "changed_after_merge"),
+        "{:?}",
+        undone.kept
+    );
+    w.drain().await;
+    run_jobs(&w).await;
+    back_fill(&w).await;
+    assert_eq!(held(&w).await, edited);
+    let linked: Vec<Uuid> =
+        sqlx::query_scalar("SELECT company_id FROM revenue.customer_link WHERE valid_to IS NULL")
+            .fetch_all(w.t.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(linked, [survivor], "Revenue says the same");
+    for (record, want) in [(loser, vec!["crm"]), (survivor, vec!["crm", "revenue"])] {
+        let sources: Vec<String> =
+            sqlx::query_scalar("SELECT unnest(sources) FROM directory.organization WHERE id = $1")
+                .bind(record)
+                .fetch_all(w.t.test.admin())
+                .await
+                .unwrap();
+        assert_eq!(sources, want);
+    }
+}
+
 /// Billing data of one record is the same read alone and in a batch, and the batch is one read.
 #[tokio::test]
 async fn billing_of_many_equals_billing_of_one() {

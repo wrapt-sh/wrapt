@@ -234,24 +234,27 @@ async fn undo_identifiers(
         .collect();
     for m in &moved.identifier_map {
         let copy = sqlx::query(
-            "SELECT valid_to IS NULL AS current, entity_id FROM directory.identifier \
+            "SELECT valid_to IS NULL AS current, entity_id, kind FROM directory.identifier \
              WHERE id = $1 FOR UPDATE",
         )
         .bind(m.to)
         .fetch_optional(&mut *c)
         .await?;
-        let current = match &copy {
+        let current: Option<String> = match &copy {
             Some(r) if r.try_get::<bool, _>("current")? => {
                 if r.try_get::<Uuid, _>("entity_id")? != survivor {
                     return conflict();
                 }
-                true
+                Some(r.try_get("kind")?)
             }
-            _ => false,
+            _ => None,
         };
-        if current {
+        if let Some(kind) = &current {
             if asserted_since(c, "identifier_assertion", "identifier_id", m.to, &opened).await? > 0
             {
+                if is_added(kind) {
+                    stayed.push(owner(kind).to_owned());
+                }
                 out.0.push(kept("identifier", m.to, CHANGED));
                 continue;
             }
