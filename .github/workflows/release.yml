@@ -167,11 +167,15 @@ jobs:
           node-version-file: .node-version
       # The sandbox, the thread daemon and the console gateway are built for macOS too: the local
       # runner starts them natively (the gateway gives its threads the console, LC1).
+      # `wrapt` runs the images of its own version, so it has to know the version of the release.
       - name: Build the binaries
+        env:
+          WRAPT_RELEASE: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
           cargo build --release --locked -p wrapt-server -p wrapt-worker -p wrapt-collect -p wrapt-cli \
             -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
+          [ "$(target/release/wrapt --version)" = "wrapt $WRAPT_RELEASE" ]
       - name: Assemble and check the archives
         env:
           VERSION: ${{ needs.plan.outputs.version }}

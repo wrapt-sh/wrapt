@@ -63,7 +63,7 @@ pub fn plain_client() -> Result<reqwest::Client, CliError> {
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
-        .user_agent(concat!("wrapt-cli/", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("wrapt-cli/{}", crate::VERSION))
         .build()
         .map_err(|e| CliError::failure(format!("cannot build the HTTP client: {e}")))
 }
