@@ -500,7 +500,7 @@ Every key starts with the plugin's id. `entity` is `person`, `organization` or `
 | `service` | no | yes, over REST | no |
 | `content` | no | no | no |
 
-**`plugin-check` rules.** `directory-namespace` (a key without the plugin's id), `directory-edge` (no dependency on the Directory, or a section without the `extends` entry) and `directory-key-type-changed`: `plugins.lock` keeps the type of every key, and a key never changes its record, its type or an identifier's format. Use a new key instead. The marketplace refuses such an upgrade too (`directory_key_type_changed`). Labels, choices, limits and data classes may change.
+**`plugin-check` rules.** `directory-namespace` (a key without the plugin's id), `directory-edge` (no dependency on the Directory, or a section without the `extends` entry), `directory-key-type-changed` and `directory-key-removed`: `plugins.lock` keeps the type of every key, a key never changes its record, its type or an identifier's format, and it is never dropped, because its values stay stored. Use a new key beside the old one instead. The marketplace refuses such an upgrade too (`directory_key_type_changed`, `directory_key_removed`). Labels, choices, limits and data classes may change.
 
 **Writing from a native plugin.** Ask the composition for the plugin's handle, `super::directory::writes_of(p, "<your id>")`, and call it in your own transaction: the Directory's rows commit or roll back with yours. A plugin with no dependency on the Directory that asks for a handle stops the app from starting.
 - `place_identifiers`: puts a value on a record, moves it, or ends it. Repeating it changes nothing.

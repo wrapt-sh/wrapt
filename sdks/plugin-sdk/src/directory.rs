@@ -232,6 +232,20 @@ pub fn changed_keys(
         .collect()
 }
 
+/// The keys of `before` that `after` does not declare any more ([`ProvidesDirectory::key_types`]).
+/// Their values are still stored, so dropping one would let it come back with another type.
+#[must_use]
+pub fn removed_keys(
+    before: &BTreeMap<String, String>,
+    after: &BTreeMap<String, String>,
+) -> Vec<String> {
+    before
+        .keys()
+        .filter(|key| !after.contains_key(*key))
+        .cloned()
+        .collect()
+}
+
 /// The form of an identifier's values: literal text and `<part>`s, each at least one character.
 /// A part ends at the first occurrence of the text after it; the last part takes the rest.
 #[derive(Debug, Clone, PartialEq, Eq)]

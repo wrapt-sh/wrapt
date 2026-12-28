@@ -16,7 +16,7 @@ use wrapt_core::Ctx;
 use wrapt_db::Tx;
 use wrapt_events::AuditOutcome;
 use wrapt_plugin_sdk::PLUGIN_API;
-use wrapt_plugin_sdk::directory::changed_keys;
+use wrapt_plugin_sdk::directory::{changed_keys, removed_keys};
 use wrapt_plugin_sdk::git::Source;
 use wrapt_plugin_sdk::manifest::{self, Manifest, Options, Permissions, Tier};
 use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry, VersionEntry};
@@ -505,12 +505,18 @@ impl Plugins {
             .map_err(|e| refusal(&Refusal::from_manifest_error(&e)))?;
         compare_manifest(&entry, &version, &parsed).map_err(|r| refusal(&r))?;
         // The values the installed version stored keep their type (ADR-0126 section 7).
-        if let Some((key, _, _)) =
-            changed_keys(&old_directory_keys, &parsed.provides.directory.key_types())
-                .into_iter()
-                .next()
+        let new_directory_keys = parsed.provides.directory.key_types();
+        if let Some((key, _, _)) = changed_keys(&old_directory_keys, &new_directory_keys)
+            .into_iter()
+            .next()
         {
             return Err(refusal(&Refusal::DirectoryKeyTypeChanged(key)));
+        }
+        if let Some(key) = removed_keys(&old_directory_keys, &new_directory_keys)
+            .into_iter()
+            .next()
+        {
+            return Err(refusal(&Refusal::DirectoryKeyRemoved(key)));
         }
         if !parsed.compat.wrapt.matches(&core)
             || parsed.compat.plugin_api.parse::<u64>().ok() != Some(PLUGIN_API)

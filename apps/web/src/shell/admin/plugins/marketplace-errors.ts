@@ -125,6 +125,10 @@ const COPY: Record<string, readonly [string, string]> = {
     'This version changes the type of a contact field.',
     'An identifier or a field that the plugin already adds to contacts has another type in this version, so stored values would not fit. Ask its publisher to use a new name. Nothing was changed.',
   ],
+  directory_key_removed: [
+    'This version removes a contact field.',
+    'An identifier or a field that the plugin already adds to contacts is missing in this version, while its values are still stored. Ask its publisher to keep it. Nothing was changed.',
+  ],
   plugin_id_taken: [
     'A plugin with this id is already installed.',
     'Another plugin already uses this id. Remove it first, or upgrade it instead.',

@@ -33,7 +33,7 @@ use anyhow::{Context, Result};
 use semver::Version;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use wrapt_plugin_sdk::directory::{DirectoryRule, changed_keys};
+use wrapt_plugin_sdk::directory::{DirectoryRule, changed_keys, removed_keys};
 use wrapt_plugin_sdk::manifest::{self, Manifest, ManifestError, Options};
 use wrapt_plugin_sdk::{PLUGIN_API, SCHEMA_JSON};
 
@@ -129,6 +129,9 @@ pub enum Rule {
     /// A declared key of the Directory has another type than in the committed `plugins.lock`:
     /// values of the old type are stored under it.
     DirectoryKeyTypeChanged,
+    /// A key of the Directory in the committed `plugins.lock` is not declared any more: its
+    /// values are still stored, and only the lock knows their type.
+    DirectoryKeyRemoved,
 }
 
 impl Rule {
@@ -165,6 +168,7 @@ impl Rule {
             Self::DirectoryNamespace => "directory-namespace",
             Self::DirectoryEdge => "directory-edge",
             Self::DirectoryKeyTypeChanged => "directory-key-type-changed",
+            Self::DirectoryKeyRemoved => "directory-key-removed",
         }
     }
 }
@@ -1370,8 +1374,9 @@ fn lock_problems(
     out
 }
 
-/// The keys of `provides.directory` whose type is not the one the committed lock recorded: the
-/// values stored under them have the old type, so a new type needs a new key (ADR-0126 section 7).
+/// The keys of `provides.directory` whose type is not the one the committed lock recorded, and the
+/// recorded ones that are gone: the values stored under them have the old type, so a new type needs
+/// a new key, and a key that was dropped could come back with any (ADR-0126 section 7).
 fn changed_directory_keys(committed: &str, plugins: &[Plugin]) -> Vec<Violation> {
     let Ok(doc) = serde_json::from_str::<serde_json::Value>(committed) else {
         return Vec::new();
@@ -1391,7 +1396,15 @@ fn changed_directory_keys(committed: &str, plugins: &[Plugin]) -> Vec<Violation>
         else {
             continue;
         };
-        for (key, old, new) in changed_keys(&before, &p.manifest.provides.directory.key_types()) {
+        let after = p.manifest.provides.directory.key_types();
+        for key in removed_keys(&before, &after) {
+            out.push(violation(
+                Rule::DirectoryKeyRemoved,
+                p.id(),
+                format!("`{key}` is not declared any more; its values are stored, so keep it"),
+            ));
+        }
+        for (key, old, new) in changed_keys(&before, &after) {
             out.push(violation(
                 Rule::DirectoryKeyTypeChanged,
                 p.id(),

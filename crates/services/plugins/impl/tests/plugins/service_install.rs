@@ -710,3 +710,28 @@ async fn an_upgrade_that_changes_the_type_of_a_directory_field_is_refused() {
     republish(&w, &fx, &[&v1, &v2, &v3]).await;
     upgrade(&w, "1.2.0", true).await.unwrap();
 }
+
+/// A field cannot be dropped and come back with another type: the values of the first one would
+/// still be stored. So a version without a field the plugin added is refused as well.
+#[tokio::test]
+async fn an_upgrade_that_drops_a_directory_field_is_refused() {
+    let w = world().await;
+    let svc = FakeService::start().await;
+    let fx = Fixture::new();
+    let numbers = fx.release(scoring("1.0.0", &svc.endpoint(), "number"));
+    market(&w, &fx, &[&numbers]).await;
+    install(&w).await;
+    let without = fx.release(release(
+        "1.1.0",
+        &svc.endpoint(),
+        perms(&["notes:read"], &["revenue"]),
+    ));
+    let texts = fx.release(scoring("1.2.0", &svc.endpoint(), "text"));
+    republish(&w, &fx, &[&numbers, &without, &texts]).await;
+    let e = plan(&w, Some("1.1.0")).await.unwrap_err();
+    assert_eq!(code(&e), "directory_key_removed");
+    let e = upgrade(&w, "1.1.0", false).await.unwrap_err();
+    assert_eq!(code(&e), "directory_key_removed");
+    let e = upgrade(&w, "1.2.0", false).await.unwrap_err();
+    assert_eq!(code(&e), "directory_key_type_changed");
+}

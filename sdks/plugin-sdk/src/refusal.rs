@@ -42,6 +42,9 @@ pub enum Refusal {
     /// An upgrade gives a field or identifier the plugin added to contacts another type.
     #[error("the type of {0:?} changed: stored values have the old type, so it needs a new key")]
     DirectoryKeyTypeChanged(String),
+    /// An upgrade drops a field or identifier the plugin added to contacts.
+    #[error("{0:?} is gone: its values are still stored, so the plugin keeps declaring it")]
+    DirectoryKeyRemoved(String),
     /// The scheme or a local source is not allowed.
     #[error("source not allowed: {0}")]
     SourceNotAllowed(String),
@@ -184,6 +187,7 @@ impl Refusal {
             Refusal::MarketplaceIdTaken(_) => "marketplace_id_taken",
             Refusal::MarketplaceInUse(_) => "marketplace_in_use",
             Refusal::DirectoryKeyTypeChanged(_) => "directory_key_type_changed",
+            Refusal::DirectoryKeyRemoved(_) => "directory_key_removed",
             Refusal::SourceNotAllowed(_) => "source_not_allowed",
             Refusal::TagMissing(_) => "tag_missing",
             Refusal::TagUnsigned(_) => "tag_unsigned",

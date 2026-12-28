@@ -848,13 +848,37 @@ fn directory_keys_may_be_added_and_relabelled() {
     });
     repo.relock();
     assert_eq!(repo.check(), Vec::<Violation>::new());
-    // A new key may even take the place of one with another type.
-    repo.edit("billing", |d| {
-        d["provides"]["directory"]["attributes"][0]["key"] = "billing.seat_name".into();
-        d["provides"]["directory"]["attributes"][0]["type"] = "text".into();
-    });
-    repo.relock();
-    assert_eq!(repo.check(), Vec::<Violation>::new());
+}
+
+/// Three releases: a number, nothing, a text. The values of the first are still stored when the
+/// third comes, so the second is refused already, by the check and by the lock.
+#[test]
+fn a_dropped_directory_key_cannot_come_back_with_another_type() {
+    for list in ["attributes", "identifier_kinds"] {
+        let repo = rule_fixture("directory-extensions");
+        let mut dropped = Value::Null;
+        repo.edit("billing", |d| {
+            dropped = d["provides"]["directory"][list]
+                .as_array_mut()
+                .unwrap()
+                .remove(0);
+        });
+        let before = repo.lock_json();
+        assert_fails_with(&repo, Rule::DirectoryKeyRemoved);
+        let refused = plugin_check::lock(repo.root(), false).unwrap();
+        assert_eq!(refused.len(), 1, "{refused:#?}");
+        assert_eq!(refused[0].rule, Rule::DirectoryKeyRemoved);
+        assert_eq!(repo.lock_json(), before, "the lock still knows the key");
+        // Another key beside it is no replacement; the key with another type is no new key.
+        repo.edit("billing", |d| {
+            dropped["entity"] = "person".into();
+            d["provides"]["directory"][list]
+                .as_array_mut()
+                .unwrap()
+                .push(dropped);
+        });
+        assert_fails_with(&repo, Rule::DirectoryKeyTypeChanged);
+    }
 }
 
 #[test]
@@ -863,6 +887,7 @@ fn the_directory_rules_have_their_names() {
         (Rule::DirectoryNamespace, "directory-namespace"),
         (Rule::DirectoryEdge, "directory-edge"),
         (Rule::DirectoryKeyTypeChanged, "directory-key-type-changed"),
+        (Rule::DirectoryKeyRemoved, "directory-key-removed"),
     ] {
         assert_eq!(rule.name(), name);
     }
