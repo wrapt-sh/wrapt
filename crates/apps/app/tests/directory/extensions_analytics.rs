@@ -375,8 +375,7 @@ async fn optional_writer_delegation() {
         },
     )
     .await
-    .err()
-    .expect("the app does not start");
+    .expect_err("the app does not start");
     let text = error.to_string();
     assert!(matches!(error, BuildError::Registration { .. }), "{text}");
     assert!(

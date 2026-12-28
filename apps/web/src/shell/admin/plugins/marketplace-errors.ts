@@ -121,6 +121,10 @@ const COPY: Record<string, readonly [string, string]> = {
     'Another plugin needs the current version.',
     'An installed plugin requires a version range that this version does not meet. Upgrade or remove that plugin first.',
   ],
+  directory_key_type_changed: [
+    'This version changes the type of a contact field.',
+    'An identifier or a field that the plugin already adds to contacts has another type in this version, so stored values would not fit. Ask its publisher to use a new name. Nothing was changed.',
+  ],
   plugin_id_taken: [
     'A plugin with this id is already installed.',
     'Another plugin already uses this id. Remove it first, or upgrade it instead.',

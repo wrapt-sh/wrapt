@@ -2,6 +2,7 @@
 //! 4 and 7) through the assembled app: its token sets them over REST in its own namespace, with
 //! `directory:write`, and nowhere else; the record shows them; the plugin's purge takes them.
 //! Needs `WRAPT_TEST_DATABASE_URL`, `git` and `ssh-keygen`.
+#![allow(clippy::unwrap_used)]
 
 use serde_json::{Value, json};
 use wrapt_core::principal::{DataClass, Role};

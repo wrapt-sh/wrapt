@@ -68751,6 +68751,7 @@
           "known_to",
           "identifiers",
           "attributes",
+          "sections",
           "relations",
           "people",
           "accounts",
@@ -68862,6 +68863,13 @@
               "$ref": "#/components/schemas/DirectoryRelation"
             },
             "description": "Relations from the record to people and organizations the reader may read."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectorySection"
+            },
+            "description": "The sections of the enabled plugins that know something about the record the reader may\nsee; empty for a merged-away or trashed record."
           },
           "status": {
             "type": "string",
@@ -69016,6 +69024,162 @@
             "description": "Relations reopened."
           }
         }
+      },
+      "DirectorySection": {
+        "type": "object",
+        "description": "A section an enabled plugin shows on the record.",
+        "required": [
+          "id",
+          "plugin",
+          "name",
+          "title",
+          "available",
+          "fields"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "`false` when the plugin did not answer; `fields` is empty then."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DirectorySectionField"
+            },
+            "description": "The lines the reader may see."
+          },
+          "id": {
+            "type": "string",
+            "description": "`<plugin>.<section>`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The plugin's display name."
+          },
+          "plugin": {
+            "type": "string",
+            "description": "The plugin id."
+          },
+          "title": {
+            "type": "string",
+            "description": "The heading."
+          }
+        }
+      },
+      "DirectorySectionField": {
+        "type": "object",
+        "description": "One line of a section.",
+        "required": [
+          "id",
+          "label",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A stable name."
+          },
+          "label": {
+            "type": "string",
+            "description": "What people read."
+          },
+          "value": {
+            "$ref": "#/components/schemas/DirectorySectionValue",
+            "description": "The value."
+          }
+        }
+      },
+      "DirectorySectionValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "text"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "description": "The text."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A whole number.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "number"
+                ]
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The number."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An amount of money.",
+            "required": [
+              "minor",
+              "currency",
+              "type"
+            ],
+            "properties": {
+              "currency": {
+                "type": "string",
+                "description": "The currency (ISO 4217, lower case)."
+              },
+              "minor": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The amount in the currency's minor unit."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "money"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A calendar date.",
+            "required": [
+              "value",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "date"
+                ]
+              },
+              "value": {
+                "$ref": "#/components/schemas/Date",
+                "description": "The date."
+              }
+            }
+          }
+        ],
+        "description": "A value of a section."
       },
       "DirectorySide": {
         "type": "string",

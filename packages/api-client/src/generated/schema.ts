@@ -20292,6 +20292,11 @@ export interface components {
       ref: string;
       /** @description Relations from the record to people and organizations the reader may read. */
       relations: components['schemas']['DirectoryRelation'][];
+      /**
+       * @description The sections of the enabled plugins that know something about the record the reader may
+       *     see; empty for a merged-away or trashed record.
+       */
+      sections: components['schemas']['DirectorySection'][];
       /** @description `active`, `merged` or `trashed`. */
       status: string;
     };
@@ -20379,6 +20384,64 @@ export interface components {
        */
       relations: number;
     };
+    /** @description A section an enabled plugin shows on the record. */
+    DirectorySection: {
+      /** @description `false` when the plugin did not answer; `fields` is empty then. */
+      available: boolean;
+      /** @description The lines the reader may see. */
+      fields: components['schemas']['DirectorySectionField'][];
+      /** @description `<plugin>.<section>`. */
+      id: string;
+      /** @description The plugin's display name. */
+      name: string;
+      /** @description The plugin id. */
+      plugin: string;
+      /** @description The heading. */
+      title: string;
+    };
+    /** @description One line of a section. */
+    DirectorySectionField: {
+      /** @description A stable name. */
+      id: string;
+      /** @description What people read. */
+      label: string;
+      /** @description The value. */
+      value: components['schemas']['DirectorySectionValue'];
+    };
+    /** @description A value of a section. */
+    DirectorySectionValue:
+      | {
+          /** @enum {string} */
+          type: 'text';
+          /** @description The text. */
+          value: string;
+        }
+      | {
+          /** @enum {string} */
+          type: 'number';
+          /**
+           * Format: int64
+           * @description The number.
+           */
+          value: number;
+        }
+      | {
+          /** @description The currency (ISO 4217, lower case). */
+          currency: string;
+          /**
+           * Format: int64
+           * @description The amount in the currency's minor unit.
+           */
+          minor: number;
+          /** @enum {string} */
+          type: 'money';
+        }
+      | {
+          /** @enum {string} */
+          type: 'date';
+          /** @description The date. */
+          value: components['schemas']['Date'];
+        };
     /**
      * @description Which side of a merge a field is taken from.
      * @enum {string}
