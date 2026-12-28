@@ -126,6 +126,8 @@ struct TraitEvent {
     #[serde(with = "clickhouse::serde::uuid")]
     uuid: Uuid,
     ingested_ms: i64,
+    told_ms: i64,
+    property: u16,
 }
 
 #[derive(Debug, clickhouse::Row, Deserialize)]
@@ -277,6 +279,9 @@ struct TraitItem {
     /// The `$identify` event and the time ClickHouse inserted it (hand-off records, DT5c D4).
     event_uuid: Uuid,
     ingested_ms: i64,
+    /// When the event happened, and the property it came from: 0 while the event is not there.
+    told_ms: i64,
+    property: i16,
     /// `$hx_form` was present with a valid email: a form hand-off.
     form: bool,
     /// The `$hx_how_heard` answer, stored in the Postgres traits only.
@@ -459,15 +464,20 @@ async fn read_inputs(
           ORDER BY ts_ms, uuid LIMIT 1 BY uuid"
     );
     // `ingested_ms` is the later of the queue row and the event row insert, so the sessions job
-    // has passed it once its cursor has (the hand-off readiness rule, DT5c D5).
+    // has passed it once its cursor has (the hand-off readiness rule, DT5c D5). A browser that was
+    // offline sends an event later than it happened, so `told_ms` can be before `received_ms`.
     let traits_sql = format!(
         "SELECT q.namespace AS namespace, q.user_id AS user_id, q.anonymous_id AS anonymous_id,
                 q.traits AS traits, toInt64(toUnixTimestamp64Milli(q.received_at)) AS received_ms,
                 q.uuid AS uuid,
                 toInt64(toUnixTimestamp64Milli(greatest(q._inserted_at,
-                        ifNull(e.inserted, q._inserted_at)))) AS ingested_ms
+                        ifNull(e.inserted, q._inserted_at)))) AS ingested_ms,
+                toInt64(toUnixTimestamp64Milli(if(e.property_id = 0, q.received_at,
+                        least(e.happened, q.received_at)))) AS told_ms,
+                e.property_id AS property
            FROM `{database}`.identify_pii_queue AS q
-           LEFT JOIN (SELECT uuid, max(_inserted_at) AS inserted FROM `{database}`.events
+           LEFT JOIN (SELECT uuid, max(_inserted_at) AS inserted, min(timestamp) AS happened,
+                             any(property_id) AS property_id FROM `{database}`.events
                        WHERE uuid IN (SELECT uuid FROM `{database}`.identify_pii_queue
                                        WHERE {window})
                        GROUP BY uuid) AS e ON e.uuid = q.uuid
@@ -542,6 +552,8 @@ async fn read_inputs(
             received_ms: t.received_ms,
             event_uuid: t.uuid,
             ingested_ms: t.ingested_ms,
+            told_ms: t.told_ms,
+            property: i16::try_from(t.property).unwrap_or(0),
         }));
     }
     for s in signups {
@@ -1121,7 +1133,8 @@ enum Dirty {
 }
 
 /// Applies a person's trait row; returns whether anything changed and whether the email domain
-/// changed.
+/// changed. The first address says since when one is known; a later one only whether a website told
+/// it.
 async fn apply_trait(
     tx: &mut Tx,
     t: &TraitItem,
@@ -1145,7 +1158,11 @@ async fn apply_trait(
         "UPDATE analytics.person
             SET email = COALESCE($3, email), name = COALESCE($4, name),
                 email_domain = COALESCE($5, email_domain), traits = traits || $6,
-                traits_at = $7, seq = nextval('analytics.identity_seq'), updated_at = $8
+                traits_at = $7, seq = nextval('analytics.identity_seq'), updated_at = $8,
+                email_known_at = CASE WHEN email IS NULL AND $3 IS NOT NULL THEN $9
+                                      ELSE email_known_at END,
+                email_from_site = CASE WHEN $3 IS NULL OR $3 = email THEN email_from_site
+                    ELSE (SELECT s.kind = 'web' FROM analytics.property s WHERE s.id = $10) END
           WHERE namespace = $1 AND user_id = $2
             AND (traits_at IS NULL OR traits_at <= $7)
             AND (COALESCE($3, email), COALESCE($4, name), COALESCE($5, email_domain), traits || $6)
@@ -1159,12 +1176,66 @@ async fn apply_trait(
     .bind(sqlx::types::Json(&patch))
     .bind(ts(t.received_ms))
     .bind(now)
+    .bind(ts(t.told_ms))
+    .bind(t.property)
     .execute(&mut **tx)
     .await
     .map_err(unavailable)?;
     let changed = done.rows_affected() > 0;
     let domain_changed = changed && domain.is_some() && old.flatten() != domain;
     Ok((changed, domain_changed))
+}
+
+/// Adds what the trait rows of a chunk say about addresses their persons have by now: that one was
+/// told earlier (the rows do not come in the order of the events), and that a website told it too.
+/// An address from before `email_known_at` was kept stays without a time.
+async fn complete_addresses(
+    tx: &mut Tx,
+    traits: &[&TraitItem],
+    now: Timestamp,
+) -> Result<(), AnalyticsError> {
+    let told: Vec<(&TraitItem, &str)> = traits
+        .iter()
+        .filter_map(|t| Some((*t, t.email.as_deref()?)))
+        .collect();
+    if told.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE analytics.person p
+            SET email_known_at = CASE WHEN t.at < p.email_known_at THEN t.at
+                                      ELSE p.email_known_at END,
+                email_from_site = CASE WHEN t.by_site THEN true ELSE p.email_from_site END,
+                seq = nextval('analytics.identity_seq'), updated_at = $6
+           FROM (SELECT u.namespace, u.user_id, u.email,
+                        min(timestamptz 'epoch' + u.ms * interval '1 millisecond') AS at,
+                        bool_or(s.kind = 'web') AS by_site
+                   FROM unnest($1::text[], $2::text[], $3::text[], $4::int8[], $5::int2[])
+                        AS u(namespace, user_id, email, ms, property)
+                   LEFT JOIN analytics.property s ON s.id = u.property
+                  GROUP BY u.namespace, u.user_id, u.email) t
+          WHERE p.namespace = t.namespace AND p.user_id = t.user_id AND p.email = t.email
+            AND (t.at < p.email_known_at
+                 OR (t.by_site AND p.email_from_site IS DISTINCT FROM true))",
+    )
+    .bind(
+        told.iter()
+            .map(|t| t.0.namespace.as_str())
+            .collect::<Vec<_>>(),
+    )
+    .bind(
+        told.iter()
+            .map(|t| t.0.user_id.as_str())
+            .collect::<Vec<_>>(),
+    )
+    .bind(told.iter().map(|t| t.1).collect::<Vec<_>>())
+    .bind(told.iter().map(|t| t.0.told_ms).collect::<Vec<_>>())
+    .bind(told.iter().map(|t| t.0.property).collect::<Vec<_>>())
+    .bind(now)
+    .execute(&mut **tx)
+    .await
+    .map_err(unavailable)?;
+    Ok(())
 }
 
 async fn apply_group(
@@ -1455,6 +1526,14 @@ async fn apply_chunk(
             }
         }
     }
+    let traits: Vec<&TraitItem> = kept
+        .iter()
+        .filter_map(|w| match w {
+            Work::Trait(t) => Some(t),
+            _ => None,
+        })
+        .collect();
+    complete_addresses(&mut tx, &traits, now).await?;
     for key in accounts_of_persons(&mut tx, &domain_persons).await? {
         dirty.entry(key).or_insert(Dirty::Updated);
     }

@@ -14,7 +14,7 @@ use futures_core::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
-use wrapt_analytics_api::{AnalyticsError, Identification, PersonCard, PropertyKind, Touch};
+use wrapt_analytics_api::{AnalyticsError, Identification, PersonCard, Touch};
 use wrapt_core::refs::{ExternalRef, Ref};
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, Timestamp};
@@ -203,9 +203,9 @@ pub async fn run_identification_handoff(
     Err(unavailable("the identification hand-off did not end"))
 }
 
-/// Makes persons of the visitors who gave their address without a form, while an administrator
-/// has their creation source on (ADR-0126 section 6); returns how many were handed over. While it
-/// is off nobody is read.
+/// Makes persons of the visitors who gave their address on a website without a form, while an
+/// administrator has their creation source on (ADR-0126 section 6); returns how many were handed
+/// over. While it is off nobody is read.
 ///
 /// # Errors
 /// [`WebError::Disabled`] while a module is off or purged; `Internal` when a store fails (the
@@ -225,23 +225,12 @@ pub async fn run_known_visitors(deps: &WebDeps, clock: Arc<dyn Clock>) -> Result
     if !deps.people.serves(&cx).await {
         return Ok(0);
     }
-    let mut sites: Vec<String> = deps
-        .properties
-        .properties(&cx)
-        .await
-        .map_err(|e| analytics_error(&e))?
-        .into_iter()
-        .filter(|p| p.kind == PropertyKind::Web)
-        .map(|p| p.namespace)
-        .collect();
-    sites.sort_unstable();
-    sites.dedup();
     let mut handed = 0;
     let mut cursor = read_cursor(deps, &cx, KNOWN_CURSOR).await?;
     for _ in 0..MAX_PAGES {
         let page = deps
             .persons
-            .known_by_email(&cx, &sites, since, cursor, PAGE)
+            .known_by_email(&cx, since, cursor, PAGE)
             .await
             .map_err(|e| analytics_error(&e))?;
         if page.through == cursor {

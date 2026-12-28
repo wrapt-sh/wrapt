@@ -13,8 +13,8 @@ use n1_check::{fixture, n1_startup_check};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Executor, query, query_scalar};
 use uuid::Uuid;
-use wrapt_db::Schema;
 use wrapt_db::migrate::{MigrationOrder, MigrationPlan, MigratorSpec, run_all};
+use wrapt_db::{Schema, Tx};
 use wrapt_testkit::{TestDb, workspace_plan};
 
 /// The schema of the test-only expand migration and its (far future) version.
@@ -501,6 +501,86 @@ async fn the_previous_releases_purge_runs_against_the_backfills_of_creation_sour
         t.admin().execute(sql).await.unwrap();
     }
     run_as_directory(&t, N1_CREATION_SOURCE_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// The `analytics.person` writes of the previous release (before `email_known_at`), frozen verbatim
+/// with their parameters filled in: the identity job's insert, its trait row and its merge. Never
+/// regenerate; a later release adds its own frozen copy.
+const N1_ANALYTICS_PERSON_STATEMENTS: &[&str] = &[
+    "INSERT INTO analytics.person
+                 (person_id, namespace, user_id, first_seen, seq, created_at, updated_at)
+             SELECT t.person_id, t.namespace, t.user_id,
+                    timestamptz 'epoch' + t.ms * interval '1 millisecond',
+                    nextval('analytics.identity_seq'), now(), now()
+               FROM unnest(ARRAY['00000000-0000-7000-8000-0000000000f2'::uuid], ARRAY['acme'], ARRAY['bo'], ARRAY[0::int8])
+                    WITH ORDINALITY AS t(person_id, namespace, user_id, ms, ord)
+              ORDER BY t.ord
+             ON CONFLICT (namespace, user_id) DO NOTHING",
+    "UPDATE analytics.person
+            SET email = COALESCE('ada@new.example', email), name = COALESCE('Ada', name),
+                email_domain = COALESCE('new.example', email_domain), traits = traits || '{}'::jsonb,
+                traits_at = now(), seq = nextval('analytics.identity_seq'), updated_at = now()
+          WHERE namespace = 'acme' AND user_id = 'ada'
+            AND (traits_at IS NULL OR traits_at <= now())
+            AND (COALESCE('ada@new.example', email), COALESCE('Ada', name), COALESCE('new.example', email_domain), traits || '{}'::jsonb)
+                IS DISTINCT FROM (email, name, email_domain, traits)",
+    "UPDATE analytics.person p
+                SET merged_into = t.to_person, seq = t.seq, updated_at = now()
+               FROM (SELECT from_person, to_person, nextval('analytics.identity_seq') AS seq
+                       FROM unnest(ARRAY['00000000-0000-7000-8000-0000000000f1'::uuid], ARRAY['00000000-0000-7000-8000-0000000000f1'::uuid])
+                            WITH ORDINALITY AS u(from_person, to_person, ord)
+                      ORDER BY u.ord) t
+              WHERE p.person_id = t.from_person AND p.merged_into IS DISTINCT FROM t.to_person
+          RETURNING p.person_id",
+];
+
+/// An address the previous release writes has no time: it is earlier than any arrival, so only an
+/// administrator's back-fill takes it.
+#[tokio::test]
+async fn the_previous_releases_person_statements_run_against_the_time_of_the_address() {
+    let t = TestDb::new().await.unwrap();
+    let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT column_name, is_nullable, column_default FROM information_schema.columns \
+         WHERE table_schema = 'analytics' AND table_name = 'person' \
+         AND column_name IN ('email_known_at', 'email_from_site') ORDER BY column_name",
+    )
+    .fetch_all(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        columns,
+        [
+            ("email_from_site".to_owned(), "YES".to_owned(), None),
+            ("email_known_at".to_owned(), "YES".to_owned(), None)
+        ]
+    );
+    sqlx::query(
+        "INSERT INTO analytics.person (person_id, namespace, user_id, first_seen, seq, \
+           created_at, updated_at) \
+         VALUES ('00000000-0000-7000-8000-0000000000f1', 'acme', 'ada', now(), 1, now(), now())",
+    )
+    .execute(t.admin())
+    .await
+    .unwrap();
+    let cx = wrapt_core::Ctx::system("rollback.tests", wrapt_testkit::manual_clock());
+    for sql in N1_ANALYTICS_PERSON_STATEMENTS {
+        let mut tx = Tx::begin(t.db(), Schema::new("analytics"), &cx)
+            .await
+            .unwrap();
+        let done = sqlx::query(*sql).execute(&mut *tx).await;
+        assert_eq!(done.unwrap().rows_affected(), 1, "{sql}");
+        tx.commit().await.unwrap();
+    }
+    let bare: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM analytics.person WHERE email = 'ada@new.example' \
+         AND email_known_at IS NULL AND email_from_site IS NULL",
+    )
+    .fetch_one(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(bare, 1);
     let problems = n1_startup_check(t.db().pool(), &fixture()).await;
     assert!(problems.is_empty(), "{problems:?}");
 }

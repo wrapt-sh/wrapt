@@ -8,9 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use uuid::Uuid;
-use wrapt_analytics_api::{
-    EarlierPersons, PersonDirectory, PropertyDirectory, PropertyKind, Touch,
-};
+use wrapt_analytics_api::{EarlierPersons, PersonDirectory, PropertyDirectory, Touch};
 use wrapt_core::Ctx;
 use wrapt_crm_api::Participant;
 use wrapt_directory::{BackfillSource, BackfillSources};
@@ -235,14 +233,12 @@ impl BackfillCandidates for EarlierVisitors {
             DirectoryError::Unavailable
         };
         serving(&self.creator, cx).await?;
-        // A product counts for a sign-up and only a site for a visitor.
         let homes: HashMap<String, Option<Uuid>> = self
             .properties
             .properties(cx)
             .await
             .map_err(failed)?
             .into_iter()
-            .filter(|p| self.source == VisitorSource::ProductSignups || p.kind == PropertyKind::Web)
             .map(|p| (p.namespace, p.project_id))
             .collect();
         let which = match self.source {

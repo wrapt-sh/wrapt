@@ -331,6 +331,80 @@ async fn somebody_known_only_to_a_server_is_no_website_visitor() {
     assert_eq!(counts(&admin.preview(VISITORS).await), [0, 0, 0, 0, 0]);
 }
 
+/// A site and a server can share a namespace. Only who gave the address on the site is a website
+/// visitor, now and among the earlier ones.
+#[tokio::test]
+async fn an_address_only_a_server_told_makes_no_website_visitor() {
+    let Some((w, admin)) = world("web_sources_shared").await else {
+        return;
+    };
+    let server = w.server().await;
+    w.now();
+    w.visits("ada", "ada@visitor.example").await;
+    let site = w.through(server);
+    w.visits("api", "api@visitor.example").await;
+    w.hands_over().await;
+    w.wait(1);
+    admin.switch(VISITORS, true).await;
+    w.wait(1);
+    w.visits("bot", "bot@visitor.example").await;
+    // The server says the address of somebody the site knows by an id only.
+    w.through(site);
+    w.identify("anon-cy", "cy", &json!({"plan": "team"})).await;
+    w.through(server);
+    w.visits("cy", "cy@visitor.example").await;
+    // Both say it, the server first.
+    w.visits("ned", "ned@visitor.example").await;
+    w.through(site);
+    w.visits("ned", "ned@visitor.example").await;
+    w.visits("vic", "vic@visitor.example").await;
+    w.hands_over().await;
+    w.wait(11);
+    w.known_visitors().await;
+    assert_eq!(
+        made_of(&w.t).await,
+        ["ned@visitor.example", "vic@visitor.example"]
+    );
+    let preview = admin.preview(VISITORS).await;
+    assert_eq!(counts(&preview), [1, 0, 2, 0, 0], "{preview}");
+    admin.start(VISITORS, &preview).await;
+    w.settle().await;
+    assert_eq!(
+        made_of(&w.t).await,
+        [
+            "ada@visitor.example",
+            "ned@visitor.example",
+            "vic@visitor.example"
+        ]
+    );
+}
+
+/// What arrives is the address: somebody the site knew by an id before the switch and who gives
+/// the address after it is new, and an address from before the switch is not, however late the
+/// job that reads it runs.
+#[tokio::test]
+async fn a_visitor_arrives_when_the_address_becomes_known() {
+    let Some((w, admin)) = world("web_sources_arrival").await else {
+        return;
+    };
+    w.now();
+    w.identify("anon-eli", "eli", &json!({"plan": "team"}))
+        .await;
+    w.identity().await;
+    w.wait(1);
+    w.visits("ada", "ada@visitor.example").await;
+    w.wait(1);
+    admin.switch(VISITORS, true).await;
+    w.wait(1);
+    w.visits("eli", "eli@visitor.example").await;
+    w.hands_over().await;
+    w.wait(11);
+    w.known_visitors().await;
+    assert_eq!(made_of(&w.t).await, ["eli@visitor.example"]);
+    let preview = admin.preview(VISITORS).await;
+    assert_eq!(counts(&preview), [1, 0, 1, 0, 0], "{preview}");
+}
+
 /// Earlier sign-ups and visitors come only with a back-fill, each with its own source; an erased
 /// person and one past the retention do not.
 #[tokio::test]

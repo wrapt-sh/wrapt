@@ -72,11 +72,26 @@ impl Fx {
 
     /// An `$identify` event and its trait row, as the collector writes them.
     async fn identify(&self, n: u128, anon: &str, user: &str, traits: &Value) {
-        let mut e = base_event(n, self.property, n, "2026-10-26T10:00:00Z", 1);
+        let at = "2026-10-26T10:00:00Z";
+        self.identify_on(self.property, (at, at), n, anon, user, traits)
+            .await;
+    }
+
+    /// The same from any property, with the times the event happened and was received.
+    async fn identify_on(
+        &self,
+        property: u16,
+        (happened, received): (&str, &str),
+        n: u128,
+        anon: &str,
+        user: &str,
+        traits: &Value,
+    ) {
+        let mut e = base_event(n, property, n, happened, 1);
         e.event = "$identify".into();
         e.anonymous_id = anon.into();
         e.user_id = user.into();
-        e.timestamp = ms("2026-10-26T10:00:00Z");
+        e.timestamp = ms(happened);
         self.w.ch_events(&[e]).await;
         let row = IdentifyPiiRow {
             namespace: "acme.example".into(),
@@ -84,7 +99,7 @@ impl Fx {
             user_id: user.into(),
             anonymous_id: anon.into(),
             traits: traits.to_string(),
-            received_at: ms("2026-10-26T10:00:00Z"),
+            received_at: ms(received),
             uuid: uuid(n),
             batch_id: uuid(1),
         };
@@ -697,19 +712,15 @@ async fn persons_known_by_email_leave_out_forms_signups_and_who_was_known_before
     };
     four_arrivals(&fx).await;
     let dir = fx.directory();
-    let sites = [NS.to_owned()];
     let long_ago: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
     assert_eq!(
-        dir.known_by_email(&fx.member(true), &sites, long_ago, 0, 10)
+        dir.known_by_email(&fx.member(true), long_ago, 0, 10)
             .await
             .unwrap_err(),
         AnalyticsError::Forbidden
     );
     // Who has just changed waits: a form of the same visit may still be on its way.
-    let page = dir
-        .known_by_email(&fx.cx, &sites, long_ago, 0, 10)
-        .await
-        .unwrap();
+    let page = dir.known_by_email(&fx.cx, long_ago, 0, 10).await.unwrap();
     assert_eq!((page.persons.len(), page.through, page.more), (0, 0, false));
 
     sqlx::query("UPDATE analytics.person SET updated_at = updated_at - interval '11 minutes'")
@@ -720,17 +731,14 @@ async fn persons_known_by_email_leave_out_forms_signups_and_who_was_known_before
         .fetch_one(fx.w.t.test.admin())
         .await
         .unwrap();
-    let page = dir
-        .known_by_email(&fx.cx, &sites, long_ago, 0, 10)
-        .await
-        .unwrap();
+    let page = dir.known_by_email(&fx.cx, long_ago, 0, 10).await.unwrap();
     assert_eq!(emails(&page.persons), ["visitor@larkspur-bank.example"]);
     assert_eq!((page.through, page.more), (last, false));
     // In pages of one, everybody is passed once.
     let (mut through, mut found, mut pages) = (0, Vec::new(), 0);
     loop {
         let page = dir
-            .known_by_email(&fx.cx, &sites, long_ago, through, 1)
+            .known_by_email(&fx.cx, long_ago, through, 1)
             .await
             .unwrap();
         through = page.through;
@@ -742,21 +750,12 @@ async fn persons_known_by_email_leave_out_forms_signups_and_who_was_known_before
     }
     assert_eq!(found, ["visitor@larkspur-bank.example"]);
     assert_eq!((through, pages), (last, 6));
-    // Known before the switch, or known by a product that is no site.
-    let later = Timestamp::from_jiff(
-        fx.cx
-            .now()
-            .as_jiff()
-            .checked_add(jiff::SignedDuration::from_hours(1))
-            .unwrap(),
-    );
-    for (sites, since) in [(&sites[..], later), (&[], long_ago)] {
-        let page = dir
-            .known_by_email(&fx.cx, sites, since, 0, 10)
-            .await
-            .unwrap();
-        assert_eq!((page.persons.len(), page.through), (0, last));
-    }
+    // Known before the switch.
+    let page = dir
+        .known_by_email(&fx.cx, "2026-10-26T10:00:01Z".parse().unwrap(), 0, 10)
+        .await
+        .unwrap();
+    assert_eq!((page.persons.len(), page.through), (0, last));
     fx.w.cleanup().await;
 }
 
@@ -812,5 +811,236 @@ async fn earlier_persons_are_split_by_how_they_came_and_end_with_the_retention()
         let (found, outside) = all(which).await;
         assert_eq!((found.len(), outside), (0, 1), "{which:?}");
     }
+    fx.w.cleanup().await;
+}
+
+impl Fx {
+    /// A server of the same product, in the namespace of the site.
+    async fn server(&self) -> u16 {
+        let id: i16 = sqlx::query_scalar(
+            "INSERT INTO analytics.property (slug, name, kind, namespace, timezone, created_at, updated_at, project_id)
+             VALUES ('acme-api', 'Acme API', 'server', 'acme.example', 'UTC', now(), now(), '01930000-0000-7000-8000-00000000de01') RETURNING id",
+        )
+        .fetch_one(self.w.t.test.admin())
+        .await
+        .unwrap();
+        u16::try_from(id).unwrap()
+    }
+
+    async fn sql(&self, sql: &'static str) {
+        sqlx::query(sql)
+            .execute(self.w.t.test.admin())
+            .await
+            .unwrap();
+    }
+
+    /// Who is listed as known by email since `since`, as `user of the address, arrival`.
+    async fn known(&self, since: &str) -> Vec<(String, String)> {
+        self.sql("UPDATE analytics.person SET updated_at = updated_at - interval '1 day'")
+            .await;
+        let dir = self.directory();
+        let page = dir
+            .known_by_email(&self.cx, since.parse().unwrap(), 0, 100)
+            .await
+            .unwrap();
+        assert!(!page.more);
+        shown(&page.persons)
+    }
+
+    /// The same of the earlier ones.
+    async fn earlier(&self) -> Vec<(String, String)> {
+        let dir = self.directory();
+        let page = dir
+            .earlier(&self.cx, EarlierPersons::KnownByEmail, None, 100)
+            .await
+            .unwrap();
+        assert_eq!(page.next, None);
+        shown(&page.persons)
+    }
+}
+
+fn shown(persons: &[wrapt_analytics_api::ArrivedPerson]) -> Vec<(String, String)> {
+    let mut all: Vec<(String, String)> = persons
+        .iter()
+        .map(|p| {
+            let email = p.card.email.as_deref().unwrap();
+            let (user, _) = email.split_once('@').unwrap();
+            (user.to_owned(), p.arrived.to_string())
+        })
+        .collect();
+    all.sort();
+    all
+}
+
+fn rows(of: &[(&str, &str)]) -> Vec<(String, String)> {
+    of.iter()
+        .map(|(user, at)| ((*user).to_owned(), (*at).to_owned()))
+        .collect()
+}
+
+const T9: &str = "2026-10-26T09:00:00Z";
+const T10: &str = "2026-10-26T10:00:00Z";
+const T11: &str = "2026-10-26T11:00:00Z";
+const T12: &str = "2026-10-26T12:00:00Z";
+
+/// A namespace can hold a site and a server: the property of the identification says whether the
+/// address came from a website, and the kept events say it for the persons from before that was
+/// kept.
+#[tokio::test]
+async fn an_address_is_a_visitors_only_when_a_website_told_it() {
+    let Some(fx) = Fx::new("dt5c_told_by").await else {
+        return;
+    };
+    let (site, server) = (fx.property, fx.server().await);
+    let email = |n: &str| json!({"email": format!("{n}@larkspur-bank.example")});
+    let plan = json!({"plan": "team"});
+    for (n, property, at, user, traits) in [
+        (101, site, T10, "web", email("web")),
+        (102, server, T10, "api", email("api")),
+        // The site knows the person by an id only.
+        (103, site, T10, "id", plan.clone()),
+        (104, server, T11, "id", email("id")),
+        // Both tell it, the server first.
+        (105, server, T10, "both", email("both")),
+        (106, site, T11, "both", email("both")),
+        // The address the site told is replaced by one the server told.
+        (107, site, T10, "moved", email("before")),
+        (108, server, T11, "moved", email("moved")),
+    ] {
+        let anon = format!("anon-{n}");
+        let user = format!("user-{user}");
+        fx.identify_on(property, (at, at), n, &anon, &user, &traits)
+            .await;
+    }
+    fx.identity().await;
+    // A second run reads the same events again and changes nothing.
+    let seq = "SELECT max(seq) FROM analytics.person";
+    let last: i64 = sqlx::query_scalar(seq)
+        .fetch_one(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    fx.identity().await;
+    let again: i64 = sqlx::query_scalar(seq)
+        .fetch_one(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(again, last);
+    let visitors = rows(&[("both", T10), ("web", T10)]);
+    assert_eq!(fx.known(T10).await, visitors);
+    assert_eq!(fx.earlier().await, visitors);
+
+    // From before: nobody is a new arrival, and among the earlier ones is only who identified
+    // on websites alone, as far as the kept events tell.
+    fx.sql(
+        "UPDATE analytics.person SET email_known_at = NULL, email_from_site = NULL, \
+         created_at = '2026-10-01T00:00:00Z'",
+    )
+    .await;
+    assert_eq!(fx.known(T9).await, []);
+    assert_eq!(fx.earlier().await, rows(&[("web", "2026-10-01T00:00:00Z")]));
+    fx.exec("ALTER TABLE {a}.events DELETE WHERE 1 SETTINGS mutations_sync = 2")
+        .await;
+    assert_eq!(fx.earlier().await, []);
+    fx.w.cleanup().await;
+}
+
+/// The address arrives when an event first tells it, whatever the order the events are read in;
+/// a new address of the same person and a merge do not make somebody new.
+#[tokio::test]
+async fn an_address_is_known_since_the_event_that_first_told_it() {
+    let Some(fx) = Fx::new("dt5c_known_since").await else {
+        return;
+    };
+    let email = |n: &str| json!({"email": format!("{n}@larkspur-bank.example")});
+    let site = fx.property;
+    let plan = json!({"plan": "team"});
+    for (n, (happened, received), user, traits) in [
+        // Known by an id for long; the address comes later.
+        (111, (T9, T9), "late", plan),
+        (112, (T11, T11), "late", email("late")),
+        // The address was told before, and read only now.
+        (113, (T9, T9), "old", email("old")),
+        // The browser was offline: the earlier event is received after the later one.
+        (114, (T11, T11), "offline", email("offline")),
+        (115, (T9, T12), "offline", email("offline")),
+        // Another address of somebody known.
+        (116, (T9, T9), "moved", email("before")),
+        (117, (T11, T11), "moved", email("moved")),
+        (118, (T11, T11), "merged", email("merged")),
+    ] {
+        let anon = format!("anon-{n}");
+        let user = format!("user-{user}");
+        fx.identify_on(site, (happened, received), n, &anon, &user, &traits)
+            .await;
+    }
+    fx.identity().await;
+    assert_eq!(fx.known(T10).await, rows(&[("late", T11), ("merged", T11)]));
+    assert_eq!(
+        fx.earlier().await,
+        rows(&[
+            ("late", T11),
+            ("merged", T11),
+            ("moved", T9),
+            ("offline", T9),
+            ("old", T9)
+        ])
+    );
+
+    // Somebody known since before is found to be the same person.
+    fx.sql(
+        "UPDATE analytics.person SET merged_into = \
+           (SELECT person_id FROM analytics.person WHERE user_id = 'user-merged') \
+         WHERE user_id = 'user-old'",
+    )
+    .await;
+    assert_eq!(fx.known(T10).await, rows(&[("late", T11)]));
+    assert!(fx.earlier().await.contains(&rows(&[("merged", T9)])[0]));
+    // Known since before that was kept: earlier than any arrival.
+    fx.sql(
+        "UPDATE analytics.person SET email_known_at = NULL, email_from_site = NULL \
+         WHERE user_id = 'user-old'",
+    )
+    .await;
+    assert_eq!(
+        fx.known(T9).await,
+        rows(&[("late", T11), ("moved", T9), ("offline", T9)])
+    );
+    fx.w.cleanup().await;
+}
+
+/// The addresses Analytics still has, of any person, merged ones too, and also while it is off.
+#[tokio::test]
+async fn kept_addresses_are_those_a_person_still_has() {
+    let Some(fx) = Fx::new("dt5c_kept").await else {
+        return;
+    };
+    four_arrivals(&fx).await;
+    let dir = fx.directory();
+    let asked = [
+        "visitor@larkspur-bank.example".to_owned(),
+        " Lead@Larkspur-Bank.example".to_owned(),
+        "nobody@larkspur-bank.example".to_owned(),
+    ];
+    assert_eq!(
+        dir.kept_addresses(&fx.member(true), &asked)
+            .await
+            .unwrap_err(),
+        AnalyticsError::Forbidden
+    );
+    fx.sql("UPDATE analytics.person SET merged_into = person_id WHERE user_id = 'user-71'")
+        .await;
+    let kept = dir.kept_addresses(&fx.cx, &asked).await.unwrap();
+    let found: Vec<(&str, uuid::Uuid)> = kept
+        .iter()
+        .map(|k| (k.email.as_str(), k.person_id))
+        .collect();
+    let lead = email_user_id("lead@larkspur-bank.example");
+    assert_eq!(
+        found,
+        [
+            (asked[0].as_str(), person_id_for_user(NS, "user-71")),
+            (asked[1].as_str(), person_id_for_user(NS, &lead)),
+        ]
+    );
     fx.w.cleanup().await;
 }

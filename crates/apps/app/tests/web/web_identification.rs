@@ -38,7 +38,8 @@ pub(crate) struct World {
     cookie: String,
     csrf: String,
     handle: wrapt_clickhouse::ClickHouse,
-    property: u16,
+    /// The property the next events come from: the site, until [`World::through`].
+    property: std::cell::Cell<u16>,
     next: std::cell::Cell<u128>,
     /// When the next events happen; a day in October when not set.
     at: std::cell::RefCell<Option<String>>,
@@ -114,7 +115,7 @@ impl World {
             cookie,
             csrf,
             handle,
-            property: 0,
+            property: std::cell::Cell::default(),
             next: std::cell::Cell::new(100),
             at: std::cell::RefCell::default(),
             _ch: ch,
@@ -151,7 +152,7 @@ impl World {
             .fetch_one(self.t.test.admin())
             .await
             .unwrap();
-        self.property = u16::try_from(id).unwrap();
+        self.property.set(u16::try_from(id).unwrap());
         self.post(
             "/api/v1/companies",
             json!({"name": "Kestrel Robotics", "website": "kestrel-robotics.example", "deal": {}}),
@@ -162,6 +163,27 @@ impl World {
             json!({"name": "Northwind Logistics", "website": "northwind-logistics.example"}),
         )
         .await;
+    }
+
+    /// A server of the same product: it shares the namespace of the site.
+    pub(crate) async fn server(&self) -> u16 {
+        self.post(
+            "/api/v1/analytics/properties",
+            json!({"slug": "acme-api", "name": "Fictional server", "kind": "server",
+                   "namespace": NS}),
+        )
+        .await;
+        let id: i16 =
+            sqlx::query_scalar("SELECT id FROM analytics.property WHERE slug = 'acme-api'")
+                .fetch_one(self.t.test.admin())
+                .await
+                .unwrap();
+        u16::try_from(id).unwrap()
+    }
+
+    /// Lets the next events come from `property`; answers the one before.
+    pub(crate) fn through(&self, property: u16) -> u16 {
+        self.property.replace(property)
     }
 
     /// Lets the next events happen now.
@@ -209,7 +231,7 @@ impl World {
         let n = self.next.get();
         self.next.set(n + 1);
         let at = self.at("2026-10-26T10:00:00Z");
-        let mut e = base_event(n, self.property, n, &at, 1);
+        let mut e = base_event(n, self.property.get(), n, &at, 1);
         e.namespace = NS.into();
         e.event = "$identify".into();
         e.anonymous_id = anon.into();
@@ -239,7 +261,13 @@ impl World {
     pub(crate) async fn signup(&self, user: &str) {
         let n = self.next.get();
         self.next.set(n + 1);
-        let mut e = base_event(n, self.property, n, &self.at("2026-10-26T10:05:00Z"), 1);
+        let mut e = base_event(
+            n,
+            self.property.get(),
+            n,
+            &self.at("2026-10-26T10:05:00Z"),
+            1,
+        );
         e.namespace = NS.into();
         e.event = "signup_completed".into();
         e.anonymous_id = String::new();

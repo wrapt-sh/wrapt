@@ -97,8 +97,8 @@ pub struct Identification {
     pub occurred_at: Timestamp,
 }
 
-/// A person with the time they became one: when they signed up, or when Analytics first knew
-/// them.
+/// A person with the time they became one: when they signed up, or when their address became
+/// known.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArrivedPerson {
     /// The person.
@@ -124,7 +124,9 @@ pub struct KnownPersons {
 pub enum EarlierPersons {
     /// Those who signed up.
     SignedUp,
-    /// Those who gave their address without signing up or using a form.
+    /// Those who gave their address on a website, without signing up or using a form. Whether it was
+    /// on a website is kept with the address. For one from before it was kept, the events that are
+    /// still there decide: all identifications have to come from websites.
     KnownByEmail,
 }
 
@@ -195,17 +197,18 @@ pub trait PersonDirectory: Send + Sync {
         limit: u32,
     ) -> Result<Vec<Identification>, AnalyticsError>;
 
-    /// Persons of `namespaces` a site knows by their email who did not sign up and used no form,
-    /// first known at `since` or later, in the order they changed: the persons after `after_seq`
-    /// that have not changed for ten minutes. In that time a form or a sign-up of the same visit
-    /// is recorded, and then the person is not listed. A person is listed again after a change.
+    /// Persons who gave their address on a website, did not sign up and used no form, in the order
+    /// they changed: the persons after `after_seq` that have not changed for ten minutes. In that
+    /// time a form or a sign-up of the same visit is recorded, and then the person is not listed.
+    /// Only those whose address became known at `since` or later, by the time of the event that
+    /// told it: not when the person was first seen, and not when Analytics read the event. A
+    /// person is listed again after a change.
     ///
     /// # Errors
     /// Disabled, forbidden (not the system principal) or a store failure.
     async fn known_by_email(
         &self,
         cx: &Ctx,
-        namespaces: &[String],
         since: Timestamp,
         after_seq: i64,
         limit: u32,

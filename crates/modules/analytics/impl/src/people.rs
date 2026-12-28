@@ -226,6 +226,13 @@ struct SignupRow {
     first_ms: i64,
 }
 
+#[derive(Debug, clickhouse::Row, Deserialize)]
+struct IdentifiedRow {
+    namespace: String,
+    user_id: String,
+    properties: Vec<u16>,
+}
+
 /// Whether `p` has a hand-off record of `via`, also one of a person merged into it.
 fn identified_sql(via: &str) -> String {
     format!(
@@ -236,6 +243,13 @@ fn identified_sql(via: &str) -> String {
                                              WHERE m.merged_into = p.person_id)))"
     )
 }
+
+/// Since when an address of `p` is known, or one of a person merged into it: the earliest. Empty
+/// when one of them is from before it was kept.
+const KNOWN_AT: &str =
+    "(SELECT CASE WHEN bool_and(k.email_known_at IS NOT NULL) THEN min(k.email_known_at) END
+        FROM analytics.person k
+       WHERE (k.person_id = p.person_id OR k.merged_into = p.person_id) AND k.email IS NOT NULL)";
 
 impl Service {
     /// The cards of rows of several namespaces, each with the arrival in its column `arrived`.
@@ -277,11 +291,7 @@ impl Service {
         if users.is_empty() {
             return Ok(HashMap::new());
         }
-        let pairs = users
-            .iter()
-            .map(|(ns, user)| format!("({}, {})", ch_string_literal(ns), ch_string_literal(user)))
-            .collect::<Vec<_>>()
-            .join(",");
+        let pairs = pairs(users);
         let sql = format!(
             "SELECT namespace, user_id, toInt64(toUnixTimestamp64Milli(min(timestamp))) AS first_ms
                FROM `{db}`.events
@@ -301,6 +311,64 @@ impl Service {
             .map(|r| ((r.namespace, r.user_id), ts_ms(r.first_ms)))
             .collect())
     }
+}
+
+impl Service {
+    /// For each of the product users with a kept `$identify` event: whether all of them came from
+    /// websites.
+    async fn identified_on_sites(
+        &self,
+        cx: &Ctx,
+        users: &[(String, String)],
+    ) -> Result<HashMap<(String, String), bool>, AnalyticsError> {
+        let Some(ch) = &self.deps.clickhouse else {
+            return Ok(HashMap::new());
+        };
+        let Some(db) = ch.databases().get("analytics") else {
+            return Ok(HashMap::new());
+        };
+        if users.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let sql = format!(
+            "SELECT namespace, user_id, groupUniqArray(property_id) AS properties
+               FROM `{db}`.events
+              WHERE event = '$identify' AND (namespace, user_id) IN ({})
+              GROUP BY namespace, user_id",
+            pairs(users)
+        );
+        let rows: Vec<IdentifiedRow> = ch
+            .client()
+            .query_raw(&sql)
+            .fetch_all()
+            .await
+            .map_err(|e| unavailable(ch.map_error(&e)))?;
+        let mut tx = self.begin(cx).await?;
+        let sites: Vec<i16> =
+            sqlx::query_scalar("SELECT id FROM analytics.property WHERE kind = 'web'")
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(unavailable)?;
+        Ok(rows
+            .into_iter()
+            .map(|r| {
+                let on_sites = r
+                    .properties
+                    .iter()
+                    .all(|p| i16::try_from(*p).is_ok_and(|p| sites.contains(&p)));
+                ((r.namespace, r.user_id), on_sites)
+            })
+            .collect())
+    }
+}
+
+/// Product users as the pairs of an `IN` list.
+fn pairs(users: &[(String, String)]) -> String {
+    users
+        .iter()
+        .map(|(ns, user)| format!("({}, {})", ch_string_literal(ns), ch_string_literal(user)))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 const PERSON_COLUMNS: &str = "p.person_id, p.email, p.name, p.email_domain, p.traits, p.first_seen";
@@ -431,7 +499,6 @@ impl PersonDirectory for Service {
     async fn known_by_email(
         &self,
         cx: &Ctx,
-        namespaces: &[String],
         since: Timestamp,
         after_seq: i64,
         limit: u32,
@@ -445,16 +512,16 @@ impl PersonDirectory for Service {
         // Every changed person is read, not only the ones to list, so `through` moves past the
         // others too.
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {PERSON_COLUMNS}, p.namespace, p.seq, p.updated_at, p.created_at,
-                    (p.merged_into IS NULL AND p.email IS NOT NULL AND p.created_at >= $1
-                     AND p.namespace = ANY($2) AND p.user_id NOT LIKE 'email:%'
-                     AND NOT {}) AS listed
+            "SELECT {PERSON_COLUMNS}, p.namespace, p.seq, p.updated_at, a.known_at,
+                    COALESCE(p.merged_into IS NULL AND p.email IS NOT NULL AND p.email_from_site
+                     AND a.known_at >= $1 AND p.user_id NOT LIKE 'email:%'
+                     AND NOT {}, false) AS listed
                FROM analytics.person AS p
-              WHERE p.seq > $3 ORDER BY p.seq LIMIT $4",
+               CROSS JOIN LATERAL (SELECT {KNOWN_AT} AS known_at) a
+              WHERE p.seq > $2 ORDER BY p.seq LIMIT $3",
             identified_sql("'form', 'signup'")
         )))
         .bind(since)
-        .bind(namespaces)
         .bind(after_seq)
         .bind(limit)
         .fetch_all(&mut *tx)
@@ -476,7 +543,7 @@ impl PersonDirectory for Service {
             if r.try_get("listed").map_err(unavailable)? {
                 listed.push((
                     r.try_get("namespace").map_err(unavailable)?,
-                    r.try_get("created_at").map_err(unavailable)?,
+                    r.try_get("known_at").map_err(unavailable)?,
                     r,
                 ));
             }
@@ -506,7 +573,8 @@ impl PersonDirectory for Service {
             .ok_or_else(|| unavailable("the identities have no retention cutoff"))?;
         let mut tx = self.begin(cx).await?;
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {PERSON_COLUMNS}, p.namespace, p.user_id, p.created_at,
+            "SELECT {PERSON_COLUMNS}, p.namespace, p.user_id, p.email_from_site,
+                    COALESCE({KNOWN_AT}, p.created_at) AS known_at,
                     COALESCE(p.last_seen_at, p.first_seen) < $1 AS outside,
                     {} AS used_form, {} AS signed_up,
                     ARRAY(SELECT m.user_id FROM analytics.person m
@@ -539,6 +607,19 @@ impl PersonDirectory for Service {
             users_of.push(users.into_iter().map(|u| (namespace.clone(), u)).collect());
         }
         let signups = self.signups(&users_of.concat()).await?;
+        let by_site = match which {
+            EarlierPersons::SignedUp => HashMap::new(),
+            EarlierPersons::KnownByEmail => {
+                let mut undecided = Vec::new();
+                for (r, users) in rows.iter().zip(&users_of) {
+                    let known: Option<bool> = r.try_get("email_from_site").map_err(unavailable)?;
+                    if known.is_none() {
+                        undecided.extend(users.iter().cloned());
+                    }
+                }
+                self.identified_on_sites(cx, &undecided).await?
+            }
+        };
         let mut outside_retention = 0;
         let mut listed = Vec::new();
         for (r, users) in rows.into_iter().zip(users_of) {
@@ -555,10 +636,16 @@ impl PersonDirectory for Service {
                         own.starts_with("email:") || r.try_get("used_form").map_err(unavailable)?;
                     let by_signup =
                         signed_up.is_some() || r.try_get("signed_up").map_err(unavailable)?;
-                    if by_form || by_signup {
+                    let on_site: Option<bool> =
+                        r.try_get("email_from_site").map_err(unavailable)?;
+                    let on_site = on_site.unwrap_or_else(|| {
+                        let mut told = users.iter().filter_map(|u| by_site.get(u)).peekable();
+                        told.peek().is_some() && told.all(|site| *site)
+                    });
+                    if by_form || by_signup || !on_site {
                         None
                     } else {
-                        Some(r.try_get("created_at").map_err(unavailable)?)
+                        Some(r.try_get("known_at").map_err(unavailable)?)
                     }
                 }
             };
