@@ -533,6 +533,71 @@ async fn undo_keeps_edit_made_after_merge() {
     assert_eq!(sources, vec!["crm".to_owned()]);
 }
 
+/// What a plugin says about an address after the merge is kept by the undo: the address goes back
+/// to the person it belongs to, with the plugin's newer statement and not the one from before.
+#[tokio::test]
+async fn undo_keeps_a_statement_changed_after_the_merge() {
+    let w = world().await;
+    let (_, survivor) = w.person("Sam Survivor", "sam@stated.example").await;
+    let loser = w.web_person("web-analytics", "wes@stated.example").await;
+    let same = w.web_person("web-analytics", "ada@stated.example").await;
+    let statement = |email: &'static str| {
+        let pool = w.t.test.admin().clone();
+        async move {
+            sqlx::query_as::<_, (Uuid, String, String)>(
+                "SELECT i.entity_id, a.method, a.evidence::text FROM directory.identifier i \
+                 JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
+                 WHERE i.value_norm = $1 AND i.valid_to IS NULL AND a.valid_to IS NULL \
+                   AND a.source_plugin = 'web-analytics'",
+            )
+            .bind(email)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let untouched = statement("ada@stated.example").await;
+    assert_eq!(statement("wes@stated.example").await.1, "form");
+    let mut records = Vec::new();
+    for from in [loser, same] {
+        let done = w
+            .merges()
+            .merge_person(&w.admin, from, survivor)
+            .await
+            .unwrap();
+        records.push(done.merge_record);
+    }
+
+    // The visitor of the merged address signs up: Web's statement about it changes in place.
+    let writer = wrapt_app::modules::directory::writer_for(&w.t.app.platform, "web-analytics");
+    let mut tx = Tx::begin(w.t.test.db(), Schema::parse("web").unwrap(), &w.cx)
+        .await
+        .unwrap();
+    let ensured = writer
+        .ensure_person(
+            &mut tx,
+            &EnsurePerson {
+                project: DEFAULT_PROJECT_ID,
+                email: "wes@stated.example".to_owned(),
+                display_name: None,
+                policy: CreationPolicy::Never,
+                method: AssertionMethod::ProductTrait,
+                organization: OrganizationLink::None,
+            },
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(ensured.person.unwrap().id, survivor);
+
+    for record in records.into_iter().rev() {
+        w.merges().unmerge(&w.admin, record).await.unwrap();
+    }
+    let (owner, method, _) = statement("wes@stated.example").await;
+    assert_eq!((owner, method.as_str()), (loser, "product_trait"));
+    assert_eq!(statement("ada@stated.example").await, untouched);
+}
+
 /// A link the merge moved to the survivor and that was deleted afterwards is not recreated; it is
 /// reported.
 #[tokio::test]

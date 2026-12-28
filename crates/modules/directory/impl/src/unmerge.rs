@@ -195,6 +195,20 @@ async fn swap_assertions(
         .await?
         .rows_affected();
         out.1.assertions += i64::try_from(reopened).unwrap_or(0);
+        // The merge copied the statement as it was: what differs was said since, and is kept.
+        if let Some(opened) = p.opened {
+            sqlx::query(AssertSqlSafe(format!(
+                "UPDATE directory.{table} t SET method = o.method, confidence = o.confidence, \
+                   evidence = o.evidence, asserted_by = o.asserted_by, data_class = o.data_class \
+                 FROM directory.{table} o WHERE t.id = $1 AND o.id = $2 AND \
+                   (t.method, t.confidence, t.evidence, t.data_class) IS DISTINCT FROM \
+                   (o.method, o.confidence, o.evidence, o.data_class)"
+            )))
+            .bind(p.closed)
+            .bind(opened)
+            .execute(&mut *c)
+            .await?;
+        }
     }
     Ok(())
 }
