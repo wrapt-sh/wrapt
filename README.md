@@ -124,7 +124,7 @@ A **thread** is one piece of work with one agent. You choose Claude Code, Codex 
 
 - **It starts with the context.** Type `[[` to bring in a task, a note, a meeting or a company. The agent can look up the rest itself.
 - **It works on a branch.** You see the changed files and the pull request at the top of the thread.
-- **You choose how freely it works:** full access inside its machine, a check on risky actions, or your approval for every command.
+- **You choose how freely Claude Code works:** full access inside its machine, a check on risky actions, or your approval for every command. Codex and OpenCode always have full access inside theirs.
 - **Chat or console.** Write to the agent, or open its real terminal and take over.
 - **It finds you.** When an agent waits for an answer or an approval, it lands in your Inbox.
 
@@ -140,7 +140,7 @@ The last two use the thread image, which you [build yourself](images/thread/READ
 
 ### The same work, three ways in
 
-People and agents use the same data under the same rules. Here are a few examples:
+People and agents use the same data. Here are a few examples; the agent tools are shown as a thread uses them:
 
 | To…               | In the app   | `wrapt` command line                       | Agent tool                               |
 | ----------------- | ------------ | ------------------------------------------ | ---------------------------------------- |
@@ -150,11 +150,16 @@ People and agents use the same data under the same rules. Here are a few example
 | Start a thread    | New thread   | `wrapt threads start --task T-12`          |                                          |
 | Run a loop now    | Run now      | `wrapt loop run L-3`                       | `loops_run`                              |
 
-From source, `wrapt` is `cargo run -p wrapt-cli --`; start with `wrapt login`.
-
-The agent tools are an MCP server, so an agent outside Wrapt can use them too. Create a token under Settings → Tokens, then for Claude Code, for example:
+From source, write `cargo run -p wrapt-cli --bin wrapt --` instead of `wrapt`. Sign in first:
 
 ```sh
+cargo run -p wrapt-cli --bin wrapt -- login
+```
+
+The agent tools are an MCP server, so an agent outside Wrapt can use them too. It acts as you: with your own token its changes apply at once instead of waiting for your review, so give the token only the rights it needs. Create one under Settings → Tokens, then for Claude Code, for example:
+
+```sh
+WRAPT_TOKEN="paste the token here"
 claude mcp add --transport http wrapt http://127.0.0.1:8080/mcp \
   --header "Authorization: Bearer $WRAPT_TOKEN"
 ```
