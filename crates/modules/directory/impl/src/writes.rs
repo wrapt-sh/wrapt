@@ -1936,29 +1936,10 @@ async fn trash_person(
             .bind(p.id)
             .fetch_optional(&mut *c)
             .await?;
-    // A plugin that only added its own identifiers or fields to the person does not hold it: they
-    // go with the person.
-    let held = held.unwrap_or_default();
-    let others: i64 = sqlx::query_scalar(
-        "WITH ids AS (SELECT a.source_plugin, i.kind LIKE '%.%' AS added \
-           FROM directory.identifier i \
-           JOIN directory.identifier_assertion a ON a.identifier_id = i.id AND a.valid_to IS NULL \
-           WHERE i.entity_id = $1 AND i.valid_to IS NULL) \
-         SELECT count(*) FROM unnest($2::text[]) s WHERE s <> $3 AND NOT ( \
-           (EXISTS (SELECT 1 FROM ids WHERE source_plugin = s AND added) \
-            OR EXISTS (SELECT 1 FROM directory.attribute x WHERE x.entity_id = $1 \
-                         AND x.source_plugin = s AND x.valid_to IS NULL)) \
-           AND NOT EXISTS (SELECT 1 FROM ids WHERE source_plugin = s AND NOT added) \
-           AND NOT EXISTS (SELECT 1 FROM directory.relation r \
-             JOIN directory.relation_assertion a ON a.relation_id = r.id AND a.valid_to IS NULL \
-             WHERE (r.from_id = $1 OR r.to_id = $1) AND r.valid_to IS NULL \
-               AND a.source_plugin = s))",
-    )
-    .bind(p.id)
-    .bind(&held)
-    .bind(who.source)
-    .fetch_one(&mut *c)
-    .await?;
+    // Whatever another plugin asserts holds the person, also an identifier or a field it added.
+    let others = held.map_or(0, |sources| {
+        sources.iter().filter(|s| s.as_str() != who.source).count()
+    });
     if others == 0 {
         // Nobody else asserts the person (or the Directory has no row yet): the row is trashed
         // with this plugin as its source and keeps its assertions until the trash rule purges it.

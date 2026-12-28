@@ -509,7 +509,7 @@ Every key starts with the plugin's id. `entity` is `person`, `organization` or `
 - `identified_after` and `identifier_values_after`: page through the records and your values, for a back-fill job. Add the job to `JOB_NEEDS` with `directory`.
 - `purge_source`: call it from your purge, in its own transaction.
 
-You name records the Directory already has; you cannot create one. An account takes identifiers once it belongs to an organization.
+You name records the Directory already has; you cannot create one. Your identifiers and fields hold a record like any other assertion: a person the CRM deletes stays while you identify or describe them, so end what you no longer know. An account takes identifiers once it belongs to an organization.
 
 **Writing from a service plugin.** Ask for the scope `directory:write` and send `PATCH /api/v1/directory/{ref}/attributes` with `{ "attributes": { "acme-survey.score": 80 } }`. `ref` is `P-n`, `C-n` or an account's `<namespace>:<account id>`. Only the declared fields of the plugin itself are taken, and only on records its token can open. The purge of the plugin deletes them.
 

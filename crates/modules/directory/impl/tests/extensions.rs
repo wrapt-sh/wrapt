@@ -14,11 +14,13 @@ use wrapt_core::principal::DataClass;
 use wrapt_db::{Delegation, Tx};
 use wrapt_directory::DirectoryWriter;
 use wrapt_directory_api::{
-    AccountUpsert, AssertRelation, AssertionMethod, DirectoryError, DirectoryWrites,
-    OrganizationStatus, PersonStatus, PlaceIdentifier, RelationKind, TrashOutcome,
+    AccountUpsert, AssertRelation, AssertionMethod, DirectoryError, DirectoryReads,
+    DirectoryWrites, OrganizationStatus, PersonStatus, PlaceIdentifier, RelationKind, TrashOutcome,
 };
 use wrapt_plugin_sdk::directory::ProvidesDirectory;
-use wrapt_privacy_api::{LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind};
+use wrapt_privacy_api::{
+    Cutoffs, LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind,
+};
 use wrapt_testkit::manual_clock;
 
 const USER: &str = "fxdep.user";
@@ -528,38 +530,104 @@ async fn a_plugin_lists_and_forgets_its_values() {
     assert_eq!(fx.sources("person", b).await, ["crm"]);
 }
 
-/// What a plugin adds to somebody else's record goes with the record: it does not keep a person
-/// from the trash. A plugin that holds the person itself (an address, a relation) still does.
+/// A person stays while any plugin asserts something about them: an identifier or a field a plugin
+/// added counts like an address. What the deleting plugin asserted goes.
 #[tokio::test]
-async fn an_added_identifier_does_not_keep_a_deleted_person() {
+async fn a_deleted_person_stays_while_another_plugin_identifies_or_describes_them() {
     let fx = Fx::new().await;
-    let p = fx.person(1, "Ada");
+    let (user, field, alone) = (fx.person(1, "Ada"), fx.person(2, "Bea"), fx.person(3, "Cy"));
     let mut tx = fx.begin().await;
-    Fx::crm().upsert_person(&mut tx, &p).await.unwrap();
+    for (p, email) in [
+        (&user, "ada@alpha.example"),
+        (&field, "bea@alpha.example"),
+        (&alone, "cy@alpha.example"),
+    ] {
+        Fx::crm().upsert_person(&mut tx, p).await.unwrap();
+        Fx::crm()
+            .assert_identifier(&mut tx, &fx.email(p.id, email, AssertionMethod::Form))
+            .await
+            .unwrap();
+    }
     tx.commit().await.unwrap();
-    put(&fx, &[place(USER, "eu:u1", None, Some(p.id))])
+    // The third person had both once; the plugin says nothing about them now.
+    for (value, p) in [("eu:u1", &user), ("eu:u3", &alone)] {
+        put(&fx, &[place(USER, value, None, Some(p.id))])
+            .await
+            .unwrap();
+    }
+    for p in [&field, &alone] {
+        write(&fx, p.id, json!({"fxdep.score": 5})).await.unwrap();
+    }
+    put(&fx, &[place(USER, "eu:u3", Some(alone.id), None)])
         .await
         .unwrap();
-    write(&fx, p.id, json!({"fxdep.score": 5})).await.unwrap();
-    let mut deleted = p.clone();
-    deleted.status = PersonStatus::Trashed;
+    write(&fx, alone.id, json!({"fxdep.score": null}))
+        .await
+        .unwrap();
 
+    // The preview of removing the CRM counts them the same way.
+    let counts = fx.reader().purge_counts(&fx.cx, "crm").await.unwrap();
+    assert_eq!((counts.people_kept, counts.people_deleted), (2, 1));
+
+    let mut outcomes = Vec::new();
     let mut tx = fx.begin().await;
-    Fx::other()
-        .assert_identifier(
-            &mut tx,
-            &fx.email(p.id, "ada@alpha.example", AssertionMethod::Form),
+    for p in [&user, &field, &alone] {
+        let mut deleted = p.clone();
+        deleted.status = PersonStatus::Trashed;
+        deleted.standard.deleted_at = Some(fx.cx.now());
+        outcomes.push(Fx::crm().trash_person(&mut tx, &deleted).await.unwrap());
+    }
+    tx.commit().await.unwrap();
+    assert_eq!(
+        outcomes,
+        [
+            TrashOutcome::Kept,
+            TrashOutcome::Kept,
+            TrashOutcome::Trashed
+        ]
+    );
+    assert_eq!(held(&fx, user.id).await, [("eu:u1".to_owned(), true)]);
+    for p in [&user, &field] {
+        assert_eq!(fx.sources("person", p.id).await, ["fxdep"]);
+    }
+    let emails: Vec<String> = sqlx::query_scalar(
+        "SELECT value_norm FROM directory.identifier WHERE kind = 'email' AND valid_to IS NULL",
+    )
+    .fetch_all(fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(emails, ["cy@alpha.example"], "only the trash keeps a value");
+
+    // Neither the trash rule nor the CRM's own purge takes the two people.
+    let past: wrapt_core::Timestamp = "2027-06-01T00:00:00Z".parse().unwrap();
+    let cx = PrivacyCtx::system(
+        "directory",
+        fx.cx.clock().clone(),
+        LegalHolds::default(),
+        None,
+    );
+    wrapt_directory::DirectoryPrivacyHandler::new(fx.test.db().clone())
+        .expire(
+            &cx,
+            &Cutoffs {
+                now: past,
+                before: [("directory.person_trash".to_owned(), past)].into(),
+                holds: LegalHolds::default(),
+            },
         )
         .await
         .unwrap();
-    let kept = Fx::crm().trash_person(&mut tx, &deleted).await.unwrap();
-    assert_eq!(kept, TrashOutcome::Kept);
-    tx.rollback().await.unwrap();
-
+    let left = || async {
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM directory.person ORDER BY number")
+            .fetch_all(fx.test.admin())
+            .await
+            .unwrap()
+    };
+    assert_eq!(left().await, [user.id, field.id]);
     let mut tx = fx.begin().await;
-    let out = Fx::crm().trash_person(&mut tx, &deleted).await.unwrap();
+    Fx::crm().purge_source(&mut tx).await.unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(out, TrashOutcome::Trashed);
+    assert_eq!(left().await, [user.id, field.id]);
 }
 
 #[tokio::test]
