@@ -52,4 +52,16 @@ pub trait BackfillCandidates: Send + Sync {
         after: Option<&str>,
         limit: u32,
     ) -> Result<BackfillPage, DirectoryError>;
+
+    /// Whether the list still has `candidate`: since it was read, the record may have become
+    /// private, or was deleted, purged or erased. The Directory asks in `tx`, the transaction in
+    /// the plugin's schema that creates the record next, before it takes a lock of its own there.
+    /// The answer has to hold until `tx` ends: take the lock the plugin's erasure takes, or lock
+    /// the rows. `false` counts the record as kept out and creates nothing.
+    async fn still_listed(
+        &self,
+        cx: &Ctx,
+        tx: &mut (dyn std::any::Any + Send),
+        candidate: &BackfillCandidate,
+    ) -> Result<bool, DirectoryError>;
 }

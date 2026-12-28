@@ -354,10 +354,13 @@ impl DirectoryWriter {
             .map_err(finish)
     }
 
-    /// Creates one record of a run and moves the run on, in the plugin's transaction `tx`.
+    /// Creates one record of a run, if `list` still has it, and moves the run on, in the plugin's
+    /// transaction `tx`.
     pub(crate) async fn backfill_one(
         &self,
+        cx: &wrapt_core::Ctx,
         tx: &mut Tx,
+        list: &dyn wrapt_directory_api::BackfillCandidates,
         step: &crate::backfill::Step<'_>,
     ) -> Result<crate::backfill::Met, DirectoryError> {
         let config = self
@@ -369,6 +372,9 @@ impl DirectoryWriter {
         if !self.plugin_on(any, Plugins::Wait).await? {
             return Ok(crate::backfill::Met::Off);
         }
+        if !list.still_listed(cx, any, step.candidate).await? {
+            return self.backfill_pass(tx, step).await;
+        }
         erasure_shared(any).await?;
         scoped!(self, any, true, |scope, _c, who| crate::backfill::one(
             graph,
@@ -377,6 +383,21 @@ impl DirectoryWriter {
             scope,
             &who,
             step
+        )
+        .await)
+    }
+
+    /// Counts one record of a run as kept out and moves the run on.
+    pub(crate) async fn backfill_pass(
+        &self,
+        tx: &mut Tx,
+        step: &crate::backfill::Step<'_>,
+    ) -> Result<crate::backfill::Met, DirectoryError> {
+        let any: &mut (dyn Any + Send) = tx;
+        scoped!(self, any, true, |scope, _c, _who| crate::backfill::count(
+            scope,
+            step,
+            crate::backfill::Met::Excluded
         )
         .await)
     }

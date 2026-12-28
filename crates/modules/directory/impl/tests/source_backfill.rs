@@ -15,6 +15,7 @@ use support::sources::{Installed, PAYERS, VISITORS, World, declared};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::ManualClock;
+use wrapt_db::Tx;
 use wrapt_directory::{
     BackfillSource, BackfillSources, DirectoryHttp, DirectoryHttpDeps, source_backfill_job,
 };
@@ -44,6 +45,9 @@ impl PluginLabels for Installed {
 /// What the list does when it is asked for the page after a place.
 type OnPage = Arc<dyn Fn(Option<&str>) -> Result<(), DirectoryError> + Send + Sync>;
 
+/// Whether the list still has the record at a place.
+type Still = Arc<dyn Fn(&str) -> Result<bool, DirectoryError> + Send + Sync>;
+
 /// What a plugin has from before: addresses for the visitors, domains for the payers, two to a
 /// page.
 struct List {
@@ -52,6 +56,7 @@ struct List {
     values: Mutex<Vec<String>>,
     outside_retention: u64,
     on_page: Mutex<OnPage>,
+    still: Mutex<Still>,
     asked: AtomicU32,
 }
 
@@ -117,6 +122,19 @@ impl BackfillCandidates for List {
             next,
         })
     }
+
+    async fn still_listed(
+        &self,
+        _: &Ctx,
+        tx: &mut (dyn std::any::Any + Send),
+        candidate: &BackfillCandidate,
+    ) -> Result<bool, DirectoryError> {
+        // The transaction of the record, in the plugin's own schema.
+        let tx = tx.downcast_mut::<Tx>().unwrap();
+        assert_eq!(*tx.schema(), support::CALLER);
+        let still = Arc::clone(&self.still.lock().unwrap());
+        still(&candidate.cursor)
+    }
 }
 
 struct Api {
@@ -138,6 +156,7 @@ impl Api {
                 values: Mutex::new(values.iter().map(|v| (*v).to_owned()).collect()),
                 outside_retention: 3,
                 on_page: Mutex::new(Arc::new(|_| Ok(()))),
+                still: Mutex::new(Arc::new(|_| Ok(true))),
                 asked: AtomicU32::new(0),
             })
         };
@@ -324,6 +343,10 @@ impl Api {
         f: impl Fn(Option<&str>) -> Result<(), DirectoryError> + Send + Sync + 'static,
     ) {
         *self.visitors.on_page.lock().unwrap() = Arc::new(f);
+    }
+
+    fn still(&self, f: impl Fn(&str) -> Result<bool, DirectoryError> + Send + Sync + 'static) {
+        *self.visitors.still.lock().unwrap() = Arc::new(f);
     }
 }
 
@@ -705,6 +728,56 @@ async fn an_erasure_after_the_preview_is_respected() {
     );
     let ada = "SELECT count(*) FROM directory.identifier WHERE value_norm = 'ada@new.example'";
     assert_eq!(api.w.fx.count(ada).await, 0);
+}
+
+/// A record that left the plugin's list after the page was read is kept out: the plugin says so in
+/// the transaction that would create it.
+#[tokio::test]
+async fn a_record_that_left_the_list_is_not_created() {
+    let api = Api::new(
+        &["ada@new.example", "bo@new.example", "cy@new.example"],
+        &[],
+    )
+    .await;
+    let run = api.start(VISITORS).await;
+    api.still(|place| Ok(place != "1"));
+    api.run_jobs().await;
+    let run = api.run(&run["id"]).await;
+    assert_eq!(run["state"], "finished", "{run}");
+    assert_eq!(
+        numbers(&run, ["created", "erased", "known", "excluded"]),
+        [2, 0, 0, 1]
+    );
+    let bo = "SELECT count(*) FROM directory.identifier WHERE value_norm = 'bo@new.example'";
+    assert_eq!(api.w.fx.count(bo).await, 0);
+}
+
+/// A record the Directory refuses is kept out and the others go on. A failure of a store is none
+/// of the record's: the run waits and goes on with the same record.
+#[tokio::test]
+async fn a_record_that_is_refused_does_not_hold_the_others_up() {
+    let api = Api::new(
+        &["ada@new.example", "bo@new.example", "cy@new.example"],
+        &[],
+    )
+    .await;
+    let run = api.start(VISITORS).await;
+    let asked = Arc::new(AtomicU32::new(0));
+    let counted = Arc::clone(&asked);
+    api.still(move |place| match place {
+        "0" => Err(DirectoryError::Invalid("no such record".to_owned())),
+        "1" => Err(DirectoryError::Refused("a conflict".to_owned())),
+        _ if counted.fetch_add(1, Ordering::SeqCst) < 4 => Err(DirectoryError::Unavailable),
+        _ => Ok(true),
+    });
+    api.run_jobs().await;
+    let run = api.run(&run["id"]).await;
+    assert_eq!(run["state"], "finished", "{run}");
+    assert_eq!(
+        numbers(&run, ["created", "erased", "known", "excluded"]),
+        [1, 0, 0, 2]
+    );
+    assert_eq!(asked.load(Ordering::SeqCst), 5);
 }
 
 /// A list that cannot be read ends the run as failed after the job's last attempt, and the

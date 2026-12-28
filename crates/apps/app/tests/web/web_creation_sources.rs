@@ -11,7 +11,7 @@ use wrapt_core::time::Clock;
 use wrapt_crm_api::{EraseMode, SubjectIdentifiers};
 use wrapt_jobs::JobError;
 
-use crate::support::sources::{Admin, counts, held, made, made_of, serve};
+use crate::support::sources::{Admin, after_the_list, counts, held, made, made_of, serve};
 use crate::web_identification::{World, form_traits};
 
 const SIGNUPS: &str = "web-analytics.product_signups";
@@ -400,4 +400,35 @@ async fn earlier_signups_and_visitors_are_added_by_a_back_fill() {
     .unwrap();
     assert_eq!(audit.len(), 4);
     assert!(audit.iter().all(|d| !d.to_string().contains('@')));
+}
+
+/// A visitor whose identity is gone from Analytics after the back-fill read its list is not added.
+#[tokio::test]
+async fn a_visitor_whose_identity_is_gone_is_not_added_by_a_back_fill() {
+    let Some((w, admin)) = world("web_sources_gone").await else {
+        return;
+    };
+    w.now();
+    w.visits("vic", "vic@visitor.example").await;
+    w.visits("gus", "gus@visitor.example").await;
+    w.visits("ned", "ned@visitor.example").await;
+    w.hands_over().await;
+    w.wait(11);
+    admin.switch(VISITORS, true).await;
+    let preview = admin.preview(VISITORS).await;
+    assert_eq!(counts(&preview), [3, 0, 0, 0, 0], "{preview}");
+    let run = admin.start(VISITORS, &preview).await;
+    after_the_list(&w.t, w.settle(), async {
+        for sql in [
+            "DELETE FROM analytics.person WHERE user_id = 'gus'",
+            "UPDATE analytics.person SET email = 'other@visitor.example' WHERE user_id = 'ned'",
+        ] {
+            sqlx::query(sql).execute(w.t.test.admin()).await.unwrap();
+        }
+    })
+    .await;
+    let run = admin.run(&run).await;
+    assert_eq!(run["state"], "finished", "{run}");
+    assert_eq!(counts(&run), [1, 0, 0, 2]);
+    assert_eq!(made_of(&w.t).await, ["vic@visitor.example"]);
 }

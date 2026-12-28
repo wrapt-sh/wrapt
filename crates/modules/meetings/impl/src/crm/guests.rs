@@ -94,13 +94,61 @@ pub async fn earlier_guests(
     after: Option<&str>,
     limit: u32,
 ) -> Result<EarlierGuests, MeetingsError> {
-    page(deps, cx, after, limit).await.map_err(|e| match e {
+    page(deps, cx, after, limit).await.map_err(unread)
+}
+
+/// Whether `email` is still the guest at `place` of [`earlier_guests`], of a meeting the source
+/// takes: not private, deleted or purged since. `tx` is a transaction in the schema of Meetings;
+/// the meeting and the guest stay as they are until it ends.
+///
+/// # Errors
+/// `place` is no place of that list, or a store failure.
+pub async fn is_earlier_guest(
+    tx: &mut Tx,
+    place: &str,
+    email: &str,
+) -> Result<bool, MeetingsError> {
+    still_there(tx, place, email).await.map_err(unread)
+}
+
+fn unread(error: Failure) -> MeetingsError {
+    match error {
         Failure::Meetings(e) => e,
         e => {
             tracing::warn!(error = %e, "the guests of earlier meetings could not be read");
             MeetingsError::Unavailable
         }
-    })
+    }
+}
+
+async fn still_there(tx: &mut Tx, place: &str, email: &str) -> Result<bool, Failure> {
+    let (meeting, participant) = guest_at(place)?;
+    let row: Option<MeetingRow> =
+        sqlx::query_as("SELECT * FROM meetings.meeting WHERE id = $1 FOR SHARE")
+            .bind(meeting)
+            .fetch_optional(&mut **tx)
+            .await?;
+    if !row.is_some_and(|m| taken(&m)) {
+        return Ok(false);
+    }
+    let there: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM meetings.participant WHERE id = $1 AND meeting_id = $2 AND email = $3 \
+           AND NOT internal AND NOT is_room FOR SHARE",
+    )
+    .bind(participant)
+    .bind(meeting)
+    .bind(email)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(there.is_some())
+}
+
+/// The meeting and the participant of a place in the list.
+fn guest_at(place: &str) -> Result<(Uuid, Uuid), Failure> {
+    place
+        .split_once(':')
+        .and_then(|(m, p)| Some((m.parse().ok()?, p.parse().ok()?)))
+        .ok_or(Failure::Invalid("no place in the list of guests"))
 }
 
 async fn page(
@@ -110,13 +158,7 @@ async fn page(
     limit: u32,
 ) -> Result<EarlierGuests, Failure> {
     ensure_enabled(&deps.settings, cx.principal())?;
-    let after: Option<(Uuid, Uuid)> = after
-        .map(|a| {
-            a.split_once(':')
-                .and_then(|(m, p)| Some((m.parse().ok()?, p.parse().ok()?)))
-                .ok_or(Failure::Invalid("no place in the list of guests"))
-        })
-        .transpose()?;
+    let after = after.map(guest_at).transpose()?;
     let cutoff = TRANSCRIPTS_KEPT.cutoff_from(cx.now());
     let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await?;
     let rows: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(

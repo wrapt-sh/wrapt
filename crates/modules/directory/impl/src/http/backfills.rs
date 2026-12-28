@@ -72,7 +72,8 @@ pub(crate) struct DirectoryBackfill {
     pub(crate) erased: i64,
     /// How many were known already.
     pub(crate) known: i64,
-    /// How many had an address or a domain that is never added.
+    /// How many had an address or a domain that is never added, are gone since the preview, or
+    /// could not be added.
     pub(crate) excluded: i64,
 }
 

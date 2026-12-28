@@ -11,7 +11,7 @@ use wrapt_jobs::JobDraft;
 use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 
 use crate::revenue_plugin_clickhouse::{W, world};
-use crate::support::sources::{Admin, counts, held, isolate, made, serve};
+use crate::support::sources::{Admin, after_the_list, counts, held, isolate, made, made_of, serve};
 
 const PAYING: &str = "revenue.paying_customers";
 
@@ -394,4 +394,49 @@ async fn earlier_paying_customers_are_added_by_a_back_fill() {
     .unwrap();
     assert_eq!(project, other);
     assert_eq!(w.link("cus_ida").await, mapped("Ida Island"));
+}
+
+/// A customer erased after the back-fill read its list creates nothing, and one that stopped
+/// paying neither: the job asks again for each, under the lock an erasure takes.
+#[tokio::test]
+async fn an_erased_customer_is_not_added_by_a_back_fill_that_is_under_way() {
+    let Some(w) = world("rev_sources_erased").await else {
+        return;
+    };
+    let t = &w.api.t;
+    w.settles().await;
+    serve(t).await;
+    let admin = Admin::new(t).await;
+    sqlx::query("UPDATE revenue.customer_state SET mrr_cents = 0")
+        .execute(t.test.admin())
+        .await
+        .unwrap();
+    let pays = (12_000, "paying");
+    let named = |name: &str, email: &str| json!({"name": name, "email": email});
+    w.customer("cus_a", named("Kite Works", "ops@kite-works.example"), pays)
+        .await;
+    w.customer("cus_b", named("Erased", "e@erased-co.example"), pays)
+        .await;
+    w.customer("cus_c", named("Left", "l@left-co.example"), pays)
+        .await;
+    w.wait();
+    admin.switch(PAYING, true).await;
+    let preview = admin.preview(PAYING).await;
+    assert_eq!(counts(&preview), [3, 0, 0, 0, 0], "{preview}");
+    let run = admin.start(PAYING, &preview).await;
+    after_the_list(t, w.settles(), async {
+        for sql in [
+            "INSERT INTO revenue.privacy_tombstone (source_id, stripe_customer_id, salt) \
+             SELECT id, 'cus_b', '\\x00' FROM revenue.source WHERE key = 'demo'",
+            "UPDATE revenue.customer_state SET status = 'churned', mrr_cents = 0 \
+             WHERE stripe_customer_id = 'cus_c'",
+        ] {
+            sqlx::query(sql).execute(t.test.admin()).await.unwrap();
+        }
+    })
+    .await;
+    let run = admin.run(&run).await;
+    assert_eq!(run["state"], "finished", "{run}");
+    assert_eq!(counts(&run), [1, 0, 0, 2]);
+    assert_eq!(made_of(t).await, ["kite-works.example"]);
 }

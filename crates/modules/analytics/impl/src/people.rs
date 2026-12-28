@@ -13,7 +13,7 @@ use sqlx::Row;
 use uuid::Uuid;
 use wrapt_analytics_api::{
     AnalyticsError, ArrivedPerson, EarlierPage, EarlierPersons, IDENTIFICATIONS_MAX,
-    Identification, IdentifiedVia, KnownPersons, PersonCard, PersonDirectory, Touch,
+    Identification, IdentifiedVia, KeptAddress, KnownPersons, PersonCard, PersonDirectory, Touch,
     canonical_email,
 };
 use wrapt_authz::Action;
@@ -574,6 +574,41 @@ impl PersonDirectory for Service {
             outside_retention,
             next,
         })
+    }
+
+    async fn kept_addresses(
+        &self,
+        cx: &Ctx,
+        emails: &[String],
+    ) -> Result<Vec<KeptAddress>, AnalyticsError> {
+        if !cx.principal().is_system() {
+            return Err(AnalyticsError::Forbidden);
+        }
+        let asked: Vec<(&String, String)> = emails
+            .iter()
+            .filter_map(|e| Some((e, canonical_email(e)?)))
+            .collect();
+        let mut tx = self.begin(cx).await?;
+        let rows: Vec<(String, Uuid)> =
+            sqlx::query_as("SELECT email, person_id FROM analytics.person WHERE email = ANY($1)")
+                .bind(asked.iter().map(|a| a.1.as_str()).collect::<Vec<_>>())
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(unavailable)?;
+        let mut persons: HashMap<String, Vec<Uuid>> = HashMap::new();
+        for (email, person) in rows {
+            persons.entry(email).or_default().push(person);
+        }
+        Ok(asked
+            .into_iter()
+            .flat_map(|(email, canonical)| {
+                let kept = persons.get(&canonical).map(Vec::as_slice).unwrap_or(&[]);
+                kept.iter().map(|person_id| KeptAddress {
+                    email: email.clone(),
+                    person_id: *person_id,
+                })
+            })
+            .collect())
     }
 }
 

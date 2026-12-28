@@ -139,6 +139,15 @@ pub struct EarlierPage {
     pub next: Option<Uuid>,
 }
 
+/// An address Analytics keeps, and a person that has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptAddress {
+    /// The address as the caller wrote it.
+    pub email: String,
+    /// The person, a merged one too.
+    pub person_id: Uuid,
+}
+
 /// The most records one `identifications` page returns.
 pub const IDENTIFICATIONS_MAX: u32 = 500;
 
@@ -146,7 +155,7 @@ pub const IDENTIFICATIONS_MAX: u32 = 500;
 ///
 /// `persons` and `person_by_email` need `dc:analytics.pii` or the system principal and answer
 /// [`AnalyticsError::Forbidden`] otherwise; `identifications` is the system principal only. The
-/// `analytics.enabled` gate applies to all three.
+/// `analytics.enabled` gate applies to all of them but `kept_addresses`.
 #[async_trait]
 pub trait PersonDirectory: Send + Sync {
     /// Persons by id (merged persons are answered by their survivor, once).
@@ -214,4 +223,16 @@ pub trait PersonDirectory: Send + Sync {
         after: Option<Uuid>,
         limit: u32,
     ) -> Result<EarlierPage, AnalyticsError>;
+
+    /// Which of `emails` a person still has, in any namespace. An address that is not answered is
+    /// not kept any more, by whatever ended it: the retention rule with its exceptions, an
+    /// erasure or a purge. Answers while Analytics is off too, because its retention goes on.
+    ///
+    /// # Errors
+    /// Forbidden (not the system principal) or a store failure.
+    async fn kept_addresses(
+        &self,
+        cx: &Ctx,
+        emails: &[String],
+    ) -> Result<Vec<KeptAddress>, AnalyticsError>;
 }

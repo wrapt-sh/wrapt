@@ -11,7 +11,7 @@ use wrapt_jobs::JobDraft;
 use wrapt_projects_api::DEFAULT_PROJECT_ID;
 use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 
-use crate::support::sources::{Admin, counts, held, isolate, made, made_of, serve};
+use crate::support::sources::{Admin, after_the_list, counts, held, isolate, made, made_of, serve};
 use crate::support::{MAYA, TestApp, app_with, load_fixture_people, sync_jobs};
 
 const GUESTS: &str = "meetings.guests";
@@ -375,4 +375,53 @@ async fn earlier_guests_are_added_by_a_back_fill() {
     assert_eq!(people[0].value, "sam@stranger.example");
     assert_eq!(people[0].evidence, json!({"meeting": "M-9002"}));
     assert_eq!(held(&w.t).await.0, before.0 + 1);
+}
+
+/// A meeting that became private, was deleted or lost a guest after the back-fill read its list
+/// gives nobody.
+#[tokio::test]
+async fn a_guest_is_not_added_by_a_back_fill_once_the_meeting_is_closed_to_it() {
+    let w = world().await;
+    let mut meetings = Vec::new();
+    for (key, guest) in [
+        (9001, "ann@stranger.example"),
+        (9002, "pip@stranger.example"),
+        (9003, "del@stranger.example"),
+        (9004, "gus@stranger.example"),
+    ] {
+        meetings.push(w.matched(w.meeting(key), &[guest]).await);
+    }
+    w.t.clock.advance(jiff::SignedDuration::from_mins(5));
+    w.admin.switch(GUESTS, true).await;
+    let preview = w.admin.preview(GUESTS).await;
+    assert_eq!(counts(&preview), [4, 0, 0, 0, 0], "{preview}");
+    let run = w.admin.start(GUESTS, &preview).await;
+    after_the_list(&w.t, w.settle(), async {
+        for (sql, meeting) in [
+            (
+                "UPDATE meetings.meeting SET privacy = 'private' WHERE id = $1",
+                1,
+            ),
+            (
+                "UPDATE meetings.meeting SET deleted_at = now() WHERE id = $1",
+                2,
+            ),
+            (
+                "DELETE FROM meetings.participant WHERE meeting_id = $1 AND NOT internal",
+                3,
+            ),
+        ] {
+            let done = sqlx::query(sql)
+                .bind(meetings[meeting])
+                .execute(w.t.test.admin())
+                .await
+                .unwrap();
+            assert_eq!(done.rows_affected(), 1, "{sql}");
+        }
+    })
+    .await;
+    let run: Value = w.admin.run(&run).await;
+    assert_eq!(run["state"], "finished", "{run}");
+    assert_eq!(counts(&run), [1, 0, 0, 3]);
+    assert_eq!(made_of(&w.t).await, ["ann@stranger.example"]);
 }

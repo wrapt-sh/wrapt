@@ -20232,7 +20232,8 @@ export interface components {
       erased: number;
       /**
        * Format: int64
-       * @description How many had an address or a domain that is never added.
+       * @description How many had an address or a domain that is never added, are gone since the preview, or
+       *     could not be added.
        */
       excluded: number;
       finished_at?: components['schemas']['Timestamp'] | null;

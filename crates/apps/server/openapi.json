@@ -68574,7 +68574,7 @@
           "excluded": {
             "type": "integer",
             "format": "int64",
-            "description": "How many had an address or a domain that is never added."
+            "description": "How many had an address or a domain that is never added, are gone since the preview, or\ncould not be added."
           },
           "finished_at": {
             "oneOf": [

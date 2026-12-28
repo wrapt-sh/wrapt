@@ -197,6 +197,23 @@ fn misplaced() -> DirectoryError {
     DirectoryError::Invalid("the place in the list is not one of this source".to_owned())
 }
 
+/// The plugin's transaction the Directory creates a record in.
+fn own(tx: &mut (dyn std::any::Any + Send)) -> Result<&mut wrapt_db::Tx, DirectoryError> {
+    tx.downcast_mut().ok_or(DirectoryError::NotATransaction)
+}
+
+fn unread(error: &dyn std::fmt::Display) -> DirectoryError {
+    tracing::warn!(%error, "creation source: an earlier record could not be read again");
+    DirectoryError::Unavailable
+}
+
+fn address_of(request: &BackfillRequest) -> Option<&str> {
+    match request {
+        BackfillRequest::Person(person) => Some(&person.email),
+        BackfillRequest::Organization(_) => None,
+    }
+}
+
 /// The visitors Analytics knows from before the switch.
 struct EarlierVisitors {
     source: VisitorSource,
@@ -268,6 +285,28 @@ impl BackfillCandidates for EarlierVisitors {
             next: page.next.map(|id| id.to_string()),
         })
     }
+
+    async fn still_listed(
+        &self,
+        cx: &Ctx,
+        _: &mut (dyn std::any::Any + Send),
+        candidate: &BackfillCandidate,
+    ) -> Result<bool, DirectoryError> {
+        // The identities are in another plugin's tables. One that ends right after this answer
+        // leaves the person to the job that ends the statements of a visitor.
+        let (Some(person), Some(email)) = (
+            place(Some(&candidate.cursor))?,
+            address_of(&candidate.request),
+        ) else {
+            return Ok(false);
+        };
+        let kept = self
+            .persons
+            .kept_addresses(cx, &[email.to_owned()])
+            .await
+            .map_err(|error| unread(&error))?;
+        Ok(kept.iter().any(|k| k.person_id == person))
+    }
 }
 
 /// The guests of the meetings that were matched before the switch.
@@ -328,6 +367,20 @@ impl BackfillCandidates for EarlierGuests {
             next: page.next,
         })
     }
+
+    async fn still_listed(
+        &self,
+        _: &Ctx,
+        tx: &mut (dyn std::any::Any + Send),
+        candidate: &BackfillCandidate,
+    ) -> Result<bool, DirectoryError> {
+        let Some(email) = address_of(&candidate.request) else {
+            return Ok(false);
+        };
+        wrapt_meetings::is_earlier_guest(own(tx)?, &candidate.cursor, email)
+            .await
+            .map_err(|error| unread(&error))
+    }
 }
 
 /// The customers that paid before the switch and have no company.
@@ -369,5 +422,16 @@ impl BackfillCandidates for EarlierPaying {
             outside_retention: 0,
             next: page.next,
         })
+    }
+
+    async fn still_listed(
+        &self,
+        _: &Ctx,
+        tx: &mut (dyn std::any::Any + Send),
+        candidate: &BackfillCandidate,
+    ) -> Result<bool, DirectoryError> {
+        wrapt_revenue::is_earlier_paying_customer(own(tx)?, &candidate.cursor)
+            .await
+            .map_err(|error| unread(&error))
     }
 }

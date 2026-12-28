@@ -28,7 +28,7 @@ pub enum DirectoryError {
     #[error("the directory is not available")]
     Unavailable,
     /// The caller's transaction lost a serialization race or a deadlock (SQLSTATE `40001` or
-    /// `40P01`) and is aborted. The caller rolls it back and may run the whole transaction again;
+    /// `40P01`), or met a change of the plugins that is under way (`55P03`). The caller rolls it back and may run the whole transaction again;
     /// nothing in it may be retried on its own. The text is the SQLSTATE.
     #[error("transient database conflict: {0}")]
     Transient(String),
@@ -38,8 +38,8 @@ pub enum DirectoryError {
 }
 
 impl DirectoryError {
-    /// Whether running the caller's whole transaction again can succeed (a deadlock or a
-    /// serialization failure).
+    /// Whether running the caller's whole transaction again can succeed (a deadlock, a
+    /// serialization failure or a lock that was not free).
     #[must_use]
     pub const fn is_transient(&self) -> bool {
         matches!(self, Self::Transient(_))

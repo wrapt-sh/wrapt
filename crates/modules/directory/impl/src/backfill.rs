@@ -16,7 +16,7 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 use wrapt_core::time::Clock;
-use wrapt_core::{Ctx, Timestamp};
+use wrapt_core::{Ctx, ErrorCode, Timestamp};
 use wrapt_db::{Db, Schema, Tx};
 use wrapt_directory_api::{
     BackfillCandidate, BackfillCandidates, BackfillRequest, CreationPolicy, DirectoryError,
@@ -75,10 +75,13 @@ pub(crate) enum Met {
     /// The mark of an erased person.
     Erased,
     /// A rule that keeps the address or the domain out (free mail, disposable, internal,
-    /// ignored), or no address at all.
+    /// ignored), no address at all, a record the plugin does not list any more, or one the
+    /// Directory refuses.
     Excluded,
     /// The source is switched off.
     Off,
+    /// Another worker has the run, or it is over: what this one did is taken back.
+    Overtaken,
 }
 
 impl Met {
@@ -123,7 +126,7 @@ impl Counts {
             Met::Known => self.known += 1,
             Met::Erased => self.erased += 1,
             Met::Excluded => self.excluded += 1,
-            Met::Off => {}
+            Met::Off | Met::Overtaken => {}
         }
     }
 
@@ -206,6 +209,11 @@ pub(crate) async fn one(
     if met == Met::Off {
         return Ok(met);
     }
+    count(tx, step, met).await
+}
+
+/// Counts what the record of `step` met and moves the run on, in the transaction that wrote it.
+pub(crate) async fn count(tx: &mut Tx, step: &Step<'_>, met: Met) -> Done<Met> {
     let mut counts = Counts::default();
     counts.add(met);
     let moved = sqlx::query(
@@ -223,13 +231,22 @@ pub(crate) async fn one(
     .bind(counts.excluded)
     .execute(&mut **tx)
     .await?;
-    if moved.rows_affected() == 0 {
-        // Another worker has this run, or it is over: what this one did is taken back.
-        return Err(Fail::Dir(DirectoryError::Refused(
-            "the back-fill moved on".to_owned(),
-        )));
+    Ok(if moved.rows_affected() == 0 {
+        Met::Overtaken
+    } else {
+        met
+    })
+}
+
+/// Whether `error`, which stayed after the last try, is the record's own: the next one can go
+/// on. Any other is a failure of the platform, which the whole run waits for.
+fn is_the_records(error: &DirectoryError) -> bool {
+    match error {
+        DirectoryError::Invalid(_) | DirectoryError::Refused(_) => true,
+        // A value that is taken, and that no search finds.
+        DirectoryError::Internal(code) => code == ErrorCode::Conflict.as_str(),
+        _ => false,
     }
-    Ok(met)
 }
 
 /// The source and the arrival a request names.
@@ -595,7 +612,7 @@ impl Handler {
         tx.commit().await.map_err(|e| db_error(&e))
     }
 
-    /// Creates one record in its own transaction.
+    /// Creates one record in its own transaction, or passes over one that cannot be created.
     async fn step(
         &self,
         cx: &Ctx,
@@ -607,10 +624,16 @@ impl Handler {
             let mut tx = Tx::begin(&self.db, source.schema.clone(), cx)
                 .await
                 .map_err(|e| db_error(&e))?;
-            let error = match source.writer.backfill_one(&mut tx, step).await {
-                Ok(Met::Off) => {
+            let list = source.candidates.as_ref();
+            let done = if attempt <= TRIES {
+                source.writer.backfill_one(cx, &mut tx, list, step).await
+            } else {
+                source.writer.backfill_pass(&mut tx, step).await
+            };
+            let error = match done {
+                Ok(met @ (Met::Off | Met::Overtaken)) => {
                     let _ = tx.rollback().await;
-                    return Ok(Met::Off);
+                    return Ok(met);
                 }
                 Ok(met) => match tx.commit().await {
                     Ok(()) => return Ok(met),
@@ -621,10 +644,16 @@ impl Handler {
                     error
                 }
             };
-            // Somebody else took the address, the domain or the run in this moment: the next try
-            // finds what they did. Anything else fails again.
-            if attempt >= TRIES {
+            // Somebody else took the address or the domain in this moment: the next try finds
+            // what they did. Anything else fails again.
+            if attempt > TRIES || attempt == TRIES && !is_the_records(&error) {
                 return Err(error);
+            }
+            if attempt == TRIES {
+                tracing::warn!(
+                    backfill = %step.run, place = step.candidate.cursor, %error,
+                    "directory: a record of a back-fill is passed over"
+                );
             }
             attempt += 1;
         }
@@ -659,8 +688,12 @@ impl Handler {
                     before: place.as_deref(),
                     candidate,
                 };
-                if self.step(cx, source, &step).await.map_err(|e| again(&e))? == Met::Off {
-                    return end(End::Stopped).await;
+                match self.step(cx, source, &step).await.map_err(|e| again(&e))? {
+                    Met::Off => return end(End::Stopped).await,
+                    Met::Overtaken => {
+                        return Err(JobError::retryable("another worker has the back-fill"));
+                    }
+                    _ => {}
                 }
                 place = Some(candidate.cursor.clone());
             }

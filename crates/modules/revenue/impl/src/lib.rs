@@ -103,7 +103,7 @@ pub use ledger::{
 pub use links::{AccountMethod, CompanyMethod};
 pub use mapping::{
     EarlierPaying, MAP_CUSTOMERS, MapArgs, earlier_paying_customers, enqueue_map,
-    map_customers_job, map_customers_schedule,
+    is_earlier_paying_customer, map_customers_job, map_customers_schedule,
 };
 pub use mcp::{LateGate, mcp_tools};
 pub use metrics::{

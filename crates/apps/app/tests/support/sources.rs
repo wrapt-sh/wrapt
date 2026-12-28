@@ -115,6 +115,43 @@ impl Admin {
     }
 }
 
+/// Runs `jobs`, among them a back-fill that was started, and makes `change` after the back-fill
+/// read its list and before it creates the first record: the list is read without the lock on the
+/// plugins, and each record waits for it.
+pub fn after_the_list<'a>(
+    t: &'a TestApp,
+    jobs: impl Future<Output = ()> + 'a,
+    change: impl Future<Output = ()> + 'a,
+) -> std::pin::Pin<Box<dyn Future<Output = ()> + 'a>> {
+    Box::pin(async move {
+        let mut plugins = t.test.admin().begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('plugins.install'))")
+            .execute(&mut *plugins)
+            .await
+            .unwrap();
+        let meanwhile = async {
+            for _ in 0..200 {
+                let waits: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' \
+                   AND NOT granted AND database = \
+                     (SELECT oid FROM pg_database WHERE datname = current_database()))",
+                )
+                .fetch_one(t.test.admin())
+                .await
+                .unwrap();
+                if waits {
+                    change.await;
+                    plugins.rollback().await.unwrap();
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            panic!("no record waited");
+        };
+        tokio::join!(jobs, meanwhile);
+    })
+}
+
 /// The five counts of a preview or a run, in the order created, erased, known, excluded and (for
 /// a preview) outside retention.
 pub fn counts(shown: &Value) -> Vec<i64> {

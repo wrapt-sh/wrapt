@@ -510,21 +510,7 @@ impl Service {
         newcomer: &Newcomer,
     ) -> Result<bool, RevenueError> {
         let mut tx = self.begin_w(cx).await?;
-        sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
-            .bind(crate::archive::lock_name(source.link.id, customer))
-            .execute(&mut *tx)
-            .await
-            .map_err(unavailable)?;
-        let since: Option<Timestamp> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT s.paying_since FROM revenue.customer_state s \
-             WHERE s.source_id = $1 AND s.stripe_customer_id = $2 AND {PAYS}"
-        )))
-        .bind(source.link.id)
-        .bind(customer)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(unavailable)?;
-        let made = match since {
+        let made = match paying_since(&mut tx, source.link.id, customer).await? {
             Some(since) => {
                 let customer = PayingCustomer {
                     project: source.project,
@@ -929,14 +915,49 @@ pub async fn earlier_paying_customers(
     if !service.enabled(cx) {
         return Err(RevenueError::Unavailable);
     }
-    let after = after
-        .map(|a| {
-            a.split_once(':')
-                .and_then(|(s, c)| Some((s.parse().ok()?, c.to_owned())))
-                .ok_or(RevenueError::Unavailable)
-        })
-        .transpose()?;
+    let after = after.map(customer_at).transpose()?;
     service.earlier_page(cx, after, limit).await
+}
+
+/// Whether the customer at `place` of [`earlier_paying_customers`] still pays and is not erased.
+/// `tx` is a transaction in Revenue's schema; an erasure of the customer waits until it ends.
+///
+/// # Errors
+/// [`RevenueError::Unavailable`] for a place of another list or on a store failure.
+pub async fn is_earlier_paying_customer(tx: &mut Tx, place: &str) -> Result<bool, RevenueError> {
+    let (source, customer) = customer_at(place)?;
+    Ok(paying_since(tx, source, &customer).await?.is_some())
+}
+
+/// The source and the customer of a place in the list.
+fn customer_at(place: &str) -> Result<(Uuid, String), RevenueError> {
+    place
+        .split_once(':')
+        .and_then(|(source, customer)| Some((source.parse().ok()?, customer.to_owned())))
+        .ok_or(RevenueError::Unavailable)
+}
+
+/// Since when `customer` has paid, if it does and is not erased. Takes the customer's lock shared,
+/// so an erasure waits until `tx` ends.
+async fn paying_since(
+    tx: &mut Tx,
+    source: Uuid,
+    customer: &str,
+) -> Result<Option<Timestamp>, RevenueError> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+        .bind(crate::archive::lock_name(source, customer))
+        .execute(&mut **tx)
+        .await
+        .map_err(unavailable)?;
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT s.paying_since FROM revenue.customer_state s \
+         WHERE s.source_id = $1 AND s.stripe_customer_id = $2 AND {PAYS}"
+    )))
+    .bind(source)
+    .bind(customer)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(unavailable)
 }
 
 fn evidence(sides: &LinkSides, edit: &Edit) -> Value {
