@@ -525,6 +525,19 @@ pub async fn serve(
     app: HttpApp,
     token: CancellationToken,
 ) -> Result<(), String> {
+    serve_router(listener, Router::new().fallback_service(app), token).await
+}
+
+/// [`serve`] for the public listener: the app behind the collector's routes
+/// ([`crate::collector::front`]).
+///
+/// # Errors
+/// The server's I/O error, as text.
+pub async fn serve_router(
+    listener: TcpListener,
+    app: Router,
+    token: CancellationToken,
+) -> Result<(), String> {
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

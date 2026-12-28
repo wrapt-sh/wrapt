@@ -81,6 +81,12 @@ test('every repository file that the self-host workflow runs or uses starts the 
   }
 });
 
+test('the forwarding rules of the setup start the self-host check, which tries them', () => {
+  const rules = 'apps/web/src/shell/plugin-setup/forwarding.ts';
+  assert.ok(readFileSync(join(root, 'dev/selfhost-site-rules-check.sh'), 'utf8').includes(rules));
+  assert.ok(scopeOf([rules]).selfhost);
+});
+
 test('the release build runs for packaging, dependencies and the toolchain only', () => {
   for (const p of ['images/harness/Dockerfile', 'Cargo.toml', 'crates/modules/crm/impl/Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.github/workflows/selfhost-boot.yml']) {
     assert.ok(needsRelease(['docs/a.md', p]), p);

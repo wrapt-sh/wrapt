@@ -1,9 +1,9 @@
-//! `wrapt-collect`, the analytics ingestion edge (ADR-0060). DT3a builds it up in steps; this
-//! skeleton holds the configuration and the health routes.
+//! `wrapt-collect`, the analytics ingestion edge (ADR-0060): the binary, and the library that the
+//! server of an installation runs inside itself ([`runtime`], ADR-0133).
 //!
-//! The edge is an outside binary (ADR-0002): it never links `wrapt-db` or a module
-//! implementation. Everything it shares with the monolith lives in `wrapt-analytics-api` and
-//! `wrapt-analytics-ingest`.
+//! The edge never links `wrapt-db` or a module implementation (ADR-0002): the binary is an outside
+//! process, and the server hands the library what it needs. Everything it shares with the monolith
+//! lives in `wrapt-analytics-api` and `wrapt-analytics-ingest`.
 #![warn(missing_docs)]
 
 pub mod batch;
@@ -25,13 +25,18 @@ pub mod pipeline;
 pub mod policy;
 pub mod privacy;
 pub mod registry;
+pub mod runtime;
 pub mod server;
 pub mod sinks;
 pub mod snapshot;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+pub mod way;
 pub mod wire;
 
 pub use config::{CollectConfig, EdgeConfig};
 pub use http::{Readiness, router};
-pub use ingest::{EdgeState, HttpSettings, ScriptFiles, edge_router};
+pub use ingest::{
+    EdgeState, HttpSettings, ScriptFiles, closed_router, edge_router, installation_router,
+};
+pub use way::Way;

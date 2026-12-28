@@ -9,9 +9,13 @@ import { seedMockGoogleConnections } from './integrations';
 import { seedMockLaptopWrapt } from './laptop-runners';
 import {
   startMockCrmSetup,
+  startMockProductSetup,
   startMockRevenueSetup,
+  startMockWebSetup,
+  type MockProductSetupScenario,
   type MockRevenueSetupScenario,
   type MockSetupScenario,
+  type MockWebSetupScenario,
 } from './plugin-setup';
 import { addMockDependentPlugin, addMockFoundationPlugins, addMockServicePlugin } from './plugins';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
@@ -135,6 +139,9 @@ export function startMockWorker(): Promise<void> {
     if (setup?.startsWith('crm') === true) startMockCrmSetup(setup as MockSetupScenario);
     if (setup?.startsWith('revenue') === true)
       startMockRevenueSetup(setup as MockRevenueSetupScenario);
+    if (setup?.startsWith('web') === true) startMockWebSetup(setup as MockWebSetupScenario);
+    if (setup?.startsWith('product') === true)
+      startMockProductSetup(setup as MockProductSetupScenario);
   } catch {
     // No storage: every plugin is in use.
   }

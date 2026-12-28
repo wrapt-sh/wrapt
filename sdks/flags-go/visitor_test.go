@@ -96,8 +96,9 @@ func TestVisitorIssueMatrix(t *testing.T) {
 		{"an upper-case id is replaced, as in Node", "US", map[string]string{"_hx_id": strings.ToUpper(goodID)}, true, true, "", false},
 		{"id ignored when not allowed", "DE", map[string]string{"_hx_id": goodID}, false, false, "", false},
 		{"id ignored after a denial", "US", merge(consent("0"), map[string]string{"_hx_id": goodID}), false, false, "", false},
-		{"missing country header: default mode (full)", "", nil, true, true, "", false},
-		{"unknown country: default mode", "ZZ", nil, true, true, "", false},
+		{"missing country header: the strictest mode, nothing", "", nil, false, false, "", false},
+		{"missing country header with a=1: issued", "", consent("1"), true, true, "", false},
+		{"unknown country: the strictest mode, nothing", "ZZ", nil, false, false, "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -186,6 +187,31 @@ func TestVisitorCustomCountryHeader(t *testing.T) {
 	v, _ := c.Visitor(httptest.NewRecorder(), req, nil)
 	if v.Enrolled || v.Country != "DE" {
 		t.Fatalf("%+v", v)
+	}
+}
+
+func TestVisitorCountryIsTheOneTheModeCameFrom(t *testing.T) {
+	c, _, _ := visitorSetup(t, nil)
+	for _, tc := range []struct {
+		values  []string
+		country string
+		mode    analytics.Mode
+	}{
+		{[]string{" fr "}, "FR", analytics.ExemptMeasurement},
+		{[]string{"US"}, "US", analytics.Full},
+		{nil, "", analytics.ConsentRequired},
+		{[]string{"T1"}, "", analytics.ConsentRequired},
+		{[]string{"XX"}, "", analytics.ConsentRequired},
+		{[]string{"US", "US"}, "", analytics.ConsentRequired}, // repeated: names no country, as in Node
+	} {
+		req := httptest.NewRequest("GET", "/", nil)
+		for _, value := range tc.values {
+			req.Header.Add("CloudFront-Viewer-Country", value)
+		}
+		v, _ := c.Visitor(httptest.NewRecorder(), req, nil)
+		if v.Country != tc.country || v.Mode != tc.mode {
+			t.Errorf("%q: %q %s, want %q %s", tc.values, v.Country, v.Mode, tc.country, tc.mode)
+		}
 	}
 }
 

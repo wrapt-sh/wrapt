@@ -114,7 +114,10 @@ pub use erasure::{
     erasure_purge_schedule, run_erasure_delete, run_erasure_purge,
 };
 pub use expire::{ExpireGate, ExpireProbe};
-pub use fence::{accepting as collect_accepting, clear_purge_fence_before, record_collector_seen};
+pub use fence::{
+    accepting as collect_accepting, clear_purge_fence_before, record_collector_seen,
+    record_collector_started,
+};
 pub use health::{
     ALERT_FRACTION, COOLDOWN, HealthReport, MIN_BASELINE, TRACKING_HEALTH_KIND,
     run_tracking_health, tracking_health_job, tracking_health_schedule,

@@ -66,6 +66,65 @@ func TestPolicyConformanceVectors(t *testing.T) {
 	}
 }
 
+// The mode of a country value (modes.json), through the header of a request,
+// in every consent state.
+func TestPolicyModeConformanceVectors(t *testing.T) {
+	var cases []struct {
+		Name   string `json:"name"`
+		Policy struct {
+			DefaultMode string            `json:"default_mode"`
+			Modes       map[string]string `json:"modes"`
+		} `json:"policy"`
+		Country *string        `json:"country"`
+		Mode    analytics.Mode `json:"mode"`
+	}
+	readJSON(t, policyDir+"modes.json", &cases)
+	if len(cases) < 40 {
+		t.Fatalf("%d cases", len(cases))
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			now := time.Now()
+			s := newSigner(t, "k1")
+			modes := obj{}
+			for cc, m := range tc.Policy.Modes {
+				modes[cc] = m
+			}
+			c := policyClient(t, newFakePolicy(t, s.policy(t, now.Add(time.Hour), tc.Policy.DefaultMode, modes)), s, &now)
+			visit := func(cookies map[string]string) (*Visitor, bool) {
+				req := request("/pricing", "", cookies, nil)
+				if tc.Country != nil {
+					req.Header.Set("CloudFront-Viewer-Country", *tc.Country)
+				}
+				rec := httptest.NewRecorder()
+				v, err := c.Visitor(rec, req, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if v.Mode != tc.Mode {
+					t.Fatalf("mode %s, want %s", v.Mode, tc.Mode)
+				}
+				return v, cookieNamed(rec, "_hx_id") != nil
+			}
+			full := tc.Mode == analytics.Full
+			if v, issued := visit(nil); v.Enrolled != full || issued != full {
+				t.Errorf("undecided: enrolled %v, issued %v, want %v", v.Enrolled, issued, full)
+			}
+			// an identifier from before is ignored where it could not be issued now
+			if v, issued := visit(map[string]string{"_hx_id": goodID}); (v.VisitorID == goodID) != full || issued {
+				t.Errorf("existing id: %q, issued %v", v.VisitorID, issued)
+			}
+			// the visitor's own decision counts in every mode
+			if v, issued := visit(consent("1")); !v.Enrolled || !issued {
+				t.Errorf("agreed: enrolled %v, issued %v", v.Enrolled, issued)
+			}
+			if v, issued := visit(merge(consent("0"), map[string]string{"_hx_id": goodID})); v.Enrolled || issued {
+				t.Errorf("refused: enrolled %v, issued %v", v.Enrolled, issued)
+			}
+		})
+	}
+}
+
 func readJSON(t *testing.T, path string, into any) {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -155,7 +214,7 @@ func TestPolicyModesCountryAndDefault(t *testing.T) {
 	f := newFakePolicy(t, s.policy(t, now.Add(24*time.Hour), "full", obj{"DE": "consent_required", "FR": "exempt_measurement"}))
 	c := policyClient(t, f, s, &now)
 	ctx := context.Background()
-	for country, want := range map[string]analytics.Mode{"DE": "consent_required", "de": "consent_required", "FR": "exempt_measurement", "US": "full", "": "full"} {
+	for country, want := range map[string]analytics.Mode{"DE": "consent_required", "FR": "exempt_measurement", "US": "full", "": "consent_required"} {
 		if m, _ := c.modeFor(ctx, country); m != want {
 			t.Errorf("%q: %s, want %s", country, m, want)
 		}

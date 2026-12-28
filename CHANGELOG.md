@@ -4,6 +4,10 @@ What people who use or run Wrapt will notice. The newest change comes first.
 
 ## Unreleased
 
+- **Web Analytics:** the first administrator who opens it is asked which site to measure, when visitors may be measured and how the site sends its visits, and then sees the first one arrive. It gives the forwarding rule for Cloudflare, Vercel, Caddy and nginx, and an agent can make both changes. It can be skipped and opened again from the settings.
+- **Product Analytics:** the first administrator who opens it is asked which app to measure and where its events come from, gets the code for the app and a key for the server, and sees the first event arrive.
+- **Visits on your own server:** `wrapt server up --with-analytics` also lets the server receive the visits of your sites. The server image has a table that gives a visitor's country; it is renewed with each release. A server that has the flag already gets both with `wrapt server upgrade`.
+- **Consent:** a visitor whose country Wrapt cannot tell now gets the strictest rule of the site, and a rule for one state counts for the whole country when the state is not known. Before, such a visitor could be measured without being asked.
 - **Revenue on your own server:** `wrapt server up --with-analytics` adds what Revenue needs to a new or an existing server. It needs no access to Docker.
 - **Revenue:** the first administrator who opens it is asked who may see the numbers and which Stripe account to read, and then sees how far the import is. The first import starts at once instead of at night, and the first numbers cover all of it.
 - **CRM:** the first administrator who opens the CRM of a project is asked where deal values come from: Stripe prices, or a value typed on each deal. It can be skipped and opened again from the CRM's settings.

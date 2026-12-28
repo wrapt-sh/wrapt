@@ -119,21 +119,21 @@ describe('Web frame (DT5a A9)', () => {
     expect((await sub()).textContent).toContain('acme.example');
   });
 
-  it('says that no website property exists, with an admin link for admins', async () => {
+  it('says that no website property exists, with a link to the setup for admins', async () => {
     mockWeb.properties = mockWeb.properties.filter((p) => p.kind !== 'web');
     await open('/web');
     expect(await screen.findByText('No website property exists yet.')).toBeVisible();
-    expect(screen.getByRole('link', { name: 'Add one in admin' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Set up Web analytics' })).toHaveAttribute(
       'href',
-      '/admin/web.web',
+      '/web?setup=1',
     );
   });
 
-  it('says that no website property exists, without the link for a member', async () => {
+  it('tells a member who can set it up, without the link', async () => {
     mockWeb.properties = [];
     await open('/web', { user: 1 });
-    expect(await screen.findByText('No website property exists yet.')).toBeVisible();
-    expect(screen.queryByRole('link', { name: /admin/ })).toBeNull();
+    expect(await screen.findByText('An administrator can set up Web analytics.')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Set up Web analytics' })).toBeNull();
   });
 
   it('hides the Web menu item with web.enabled off', async () => {

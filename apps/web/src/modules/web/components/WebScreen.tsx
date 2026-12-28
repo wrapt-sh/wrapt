@@ -17,10 +17,11 @@ import {
   virtualEventsQuery,
 } from '../api';
 import { firstProductionHost } from '../format';
-import { ADMIN_HREF, canWrite, isAdmin } from '../permissions';
+import { canWrite, isAdmin } from '../permissions';
 import type { WebSearch } from '../search-params';
 import { layoutOf, reportState, searchOf, searchOfLayout, type ReportState } from '../report';
 import { TABS, type Tab } from '../types';
+import { AwaitsSetup } from './AwaitsSetup';
 import { Companies } from './Companies';
 import { EventsTab } from './EventsTab';
 import { Overview } from './Overview';
@@ -89,19 +90,17 @@ export function WebScreen({ search }: { search: WebSearch }) {
   if (!property) {
     return (
       <div className="px-6 pt-5">
-        <p className="text-md">No website property exists yet.</p>
         {isAdmin(user.role) ? (
-          <p className="mt-1 text-fg-2">
-            <Link
-              to="/admin/$section"
-              params={{ section: ADMIN_HREF.slice('/admin/'.length) }}
-              className="text-accent-ink hover:underline"
-            >
-              Add one in admin
-            </Link>
-          </p>
+          <>
+            <p className="text-md">No website property exists yet.</p>
+            <p className="mt-1 text-fg-2">
+              <Link to="/web" search={{ setup: 1 }} className="text-accent-ink hover:underline">
+                Set up Web analytics
+              </Link>
+            </p>
+          </>
         ) : (
-          <p className="mt-1 text-fg-2">An admin can add one.</p>
+          <AwaitsSetup />
         )}
       </div>
     );

@@ -30,7 +30,7 @@ pub use goal::{
     CreateGoal, EventDefinition, Goal, GoalDefinition, GoalKind, GoalList, PathDefinition,
     UpdateGoal, VirtualEventDefinition,
 };
-pub use property::{WebConsentPolicy, WebProperty, WebPropertyList};
+pub use property::{CountrySource, WebConsentPolicy, WebProperty, WebPropertyList};
 pub use rebuild::{RebuildStatus, RequestSessionRebuild, SessionRebuild, SessionRebuildList};
 pub use report::{
     ComparePeriod, ConsentShare, CountTile, GoalCount, Live, LiveTopPage, Overview, OverviewDay,

@@ -1,0 +1,260 @@
+[
+  {
+    "name": "several-modes: no header",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": null,
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: empty value",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: only spaces",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "  ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: XX",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "XX",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: xx in lower case",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "xx",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: ZZ",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "ZZ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: zz in lower case",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "zz",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: XX with spaces around it",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": " XX ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: T1 (Tor)",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "T1",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: three letters",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "USA",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: one letter",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "U",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: a space between the letters",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "U S",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: two values in one header",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "US, FR",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: a subdivision code",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "US-CA",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: a letter that upper-cases to two ASCII letters",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "\u00df",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: a no-break space is not trimmed",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "\u00a0US",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: country with the strictest entry",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "DE",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: country with the middle entry",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "FR",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "several-modes: country in lower case",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "fr",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "several-modes: country in mixed case",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "Fr",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "several-modes: country with spaces around it",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": " FR ",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "several-modes: country with a tab around it",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "\tfr\t",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "several-modes: country with the loosest entry",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "US",
+    "mode": "full"
+  },
+  {
+    "name": "several-modes: de in lower case",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "de",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: DE with spaces around it",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": " DE ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "several-modes: country without an entry gets the default",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": "NL",
+    "mode": "full"
+  },
+  {
+    "name": "several-modes: country without an entry, lower case and spaces",
+    "policy": { "default_mode": "full", "modes": { "DE": "consent_required", "FR": "exempt_measurement", "US": "full" } },
+    "country": " nl ",
+    "mode": "full"
+  },
+  {
+    "name": "only-a-default: no header",
+    "policy": { "default_mode": "full", "modes": {} },
+    "country": null,
+    "mode": "full"
+  },
+  {
+    "name": "only-a-default: XX",
+    "policy": { "default_mode": "full", "modes": {} },
+    "country": "XX",
+    "mode": "full"
+  },
+  {
+    "name": "only-a-default: T1 (Tor)",
+    "policy": { "default_mode": "full", "modes": {} },
+    "country": "T1",
+    "mode": "full"
+  },
+  {
+    "name": "only-a-default: country without an entry",
+    "policy": { "default_mode": "full", "modes": {} },
+    "country": "DE",
+    "mode": "full"
+  },
+  {
+    "name": "strictest-default: no header",
+    "policy": { "default_mode": "consent_required", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": null,
+    "mode": "consent_required"
+  },
+  {
+    "name": "strictest-default: ZZ",
+    "policy": { "default_mode": "consent_required", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": "ZZ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "strictest-default: country without an entry gets the default",
+    "policy": { "default_mode": "consent_required", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": "DE",
+    "mode": "consent_required"
+  },
+  {
+    "name": "strictest-default: country with an entry",
+    "policy": { "default_mode": "consent_required", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": "us",
+    "mode": "full"
+  },
+  {
+    "name": "no-consent-required: no header",
+    "policy": { "default_mode": "full", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": null,
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "no-consent-required: three letters",
+    "policy": { "default_mode": "full", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": "DEU",
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "no-consent-required: country without an entry gets the default",
+    "policy": { "default_mode": "full", "modes": { "FR": "exempt_measurement", "US": "full" } },
+    "country": "DE",
+    "mode": "full"
+  },
+  {
+    "name": "middle-default: the default counts for an unknown country",
+    "policy": { "default_mode": "exempt_measurement", "modes": { "US": "full" } },
+    "country": null,
+    "mode": "exempt_measurement"
+  },
+  {
+    "name": "middle-default: country with a looser entry",
+    "policy": { "default_mode": "exempt_measurement", "modes": { "US": "full" } },
+    "country": "US",
+    "mode": "full"
+  },
+  {
+    "name": "entries-for-XX-and-ZZ: XX is unknown all the same",
+    "policy": { "default_mode": "exempt_measurement", "modes": { "DE": "consent_required", "XX": "full", "ZZ": "full" } },
+    "country": "XX",
+    "mode": "consent_required"
+  },
+  {
+    "name": "entries-for-XX-and-ZZ: ZZ is unknown all the same",
+    "policy": { "default_mode": "exempt_measurement", "modes": { "DE": "consent_required", "XX": "full", "ZZ": "full" } },
+    "country": "ZZ",
+    "mode": "consent_required"
+  },
+  {
+    "name": "entries-for-XX-and-ZZ: country without an entry gets the default",
+    "policy": { "default_mode": "exempt_measurement", "modes": { "DE": "consent_required", "XX": "full", "ZZ": "full" } },
+    "country": "US",
+    "mode": "exempt_measurement"
+  }
+]

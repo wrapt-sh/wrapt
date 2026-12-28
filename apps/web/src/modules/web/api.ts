@@ -21,7 +21,7 @@ import type {
   UpdateVirtualEvent,
   VirtualEvent,
   VisitorView,
-  WebProperty,
+  WebPropertyList,
 } from './types';
 import { nameFromDomain } from './format';
 import { overviewQuery as overviewParams, type ReportState } from './report';
@@ -34,12 +34,11 @@ import { overviewQuery as overviewParams, type ReportState } from './report';
  */
 
 export const propertiesQuery = () =>
-  auxQueryOptions<{ items: WebProperty[] }>({
+  auxQueryOptions<WebPropertyList>({
     module: 'web',
     name: 'properties',
     params: {},
-    fetch: (signal) =>
-      moduleRequest<{ items: WebProperty[] }>('GET', '/api/v1/web/properties', { signal }),
+    fetch: (signal) => moduleRequest<WebPropertyList>('GET', '/api/v1/web/properties', { signal }),
   });
 
 export const goalsQuery = (property: string) =>

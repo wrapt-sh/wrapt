@@ -13,6 +13,8 @@
 #                                    control plane on (a service account made for the run)
 #   WRAPT_SERVER_BIN, WRAPT_CLI_BIN   prebuilt binaries; otherwise built with cargo
 #   WRAPT_E2E_PW_ARGS              extra Playwright arguments, for example a spec file (local runs)
+#   WRAPT_TEST_CLICKHOUSE_URL, _USER, _PASSWORD   a ClickHouse for the analytics journeys
+#                                    (dev/e2e-analytics.sh); without it they are left out
 #   WRAPT_E2E_CLI=1                also run the keychain CLI journey (CI; it writes to the OS keychain)
 #   WRAPT_E2E_CHECK_PROXY_LOG=0    skip the check of the Vite log for proxy errors (on by default). Any HTTP proxy
 #                                    error fails; a WebSocket reset fails unless the proxy recorder
@@ -33,7 +35,8 @@ WEB="${WRAPT_E2E_WEB_PORT:-15173}"
 SANDBOX="${WRAPT_E2E_SANDBOX_PORT:-18081}"
 logs="$root/apps/web/test-results/e2e-logs"
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+# shellcheck source=lib/e2e-processes.sh
+. "$root/dev/lib/e2e-processes.sh"
 command -v curl >/dev/null || fail "curl is required"
 command -v jq >/dev/null || fail "jq is required"
 command -v pnpm >/dev/null || fail "pnpm is required"
@@ -77,38 +80,18 @@ if [ "${WRAPT_E2E_SKIP_SETUP:-}" != "1" ]; then
   WRAPT_SERVER_BIN="$SERVER_BIN" "$root/dev/e2e-setup.sh" || fail "the setup journey failed"
 fi
 
+# The setups of Web and Product analytics need a server with ClickHouse and the collector, and the
+# journeys below one without, so they have a server of their own too. Without the address of a
+# ClickHouse they are left out, except under CI. WRAPT_E2E_SKIP_ANALYTICS=1 skips them.
+if [ "${WRAPT_E2E_SKIP_ANALYTICS:-}" != "1" ]; then
+  echo "== analytics journeys (own server, database and Vite)"
+  WRAPT_SERVER_BIN="$SERVER_BIN" "$root/dev/e2e-analytics.sh" || fail "the analytics journeys failed"
+fi
+
 # --- processes --------------------------------------------------------------------------------
 
 pids=()
 tmp="$(mktemp -d)"
-
-# Every descendant of $1 (children first), found through the parent links of the process table.
-descendants() {
-  local child
-  for child in $(pgrep -P "$1" 2>/dev/null || true); do
-    descendants "$child"
-    echo "$child"
-  done
-}
-
-stop_started() {
-  local pid victim
-  for pid in ${pids[@]+"${pids[@]}"}; do
-    for victim in $(descendants "$pid") "$pid"; do
-      kill "$victim" 2>/dev/null || true
-    done
-    # Bounded wait for the exit, then a forced stop of the same PIDs.
-    for _ in $(seq 1 50); do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.1
-    done
-    for victim in $(descendants "$pid") "$pid"; do
-      kill -9 "$victim" 2>/dev/null || true
-    done
-    wait "$pid" 2>/dev/null || true
-  done
-  pids=()
-}
 
 cleanup() {
   stop_started
@@ -193,16 +176,6 @@ WRAPT_WEB_PORT="$WEB" WRAPT_API_URL="http://localhost:$API" \
 vite_pid=$!
 pids+=("$vite_pid")
 
-wait_for() { # url pid label seconds
-  local url="$1" pid="$2" label="$3" limit="$4" code=""
-  for _ in $(seq 1 "$limit"); do
-    kill -0 "$pid" 2>/dev/null || fail "$label exited early (see $logs)"
-    code="$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)"
-    [ "$code" = "200" ] && { echo "ok: $label is up"; return 0; }
-    sleep 1
-  done
-  fail "$label did not answer 200 at $url within ${limit}s (last: ${code:-none})"
-}
 wait_for "http://127.0.0.1:$API/api/health/ready" "$server_pid" "server" 120
 wait_for "http://localhost:$WEB/" "$vite_pid" "vite" 60
 

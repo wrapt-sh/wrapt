@@ -2063,15 +2063,64 @@ async fn analytics_stack() -> (Fx, Instance) {
         .wp(&["server", "up", "--with-analytics", "--port", &port])
         .await;
     assert_eq!(code, 0, "{err}");
-    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
-    assert!(!out.contains(&token) && !err.contains(&token));
+    assert_no_analytics_leak(&fx, &[&out, &err]);
     fx.clear_log();
     (fx, inst)
 }
 
+/// The two secrets `--with-analytics` makes are there, and in none of `texts`.
+fn assert_no_analytics_leak(fx: &Fx, texts: &[&str]) {
+    let env = fx.env_text();
+    for key in ["WRAPT_DBT_TOKEN", "WRAPT_COLLECT_POLICY_KEY"] {
+        let secret = value(&env, key);
+        assert!(!secret.is_empty(), "{key} is missing");
+        assert!(!all_text(texts).contains(&secret), "{key} leaked");
+    }
+}
+
+/// The stack as the release before the collector left it: `analytics.env` holds the three revenue
+/// settings, `.env` no signing key.
+fn before_the_collector(fx: &Fx) {
+    let without = |path: PathBuf, drop: &str| {
+        let text: String = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.contains(drop))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        std::fs::write(&path, text).unwrap();
+    };
+    without(fx.home.join(".env"), "WRAPT_COLLECT_POLICY_KEY=");
+    without(
+        fx.home.join("analytics.env"),
+        "WRAPT__ANALYTICS__COLLECTOR__",
+    );
+}
+
+/// `analytics.env` turns the collector on with the signing key of `.env`.
+fn assert_collects(fx: &Fx) {
+    use base64::Engine as _;
+    let key = value(&fx.env_text(), "WRAPT_COLLECT_POLICY_KEY");
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(&key)
+            .map(|b| b.len()),
+        Ok(32),
+        "32 random bytes as standard base64"
+    );
+    let text = analytics_env(fx);
+    assert_eq!(value(&text, "WRAPT__ANALYTICS__COLLECTOR__ENABLED"), "true");
+    assert_eq!(
+        value(&text, "WRAPT__ANALYTICS__COLLECTOR__POLICY_SIGNING_KEY"),
+        key
+    );
+    assert_eq!(mode_of(&fx.home.join("analytics.env")), 0o600);
+}
+
 #[tokio::test]
-async fn with_analytics_brings_clickhouse_and_writes_where_revenue_is_calculated() {
+async fn with_analytics_brings_clickhouse_the_collector_and_where_revenue_is_calculated() {
     let (fx, _inst) = analytics_stack().await;
+    assert_collects(&fx);
     let env = fx.env_text();
     assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
     let token = value(&env, "WRAPT_DBT_TOKEN");
@@ -2092,7 +2141,7 @@ async fn with_analytics_brings_clickhouse_and_writes_where_revenue_is_calculated
     assert_eq!(value(&text, "WRAPT__REVENUE__DBT__TOKEN"), token);
     assert_eq!(
         text.lines().filter(|l| l.contains('=')).count(),
-        3,
+        5,
         "{text}"
     );
 }
@@ -2108,7 +2157,8 @@ async fn analytics_can_be_added_to_a_running_stack_and_stays_on() {
     assert_eq!(value(&env, "WRAPT_CH_PASSWORD"), password);
     assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
     let token = value(&env, "WRAPT_DBT_TOKEN");
-    // Later runs, with or without the flag, keep the token and write the file again.
+    let policy_key = value(&env, "WRAPT_COLLECT_POLICY_KEY");
+    // Later runs, with or without the flag, keep both secrets and write the file again.
     for args in [
         vec!["server", "up", "--with-analytics", "--port", &port],
         vec!["server", "up", "--port", &port],
@@ -2119,12 +2169,255 @@ async fn analytics_can_be_added_to_a_running_stack_and_stays_on() {
         assert_eq!(code, 0, "{err}");
         let env = fx.env_text();
         assert_eq!(value(&env, "WRAPT_DBT_TOKEN"), token);
+        assert_eq!(value(&env, "WRAPT_COLLECT_POLICY_KEY"), policy_key);
         assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
         assert_eq!(
             value(&analytics_env(&fx), "WRAPT__REVENUE__DBT__TOKEN"),
             token
         );
-        assert_eq!(mode_of(&fx.home.join("analytics.env")), 0o600);
+        assert_collects(&fx);
+    }
+}
+
+#[tokio::test]
+async fn a_stack_from_before_the_collector_gets_it_on_the_next_up() {
+    let (fx, inst) = analytics_stack().await;
+    before_the_collector(&fx);
+    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
+    let port = inst.port.to_string();
+    let (code, out, err) = fx.wp(&["server", "up", "--port", &port]).await;
+    assert_eq!(code, 0, "{err}");
+    assert_collects(&fx);
+    assert_eq!(value(&fx.env_text(), "WRAPT_DBT_TOKEN"), token);
+    assert_no_analytics_leak(&fx, &[&out, &err]);
+}
+
+#[tokio::test]
+async fn a_stack_from_before_the_collector_gets_it_on_upgrade() {
+    let (fx, _inst) = analytics_stack().await;
+    fx.canned("exec-postgres-pg_dump", "out", "PGDMP-fictional-dump-bytes");
+    fx.canned(
+        "exec-postgres-pg_dumpall",
+        "out",
+        "CREATE ROLE fictional_role;\n",
+    );
+    before_the_collector(&fx);
+    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
+    let (code, out, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    assert_collects(&fx);
+    assert_eq!(value(&fx.env_text(), "WRAPT_DBT_TOKEN"), token);
+    assert_no_analytics_leak(&fx, &[&out, &err]);
+    // The key is made once: the next upgrade keeps it.
+    let key = value(&fx.env_text(), "WRAPT_COLLECT_POLICY_KEY");
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.2.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(value(&fx.env_text(), "WRAPT_COLLECT_POLICY_KEY"), key);
+    assert_collects(&fx);
+
+    // A restart that fails prints what Compose saw, without the new key.
+    before_the_collector(&fx);
+    fx.canned("up", "code", "1");
+    fx.canned("up", "echoenv", "");
+    let (code, out, err) = fx.wp(&["server", "upgrade", "--version", "1.3.0"]).await;
+    assert_eq!(code, 1, "{err}");
+    assert_no_analytics_leak(&fx, &[&out, &err]);
+}
+
+/// The profile alone, set by hand, is the operator's own: `upgrade` connects nothing to it.
+#[tokio::test]
+async fn upgrade_leaves_an_analytics_profile_set_by_hand_alone() {
+    let (fx, _inst) = analytics_stack().await;
+    fx.canned("exec-postgres-pg_dump", "out", "PGDMP-fictional-dump-bytes");
+    fx.canned(
+        "exec-postgres-pg_dumpall",
+        "out",
+        "CREATE ROLE fictional_role;\n",
+    );
+    before_the_collector(&fx);
+    std::fs::remove_file(fx.home.join("analytics.env")).unwrap();
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    assert!(!fx.home.join("analytics.env").exists());
+    assert_eq!(value(&fx.env_text(), "WRAPT_COLLECT_POLICY_KEY"), "");
+}
+
+const VISITS_ROUTE: &str = "reverse_proxy /_hx/* server:8080 {";
+
+/// An analytics stack with Caddy whose saved Compose file is from before the rule for `/_hx/*`:
+/// Caddy would hide which site a visit is for. Returns that file too.
+async fn analytics_behind_an_older_caddyfile() -> (Fx, Instance, String) {
+    let (fx, inst) = analytics_stack().await;
+    let env = fx.env_text();
+    std::fs::write(
+        fx.home.join(".env"),
+        format!(
+            "{env}COMPOSE_PROFILES=clickhouse,analytics,caddy\n\
+             WRAPT_PUBLIC_URL=https://wrapt.example.test\n"
+        ),
+    )
+    .unwrap();
+    let path = fx.home.join("compose.selfhost.yaml");
+    let current = std::fs::read_to_string(&path).unwrap();
+    assert!(current.contains(VISITS_ROUTE), "this release has the rule");
+    let older = current.replace(VISITS_ROUTE, "reverse_proxy /something-else server:8080 {");
+    std::fs::write(&path, &older).unwrap();
+    (fx, inst, older)
+}
+
+#[tokio::test]
+async fn with_analytics_behind_an_older_caddyfile_is_refused_before_anything_is_written() {
+    let (fx, _inst, older) = analytics_behind_an_older_caddyfile().await;
+    let before = fx.env_text();
+    let (code, _, err) = fx.wp(&["server", "up", "--with-analytics"]).await;
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("--with-analytics") && err.contains("/_hx/") && err.contains("move it aside"),
+        "{err}"
+    );
+    assert_eq!(fx.env_text(), before);
+    assert!(fx.calls().is_empty(), "docker is not called");
+
+    // Without Caddy the same file is enough.
+    let without: String = before
+        .lines()
+        .filter(|l| *l != "COMPOSE_PROFILES=clickhouse,analytics,caddy")
+        .map(|l| format!("{l}\n"))
+        .collect();
+    std::fs::write(fx.home.join(".env"), without).unwrap();
+    let (code, _, err) = fx.wp(&["server", "up", "--with-analytics"]).await;
+    assert_ne!(code, 2, "{err}");
+    // `--domain` turns Caddy on in the same run.
+    let (code, _, err) = fx
+        .wp(&[
+            "server",
+            "up",
+            "--with-analytics",
+            "--domain",
+            "wrapt.example.test",
+        ])
+        .await;
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(
+        std::fs::read_to_string(fx.home.join("compose.selfhost.yaml")).unwrap(),
+        older
+    );
+}
+
+/// `up` keeps the collector on for a stack that has the analytics parts, so it needs the rule too.
+#[tokio::test]
+async fn up_of_an_analytics_stack_behind_an_older_caddyfile_is_refused_before_anything_is_written()
+{
+    let (fx, _inst, older) = analytics_behind_an_older_caddyfile().await;
+    before_the_collector(&fx);
+    let compose = fx.home.join("compose.selfhost.yaml");
+    let (env, analytics) = (fx.env_text(), analytics_env(&fx));
+    let (code, _, err) = fx.wp(&["server", "up", "--version", "1.1.0"]).await;
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("/_hx/")
+            && err.contains("move it aside")
+            && err.contains("wrapt server upgrade"),
+        "{err}"
+    );
+    assert!(!err.contains("--with-analytics"), "not given: {err}");
+    assert_eq!(fx.env_text(), env);
+    assert_eq!(analytics_env(&fx), analytics);
+    assert_eq!(std::fs::read_to_string(&compose).unwrap(), older);
+    assert!(fx.calls().is_empty(), "docker is not called");
+
+    // As the message says: with the file out of the way, this release's file comes in.
+    std::fs::rename(&compose, fx.home.join("aside.yaml")).unwrap();
+    let (code, _, err) = fx.wp(&["server", "up", "--version", "1.1.0"]).await;
+    assert_ne!(code, 2, "{err}");
+    let now = std::fs::read_to_string(&compose).unwrap();
+    assert!(now.contains(VISITS_ROUTE));
+    assert_collects(&fx);
+}
+
+/// `--domain` turns Caddy on in the same run, for a stack that has the analytics parts.
+#[tokio::test]
+async fn a_domain_for_an_analytics_stack_with_an_older_caddyfile_is_refused() {
+    let (fx, _inst, older) = analytics_behind_an_older_caddyfile().await;
+    let without_caddy = format!("{}COMPOSE_PROFILES=clickhouse,analytics\n", fx.env_text());
+    std::fs::write(fx.home.join(".env"), &without_caddy).unwrap();
+    let domain = ["server", "up", "--domain", "wrapt.example.test"];
+    let (code, _, err) = fx.wp(&domain).await;
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(fx.env_text(), without_caddy);
+    let compose = std::fs::read_to_string(fx.home.join("compose.selfhost.yaml")).unwrap();
+    assert_eq!(compose, older);
+}
+
+/// The rule is only for visits: a stack that takes none keeps its older file, as before.
+#[tokio::test]
+async fn up_keeps_an_older_caddyfile_while_the_stack_takes_no_visits() {
+    let (fx, inst, older) = analytics_behind_an_older_caddyfile().await;
+    let port = inst.port.to_string();
+    let up = ["server", "up", "--version", "1.1.0", "--port", &port];
+    let compose = fx.home.join("compose.selfhost.yaml");
+    let env = fx.env_text();
+    let accepted = async |what: &str| {
+        let (code, _, err) = fx.wp(&up).await;
+        assert_eq!(code, 0, "{what}: {err}");
+        assert_eq!(std::fs::read_to_string(&compose).unwrap(), older, "{what}");
+    };
+    // The parts without Caddy.
+    std::fs::write(
+        fx.home.join(".env"),
+        format!("{env}COMPOSE_PROFILES=clickhouse,analytics\n"),
+    )
+    .unwrap();
+    accepted("without Caddy").await;
+    // The profile set by hand: nothing connects the server to it.
+    std::fs::remove_file(fx.home.join("analytics.env")).unwrap();
+    std::fs::write(fx.home.join(".env"), &env).unwrap();
+    accepted("set by hand").await;
+    assert!(!fx.home.join("analytics.env").exists());
+    // Caddy without the parts.
+    std::fs::write(
+        fx.home.join(".env"),
+        format!("{env}COMPOSE_PROFILES=caddy\n"),
+    )
+    .unwrap();
+    accepted("without the parts").await;
+}
+
+#[tokio::test]
+async fn upgrade_puts_the_rule_for_visits_into_an_older_caddyfile() {
+    let (fx, _inst, older) = analytics_behind_an_older_caddyfile().await;
+    fx.canned("exec-postgres-pg_dump", "out", "PGDMP-fictional-dump-bytes");
+    fx.canned(
+        "exec-postgres-pg_dumpall",
+        "out",
+        "CREATE ROLE fictional_role;\n",
+    );
+    let path = fx.home.join("compose.selfhost.yaml");
+    let kept = fx.home.join("compose.selfhost.yaml.before-visits");
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    assert!(
+        std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(VISITS_ROUTE)
+    );
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), older);
+    assert!(err.contains("compose.selfhost.yaml.before-visits"), "{err}");
+
+    // Without Caddy or without analytics the saved file stays.
+    for profiles in ["clickhouse,analytics", "caddy"] {
+        std::fs::remove_file(&kept).ok();
+        std::fs::write(&path, &older).unwrap();
+        let env = fx.env_text();
+        std::fs::write(
+            fx.home.join(".env"),
+            format!("{env}COMPOSE_PROFILES={profiles}\n"),
+        )
+        .unwrap();
+        let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+        assert_eq!(code, 0, "{err}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), older, "{profiles}");
+        assert!(!kept.exists(), "{profiles}");
     }
 }
 
@@ -2142,7 +2435,11 @@ async fn upgrade_keeps_analytics_on() {
     let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
     assert_eq!(code, 0, "{err}");
     let after = fx.env_text();
-    for key in ["WRAPT_DBT_TOKEN", "COMPOSE_PROFILES"] {
+    for key in [
+        "WRAPT_DBT_TOKEN",
+        "WRAPT_COLLECT_POLICY_KEY",
+        "COMPOSE_PROFILES",
+    ] {
         assert_eq!(value(&after, key), value(&before, key), "{key}");
     }
     assert_eq!(analytics_env(&fx), file);
@@ -2152,7 +2449,9 @@ async fn upgrade_keeps_analytics_on() {
 async fn without_the_flag_nothing_of_analytics_is_written() {
     let (fx, _inst) = clickhouse_stack().await;
     assert!(!fx.home.join("analytics.env").exists());
-    assert_eq!(value(&fx.env_text(), "WRAPT_DBT_TOKEN"), "");
+    for key in ["WRAPT_DBT_TOKEN", "WRAPT_COLLECT_POLICY_KEY"] {
+        assert_eq!(value(&fx.env_text(), key), "", "{key}");
+    }
 }
 
 /// A Compose file kept from an older release would start nothing that calculates, and the server
@@ -2174,19 +2473,23 @@ async fn an_older_compose_file_is_refused_before_anything_is_written() {
 }
 
 #[tokio::test]
-async fn a_failing_up_never_echoes_the_token_of_the_revenue_service() {
+async fn a_failing_up_never_echoes_the_secrets_of_the_analytics_parts() {
     let (fx, _inst) = analytics_stack().await;
-    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
+    let env = fx.env_text();
     fx.canned("up", "code", "1");
     fx.canned(
         "up",
         "err",
-        &format!("revenue-dbt {token} rejected\nport is already allocated\n"),
+        &format!(
+            "revenue-dbt {} rejected\nserver {} rejected\nport is already allocated\n",
+            value(&env, "WRAPT_DBT_TOKEN"),
+            value(&env, "WRAPT_COLLECT_POLICY_KEY")
+        ),
     );
     let (code, out, err) = fx.wp(&["server", "up"]).await;
     assert_eq!(code, 1);
     assert!(err.contains("port is already allocated"), "{err}");
-    assert!(!out.contains(&token) && !err.contains(&token));
+    assert_no_analytics_leak(&fx, &[&out, &err]);
 }
 
 #[tokio::test]
@@ -3183,6 +3486,11 @@ fn rendered_caddyfile(tls: &str, runner_link_upstream: &str, proxy_key: &str) ->
 fn the_caddyfile_renders_as_today_while_the_settings_are_empty() {
     let today = [
         "      {$$WRAPT_APP_DOMAIN} {",
+        "        header /_hx/* -Alt-Svc",
+        "        request_header /_hx/* -X-Forwarded-Proto",
+        "        reverse_proxy /_hx/* server:8080 {",
+        "          trusted_proxies 0.0.0.0/0 ::/0",
+        "        }",
         "        reverse_proxy server:8080",
         "      }",
         "      {$$WRAPT_FILES_DOMAIN} {",
@@ -3309,10 +3617,9 @@ fn the_caddyfile_names_exactly_three_distinct_internal_paths_and_no_wildcard() {
     let mut want = RUNNER_PATHS.to_vec();
     want.sort_unstable();
     assert_eq!(paths, want);
-    assert!(
-        !text.contains("/api/internal*") && !text.contains("/*"),
-        "{text}"
-    );
+    // The one wildcard is the collector's own prefix, on the rule that passes the site through.
+    assert!(!text.contains("/api/internal*"), "{text}");
+    assert_eq!(text.matches("/*").count(), text.matches(" /_hx/* ").count());
     // The raw Compose text routes no prefix either.
     let compose = include_str!("../../../../../compose.selfhost.yaml");
     assert!(!compose.contains("/api/internal/*"));

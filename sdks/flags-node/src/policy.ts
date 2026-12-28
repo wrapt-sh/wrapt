@@ -6,7 +6,8 @@
 import { createPublicKey, verify } from 'node:crypto';
 
 export type PolicyMode = 'consent_required' | 'exempt_measurement' | 'full';
-const MODES: readonly unknown[] = ['consent_required', 'exempt_measurement', 'full'];
+/** Strictest first. */
+const MODES: readonly PolicyMode[] = ['consent_required', 'exempt_measurement', 'full'];
 
 export interface PolicyDocument {
   version: number;
@@ -34,13 +35,17 @@ function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+function isMode(v: unknown): v is PolicyMode {
+  return (MODES as readonly unknown[]).includes(v);
+}
+
 function shapeOk(p: unknown): p is PolicyDocument {
   if (!isObj(p)) return false;
   if (!Number.isInteger(p.version) || (p.version as number) < 0) return false;
   if (!Number.isInteger(p.issued_at) || !Number.isInteger(p.expires_at)) return false;
-  if (!MODES.includes(p.default_mode) || !isObj(p.modes)) return false;
+  if (!isMode(p.default_mode) || !isObj(p.modes)) return false;
   for (const [cc, m] of Object.entries(p.modes)) {
-    if (!/^[A-Z]{2}$/.test(cc) || !MODES.includes(m)) return false;
+    if (!/^[A-Z]{2}$/.test(cc) || !isMode(m)) return false;
   }
   return typeof p.consent_cookie === 'string' && p.consent_cookie !== '';
 }
@@ -86,6 +91,28 @@ export function verifyPolicy(
   if (!shapeOk(policy)) return { ok: false, reason: 'format' };
   if (policy.expires_at <= nowSeconds) return { ok: false, reason: 'expired' };
   return { ok: true, policy };
+}
+
+/**
+ * The country a header value names, in upper case; `undefined` when it names none: no value, not
+ * two ASCII letters (Cloudflare sends `T1` for Tor), or the codes `XX` and `ZZ`, which stand for
+ * "unknown". Letters are checked before `toUpperCase()`, which turns "ß" into "SS".
+ */
+function countryOf(value: string | undefined): string | undefined {
+  const code = /^[ \t]*([A-Za-z]{2})[ \t]*$/.exec(value ?? '')?.[1]?.toUpperCase();
+  return code === 'XX' || code === 'ZZ' ? undefined : code;
+}
+
+/**
+ * The collection mode for the value of the country header. A country without an entry gets
+ * `default_mode`. An unknown country gets the strictest mode anywhere in the document: the visitor
+ * may be in any of its countries.
+ */
+export function modeFor(policy: PolicyDocument, countryHeader: string | undefined): PolicyMode {
+  const country = countryOf(countryHeader);
+  if (country !== undefined) return policy.modes[country] ?? policy.default_mode;
+  const used = new Set([policy.default_mode, ...Object.values(policy.modes)]);
+  return MODES.find((m) => used.has(m)) ?? 'consent_required';
 }
 
 const MAX_CACHE_MS = 3_600_000;

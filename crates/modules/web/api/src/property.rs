@@ -39,9 +39,23 @@ pub struct WebProperty {
     pub consent_policy: WebConsentPolicy,
 }
 
+/// Whose data the countries of visits come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CountrySource {
+    /// A table of DB-IP. Pages that show its countries link to db-ip.com.
+    DbIp,
+    /// Another table.
+    Other,
+    /// This server looks up no countries.
+    None,
+}
+
 /// The properties, by slug.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct WebPropertyList {
     /// The properties.
     pub items: Vec<WebProperty>,
+    /// Whose data the countries come from; `db_ip` asks for a link to its source.
+    pub country_source: CountrySource,
 }

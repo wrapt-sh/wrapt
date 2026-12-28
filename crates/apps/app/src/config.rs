@@ -284,6 +284,73 @@ pub struct AnalyticsConfig {
     /// (`WRAPT__ANALYTICS__FREE_MAIL_DOMAINS`).
     #[serde(default, deserialize_with = "domain_list")]
     pub free_mail_domains: Vec<String>,
+    /// `[analytics.collector]`.
+    #[serde(default)]
+    pub collector: CollectorConfig,
+}
+
+/// `[analytics.collector]`: the collector inside the server, which receives the visits and events
+/// of this installation's sites (ADR-0133). `wrapt server up --with-analytics` switches it on.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct CollectorConfig {
+    /// Whether `serve` receives visits at `/_hx/` and `/v1/batch`.
+    pub enabled: bool,
+    /// The Ed25519 seed that signs `/_hx/policy`: 32 random bytes as base64. Unset: that route
+    /// answers 503.
+    #[serde(deserialize_with = "optional_secret")]
+    pub policy_signing_key: Option<Secret>,
+    /// The name of that key, which the SDKs look it up by.
+    pub policy_key_id: String,
+    /// The tracker's built files: `s.js`, `a.js`, `f.js`.
+    pub scripts_dir: PathBuf,
+    /// The flags SDK's built files: `x.js`, `sx.js`.
+    pub flags_dir: PathBuf,
+    /// The table that gives the country of an address: a MaxMind-format file, and countries are
+    /// enough. The image has one. Without it every visitor's country is unknown, and the
+    /// strictest consent mode of the site counts.
+    #[serde(deserialize_with = "empty_is_none")]
+    pub country_db: Option<PathBuf>,
+    /// The most bytes of events that wait to be written. When it is full, events are dropped
+    /// and counted.
+    pub queue_bytes: u64,
+}
+
+impl Default for CollectorConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            policy_signing_key: None,
+            policy_key_id: "policy-1".to_owned(),
+            scripts_dir: PathBuf::from("sdks/analytics-web/dist"),
+            flags_dir: PathBuf::from("sdks/flags-web/dist"),
+            country_db: None,
+            queue_bytes: 32 * 1024 * 1024,
+        }
+    }
+}
+
+impl Clone for CollectorConfig {
+    fn clone(&self) -> Self {
+        Self {
+            enabled: self.enabled,
+            policy_signing_key: self
+                .policy_signing_key
+                .as_ref()
+                .map(|s| Secret::new(s.expose().to_owned())),
+            policy_key_id: self.policy_key_id.clone(),
+            scripts_dir: self.scripts_dir.clone(),
+            flags_dir: self.flags_dir.clone(),
+            country_db: self.country_db.clone(),
+            queue_bytes: self.queue_bytes,
+        }
+    }
+}
+
+/// An empty value is no value: Compose passes `NAME=` for a setting nobody made.
+fn optional_secret<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Secret>, D::Error> {
+    let text = Option::<String>::deserialize(d)?;
+    Ok(text.filter(|t| !t.trim().is_empty()).map(Secret::new))
 }
 
 impl Clone for AnalyticsConfig {
@@ -295,6 +362,7 @@ impl Clone for AnalyticsConfig {
                 .as_ref()
                 .map(|s| Secret::new(s.expose().to_owned())),
             free_mail_domains: self.free_mail_domains.clone(),
+            collector: self.collector.clone(),
         }
     }
 }

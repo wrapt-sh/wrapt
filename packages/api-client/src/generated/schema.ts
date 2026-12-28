@@ -13804,6 +13804,20 @@ export interface components {
     };
     /** @description The server parts of the analytics plugins. */
     AnalyticsParts: {
+      /** @description The part that receives visits and events. */
+      collector: components['schemas']['CollectorState'];
+      /** @description How a visitor's country is found. */
+      country: components['schemas']['CountryState'];
+      /**
+       * @description Whether that address can be reached from the internet, as far as it says: false for this
+       *     machine and for a private network.
+       */
+      public: boolean;
+      /**
+       * @description The address of this installation; sites forward `/_hx/` to it.
+       * @example https://wrapt.example
+       */
+      public_address: string;
       /** @description The service that calculates revenue. */
       revenue: components['schemas']['PartState'];
       /** @description The analytics store (ClickHouse). */
@@ -17058,6 +17072,11 @@ export interface components {
        */
       size: number;
     };
+    /**
+     * @description The part that receives visits and events.
+     * @enum {string}
+     */
+    CollectorState: 'ready' | 'off' | 'archive_missing';
     /** @description An item anchor. */
     CommentAnchorItem: {
       /** @description The item id (1 to 32 characters of letters, digits, `_` and `-`). */
@@ -18009,6 +18028,16 @@ export interface components {
       /** @description The custom field key. */
       key: string;
     };
+    /**
+     * @description Whose data the countries of visits come from.
+     * @enum {string}
+     */
+    CountrySource: 'db_ip' | 'other' | 'none';
+    /**
+     * @description Whether a visitor's country can be found.
+     * @enum {string}
+     */
+    CountryState: 'table' | 'none';
     /** @description A CUPED covariate. */
     Covariate: {
       /** @description The pre-exposure period. */
@@ -37856,6 +37885,8 @@ export interface components {
     };
     /** @description The properties, by slug. */
     WebPropertyList: {
+      /** @description Whose data the countries come from; `db_ip` asks for a link to its source. */
+      country_source: components['schemas']['CountrySource'];
       /** @description The properties. */
       items: components['schemas']['WebProperty'][];
     };

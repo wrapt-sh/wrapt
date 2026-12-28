@@ -25,7 +25,8 @@ API=18082
 WEB=15174
 logs="$root/apps/web/test-results/e2e-setup-logs"
 
-fail() { echo "FAIL: $*" >&2; exit 1; }
+# shellcheck source=lib/e2e-processes.sh
+. "$root/dev/lib/e2e-processes.sh"
 command -v curl >/dev/null || fail "curl is required"
 command -v psql >/dev/null || fail "psql is required"
 command -v pnpm >/dev/null || fail "pnpm is required"
@@ -53,33 +54,6 @@ setup_url="${url_base%/*}/${setup_db}${url_query}"
 
 pids=()
 db_created=0
-
-# Every descendant of $1 (children first), found through the parent links of the process table.
-descendants() {
-  local child
-  for child in $(pgrep -P "$1" 2>/dev/null || true); do
-    descendants "$child"
-    echo "$child"
-  done
-}
-
-stop_started() {
-  local pid victim
-  for pid in ${pids[@]+"${pids[@]}"}; do
-    for victim in $(descendants "$pid") "$pid"; do
-      kill "$victim" 2>/dev/null || true
-    done
-    for _ in $(seq 1 50); do
-      kill -0 "$pid" 2>/dev/null || break
-      sleep 0.1
-    done
-    for victim in $(descendants "$pid") "$pid"; do
-      kill -9 "$victim" 2>/dev/null || true
-    done
-    wait "$pid" 2>/dev/null || true
-  done
-  pids=()
-}
 
 cleanup() {
   stop_started
@@ -127,16 +101,6 @@ WRAPT_WEB_PORT="$WEB" WRAPT_API_URL="http://localhost:$API" \
 vite_pid=$!
 pids+=("$vite_pid")
 
-wait_for() { # url pid label seconds
-  local url="$1" pid="$2" label="$3" limit="$4" code=""
-  for _ in $(seq 1 "$limit"); do
-    kill -0 "$pid" 2>/dev/null || fail "$label exited early (see $logs)"
-    code="$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)"
-    [ "$code" = "200" ] && { echo "ok: $label is up"; return 0; }
-    sleep 1
-  done
-  fail "$label did not answer 200 at $url within ${limit}s (last: ${code:-none})"
-}
 wait_for "http://127.0.0.1:$API/api/health/ready" "$server_pid" "setup server" 120
 wait_for "http://127.0.0.1:$WEB/" "$vite_pid" "setup vite" 60
 

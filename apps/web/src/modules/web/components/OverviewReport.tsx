@@ -19,6 +19,7 @@ import {
   type Overview,
   type ReportState,
 } from '../report';
+import { CountryNote } from './CountrySource';
 import { Panel, TD, TH } from './parts';
 import { VisitorsChart } from './VisitorsChart';
 
@@ -324,6 +325,7 @@ export function OverviewReport({
               );
             })}
           </div>
+          <CountryNote />
         </Panel>
       </div>
     </>

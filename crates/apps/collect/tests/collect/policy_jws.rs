@@ -103,6 +103,8 @@ fn the_edge_output_verifies_with_the_public_key_and_carries_the_policy() {
         BTreeMap::from([
             ("DE".to_owned(), "consent_required".to_owned()),
             ("FR".to_owned(), "exempt_measurement".to_owned()),
+            // The SDKs cannot tell California from the rest: the strictest mode of the country.
+            ("US".to_owned(), "consent_required".to_owned()),
         ])
     );
     // The header is `{"alg":"EdDSA","kid":...}`.

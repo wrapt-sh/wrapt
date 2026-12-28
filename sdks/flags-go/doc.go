@@ -17,5 +17,6 @@
 //     Visitor.BootstrapScript(), and the browser module logs the exposure.
 //
 // Without a payload every call returns the caller's default. Without a valid
-// signed policy every country is consent_required (fail closed).
+// signed policy every country is consent_required (fail closed). When the
+// visitor's country is unknown, the strictest mode of the policy applies.
 package flags

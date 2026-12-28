@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { auxQueryOptions, moduleRequest } from '@/shell/sdk';
 import { LIVE_REFRESH_MS } from '../api';
 import type { Live, LiveEvent } from '../types';
+import { CountryNote } from './CountrySource';
 import { Choice, TD, TH } from './parts';
 
 /** The most events the drawer keeps. */
@@ -142,6 +143,7 @@ export function LiveDrawer({ property, onClose }: { property: string; onClose: (
               </tbody>
             </table>
           </div>
+          <CountryNote />
         </DrawerBody>
       </DrawerContent>
     </Drawer>

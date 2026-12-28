@@ -17,19 +17,37 @@ export {
 } from '../plugin-setup/parts';
 export {
   AnalyticsGate,
+  useAnalyticsAddress,
+  type AnalyticsAddress,
   type AnalyticsGateProps,
   type AnalyticsPart,
 } from '../plugin-setup/AnalyticsGate';
+export { ConnectPanel, type ConnectPanelProps } from '../plugin-setup/ConnectPanel';
+export { CONSENT_CALL } from '../plugin-setup/forwarding';
+export { hostOf } from '../plugin-setup/address';
+export { sinceText } from '../plugin-setup/since';
+export { noteStarted, startedSetup } from '../plugin-setup/started';
+export {
+  asksFirst,
+  mainHostOf,
+  propertyProblem,
+  type NewProperty,
+  type PolicyBody,
+  type SetupProperty,
+} from '../plugin-setup/property';
+export { useSetupProperty, type SetupPropertyState } from '../plugin-setup/use-setup-property';
 export { useAccessStep, type AccessStepProps } from '../plugin-setup/use-access-step';
 export { StripeStep, useStripeState, type StripeStepProps } from '../plugin-setup/StripeStep';
-export { CardChoices, type CardChoice } from '../setup/look/choices';
+export { CardChoices, Options, type CardChoice, type OptionChoice } from '../setup/look/choices';
 export {
+  Command,
   CopyButton,
   Field,
   IconBox,
   Info,
   Label,
   Line,
+  Problem,
   OutLink,
   Pill,
   Soft,

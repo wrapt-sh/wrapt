@@ -10,7 +10,7 @@ import {
   uuidv7,
 } from '@wrapt/analytics-core';
 import { formatForce, parseForce, type FlagsEngine, type Scope } from '@wrapt/flags-core';
-import type { PolicyMode, PolicyProvider } from './policy.ts';
+import { modeFor, type PolicyMode, type PolicyProvider } from './policy.ts';
 
 export interface RequestLike {
   headers: Record<string, string | string[] | undefined>;
@@ -129,14 +129,9 @@ export async function buildVisitor(
 
   // Mode: fail closed without a valid policy.
   const policy = await ctx.policy.get();
-  const country = headerValue(req.headers, ctx.countryHeader)?.trim().toUpperCase();
-  let mode: PolicyMode = 'consent_required';
-  if (policy) {
-    mode =
-      country !== undefined && Object.hasOwn(policy.modes, country)
-        ? (policy.modes[country] ?? policy.default_mode)
-        : policy.default_mode;
-  }
+  const mode: PolicyMode = policy
+    ? modeFor(policy, headerValue(req.headers, ctx.countryHeader))
+    : 'consent_required';
 
   // Issuer rule (ADR-0068): the consent mirror decides whether an identifier may exist.
   const consentRaw = cookies.get(CONSENT_COOKIE_NAME);

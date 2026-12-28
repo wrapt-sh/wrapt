@@ -1,5 +1,10 @@
 import { runInNewContext } from 'node:vm';
-import { generatePolicyKey, signPolicy, type PolicyDocument } from '@wrapt/analytics-conformance';
+import {
+  generatePolicyKey,
+  loadPolicyModes,
+  signPolicy,
+  type PolicyDocument,
+} from '@wrapt/analytics-conformance';
 import { encodeConsentCookie, uuidv7 } from '@wrapt/analytics-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Flags, FlagsOptions } from './flags.ts';
@@ -52,7 +57,11 @@ async function setup(
   return { r, flags, policy };
 }
 
-const req = (headers: Record<string, string> = {}, url = '/pricing') => ({ headers, url });
+/** A request from a country in full mode, unless `headers` names another one. */
+const req = (headers: Record<string, string> = {}, url = '/pricing') => ({
+  headers: { 'cloudfront-viewer-country': 'US', ...headers },
+  url,
+});
 const DE = { 'cloudfront-viewer-country': 'DE' };
 const consent = (analytics: boolean): string =>
   `_hx_consent=${encodeURIComponent(encodeConsentCookie({ analytics }, 1))}`;
@@ -152,21 +161,23 @@ describe('visitor: the issuer rule (ADR-0068)', () => {
     }
   });
 
-  it('a missing or garbled country header uses default_mode (case-insensitive header name)', async () => {
-    const a = await setup({ policy: { default_mode: 'consent_required' } });
-    expect((await a.flags.visitor(req())).enrolled).toBe(false);
-    expect((await a.flags.visitor(req({ 'CloudFront-Viewer-Country': 'US' }))).enrolled).toBe(true);
-    expect((await a.flags.visitor(req({ 'cloudfront-viewer-country': 'XX' }))).mode).toBe(
-      'consent_required',
-    );
-    const b = await setup();
-    expect((await b.flags.visitor(req())).enrolled).toBe(true);
+  it('finds the country header whatever the case of its name', async () => {
+    const { flags } = await setup();
+    const v = await flags.visitor({ headers: { 'CloudFront-Viewer-Country': 'US' } });
+    expect(v.mode).toBe('full');
+  });
+
+  it('a repeated country header names no country', async () => {
+    const { flags } = await setup();
+    const v = await flags.visitor({ headers: { 'cloudfront-viewer-country': ['US', 'US'] } });
+    expect(v.mode).toBe('consent_required');
+    expect(v.setCookie).toEqual([]);
   });
 
   it('honours a custom country header', async () => {
     const { flags } = await setup({ flags: { countryHeader: 'X-Country' } });
     expect((await flags.visitor(req({ 'x-country': 'DE' }))).mode).toBe('consent_required');
-    expect((await flags.visitor(req({ 'cloudfront-viewer-country': 'DE' }))).mode).toBe('full');
+    expect((await flags.visitor(req({ ...DE, 'x-country': 'US' }))).mode).toBe('full');
   });
 
   it('fails closed without a valid policy: no cookie, not enrolled, policyErrors counted', async () => {
@@ -204,6 +215,30 @@ describe('visitor: the issuer rule (ADR-0068)', () => {
     expect(v.enrolled).toBe(false);
     expect(v.bootstrap().attributes).toEqual({ plan: 'pro' });
     expect(v.evaluator.getVariant('AB-1')).toBeUndefined();
+  });
+});
+
+describe('visitor: the mode of a country (shared vectors)', () => {
+  const cases = loadPolicyModes();
+  it.each(cases.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
+    const { flags } = await setup({ policy: c.policy });
+    const headers = c.country === null ? {} : { 'cloudfront-viewer-country': c.country };
+    const id = uuidv7();
+    const visit = (cookie: string) =>
+      flags.visitor({ headers: { ...headers, cookie }, url: '/pricing' });
+
+    const undecided = await visit('');
+    expect(undecided.mode).toBe(c.mode);
+    expect(undecided.enrolled).toBe(c.mode === 'full');
+    expect(undecided.setCookie).toHaveLength(c.mode === 'full' ? 1 : 0);
+    // an identifier from before is ignored where it could not be issued now
+    expect((await visit(`_hx_id=${id}`)).visitorId).toBe(c.mode === 'full' ? id : undefined);
+    // the visitor's own decision counts in every mode
+    const agreed = await visit(consent(true));
+    expect([agreed.mode, agreed.enrolled]).toEqual([c.mode, true]);
+    const refused = await visit(`${consent(false)}; _hx_id=${id}`);
+    expect([refused.mode, refused.enrolled]).toEqual([c.mode, false]);
+    expect(refused.setCookie).toEqual([]);
   });
 });
 

@@ -1,7 +1,8 @@
 //! [`PropertyDirectory`] over the analytics service (plan DT5 D1): the in-process read other
 //! modules use. No analytics admin check; the `analytics.enabled` gate still applies. With
 //! isolation on, a property of a project the caller does not reach (or where Web is off) is not
-//! found and the list leaves it out (ADR-0112); a change also needs `Write` in its project.
+//! found and the list leaves it out (ADR-0112); a change also needs `Write` in its project. That
+//! holds for apps too: what is read through here are Web's reports.
 
 use async_trait::async_trait;
 use wrapt_analytics_api::{AnalyticsError, Property, PropertyDirectory};
@@ -33,7 +34,8 @@ impl PropertyDirectory for Service {
     async fn properties(&self, cx: &Ctx) -> Result<Vec<Property>, AnalyticsError> {
         self.enabled(cx)?;
         let mut tx = self.begin(cx).await?;
-        let mut items = load_filtered(&mut tx, &Self::read_term(cx, WEB)).await?;
+        let term = Self::read_term(cx, WEB);
+        let mut items = load_filtered(&mut tx, term.clause("project_id", 1), [term.ids()]).await?;
         self.attach_projects(cx, &mut items).await?;
         Ok(items)
     }

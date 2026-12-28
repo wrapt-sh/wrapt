@@ -444,6 +444,87 @@ async fn a_change_in_an_archived_project_or_where_web_is_off_is_denied_and_chang
     assert_eq!(status, 200);
 }
 
+/// A site belongs to Web Analytics. An app also belongs to Product Analytics, whose setup creates
+/// it, so it is there while either of the two is on in its project.
+#[tokio::test]
+async fn an_app_is_there_while_web_or_product_is_on_and_a_site_with_web_only() {
+    let w = world().await;
+    w.isolate().await;
+    let create = async |slug: &str, kind: &str| {
+        w.call(
+            &w.maya,
+            "POST",
+            "/api/v1/analytics/properties?project=halcyon",
+            Some(json!({
+                "slug": slug, "name": format!("Fictional {slug}"), "kind": kind,
+                "hosts": [{"host": format!("{slug}.example")}],
+            })),
+        )
+        .await
+    };
+    let switch = async |plugin: &str, to: &str| {
+        let uri = format!("/api/v1/projects/halcyon/modules/{plugin}:{to}");
+        let (status, body) = w.call(&w.maya, "POST", &uri, None).await;
+        assert_eq!(status, 200, "{body}");
+        w.t.app.platform.identity.evict_cached_all();
+    };
+    let listed = async || {
+        let uri = "/api/v1/analytics/properties?project=halcyon";
+        let (status, body) = w.call(&w.maya, "GET", uri, None).await;
+        let slugs: Vec<String> = body["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p["slug"].as_str().unwrap().to_owned())
+            .collect();
+        (status, slugs)
+    };
+    let one = async |method: &str, rest: &str, body: Option<Value>| {
+        let uri = format!("/api/v1/analytics/properties/{rest}");
+        w.call(&w.maya, method, &uri, body).await.0
+    };
+    assert_eq!(create("site", "web").await.0, 201);
+    assert_eq!(create("app", "app").await.0, 201);
+
+    // Web off, Product on: everything the setup of Product does works, and nothing of Web's.
+    switch("web", "disable").await;
+    assert_eq!(listed().await, (200, vec!["app".to_owned()]));
+    assert_eq!(create("second", "app").await.0, 201);
+    assert_eq!(create("api", "server").await.0, 201);
+    let (status, body) = create("other", "web").await;
+    assert_eq!(
+        (status, body["reason"].as_str()),
+        (404, Some("project_module_disabled")),
+        "{body}"
+    );
+    let rename = || Some(json!({"name": "Renamed"}));
+    let policy = || Some(json!({"default_mode": "consent_required", "modes": {}}));
+    assert_eq!(one("GET", "app", None).await, 200);
+    assert_eq!(one("PATCH", "app", rename()).await, 200);
+    assert_eq!(one("POST", "app/consent-policies", policy()).await, 201);
+    let label = || Some(json!({"label": "another"}));
+    assert_eq!(one("POST", "app/write-keys", label()).await, 201);
+    assert_eq!(one("GET", "site", None).await, 404);
+    assert_eq!(one("PATCH", "site", rename()).await, 404);
+    assert_eq!(one("POST", "site/write-keys", label()).await, 404);
+    // The reports of Web stay off, for an app too.
+    let goals = "/api/v1/web/properties/app/goals";
+    assert_eq!(w.call(&w.maya, "GET", goals, None).await.0, 404);
+
+    // Both off: nothing is there.
+    switch("product", "disable").await;
+    assert_eq!(listed().await.0, 404);
+    assert_eq!(create("third", "app").await.0, 404);
+    assert_eq!(one("GET", "app", None).await, 404);
+    assert_eq!(one("PATCH", "app", rename()).await, 404);
+
+    // Web on, Product off: as it has always been.
+    switch("web", "enable").await;
+    assert_eq!(listed().await.1.len(), 4);
+    assert_eq!(one("PATCH", "app", rename()).await, 200);
+    assert_eq!(one("PATCH", "site", rename()).await, 200);
+}
+
 #[tokio::test]
 async fn annotations_take_the_request_project_and_the_namespace_must_match() {
     let w = world().await;

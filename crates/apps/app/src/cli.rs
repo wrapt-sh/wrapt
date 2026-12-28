@@ -943,6 +943,8 @@ pub async fn serve_with(
         &app.platform.release,
         started_at,
     );
+    // The collector of this installation's sites (ADR-0133), before the listener opens.
+    let collector = Box::pin(crate::collector::start(&app.platform)).await?;
     readiness.set_ready();
     // Operator output, not a log record: the link must never reach a tracing sink.
     if let Some(notice) = setup_notice(app).await? {
@@ -956,9 +958,19 @@ pub async fn serve_with(
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
     tracing::info!(address = %bound, with_worker, "serving");
 
-    let mut tasks = vec![Task::new("http", move |token: CancellationToken| {
-        http::serve(listener, http_app, token)
-    })];
+    let public = crate::collector::front(collector.as_ref(), http_app);
+    let listener_done = CancellationToken::new();
+    let done = listener_done.clone().drop_guard();
+    let mut tasks = vec![Task::new(
+        "http",
+        move |token: CancellationToken| async move {
+            let _done = done;
+            http::serve_router(listener, public, token).await
+        },
+    )];
+    if let Some(collector) = &collector {
+        tasks.push(collector.task(listener_done));
+    }
     tasks.push(crate::settings::refresher_task(
         app.platform.settings.clone(),
     ));

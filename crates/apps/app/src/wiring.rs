@@ -232,6 +232,8 @@ pub struct Platform {
     pub revenue: RevenueConfig,
     /// The analytics archive reader (plan DT3 D3), when a files store is available.
     pub analytics_archive: Option<Arc<dyn wrapt_analytics::ArchiveReader>>,
+    /// Whether this server receives visits, known once it serves (ADR-0133).
+    pub collector: crate::collector::StatusCell,
     /// `[threads]` and `[runners]`: the Threads module's static configuration (the seat key is a
     /// `Secret`; `[runners]` is read only from the server's file, nothing writes it). One `Arc`
     /// for both keeps `Platform`, which every test fixture future holds, the size it was.
@@ -1203,6 +1205,7 @@ async fn compose(
         analytics,
         revenue,
         analytics_archive,
+        collector: crate::collector::StatusCell::default(),
         threads: Arc::new(ThreadsStatic {
             threads: *threads,
             runners: *runners,

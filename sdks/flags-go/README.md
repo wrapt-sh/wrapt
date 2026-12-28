@@ -47,6 +47,11 @@ func page(w http.ResponseWriter, r *http.Request) {
   verified with Ed25519 against the keyring. The built-in keyring is empty until the production key exists,
   so add your keys with `Config.PolicyKeys` (`kid` to base64url raw public key). Without a valid policy
   every country is `consent_required`.
+- A country without an entry in the policy gets its `default_mode`. An **unknown** country gets the strictest
+  mode anywhere in the policy, `default_mode` included: no header, a value that is not two ASCII letters
+  (Cloudflare sends `T1` for Tor), `XX` or `ZZ`. So if your proxy does not pass the country on, one country
+  that requires consent makes everybody wait for consent. Upper and lower case, and spaces around the value,
+  make no difference. `Visitor.Country` is `""` when the country is unknown.
 - Where consent does not allow an identifier no `_hx_id` is set, any existing one is ignored, and the
   visitor sees the defaults and is never enrolled.
 - QA forcing: `?hx_force=AB-14:B` (sets the `_hx_force` cookie for a day), the cookie, and the `X-Hx-Force`
