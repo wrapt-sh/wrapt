@@ -23,7 +23,7 @@ use wrapt_revenue::PayingCustomer;
 use wrapt_web::{SourceVisitor, VisitorSource};
 
 use super::creation::Creator;
-use super::{resolve, writers_of};
+use super::resolve;
 use crate::Platform;
 
 /// Sign-ups for a product.
@@ -121,12 +121,7 @@ pub(crate) fn paying_request(
 
 /// The sources whose earlier records can be added.
 pub(crate) fn wired(p: &Platform) -> Arc<BackfillSources> {
-    let mut writers = writers_of(
-        &p.delegations,
-        &p.graph,
-        &p.events,
-        &resolve::resolver_config(p),
-    );
+    let mut writers = super::writers(p);
     let mut wired = BackfillSources::new();
     let web = Creator::new(p, "web-analytics", wrapt_web::SCHEMA);
     let analytics =

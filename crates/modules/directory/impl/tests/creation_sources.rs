@@ -82,6 +82,10 @@ impl ExtensionCatalog for Installed {
         Ok(())
     }
 
+    async fn try_hold(&self, _: &mut Tx) -> Result<bool, DirectoryError> {
+        Ok(true)
+    }
+
     async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
         Ok(self.sources(""))
     }

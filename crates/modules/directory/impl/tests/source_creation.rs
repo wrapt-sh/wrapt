@@ -6,12 +6,13 @@
 mod support;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use sqlx::Row;
 use support::Fx;
-use support::sources::{PAYERS, VISITORS, World};
+use support::sources::{PAYERS, PLUGINS_LOCK, VISITORS, World};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_db::Tx;
@@ -202,6 +203,51 @@ async fn source_off_creates_nothing_new() {
         assert_eq!(w.rows().await, before, "{state}");
     }
     assert_eq!(w.made_by("person", known.id).await, (None, None));
+}
+
+/// A plugin that is switched off creates nothing more, whatever its switches say. The switch-off
+/// waits for a creation that is under way, and no creation waits for a change of the plugins: a
+/// purge may be waiting for the caller.
+#[tokio::test]
+async fn a_source_of_a_plugin_that_is_off_creates_nothing() {
+    let w = World::new().await;
+    w.switch(VISITORS, true).await;
+    w.switch(PAYERS, true).await;
+    let mut tx = w.fx.begin().await;
+    let out = w
+        .writer("fxdep")
+        .ensure_person(&mut tx, &w.arrival("una@stranger.example", visitors()))
+        .await
+        .unwrap();
+    assert!(out.person.unwrap().created);
+    let off = w.plugin_off();
+    tokio::pin!(off);
+    let early = tokio::time::timeout(Duration::from_millis(300), &mut off).await;
+    assert!(early.is_err(), "the switch-off waits for the creation");
+    tx.commit().await.unwrap();
+    off.await;
+
+    let before = w.rows().await;
+    let out = w.visitor("bo@stranger.example").await;
+    assert_eq!((out.person, out.rule), (None, ResolveRule::SourceOff));
+    let out = w.payer("payer.example").await;
+    assert_eq!((out.organization, out.rule), (None, ResolveRule::SourceOff));
+    assert_eq!(w.rows().await, before);
+
+    w.installed.0.store(true, Ordering::SeqCst);
+    let mut changing = w.fx.test.admin().begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(PLUGINS_LOCK)
+        .execute(&mut *changing)
+        .await
+        .unwrap();
+    let request = w.arrival("bo@stranger.example", visitors());
+    let asked = tokio::time::timeout(Duration::from_secs(5), w.ensure("fxdep", &request)).await;
+    let refused = asked.expect("it does not wait").unwrap_err();
+    assert!(refused.is_transient(), "{refused:?}");
+    changing.rollback().await.unwrap();
+    assert_eq!(w.rows().await, before);
+    assert!(w.visitor("bo@stranger.example").await.person.is_some());
 }
 
 #[tokio::test]

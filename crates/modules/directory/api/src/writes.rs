@@ -50,8 +50,9 @@ pub trait DirectoryWrites: Send + Sync {
     ) -> Result<Ensured, DirectoryError>;
 
     /// Finds or creates the organization of a business domain from a creation source of the
-    /// caller's plugin (ADR-0126 section 6): only while an administrator has the source switched
-    /// on, never for a free-mail, disposable, internal or ignored domain, and with the caller as
+    /// caller's plugin (ADR-0126 section 6): only while the plugin is enabled and an administrator
+    /// has the source switched on (as for a person, a plugin change under way is
+    /// [`DirectoryError::Transient`]), never for a free-mail, disposable, internal or ignored domain, and with the caller as
     /// its only source. An organization that is known already gains nothing. It is the only way
     /// a plugin other than the one that manages organizations creates one.
     async fn ensure_organization(

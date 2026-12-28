@@ -24,16 +24,25 @@ use wrapt_directory_api::{
 };
 use wrapt_events::{AclSnapshot, EventDraft, Events, EventsError, Subject as EventSubject};
 use wrapt_graph::{Acl, Graph, GraphError, NewEntity};
-use wrapt_plugin_sdk::directory::ProvidesDirectory;
+use wrapt_plugin_sdk::directory::{CreatedRecord, ProvidesDirectory};
 
 /// Writes into the Directory for one plugin.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DirectoryWriter {
     delegation: Delegation,
     graph: Option<Graph>,
     events: Option<Events>,
     resolver: Option<std::sync::Arc<crate::resolver::ResolverConfig>>,
     declared: std::sync::Arc<ProvidesDirectory>,
+    plugins: Option<std::sync::Arc<dyn crate::extensions::ExtensionCatalog>>,
+}
+
+impl std::fmt::Debug for DirectoryWriter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectoryWriter")
+            .field("plugin", &self.plugin())
+            .finish_non_exhaustive()
+    }
 }
 
 impl DirectoryWriter {
@@ -48,6 +57,7 @@ impl DirectoryWriter {
             events: None,
             resolver: None,
             declared: std::sync::Arc::default(),
+            plugins: None,
         }
     }
 
@@ -56,6 +66,17 @@ impl DirectoryWriter {
     #[must_use]
     pub fn with_declared(mut self, provides: ProvidesDirectory) -> Self {
         self.declared = std::sync::Arc::new(provides);
+        self
+    }
+
+    /// Gives the writer the state of the plugins: a creation source makes records only while its
+    /// plugin is enabled. Without it a source creates nothing and answers `Unavailable`.
+    #[must_use]
+    pub fn with_plugins(
+        mut self,
+        plugins: std::sync::Arc<dyn crate::extensions::ExtensionCatalog>,
+    ) -> Self {
+        self.plugins = Some(plugins);
         self
     }
 
@@ -208,6 +229,16 @@ async fn erasure_shared(any: &mut (dyn Any + Send)) -> Result<(), DirectoryError
     Ok(())
 }
 
+/// Whether a creation waits for a change of the plugins that is under way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Plugins {
+    /// It waits: its transaction holds nothing yet, and nobody waits for the caller.
+    Wait,
+    /// It does not: the caller may hold its own purge fence in another transaction, and the purge
+    /// that waits for that fence holds the plugins.
+    Now,
+}
+
 /// Opens the delegated scope on the caller's transaction and runs `$body` in it with `$c` the
 /// connection (the Directory's role) and `$who` the writer's identity. `$fenced` refuses the
 /// write while the purge fence is set. The events the body collected are written to the outbox
@@ -278,8 +309,35 @@ async fn whole<T>(
     done
 }
 
-/// The back-fill of the plugin's creation sources (ADR-0126 section 6).
+/// The plugin's creation sources (ADR-0126 section 6).
 impl DirectoryWriter {
+    /// Whether the plugin is enabled, which then stays so until `any` ends: a switch-off waits for
+    /// the creations that saw the plugin on, and one that starts after it sees the plugin off.
+    /// Comes before any row lock.
+    async fn plugin_on(
+        &self,
+        any: &mut (dyn Any + Send),
+        change: Plugins,
+    ) -> Result<bool, DirectoryError> {
+        let plugins = self.plugins.as_ref().ok_or(DirectoryError::Unavailable)?;
+        let tx = tx_of(any)?;
+        if change == Plugins::Wait {
+            plugins.hold(tx).await?;
+        } else if !plugins.try_hold(tx).await? {
+            // `lock_not_available`: the caller's next try may find the change done.
+            return Err(DirectoryError::Transient("55P03".to_owned()));
+        }
+        let cx = wrapt_core::Ctx::system(
+            "directory.creation_source",
+            std::sync::Arc::new(wrapt_core::time::SystemClock),
+        );
+        Ok(plugins
+            .installed(&cx)
+            .await?
+            .iter()
+            .any(|p| p.enabled && p.plugin == self.plugin()))
+    }
+
     /// What a record of the plugin's list would meet now, read in a transaction of the
     /// Directory.
     pub(crate) async fn outlook(
@@ -308,6 +366,9 @@ impl DirectoryWriter {
             .ok_or(DirectoryError::Unavailable)?;
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         let any: &mut (dyn Any + Send) = tx;
+        if !self.plugin_on(any, Plugins::Wait).await? {
+            return Ok(crate::backfill::Met::Off);
+        }
         erasure_shared(any).await?;
         scoped!(self, any, true, |scope, _c, who| crate::backfill::one(
             graph,
@@ -345,6 +406,14 @@ impl DirectoryWrites for DirectoryWriter {
             .as_deref()
             .ok_or(DirectoryError::Unavailable)?;
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        if let wrapt_directory_api::CreationPolicy::IfSourceEnabled { source, .. } = &request.policy
+        {
+            crate::creation::declared(&self.declared, source, CreatedRecord::Person)
+                .map_err(finish)?;
+            if !self.plugin_on(tx, Plugins::Now).await? {
+                return Ok(crate::ensure::NOBODY_OFF);
+            }
+        }
         erasure_shared(tx).await?;
         scoped!(self, tx, true, |scope, _c, who| crate::ensure::run(
             graph,
@@ -367,6 +436,11 @@ impl DirectoryWrites for DirectoryWriter {
             .as_deref()
             .ok_or(DirectoryError::Unavailable)?;
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
+        crate::creation::declared(&self.declared, &request.source, CreatedRecord::Organization)
+            .map_err(finish)?;
+        if !self.plugin_on(tx, Plugins::Now).await? {
+            return Ok(crate::ensure::NOTHING_OFF);
+        }
         scoped!(self, tx, true, |scope, _c, who| {
             crate::ensure::organization(graph, config, &self.declared, scope, &who, request).await
         })

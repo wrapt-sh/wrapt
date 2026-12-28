@@ -11,14 +11,12 @@ use std::sync::{Arc, Mutex};
 use jiff::SignedDuration;
 use serde_json::{Value, json};
 use support::http::{ADMIN, REFUSED};
-use support::sources::{PAYERS, VISITORS, World, declared};
+use support::sources::{Installed, PAYERS, VISITORS, World, declared};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::ManualClock;
-use wrapt_db::Tx;
 use wrapt_directory::{
-    BackfillSource, BackfillSources, DirectoryHttp, DirectoryHttpDeps, ExtensionCatalog,
-    PluginExtensions, source_backfill_job,
+    BackfillSource, BackfillSources, DirectoryHttp, DirectoryHttpDeps, source_backfill_job,
 };
 use wrapt_directory_api::{
     AssertionMethod, BackfillCandidate, BackfillCandidates, BackfillPage, BackfillRequest,
@@ -29,25 +27,6 @@ use wrapt_http::HttpApp;
 use wrapt_jobs::{Generation, Jobs, LateJobs};
 use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 use wrapt_testkit::manual_clock;
-
-/// The plugin `fxdep`, which can be switched off.
-#[derive(Clone)]
-struct Installed(Arc<AtomicBool>);
-
-#[async_trait::async_trait]
-impl ExtensionCatalog for Installed {
-    async fn hold(&self, _: &mut Tx) -> Result<(), DirectoryError> {
-        Ok(())
-    }
-
-    async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
-        Ok(vec![PluginExtensions {
-            plugin: "fxdep".to_owned(),
-            enabled: self.0.load(Ordering::SeqCst),
-            provides: declared(),
-        }])
-    }
-}
 
 #[async_trait::async_trait]
 impl PluginLabels for Installed {
@@ -145,7 +124,6 @@ struct Api {
     app: HttpApp,
     jobs: Jobs,
     clock: Arc<ManualClock>,
-    enabled: Arc<AtomicBool>,
     visitors: Arc<List>,
 }
 
@@ -184,8 +162,7 @@ impl Api {
             .collect(),
         );
         let clock = manual_clock();
-        let enabled = Arc::new(AtomicBool::new(true));
-        let installed = Installed(Arc::clone(&enabled));
+        let installed = w.installed.clone();
         let db = w.fx.test.db().clone();
         let (spec, handler) = source_backfill_job(
             db.clone(),
@@ -232,7 +209,6 @@ impl Api {
             app,
             jobs,
             clock,
-            enabled,
             visitors,
         }
     }
@@ -575,7 +551,7 @@ async fn backfill_refused_when_switch_off() {
     api.w.switch_with(VISITORS, true, "0123456789abcdef").await;
     refused("source_off").await;
     api.w.switch(VISITORS, true).await;
-    api.enabled.store(false, Ordering::SeqCst);
+    api.w.plugin_off().await;
     refused("plugin_not_enabled").await;
     api.run_jobs().await;
     assert_eq!(api.count("person").await, 0);
@@ -666,7 +642,8 @@ async fn two_workers_on_one_run_create_and_count_once() {
     assert_eq!(ended, 1);
 }
 
-/// Switching the source or the plugin off ends the run; what was added stays.
+/// Switching the source or the plugin off ends the run: after it, nothing more is created. What
+/// was added stays.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_backfill_stops_when_its_source_is_switched_off() {
     for off in ["source", "plugin"] {
@@ -682,7 +659,10 @@ async fn a_backfill_stops_when_its_source_is_switched_off() {
         )
         .await;
         let run = api.start(VISITORS).await;
-        let (enabled, admin) = (Arc::clone(&api.enabled), api.w.fx.test.admin().clone());
+        let (enabled, admin) = (
+            Arc::clone(&api.w.installed.0),
+            api.w.fx.test.admin().clone(),
+        );
         let whole = off == "plugin";
         api.on_page(move |after| {
             if after.is_some() {
@@ -705,9 +685,7 @@ async fn a_backfill_stops_when_its_source_is_switched_off() {
         api.run_jobs().await;
         let run = api.run(&run["id"]).await;
         assert_eq!(run["state"], "stopped", "{off}: {run}");
-        // The plugin is asked for before each page, the switch with each record.
-        let kept = if whole { 4 } else { 2 };
-        assert_eq!(api.count("person").await, kept, "{off}");
+        assert_eq!(api.count("person").await, 2, "{off}");
         let (_, last) = api.audited().await.pop().unwrap();
         assert_eq!(last["outcome"], "stopped");
     }

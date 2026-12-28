@@ -335,6 +335,20 @@ const fn kept_out(rule: ResolveRule) -> bool {
     )
 }
 
+/// What a source that is off answers for a person.
+pub(crate) const NOBODY_OFF: Ensured = Ensured {
+    person: None,
+    organization: None,
+    rule: ResolveRule::SourceOff,
+};
+
+/// What a source that is off answers for an organization.
+pub(crate) const NOTHING_OFF: EnsuredOrganization = EnsuredOrganization {
+    organization: None,
+    created: false,
+    rule: ResolveRule::SourceOff,
+};
+
 pub(crate) async fn run(
     graph: &Graph,
     cfg: &ResolverConfig,
@@ -352,11 +366,7 @@ pub(crate) async fn run(
         } => {
             let source = creation::declared(provides, source, CreatedRecord::Person)?;
             if !creation::takes(scope, source, *arrival).await? {
-                return Ok(Ensured {
-                    person: None,
-                    organization: None,
-                    rule: ResolveRule::SourceOff,
-                });
+                return Ok(NOBODY_OFF);
             }
             Some(Arrival { source, evidence })
         }
@@ -642,7 +652,7 @@ pub(crate) async fn organization(
     };
     let source = creation::declared(provides, &req.source, CreatedRecord::Organization)?;
     if !creation::takes(scope, source, req.arrival).await? {
-        return Ok(answer(None, false, ResolveRule::SourceOff));
+        return Ok(NOTHING_OFF);
     }
     let class = class_of(source)?;
     let asked = who_of(&req.hint, "the hint is no domain or address")?;

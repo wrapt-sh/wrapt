@@ -290,6 +290,26 @@ async fn identified_visitors_become_people_only_while_their_source_is_on() {
     assert_eq!(made(&w.t).await, people);
 }
 
+/// Web Analytics is switched off while its job is at work: from then on it creates nobody, though
+/// its source stays switched on.
+#[tokio::test]
+async fn a_plugin_that_was_switched_off_creates_nobody() {
+    let Some((w, admin)) = world("web_sources_plugin_off").await else {
+        return;
+    };
+    admin.switch(VISITORS, true).await;
+    w.wait(1);
+    w.visits("vic", "vic@visitor.example").await;
+    w.hands_over().await;
+    w.wait(11);
+    sqlx::query("UPDATE plugins.plugin SET state = 'disabled' WHERE id = 'web-analytics'")
+        .execute(w.t.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(w.known_visitors().await, 1, "the job had the visitor");
+    assert!(made(&w.t).await.is_empty());
+}
+
 /// The product of a sign-up can be a server: it has no site, so somebody known only there is no
 /// website visitor.
 #[tokio::test]

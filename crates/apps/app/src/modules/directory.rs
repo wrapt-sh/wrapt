@@ -62,20 +62,30 @@ fn writers_of(
         .collect()
 }
 
+/// [`writers_of`] the platform, each with the state of the plugins, which decides whether its
+/// plugin's creation sources make anything.
+fn writers(p: &Platform) -> BTreeMap<String, DirectoryWriter> {
+    let plugins: Arc<dyn wrapt_directory::ExtensionCatalog> = Arc::new(InstalledExtensions {
+        plugins: p.plugins.clone(),
+    });
+    writers_of(
+        &p.delegations,
+        &p.graph,
+        &p.events,
+        &resolve::resolver_config(p),
+    )
+    .into_iter()
+    .map(|(plugin, writer)| (plugin, writer.with_plugins(Arc::clone(&plugins))))
+    .collect()
+}
+
 /// The write handle of `plugin` for adapters that build their handles from the platform alone
 /// (the CRM's `deps` is called from many modules): the same writer `DirectoryHandles` hands
 /// out, from the platform's delegations. A plugin that holds no delegation gets a handle that
 /// refuses every write with `Unavailable`, and the composition fails when an adapter asked for
 /// one, so a mistake in the manifests never reaches a running server.
 pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites> {
-    writers_of(
-        &platform.delegations,
-        &platform.graph,
-        &platform.events,
-        &resolve::resolver_config(platform),
-    )
-    .remove(plugin)
-    .map_or_else(
+    writers(platform).remove(plugin).map_or_else(
         || -> Arc<dyn DirectoryWrites> {
             platform
                 .delegations
@@ -146,6 +156,13 @@ struct InstalledExtensions {
 impl wrapt_directory::ExtensionCatalog for InstalledExtensions {
     async fn hold(&self, tx: &mut wrapt_db::Tx) -> Result<(), DirectoryError> {
         self.plugins.hold(tx).await.map_err(|error| {
+            tracing::warn!(%error, "directory: the installed plugins could not be held");
+            DirectoryError::Unavailable
+        })
+    }
+
+    async fn try_hold(&self, tx: &mut wrapt_db::Tx) -> Result<bool, DirectoryError> {
+        self.plugins.try_hold(tx).await.map_err(|error| {
             tracing::warn!(%error, "directory: the installed plugins could not be held");
             DirectoryError::Unavailable
         })
@@ -468,12 +485,7 @@ impl DirectoryHandles {
     fn bind(&self, platform: &Platform) {
         let _ = self.built.set(Built {
             reads: Arc::new(DirectoryReader::new(platform.db.clone())),
-            writers: writers_of(
-                &platform.delegations,
-                &platform.graph,
-                &platform.events,
-                &resolve::resolver_config(platform),
-            ),
+            writers: writers(platform),
         });
     }
 

@@ -726,8 +726,10 @@ pub enum CreationPolicy {
     /// Create as [`Always`](Self::Always) while an administrator has the creation source
     /// switched on (ADR-0126 section 6). While it is off, and for what arrived before it was
     /// switched on, nothing is looked up or asserted, so nothing differs from a caller that did
-    /// not ask. The switch is read in the caller's transaction. A person who is known already
-    /// gains nothing.
+    /// not ask. The same holds while the caller's plugin is not enabled. Both are read in the
+    /// caller's transaction and stay as they are until it ends. While a plugin is being changed
+    /// the call fails with [`DirectoryError::Transient`](crate::DirectoryError::Transient) and
+    /// does not wait. A person who is known already gains nothing.
     IfSourceEnabled {
         /// The source, one the caller's plugin declares.
         source: String,

@@ -35,6 +35,10 @@ impl ExtensionCatalog for Installed {
         Ok(())
     }
 
+    async fn try_hold(&self, _: &mut wrapt_db::Tx) -> Result<bool, DirectoryError> {
+        Ok(true)
+    }
+
     async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
         let plugin = |id: &str, enabled: bool, sections: Value| PluginExtensions {
             plugin: id.to_owned(),

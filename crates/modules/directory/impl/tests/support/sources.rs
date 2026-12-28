@@ -1,11 +1,13 @@
 //! A plugin `fxdep` with two creation sources, their switches and a list of erased addresses.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 use uuid::Uuid;
 use wrapt_core::Ctx;
-use wrapt_directory::{DirectoryWriter, ResolverConfig};
+use wrapt_db::Tx;
+use wrapt_directory::{DirectoryWriter, ExtensionCatalog, PluginExtensions, ResolverConfig};
 use wrapt_directory_api::{DirectoryError, ErasedLedger, ErasedProbe};
 use wrapt_events::Events;
 use wrapt_graph::{Graph, GraphRegistry};
@@ -28,8 +30,44 @@ impl ErasedLedger for Ledger {
     }
 }
 
+/// The plugin `fxdep` as the platform holds it: enabled until [`World::plugin_off`].
+#[derive(Clone)]
+pub struct Installed(pub Arc<AtomicBool>);
+
+/// The lock that keeps the plugins as they are.
+pub const PLUGINS_LOCK: i64 = 4711;
+
+#[async_trait::async_trait]
+impl ExtensionCatalog for Installed {
+    async fn hold(&self, tx: &mut Tx) -> Result<(), DirectoryError> {
+        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(PLUGINS_LOCK)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| DirectoryError::Unavailable)?;
+        Ok(())
+    }
+
+    async fn try_hold(&self, tx: &mut Tx) -> Result<bool, DirectoryError> {
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock_shared($1)")
+            .bind(PLUGINS_LOCK)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|_| DirectoryError::Unavailable)
+    }
+
+    async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
+        Ok(vec![PluginExtensions {
+            plugin: "fxdep".to_owned(),
+            enabled: self.0.load(Ordering::SeqCst),
+            provides: declared(),
+        }])
+    }
+}
+
 pub struct World {
     pub fx: Fx,
+    pub installed: Installed,
     pub graph: Graph,
     pub events: Events,
     pub erased: Ledger,
@@ -80,6 +118,7 @@ impl World {
         }
         Self {
             fx,
+            installed: Installed(Arc::new(AtomicBool::new(true))),
             graph,
             events,
             erased: Ledger::default(),
@@ -102,10 +141,24 @@ impl World {
             .with_events(self.events.clone())
             .with_resolver(self.config());
         if plugin == "fxdep" {
-            writer.with_declared(declared())
+            writer
+                .with_declared(declared())
+                .with_plugins(Arc::new(self.installed.clone()))
         } else {
             writer
         }
+    }
+
+    /// Switches the plugin off as the platform does: under the lock, after everybody who holds it.
+    pub async fn plugin_off(&self) {
+        let mut tx = self.fx.test.admin().begin().await.unwrap();
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(PLUGINS_LOCK)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        self.installed.0.store(false, Ordering::SeqCst);
+        tx.commit().await.unwrap();
     }
 
     /// The switch as an administrator sets it (the routes have their own tests).
