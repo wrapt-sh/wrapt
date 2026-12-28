@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use wrapt_clickhouse::migrate::{
     self as ch_migrate, LockError, MigrateError as ChMigrateError, MigrationGuard, MigrationLock,
+    RunReport, SchemaState,
 };
 use wrapt_core::Ctx;
 use wrapt_db::Schema;
@@ -155,6 +156,17 @@ impl PgAdvisoryLock<'_> {
     }
 }
 
+/// What to do with a ClickHouse store that a newer release migrated.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NewerStore {
+    /// `wrapt-server migrate`: the operator runs the wrong binary.
+    Refuse,
+    /// The start of a server that migrates itself. Somebody whose upgrade failed restored the
+    /// Postgres dump and starts the older version again. The dump does not hold the store, and an
+    /// older server can work with a newer one (ADR-0003), as the check that follows says too.
+    Accept,
+}
+
 /// Migrates the database, grants the platform roles, and syncs the jobs definitions.
 ///
 /// The generation is `generation`, else `[release] generation`, else the clock's now in Unix
@@ -163,13 +175,31 @@ impl PgAdvisoryLock<'_> {
 /// # Errors
 /// [`MigrateError`].
 pub async fn run(app: &App, generation: Option<u64>) -> Result<MigrateReport, MigrateError> {
+    run_with(app, generation, NewerStore::Refuse).await
+}
+
+/// [`run`] for a server that migrates itself when it starts (`[server] auto_migrate`): a ClickHouse
+/// store that has everything this binary needs, and more from a newer release, is left as it is.
+/// A newer Postgres database is refused, as always.
+///
+/// # Errors
+/// [`MigrateError`].
+pub async fn run_at_start(app: &App) -> Result<MigrateReport, MigrateError> {
+    run_with(app, None, NewerStore::Accept).await
+}
+
+async fn run_with(
+    app: &App,
+    generation: Option<u64>,
+    newer: NewerStore,
+) -> Result<MigrateReport, MigrateError> {
     let mut conn = PgConnection::connect_with(app.migrator_options())
         .await
         .map_err(MigrateError::Connect)?;
     let migrated = migrate_and_grant(&mut conn, app).await;
     // The ClickHouse step runs on the same connection, which holds its advisory lock.
     let clickhouse = match &migrated {
-        Ok(_) => migrate_clickhouse(&mut conn, app).await,
+        Ok(_) => migrate_clickhouse(&mut conn, app, newer).await,
         Err(_) => Ok(ClickHouseReport::NotConfigured),
     };
     // Best effort: the connection is done either way.
@@ -200,6 +230,7 @@ pub async fn run(app: &App, generation: Option<u64>) -> Result<MigrateReport, Mi
 async fn migrate_clickhouse(
     conn: &mut PgConnection,
     app: &App,
+    newer: NewerStore,
 ) -> Result<ClickHouseReport, MigrateError> {
     let Some(ch) = &app.platform.clickhouse else {
         return Ok(ClickHouseReport::NotConfigured);
@@ -210,7 +241,23 @@ async fn migrate_clickhouse(
     let mut schemas = Vec::new();
     let mut failure = None;
     for spec in &app.clickhouse_schemas {
-        match ch_migrate::run(ch, spec, ch.databases(), &lock).await {
+        let mut result = ch_migrate::run(ch, spec, ch.databases(), &lock).await;
+        if newer == NewerStore::Accept
+            && matches!(result, Err(ChMigrateError::Unknown { .. }))
+            && let Ok(SchemaState::Current { newer }) =
+                ch_migrate::check(ch, spec, ch.databases()).await
+        {
+            tracing::warn!(
+                owner = spec.owner,
+                ?newer,
+                "a newer release migrated the ClickHouse store; it is left as it is"
+            );
+            result = Ok(RunReport {
+                applied: Vec::new(),
+                skipped: spec.migrations.iter().map(|m| m.version).collect(),
+            });
+        }
+        match result {
             Ok(report) => schemas.push(ClickHouseSchemaReport {
                 owner: spec.owner,
                 applied: report.applied,
