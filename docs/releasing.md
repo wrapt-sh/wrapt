@@ -6,7 +6,7 @@ Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 sect
 
 One time, before the first release:
 
-1. **Settings of the repository**, Secrets and variables, Actions, Variables: set `RELEASE_PUBLISH_ENABLED` = `true` and `RELEASE_IMAGES_ENABLED` = `true`. Leave `RELEASE_MAC_APP_ENABLED` unset: the Mac app is not signed.
+1. **Settings of the repository**, Secrets and variables, Actions, Variables: set `RELEASE_PUBLISH_ENABLED` = `true` and `RELEASE_IMAGES_ENABLED` = `true`. Leave `RELEASE_DESKTOP_ENABLED` unset: the desktop apps are not signed.
 2. **Settings of the organization**, Packages: allow members to create public packages. Without it step 6 below has no "Public" to choose.
 
 For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, which is marked as a test version and never becomes "latest"):
@@ -14,7 +14,7 @@ For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, w
 1. Choose a commit on `main` whose `licences`, `selfhost-boot` (with its `notices` job) and `revenue-dbt` runs are green. Move "Unreleased" in `CHANGELOG.md` under the version.
 2. Tag that commit and push the tag: `git tag -a v0.2.0 -m "Wrapt 0.2.0" <commit> && git push origin v0.2.0`.
 3. Wait for the `release` run, up to three hours. If a job fails, run the failed jobs again. The country table and the Debian packages come from other people's servers.
-4. Open the **draft** release. It has 24 archives with checksums, `SHA256SUMS`, `install.sh`, `install.ps1`, the desktop bundles for Linux and Windows and four `…-source.tar` files, and **no `.dmg` and no `wrapt.rb`**.
+4. Open the **draft** release. It has **75 files**: 32 archives (8 for each of 4 targets), 4 `…-source.tar` files, a `.sha256` for each of these 36, `SHA256SUMS`, `install.sh` and `install.ps1`. There is **nothing named `wrapt-desktop-…` and no `wrapt.rb`**. Count them with `gh release view v0.2.0 --json assets --jq '.assets | length'`. In the run, the jobs `desktop` and `cask` are skipped and every other job is green.
 5. Rewrite the generated notes for people who run a server. Name anything they have to do, and a "migration barrier" if there is one.
 6. After the first release that pushes images: the packages `wrapt`, `wrapt-web` and `wrapt-dbt` start **private**. Make each of them public (its page on GitHub, Package settings, Change visibility).
 7. Check the images without being signed in: `docker logout ghcr.io`, then `docker buildx imagetools inspect ghcr.io/wrapt-sh/wrapt:0.2.0`, and the same for `wrapt-web` and `wrapt-dbt`. Each names `linux/amd64` and `linux/arm64`.
@@ -38,8 +38,9 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 | `wrapt-worker` | all four | `config/`, `dist/` |
 | `wrapt-collect` | all four | `config/`, `dist/`, `sdks/analytics-web/dist/`, `sdks/flags-web/dist/` |
 | `wrapt` | all four | none |
-| `wrapt-sandbox`, `wrapt-threadd` | Linux only | none |
+| `wrapt-sandbox`, `wrapt-threadd` | all four | none |
 | `wrapt-gateway` | all four (the desktop's local Wrapt runs it beside the managed local runner, LC1) | none |
+| `toolchain` | all four | no binary of ours: Node, the agent driver and the other tools the local runner starts, in `toolchain/` |
 
 Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTICES.md`. The version is stamped into `config/default.toml` (`[release] version`), so the running server reports it, and into the `wrapt` program (`WRAPT_RELEASE` when it is built), because `wrapt server up` starts the images of its own version. The `wrapt-egress` archive, a second installer of `wrapt` alone (cargo-dist's `dist-workspace.toml` has no CI wiring and stays as it is) and Windows binaries are not built (see ADR-0116 "OS3a as built").
 
@@ -61,16 +62,16 @@ The server image also fetches the country table of the month from DB-IP (`images
 
 ## The desktop app and the installers (OV3)
 
-The `desktop` job builds the desktop app (`apps/desktop`) for each platform and names each bundle `wrapt-desktop-<version>-<target>.<ext>` with a `.sha256` file:
+**A release has no desktop app yet.** The `desktop` job runs only with the desktop switch (`RELEASE_DESKTOP_ENABLED`, or the input `desktop_apps`). It builds the desktop app (`apps/desktop`) for each platform and names each bundle `wrapt-desktop-<version>-<target>.<ext>` with a `.sha256` file:
 
 | Target | Runner | Bundles |
 |---|---|---|
-| `aarch64-apple-darwin` | `macos-15` | `.dmg`, only with the Mac switch |
-| `x86_64-apple-darwin` | `macos-15-intel` | `.dmg`, only with the Mac switch |
+| `aarch64-apple-darwin` | `macos-15` | `.dmg` |
+| `x86_64-apple-darwin` | `macos-15-intel` | `.dmg` |
 | `x86_64-unknown-linux-gnu` | `ubuntu-24.04` | `.deb`, AppImage |
 | `x86_64-pc-windows-msvc` | `windows-latest` | NSIS installer |
 
-**Every bundle is unsigned.** macOS asks the person to choose "Open Anyway" and Windows SmartScreen warns. Signing, notarization and the updater are not set up yet; until then there is no public Mac app. That includes the artifacts of a run: on a public repository everybody who is signed in to GitHub can download them, whether or not the run published anything. So the Mac app and the cask are built only when `RELEASE_MAC_APP_ENABLED` (or the input `mac_app`) says so.
+**Every bundle is unsigned.** macOS asks the person to choose "Open Anyway" and Windows SmartScreen warns. Signing, notarization and the updater are not set up yet, and the signing keys come before the first public desktop release. That includes the artifacts of a run: on a public repository everybody who is signed in to GitHub can download them, whether or not the run published anything. So the switch stays off, for all platforms alike, until the bundles are signed. With the switch off the jobs `desktop` and `cask` are skipped, and the jobs behind them run without them.
 
 - **What a bundle carries.** `cargo xtask desktop-resources --target <triple> --archives <dir> --version <v> --out apps/desktop/src-tauri/resources` assembles the macOS and Linux resources from the archives of the same run (`server/`: `wrapt`, `wrapt-server`, `wrapt-sandbox`, `wrapt-threadd`, `wrapt-gateway`, `config/`, `dist/` and the `toolchain`; `runner/`: the Linux `wrapt-sandbox` and the OV4b installer; and every archive's notices), and `cargo xtask desktop-resources --check <dir> --target <triple>` verifies them before bundling. The app bundler copies a symbolic link as a plain file and drops an empty directory, so the assembled resources hold neither:
   - a link to a file in its own directory becomes a copy (the git hooks' links to `dispatch`);
@@ -80,10 +81,10 @@ The `desktop` job builds the desktop app (`apps/desktop`) for each platform and 
   `--check` refuses either one anywhere.
 
   The Windows bundle carries the shell alone (no local Wrapt).
-- **The cask.** `cargo xtask cask --version <v> --sums SHA256SUMS --out dist/wrapt.rb` renders the Homebrew cask from the final `SHA256SUMS`; with the Mac switch, the `cask` job makes it and the release carries it. It declares `postgresql@17`, `git`, `tmux` and `lima`. It is not published to a tap yet.
-- **The installers.** `packaging/install/install.sh` (macOS and Linux) and `install.ps1` (Windows) are attached to the release and listed in `SHA256SUMS`. `install.sh --cli` installs the `wrapt` command line only, into `~/.local/bin`; this is what `docs/self-hosting.md` tells people to run. Without the option the scripts install the desktop app. When the release has none for the computer (a Mac until its app is signed, Linux on Arm), `install.sh` says so and installs the command line. Each downloads its file and `SHA256SUMS` from the release (default `https://github.com/wrapt-sh/wrapt/releases/latest/download`, `WRAPT_INSTALL_BASE_URL` overrides it), checks the checksum (a mismatch installs nothing) and installs. On a Mac with Homebrew it installs the cask (which brings PostgreSQL 17, `git`, `tmux` and `lima`); on Debian and Ubuntu it installs the `.deb` and `postgresql-17`, `git` and `tmux` with apt; on a Mac without Homebrew it copies the app from the `.dmg` and prints what to install; on other Linux it installs the AppImage and prints what to install.
+- **The cask.** `cargo xtask cask --version <v> --sums SHA256SUMS --out dist/wrapt.rb` renders the Homebrew cask from the final `SHA256SUMS`; with the desktop switch, the `cask` job makes it and the release carries it. It declares `postgresql@17`, `git`, `tmux` and `lima`. It is not published to a tap yet.
+- **The installers.** `packaging/install/install.sh` (macOS and Linux) and `install.ps1` (Windows) are attached to the release and listed in `SHA256SUMS`. `install.sh --cli` installs the `wrapt` command line only, into `~/.local/bin`; this is what `docs/self-hosting.md` tells people to run. Without the option the scripts are for the desktop app. As long as a release has none, `install.sh` says so and installs the command line, and `install.ps1` says so, installs nothing and names the way through WSL 2. `install.sh` also installs the command line when a release has desktop apps but none for the computer (Linux on Arm). With a desktop app, each downloads its file and `SHA256SUMS` from the release (default `https://github.com/wrapt-sh/wrapt/releases/latest/download`, `WRAPT_INSTALL_BASE_URL` overrides it), checks the checksum (a mismatch installs nothing) and installs. On a Mac with Homebrew it installs the cask (which brings PostgreSQL 17, `git`, `tmux` and `lima`); on Debian and Ubuntu it installs the `.deb` and `postgresql-17`, `git` and `tmux` with apt; on a Mac without Homebrew it copies the app from the `.dmg` and prints what to install; on other Linux it installs the AppImage and prints what to install.
 - **`WRAPT_DESKTOP_THREAD_IMAGE`** is a repository variable holding a full `image@sha256:<digest>` reference, stamped into the app at build time for the runner mode. It is empty until the thread image is published (OS1c-4); with no value the runner card says "Not available in this build".
-- **What waits for signing.** The Mac app and its cask (`RELEASE_MAC_APP_ENABLED`, then a tap for the cask), a signed Windows installer and the updater. The variable above waits for the thread image.
+- **What waits for signing.** The desktop apps for Mac, Linux and Windows and the cask (`RELEASE_DESKTOP_ENABLED`, then a tap for the cask), and the updater. The variable above waits for the thread image.
 
 ## The switches
 
@@ -91,7 +92,7 @@ The `desktop` job builds the desktop app (`apps/desktop`) for each platform and 
 |---|---|---|---|
 | Publish | repository variable `RELEASE_PUBLISH_ENABLED` = `true` | input `publish` | Creates the GitHub Release for the tag, **as a draft**, and attaches the archives and checksums |
 | Images | repository variable `RELEASE_IMAGES_ENABLED` = `true` | input `images` | Also pushes the images to GHCR; needs publish |
-| Mac app | repository variable `RELEASE_MAC_APP_ENABLED` = `true` | input `mac_app` | Also builds the Mac app and its cask, publishing or not. Off until the app is signed |
+| Desktop apps | repository variable `RELEASE_DESKTOP_ENABLED` = `true` | input `desktop_apps` | Also builds the desktop apps for Mac, Linux and Windows and the cask, publishing or not. Off until they are signed |
 
 All are unset or false by default. Publication needs a tag `v<version>`: the `release-gate` step (`cargo xtask release-gate`) refuses to publish from a branch, refuses a version that differs from the tag, and the release is created with `--verify-tag`, so assets are never attached to another commit. Archives and images are built from the same commit. Versions with build metadata (`+`) are refused, because image tags cannot carry them. A version with a suffix (`0.2.0-rc.1`) is marked as a test version (prerelease).
 

@@ -11,7 +11,7 @@ Run your own Wrapt instance on one machine with Docker: Postgres, the server (wi
 - About 4 GB of free disk to start with, or 6 GB with the analytics parts. An upgrade needs room for the images of both versions; `docker image prune -a` removes the old ones after it.
 - Windows: run `wrapt` and Docker inside WSL 2, or use Docker Desktop with the WSL backend. There are no Windows server binaries.
 
-**On a Mac** you get the `wrapt` command line and the server in Docker. You use Wrapt in the browser. There is no Mac app yet: it is released once it is signed.
+**There is no desktop app yet**, for a Mac, Linux or Windows: it is released once it is signed. You get the `wrapt` command line and the server in Docker, and use Wrapt in the browser.
 
 ## Install and start
 

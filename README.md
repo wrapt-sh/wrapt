@@ -27,7 +27,7 @@
 Tasks, notes, boards, meetings, customers and numbers live in one place and link to each other. Agents work there too. Claude Code, Codex or OpenCode picks up a task, reads the note and the meeting behind it, does the work and asks you when it needs a decision. You host it yourself.
 
 > [!NOTE]
-> **Early days.** Things still change between versions. A release has a server for Docker and the `wrapt` command line; there is no Mac app and there are no npm packages yet. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, run Wrapt from source, as shown below.
+> **Early days.** Things still change between versions. A release has a server for Docker and the `wrapt` command line; there is no desktop app and there are no npm packages yet. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, run Wrapt from source, as shown below.
 
 ## What you get
 
