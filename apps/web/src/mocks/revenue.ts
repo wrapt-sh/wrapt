@@ -58,6 +58,8 @@ export interface MockRevenue {
   customerPageSize: number | undefined;
   /** Serve users without the revenue data class too (a test of the SPA's own check). */
   anyone: boolean;
+  /** An account that is connected now has not been read yet. */
+  importsFirst: boolean;
 }
 
 const MINUTE = 60_000;
@@ -75,6 +77,17 @@ export const mockSource = (key: string, label: string): RevenueSourceSummary => 
   last_webhook_at: ago(3),
   status: 'active',
   stripe_account_id: `acct_DT7c${key}`,
+});
+
+/** A first import that has the customers and part of the payments. */
+export const mockImportProgress = (
+  source: string,
+): NonNullable<RevenueStatus['imports']>[number] => ({
+  source_id: source,
+  first: true,
+  planned: true,
+  customers: { read: 1284, months_done: 96, months: 96 },
+  payments: { read: 18400, months_done: 90, months: 144 },
 });
 
 /** One published build, data ten minutes old, checks passing, two sources. */
@@ -732,6 +745,7 @@ export const mockRevenue: MockRevenue = {
   failing: [],
   customerPageSize: undefined,
   anyone: false,
+  importsFirst: false,
 };
 
 export function resetMockRevenue(): void {
@@ -751,6 +765,7 @@ export function resetMockRevenue(): void {
   mockRevenue.failing = [];
   mockRevenue.customerPageSize = undefined;
   mockRevenue.anyone = false;
+  mockRevenue.importsFirst = false;
   resetMockSettings();
 }
 

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { writeErrorMessage } from '@/shell/states/write-error';
 import { Nav } from '../setup/look/Shell';
 import type { ModuleSetupProps } from '../sdk/manifest';
+import { reloadPage } from './reload';
+import { forgetStep, rememberedStep, rememberStep } from './resume';
 import '../setup/look/setup.css';
 import './plugin-setup.css';
 
@@ -18,10 +20,17 @@ export interface SetupStep {
   next?: string;
   /** The question has no answer yet, so the main button waits. */
   waiting?: boolean;
-  /** Saves the answer when the step is left. While it fails the step stays open and says why. */
+  /**
+   * Saves the answer when the step is left. While it fails the step stays open and says why.
+   * `reload`: the answer changed what the person may see, so the page loads again and the setup
+   * goes on at the next question.
+   */
   onNext?: () => Promise<unknown>;
-  /** What failed, in words; a general sentence when it returns undefined. */
-  describe?: (error: unknown) => string | undefined;
+  /**
+   * What failed, in words; a general sentence when it returns undefined, nothing when it returns
+   * null (the step says it itself).
+   */
+  describe?: (error: unknown) => string | null | undefined;
   /** Leaves this one question open and goes on ("Connect later"), instead of "Skip for now". */
   later?: string;
 }
@@ -40,7 +49,7 @@ export interface SetupFrameProps extends Pick<ModuleSetupProps, 'again' | 'onEnd
  * steps and saves each answer; the shell records how the setup ended.
  */
 export function SetupFrame({ title, steps, again, onEnd }: SetupFrameProps) {
-  const [current, setCurrent] = useState(steps[0]?.id);
+  const [current, setCurrent] = useState(() => rememberedStep() ?? steps[0]?.id);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
@@ -56,6 +65,11 @@ export function SetupFrame({ title, steps, again, onEnd }: SetupFrameProps) {
   const step = steps[at];
   const id = step?.id;
   const view = id === undefined ? undefined : `${id}/${step?.view ?? ''}`;
+
+  useEffect(() => {
+    if (id !== undefined) rememberStep(id);
+  }, [id]);
+  useEffect(() => forgetStep, []);
 
   const shown = useRef(view);
   useEffect(() => {
@@ -82,20 +96,27 @@ export function SetupFrame({ title, steps, again, onEnd }: SetupFrameProps) {
     try {
       await work();
     } catch (error) {
-      setProblem(step.describe?.(error) ?? writeErrorMessage(error, 'save this'));
+      const words = step.describe?.(error);
+      setProblem(words === undefined ? writeErrorMessage(error, 'save this') : words);
     } finally {
       setBusy(false);
     }
   };
-  const forward = () => {
+  const following = () => {
     // The answer that was just saved may have changed what comes next.
     const now = latest.current;
-    go(now[now.findIndex((s) => s.id === step.id) + 1]?.id);
+    return now[now.findIndex((s) => s.id === step.id) + 1]?.id;
+  };
+  const forward = () => {
+    go(following());
   };
   const next = () =>
     run(async () => {
-      await step.onNext?.();
-      if (last) await onEnd('done');
+      const outcome = await step.onNext?.();
+      if (outcome === 'reload') {
+        rememberStep(following() ?? step.id);
+        await reloadPage();
+      } else if (last) await onEnd('done');
       else forward();
     });
 

@@ -1,9 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SetupHead } from './parts';
+import { unmountAsReload } from '@/test/setup-reload';
+import { reloadPage } from './reload';
 import { SetupFrame, type SetupStep } from './SetupFrame';
+
+vi.mock('./reload', () => ({ reloadPage: vi.fn(() => Promise.resolve()) }));
 
 const step = (id: string, over: Partial<SetupStep> = {}): SetupStep => ({
   id,
@@ -155,5 +159,57 @@ describe('the frame of a setup', () => {
       expect(button('Open')).toBeEnabled();
     });
     expect(onEnd).toHaveBeenCalledOnce();
+  });
+
+  it('goes on at the same question when the page loads again', async () => {
+    const steps = [step('a'), step('b'), step('c')];
+    const { user } = open(steps);
+    await user.click(button('Continue'));
+    expect(await heading('Question b')).toBeVisible();
+    unmountAsReload(cleanup);
+    open(steps);
+    expect(await heading('Question b')).toBeVisible();
+    // Another page's setup, or this one after it was left, starts at its first question.
+    unmountAsReload(cleanup);
+    window.history.pushState(null, '', '/other');
+    open(steps);
+    expect(await heading('Question a')).toBeVisible();
+    window.history.pushState(null, '', '/');
+    cleanup();
+    open(steps);
+    expect(await heading('Question a')).toBeVisible();
+  });
+
+  it('starts at the first question when the remembered one is not asked any more', async () => {
+    const { user } = open([step('a'), step('b'), step('c')]);
+    await user.click(button('Continue'));
+    unmountAsReload(cleanup);
+    open([step('a'), step('c')]);
+    expect(await heading('Question a')).toBeVisible();
+  });
+
+  it('loads the page again when an answer changed what the person may see', async () => {
+    const steps = [step('a', { onNext: () => Promise.resolve('reload') }), step('b')];
+    const { user } = open(steps);
+    await user.click(button('Continue'));
+    await waitFor(() => {
+      expect(reloadPage).toHaveBeenCalledOnce();
+    });
+    unmountAsReload(cleanup);
+    open(steps);
+    expect(await heading('Question b')).toBeVisible();
+  });
+
+  it('leaves the reason to the step when the step says it itself', async () => {
+    const { user } = open([
+      step('a', { onNext: () => Promise.reject(new Error('no')), describe: () => null }),
+      step('b'),
+    ]);
+    await user.click(button('Continue'));
+    await waitFor(() => {
+      expect(button('Continue')).toBeEnabled();
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(await heading('Question a')).toBeVisible();
   });
 });

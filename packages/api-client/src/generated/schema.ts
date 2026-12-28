@@ -3779,6 +3779,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/analytics/parts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Which server parts the analytics plugins have here. Administrators only. */
+    get: operations['analytics_parts'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/analytics/properties': {
     parameters: {
       query?: never;
@@ -13784,6 +13801,13 @@ export interface components {
       op: components['schemas']['FilterOp'];
       /** @description The operand. */
       value?: unknown;
+    };
+    /** @description The server parts of the analytics plugins. */
+    AnalyticsParts: {
+      /** @description The service that calculates revenue. */
+      revenue: components['schemas']['PartState'];
+      /** @description The analytics store (ClickHouse). */
+      store: components['schemas']['PartState'];
     };
     /**
      * @description The project a row belongs to (ADR-0112): id, slug and name. Shown only while projects are
@@ -28747,6 +28771,11 @@ export interface components {
        */
       url: string;
     };
+    /**
+     * @description One part of the installation.
+     * @enum {string}
+     */
+    PartState: 'ready' | 'missing' | 'unreachable';
     /** @description One presigned URL: a PUT of part `n` (`n = 1` for a single upload). */
     PartUrl: {
       /**
@@ -32234,6 +32263,44 @@ export interface components {
       /** @description The published view. */
       view: components['schemas']['FactView'];
     };
+    /**
+     * @description How far one group of an import's objects is. Stripe does not say how many objects an account
+     *     has, so the progress is counted in months of history.
+     */
+    RevenueImportPart: {
+      /**
+       * Format: int64
+       * @description Months of history to read, over the group's object kinds.
+       */
+      months: number;
+      /**
+       * Format: int64
+       * @description Months of history read, over the group's object kinds.
+       */
+      months_done: number;
+      /**
+       * Format: int64
+       * @description Objects read so far.
+       */
+      read: number;
+    };
+    /** @description A running import of one source's Stripe history. */
+    RevenueImportProgress: {
+      /** @description Customers, products, prices and subscriptions. */
+      customers: components['schemas']['RevenueImportPart'];
+      /** @description Whether this is the source's first import: there are no numbers of it yet. */
+      first: boolean;
+      /** @description Invoices, charges, refunds, credit notes, balance transactions and checkout sessions. */
+      payments: components['schemas']['RevenueImportPart'];
+      /** @description Whether the months to read are known already. */
+      planned: boolean;
+      /**
+       * Format: uuid
+       * @description The source.
+       */
+      source_id: string;
+      starts_at?: components['schemas']['Timestamp'] | null;
+    };
     /** @description MRR on a card or row, for holders of `dc:revenue`. */
     RevenueLine: {
       /** @description ISO currency. */
@@ -32269,6 +32336,8 @@ export interface components {
       checks_failing_since?: components['schemas']['Timestamp'] | null;
       current_build?: components['schemas']['BuildSummary'] | null;
       data_through?: components['schemas']['Timestamp'] | null;
+      /** @description The imports under way, in the order of `sources`; empty when none runs. */
+      imports?: components['schemas']['RevenueImportProgress'][];
       in_flight_build?: components['schemas']['BuildSummary'] | null;
       last_failure?: components['schemas']['BuildFailure'] | null;
       /** @description Whether a dbt runner is configured. */
@@ -48417,6 +48486,45 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MetricQueryResponse'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  analytics_parts: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The parts and their state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnalyticsParts'];
+        };
+      };
+      /** @description Sign-in required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Admin access required */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'];
         };
       };
       default: components['responses']['Problem'];

@@ -13,7 +13,7 @@ import type {
 import { http, HttpResponse, type HttpHandler } from 'msw';
 import { authenticate, etag, expectedVersion, problem, roleOf, versionConflict } from './http';
 import { currentMockConnections } from './integrations';
-import { mockRevenue, mockSource, revenueUser } from './revenue';
+import { mockRevenue, mockImportProgress, mockSource, revenueUser } from './revenue';
 
 /*
  * The Revenue settings endpoints for `pnpm dev:mock` and the tests (DT7c-b S4): sources and their
@@ -327,6 +327,10 @@ export const settingsHandlers: HttpHandler[] = [
     const key = `source_${String(mockRevenue.status.sources.length + 1)}`;
     const row = mockSource(key, connection.display_name.replace('Stripe · ', ''));
     row.stripe_account_id = connection.external_account_id;
+    if (mockRevenue.importsFirst) {
+      row.last_backfill_at = null;
+      mockRevenue.status.imports = [mockImportProgress(row.id)];
+    }
     mockRevenue.status.sources.push(row);
     return HttpResponse.json(row, { status: 201 });
   }),

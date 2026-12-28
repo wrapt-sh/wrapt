@@ -14,8 +14,8 @@ use wrapt_events::Events;
 use wrapt_integrations_api::{IntegrationsService, StripeApi};
 use wrapt_jobs::LateJobs;
 use wrapt_revenue_api::{
-    BuildFailure, BuildKind, BuildStatus, BuildSummary, RevenueBuilds, RevenueError,
-    RevenueService, RevenueStatus, SourceState, SourceSummary,
+    BuildFailure, BuildKind, BuildStatus, BuildSummary, ImportPart, ImportProgress, RevenueBuilds,
+    RevenueError, RevenueService, RevenueStatus, SourceState, SourceSummary,
 };
 use wrapt_settings::Settings;
 
@@ -264,6 +264,64 @@ macro_rules! build_query {
 
 pub(crate) use build_query;
 
+/// The object kinds shown as "customers and subscriptions"; every other one is about payments.
+const CUSTOMER_KINDS: [&str; 4] = ["customer", "product", "price", "subscription"];
+
+/// The imports under way, from the windows of `revenue.ingestion_job`. The windows of an import
+/// not planned yet belong to an earlier run, so they are not counted.
+async fn running_imports(
+    tx: &mut wrapt_db::Tx,
+    now: Timestamp,
+) -> Result<Vec<ImportProgress>, RevenueError> {
+    #[derive(FromRow)]
+    struct Row {
+        id: Uuid,
+        first: bool,
+        not_before: Option<Timestamp>,
+        planned: bool,
+        customers: Vec<i64>,
+        payments: Vec<i64>,
+    }
+    let kinds: Vec<String> = CUSTOMER_KINDS.iter().map(|k| (*k).to_owned()).collect();
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT s.id, s.last_backfill_at IS NULL AS first, s.backfill_not_before AS not_before,
+                s.backfill_replan = '{}' AS planned,
+                ARRAY[COALESCE(sum(j.objects) FILTER (WHERE j.object_kind = ANY($1)), 0)::bigint,
+                      count(j.id) FILTER (WHERE j.object_kind = ANY($1) AND j.status = 'done'),
+                      count(j.id) FILTER (WHERE j.object_kind = ANY($1))] AS customers,
+                ARRAY[COALESCE(sum(j.objects) FILTER (WHERE j.object_kind <> ALL($1)), 0)::bigint,
+                      count(j.id) FILTER (WHERE j.object_kind <> ALL($1) AND j.status = 'done'),
+                      count(j.id) FILTER (WHERE j.object_kind <> ALL($1))] AS payments
+         FROM revenue.source s
+         LEFT JOIN revenue.ingestion_job j ON j.source_id = s.id AND s.backfill_replan = '{}'
+         WHERE s.backfill_started_at IS NOT NULL
+         GROUP BY s.id",
+    )
+    .bind(&kinds)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(unavailable)?;
+    let part = |counts: &[i64]| match counts {
+        [read, months_done, months] => ImportPart {
+            read: *read,
+            months_done: *months_done,
+            months: *months,
+        },
+        _ => ImportPart::default(),
+    };
+    Ok(rows
+        .into_iter()
+        .map(|r| ImportProgress {
+            source_id: r.id,
+            first: r.first,
+            starts_at: r.not_before.filter(|at| *at > now),
+            planned: r.planned,
+            customers: part(&r.customers),
+            payments: part(&r.payments),
+        })
+        .collect())
+}
+
 #[async_trait]
 impl RevenueService for Service {
     async fn status(&self, cx: &Ctx, project: Option<&str>) -> Result<RevenueStatus, RevenueError> {
@@ -315,6 +373,7 @@ impl RevenueService for Service {
         } else {
             None
         };
+        let imports = running_imports(&mut tx, self.deps.clock.now()).await?;
         tx.rollback().await.map_err(unavailable)?;
         let current = current.map(BuildRow::into_summary).transpose()?;
         // ADR-0112: the sources of the projects the caller reaches (all, while isolation is off).
@@ -324,8 +383,13 @@ impl RevenueService for Service {
             .map(SourceRow::into_summary)
             .collect::<Result<Vec<_>, _>>()?;
         self.attach_projects(cx, &mut sources).await?;
+        let imports = sources
+            .iter()
+            .filter_map(|s| imports.iter().find(|i| i.source_id == s.id).cloned())
+            .collect();
         Ok(RevenueStatus {
             sources,
+            imports,
             data_through: current.as_ref().and_then(|b| b.data_through),
             current_build: current,
             in_flight_build: in_flight.map(BuildRow::into_summary).transpose()?,

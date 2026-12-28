@@ -691,7 +691,7 @@ fn the_server_waits_for_postgres_and_the_volume_init_and_reads_an_optional_extra
     assert!(server.contains("path: extra.env"));
     assert!(server.contains("required: false"));
     assert!(server.contains("restart: unless-stopped"));
-    for profile in ["migrate", "caddy", "clickhouse"] {
+    for profile in ["migrate", "caddy", "clickhouse", "analytics"] {
         assert!(
             compose().contains(&format!("profiles: [\"{profile}\"]")),
             "{profile}"
@@ -843,9 +843,9 @@ fn the_server_waits_for_garage_only_when_it_is_there_and_reads_garage_env_after_
     }
     assert_eq!(
         server.matches("required: false").count(),
-        8,
+        9,
         "the garage and clickhouse depends_on, caddy.env, extra.env, garage.env, clickhouse.env, \
-         setup.env and pairing.env are all optional"
+         analytics.env, setup.env and pairing.env are all optional"
     );
 }
 
@@ -1080,6 +1080,73 @@ fn migrate_gets_the_clickhouse_connection_and_waits_for_the_store_when_it_is_the
         migrate.contains("path: clickhouse.env\n        required: false"),
         "{migrate}"
     );
+}
+
+// -------------------------------------------------------------------------------------------
+// `wrapt server up --with-analytics` (ADR-0133)
+// -------------------------------------------------------------------------------------------
+
+/// What `wrapt server up --with-analytics` writes into `analytics.env` (`analytics_env_text` in
+/// `crates/apps/cli/src/server.rs`; the CLI tests assert the same lines).
+fn analytics_env_sample() -> BTreeMap<String, String> {
+    parse_env(
+        "WRAPT__REVENUE__DBT__RUNNER=service\n\
+         WRAPT__REVENUE__DBT__URL=http://revenue-dbt:8700\n\
+         WRAPT__REVENUE__DBT__TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n", // gitleaks:allow
+    )
+}
+
+#[test]
+fn an_analytics_env_makes_the_server_ask_the_revenue_service_and_without_it_nothing_runs() {
+    use wrapt_app::config::DbtRunnerKind;
+    let mut vars = server_env(&sample_env());
+    vars.extend(analytics_env_sample());
+    let dbt = load(vars).unwrap().revenue.dbt;
+    assert_eq!(dbt.runner, DbtRunnerKind::Service);
+    assert!(!format!("{dbt:?}").contains("0123456789abcdef"), "{dbt:?}");
+    let runner = wrapt_app::ServiceRunner::from_config(&dbt).expect("complete");
+    assert!(format!("{runner:?}").contains("http://revenue-dbt:8700"));
+    let none = load(server_env(&sample_env())).unwrap().revenue.dbt;
+    assert_eq!(none.runner, DbtRunnerKind::None);
+
+    let server = service("server").join("\n");
+    let clickhouse = server.find("path: clickhouse.env").unwrap();
+    let analytics = server.find("path: analytics.env").unwrap();
+    assert!(clickhouse < analytics);
+    assert!(server.contains("path: analytics.env\n        required: false"));
+}
+
+/// The service can do one thing and has what that needs: two secrets of its own, no port on the
+/// host, no volume, no Docker socket, nothing it could write to but a temporary directory.
+#[test]
+fn the_revenue_service_is_internal_and_has_only_what_it_needs() {
+    let service = service("revenue-dbt").join("\n");
+    for line in [
+        "image: ${WRAPT_DBT_IMAGE:-ghcr.io/wrapt-sh/wrapt-dbt}:${WRAPT_VERSION:-${WORKPLACE_VERSION:-}}",
+        "profiles: [\"analytics\"]",
+        "restart: unless-stopped",
+        "read_only: true",
+        "cap_drop: [\"ALL\"]",
+        "no-new-privileges:true",
+        "WRAPT_DBT_SERVICE_TOKEN: ${WRAPT_DBT_TOKEN:-}",
+        "DBT_CLICKHOUSE_HOST: clickhouse",
+        "DBT_CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}",
+        "DBT_CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-}}",
+        "/opt/wrapt-dbt/service/wrapt_dbt_service.py",
+    ] {
+        assert!(service.contains(line), "{line} is missing in\n{service}");
+    }
+    for never in [
+        "ports:",
+        "volumes:",
+        "docker.sock",
+        "env_file:",
+        "WRAPT_PG_",
+    ] {
+        assert!(!service.contains(never), "{never} in\n{service}");
+    }
+    let example = parse_env(&example());
+    assert_eq!(example.get("WRAPT_DBT_TOKEN").map(String::as_str), Some(""));
 }
 
 #[test]

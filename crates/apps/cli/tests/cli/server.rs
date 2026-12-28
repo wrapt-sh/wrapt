@@ -1465,6 +1465,7 @@ async fn the_help_lists_the_server_commands() {
     assert_eq!(code, 0);
     assert!(out.contains("--with-garage"), "{out}");
     assert!(out.contains("--with-clickhouse"), "{out}");
+    assert!(out.contains("--with-analytics"), "{out}");
 }
 
 // -------------------------------------------------------------------------------------------
@@ -2042,6 +2043,150 @@ async fn upgrade_keeps_the_clickhouse_profile_the_password_and_the_file() {
         "{}",
         up.env
     );
+}
+
+// -------------------------------------------------------------------------------------------
+// up --with-analytics (ADR-0133)
+// -------------------------------------------------------------------------------------------
+
+fn analytics_env(fx: &Fx) -> String {
+    std::fs::read_to_string(fx.home.join("analytics.env")).unwrap()
+}
+
+/// A fixture with a ready instance and the first `up --with-analytics` done.
+async fn analytics_stack() -> (Fx, Instance) {
+    let fx = Fx::new();
+    let inst = instance().await;
+    fx.canned("ps", "out", "postgres\nserver\nclickhouse\nrevenue-dbt\n");
+    let port = inst.port.to_string();
+    let (code, out, err) = fx
+        .wp(&["server", "up", "--with-analytics", "--port", &port])
+        .await;
+    assert_eq!(code, 0, "{err}");
+    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
+    assert!(!out.contains(&token) && !err.contains(&token));
+    fx.clear_log();
+    (fx, inst)
+}
+
+#[tokio::test]
+async fn with_analytics_brings_clickhouse_and_writes_where_revenue_is_calculated() {
+    let (fx, _inst) = analytics_stack().await;
+    let env = fx.env_text();
+    assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
+    let token = value(&env, "WRAPT_DBT_TOKEN");
+    assert_eq!(token.len(), 64, "32 random bytes as hex");
+    assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_eq!(
+        value(&clickhouse_env(&fx), "WRAPT__CLICKHOUSE__PASSWORD"),
+        value(&env, "WRAPT_CH_PASSWORD"),
+        "ClickHouse comes with it"
+    );
+    assert_eq!(mode_of(&fx.home.join("analytics.env")), 0o600);
+    let text = analytics_env(&fx);
+    assert_eq!(value(&text, "WRAPT__REVENUE__DBT__RUNNER"), "service");
+    assert_eq!(
+        value(&text, "WRAPT__REVENUE__DBT__URL"),
+        "http://revenue-dbt:8700"
+    );
+    assert_eq!(value(&text, "WRAPT__REVENUE__DBT__TOKEN"), token);
+    assert_eq!(
+        text.lines().filter(|l| l.contains('=')).count(),
+        3,
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn analytics_can_be_added_to_a_running_stack_and_stays_on() {
+    let (fx, inst) = clickhouse_stack().await;
+    let password = value(&fx.env_text(), "WRAPT_CH_PASSWORD");
+    let port = inst.port.to_string();
+    let (code, _, err) = fx.wp(&["server", "up", "--with-analytics"]).await;
+    assert_eq!(code, 0, "{err}");
+    let env = fx.env_text();
+    assert_eq!(value(&env, "WRAPT_CH_PASSWORD"), password);
+    assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
+    let token = value(&env, "WRAPT_DBT_TOKEN");
+    // Later runs, with or without the flag, keep the token and write the file again.
+    for args in [
+        vec!["server", "up", "--with-analytics", "--port", &port],
+        vec!["server", "up", "--port", &port],
+        vec!["server", "up", "--with-clickhouse", "--port", &port],
+    ] {
+        std::fs::write(fx.home.join("analytics.env"), "stale\n").unwrap();
+        let (code, _, err) = fx.wp(&args).await;
+        assert_eq!(code, 0, "{err}");
+        let env = fx.env_text();
+        assert_eq!(value(&env, "WRAPT_DBT_TOKEN"), token);
+        assert_eq!(value(&env, "COMPOSE_PROFILES"), "clickhouse,analytics");
+        assert_eq!(
+            value(&analytics_env(&fx), "WRAPT__REVENUE__DBT__TOKEN"),
+            token
+        );
+        assert_eq!(mode_of(&fx.home.join("analytics.env")), 0o600);
+    }
+}
+
+#[tokio::test]
+async fn upgrade_keeps_analytics_on() {
+    let (fx, _inst) = analytics_stack().await;
+    fx.canned("exec-postgres-pg_dump", "out", "PGDMP-fictional-dump-bytes");
+    fx.canned(
+        "exec-postgres-pg_dumpall",
+        "out",
+        "CREATE ROLE fictional_role;\n",
+    );
+    let before = fx.env_text();
+    let file = analytics_env(&fx);
+    let (code, _, err) = fx.wp(&["server", "upgrade", "--version", "1.1.0"]).await;
+    assert_eq!(code, 0, "{err}");
+    let after = fx.env_text();
+    for key in ["WRAPT_DBT_TOKEN", "COMPOSE_PROFILES"] {
+        assert_eq!(value(&after, key), value(&before, key), "{key}");
+    }
+    assert_eq!(analytics_env(&fx), file);
+}
+
+#[tokio::test]
+async fn without_the_flag_nothing_of_analytics_is_written() {
+    let (fx, _inst) = clickhouse_stack().await;
+    assert!(!fx.home.join("analytics.env").exists());
+    assert_eq!(value(&fx.env_text(), "WRAPT_DBT_TOKEN"), "");
+}
+
+/// A Compose file kept from an older release would start nothing that calculates, and the server
+/// would never learn of it.
+#[tokio::test]
+async fn an_older_compose_file_is_refused_before_anything_is_written() {
+    let (fx, _inst) = clickhouse_stack().await;
+    let path = fx.home.join("compose.selfhost.yaml");
+    let older = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("- path: analytics.env", "- path: something-else.env");
+    std::fs::write(&path, older).unwrap();
+    let before = fx.env_text();
+    let (code, _, err) = fx.wp(&["server", "up", "--with-analytics"]).await;
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("--with-analytics") && err.contains("analytics.env"));
+    assert_eq!(fx.env_text(), before);
+    assert!(!fx.home.join("analytics.env").exists());
+}
+
+#[tokio::test]
+async fn a_failing_up_never_echoes_the_token_of_the_revenue_service() {
+    let (fx, _inst) = analytics_stack().await;
+    let token = value(&fx.env_text(), "WRAPT_DBT_TOKEN");
+    fx.canned("up", "code", "1");
+    fx.canned(
+        "up",
+        "err",
+        &format!("revenue-dbt {token} rejected\nport is already allocated\n"),
+    );
+    let (code, out, err) = fx.wp(&["server", "up"]).await;
+    assert_eq!(code, 1);
+    assert!(err.contains("port is already allocated"), "{err}");
+    assert!(!out.contains(&token) && !err.contains(&token));
 }
 
 #[tokio::test]

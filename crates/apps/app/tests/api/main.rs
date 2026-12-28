@@ -11,6 +11,7 @@ mod api_admin_grants;
 mod api_admin_jobs;
 mod api_admin_search;
 mod api_agents_freeze;
+mod api_analytics_parts;
 mod api_boards;
 mod api_bootstrap_settings;
 mod api_campaigns;

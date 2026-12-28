@@ -66,6 +66,7 @@ pub use modules::ab::{
 };
 pub use modules::analytics::StoreArchiveReader;
 pub use modules::revenue::docker::{DockerRunner, DockerSettings};
+pub use modules::revenue::service::ServiceRunner;
 pub use modules::revenue::{StoreRawArchive, revenue_deps, revenue_service};
 pub use services::AiHandle;
 pub use services::plugin_delegations::{DelegationRefused, PluginDelegations};

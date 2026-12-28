@@ -191,6 +191,37 @@ pub struct BuildList {
     pub items: Vec<BuildSummary>,
 }
 
+/// How far one group of an import's objects is. Stripe does not say how many objects an account
+/// has, so the progress is counted in months of history.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = RevenueImportPart)]
+pub struct ImportPart {
+    /// Objects read so far.
+    pub read: i64,
+    /// Months of history read, over the group's object kinds.
+    pub months_done: i64,
+    /// Months of history to read, over the group's object kinds.
+    pub months: i64,
+}
+
+/// A running import of one source's Stripe history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = RevenueImportProgress)]
+pub struct ImportProgress {
+    /// The source.
+    pub source_id: Uuid,
+    /// Whether this is the source's first import: there are no numbers of it yet.
+    pub first: bool,
+    /// When it starts, if it still waits (an import nobody asked for starts in the night).
+    pub starts_at: Option<Timestamp>,
+    /// Whether the months to read are known already.
+    pub planned: bool,
+    /// Customers, products, prices and subscriptions.
+    pub customers: ImportPart,
+    /// Invoices, charges, refunds, credit notes, balance transactions and checkout sessions.
+    pub payments: ImportPart,
+}
+
 /// `GET /api/v1/revenue/status`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RevenueStatus {
@@ -208,4 +239,7 @@ pub struct RevenueStatus {
     pub last_failure: Option<BuildFailure>,
     /// Whether a dbt runner is configured.
     pub runner_configured: bool,
+    /// The imports under way, in the order of `sources`; empty when none runs.
+    #[serde(default)]
+    pub imports: Vec<ImportProgress>,
 }

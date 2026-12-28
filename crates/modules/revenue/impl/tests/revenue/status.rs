@@ -186,3 +186,77 @@ async fn checks_fail_since_the_first_failed_build_after_the_last_published_one()
     );
     w.test.close().await.unwrap();
 }
+
+async fn window(w: &World, source: Uuid, kind: &str, month: u32, status: &str, objects: i64) {
+    sqlx::query(
+        "INSERT INTO revenue.ingestion_job (id, source_id, object_kind, window_from, window_to, status, objects)
+         VALUES ($1, $2, $3, make_timestamptz(2026, $4, 1, 0, 0, 0, 'UTC'), make_timestamptz(2026, $4, 2, 0, 0, 0, 'UTC'), $5, $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(source)
+    .bind(kind)
+    .bind(i32::try_from(month).unwrap())
+    .bind(status)
+    .bind(objects)
+    .execute(w.test.admin())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_status_reports_how_far_a_running_import_is() {
+    let w = World::new().await;
+    let service = wrapt_revenue::service(w.deps.clone());
+    let cx = w.cx(member(&[Revenue]));
+    let toucan = source(&w, "toucan", "active").await;
+    let quince = source(&w, "quince", "active").await;
+    // The windows of a finished import stay in the table; they are not progress.
+    window(&w, quince, "customer", 1, "done", 40).await;
+    assert!(service.status(&cx, None).await.unwrap().imports.is_empty());
+
+    // Asked for, not planned yet, and waiting for its start.
+    sqlx::query(
+        "UPDATE revenue.source SET backfill_started_at = '2026-10-20T13:00:00Z',
+            backfill_not_before = '2026-10-21T00:00:00Z', backfill_replan = '{customer,invoice}' WHERE id = $1",
+    )
+    .bind(toucan)
+    .execute(w.test.admin())
+    .await
+    .unwrap();
+    let imports = service.status(&cx, None).await.unwrap().imports;
+    assert_eq!(imports.len(), 1);
+    assert_eq!((imports[0].source_id, imports[0].first), (toucan, true));
+    assert_eq!(
+        imports[0].starts_at.unwrap().to_string(),
+        "2026-10-21T00:00:00Z"
+    );
+    assert!(!imports[0].planned);
+
+    sqlx::query("UPDATE revenue.source SET backfill_replan = '{}' WHERE id = $1")
+        .bind(toucan)
+        .execute(w.test.admin())
+        .await
+        .unwrap();
+    window(&w, toucan, "customer", 1, "done", 1_200).await;
+    window(&w, toucan, "subscription", 1, "done", 84).await;
+    window(&w, toucan, "invoice", 1, "done", 18_000).await;
+    window(&w, toucan, "invoice", 2, "running", 400).await;
+    window(&w, toucan, "charge", 1, "planned", 0).await;
+    window(&w, toucan, "charge", 2, "planned", 0).await;
+    let imports = service.status(&cx, None).await.unwrap().imports;
+    assert!(imports[0].planned);
+    let of = |p: &wrapt_revenue_api::ImportPart| (p.read, p.months_done, p.months);
+    assert_eq!(of(&imports[0].customers), (1_284, 2, 2));
+    assert_eq!(of(&imports[0].payments), (18_400, 1, 4));
+
+    // A later run over an account whose history is already in is not a first import.
+    sqlx::query(
+        "UPDATE revenue.source SET last_backfill_at = '2026-10-19T00:00:00Z' WHERE id = $1",
+    )
+    .bind(toucan)
+    .execute(w.test.admin())
+    .await
+    .unwrap();
+    assert!(!service.status(&cx, None).await.unwrap().imports[0].first);
+    w.test.close().await.unwrap();
+}

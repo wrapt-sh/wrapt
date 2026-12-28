@@ -7,6 +7,7 @@
 pub(crate) mod directory;
 pub(crate) mod directory_backed;
 pub mod docker;
+pub mod service;
 
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -188,25 +189,27 @@ fn key_wrapper(p: &Platform) -> Arc<dyn KeyWrapper> {
     }
 }
 
-/// The dbt runner of `[revenue.dbt]`: Docker when configured completely, otherwise none (a build
-/// then fails at once with `runner_unavailable`, and the status says builds are not configured).
-fn dbt_runner(p: &Platform) -> Arc<dyn DbtRunner> {
+/// The dbt runner of `[revenue.dbt]`: the configured one when it has everything it needs, otherwise
+/// none (a build then fails at once with `runner_unavailable`, and the status says builds are not
+/// configured).
+pub(crate) fn dbt_runner(p: &Platform) -> Arc<dyn DbtRunner> {
+    use crate::config::DbtRunnerKind::{Docker, None, Service};
     static WARNED: OnceLock<()> = OnceLock::new();
     let config = &p.revenue.dbt;
-    if config.runner != crate::config::DbtRunnerKind::Docker {
-        return Arc::new(NoRunner);
-    }
-    match docker::DockerSettings::from_config(config) {
-        Ok(settings) => Arc::new(docker::DockerRunner::new(settings)),
-        Err(missing) => {
-            WARNED.get_or_init(|| {
-                tracing::warn!(
-                    "[revenue.dbt] runner = \"docker\" needs `{missing}`; revenue builds are not configured"
-                );
-            });
-            Arc::new(NoRunner)
-        }
-    }
+    let runner: Result<Arc<dyn DbtRunner>, &str> = match config.runner {
+        None => Ok(Arc::new(NoRunner)),
+        Docker => docker::DockerSettings::from_config(config)
+            .map(|settings| Arc::new(docker::DockerRunner::new(settings)) as _),
+        Service => service::ServiceRunner::from_config(config).map(|runner| Arc::new(runner) as _),
+    };
+    runner.unwrap_or_else(|missing| {
+        WARNED.get_or_init(|| {
+            tracing::warn!(
+                "[revenue.dbt] the configured runner needs `{missing}`; revenue builds are not configured"
+            );
+        });
+        Arc::new(NoRunner)
+    })
 }
 
 pub(super) fn deps(p: &Platform) -> RevenueDeps {

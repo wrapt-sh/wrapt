@@ -66,7 +66,13 @@ impl JobHandler for Backfill {
             tokio::select! {
                 biased;
                 () = job.cancelled().cancelled() => Err(JobError::Cancelled),
-                result = self.service.run_backfill(args.source_id) => result,
+                result = async {
+                    if args.timer {
+                        self.service.backfill_due(args.source_id).await
+                    } else {
+                        self.service.run_backfill(args.source_id).await
+                    }
+                } => result,
             }
         })
     }
@@ -140,6 +146,30 @@ fn month_windows(from: i64, to: i64) -> Vec<(i64, i64)> {
 impl Service {
     fn job_cx(&self) -> Ctx {
         Ctx::system("revenue.backfill", self.deps.clock.clone())
+    }
+
+    /// The timer of a run that waited for its start: hands over to the job that reads, unless a
+    /// request started it earlier (that job runs already) or it is over.
+    async fn backfill_due(&self, source_id: Uuid) -> Result<(), JobError> {
+        let cx = self.job_cx();
+        let mut tx = self.begin_w(&cx).await.map_err(|e| store(&e))?;
+        let source = Self::source_by_id(&mut tx, source_id, false)
+            .await
+            .map_err(|e| store(&e))?;
+        if let Some(source) = source
+            && source.is_active()
+            && source.backfill_started_at.is_some()
+        {
+            self.enqueue_backfill(
+                &mut tx,
+                source_id,
+                &source.warehouse_id,
+                self.deps.clock.now(),
+            )
+            .await
+            .map_err(|e| store(&e))?;
+        }
+        tx.commit().await.map_err(|e| store(&unavailable(e)))
     }
 
     /// One invocation of the backfill job. Returns `Ok` when there is nothing (more) to do,

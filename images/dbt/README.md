@@ -30,11 +30,27 @@ Regenerated on 2026-11-12 (first generated 2026-10-28 with dbt-core 1.10.23; the
 
 The image sets `DBT_VERSION_CHECK=false`, `DBT_SEND_ANONYMOUS_USAGE_STATS=false` and `DO_NOT_TRACK=1`.
 
+## As a service
+
+An installation (`wrapt server up --with-analytics`) starts the image as a service instead: `python /opt/wrapt-dbt/service/wrapt_dbt_service.py`. The server asks it over HTTP to run dbt, one run at a time, and reads the two result files. It accepts only the commands and variables a revenue build uses, answers only with the right token (except `/health`), and forgets its runs when it restarts (the server then starts the step again).
+
+| Variable                   | Meaning                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| `WRAPT_DBT_SERVICE_TOKEN`  | The token the server sends. **Required**, at least 32 characters     |
+| `WRAPT_DBT_SERVICE_LISTEN` | Address and port (default `0.0.0.0:8700`)                            |
+| `WRAPT_DBT_SERVICE_DIR`    | Where the runs keep dbt's `target` and logs (default `/tmp/dbt/runs`) |
+
+## Notices
+
+`/usr/share/doc/wrapt/` holds the licence of Wrapt, the list of Debian packages (`image-inventory.tsv`), the list of Python packages (`python-packages.tsv`) and the source notice. `dev/licences/images.json` lists the reviewed packages.
+
 ## Build and test
 
 ```sh
 images/dbt/build.sh          # builds and prints the tag
 images/dbt/tests/smoke.sh    # versions, non-root user, offline dbt parse, no stray profiles or .env
+python3 -B images/dbt/tests/service_test.py   # the service, with a stand-in for dbt
+images/dbt/tests/service-build.sh             # the service with dbt and ClickHouse (after run.sh schema and seed)
 ```
 
 The smoke test reads the installed versions with `importlib.metadata`, because `dbt --version` looks up the latest release over the network.

@@ -7,7 +7,12 @@ import { wsHandlers } from './realtime';
 import { seedMockCrmInbox, seedMockLoopInbox } from './inbox';
 import { seedMockGoogleConnections } from './integrations';
 import { seedMockLaptopWrapt } from './laptop-runners';
-import { startMockCrmSetup, type MockSetupScenario } from './plugin-setup';
+import {
+  startMockCrmSetup,
+  startMockRevenueSetup,
+  type MockRevenueSetupScenario,
+  type MockSetupScenario,
+} from './plugin-setup';
 import { addMockDependentPlugin, addMockFoundationPlugins, addMockServicePlugin } from './plugins';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
@@ -124,10 +129,12 @@ export function startMockWorker(): Promise<void> {
   } catch {
     // No storage: the default runners.
   }
-  // The setup of a plugin on first launch: a project in which nobody has opened the CRM yet.
+  // The setup of a plugin on first launch: a project in which nobody has opened the plugin yet.
   try {
     const setup = localStorage.getItem('wrapt.mock.setup');
     if (setup?.startsWith('crm') === true) startMockCrmSetup(setup as MockSetupScenario);
+    if (setup?.startsWith('revenue') === true)
+      startMockRevenueSetup(setup as MockRevenueSetupScenario);
   } catch {
     // No storage: every plugin is in use.
   }

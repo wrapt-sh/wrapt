@@ -2,7 +2,7 @@ import type { Paths } from '@wrapt/api-client/client';
 import { ApiError, newIdempotencyKey, unwrap } from '@wrapt/api-client/query';
 import type { PlatformApi } from '@/data/api';
 import { auxQueryOptions } from '@/data/bound-queries';
-import { createGrant } from '../admin/grants/grants';
+import { grantClass } from './access';
 import { connect, problemReason, type Connection } from '../integrations/api';
 import { reasonMessage } from '../integrations/format';
 import { bindResource, hasProblem } from '../projects/admin/requests';
@@ -56,17 +56,8 @@ export const isAccessMissing = (error: unknown): boolean =>
   problemReason(error) === 'data_class_required';
 
 /** Gives the person access to revenue; having it already is fine. */
-export async function grantRevenue(api: PlatformApi, userId: string): Promise<void> {
-  try {
-    await createGrant(
-      api,
-      { user_id: userId, data_class: 'revenue', reason: 'Connects Stripe to this workspace' },
-      newIdempotencyKey(),
-    );
-  } catch (error) {
-    if (!(error instanceof ApiError && error.kind === 'conflict')) throw error;
-  }
-}
+export const grantRevenue = (api: PlatformApi, userId: string): Promise<void> =>
+  grantClass(api, userId, 'revenue', 'Connects Stripe to this workspace');
 
 /** The account is used by another project; `project` names it when the person can see it. */
 export class StripeInUseError extends Error {

@@ -157,6 +157,58 @@ async fn an_admin_connects_a_source_and_its_backfill_starts_at_once() {
     w.test.close().await.unwrap();
 }
 
+#[tokio::test]
+async fn an_admin_who_connects_after_the_connect_flow_does_not_wait_for_the_night() {
+    let w = World::new().await;
+    w.integrations
+        .add_stripe(connection(), ACCOUNT, &json!({"account_id": ACCOUNT}));
+    // The connect flow's event is handled first: its import waits for the night.
+    w.announce_connection(connection(), "stripe").await;
+    let jobs = backfill_jobs(&w).await;
+    assert_eq!(jobs[0].run_at.to_string(), "2026-10-21T00:00:00Z");
+    // The administrator's own request for the same connection starts it now.
+    wrapt_revenue::service(w.deps.clone())
+        .create_source(
+            &w.cx(admin(&[Revenue])),
+            CreateSource {
+                connection_id: connection(),
+                key: None,
+                label: None,
+                project: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(w.events_of("revenue.source.connected").await.len(), 1);
+    let now = w.clock_now();
+    w.run_jobs(false).await;
+    assert_eq!(w.clock_now().to_string()[..13], now.to_string()[..13]);
+    assert_eq!(w.events_of("revenue.backfill.completed").await.len(), 1);
+    // The night comes: the job that waited for it finds nothing left to read.
+    w.run_jobs(true).await;
+    assert_eq!(w.events_of("revenue.backfill.completed").await.len(), 1);
+    // Once the import is done, asking again does not read the account a second time.
+    wrapt_revenue::service(w.deps.clone())
+        .create_source(
+            &w.cx(admin(&[Revenue])),
+            CreateSource {
+                connection_id: connection(),
+                key: None,
+                label: None,
+                project: None,
+            },
+        )
+        .await
+        .unwrap();
+    let open: bool =
+        sqlx::query_scalar("SELECT backfill_started_at IS NOT NULL FROM revenue.source")
+            .fetch_one(w.test.admin())
+            .await
+            .unwrap();
+    assert!(!open);
+    w.test.close().await.unwrap();
+}
+
 #[test]
 fn the_default_source_key_and_label_are_neutral_in_both_crates() {
     assert_eq!(

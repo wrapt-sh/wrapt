@@ -59,6 +59,8 @@ gateway_accounts = []
 # [revenue.dbt]
 # The dbt runner of revenue builds (plan DT7c D12). `none` (the default) means builds cannot start:
 # POST /revenue/builds answers 503 runner_unavailable and the status reports builds not configured.
+# `service` asks the wrapt-dbt service next to the server (images/dbt/service): `url` and `token`,
+# both written by `wrapt server up --with-analytics` (analytics.env); the token is never written here.
 # `docker` runs the wrapt-dbt image through the docker CLI (local development; ECS is GO1). The
 # ClickHouse password is read from the environment variable `password_env` names and passed to the
 # container by name; it is never written here.

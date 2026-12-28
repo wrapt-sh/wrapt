@@ -237,6 +237,31 @@ describe('mock onboarding: list, resend, revoke', () => {
     );
   });
 
+  it('lists the admin users in pages, as the server does', async () => {
+    const everyone = mockState.users.map((u) => u.id);
+    const read = async (query: string) =>
+      (await (await request(`admin/users${query}`)).json()) as {
+        items: { id: string }[];
+        next_cursor: string | null;
+      };
+    const whole = await read('');
+    expect(whole.items.map((u) => u.id)).toEqual(everyone);
+    expect(whole.next_cursor).toBeNull();
+    const first = await read('?limit=5');
+    const second = await read(`?limit=5&cursor=${required(first.next_cursor)}`);
+    expect([...first.items, ...second.items].map((u) => u.id)).toEqual(everyone);
+    expect(first.items).toHaveLength(5);
+    expect(second.next_cursor).toBeNull();
+    const [person] = mockState.users;
+    mockState.users = Array.from({ length: 51 }, (_, i) => ({
+      ...required(person),
+      ...(i === 0 ? {} : { id: `person-${String(i)}` }),
+    }));
+    expect((await read('')).items).toHaveLength(50);
+    for (const query of ['limit=0', 'limit=201', 'limit=x', 'cursor=other', 'sort=id'])
+      expect((await request(`admin/users?${query}`)).status).toBe(400);
+  });
+
   it('shows onboarding and invited_by on the admin user rows', async () => {
     const rows = (
       (await (await request('admin/users')).json()) as {

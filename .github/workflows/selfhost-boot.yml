@@ -264,6 +264,7 @@ jobs:
     env:
       WRAPT_IMAGE: wrapt-selfhost-ci/harness
       WRAPT_WEB_IMAGE: wrapt-selfhost-ci/harness-web
+      WRAPT_DBT_IMAGE: wrapt-selfhost-ci/dbt
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -316,6 +317,10 @@ jobs:
           docker load -i ci-build/harness-web.tar
           chmod +x ci-build/wrapt
           docker image ls
+      # The local leg runs with `--with-analytics` (ADR-0133).
+      - name: Build the image that calculates revenue
+        if: matrix.storage == 'local'
+        run: docker build -f images/dbt/Dockerfile --target image -t "$WRAPT_DBT_IMAGE:ci" .
       # The paired-machine install runs `wrapt` from the pinned server image (OV4g2 D10).
       - name: The wrapt program is in the server image
         if: matrix.storage == 'local'
@@ -332,11 +337,21 @@ jobs:
           export WRAPT_SERVER_HOME="$RUNNER_TEMP/server"
           flags=()
           [ "$STORAGE" = "garage" ] && flags+=(--with-garage)
+          [ "$STORAGE" = "local" ] && flags+=(--with-analytics)
           ci-build/wrapt server up --version ci "${flags[@]}" 2>&1 | tee "$RUNNER_TEMP/up.out"
       - name: Boot check
         env:
           STORAGE: ${{ matrix.storage }}
+          EXPECT_ANALYTICS: ${{ matrix.storage == 'local' && '1' || '' }}
         run: dev/selfhost-boot-check.sh "$RUNNER_TEMP/up.out" "$STORAGE"
+      # The service reaches ClickHouse with the login of the installation, and every table of the
+      # revenue project builds on what the server's migrations made (there is no Stripe data).
+      - name: Revenue is calculated
+        if: matrix.storage == 'local'
+        run: |
+          set -euo pipefail
+          docker compose --project-directory "$RUNNER_TEMP/server" -f "$RUNNER_TEMP/server/compose.selfhost.yaml" \
+            --env-file "$RUNNER_TEMP/server/.env" exec -T revenue-dbt python - < dev/selfhost-revenue-check.py
       # The server connects as harness_app, never as the superuser; the roles are not superusers;
       # the standalone migrate command works with the two logins and can be repeated.
       - name: Database roles

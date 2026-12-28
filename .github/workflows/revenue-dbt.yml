@@ -74,6 +74,16 @@ jobs:
         run: images/dbt/build.sh
       - name: Smoke-test the image
         run: images/dbt/tests/smoke.sh
+      # An installation runs this image as a service next to the server and the release publishes it.
+      - name: Test the service of the image
+        run: python3 -B images/dbt/tests/service_test.py
+      - name: Check the notices and the packages of the image
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/notices"
+          docker run --rm --entrypoint tar "wrapt-dbt:$(git rev-parse --short=12 HEAD)" -C /usr/share/doc/wrapt -cf - . | tar -xf - -C "$RUNNER_TEMP/notices"
+          node dev/licences/image-sources.mjs check-files --image wrapt-dbt --root "$RUNNER_TEMP/notices"
+          node dev/licences/image-sources.mjs check-inventory --image wrapt-dbt --inventory "$RUNNER_TEMP/notices/image-inventory.tsv"
       - name: Test the schema command
         run: images/dbt/tests/run-schema.sh
       - name: Apply the revenue ClickHouse schema
@@ -84,6 +94,8 @@ jobs:
         run: images/dbt/run.sh dbt compile
       - name: Load the synthetic seed with the DT7c scenarios
         run: images/dbt/run.sh seed --reset --scenarios
+      - name: The service of the image builds the same data
+        run: images/dbt/tests/service-build.sh
       - name: dbt build (models and tests, without the real-data fixtures)
         run: images/dbt/run.sh dbt build --exclude tag:real_data
       - name: Publish SQL on the real marts, view types and the mart DDL snapshot
