@@ -47,6 +47,18 @@ const PARSER_ONLY: &[&str] = &[
     "harness-dangling-repository-key",
     // Whether a manifest is first-party depends on a flag the validator gets, not the document.
     "foundation-third-party",
+    // They compare a declaration with the plugin's id, tier, dependencies or permissions, or
+    // with another declaration.
+    "directory-foreign-kind",
+    "directory-foreign-attribute",
+    "directory-foreign-section",
+    "directory-no-edge",
+    "directory-section-not-extended",
+    "directory-kind-on-service",
+    "directory-class-not-requested",
+    "directory-duplicate-key",
+    "directory-select-without-choices",
+    "directory-format-without-part",
 ];
 
 #[test]

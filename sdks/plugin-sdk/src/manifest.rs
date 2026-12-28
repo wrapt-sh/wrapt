@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
+use crate::directory::{DirectoryRule, ProvidesDirectory};
+
 /// The file name of a manifest in a plugin repository.
 pub const FILE_NAME: &str = "wrapt-plugin.json";
 
@@ -72,6 +74,14 @@ pub enum ManifestError {
     /// `plugin.opt_in` is set on a plugin that is not a `connector`, or on a core plugin.
     #[error("invalid /plugin/opt_in: only a non-core connector can be opt-in")]
     OptInNotAllowed,
+    /// `provides.directory` breaks one of its rules.
+    #[error("invalid /provides/directory: {detail}")]
+    DirectoryInvalid {
+        /// The rule.
+        rule: DirectoryRule,
+        /// What is wrong.
+        detail: String,
+    },
     /// `plugin.foundation` is set on a plugin that is not a `native` `module`.
     #[error("invalid /plugin/foundation: only a native module can be a foundation")]
     FoundationNotAllowed,
@@ -363,6 +373,9 @@ pub struct Provides {
     /// Named capabilities others may require.
     #[serde(default)]
     pub capabilities: Vec<String>,
+    /// What the plugin adds to people, organizations and accounts.
+    #[serde(default, skip_serializing_if = "ProvidesDirectory::is_empty")]
+    pub directory: ProvidesDirectory,
 }
 
 /// The `native` table (tier native only).
@@ -1043,6 +1056,7 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
         return Err(ManifestError::HarnessKindTier(p.tier));
     }
     validate_data_collections(&m.permissions.data_collections)?;
+    crate::directory::validate(m)?;
     // A runner is a stdio process, not an HTTP service (PL8 amendment A4): its manifest keeps
     // the rules it always had.
     if p.tier == Tier::Service && p.kind != Kind::Runner {

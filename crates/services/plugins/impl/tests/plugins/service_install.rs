@@ -671,3 +671,42 @@ async fn chain_enable_revokes_earlier_tokens_when_a_later_step_fails() {
     assert_eq!(s.w.state_of(ID).await, "disabled");
     assert_eq!(s.w.state_of("acme-two").await, "disabled");
 }
+
+/// A release that adds the field `acme-sync.score` of `field_type` to people (ADR-0126 section 7).
+fn scoring(version: &str, endpoint: &str, field_type: &str) -> Release {
+    release(version, endpoint, perms(&["notes:read"], &["revenue"])).raw_manifest(json!({
+        "plugin": {
+            "id": ID, "name": ID, "version": version, "kind": "connector", "tier": "service",
+            "license": "Apache-2.0", "removable": true, "core": false,
+            "repository": "https://git.example/wrapt-plugins/acme-sync",
+        },
+        "compat": {"wrapt": ">=1.0, <2", "plugin_api": "1"},
+        "dependencies": {"optional": {"directory": ">=0.1, <1"}},
+        "service": {"endpoint": endpoint},
+        "provides": {"directory": {"attributes": [{
+            "key": "acme-sync.score", "entity": "person", "label": "Score", "type": field_type,
+        }]}},
+        "permissions": perms(&["notes:read"], &["revenue"]),
+    }))
+}
+
+/// The values of a field stay stored when a plugin is upgraded, so its type cannot change; a
+/// field of another type is a new field.
+#[tokio::test]
+async fn an_upgrade_that_changes_the_type_of_a_directory_field_is_refused() {
+    let w = world().await;
+    let svc = FakeService::start().await;
+    let fx = Fixture::new();
+    let v1 = fx.release(scoring("1.0.0", &svc.endpoint(), "number"));
+    market(&w, &fx, &[&v1]).await;
+    install(&w).await;
+    let v2 = fx.release(scoring("1.1.0", &svc.endpoint(), "text"));
+    republish(&w, &fx, &[&v1, &v2]).await;
+    let e = plan(&w, Some("1.1.0")).await.unwrap_err();
+    assert_eq!(code(&e), "directory_key_type_changed");
+    let e = upgrade(&w, "1.1.0", false).await.unwrap_err();
+    assert_eq!(code(&e), "directory_key_type_changed");
+    let v3 = fx.release(scoring("1.2.0", &svc.endpoint(), "number"));
+    republish(&w, &fx, &[&v1, &v2, &v3]).await;
+    upgrade(&w, "1.2.0", true).await.unwrap();
+}

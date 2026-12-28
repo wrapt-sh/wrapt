@@ -1,0 +1,77 @@
+{
+  "plugin": {
+    "id": "billing",
+    "name": "billing",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/billing",
+    "removable": false,
+    "core": false
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {
+      "directory": ">=0.1, <1"
+    }
+  },
+  "native": {
+    "api_crate": "crates/modules/billing/api",
+    "impl_crate": "crates/modules/billing/impl",
+    "schema": "billing",
+    "legacy_module": "billing",
+    "migrations": "crates/modules/billing/impl/migrations",
+    "key_prefixes": [
+      "OP"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "billing:read"
+    ],
+    "data_classes": [
+      "revenue"
+    ]
+  },
+  "extends": {
+    "directory": {
+      "point": "directory.entity.section",
+      "version": "1"
+    }
+  },
+  "provides": {
+    "directory": {
+      "identifier_kinds": [
+        {
+          "kind": "billing.customer",
+          "entity": "organization",
+          "label": "Billing customer",
+          "format": "<source>:<customer>",
+          "data_class": "revenue"
+        }
+      ],
+      "attributes": [
+        {
+          "key": "billing.seats",
+          "entity": "account",
+          "label": "Seats",
+          "type": "number"
+        }
+      ],
+      "sections": [
+        {
+          "id": "billing.invoices",
+          "title": "Invoices",
+          "entities": [
+            "organization"
+          ]
+        }
+      ]
+    }
+  }
+}

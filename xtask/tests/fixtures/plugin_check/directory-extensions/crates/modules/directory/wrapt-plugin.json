@@ -1,0 +1,37 @@
+{
+  "plugin": {
+    "id": "directory",
+    "name": "directory",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "native",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/directory",
+    "removable": true,
+    "core": false,
+    "foundation": true
+  },
+  "compat": {
+    "wrapt": ">=0.1, <1",
+    "plugin_api": "1"
+  },
+  "dependencies": {
+    "requires": {},
+    "optional": {}
+  },
+  "native": {
+    "api_crate": "crates/modules/directory/api",
+    "impl_crate": "crates/modules/directory/impl",
+    "schema": "directory",
+    "legacy_module": "directory",
+    "migrations": "crates/modules/directory/impl/migrations",
+    "key_prefixes": [
+      "FN"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "directory:read"
+    ]
+  }
+}

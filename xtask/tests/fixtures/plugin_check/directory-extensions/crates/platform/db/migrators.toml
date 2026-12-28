@@ -1,0 +1,24 @@
+# Fixture migrator order.
+
+[[migrator]]
+schema = "events"
+crate = "wrapt-events"
+path = "crates/platform/events"
+
+[[migrator]]
+schema = "plugins"
+crate = "wrapt-plugins"
+path = "crates/services/plugins/impl"
+
+[[migrator]]
+schema = "directory"
+crate = "wrapt-directory"
+path = "crates/modules/directory/impl"
+plugin = "directory"
+delegates = ["billing"]
+
+[[migrator]]
+schema = "billing"
+crate = "wrapt-billing"
+path = "crates/modules/billing/impl"
+plugin = "billing"

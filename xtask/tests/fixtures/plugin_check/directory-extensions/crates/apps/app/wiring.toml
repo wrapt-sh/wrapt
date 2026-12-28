@@ -1,0 +1,7 @@
+# Plugin id -> root-owned adapter (fixture).
+
+[plugins.directory]
+adapter = "modules::directory"
+
+[plugins.billing]
+adapter = "modules::billing"

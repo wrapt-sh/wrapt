@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod content;
+pub mod directory;
 pub mod git;
 pub mod manifest;
 pub mod marketplace;

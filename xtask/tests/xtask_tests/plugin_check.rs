@@ -767,3 +767,103 @@ fn the_foundation_rules_have_their_names() {
         assert_eq!(rule.name(), name);
     }
 }
+
+// ---- what a plugin adds to the Directory (ADR-0126 section 7) ----------------------------------
+
+#[test]
+fn a_plugin_with_directory_extensions_passes_and_the_lock_records_its_keys() {
+    let repo = rule_fixture("directory-extensions");
+    assert_eq!(repo.check(), Vec::<Violation>::new());
+    let lock = repo.lock_json();
+    let entry = |id: &str| {
+        lock["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        entry("billing")["directory_keys"],
+        serde_json::json!({
+            "billing.customer": "identifier/organization/<source>:<customer>",
+            "billing.seats": "number/account",
+        })
+    );
+    // A plugin that adds nothing keeps the entry it had.
+    assert!(entry("directory").get("directory_keys").is_none());
+}
+
+#[test]
+fn a_directory_key_outside_the_plugins_namespace_is_named() {
+    let repo = rule_fixture("directory-extensions");
+    repo.edit("billing", |d| {
+        d["provides"]["directory"]["attributes"][0]["key"] = "directory.seats".into();
+    });
+    assert_fails_with(&repo, Rule::DirectoryNamespace);
+}
+
+#[test]
+fn a_declaring_plugin_without_a_directory_dependency_is_named() {
+    let repo = rule_fixture("directory-extensions");
+    repo.edit("billing", |d| {
+        d["dependencies"]["optional"] = serde_json::json!({});
+    });
+    assert_fails_with(&repo, Rule::DirectoryEdge);
+}
+
+#[test]
+fn a_changed_type_of_a_directory_key_is_refused_by_the_check_and_the_lock() {
+    for change in [
+        |d: &mut Value| d["provides"]["directory"]["attributes"][0]["type"] = "text".into(),
+        |d: &mut Value| d["provides"]["directory"]["attributes"][0]["entity"] = "person".into(),
+        |d: &mut Value| {
+            d["provides"]["directory"]["identifier_kinds"][0]["format"] = "<customer>".into();
+        },
+    ] {
+        let repo = rule_fixture("directory-extensions");
+        repo.edit("billing", change);
+        assert_fails_with(&repo, Rule::DirectoryKeyTypeChanged);
+        // Writing the lock again does not launder the change.
+        let before = repo.lock_json();
+        let refused = plugin_check::lock(repo.root(), false).unwrap();
+        assert_eq!(refused.len(), 1, "{refused:#?}");
+        assert_eq!(refused[0].rule, Rule::DirectoryKeyTypeChanged);
+        assert_eq!(repo.lock_json(), before);
+    }
+}
+
+#[test]
+fn directory_keys_may_be_added_and_relabelled() {
+    let repo = rule_fixture("directory-extensions");
+    repo.edit("billing", |d| {
+        let list = d["provides"]["directory"]["attributes"]
+            .as_array_mut()
+            .unwrap();
+        list[0]["label"] = "Paid seats".into();
+        list.push(serde_json::json!({
+            "key": "billing.plan", "entity": "account", "label": "Plan", "type": "text"
+        }));
+    });
+    repo.relock();
+    assert_eq!(repo.check(), Vec::<Violation>::new());
+    // A new key may even take the place of one with another type.
+    repo.edit("billing", |d| {
+        d["provides"]["directory"]["attributes"][0]["key"] = "billing.seat_name".into();
+        d["provides"]["directory"]["attributes"][0]["type"] = "text".into();
+    });
+    repo.relock();
+    assert_eq!(repo.check(), Vec::<Violation>::new());
+}
+
+#[test]
+fn the_directory_rules_have_their_names() {
+    for (rule, name) in [
+        (Rule::DirectoryNamespace, "directory-namespace"),
+        (Rule::DirectoryEdge, "directory-edge"),
+        (Rule::DirectoryKeyTypeChanged, "directory-key-type-changed"),
+    ] {
+        assert_eq!(rule.name(), name);
+    }
+}
