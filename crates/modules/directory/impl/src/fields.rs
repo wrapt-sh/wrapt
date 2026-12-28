@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use sqlx::PgConnection;
+use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 use wrapt_authz::effective_classes;
 use wrapt_core::principal::{DataClass, ScopeLevel};
@@ -21,7 +21,7 @@ use wrapt_plugin_sdk::directory::{DirectoryEntity, ProvidesDirectory};
 use wrapt_projects_api::ProjectDirectory;
 
 use crate::SCHEMA;
-use crate::extensions::{check_values, entity_of, write_attributes};
+use crate::extensions::{ACCOUNT_PROJECT, check_values, entity_of, write_attributes};
 use crate::http::dto::{DirectoryAttribute, DirectoryFields};
 use crate::peek::{Reader, attributes_of, may_read, parse_ref, row_by_number};
 use crate::writes::{Done, Fail, Who, ensure_open, finish};
@@ -229,13 +229,13 @@ impl Reader {
 
 /// The account `<namespace>:<account id>` that has a project.
 async fn account_by_key(c: &mut PgConnection, key: &str) -> Done<Option<(Uuid, Uuid)>> {
-    Ok(sqlx::query_as(
-        "SELECT id, project_id FROM directory.account \
-         WHERE external_key = $1 AND project_id IS NOT NULL",
-    )
+    let row: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT a.id, {ACCOUNT_PROJECT} FROM directory.account a WHERE a.external_key = $1"
+    )))
     .bind(key)
     .fetch_optional(c)
-    .await?)
+    .await?;
+    Ok(row.and_then(|(id, project)| Some((id, project?))))
 }
 
 fn account_readable(

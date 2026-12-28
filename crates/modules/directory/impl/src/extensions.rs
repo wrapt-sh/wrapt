@@ -92,6 +92,12 @@ const fn table(entity: DirectoryEntity) -> &'static str {
     entity.as_str()
 }
 
+/// The project of the account `directory.account a`: its own, or that of the organization it is
+/// billed as. The CRM's product accounts have none of their own.
+pub(crate) const ACCOUNT_PROJECT: &str = "COALESCE(a.project_id, (SELECT r.project_id \
+     FROM directory.relation r WHERE r.to_id = a.id AND r.kind = 'billed_as' \
+     AND r.valid_to IS NULL ORDER BY r.valid_from DESC, r.id LIMIT 1))";
+
 /// A live record: the survivor of the one asked for.
 struct Live {
     id: Uuid,
@@ -107,11 +113,15 @@ async fn standing(
     id: Uuid,
 ) -> Result<Option<(Live, bool)>, sqlx::Error> {
     let columns = match entity {
-        DirectoryEntity::Account => "project_id, 'active' AS status, NULL::uuid AS merged_into",
-        _ => "project_id, status, merged_into",
+        DirectoryEntity::Account => {
+            format!(
+                "{ACCOUNT_PROJECT} AS project_id, 'active' AS status, NULL::uuid AS merged_into"
+            )
+        }
+        _ => "a.project_id, a.status, a.merged_into".to_owned(),
     };
     let sql = format!(
-        "SELECT {columns} FROM directory.{} WHERE id = $1 FOR SHARE",
+        "SELECT {columns} FROM directory.{} a WHERE a.id = $1 FOR SHARE OF a",
         table(entity)
     );
     let mut id = id;
@@ -260,7 +270,7 @@ async fn place_one(
             changed = true;
         }
     }
-    // An account the CRM never linked has no project yet, and an identifier needs one.
+    // An account that belongs to nobody has no project, and an identifier needs one.
     let Some(Live {
         id: to,
         project: Some(project),
@@ -413,19 +423,24 @@ pub(crate) async fn identified_after(
     limit: i64,
 ) -> Done<Vec<IdentifiedEntity>> {
     let entity = declared(provides, kind)?.entity;
-    let (key, live) = match entity {
-        DirectoryEntity::Account => ("e.external_key", "e.project_id IS NOT NULL"),
-        _ => ("NULL::text", "e.status IN ('active', 'hidden')"),
+    let (key, project, live) = match entity {
+        DirectoryEntity::Account => ("a.external_key", ACCOUNT_PROJECT, "true"),
+        _ => (
+            "NULL::text",
+            "a.project_id",
+            "a.status IN ('active', 'hidden')",
+        ),
     };
     let current = |kind: &str| {
         format!(
-            "ARRAY(SELECT i.value_norm FROM directory.identifier i WHERE i.entity_id = e.id \
+            "ARRAY(SELECT i.value_norm FROM directory.identifier i WHERE i.entity_id = a.id \
              AND i.kind = {kind} AND i.valid_to IS NULL ORDER BY i.value_norm)"
         )
     };
     let rows = sqlx::query(AssertSqlSafe(format!(
-        "SELECT e.id, {key} AS external_key, {} AS emails, {} AS held FROM directory.{} e \
-         WHERE {live} AND ($2::uuid IS NULL OR e.id > $2) ORDER BY e.id LIMIT $3",
+        "SELECT a.id, {project} AS project_id, {key} AS external_key, {} AS emails, {} AS held \
+         FROM directory.{} a WHERE {live} AND ($2::uuid IS NULL OR a.id > $2) \
+         ORDER BY a.id LIMIT $3",
         current("'email'"),
         current("$1"),
         table(entity)
@@ -439,6 +454,7 @@ pub(crate) async fn identified_after(
         .map(|r| {
             Ok(IdentifiedEntity {
                 id: r.try_get("id")?,
+                project: r.try_get("project_id")?,
                 emails: r.try_get("emails")?,
                 external_key: r.try_get("external_key")?,
                 values: r.try_get("held")?,

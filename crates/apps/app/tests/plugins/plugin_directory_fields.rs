@@ -5,11 +5,8 @@
 
 use serde_json::{Value, json};
 use wrapt_core::principal::{DataClass, Role};
-use wrapt_db::{Schema, Tx};
-use wrapt_directory_api::AccountUpsert;
 use wrapt_identity::GrantTarget;
 use wrapt_plugins_api::PluginsService;
-use wrapt_projects_api::DEFAULT_PROJECT_ID;
 
 use crate::plugin_service_tier::{World, as_plugin, call, install, world_of};
 use crate::support;
@@ -205,46 +202,10 @@ async fn organizations_and_their_accounts_take_fields_too() {
         json!({"name": "Vale Ltd", "domains": ["vale.example"]}),
     )
     .await;
-    let organization: uuid::Uuid =
-        sqlx::query_scalar("SELECT id FROM directory.organization WHERE name = 'Vale Ltd'")
-            .fetch_one(w.t.test.admin())
-            .await
-            .unwrap();
-    // The CRM links the product account `eu:ws_1` to the company.
-    let crm = wrapt_app::modules::directory::writer_for(&w.t.app.platform, "crm");
-    let cx = wrapt_core::Ctx::system("test", w.t.clock.clone());
-    let mut tx = Tx::begin(w.t.test.db(), Schema::parse("crm").unwrap(), &cx)
-        .await
-        .unwrap();
-    let account = crm
-        .upsert_account(
-            &mut tx,
-            &AccountUpsert {
-                namespace: "eu".into(),
-                account_id: "ws_1".into(),
-                name: None,
-                project_id: Some(DEFAULT_PROJECT_ID),
-            },
-        )
-        .await
-        .unwrap();
-    crm.assert_relation(
-        &mut tx,
-        &wrapt_directory_api::AssertRelation {
-            project_id: DEFAULT_PROJECT_ID,
-            kind: wrapt_directory_api::RelationKind::BelongsTo,
-            from_id: account,
-            to_id: organization,
-            method: wrapt_directory_api::AssertionMethod::Manual,
-            confidence: None,
-            evidence: json!({}),
-            data_class: None,
-            valid_from: None,
-        },
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
+    let link = json!({"account_ref": "eu:ws_1"});
+    let path = format!("/api/v1/companies/{company}/accounts");
+    let (status, linked) = call(&w.app, w.maya.request("POST", &path, Some(&link), "link")).await;
+    assert!(status < 300, "{linked}");
 
     let (status, out) = set(&w, &token, &company, json!({"acme-sync.size": 12})).await;
     assert_eq!(status, 200, "{out}");

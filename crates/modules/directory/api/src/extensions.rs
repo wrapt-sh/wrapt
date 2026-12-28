@@ -41,6 +41,8 @@ pub struct PlaceIdentifier {
 pub struct IdentifiedEntity {
     /// The record.
     pub id: Uuid,
+    /// Its project.
+    pub project: Option<Uuid>,
     /// A person's current addresses.
     pub emails: Vec<String>,
     /// An account's key, `<namespace>:<account id>`.

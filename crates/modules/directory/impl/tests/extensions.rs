@@ -14,8 +14,8 @@ use wrapt_core::principal::DataClass;
 use wrapt_db::{Delegation, Tx};
 use wrapt_directory::DirectoryWriter;
 use wrapt_directory_api::{
-    AccountUpsert, AssertionMethod, DirectoryError, DirectoryWrites, OrganizationStatus,
-    PersonStatus, PlaceIdentifier, TrashOutcome,
+    AccountUpsert, AssertRelation, AssertionMethod, DirectoryError, DirectoryWrites,
+    OrganizationStatus, PersonStatus, PlaceIdentifier, RelationKind, TrashOutcome,
 };
 use wrapt_plugin_sdk::directory::ProvidesDirectory;
 use wrapt_privacy_api::{LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind};
@@ -243,11 +243,32 @@ async fn an_organization_and_an_account_take_their_own_fields() {
                 namespace: "eu".into(),
                 account_id: "t1".into(),
                 name: None,
-                project_id: Some(fx.project),
+                // The CRM's product accounts have none: an account is of the project of the
+                // organization it is billed as.
+                project_id: None,
             },
         )
         .await
         .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        put(&fx, &[place(TENANT, "eu:t1", None, Some(account))]).await,
+        Ok(0),
+        "nobody's account has no project"
+    );
+    let billed = AssertRelation {
+        project_id: fx.project,
+        kind: RelationKind::BilledAs,
+        from_id: o.id,
+        to_id: account,
+        method: AssertionMethod::Manual,
+        confidence: None,
+        evidence: json!({}),
+        data_class: None,
+        valid_from: None,
+    };
+    let mut tx = fx.begin().await;
+    Fx::crm().assert_relation(&mut tx, &billed).await.unwrap();
     tx.commit().await.unwrap();
     assert!(write(&fx, o.id, json!({"fxdep.size": 12.5})).await.unwrap());
     assert!(
