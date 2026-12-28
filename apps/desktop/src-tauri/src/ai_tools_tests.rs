@@ -49,11 +49,26 @@ impl Rig {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).unwrap();
         }
-        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        let text = format!("#!/bin/sh\n{body}\n");
+        #[cfg(not(unix))]
+        std::fs::write(path, text).unwrap();
+        // Another process writes the file: were it open for writing here while another test starts
+        // a program, that program would hold it for a moment, and Linux refuses to run a file
+        // somebody has open for writing.
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            use std::io::Write as _;
+            use std::process::{Command, Stdio};
+            let mut writer = Command::new("/bin/sh")
+                .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+                .arg(path)
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut input = writer.stdin.take().unwrap();
+            input.write_all(text.as_bytes()).unwrap();
+            drop(input);
+            assert!(writer.wait().unwrap().success());
         }
     }
     /// A login shell whose `PATH` is `bin/` and the system's own directories (after a greeting, as
