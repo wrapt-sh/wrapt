@@ -45,6 +45,8 @@ const NOT_MOCKED = new Set([
   // the CRM, so no handler mocks them yet. The peek, the undo and the purge preview are mocked.
   '/api/v1/directory/{ref}/candidates',
   '/api/v1/directory/{ref}:merge',
+  // A plugin that runs as its own service sets its fields with its own token (DR6a); no screen does.
+  '/api/v1/directory/{ref}/attributes',
   '/api/health',
   '/api/health/ready',
   '/api/v1/rum',
