@@ -177,8 +177,8 @@ pub(crate) async fn place(
     provides: &ProvidesDirectory,
     items: &[PlaceIdentifier],
 ) -> Done<u64> {
-    let mut moved = 0;
     let known = known(c, who, items).await?;
+    let mut changes = Vec::new();
     for item in items {
         let kind = declared(provides, &item.kind)?;
         if known
@@ -194,6 +194,11 @@ pub(crate) async fn place(
                 kind.kind, kind.format
             ));
         }
+        changes.push((kind, item));
+    }
+    // Every value is checked by now: a refused one writes nothing of its batch.
+    let mut moved = 0;
+    for (kind, item) in changes {
         moved += u64::from(place_one(c, who, kind, item).await?);
     }
     Ok(moved)

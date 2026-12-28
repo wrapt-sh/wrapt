@@ -221,6 +221,27 @@ async fn an_undo_keeps_a_link_that_was_edited_after_the_merge() {
     }
 }
 
+/// The Directory refuses one value of the batch: the others are written one by one, each with its
+/// event, as if the batch had never been tried.
+#[tokio::test]
+async fn a_batch_with_a_refused_customer_announces_the_others() {
+    let (w, a, b) = revenue_world().await;
+    linked_customer(&w, "cus_one", a).await;
+    linked_customer(&w, "cus_two", b).await;
+    linked_customer(&w, &format!("cus_{}", "x".repeat(500)), a).await;
+    let before = w.events("directory.identifier.asserted").await;
+    back_fill(&w).await;
+    assert_eq!(
+        held(&w).await,
+        [
+            at("quince:cus_one", a, "manual"),
+            at("quince:cus_two", b, "manual"),
+        ]
+    );
+    let announced = w.events("directory.identifier.asserted").await - before;
+    assert_eq!(announced, 2, "one event for each identifier");
+}
+
 /// Billing data of one record is the same read alone and in a batch, and the batch is one read.
 #[tokio::test]
 async fn billing_of_many_equals_billing_of_one() {

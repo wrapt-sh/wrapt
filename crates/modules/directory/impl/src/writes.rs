@@ -236,6 +236,38 @@ macro_rules! scoped {
     }};
 }
 
+/// Runs `call`, which writes several rows, and emits its events. When either fails, the rows are
+/// taken back, so a caller that goes on with its transaction commits none without its event.
+async fn whole<T>(
+    tx: &mut Tx,
+    who: &Who<'_>,
+    events: Option<&Events>,
+    call: impl AsyncFnOnce(&mut PgConnection) -> Done<T>,
+) -> Done<T> {
+    sqlx::query("SAVEPOINT directory_call")
+        .execute(&mut **tx)
+        .await?;
+    let done = async {
+        let value = call(&mut **tx).await?;
+        if let Some(events) = events {
+            for draft in who.take() {
+                events.emit(tx, draft).await?;
+            }
+        }
+        Ok(value)
+    }
+    .await;
+    if done.is_err() {
+        sqlx::query("ROLLBACK TO SAVEPOINT directory_call")
+            .execute(&mut **tx)
+            .await?;
+    }
+    sqlx::query("RELEASE SAVEPOINT directory_call")
+        .execute(&mut **tx)
+        .await?;
+    done
+}
+
 #[async_trait::async_trait]
 impl DirectoryWrites for DirectoryWriter {
     async fn register_entity(
@@ -369,13 +401,12 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         placements: &[wrapt_directory_api::PlaceIdentifier],
     ) -> Result<u64, DirectoryError> {
-        scoped!(self, tx, true, |c, who| crate::extensions::place(
-            c,
-            &who,
-            &self.declared,
-            placements
-        )
-        .await)
+        scoped!(self, tx, true, |tx, c, who| {
+            whole(tx, &who, self.events.as_ref(), async |c| {
+                crate::extensions::place(c, &who, &self.declared, placements).await
+            })
+            .await
+        })
     }
 
     async fn forget_identifiers(
@@ -384,14 +415,12 @@ impl DirectoryWrites for DirectoryWriter {
         kind: &str,
         values: &[String],
     ) -> Result<(), DirectoryError> {
-        scoped!(self, tx, false, |c, who| crate::extensions::forget(
-            c,
-            &who,
-            &self.declared,
-            kind,
-            values
-        )
-        .await)
+        scoped!(self, tx, false, |tx, c, who| {
+            whole(tx, &who, self.events.as_ref(), async |c| {
+                crate::extensions::forget(c, &who, &self.declared, kind, values).await
+            })
+            .await
+        })
     }
 
     async fn identified_after(
@@ -424,8 +453,11 @@ impl DirectoryWrites for DirectoryWriter {
         entity: Uuid,
         values: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> Result<bool, DirectoryError> {
-        scoped!(self, tx, true, |c, who| {
-            crate::extensions::write_attributes(c, &who, &self.declared, entity, values).await
+        scoped!(self, tx, true, |tx, c, who| {
+            whole(tx, &who, self.events.as_ref(), async |c| {
+                crate::extensions::write_attributes(c, &who, &self.declared, entity, values).await
+            })
+            .await
         })
     }
 

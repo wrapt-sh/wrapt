@@ -17,6 +17,7 @@ use wrapt_directory_api::{
     AccountUpsert, AssertRelation, AssertionMethod, DirectoryError, DirectoryReads,
     DirectoryWrites, OrganizationStatus, PersonStatus, PlaceIdentifier, RelationKind, TrashOutcome,
 };
+use wrapt_events::Events;
 use wrapt_plugin_sdk::directory::ProvidesDirectory;
 use wrapt_privacy_api::{
     Cutoffs, LegalHolds, PrivacyCtx, PrivacyHandler, SubjectIdentifiers, SubjectKind,
@@ -676,6 +677,117 @@ async fn a_purge_and_an_erasure_take_what_the_plugin_added() {
         ["crm"],
         "the CRM still holds it"
     );
+}
+
+/// The committed assertions of the plugin and the committed `directory.identifier.asserted` events.
+async fn asserted_and_announced(fx: &Fx) -> (i64, i64) {
+    (
+        fx.count(
+            "SELECT count(*) FROM directory.identifier_assertion WHERE source_plugin = 'fxdep'",
+        )
+        .await,
+        fx.count("SELECT count(*) FROM events.outbox WHERE type = 'directory.identifier.asserted'")
+            .await,
+    )
+}
+
+fn events(known: bool) -> Events {
+    let builder = Events::builder();
+    let builder = if known {
+        builder.module(wrapt_directory::module_events())
+    } else {
+        builder
+    };
+    builder.build().unwrap()
+}
+
+/// A batch with a refused value writes nothing at all, so the caller that then places the values
+/// one by one in the same transaction gets an event for each.
+#[tokio::test]
+async fn a_refused_batch_leaves_no_identifier_without_its_event() {
+    let fx = Fx::new().await;
+    let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
+    let w = plugin().with_events(events(true));
+    let batch = [
+        place(USER, "eu:u1", None, Some(a)),
+        place(USER, "eu:u2", None, Some(b)),
+        place(USER, "no-colon", None, Some(b)),
+    ];
+    let mut tx = fx.begin().await;
+    let e = w.place_identifiers(&mut tx, &batch).await.unwrap_err();
+    invalid(&e);
+    let mut placed = Vec::new();
+    for item in &batch {
+        placed.push(
+            w.place_identifiers(&mut tx, std::slice::from_ref(item))
+                .await
+                .ok(),
+        );
+    }
+    tx.commit().await.unwrap();
+    assert_eq!(placed, [Some(1), Some(1), None]);
+    assert_eq!(asserted_and_announced(&fx).await, (2, 2));
+}
+
+/// A call that fails after it wrote takes back all of it, whatever the caller does next: here the
+/// event cannot be written, and then the database refuses the second value.
+#[tokio::test]
+async fn a_failed_call_leaves_nothing_behind() {
+    let fx = Fx::new().await;
+    let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
+    put(&fx, &[place(USER, "eu:u0", None, Some(a))])
+        .await
+        .unwrap();
+    let mute = plugin().with_events(events(false));
+    let mut tx = fx.begin().await;
+    let placed = mute
+        .place_identifiers(&mut tx, &[place(USER, "eu:u1", None, Some(b))])
+        .await;
+    let forgotten = mute
+        .forget_identifiers(&mut tx, USER, &["eu:u0".to_owned()])
+        .await;
+    let written = mute
+        .write_attributes(&mut tx, b, &values(json!({"fxdep.score": 5})))
+        .await;
+    assert!(placed.is_err() && forgotten.is_err() && written.is_err());
+    // The caller's own write is not lost with them.
+    Fx::crm()
+        .upsert_person(&mut tx, &fx.person(3, "Cy"))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(held(&fx, a).await, [("eu:u0".to_owned(), true)]);
+    assert_eq!(held(&fx, b).await, []);
+    assert_eq!(
+        fx.count("SELECT count(*) FROM directory.attribute").await,
+        0
+    );
+    assert_eq!(fx.sources("person", b).await, ["crm"]);
+    assert_eq!(fx.count("SELECT count(*) FROM directory.person").await, 3);
+
+    for sql in [
+        "CREATE FUNCTION directory.refuse() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+        "CREATE TRIGGER refuse BEFORE INSERT ON directory.identifier FOR EACH ROW \
+         WHEN (NEW.value_norm = 'eu:u9') EXECUTE FUNCTION directory.refuse()",
+    ] {
+        sqlx::query(sql).execute(fx.test.admin()).await.unwrap();
+    }
+    let mut tx = fx.begin().await;
+    let e = plugin()
+        .with_events(events(true))
+        .place_identifiers(
+            &mut tx,
+            &[
+                place(USER, "eu:u8", None, Some(b)),
+                place(USER, "eu:u9", None, Some(b)),
+            ],
+        )
+        .await
+        .unwrap_err();
+    assert!(e.aborts_transaction(), "{e:?}");
+    let _ = tx.commit().await;
+    assert_eq!(asserted_and_announced(&fx).await, (1, 0), "only the first");
 }
 
 /// A plugin that runs as its own service has no privacy handler, so a person's export holds the

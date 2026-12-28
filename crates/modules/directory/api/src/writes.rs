@@ -120,7 +120,7 @@ pub trait DirectoryWrites: Send + Sync {
     /// belong now, and answers how many moved. Only the plugin writes its kinds, so a value that
     /// another record of the project holds moves to the named one; nothing conflicts. Fails with
     /// [`DirectoryError::Invalid`] for a kind this plugin did not declare or a value that does not
-    /// have the declared form.
+    /// have the declared form. A call that fails, for whatever reason, has written nothing.
     async fn place_identifiers(
         &self,
         tx: &mut (dyn std::any::Any + Send),

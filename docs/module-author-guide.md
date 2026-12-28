@@ -503,7 +503,7 @@ Every key starts with the plugin's id. `entity` is `person`, `organization` or `
 **`plugin-check` rules.** `directory-namespace` (a key without the plugin's id), `directory-edge` (no dependency on the Directory, or a section without the `extends` entry), `directory-key-type-changed` and `directory-key-removed`: `plugins.lock` keeps the type of every key, a key never changes its record, its type or an identifier's format, and it is never dropped, because its values stay stored. Use a new key beside the old one instead. The marketplace refuses such an upgrade too (`directory_key_type_changed`, `directory_key_removed`). Labels, choices, limits and data classes may change.
 
 **Writing from a native plugin.** Ask the composition for the plugin's handle, `super::directory::writes_of(p, "<your id>")`, and call it in your own transaction: the Directory's rows commit or roll back with yours. A plugin with no dependency on the Directory that asks for a handle stops the app from starting.
-- `place_identifiers`: puts a value on a record, moves it, or ends it. Repeating it changes nothing.
+- `place_identifiers`: puts a value on a record, moves it, or ends it. Repeating it changes nothing. One wrong value refuses the whole batch.
 - `forget_identifiers`: deletes values with their history. Call it from your erasure and your retention.
 - `write_attributes`: sets fields; `null` removes one. A wrong type refuses the whole write.
 - `identified_after` and `identifier_values_after`: page through the records and your values, for a back-fill job. Add the job to `JOB_NEEDS` with `directory`.
