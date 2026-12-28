@@ -1018,29 +1018,27 @@ fn gate_dispatch_from_a_tag() {
     assert!(e.contains("1.2.4") && e.contains("1.2.3"), "{e}");
 }
 
-/// The Mac app is not signed yet, so no run builds one unless its own switch asks for it: the
-/// files of a run on a public repository can be downloaded by anybody who is signed in.
+/// No desktop app is signed yet, so no run builds one unless the switch asks for it: the files of a
+/// run on a public repository can be downloaded by anybody who is signed in.
 #[test]
-fn gate_leaves_the_mac_app_out_unless_its_switch_is_on() {
+fn gate_leaves_the_desktop_apps_out_unless_their_switch_is_on() {
     let run = |event: &str, input: Option<&str>, var: Option<&str>| {
         release_gate(&GateInput {
             event: event.into(),
             ref_type: "tag".into(),
             ref_name: "v1.2.3".into(),
-            // Publishing everything else does not turn the Mac app on.
+            // Publishing everything else does not turn the desktop apps on.
             publish_input: Some("true".into()),
             images_input: Some("true".into()),
             publish_var: Some("true".into()),
             images_var: Some("true".into()),
-            mac_app_input: input.map(str::to_string),
-            mac_app_var: var.map(str::to_string),
+            desktop_input: input.map(str::to_string),
+            desktop_var: var.map(str::to_string),
             sha: "0123abcdef".into(),
             ..GateInput::default()
         })
         .expect("gate")
     };
-    let targets = |g: &xtask::dist::Gate| g.desktop.iter().map(|d| d.target).collect::<Vec<_>>();
-    let others = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
     for off in [
         run("push", None, None),
         run("push", None, Some("")),
@@ -1051,41 +1049,32 @@ fn gate_leaves_the_mac_app_out_unless_its_switch_is_on() {
         run("workflow_dispatch", Some("false"), None),
         run("workflow_dispatch", None, Some("true")),
     ] {
-        assert!(off.publish && off.images && !off.mac_app);
-        assert_eq!(targets(&off), others);
+        assert!(off.publish && off.images && !off.desktop_apps);
+        assert!(off.notes.iter().any(|n| n.contains("desktop")), "says so");
     }
     for on in [
         run("push", None, Some("true")),
         run("workflow_dispatch", Some("true"), None),
     ] {
-        assert!(on.mac_app);
-        assert_eq!(
-            targets(&on),
-            [
-                "aarch64-apple-darwin",
-                "x86_64-apple-darwin",
-                "x86_64-unknown-linux-gnu",
-                "x86_64-pc-windows-msvc"
-            ]
-        );
+        assert!(on.desktop_apps);
+        assert!(on.notes.is_empty());
     }
 }
 
-/// The switch works without publishing too: that is how somebody tries the Mac bundles.
+/// The switch works without publishing too: that is how somebody tries the bundles.
 #[test]
-fn gate_builds_the_mac_app_on_a_branch_when_asked() {
+fn gate_builds_the_desktop_apps_on_a_branch_when_asked() {
     let g = release_gate(&GateInput {
         event: "workflow_dispatch".into(),
         ref_type: "branch".into(),
         ref_name: "main".into(),
         version_input: Some("1.2.3".into()),
-        mac_app_input: Some("true".into()),
+        desktop_input: Some("true".into()),
         sha: "0123abcdef".into(),
         ..GateInput::default()
     })
     .expect("gate");
-    assert!(g.mac_app && !g.publish);
-    assert_eq!(g.desktop.len(), 4);
+    assert!(g.desktop_apps && !g.publish);
 }
 
 #[test]
@@ -1105,7 +1094,7 @@ fn gate_marks_a_version_with_a_suffix_as_a_test_version() {
     assert!(!prerelease("v0.1.0"));
 }
 
-/// What the workflow reads: one `key=value` line each, the desktop jobs as JSON on one line.
+/// What the workflow reads: one `key=value` line each.
 #[test]
 fn gate_prints_one_line_per_output() {
     let g = release_gate(&GateInput {
@@ -1117,28 +1106,17 @@ fn gate_prints_one_line_per_output() {
         ..GateInput::default()
     })
     .expect("gate");
-    let lines = xtask::dist::gate_lines(&g).expect("lines");
     assert_eq!(
-        lines[..6],
+        xtask::dist::gate_lines(&g),
         [
             "publish=true",
             "images=false",
-            "mac_app=false",
+            "desktop_apps=false",
             "prerelease=true",
             "version=1.2.3-rc.1",
             "sha=0123abcdef",
         ]
     );
-    let json: serde_json::Value =
-        serde_json::from_str(lines[6].strip_prefix("desktop=").expect("desktop")).expect("json");
-    assert_eq!(
-        json,
-        serde_json::json!([
-            { "runner": "ubuntu-24.04", "target": "x86_64-unknown-linux-gnu", "os": "linux", "bundles": "deb,appimage" },
-            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc", "os": "windows", "bundles": "nsis" },
-        ])
-    );
-    assert_eq!(lines.len(), 7);
 }
 
 #[test]
@@ -1227,10 +1205,7 @@ fn release_publishing_jobs_are_gated_by_the_plan() {
             "{name}: publish steps need write permission only here"
         );
         if publishes || writes {
-            let cond = body
-                .lines()
-                .find(|l| l.trim_start().starts_with("if:"))
-                .unwrap_or_else(|| panic!("{name} publishes without an if"));
+            let cond = condition(&body);
             assert!(
                 cond.contains("needs.plan.outputs.publish == 'true'"),
                 "{name}: {cond}"
@@ -1256,32 +1231,116 @@ fn release_publishing_jobs_are_gated_by_the_plan() {
     );
 }
 
-/// Which desktop apps a run builds is the gate's answer, and the cask, which only names the Mac
-/// app, is rendered and attached with the Mac app alone.
+/// The names in the `needs:` of a job.
+fn needs(body: &str) -> Vec<String> {
+    let line = body
+        .lines()
+        .find_map(|l| l.strip_prefix("    needs: "))
+        .unwrap_or_default();
+    line.trim_matches(['[', ']'])
+        .split(',')
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// The `if` of a job (not of its steps) on one line, also when it is folded over several.
+fn condition(body: &str) -> String {
+    let mut lines = body.lines().skip_while(|l| !l.starts_with("    if:"));
+    let first = lines.next().unwrap_or_default();
+    let more = lines.take_while(|l| l.starts_with("      "));
+    let first = first.trim_start().trim_start_matches("if:").trim();
+    let text: Vec<&str> = std::iter::once(first.trim_start_matches(">-"))
+        .chain(more.map(str::trim))
+        .collect();
+    text.join(" ").trim().to_string()
+}
+
+/// Every job that comes after `name`, also through other jobs.
+fn jobs_after<'a>(jobs: &'a [(String, String)], name: &str) -> Vec<&'a (String, String)> {
+    let mut found = vec![name.to_string()];
+    loop {
+        let next = jobs
+            .iter()
+            .find(|(n, b)| !found.contains(n) && needs(b).iter().any(|x| found.contains(x)));
+        match next {
+            Some((n, _)) => found.push(n.clone()),
+            None => break,
+        }
+    }
+    jobs.iter()
+        .filter(|(n, _)| found[1..].contains(n))
+        .collect()
+}
+
+const DESKTOP_ON: &str = "needs.plan.outputs.desktop_apps == 'true'";
+
+/// The desktop bundles, and the cask that names the Mac app, exist only when the gate says so: the
+/// jobs that make them are skipped, and nobody downloads what was not made.
 #[test]
-fn release_builds_the_mac_app_only_when_the_gate_says_so() {
+fn release_builds_the_desktop_apps_only_when_the_gate_says_so() {
     let text = workflow("release.yml");
     let jobs = jobs(&text);
     let body = |name: &str| &jobs.iter().find(|(n, _)| n == name).expect(name).1;
-    assert!(body("plan").contains("desktop: ${{ steps.gate.outputs.desktop }}"));
-    assert!(body("plan").contains("MAC_APP_VAR: ${{ vars.RELEASE_MAC_APP_ENABLED }}"));
-    let desktop = body("desktop");
-    assert!(desktop.contains("include: ${{ fromJSON(needs.plan.outputs.desktop) }}"));
-    assert!(!desktop.contains("-apple-darwin"), "a target of its own");
+    assert!(body("plan").contains("DESKTOP_INPUT: ${{ inputs.desktop_apps }}"));
+    assert!(body("plan").contains("DESKTOP_VAR: ${{ vars.RELEASE_DESKTOP_ENABLED }}"));
+    assert!(on_section(&text).contains("      desktop_apps:\n"));
+    assert!(!text.to_lowercase().contains("mac_app"), "one switch only");
 
-    // The job itself is never skipped: GitHub would then skip every job after it, and the images
-    // would get no version tag.
-    let cask = body("cask");
-    assert!(!cask.lines().any(|l| l.starts_with("    if:")));
-    let on = "if: needs.plan.outputs.mac_app == 'true'";
-    let steps = cask.matches("\n      - ").count();
-    assert_eq!(cask.matches(on).count(), steps, "every step has the switch");
-    let publish = body("publish");
-    let step = publish
-        .split("\n      - ")
-        .find(|s| s.contains("name: cask"))
-        .expect("the cask step");
-    assert!(step.contains(on), "{step}");
+    assert_eq!(condition(body("desktop")), DESKTOP_ON);
+    assert!(condition(body("cask")).contains(DESKTOP_ON));
+    for (name, body) in &jobs {
+        for step in body.split("\n      - ").skip(1) {
+            if step.contains("pattern: desktop-*") || step.contains("name: cask\n") {
+                let guarded = step.contains(&format!("if: {DESKTOP_ON}")) || name == "cask";
+                assert!(guarded, "{name}: {step}");
+            }
+        }
+    }
+}
+
+/// GitHub skips every job behind a skipped one, unless its own `if` asks about the run. So a job
+/// behind `desktop` asks, or a release without desktop apps would have no checksums, no images and
+/// nothing published, with a green run. And because it asks, it also has to name what it needs: a
+/// job that ran out of time counts as cancelled, and `failure()` is false for it.
+#[test]
+fn release_jobs_behind_the_desktop_job_run_without_it_and_stop_after_a_failure() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let after = jobs_after(&jobs, "desktop");
+    let names: Vec<&str> = after.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "checksums",
+            "cask",
+            "publish",
+            "images",
+            "sources",
+            "images-manifest"
+        ]
+    );
+    for (name, body) in after {
+        let cond = condition(body);
+        let parts: Vec<&str> = cond.split(" && ").collect();
+        for part in ["!cancelled()", "!failure()"] {
+            assert!(parts.contains(&part), "{name} lacks {part}: {cond}");
+        }
+        for need in needs(body).iter().filter(|n| *n != "plan") {
+            let done = format!("needs.{need}.result == 'success'");
+            // The two jobs with the switch: done, or not asked for.
+            let or_off = format!("({done} || needs.plan.outputs.desktop_apps != 'true')");
+            let wanted = if ["desktop", "cask"].contains(&need.as_str()) {
+                or_off
+            } else {
+                done
+            };
+            assert!(
+                parts.contains(&wanted.as_str()),
+                "{name} lacks {wanted}: {cond}"
+            );
+        }
+    }
 }
 
 /// The release stays a draft until a maintainer has checked it, and a version such as
