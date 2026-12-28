@@ -27,7 +27,7 @@
 Tasks, notes, boards, meetings, customers and numbers live in one place and link to each other. Agents work there too. Claude Code, Codex or OpenCode picks up a task, reads the note and the meeting behind it, does the work and asks you when it needs a decision. You host it yourself.
 
 > [!NOTE]
-> **Early days.** There is no packaged release yet: no container images, no installers, no npm packages. They are coming. Until then you run Wrapt from source, as shown below, and things still change between versions.
+> **Early days.** Things still change between versions. A release has a server for Docker and the `wrapt` command line; there is no Mac app and there are no npm packages yet. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, run Wrapt from source, as shown below.
 
 ## What you get
 
@@ -79,7 +79,19 @@ pnpm dev:mock
 
 Open <http://localhost:5173> and sign in as `maya@wrapt.example` with any password. There is no server behind it, so nothing you do is kept.
 
-### Run the real thing
+### Run a server
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) on Linux or a Mac. On Windows, do this inside WSL 2. This works from the first release on.
+
+```sh
+curl -fsSL https://github.com/wrapt-sh/wrapt/releases/latest/download/install.sh | sh -s -- --cli
+export PATH="$HOME/.local/bin:$PATH"
+wrapt server up
+```
+
+The first line installs the `wrapt` command line, and the last one starts the server, which downloads its images the first time. It prints a one-time setup link. Open it, create the first admin, and choose the plugins you want. For analytics and revenue, use `wrapt server up --with-analytics`. To serve a team, to update and to back up, see [docs/self-hosting.md](docs/self-hosting.md).
+
+### Run it from source
 
 You also need Docker and [Rust](https://rustup.rs). Postgres, file storage and a mail catcher run in Docker; the server and the web app run on your machine.
 
@@ -109,7 +121,7 @@ pnpm --filter web dev
 
 The server prints a one-time setup link. Open it, create the first admin, and choose the plugins you want.
 
-Stop the server with Ctrl-C and the containers with `docker compose --profile core down`; your data stays. [docs/dev-setup.md](docs/dev-setup.md) has the rest: other ports, demo data, ClickHouse for the analytics plugins, and the tests. To run a server for a team, see [docs/self-hosting.md](docs/self-hosting.md); until the first release you build its images yourself.
+Stop the server with Ctrl-C and the containers with `docker compose --profile core down`; your data stays. [docs/dev-setup.md](docs/dev-setup.md) has the rest: other ports, demo data, ClickHouse for the analytics plugins, and the tests.
 
 ## Agents and threads
 

@@ -1,6 +1,32 @@
 # Releasing
 
-Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 section 4). **Publishing is off.** A run builds and checks every archive and keeps them as workflow artifacts for 14 days. It attaches nothing to a GitHub Release and pushes no image until a maintainer turns the switches below on. Coding agents never turn them on.
+Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 section 4). **Publishing is off.** A run builds and checks every archive and keeps them as workflow artifacts for 14 days. It attaches nothing to a GitHub Release and pushes no image until a maintainer turns the switches below on. Coding agents never turn them on, never create tags and never publish a release.
+
+## Making a release: the checklist
+
+One time, before the first release:
+
+1. **Settings of the repository**, Secrets and variables, Actions, Variables: set `RELEASE_PUBLISH_ENABLED` = `true` and `RELEASE_IMAGES_ENABLED` = `true`. Leave `RELEASE_MAC_APP_ENABLED` unset: the Mac app is not signed.
+2. **Settings of the organization**, Packages: allow members to create public packages. Without it step 6 below has no "Public" to choose.
+
+For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, which is marked as a test version and never becomes "latest"):
+
+1. Choose a commit on `main` whose `licences`, `selfhost-boot` (with its `notices` job) and `revenue-dbt` runs are green. Move "Unreleased" in `CHANGELOG.md` under the version.
+2. Tag that commit and push the tag: `git tag -a v0.2.0 -m "Wrapt 0.2.0" <commit> && git push origin v0.2.0`.
+3. Wait for the `release` run, up to three hours. If a job fails, run the failed jobs again. The country table and the Debian packages come from other people's servers.
+4. Open the **draft** release. It has 24 archives with checksums, `SHA256SUMS`, `install.sh`, `install.ps1`, the desktop bundles for Linux and Windows and four `…-source.tar` files, and **no `.dmg` and no `wrapt.rb`**.
+5. Rewrite the generated notes for people who run a server. Name anything they have to do, and a "migration barrier" if there is one.
+6. After the first release that pushes images: the packages `wrapt`, `wrapt-web` and `wrapt-dbt` start **private**. Make each of them public (its page on GitHub, Package settings, Change visibility).
+7. Check the images without being signed in: `docker logout ghcr.io`, then `docker buildx imagetools inspect ghcr.io/wrapt-sh/wrapt:0.2.0`, and the same for `wrapt-web` and `wrapt-dbt`. Each names `linux/amd64` and `linux/arm64`.
+8. Publish: `gh release edit v0.2.0 --draft=false`. From this moment the installers' "latest" address leads to it (not for a test version).
+9. On a clean machine, follow "Install and start" of `docs/self-hosting.md` word for word, and upgrade a server of the version before.
+
+**Taking a bad release back.** What people already installed stays, and a database never goes back to an older version, so the usual way is forward: fix it and release the next patch version. Until that is out:
+
+- `gh release edit v0.2.0 --prerelease` takes "latest" back to the release before, so nobody new gets the bad one. If it was the first release, the install command then finds nothing and says "download failed". (`--draft` hides a release completely, also from people who follow a link to it.)
+- Say in its notes what is wrong and what somebody who has it should do. The steps back to the version before are those that `wrapt server upgrade` prints, with the dump it made.
+- Leave the images on GHCR: a server that runs them needs them for its next restart. Delete a version there only when it must not run at all, for example because it contains a secret.
+- Never move the tag to another commit and never fill the same version again. Computers that have an image with that tag keep the old one.
 
 ## What a release contains
 
@@ -15,13 +41,23 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 | `wrapt-sandbox`, `wrapt-threadd` | Linux only | none |
 | `wrapt-gateway` | all four (the desktop's local Wrapt runs it beside the managed local runner, LC1) | none |
 
-Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTICES.md`. The version is stamped into `config/default.toml` (`[release] version`), so the running server reports it. The `wrapt-egress` archive, the `wrapt` shell installer (cargo-dist's `dist-workspace.toml` has no CI wiring and stays as it is) and Windows binaries are not built (see ADR-0116 "OS3a as built").
+Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTICES.md`. The version is stamped into `config/default.toml` (`[release] version`), so the running server reports it, and into the `wrapt` program (`WRAPT_RELEASE` when it is built), because `wrapt server up` starts the images of its own version. The `wrapt-egress` archive, a second installer of `wrapt` alone (cargo-dist's `dist-workspace.toml` has no CI wiring and stays as it is) and Windows binaries are not built (see ADR-0116 "OS3a as built").
 
-Image notices: `harness` carries `LICENSE`, `NOTICE`, the root and per-binary `THIRD_PARTY_NOTICES`, `image-inventory.tsv` and `SOURCE-NOTICE.txt` in `/usr/share/doc/workplace/`; `harness-web` carries `LICENSE` and `NOTICE` in `/licenses/`. With images on, the `sources` job collects the Debian source packages of the exact installed versions for each platform from the pushed digest, uploads `wrapt-server-<version>-<arch>-source.tar` to the release, and only then does `images-manifest` create the version tag. A pinned package that has left the Debian archive fails that job; move the pin.
+**Which Linux they start on.** The archives are built on Ubuntu 24.04 and need its C library (glibc 2.39) or a newer one: Ubuntu 24.04, Debian 13, Fedora 40. Checked with `wrapt`: it does not start on Debian 12 or Ubuntu 22.04, and `install.sh` then installs nothing and says so. The images bring their own system and run wherever Docker does.
+
+**The images.** `images/harness/Dockerfile` and `images/dbt/Dockerfile` build three, and they are pushed only when the image switch is on. Each has the tag `<version>`, without a `v`, for `linux/amd64` and `linux/arm64`. There is no `latest` tag.
+
+| Dockerfile target | Published as | What it is |
+|---|---|---|
+| `harness` | `ghcr.io/wrapt-sh/wrapt` | The server, with the worker and the collector |
+| `harness-web` | `ghcr.io/wrapt-sh/wrapt-web` | The web app, only files |
+| `image` (`images/dbt`) | `ghcr.io/wrapt-sh/wrapt-dbt` | Calculates revenue (`wrapt server up --with-analytics`) |
+
+`compose.selfhost.yaml` names the same three. A fork's workflow pushes to its own owner's packages, and `WRAPT_IMAGE`, `WRAPT_WEB_IMAGE` and `WRAPT_DBT_IMAGE` point a server at them.
+
+Image notices: the server image carries `LICENSE`, `NOTICE`, the root and per-binary `THIRD_PARTY_NOTICES`, `image-inventory.tsv` and `SOURCE-NOTICE.txt` in `/usr/share/doc/workplace/`; the web image carries `LICENSE` and `NOTICE` in `/licenses/`, and `wrapt-dbt` has its own in `/usr/share/doc/wrapt/`. With images on, the `sources` job collects the Debian source packages of the exact installed versions of `wrapt` and `wrapt-dbt` for each platform from the pushed digests, uploads `wrapt-server-<version>-<arch>-source.tar` and `wrapt-dbt-<version>-<arch>-source.tar` to the draft release, and only then does `images-manifest` create the version tags. A pinned package that has left the Debian archive fails that job; move the pin.
 
 The server image also fetches the country table of the month from DB-IP (`images/harness/country-table.sh`), or the one of the month before while the new one is not out yet. When neither can be fetched the `images` job fails: run it again. Nothing else renews the table of an installation, so a release each month keeps it fresh.
-
-The container images `harness` and `harness-web` (`images/harness/Dockerfile`) are pushed to `ghcr.io/<owner>/wrapt` and `ghcr.io/<owner>/wrapt-web` only when the image switch is on.
 
 ## The desktop app and the installers (OV3)
 
@@ -29,12 +65,12 @@ The `desktop` job builds the desktop app (`apps/desktop`) for each platform and 
 
 | Target | Runner | Bundles |
 |---|---|---|
-| `aarch64-apple-darwin` | `macos-15` | `.dmg` |
-| `x86_64-apple-darwin` | `macos-15-intel` | `.dmg` |
+| `aarch64-apple-darwin` | `macos-15` | `.dmg`, only with the Mac switch |
+| `x86_64-apple-darwin` | `macos-15-intel` | `.dmg`, only with the Mac switch |
 | `x86_64-unknown-linux-gnu` | `ubuntu-24.04` | `.deb`, AppImage |
 | `x86_64-pc-windows-msvc` | `windows-latest` | NSIS installer |
 
-**Every bundle is unsigned.** macOS asks the person to choose "Open Anyway" and Windows SmartScreen warns. Signing, notarization and the updater are not set up yet; until then there is no public Mac app.
+**Every bundle is unsigned.** macOS asks the person to choose "Open Anyway" and Windows SmartScreen warns. Signing, notarization and the updater are not set up yet; until then there is no public Mac app. That includes the artifacts of a run: on a public repository everybody who is signed in to GitHub can download them, whether or not the run published anything. So the Mac app and the cask are built only when `RELEASE_MAC_APP_ENABLED` (or the input `mac_app`) says so.
 
 - **What a bundle carries.** `cargo xtask desktop-resources --target <triple> --archives <dir> --version <v> --out apps/desktop/src-tauri/resources` assembles the macOS and Linux resources from the archives of the same run (`server/`: `wrapt`, `wrapt-server`, `wrapt-sandbox`, `wrapt-threadd`, `wrapt-gateway`, `config/`, `dist/` and the `toolchain`; `runner/`: the Linux `wrapt-sandbox` and the OV4b installer; and every archive's notices), and `cargo xtask desktop-resources --check <dir> --target <triple>` verifies them before bundling. The app bundler copies a symbolic link as a plain file and drops an empty directory, so the assembled resources hold neither:
   - a link to a file in its own directory becomes a copy (the git hooks' links to `dispatch`);
@@ -44,34 +80,32 @@ The `desktop` job builds the desktop app (`apps/desktop`) for each platform and 
   `--check` refuses either one anywhere.
 
   The Windows bundle carries the shell alone (no local Wrapt).
-- **The cask.** `cargo xtask cask --version <v> --sums SHA256SUMS --out dist/wrapt.rb` renders the Homebrew cask from the final `SHA256SUMS`; the `cask` job attaches it to the release. It declares `postgresql@17`, `git`, `tmux` and `lima`. It is not published to a tap yet.
-- **The installers.** `packaging/install/install.sh` (macOS and Linux) and `install.ps1` (Windows) are attached to the release and listed in `SHA256SUMS`. Each downloads the bundle for the computer and `SHA256SUMS` from the release (default `https://github.com/wrapt-sh/wrapt/releases/latest/download`, `WRAPT_INSTALL_BASE_URL` overrides it), checks the checksum (a mismatch installs nothing) and installs. On a Mac with Homebrew it installs the cask (which brings PostgreSQL 17, `git`, `tmux` and `lima`); on Debian and Ubuntu it installs the `.deb` and `postgresql-17`, `git` and `tmux` with apt; on a Mac without Homebrew it copies the app from the `.dmg` and prints what to install; on other Linux it installs the AppImage and prints what to install.
+- **The cask.** `cargo xtask cask --version <v> --sums SHA256SUMS --out dist/wrapt.rb` renders the Homebrew cask from the final `SHA256SUMS`; with the Mac switch, the `cask` job makes it and the release carries it. It declares `postgresql@17`, `git`, `tmux` and `lima`. It is not published to a tap yet.
+- **The installers.** `packaging/install/install.sh` (macOS and Linux) and `install.ps1` (Windows) are attached to the release and listed in `SHA256SUMS`. `install.sh --cli` installs the `wrapt` command line only, into `~/.local/bin`; this is what `docs/self-hosting.md` tells people to run. Without the option the scripts install the desktop app. When the release has none for the computer (a Mac until its app is signed, Linux on Arm), `install.sh` says so and installs the command line. Each downloads its file and `SHA256SUMS` from the release (default `https://github.com/wrapt-sh/wrapt/releases/latest/download`, `WRAPT_INSTALL_BASE_URL` overrides it), checks the checksum (a mismatch installs nothing) and installs. On a Mac with Homebrew it installs the cask (which brings PostgreSQL 17, `git`, `tmux` and `lima`); on Debian and Ubuntu it installs the `.deb` and `postgresql-17`, `git` and `tmux` with apt; on a Mac without Homebrew it copies the app from the `.dmg` and prints what to install; on other Linux it installs the AppImage and prints what to install.
 - **`WRAPT_DESKTOP_THREAD_IMAGE`** is a repository variable holding a full `image@sha256:<digest>` reference, stamped into the app at build time for the runner mode. It is empty until the thread image is published (OS1c-4); with no value the runner card says "Not available in this build".
-- **What a maintainer turns on.** The same switch as below (`RELEASE_PUBLISH_ENABLED`), the tap, and the variable above once the thread image exists.
-- **What waits for signing.** Notarized macOS bundles, a signed Windows installer, the updater, and any public announcement of the Mac app.
+- **What waits for signing.** The Mac app and its cask (`RELEASE_MAC_APP_ENABLED`, then a tap for the cask), a signed Windows installer and the updater. The variable above waits for the thread image.
 
 ## The switches
 
 | Switch | Tag push | Manual dispatch | Effect |
 |---|---|---|---|
-| Publish | repository variable `RELEASE_PUBLISH_ENABLED` = `true` | input `publish` | Creates the GitHub Release for the tag and attaches the archives and checksums |
+| Publish | repository variable `RELEASE_PUBLISH_ENABLED` = `true` | input `publish` | Creates the GitHub Release for the tag, **as a draft**, and attaches the archives and checksums |
 | Images | repository variable `RELEASE_IMAGES_ENABLED` = `true` | input `images` | Also pushes the images to GHCR; needs publish |
+| Mac app | repository variable `RELEASE_MAC_APP_ENABLED` = `true` | input `mac_app` | Also builds the Mac app and its cask, publishing or not. Off until the app is signed |
 
-Both are unset or false by default. Publication needs a tag `v<version>`: the `release-gate` step (`cargo xtask release-gate`) refuses to publish from a branch, refuses a version that differs from the tag, and the release is created with `--verify-tag`, so assets are never attached to another commit. Archives and images are built from the same commit. Versions with build metadata (`+`) are refused, because image tags cannot carry them.
+All are unset or false by default. Publication needs a tag `v<version>`: the `release-gate` step (`cargo xtask release-gate`) refuses to publish from a branch, refuses a version that differs from the tag, and the release is created with `--verify-tag`, so assets are never attached to another commit. Archives and images are built from the same commit. Versions with build metadata (`+`) are refused, because image tags cannot carry them. A version with a suffix (`0.2.0-rc.1`) is marked as a test version (prerelease).
 
-## Before anyone turns a switch on
+**Why a draft.** The archives are ready up to two hours before the images, and the first images are private. A release that is public earlier sends people to a `wrapt` whose server cannot start.
 
-1. The licence checks are green on the release commit (`licences.yml`: Rust, npm, Go and Python packages, REUSE, notices).
-2. For images: the `selfhost-boot` run of the release commit is green, including its `notices` job. The thread image is not part of a release yet.
-3. The versions in `Cargo.toml` match the release: the archive and the image stamp cover the config, not the binary's own `--version`.
-4. After the first image push, the packages on GHCR start private. A maintainer makes `wrapt`, `wrapt-web` and `wrapt-dbt` public in the package settings and confirms an anonymous `docker pull`.
+**The version in `Cargo.toml`** does not have to match. `wrapt` and the server report the version of the release. Only the check whether a plugin fits this version of Wrapt still reads `Cargo.toml`, so raise it when a plugin has to tell versions apart.
 
-Then a maintainer sets the variable (or runs the workflow by hand from the tag with the input) and pushes the tag. Coding agents never create tags.
+The thread image is not part of a release yet.
 
 ## Checking the pipeline without publishing
 
 - `release-dry-run.yml` runs on pull requests that touch the release files. It builds `wrapt` for the runner, runs `cargo xtask dist` and `cargo xtask dist-check`, and lints the workflows. It uploads nothing.
 - It also runs the installers' offline tests, renders the cask from fixture checksums and bundles the shell as a `.deb` and an NSIS installer.
+- `dev/release-rehearsal.sh` installs and upgrades a server the way a stranger does, on a machine that knows only a local copy of the release (see its header).
 - Locally: `cargo xtask dist wrapt --bin-path target/release/wrapt --target <triple> --version 0.0.0-test --out /tmp/release-out`, then `cargo xtask dist-check /tmp/release-out/wrapt-0.0.0-test-<triple>.tar.gz --kind wrapt`.
 
-The `selfhost-boot` workflow (OS3d-2) builds the `harness` and `harness-web` images from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. The third released image, `wrapt-dbt`, is built and tested by `revenue-dbt.yml`.
+The `selfhost-boot` workflow (OS3d-2) builds the server image and the web image (targets `harness` and `harness-web`) from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. The third released image, `wrapt-dbt`, is built and tested by `revenue-dbt.yml`.

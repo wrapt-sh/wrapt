@@ -2,22 +2,30 @@
 
 Run your own Wrapt instance on one machine with Docker: Postgres, the server (with its worker in the same process), the web app and local-disk files. The `wrapt server` commands drive a Compose file; they do nothing else (ADR-0116 section 4).
 
-> Release images and archives are not published yet (`docs/releasing.md`). Until the first release, `wrapt server up` cannot pull its images; set `WRAPT_IMAGE` and `WRAPT_WEB_IMAGE` in `~/.workplace/server/.env` to images you built (`images/harness/Dockerfile`, targets `harness` and `harness-web`).
+> This needs a release. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, `wrapt server up` has no images to download: run Wrapt from source (`README.md`), or set `WRAPT_IMAGE` and `WRAPT_WEB_IMAGE` in `~/.workplace/server/.env` to images you built (`images/harness/Dockerfile`, targets `harness` and `harness-web`).
 
 ## Prerequisites
 
-- Docker Engine 28 or newer **with the containerd image store**, and Docker Compose 2.35 or newer. The web app is mounted from the `wrapt-web` image as an image volume, which Docker supports only on the containerd image store. Docker Desktop: Settings, General, "Use containerd for pulling and storing images". `wrapt server up` warns when it cannot see either.
-- The `wrapt` command line.
-- About 2 GB of free disk for images and the database to start with.
+- Docker Engine 28 or newer **with the containerd image store**, and Docker Compose 2.35 or newer. The web app is taken from the `wrapt-web` image through an image volume, which Docker supports only on the containerd image store. Docker Desktop: Settings, General, "Use containerd for pulling and storing images". Docker Engine on Linux uses it when it was first installed with version 29 or newer; otherwise put `{"features": {"containerd-snapshotter": true}}` into `/etc/docker/daemon.json` and restart Docker (images and containers from before are then hidden, not deleted). `wrapt server up` warns when it cannot see either.
+- An Intel, AMD or Arm (64-bit) computer: Linux with Ubuntu 24.04, Debian 13, Fedora 40 or anything newer, or a Mac with Docker Desktop. On an older Linux the `wrapt` program does not start (it needs glibc 2.39), and the installer says so.
+- About 4 GB of free disk to start with, or 6 GB with the analytics parts. An upgrade needs room for the images of both versions; `docker image prune -a` removes the old ones after it.
 - Windows: run `wrapt` and Docker inside WSL 2, or use Docker Desktop with the WSL backend. There are no Windows server binaries.
+
+**On a Mac** you get the `wrapt` command line and the server in Docker. You use Wrapt in the browser. There is no Mac app yet: it is released once it is signed.
 
 ## Install and start
 
 ```sh
+curl -fsSL https://github.com/wrapt-sh/wrapt/releases/latest/download/install.sh | sh -s -- --cli
+export PATH="$HOME/.local/bin:$PATH"   # if your shell does not look there yet
 wrapt server up
 ```
 
-The command creates `~/.workplace/server` (mode 0700) with:
+The first line downloads the `wrapt` command line of the newest release, compares its checksum and puts it into `~/.local/bin` (`WRAPT_INSTALL_BIN_DIR` names another folder). It needs no administrator rights. To do it by hand, take `wrapt-<version>-<target>.tar.gz` and `SHA256SUMS` from the [releases page](https://github.com/wrapt-sh/wrapt/releases). A test version, such as `0.2.0-rc.1`, is never the newest release: set `WRAPT_INSTALL_BASE_URL=https://github.com/wrapt-sh/wrapt/releases/download/v0.2.0-rc.1` for `sh`.
+
+`wrapt server up` starts the server of the same version as `wrapt`.
+
+It creates `~/.workplace/server` (mode 0700) with:
 
 | File | What it is |
 |---|---|
@@ -36,7 +44,7 @@ Then it runs `docker compose up -d`, waits for `/api/health/ready` and prints th
 
 Options: `--url <URL>` (the address people will use: `https://…`, or `http://localhost…`), `--port <N>` (the local port, default 8080; the default URL follows it), `--version <V>` (the image version, default the version of `wrapt`), `--timeout <SECONDS>` (default 300). For a server that Wrapt creates or that you prepare for a move: `--domain <NAME>` (the app's host name; turns the `caddy` profile on), `--files-domain <NAME>` (the files host name, default `files.<domain>`), `--home-network` (a certificate from Caddy's own local authority, for a name or address only your network reaches; an IPv4 address as `--domain` is accepted only with it, and then `--files-domain` is required; with a setup code's hash, `up` and `status` also print the server's `fingerprint:`, see "Home network only" below), `--setup-token-sha256 <HEX>` or `--setup-token-sha256-file <PATH>` (see `setup.env`), and `--runner-links`. Keep `.env` and `backups/` private: `.env` holds the pepper, the feature keys and the database password. `--project <NAME>` (also on `wrapt server down` and `wrapt server status`) runs the stack as its own Compose project, so its containers and volumes never share names with another stack on the machine; a paired machine that became Wrapt's home uses `wrapt-home`.
 
-The default address is `http://localhost:8080`, reachable from this machine only (the ports are published on `127.0.0.1`). Files are served from a second origin, `http://localhost:8090`, because uploaded content must never come from the app's origin (ADR-0014). To serve other people, see "HTTPS and other people" below.
+The default address is `http://localhost:8080`, reachable from this machine only (the ports are published on `127.0.0.1`). Files are served from a second origin, `http://localhost:8090`, because uploaded content must never come from the app's origin (ADR-0014). If another program uses port 8090, set `WRAPT_FILES_PORT` and `WRAPT_FILES_URL` (`http://localhost:<port>`) in `~/.workplace/server/.env` and run `wrapt server up` again. To serve other people, see "HTTPS and other people" below.
 
 ## First admin
 
@@ -104,12 +112,16 @@ wrapt server logs            # all services; add a service name, --follow, --tai
 
 ## Upgrade
 
+First install the newest `wrapt`, with the same command as the first time. Then upgrade the server to the version of that `wrapt`:
+
 ```sh
-wrapt server upgrade                 # to the version of this wrapt
-wrapt server upgrade --version 1.4.0
+curl -fsSL https://github.com/wrapt-sh/wrapt/releases/latest/download/install.sh | sh -s -- --cli
+wrapt server upgrade
 ```
 
-Order, which is the contract: (1) a database dump into `~/.workplace/server/backups/wrapt-<UTC time>-v<old version>.dump` and, beside it, the cluster roles as `….globals.sql` (a `pg_dump` archive holds no roles; the upgrade stops here if either fails and keeps neither file; nothing else has changed); (2) pull the images of the new version; (3) record the version in `.env`, with the two database-login passwords if the stack does not have them yet (see Database logins); (4) start Postgres and create or check the two logins; (5) restart; (6) wait for readiness. The server migrates its database itself on start (`auto_migrate`, self-host profile only; one server per instance). Migrations only go forward, so **to go back you restore the dump**; an older server refuses a newer database.
+`--version <V>` names another version. A version older than the running one is refused. With the version that already runs, the command restarts the server and says that there was nothing newer.
+
+Order, which is the contract: (1) a database dump into `~/.workplace/server/backups/wrapt-<UTC time>-v<old version>.dump` and, beside it, the cluster roles as `….globals.sql` (a `pg_dump` archive holds no roles; the upgrade stops here if either fails and keeps neither file; nothing else has changed); (2) pull the images of the new version, the web app's included; (3) record the version in `.env`, with the two database-login passwords if the stack does not have them yet (see Database logins); (4) start Postgres and create or check the two logins; (5) restart; (6) wait for readiness. The server migrates its database itself on start (`auto_migrate`, self-host profile only; one server per instance). Migrations only go forward, so **to go back you restore the dump**; an older server refuses a newer database.
 
 Read the release notes first. Never skip a release marked "migration barrier": upgrade to it, run it, then continue.
 
@@ -119,7 +131,11 @@ Read the release notes first. Never skip a release marked "migration barrier": u
 
 **A stack with the analytics parts** (`--with-analytics`) gets what this release added to them: a missing `WRAPT_COLLECT_POLICY_KEY` in `.env` and the matching `analytics.env`. With the `caddy` profile, a saved Compose file without the rule for visits is replaced by this release's file. The old one is kept as `compose.selfhost.yaml.before-visits`; re-apply any hand edits. `wrapt server up` never replaces the file: on such a stack it stops before it changes anything and says so, also without `--with-analytics`.
 
-If the upgrade fails after the dump, `wrapt server upgrade` prints the restore steps and leaves the dump and the new version in `.env`; it does not roll back by itself.
+**If the upgrade fails**, the command says what runs now. The dump always stays.
+
+- An image could not be downloaded: nothing has changed, and the old version keeps running.
+- The database logins could not be created (step 4): the old version keeps running, but `.env` already names the new one. Run the upgrade again, or set `WRAPT_VERSION` back.
+- The new version does not come up (steps 5 and 6): the command prints the steps that restore the dump and start the old version. It does not roll back by itself. The analytics store (ClickHouse) is not in the dump. It stays as the new version left it, and the old version works with it.
 
 ## Database logins
 

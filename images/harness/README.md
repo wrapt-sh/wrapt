@@ -13,7 +13,7 @@ Production images built from `images/harness/Dockerfile` (ADR-0093). Two targets
 
 ## Licences and notices
 
-These images are **not published yet**. The notice files, the package inventory and the corresponding-source bundle are in place (`docs/releasing.md`).
+A release publishes `harness` as `ghcr.io/wrapt-sh/wrapt` and `harness-web` as `ghcr.io/wrapt-sh/wrapt-web` (`docs/releasing.md`). The notice files, the package inventory and the corresponding-source bundle are in place (`docs/releasing.md`).
 
 **Base and distribution.** `harness` runs on `debian:trixie-slim` (Debian 13, pinned by digest). Build stages are `rust:1.99-slim-trixie` and `node:24.22.2-trixie-slim` (Debian); they ship nothing but their output. `harness-web` has no base and no packages.
 
