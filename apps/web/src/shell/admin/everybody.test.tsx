@@ -21,8 +21,8 @@ beforeEach(() => {
   signed = signInMock(0);
   const [someone] = mockState.users;
   if (someone === undefined) throw new Error('fixture');
-  // More people than two pages of the server's default size hold.
-  const more = Array.from({ length: 110 }, (_, i) => ({
+  // More people than the largest page of the server holds.
+  const more = Array.from({ length: 210 }, (_, i) => ({
     ...someone,
     id: `01900000-0000-7000-8000-${String(i).padStart(12, '0')}`,
     display_name: `Person ${String(i).padStart(3, '0')}`,
@@ -41,14 +41,14 @@ describe('Admin with more people than one page', () => {
   it('lists everybody in Users', async () => {
     await renderShell('/admin/users', { role: 'admin', api: signed.api });
     const table = await screen.findByRole('table', { name: 'Users' });
-    expect(await within(table).findByText('person-109@wrapt.example')).toBeVisible();
+    expect(await within(table).findByText('person-209@wrapt.example')).toBeVisible();
   });
 
   it('can grant a class to everybody in Grants', async () => {
     await renderShell('/admin/grants', { role: 'admin', userId: signed.userId, api: signed.api });
     const table = await screen.findByRole('table');
     await waitFor(() => {
-      expect(within(table).getByText('Person 109')).toBeVisible();
+      expect(within(table).getByText('Person 209')).toBeVisible();
     });
   });
 
@@ -58,6 +58,6 @@ describe('Admin with more people than one page', () => {
       r.status === 'pending' ? r : { ...r, decided_by: last?.id ?? null },
     );
     await renderShell('/admin/signin', { role: 'admin', userId: signed.userId, api: signed.api });
-    expect((await screen.findAllByText('Person 109'))[0]).toBeVisible();
+    expect((await screen.findAllByText('Person 209'))[0]).toBeVisible();
   });
 });
