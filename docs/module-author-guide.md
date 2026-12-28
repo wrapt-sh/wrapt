@@ -515,6 +515,28 @@ You name records the Directory already has; you cannot create one. Your identifi
 
 **Showing a section.** Implement `SectionProvider` (`wrapt-directory-api`) and add it to the list in `crates/apps/app/src/modules/directory.rs`. `facets_for_many` gets a batch of records and the reader's context: answer with one read, check your own data classes and projects, and leave out a record you have nothing to say about. `GET /api/v1/directory/{ref}` calls the providers of the enabled plugins only; one that fails is shown as not available and does not fail the record. Test that a batch equals its single reads.
 
+## 21c. Creating people and organizations that no rule creates (DR6b, ADR-0126 section 6)
+
+A form, an open deal and the other rules of the product create people and companies whatever is configured. For everything else a plugin declares a **creation source**, a switch that starts off and that only an administrator moves, in their own session: no agent, access token or tool can.
+
+```json
+"provides": { "directory": { "sources": [{
+  "id": "acme-billing.trials", "creates": "organization", "label": "Trials",
+  "description": "A company that starts a trial becomes an organization.",
+  "collects": ["Company name", "Company domain"],
+  "purpose": "Know who tries the product", "lawful_basis": "legitimate_interest",
+  "data_class": "revenue", "backfill": true
+}] } }
+```
+
+Only `native` plugins declare one. `plugin-check` refuses a source without a purpose, a known legal basis, something it collects or a data class the manifest asks for, one outside the plugin's namespace, and one that names a default. The administrator confirms this statement. An update that changes it stops the source until the new one is confirmed.
+
+- **Asking.** Call `ensure_person` with `CreationPolicy::IfSourceEnabled { source, arrival, evidence }`, or `ensure_organization`, on your own handle. `arrival` is when the person signed up, visited or paid, not when your job runs: an arrival older than the switch creates nothing. The switch is read in your transaction. `evidence` holds ids and keys, never an address or a name.
+- **What comes back.** `None` when the source is off, the value is erased, internal, ignored or disposable, or the record is in the trash. Ask again later or leave it; never keep the address yourself to try again.
+- **What it makes.** A record with your plugin as its only assertion and your data class. The CRM does not show it, and no other rule links to it, until somebody creates it there; then it is the same record with the same key. `resolve_organization_for` with your plugin's id finds your own.
+- **Earlier records.** With `backfill: true`, implement `BackfillCandidates` and add it to `crates/apps/app/src/modules/directory/sources.rs`: pages of what you hold, oldest place first, without what is past your retention (count it in `outside_retention`). The cursor is stored, so it holds ids only. The Directory does the preview, the job and its restart. Your list runs as the system, not as the administrator.
+- **Off must change nothing.** Test that every count is the same with the source off, and that a form or a deal gives the same result with it on.
+
 ## 22. Contributing a per-person onboarding step (OS6e)
 
 The shell owns the first-run checklist (ADR-0109) and keeps a registry of steps (`crates/modules/shell/impl/src/onboarding.rs`, ADR-0120 section 8). A step has an id, an owner (`core` or your module namespace), a title, a description, a kind (`connection` of a provider, or `self_report`) and is satisfied by the person's own connection or tick. Give the step your module namespace as owner and it is hidden whenever your plugin is not enabled. An admin sets each step to `required`, `optional` or `off` in Admin, Onboarding (`PATCH /api/v1/admin/onboarding/steps/{id}`); a new instance defaults to `optional`. Never ship a step as required by default. The web draws a step it has no copy for from the server's title, description, kind and provider, so a new step needs no client change. The static list is in the shell; a content-tier harness registers more at runtime through `harness.onboarding[]` (PL6): the shell merges a `StepSource` after the static list, each step is owned by the plugin (`Plugin(<id>)`), has the id `<plugin>.<id>`, is hidden while the plugin is not enabled, takes the same admin policy, and an item whose id equals a core step id is dropped (the core wins).

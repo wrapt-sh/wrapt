@@ -101490,9 +101490,17 @@
         "type": "object",
         "description": "The Record of Processing Activities.",
         "required": [
-          "modules"
+          "modules",
+          "activities"
         ],
         "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RopaActivity"
+            },
+            "description": "The activities an administrator switches on and off, whether they run now or not."
+          },
           "modules": {
             "type": "array",
             "items": {
@@ -101501,6 +101509,80 @@
             "description": "One block per registered module, ordered by name."
           }
         }
+      },
+      "RopaActivity": {
+        "type": "object",
+        "description": "An activity that starts to keep personal data only once an administrator switched it on.",
+        "required": [
+          "id",
+          "module",
+          "label",
+          "purpose",
+          "legal_basis",
+          "data",
+          "state"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The data it starts to keep."
+          },
+          "grant_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The grant class that gates it."
+          },
+          "id": {
+            "type": "string",
+            "description": "The id of its switch."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "legal_basis": {
+            "type": "string",
+            "description": "The legal basis."
+          },
+          "module": {
+            "type": "string",
+            "description": "The module it belongs to."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The purpose."
+          },
+          "since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When its switch was moved last; null for one nobody touched."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/RopaActivityState",
+            "description": "Whether it runs now."
+          }
+        }
+      },
+      "RopaActivityState": {
+        "type": "string",
+        "description": "Whether an activity runs now.",
+        "enum": [
+          "off",
+          "on",
+          "needs_confirmation",
+          "unavailable"
+        ]
       },
       "RopaCategory": {
         "type": "object",

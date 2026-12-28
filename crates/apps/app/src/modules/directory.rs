@@ -601,6 +601,20 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
             },
         ))
     });
+    // Each creation source, with its state, in the Record of Processing Activities.
+    app.on_platform(|p| {
+        p.privacy
+            .bind_activities(Arc::new(wrapt_directory::SourceActivities::new(
+                p.db.clone(),
+                Arc::new(PluginNames {
+                    plugins: p.plugins.clone(),
+                    clock: p.clock.clone(),
+                }),
+                Arc::new(InstalledExtensions {
+                    plugins: p.plugins.clone(),
+                }),
+            )));
+    });
     // The earlier records of a creation source an administrator asked for (ADR-0126 section 6).
     app.job_kind_with(|p| {
         wrapt_directory::source_backfill_job(

@@ -24,7 +24,8 @@ use wrapt_directory_api::{
 use wrapt_events::audit;
 use wrapt_events::{AuditCategory, AuditDraft, AuditOutcome};
 use wrapt_graph::{Acl, EntityMetaPatch, Graph};
-use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirectory};
+use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, LawfulBasis, ProvidesDirectory};
+use wrapt_privacy_api::{ActivitySource, LegalBasis, RopaActivity, RopaActivityState};
 
 use crate::SCHEMA;
 use crate::extensions::ExtensionCatalog;
@@ -116,6 +117,21 @@ pub(crate) struct Listed {
     pub(crate) available: bool,
     pub(crate) source: CreationSource,
     pub(crate) switch: Switch,
+}
+
+impl Listed {
+    /// Whether the source creates records now.
+    pub(crate) fn state(&self) -> RopaActivityState {
+        if !self.available {
+            RopaActivityState::Unavailable
+        } else if !self.switch.enabled {
+            RopaActivityState::Off
+        } else if self.switch.confirms(&self.source) {
+            RopaActivityState::On
+        } else {
+            RopaActivityState::NeedsConfirmation
+        }
+    }
 }
 
 /// Which records a lookup by an address or a domain finds.
@@ -342,6 +358,55 @@ pub(crate) struct Sources {
     pub(crate) db: Db,
     pub(crate) plugins: Arc<dyn PluginLabels>,
     pub(crate) extensions: Arc<dyn ExtensionCatalog>,
+}
+
+/// The creation sources as the Record of Processing Activities lists them (ADR-0126 section 9):
+/// what each one's plugin states, and whether it runs now. The privacy service authorizes the
+/// reader.
+pub struct SourceActivities(Sources);
+
+impl SourceActivities {
+    /// Over the sources of the installed plugins.
+    #[must_use]
+    pub fn new(
+        db: Db,
+        plugins: Arc<dyn PluginLabels>,
+        extensions: Arc<dyn ExtensionCatalog>,
+    ) -> Self {
+        Self(Sources {
+            db,
+            plugins,
+            extensions,
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl ActivitySource for SourceActivities {
+    async fn activities(&self, cx: &Ctx) -> Result<Vec<RopaActivity>, String> {
+        let listed = self.0.read(cx).await.map_err(|e| format!("{e:?}"))?;
+        Ok(listed
+            .into_iter()
+            .map(|l| RopaActivity {
+                state: l.state(),
+                since: l.switch.changed_at,
+                id: l.source.id,
+                module: l.plugin,
+                label: l.source.label,
+                purpose: l.source.purpose,
+                legal_basis: match l.source.lawful_basis {
+                    LawfulBasis::Contract => LegalBasis::Contract,
+                    LawfulBasis::LegitimateInterest => LegalBasis::LegitimateInterest,
+                    LawfulBasis::LegalObligation => LegalBasis::LegalObligation,
+                    LawfulBasis::Consent => LegalBasis::Consent,
+                }
+                .as_str()
+                .to_owned(),
+                data: l.source.collects,
+                grant_class: Some(l.source.data_class),
+            })
+            .collect())
+    }
 }
 
 /// Only a person who is an administrator, in their own session: no token, no agent, no service

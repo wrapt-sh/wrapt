@@ -554,7 +554,7 @@ async fn privacy_requests_export(
     )
 )]
 async fn privacy_registry(State(privacy): State<Privacy>, cx: Ctx) -> Result<Json<Ropa>, ApiError> {
-    privacy.ropa(&cx).map(Json).map_err(problem)
+    privacy.ropa(&cx).await.map(Json).map_err(problem)
 }
 
 /// Every retention rule with its override and what applies now.

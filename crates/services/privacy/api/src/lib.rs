@@ -34,8 +34,9 @@ pub use dto::{
 pub use handler::{LegalHolds, PrivacyCtx, PrivacyError, PrivacyHandler};
 pub use redactor::{REPLACEMENT, Redactor};
 pub use registry::{
-    Category, CategoryUse, Enforcement, LegalBasis, Phase, PrivacyEntry, PrivacyRegistry,
-    Retention, RetentionRule, Ropa, RopaCategory, RopaModule, RopaRetention,
+    ActivitySource, Category, CategoryUse, Enforcement, LegalBasis, Phase, PrivacyEntry,
+    PrivacyRegistry, Retention, RetentionRule, Ropa, RopaActivity, RopaActivityState, RopaCategory,
+    RopaModule, RopaRetention,
 };
 pub use report::{
     Cutoffs, EraseAction, EraseEntry, EraseMode, EraseReport, ExpireEntry, ExpireReport,

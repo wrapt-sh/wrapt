@@ -70,8 +70,7 @@ fn calls() -> Vec<(&'static str, Call, bool)> {
             .await),
         c!("holds", false, |p, cx, _f| p.holds(cx).await),
         c!("sweeps", false, |p, cx, _f| p.sweeps(cx, 5).await),
-        c!("ropa", false, |p, cx, _f| std::future::ready(p.ropa(cx))
-            .await),
+        c!("ropa", false, |p, cx, _f| p.ropa(cx).await),
     ]
 }
 

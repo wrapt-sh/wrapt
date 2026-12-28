@@ -32871,9 +32871,36 @@ export interface components {
     Role: 'admin' | 'member' | 'guest';
     /** @description The Record of Processing Activities. */
     Ropa: {
+      /** @description The activities an administrator switches on and off, whether they run now or not. */
+      activities: components['schemas']['RopaActivity'][];
       /** @description One block per registered module, ordered by name. */
       modules: components['schemas']['RopaModule'][];
     };
+    /** @description An activity that starts to keep personal data only once an administrator switched it on. */
+    RopaActivity: {
+      /** @description The data it starts to keep. */
+      data: string[];
+      /** @description The grant class that gates it. */
+      grant_class?: string | null;
+      /** @description The id of its switch. */
+      id: string;
+      /** @description Its name. */
+      label: string;
+      /** @description The legal basis. */
+      legal_basis: string;
+      /** @description The module it belongs to. */
+      module: string;
+      /** @description The purpose. */
+      purpose: string;
+      since?: components['schemas']['Timestamp'] | null;
+      /** @description Whether it runs now. */
+      state: components['schemas']['RopaActivityState'];
+    };
+    /**
+     * @description Whether an activity runs now.
+     * @enum {string}
+     */
+    RopaActivityState: 'off' | 'on' | 'needs_confirmation' | 'unavailable';
     /** @description A category in the RoPA. */
     RopaCategory: {
       /** @description The ADR-0019 category name. */

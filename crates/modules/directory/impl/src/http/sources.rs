@@ -10,6 +10,7 @@ use wrapt_core::{ErrorCode, FieldError};
 use wrapt_directory_api::DirectoryError;
 use wrapt_http::{ApiError, Ctx, IfMatch, Json, Versioned, precondition};
 use wrapt_plugin_sdk::directory::{CreatedRecord, LawfulBasis};
+use wrapt_privacy_api::RopaActivityState;
 
 use super::DirectoryHttp;
 use super::backfills::DirectoryBackfill;
@@ -118,14 +119,11 @@ pub(crate) struct DirectoryCreationSourcePatch {
 
 impl DirectoryCreationSource {
     fn new(l: Listed, backfill: bool, last: Option<Run>) -> Self {
-        let state = if !l.available {
-            DirectorySourceState::Unavailable
-        } else if !l.switch.enabled {
-            DirectorySourceState::Off
-        } else if l.switch.confirms(&l.source) {
-            DirectorySourceState::On
-        } else {
-            DirectorySourceState::NeedsConfirmation
+        let state = match l.state() {
+            RopaActivityState::Off => DirectorySourceState::Off,
+            RopaActivityState::On => DirectorySourceState::On,
+            RopaActivityState::NeedsConfirmation => DirectorySourceState::NeedsConfirmation,
+            RopaActivityState::Unavailable => DirectorySourceState::Unavailable,
         };
         Self {
             statement_version: l.source.statement_version(),

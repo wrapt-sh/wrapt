@@ -589,10 +589,17 @@ impl Privacy {
     ///
     /// # Errors
     /// [`PrivacyAdminError::Forbidden`]; [`PrivacyAdminError::Unavailable`] before the registry is
-    /// bound.
-    pub fn ropa(&self, cx: &Ctx) -> AdminResult<wrapt_privacy_api::Ropa> {
+    /// bound, and when the activities cannot be read.
+    pub async fn ropa(&self, cx: &Ctx) -> AdminResult<wrapt_privacy_api::Ropa> {
         require_admin(cx.principal())?;
-        Ok(self.registry()?.ropa())
+        let activities = match self.0.activities.get() {
+            None => Vec::new(),
+            Some(source) => source.activities(cx).await.map_err(|message| {
+                tracing::warn!(%message, "privacy: the switched activities could not be read");
+                PrivacyAdminError::Unavailable
+            })?,
+        };
+        Ok(self.registry()?.ropa(activities))
     }
 }
 

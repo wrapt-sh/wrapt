@@ -41,6 +41,7 @@ mod unmerge;
 mod writes;
 
 pub use backfill::{BackfillSource, BackfillSources, SOURCE_BACKFILL_KIND, source_backfill_job};
+pub use creation::SourceActivities;
 pub use drift::{
     DRIFT_CHECK_KIND, DirectoryDrift, DriftMode, DriftReport, drift_check_job,
     drift_check_schedules,
