@@ -19,6 +19,7 @@
 pub(crate) mod consumers;
 pub(crate) mod decide;
 pub(crate) mod feed;
+pub(crate) mod guests;
 pub(crate) mod matching;
 pub(crate) mod merged;
 pub(crate) mod reconcile;

@@ -197,6 +197,7 @@ async fn crm_purge_keeps_the_directory_serving() {
             last_touch: None,
             self_reported: None,
         },
+        None,
     )
     .await
     .expect("the lead is not held");
@@ -269,6 +270,7 @@ async fn crm_purge_keeps_the_domain_rules() {
                 last_touch: None,
                 self_reported: None,
             },
+            None,
         )
         .await
         .expect("the lead is not held");

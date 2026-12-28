@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use async_trait::async_trait;
 use wrapt_core::Ctx;
 use wrapt_crm_api::{MatchRequest, Matches};
-use wrapt_meetings::{DirectoryLinkError, DirectoryLinks, ParticipantDirectory};
+use wrapt_meetings::{DirectoryLinkError, DirectoryLinks, GuestMeeting, ParticipantDirectory};
 
 /// Does not serve until a test says so.
 #[derive(Default)]
@@ -18,6 +18,8 @@ pub struct FakeDirectory {
     answer: Mutex<Option<Result<DirectoryLinks, DirectoryLinkError>>>,
     requests: Mutex<Vec<MatchRequest>>,
     asserted: Mutex<Vec<Vec<String>>>,
+    offered: Mutex<Vec<GuestMeeting>>,
+    refused: Mutex<Option<DirectoryLinkError>>,
 }
 
 impl FakeDirectory {
@@ -45,6 +47,16 @@ impl FakeDirectory {
         self.asserted.lock().unwrap().clone()
     }
 
+    /// The meetings of every `create_guests` call, in order.
+    pub fn offered(&self) -> Vec<GuestMeeting> {
+        self.offered.lock().unwrap().clone()
+    }
+
+    /// The next `create_guests` answers `error`.
+    pub fn refuse_guests(&self, error: DirectoryLinkError) {
+        *self.refused.lock().unwrap() = Some(error);
+    }
+
     pub fn requests(&self) -> Vec<MatchRequest> {
         self.requests.lock().unwrap().clone()
     }
@@ -59,6 +71,15 @@ impl ParticipantDirectory for FakeDirectory {
     async fn assert_matched(&self, _: &Ctx, emails: &[String]) -> Result<(), DirectoryLinkError> {
         self.asserted.lock().unwrap().push(emails.to_vec());
         Ok(())
+    }
+
+    async fn create_guests(
+        &self,
+        _: &Ctx,
+        meeting: &GuestMeeting,
+    ) -> Result<(), DirectoryLinkError> {
+        self.offered.lock().unwrap().push(meeting.clone());
+        self.refused.lock().unwrap().take().map_or(Ok(()), Err)
     }
 
     async fn link(

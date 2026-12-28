@@ -36,6 +36,8 @@ mod search_results_equivalent;
 mod search_stage_follows_deal;
 mod search_unadopted_lead;
 mod search_upgrade;
+mod sources_crm;
+mod sources_meetings;
 mod unmerge;
 mod unmerge_campaigns;
 mod unmerge_crm;

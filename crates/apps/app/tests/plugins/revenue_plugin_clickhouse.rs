@@ -46,16 +46,16 @@ use wrapt_testkit::{TestDb, TestKitError, manual_clock};
 const BUCKET: &str = "hns-test-revenue-raw";
 const ARCHIVE_KEY: &str = "stripe/demo/2026/10/20/13/customers-0192.ndjson.zst";
 
-struct W {
-    api: Api,
-    ch: ClickHouse,
+pub(crate) struct W {
+    pub(crate) api: Api,
+    pub(crate) ch: ClickHouse,
     store: Arc<MemoryStore>,
     _ch: TestClickHouse,
 }
 
 /// The app on the lane ClickHouse with every registered schema applied and the Revenue sample
 /// seed published (source `demo`, one build).
-async fn world(name: &str) -> Option<W> {
+pub(crate) async fn world(name: &str) -> Option<W> {
     let ch = TestClickHouse::require(name)?;
     ch.ensure_dict_user().await;
     let dbs = ch.databases(&[

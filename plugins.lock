@@ -120,7 +120,7 @@
       "id": "meetings",
       "version": "0.1.0",
       "path": "crates/modules/meetings",
-      "manifest_sha256": "779395088a532c86744112482e89fc21471574634885a94a339785468d9b7c88"
+      "manifest_sha256": "0d03678a2154845d1a06ea0695fde952a268d75f6831e1eaa95616b007ce57f0"
     },
     {
       "id": "crm",
@@ -148,7 +148,7 @@
       "id": "web-analytics",
       "version": "0.1.0",
       "path": "crates/modules/web",
-      "manifest_sha256": "f78553b3e2bda979d8db90dd8c86aadd72268735999a15762be91fc35a7697fb"
+      "manifest_sha256": "98569a60a4728bf44489d34bc98e0595f8853c5233514a99b22448312a9b2d08"
     },
     {
       "id": "product-analytics",
@@ -160,7 +160,7 @@
       "id": "revenue",
       "version": "0.1.0",
       "path": "crates/modules/revenue",
-      "manifest_sha256": "b6b33dda0f387bd57d5fab8d947ffde1eb9d66e23e8de76cc05243f34dc6ab81",
+      "manifest_sha256": "1d38576c4d59f93475c14d27416dd30a924f1a8a67a9b7421f822377e4f27c93",
       "directory_keys": {
         "revenue.stripe_customer": "identifier/organization/<source>:<customer>"
       }

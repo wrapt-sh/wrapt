@@ -85,7 +85,8 @@ pub use metric::{
     WindowFrom,
 };
 pub use people::{
-    IDENTIFICATIONS_MAX, Identification, IdentifiedVia, PersonCard, PersonDirectory, Touch,
+    ArrivedPerson, EarlierPage, EarlierPersons, IDENTIFICATIONS_MAX, Identification, IdentifiedVia,
+    KnownPersons, PersonCard, PersonDirectory, Touch,
 };
 pub use property::{
     BrowserKeyInfo, ConsentMode, ConsentPolicy, CreateProperty, CreateWriteKey, CreatedProperty,

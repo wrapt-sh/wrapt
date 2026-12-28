@@ -108,10 +108,14 @@ impl List {
 impl BackfillCandidates for List {
     async fn page(
         &self,
-        _: &Ctx,
+        cx: &Ctx,
         after: Option<&str>,
         _: u32,
     ) -> Result<BackfillPage, DirectoryError> {
+        // A plugin lists personal data to the platform only, never to who asked for the counts.
+        if !cx.principal().is_system() {
+            return Err(DirectoryError::Unavailable);
+        }
         self.asked.fetch_add(1, Ordering::SeqCst);
         let on_page = Arc::clone(&self.on_page.lock().unwrap());
         on_page(after)?;

@@ -16,7 +16,7 @@ use crate::{AppBuilder, Platform};
 pub(crate) mod creation;
 pub mod resolve;
 pub mod seam;
-mod sources;
+pub(crate) mod sources;
 
 /// The Directory's handles, empty until the platform exists. A dependent plugin's adapter keeps
 /// a clone from the registration `Lates` and asks for its writer when it builds its own handles

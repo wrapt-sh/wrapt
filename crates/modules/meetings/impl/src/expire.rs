@@ -27,6 +27,9 @@ pub(crate) const BATCH: i64 = 200;
 
 /// The rule keys of the six sweeper rules (the registry entry, `privacy/mod.rs`).
 pub(crate) const TRANSCRIPTS: &str = "meetings.transcripts";
+/// How long the content of a standard meeting is kept, and with it the guests' addresses.
+pub(crate) const TRANSCRIPTS_KEPT: wrapt_privacy_api::Retention =
+    wrapt_privacy_api::Retention::Months(36);
 pub(crate) const PRIVATE_TRANSCRIPTS: &str = "meetings.private_transcripts";
 pub(crate) const CANDIDATE_TRANSCRIPTS: &str = "meetings.candidate_transcripts";
 pub(crate) const RECORDINGS: &str = "meetings.recordings";

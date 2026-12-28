@@ -44,7 +44,8 @@ pub struct BackfillPage {
 #[async_trait::async_trait]
 pub trait BackfillCandidates: Send + Sync {
     /// The records after `after` in a stable order, about `limit` of them. Only what the source
-    /// would create from a new arrival, and only within the plugin's retention.
+    /// would create from a new arrival, and only within the plugin's retention. `cx` is the
+    /// platform's, for the counts of a preview too.
     async fn page(
         &self,
         cx: &Ctx,

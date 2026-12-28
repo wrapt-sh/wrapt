@@ -97,6 +97,48 @@ pub struct Identification {
     pub occurred_at: Timestamp,
 }
 
+/// A person with the time they became one: when they signed up, or when Analytics first knew
+/// them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrivedPerson {
+    /// The person.
+    pub card: PersonCard,
+    /// When.
+    pub arrived: Timestamp,
+}
+
+/// A page of [`PersonDirectory::known_by_email`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownPersons {
+    /// The persons, in the order they changed.
+    pub persons: Vec<ArrivedPerson>,
+    /// Where the next page starts: every person up to here was looked at.
+    pub through: i64,
+    /// Whether persons after `through` can be read now.
+    pub more: bool,
+}
+
+/// Which persons of the past [`PersonDirectory::earlier`] lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EarlierPersons {
+    /// Those who signed up.
+    SignedUp,
+    /// Those who gave their address without signing up or using a form.
+    KnownByEmail,
+}
+
+/// A page of [`PersonDirectory::earlier`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierPage {
+    /// The persons, by id.
+    pub persons: Vec<ArrivedPerson>,
+    /// Persons of this page past the retention period, who wait for the sweeper.
+    pub outside_retention: u64,
+    /// Where the next page starts; `None` at the end. A page can be empty and not the last.
+    pub next: Option<Uuid>,
+}
+
 /// The most records one `identifications` page returns.
 pub const IDENTIFICATIONS_MAX: u32 = 500;
 
@@ -143,4 +185,33 @@ pub trait PersonDirectory: Send + Sync {
         after_seq: i64,
         limit: u32,
     ) -> Result<Vec<Identification>, AnalyticsError>;
+
+    /// Persons of `namespaces` a site knows by their email who did not sign up and used no form,
+    /// first known at `since` or later, in the order they changed: the persons after `after_seq`
+    /// that have not changed for ten minutes. In that time a form or a sign-up of the same visit
+    /// is recorded, and then the person is not listed. A person is listed again after a change.
+    ///
+    /// # Errors
+    /// Disabled, forbidden (not the system principal) or a store failure.
+    async fn known_by_email(
+        &self,
+        cx: &Ctx,
+        namespaces: &[String],
+        since: Timestamp,
+        after_seq: i64,
+        limit: u32,
+    ) -> Result<KnownPersons, AnalyticsError>;
+
+    /// The persons with an email that Analytics has from before, by id, `limit` of them looked at
+    /// per page. A sign-up counts while its event is kept.
+    ///
+    /// # Errors
+    /// Disabled, forbidden (not the system principal) or a store failure.
+    async fn earlier(
+        &self,
+        cx: &Ctx,
+        which: EarlierPersons,
+        after: Option<Uuid>,
+        limit: u32,
+    ) -> Result<EarlierPage, AnalyticsError>;
 }

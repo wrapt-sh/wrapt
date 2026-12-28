@@ -547,6 +547,7 @@ async fn existing_install_with_the_directory_off_keeps_web_and_product_analytics
             last_touch: None,
             self_reported: None,
         },
+        None,
     )
     .await;
     assert!(

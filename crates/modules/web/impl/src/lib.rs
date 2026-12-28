@@ -48,8 +48,9 @@ pub use goal_metrics::{
 };
 pub use handoff::{
     CRM_INTAKE_CONSUMER, CRM_INTAKE_KIND, HANDOFF_KIND, HandoffReport, NoVisitorPeople,
-    PeopleError, VisitorPeople, crm_intake_consumer, crm_intake_job, hand_visitor_over,
-    identification_handoff_job, identification_handoff_schedule, run_identification_handoff,
+    PeopleError, SourceVisitor, VisitorPeople, VisitorSource, crm_intake_consumer, crm_intake_job,
+    hand_visitor_over, identification_handoff_job, identification_handoff_schedule,
+    run_identification_handoff, run_known_visitors,
 };
 pub use inbox::{TRACKING_ANOMALY, inbox_describers, inbox_types};
 pub use mcp::{LateWebTools, mcp_tools};

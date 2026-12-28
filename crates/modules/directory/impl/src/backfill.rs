@@ -294,7 +294,10 @@ impl Backfills {
         if !listed.switch.confirms(&listed.source) {
             return Err(OFF);
         }
-        let (counts, outside_retention) = self.count(cx, wired).await?;
+        // As the job will meet them: the administrator may not read every record, and sees only
+        // the numbers.
+        let system = Ctx::system(SOURCE_BACKFILL_KIND, cx.clock().clone());
+        let (counts, outside_retention) = self.count(&system, wired).await?;
         let token = Uuid::new_v4();
         let mut tx = self.begin(cx).await?;
         ensure_open(&mut tx).await?;

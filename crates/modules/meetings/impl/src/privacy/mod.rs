@@ -38,6 +38,7 @@ use crate::deps::MeetingsDeps;
 use crate::expire::{
     CALENDAR_EVENT, CANDIDATE_RECORDINGS, CANDIDATE_TRANSCRIPTS, MERGE_MOVE,
     PARTICIPANT_AFTER_PURGE, PRIVATE_RECORDINGS, PRIVATE_TRANSCRIPTS, RECORDINGS, TRANSCRIPTS,
+    TRANSCRIPTS_KEPT,
 };
 use crate::recordings::RECORDINGS_SWEEP_KIND;
 
@@ -133,7 +134,7 @@ pub fn privacy_entry(handler: Arc<MeetingsPrivacy>, calendar_event_days: u32) ->
             TRANSCRIPTS,
             Category::MeetingText,
             "transcripts, summaries, decisions, action items and insights of standard meetings, after the meeting ends",
-            Retention::Months(36),
+            TRANSCRIPTS_KEPT,
             Enforcement::Sweeper,
         ))
         .rule(RetentionRule::new(

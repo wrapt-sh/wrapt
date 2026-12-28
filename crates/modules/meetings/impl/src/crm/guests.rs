@@ -1,0 +1,174 @@
+//! The guests a creation source may make people of (ADR-0126 section 6): those of a meeting that
+//! was just matched, and those of the earlier meetings for an administrator's back-fill.
+
+use std::collections::HashMap;
+
+use uuid::Uuid;
+use wrapt_core::{Ctx, Timestamp};
+use wrapt_crm_api::Participant;
+use wrapt_db::Tx;
+use wrapt_meetings_api::MeetingsError;
+
+use super::Inputs;
+use crate::SCHEMA;
+use crate::deps::{GuestMeeting, MeetingsDeps};
+use crate::expire::TRANSCRIPTS_KEPT;
+use crate::failure::Failure;
+use crate::meeting::MeetingRow;
+use crate::settings::ensure_enabled;
+
+/// Whether the source takes the guests of `row`. A private or recruiting meeting never gives a
+/// record; a cancelled one or one that is to be left alone (declined, opted out) met nobody.
+fn taken(row: &MeetingRow) -> bool {
+    !row.is_private()
+        && row.category != "candidate"
+        && row.status != "cancelled"
+        && row.record_decision != "skip"
+        && row.merged_into.is_none()
+        && row.deleted_at.is_none()
+}
+
+fn guest(email: &str, name: &str) -> Participant {
+    Participant {
+        email: email.to_owned(),
+        display_name: Some(name.to_owned()).filter(|n| !n.trim().is_empty()),
+    }
+}
+
+/// The guests of the meeting `row` as the match read it, if the source takes them.
+pub(super) fn of_meeting(row: &MeetingRow, input: &Inputs) -> Option<GuestMeeting> {
+    (taken(row) && !input.participants.is_empty()).then(|| GuestMeeting {
+        meeting_ref: row.key(),
+        project: row.project_id,
+        start: start_of(row),
+        guests: input
+            .participants
+            .iter()
+            .map(|(email, name)| guest(email, name))
+            .collect(),
+    })
+}
+
+fn start_of(row: &MeetingRow) -> Timestamp {
+    row.actual_start
+        .or(row.scheduled_start)
+        .unwrap_or(row.created_at)
+}
+
+/// A guest of an earlier meeting.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EarlierGuest {
+    /// The place in the list, ids only.
+    pub place: String,
+    /// The key of the meeting, `M-n`.
+    pub meeting_ref: String,
+    /// The meeting's project (ADR-0112).
+    pub project: Option<Uuid>,
+    /// Who it was.
+    pub guest: Participant,
+}
+
+/// A page of [`earlier_guests`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct EarlierGuests {
+    /// The guests, by meeting.
+    pub guests: Vec<EarlierGuest>,
+    /// Guests of meetings past the retention period, whose addresses wait for the sweeper.
+    pub outside_retention: u64,
+    /// Where the next page starts; `None` at the end. A page can be empty and not the last.
+    pub next: Option<String>,
+}
+
+fn place(meeting: Uuid, participant: Uuid) -> String {
+    format!("{meeting}:{participant}")
+}
+
+/// The external guests of the meetings that were matched, `limit` of them looked at per page,
+/// after the place `after`.
+///
+/// # Errors
+/// Meetings is off, `after` is no place of this list, or a store failure.
+pub async fn earlier_guests(
+    deps: &MeetingsDeps,
+    cx: &Ctx,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<EarlierGuests, MeetingsError> {
+    page(deps, cx, after, limit).await.map_err(|e| match e {
+        Failure::Meetings(e) => e,
+        e => {
+            tracing::warn!(error = %e, "the guests of earlier meetings could not be read");
+            MeetingsError::Unavailable
+        }
+    })
+}
+
+async fn page(
+    deps: &MeetingsDeps,
+    cx: &Ctx,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<EarlierGuests, Failure> {
+    ensure_enabled(&deps.settings, cx.principal())?;
+    let after: Option<(Uuid, Uuid)> = after
+        .map(|a| {
+            a.split_once(':')
+                .and_then(|(m, p)| Some((m.parse().ok()?, p.parse().ok()?)))
+                .ok_or(Failure::Invalid("no place in the list of guests"))
+        })
+        .transpose()?;
+    let cutoff = TRANSCRIPTS_KEPT.cutoff_from(cx.now());
+    let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await?;
+    let rows: Vec<(Uuid, Uuid, String, String)> = sqlx::query_as(
+        "SELECT p.meeting_id, p.id, p.email, p.display_name \
+         FROM meetings.participant p JOIN meetings.meeting m ON m.id = p.meeting_id \
+         WHERE p.email IS NOT NULL AND NOT p.internal AND NOT p.is_room \
+           AND m.merged_into IS NULL AND m.deleted_at IS NULL \
+           AND m.crm_state IN ('matched', 'disabled') \
+           AND ($1::uuid IS NULL OR (p.meeting_id, p.id) > ($1, $2)) \
+         ORDER BY p.meeting_id, p.id LIMIT $3",
+    )
+    .bind(after.map(|a| a.0))
+    .bind(after.map(|a| a.1))
+    .bind(i64::from(limit))
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    ids.dedup();
+    let meetings: HashMap<Uuid, MeetingRow> =
+        sqlx::query_as::<_, MeetingRow>("SELECT * FROM meetings.meeting WHERE id = ANY($1)")
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .map(|m| (m.id, m))
+            .collect();
+    tx.rollback().await?;
+    let mut out = EarlierGuests {
+        next: rows
+            .last()
+            .filter(|_| u32::try_from(rows.len()).is_ok_and(|n| n == limit))
+            .map(|r| place(r.0, r.1)),
+        ..EarlierGuests::default()
+    };
+    for (meeting, participant, email, name) in rows {
+        let Some(row) = meetings.get(&meeting).filter(|m| taken(m)) else {
+            continue;
+        };
+        let end = row
+            .actual_end
+            .or(row.scheduled_end)
+            .unwrap_or_else(|| start_of(row));
+        if cutoff.is_some_and(|c| end < c) {
+            out.outside_retention += 1;
+            continue;
+        }
+        out.guests.push(EarlierGuest {
+            place: place(meeting, participant),
+            meeting_ref: row.key(),
+            project: row.project_id,
+            guest: guest(&email, &name),
+        });
+    }
+    Ok(out)
+}

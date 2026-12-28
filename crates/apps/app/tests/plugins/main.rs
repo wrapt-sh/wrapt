@@ -59,6 +59,7 @@ mod registration_order;
 mod retention_logs_gate;
 mod revenue_plugin_clickhouse;
 mod revenue_plugin_states;
+mod revenue_sources;
 mod tasks_crm_optional;
 mod tasks_plugin_states;
 mod web_plugin_states;

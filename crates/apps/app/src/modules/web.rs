@@ -164,8 +164,12 @@ fn crm_handle<T: ?Sized>(p: &Platform, service: Arc<T>) -> Optional<T> {
     )
 }
 
-/// Web's use of the Directory (release R2): the delegated writer of `web-analytics`.
-struct DirectoryPeople(super::directory::creation::Creator);
+/// Web's use of the Directory (release R2): the delegated writer of `web-analytics`, and the
+/// properties, which say to which project a product or a site belongs.
+struct DirectoryPeople(
+    super::directory::creation::Creator,
+    Arc<dyn wrapt_analytics_api::PropertyDirectory>,
+);
 
 impl DirectoryPeople {
     async fn ensure(
@@ -224,6 +228,53 @@ impl wrapt_web::VisitorPeople for DirectoryPeople {
         self.ensure(cx, email, None, wrapt_directory_api::CreationPolicy::Never)
             .await
     }
+
+    async fn source_on_since(
+        &self,
+        cx: &Ctx,
+        source: wrapt_web::VisitorSource,
+    ) -> Result<Option<wrapt_core::Timestamp>, wrapt_web::PeopleError> {
+        self.0
+            .source_on_since(cx, super::directory::sources::visitor_source(source))
+            .await
+            .map_err(|_| wrapt_web::PeopleError::Unavailable)
+    }
+
+    async fn create_from_source(
+        &self,
+        cx: &Ctx,
+        visitor: &wrapt_web::SourceVisitor<'_>,
+    ) -> Result<(), wrapt_web::PeopleError> {
+        use wrapt_directory_api::{DirectoryError, SourceArrival};
+        let unavailable = |_| wrapt_web::PeopleError::Unavailable;
+        let properties = self
+            .1
+            .properties(cx)
+            .await
+            .map_err(|_| wrapt_web::PeopleError::Unavailable)?;
+        // A product or site that is gone has no project, and nobody comes to it.
+        let Some(home) = properties.iter().find(|p| p.namespace == visitor.namespace) else {
+            return Ok(());
+        };
+        let project = self
+            .0
+            .source_project(cx, home.project_id)
+            .await
+            .map_err(unavailable)?;
+        let request = super::directory::sources::visitor_request(
+            visitor,
+            project,
+            SourceArrival::At(visitor.arrived),
+        );
+        self.0
+            .ensure(cx, &request)
+            .await
+            .map(|_| ())
+            .map_err(|e| match e {
+                DirectoryError::Invalid(_) => wrapt_web::PeopleError::Invalid,
+                _ => wrapt_web::PeopleError::Unavailable,
+            })
+    }
 }
 
 /// The web module's dependencies on a built platform (the tests build services from it).
@@ -254,11 +305,10 @@ pub fn deps(p: &Platform) -> WebDeps {
             p,
             wrapt_crm::web_intake(super::crm::deps(p, &wrapt_crm::LateCrm::new())),
         ),
-        people: Arc::new(DirectoryPeople(super::directory::creation::Creator::new(
-            p,
-            "web-analytics",
-            wrapt_web::SCHEMA,
-        ))),
+        people: Arc::new(DirectoryPeople(
+            super::directory::creation::Creator::new(p, "web-analytics", wrapt_web::SCHEMA),
+            analytics.clone(),
+        )),
         jobs: p.late_jobs.clone(),
         country_source: country_source(p),
     }

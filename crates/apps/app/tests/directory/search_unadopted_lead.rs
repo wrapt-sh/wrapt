@@ -60,7 +60,7 @@ async fn an_unadopted_directory_lead_is_found_by_nobody_until_the_crm_adopts_it(
         self_reported: None,
     };
     let deps = wrapt_app::modules::web::deps(p);
-    wrapt_web::hand_visitor_over(&deps, &cx, visitor)
+    wrapt_web::hand_visitor_over(&deps, &cx, visitor, None)
         .await
         .unwrap();
     // The indexer runs while the CRM is off, and then the CRM is back but has not adopted the

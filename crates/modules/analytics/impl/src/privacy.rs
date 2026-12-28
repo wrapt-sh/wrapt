@@ -47,6 +47,8 @@ use crate::{SALTS_KIND, SCHEMA};
 pub const MODULE: &str = "analytics";
 /// The sweeper rule for persons, identity links, memberships and empty accounts.
 pub const RULE_IDENTITIES: &str = "analytics.identities";
+/// How long the persons of [`RULE_IDENTITIES`] are kept after their last activity.
+pub(crate) const IDENTITIES_KEPT: Retention = Retention::Months(25);
 /// The sweeper rule for the hand-off records of form and sign-up identifications.
 pub const RULE_IDENTIFICATIONS: &str = "analytics.identifications";
 /// The sweeper rule for the erasure tombstones and finished erasure requests.
@@ -208,7 +210,7 @@ pub fn privacy_entry(handler: Arc<AnalyticsPrivacy>) -> PrivacyEntry {
             Category::AnalyticsIdentified,
             "persons, identity links, account memberships and accounts without members, after \
              their last activity (Postgres, with deleted versions in ClickHouse)",
-            Retention::Months(25),
+            IDENTITIES_KEPT,
             Enforcement::Sweeper,
         ))
         .rule(rule(

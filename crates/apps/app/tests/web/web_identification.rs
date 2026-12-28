@@ -32,14 +32,16 @@ use wrapt_testkit::TestDb;
 const NS: &str = "acme";
 const PROPERTY: &str = "acme-web";
 
-struct World {
-    t: TestApp,
+pub(crate) struct World {
+    pub(crate) t: TestApp,
     app: wrapt_http::HttpApp,
     cookie: String,
     csrf: String,
     handle: wrapt_clickhouse::ClickHouse,
     property: u16,
     next: std::cell::Cell<u128>,
+    /// When the next events happen; a day in October when not set.
+    at: std::cell::RefCell<Option<String>>,
     _ch: TestClickHouse,
 }
 
@@ -47,7 +49,7 @@ impl World {
     /// An app on a fresh database with the lane ClickHouse, a web property and two CRM
     /// companies: Kestrel Robotics with an open deal and Northwind Logistics without one. The
     /// clock is three hours past real time, so every identification is ready (D5).
-    async fn new(name: &str) -> Option<Self> {
+    pub(crate) async fn new(name: &str) -> Option<Self> {
         let ch = TestClickHouse::require(name)?;
         let test = TestDb::new().await.unwrap();
         grant_platform_roles(&test).await;
@@ -114,6 +116,7 @@ impl World {
             handle,
             property: 0,
             next: std::cell::Cell::new(100),
+            at: std::cell::RefCell::default(),
             _ch: ch,
         };
         w.seed().await;
@@ -161,11 +164,23 @@ impl World {
         .await;
     }
 
-    fn deps(&self) -> wrapt_web::WebDeps {
+    /// Lets the next events happen now.
+    pub(crate) fn now(&self) {
+        *self.at.borrow_mut() = Some(self.t.clock.now().to_string());
+    }
+
+    fn at(&self, otherwise: &str) -> String {
+        self.at
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| otherwise.to_owned())
+    }
+
+    pub(crate) fn deps(&self) -> wrapt_web::WebDeps {
         wrapt_app::modules::web::deps(&self.t.app.platform)
     }
 
-    fn clock(&self) -> Arc<dyn Clock> {
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
         self.t.clock.clone()
     }
 
@@ -190,10 +205,11 @@ impl World {
     }
 
     /// The tracker's `$identify` and its trait row, then the identity job.
-    async fn identify(&self, anon: &str, user: &str, traits: &Value) -> u128 {
+    pub(crate) async fn identify(&self, anon: &str, user: &str, traits: &Value) -> u128 {
         let n = self.next.get();
         self.next.set(n + 1);
-        let mut e = base_event(n, self.property, n, "2026-10-26T10:00:00Z", 1);
+        let at = self.at("2026-10-26T10:00:00Z");
+        let mut e = base_event(n, self.property, n, &at, 1);
         e.namespace = NS.into();
         e.event = "$identify".into();
         e.anonymous_id = anon.into();
@@ -205,7 +221,7 @@ impl World {
             user_id: user.into(),
             anonymous_id: anon.into(),
             traits: traits.to_string(),
-            received_at: ms("2026-10-26T10:00:00Z"),
+            received_at: ms(&at),
             uuid: uuid(n),
             batch_id: uuid(1),
         };
@@ -220,10 +236,10 @@ impl World {
         n
     }
 
-    async fn signup(&self, user: &str) {
+    pub(crate) async fn signup(&self, user: &str) {
         let n = self.next.get();
         self.next.set(n + 1);
-        let mut e = base_event(n, self.property, n, "2026-10-26T10:05:00Z", 1);
+        let mut e = base_event(n, self.property, n, &self.at("2026-10-26T10:05:00Z"), 1);
         e.namespace = NS.into();
         e.event = "signup_completed".into();
         e.anonymous_id = String::new();
@@ -242,12 +258,12 @@ impl World {
         insert.end().await.unwrap();
     }
 
-    async fn identity(&self) {
+    pub(crate) async fn identity(&self) {
         let cx = Ctx::system("web-identification-test", self.clock());
         run_identity(&self.identity_deps(), &cx).await.unwrap();
     }
 
-    async fn handoff(&self) -> usize {
+    pub(crate) async fn handoff(&self) -> usize {
         wrapt_web::run_identification_handoff(&self.deps(), self.clock())
             .await
             .unwrap()
@@ -263,7 +279,7 @@ impl World {
         .unwrap()
     }
 
-    async fn settle(&self) {
+    pub(crate) async fn settle(&self) {
         wrapt_testkit::events::drain(&self.t.app.platform.events, self.t.test.db())
             .await
             .unwrap();
@@ -304,7 +320,7 @@ impl World {
     }
 }
 
-fn form_traits(email: &str) -> Value {
+pub(crate) fn form_traits(email: &str) -> Value {
     json!({"email": email, "name": "Jonas Example", "company": "Kestrel", "$hx_form": "demo"})
 }
 

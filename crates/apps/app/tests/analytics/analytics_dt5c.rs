@@ -14,7 +14,9 @@ use support::analytics_world::{World, event as base_event, ms, uuid, world_in_me
 use wrapt_analytics::{
     AnalyticsPrivacy, IdentityDeps, email_user_id, run_identity, run_sessions, run_sessions_nightly,
 };
-use wrapt_analytics_api::{AnalyticsError, IdentifiedVia, PersonDirectory, email_hmac};
+use wrapt_analytics_api::{
+    AnalyticsError, EarlierPersons, IdentifiedVia, PersonDirectory, email_hmac,
+};
 use wrapt_analytics_ingest::ids::{person_id_for_anonymous, person_id_for_user};
 use wrapt_analytics_ingest::rows::{EventRow, IdentifyPiiRow};
 use wrapt_core::principal::{DataClass, DataClassSet, Principal, PrincipalKind, Role};
@@ -654,5 +656,161 @@ async fn identifications_are_system_only_in_seq_order_and_only_the_contiguous_re
     fx.set_ingested(61, "2020-01-01T00:00:00Z").await;
     let page = dir.identifications(&fx.cx, 0, 10).await.unwrap();
     assert_eq!(page.len(), 3, "all three are old now");
+    fx.w.cleanup().await;
+}
+
+// -- the persons a creation source can take (ADR-0126 section 6) ------------------------------
+
+/// Four persons of one site: a visitor who only gave an address, one who used a form while
+/// signed in, one who used a form without an account, and one who signed up.
+async fn four_arrivals(fx: &Fx) {
+    let email = |n: &str| json!({"email": format!("{n}@larkspur-bank.example"), "name": n});
+    let form = |n: &str| {
+        let mut traits = email(n);
+        traits["$hx_form"] = json!("demo");
+        traits
+    };
+    fx.identify(71, "anon-71", "user-71", &email("visitor"))
+        .await;
+    fx.identify(72, "anon-72", "user-72", &form("reader")).await;
+    fx.identify(73, "anon-73", "", &form("lead")).await;
+    fx.identify(74, "anon-74", "user-74", &email("customer"))
+        .await;
+    fx.signup(74, "user-74").await;
+    // Without an address there is nobody to create.
+    fx.identify(75, "anon-75", "user-75", &json!({"plan": "team"}))
+        .await;
+    fx.identity().await;
+}
+
+fn emails(persons: &[wrapt_analytics_api::ArrivedPerson]) -> Vec<&str> {
+    persons
+        .iter()
+        .filter_map(|p| p.card.email.as_deref())
+        .collect()
+}
+
+#[tokio::test]
+async fn persons_known_by_email_leave_out_forms_signups_and_who_was_known_before() {
+    let Some(fx) = Fx::new("dt5c_known_by_email").await else {
+        return;
+    };
+    four_arrivals(&fx).await;
+    let dir = fx.directory();
+    let sites = [NS.to_owned()];
+    let long_ago: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+    assert_eq!(
+        dir.known_by_email(&fx.member(true), &sites, long_ago, 0, 10)
+            .await
+            .unwrap_err(),
+        AnalyticsError::Forbidden
+    );
+    // Who has just changed waits: a form of the same visit may still be on its way.
+    let page = dir
+        .known_by_email(&fx.cx, &sites, long_ago, 0, 10)
+        .await
+        .unwrap();
+    assert_eq!((page.persons.len(), page.through, page.more), (0, 0, false));
+
+    sqlx::query("UPDATE analytics.person SET updated_at = updated_at - interval '11 minutes'")
+        .execute(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    let last: i64 = sqlx::query_scalar("SELECT max(seq) FROM analytics.person")
+        .fetch_one(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    let page = dir
+        .known_by_email(&fx.cx, &sites, long_ago, 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(emails(&page.persons), ["visitor@larkspur-bank.example"]);
+    assert_eq!((page.through, page.more), (last, false));
+    // In pages of one, everybody is passed once.
+    let (mut through, mut found, mut pages) = (0, Vec::new(), 0);
+    loop {
+        let page = dir
+            .known_by_email(&fx.cx, &sites, long_ago, through, 1)
+            .await
+            .unwrap();
+        through = page.through;
+        found.extend(emails(&page.persons).into_iter().map(str::to_owned));
+        pages += 1;
+        if !page.more {
+            break;
+        }
+    }
+    assert_eq!(found, ["visitor@larkspur-bank.example"]);
+    assert_eq!((through, pages), (last, 6));
+    // Known before the switch, or known by a product that is no site.
+    let later = Timestamp::from_jiff(
+        fx.cx
+            .now()
+            .as_jiff()
+            .checked_add(jiff::SignedDuration::from_hours(1))
+            .unwrap(),
+    );
+    for (sites, since) in [(&sites[..], later), (&[], long_ago)] {
+        let page = dir
+            .known_by_email(&fx.cx, sites, since, 0, 10)
+            .await
+            .unwrap();
+        assert_eq!((page.persons.len(), page.through), (0, last));
+    }
+    fx.w.cleanup().await;
+}
+
+#[tokio::test]
+async fn earlier_persons_are_split_by_how_they_came_and_end_with_the_retention() {
+    let Some(fx) = Fx::new("dt5c_earlier").await else {
+        return;
+    };
+    four_arrivals(&fx).await;
+    // The hand-off records live 90 days; the sign-up's event is kept longer.
+    sqlx::query("DELETE FROM analytics.identification WHERE via = 'signup'")
+        .execute(fx.w.t.test.admin())
+        .await
+        .unwrap();
+    let dir = fx.directory();
+    assert_eq!(
+        dir.earlier(&fx.member(true), EarlierPersons::SignedUp, None, 10)
+            .await
+            .unwrap_err(),
+        AnalyticsError::Forbidden
+    );
+    let all = async |which| {
+        let (mut after, mut found, mut outside) = (None, Vec::new(), 0);
+        loop {
+            let page = dir.earlier(&fx.cx, which, after, 2).await.unwrap();
+            found.extend(page.persons);
+            outside += page.outside_retention;
+            match page.next {
+                Some(next) => after = Some(next),
+                None => return (found, outside),
+            }
+        }
+    };
+    let (signups, outside) = all(EarlierPersons::SignedUp).await;
+    assert_eq!(emails(&signups), ["customer@larkspur-bank.example"]);
+    assert_eq!(
+        signups[0].arrived,
+        "2026-10-26T10:05:00Z".parse::<Timestamp>().unwrap()
+    );
+    assert_eq!(outside, 0);
+    let (visitors, _) = all(EarlierPersons::KnownByEmail).await;
+    assert_eq!(emails(&visitors), ["visitor@larkspur-bank.example"]);
+
+    // Past 25 months a person is only counted.
+    sqlx::query(
+        "UPDATE analytics.person SET first_seen = first_seen - interval '26 months', \
+         last_seen_at = last_seen_at - interval '26 months'",
+    )
+    .execute(fx.w.t.test.admin())
+    .await
+    .unwrap();
+    for which in [EarlierPersons::SignedUp, EarlierPersons::KnownByEmail] {
+        let (found, outside) = all(which).await;
+        assert_eq!((found.len(), outside), (0, 1), "{which:?}");
+    }
     fx.w.cleanup().await;
 }

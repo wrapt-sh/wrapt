@@ -36,7 +36,7 @@ async fn hand(api: &Api, n: u128, email: &str, name: &str, via: IntakeVia) {
     // Release R1 called the CRM's intake directly (`web_intake.get().visitor_identified`); the
     // hand-off since R2 is `hand_visitor_over`, which does the same and then asserts Web's source.
     let deps = wrapt_app::modules::web::deps(p);
-    wrapt_web::hand_visitor_over(&deps, &cx, visitor)
+    wrapt_web::hand_visitor_over(&deps, &cx, visitor, None)
         .await
         .unwrap();
 }
