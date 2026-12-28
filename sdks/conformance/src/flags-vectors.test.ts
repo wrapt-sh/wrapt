@@ -4,12 +4,14 @@ import {
   generatePolicyKey,
   loadAssignmentVectors,
   loadFlagScenarios,
+  loadPolicyModes,
   loadPolicyVectors,
   policyShapeError,
   signJws,
   signPolicy,
   validateAssignmentVectors,
   validateFlagScenario,
+  validatePolicyModes,
   validatePolicyVectors,
   verifyPolicyJws,
   type PolicyDocument,
@@ -131,6 +133,42 @@ describe('policy vectors', () => {
     expect(policyShapeError(ok)).toBeUndefined();
     expect(policyShapeError({ ...ok, version: 1.5 })).toBe('version');
     expect(policyShapeError({ ...ok, modes: { DE: 'x' } })).toBe('modes.DE');
+  });
+});
+
+describe('policy mode vectors', () => {
+  const cases = loadPolicyModes();
+  it('cover the known and the unknown country values', () => {
+    const values = new Set(cases.map((c) => c.country));
+    for (const v of [null, '', 'XX', 'zz', 'T1', 'USA', 'de', ' DE ']) expect(values).toContain(v);
+    expect(new Set(cases.map((c) => c.mode)).size).toBe(3);
+  });
+  it('give one mode per policy when the country is unknown', () => {
+    const unknown = new Map<string, Set<string>>();
+    for (const c of cases) {
+      if (c.country !== null && !/^(|XX|ZZ|T1)$/i.test(c.country)) continue;
+      const key = JSON.stringify(c.policy);
+      unknown.set(key, (unknown.get(key) ?? new Set()).add(c.mode));
+    }
+    expect(unknown.size).toBeGreaterThanOrEqual(5);
+    for (const modes of unknown.values()) expect(modes.size).toBe(1);
+  });
+  it('rejects broken files', () => {
+    const ok = {
+      name: 'a',
+      policy: { default_mode: 'full', modes: {} },
+      country: null,
+      mode: 'full',
+    };
+    expect(validatePolicyModes([ok])).toHaveLength(1);
+    expect(() => validatePolicyModes([])).toThrow(/non-empty/);
+    expect(() => validatePolicyModes([ok, ok])).toThrow(/name/);
+    expect(() => validatePolicyModes([{ ...ok, country: undefined }])).toThrow(/country/);
+    expect(() => validatePolicyModes([{ ...ok, mode: 'maybe' }])).toThrow(/mode/);
+    expect(() => validatePolicyModes([{ ...ok, policy: { modes: {} } }])).toThrow(/default_mode/);
+    expect(() =>
+      validatePolicyModes([{ ...ok, policy: { default_mode: 'full', modes: { de: 'full' } } }]),
+    ).toThrow(/modes\.de/);
   });
 });
 

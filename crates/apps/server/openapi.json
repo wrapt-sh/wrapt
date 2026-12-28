@@ -51960,9 +51960,30 @@
         "description": "The server parts of the analytics plugins.",
         "required": [
           "store",
-          "revenue"
+          "revenue",
+          "collector",
+          "country",
+          "public_address",
+          "public"
         ],
         "properties": {
+          "collector": {
+            "$ref": "#/components/schemas/CollectorState",
+            "description": "The part that receives visits and events."
+          },
+          "country": {
+            "$ref": "#/components/schemas/CountryState",
+            "description": "How a visitor's country is found."
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether that address can be reached from the internet, as far as it says: false for this\nmachine and for a private network."
+          },
+          "public_address": {
+            "type": "string",
+            "description": "The address of this installation; sites forward `/_hx/` to it.",
+            "example": "https://wrapt.example"
+          },
           "revenue": {
             "$ref": "#/components/schemas/PartState",
             "description": "The service that calculates revenue."
@@ -60151,6 +60172,15 @@
           }
         }
       },
+      "CollectorState": {
+        "type": "string",
+        "description": "The part that receives visits and events.",
+        "enum": [
+          "ready",
+          "off",
+          "archive_missing"
+        ]
+      },
       "CommentAnchorItem": {
         "type": "object",
         "description": "An item anchor.",
@@ -62630,6 +62660,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "CountrySource": {
+        "type": "string",
+        "description": "Whose data the countries of visits come from.",
+        "enum": [
+          "db_ip",
+          "other",
+          "none"
+        ]
+      },
+      "CountryState": {
+        "type": "string",
+        "description": "Whether a visitor's country can be found.",
+        "enum": [
+          "table",
+          "none"
+        ]
       },
       "Covariate": {
         "type": "object",
@@ -114150,9 +114197,14 @@
         "type": "object",
         "description": "The properties, by slug.",
         "required": [
-          "items"
+          "items",
+          "country_source"
         ],
         "properties": {
+          "country_source": {
+            "$ref": "#/components/schemas/CountrySource",
+            "description": "Whose data the countries come from; `db_ip` asks for a link to its source."
+          },
           "items": {
             "type": "array",
             "items": {

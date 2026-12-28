@@ -1,9 +1,18 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { open, setupProductWorld } from './harness';
 
 setupProductWorld();
+
+// The annotations of the mock server have fixed dates: by the real clock they leave the chart.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-20T12:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // Home's metric tiles (SHL-FR-42) left Home with the Launchpad (2026-12-10, plan D1); the
 // metrics stay on Product analytics.

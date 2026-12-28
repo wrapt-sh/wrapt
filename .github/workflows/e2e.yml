@@ -1,8 +1,8 @@
 name: e2e
 
 # Playwright journeys against the real server, worker and Vite dev server, on a seeded Postgres
-# (plan KR10b D20, D21). `dev/e2e.sh` does the work; this file builds the binaries once and
-# gives it a database.
+# (plan KR10b D20, D21), and the setups of the analytics plugins on a server with ClickHouse.
+# `dev/e2e.sh` does the work; this file builds the binaries once and gives it a database.
 
 # Part of the full tier: called by ci.yml, which decides when it runs.
 
@@ -57,6 +57,22 @@ jobs:
     # Safety limit, not a performance gate: on 2026-12-02 runs took 8 to 14 minutes under load and
     # Was cancelled at 15.
     timeout-minutes: 25
+    services:
+      # For the analytics journeys only (dev/e2e-analytics.sh); the others run without it. The
+      # password is valid only for this container.
+      clickhouse:
+        image: clickhouse/clickhouse-server:26.8.36.3-alpine
+        env:
+          CLICKHOUSE_USER: harness
+          CLICKHOUSE_PASSWORD: ci-only-clickhouse-password
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+        ports: ["8123:8123"]
+        options: >-
+          --health-cmd "wget -qO- http://127.0.0.1:8123/ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+          --ulimit nofile=262144:262144
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +170,10 @@ jobs:
           WRAPT_S3_ACCESS_KEY: GK000000000000000000000000
           WRAPT_S3_SECRET_KEY: ci-only-garage-secret-key
           WRAPT_S3_PORT: "3900"
+          # Under CI the analytics journeys fail instead of being left out when these are missing.
+          WRAPT_TEST_CLICKHOUSE_URL: http://127.0.0.1:8123
+          WRAPT_TEST_CLICKHOUSE_USER: harness
+          WRAPT_TEST_CLICKHOUSE_PASSWORD: ci-only-clickhouse-password
         # GitHub runs `shell: bash` as `bash -eo pipefail`, so a failing dev/e2e.sh fails the step
         # even though its output goes through tee.
         shell: bash

@@ -8,16 +8,17 @@
 //! decided against the target's own project (`decide_in_project`: not a member or module off is
 //! `404`, an archived project is `409 project.archived`).
 //!
-//! Module ids: properties, annotations, the tracking plan and identities belong to Web Analytics
-//! (`web`); the metric catalog belongs to `product` (the metric graph module). `analytics` itself
-//! is not switchable (`NON_SWITCHABLE`), so it is never "off" in a project.
+//! Module ids: sites, annotations, the tracking plan and identities belong to Web Analytics
+//! (`web`); apps and servers belong to Web and to Product ([`owners`]); the metric catalog belongs
+//! to `product` (the metric graph module). `analytics` itself is not switchable
+//! (`NON_SWITCHABLE`), so it is never "off" in a project.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use sqlx::postgres::PgConnection;
 use uuid::Uuid;
-use wrapt_analytics_api::{AnalyticsError, ProjectRef};
+use wrapt_analytics_api::{AnalyticsError, ProjectRef, PropertyKind};
 use wrapt_authz::{Action, ProjectDecision, ProjectFacts, Resource, Visibility, decide_in_project};
 use wrapt_core::Ctx;
 use wrapt_core::principal::{Principal, ProjectSet};
@@ -39,13 +40,47 @@ pub(crate) fn isolation_on(settings: &wrapt_settings::Settings) -> bool {
     settings.registry().get(ISOLATION.name()).is_some() && settings.get(&ISOLATION)
 }
 
-/// The module id of properties, annotations, the tracking plan and identities.
+/// The module id of sites, annotations, the tracking plan and identities.
 pub(crate) const WEB: &str = "web";
 /// The module id of the shared query layer: reads by namespace or property go through it. It is not
 /// switchable, so only membership matters (Product and Web gate their own screens).
 pub(crate) const ANALYTICS: &str = "analytics";
 /// The module id of the metric catalog.
 pub(crate) const PRODUCT: &str = "product";
+
+/// The plugins a property belongs to: it is there in a project while one of them is on. A site is
+/// Web's. An app and a server are Product's too, whose setup creates them (PRD-15 section 5.5), so
+/// Product does not need Web.
+const fn owners(kind: PropertyKind) -> &'static [&'static str] {
+    match kind {
+        PropertyKind::Web => &[WEB],
+        PropertyKind::App | PropertyKind::Server => &[WEB, PRODUCT],
+    }
+}
+
+/// The project condition of a read over properties of every kind: sites and the others may differ.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PropertyTerm {
+    sites: Term,
+    others: Term,
+}
+
+impl PropertyTerm {
+    /// The SQL condition with the placeholders `$1` (sites) and `$2` (the others) for the id
+    /// lists of [`ids`](Self::ids); `None` for the legacy read.
+    pub(crate) fn clause(&self) -> Option<String> {
+        let sites = self.sites.clause("project_id", 1)?;
+        let others = self.others.clause("project_id", 2)?;
+        Some(format!(
+            "((kind = 'web' AND {sites}) OR (kind <> 'web' AND {others}))"
+        ))
+    }
+
+    /// The id lists to bind, in the order of the placeholders.
+    pub(crate) fn ids(&self) -> [Vec<Uuid>; 2] {
+        [self.sites.ids(), self.others.ids()]
+    }
+}
 
 /// The project condition of a read over a project column.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,17 +144,27 @@ pub(crate) enum Narrow {
     One(Uuid),
 }
 
-/// The projects the caller reaches for `module`, as a read term, whatever `narrow` says.
-fn reach(principal: &Principal, module: &str) -> Term {
+/// The projects the caller reaches where one of `modules` is on, as a read term, whatever
+/// `narrow` says.
+fn reach(principal: &Principal, modules: &[&str]) -> Term {
     if principal.is_system() {
         return Term::Legacy;
     }
-    let off: Vec<Uuid> = principal
+    let off_for = |module: &str, project: Uuid| {
+        principal
+            .modules_off
+            .iter()
+            .any(|o| o.module == module && o.project == project)
+    };
+    let mut off: Vec<Uuid> = principal
         .modules_off
         .iter()
-        .filter(|o| o.module == module)
+        .filter(|o| modules.contains(&o.module.as_str()))
         .map(|o| o.project)
+        .filter(|project| modules.iter().all(|m| off_for(m, *project)))
         .collect();
+    off.sort_unstable();
+    off.dedup();
     match &principal.projects {
         ProjectSet::Unscoped => Term::Legacy,
         ProjectSet::All => Term::NotIn(off),
@@ -161,7 +206,7 @@ impl Service {
 
     /// The read term for `module` (legacy while isolation is off).
     pub(crate) fn read_term(cx: &Ctx, module: &str) -> Term {
-        reach(cx.principal(), module)
+        reach(cx.principal(), &[module])
     }
 
     /// The project a create works in: the `project` parameter, else the caller's only project,
@@ -208,6 +253,91 @@ impl Service {
             ProjectChoice::One(project) => {
                 let id = project.project.id.as_uuid();
                 (Term::In(vec![id]), Narrow::One(id))
+            }
+        })
+    }
+
+    /// Whether the caller reaches a property of this kind in `project`.
+    pub(crate) fn sees_property(cx: &Ctx, kind: PropertyKind, project: Option<Uuid>) -> bool {
+        reach(cx.principal(), owners(kind)).allows(project)
+    }
+
+    /// [`resolve_write`](Self::resolve_write) for a new property of this kind: the first of its
+    /// plugins that is on in the project decides.
+    ///
+    /// # Errors
+    /// As [`Self::resolve_write`].
+    pub(crate) async fn resolve_new_property(
+        &self,
+        cx: &Ctx,
+        kind: PropertyKind,
+        param: Option<&str>,
+    ) -> Result<Option<ResolvedProject>, AnalyticsError> {
+        let mut answer = Err(AnalyticsError::ProjectModuleDisabled);
+        for module in owners(kind) {
+            answer = self.resolve_write(cx, module, param).await;
+            if !matches!(answer, Err(AnalyticsError::ProjectModuleDisabled)) {
+                break;
+            }
+        }
+        answer
+    }
+
+    /// [`authorize_in_project`](Self::authorize_in_project) for a property of this kind: the
+    /// first of its plugins that is on in the project decides.
+    ///
+    /// # Errors
+    /// As [`Self::authorize_in_project`].
+    pub(crate) async fn authorize_property(
+        &self,
+        cx: &Ctx,
+        action: Action,
+        kind: PropertyKind,
+        project: Option<Uuid>,
+    ) -> Result<(), AnalyticsError> {
+        let mut answer = Err(AnalyticsError::NotFound);
+        for module in owners(kind) {
+            answer = self.authorize_in_project(cx, module, action, project).await;
+            if !matches!(answer, Err(AnalyticsError::NotFound)) {
+                break;
+            }
+        }
+        answer
+    }
+
+    /// The narrowing of the property list, as [`resolve_read`](Self::resolve_read) does it.
+    ///
+    /// # Errors
+    /// As [`Self::resolve_read`]; `ProjectModuleDisabled` where every plugin of a property is off.
+    pub(crate) async fn resolve_properties(
+        &self,
+        cx: &Ctx,
+        param: Option<&str>,
+    ) -> Result<PropertyTerm, AnalyticsError> {
+        let site = owners(PropertyKind::Web);
+        let other = owners(PropertyKind::App);
+        let mut answer = Err(AnalyticsError::ProjectModuleDisabled);
+        for module in other {
+            answer = self.resolve_read(cx, module, param).await;
+            if !matches!(answer, Err(AnalyticsError::ProjectModuleDisabled)) {
+                break;
+            }
+        }
+        let reached = |modules: &[&str]| reach(cx.principal(), modules);
+        Ok(match answer?.1 {
+            Narrow::All => PropertyTerm {
+                sites: reached(site),
+                others: reached(other),
+            },
+            Narrow::One(id) => {
+                let here = |modules: &[&str]| {
+                    let there = reached(modules).allows(Some(id));
+                    Term::In(there.then_some(id).into_iter().collect())
+                };
+                PropertyTerm {
+                    sites: here(site),
+                    others: here(other),
+                }
             }
         })
     }

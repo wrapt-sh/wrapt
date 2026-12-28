@@ -23,7 +23,7 @@ use crate::cookies::{
     new_uuid_v7, valid_uuid_v7,
 };
 use crate::enrich::url::find_host;
-use crate::enrich::{Enricher, Location};
+use crate::enrich::{Enricher, Location, Whereabouts};
 use crate::forward;
 use crate::identity::{find_salt, local_day, property_tz, visitor_hash};
 use crate::normalise::{NormaliseCtx, Normalised, RejectReason, Rejection, normalise};
@@ -54,6 +54,8 @@ pub struct RequestContext<'a> {
     pub snapshot: &'a CollectSnapshot,
     /// The client address, from [`Enricher::client_ip`]; never stored.
     pub client_ip: Option<IpAddr>,
+    /// A second address the request names for the visitor (ADR-0133 section 4).
+    pub hint_ip: Option<IpAddr>,
     /// The request's `User-Agent`.
     pub user_agent: &'a str,
     /// The request's cookies.
@@ -199,19 +201,18 @@ impl Pipeline {
         };
         let mut redactions = Redactions::default();
 
-        let location = if browser {
-            self.enricher
-                .locate(ctx.client_ip, ctx.country_header, ctx.region_header)
+        let (location, region): (Location, Option<Region>) = if browser {
+            let from = Whereabouts {
+                ip: ctx.client_ip,
+                hint: ctx.hint_ip,
+                country_header: ctx.country_header,
+                region_header: ctx.region_header,
+            };
+            let (location, region) = self.enricher.region(&property.consent_policy, &from);
+            (location, Some(region))
         } else {
-            Location::default()
+            (Location::default(), None)
         };
-        let region: Option<Region> = browser.then(|| {
-            consent::resolve_mode(
-                &property.consent_policy,
-                location.country.as_deref(),
-                location.subdivision_key().as_deref(),
-            )
-        });
         let ua = browser.then(|| self.enricher.user_agent(ctx.user_agent));
         let is_internal = browser && Self::is_internal(ctx);
 
@@ -617,7 +618,7 @@ impl Pipeline {
         };
         let (region_name, mode) = match region {
             Some(r) => (
-                if r.key == "default" {
+                if r.key == "default" || r.key == consent::UNKNOWN {
                     location.country.clone().unwrap_or_else(|| "ZZ".to_owned())
                 } else {
                     r.key.clone()

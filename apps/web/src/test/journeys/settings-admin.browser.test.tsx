@@ -250,7 +250,9 @@ describe('offline is read-only (plan journey 9)', () => {
     // The theme still applies here, and its save is skipped with a note.
     await user.click(screen.getByRole('button', { name: 'Account menu ML' }));
     await user.click(await screen.findByRole('menuitemradio', { name: 'Dark' }));
-    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    await waitFor(() => {
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    });
     expect(await screen.findByText('Saved on this device only')).toBeInTheDocument();
     expect(mockState.preferences).toEqual(defaultPreferences());
     if (screen.queryByRole('menu')) await user.keyboard('{Escape}');

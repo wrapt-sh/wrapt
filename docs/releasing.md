@@ -19,6 +19,8 @@ Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTI
 
 Image notices: `harness` carries `LICENSE`, `NOTICE`, the root and per-binary `THIRD_PARTY_NOTICES`, `image-inventory.tsv` and `SOURCE-NOTICE.txt` in `/usr/share/doc/workplace/`; `harness-web` carries `LICENSE` and `NOTICE` in `/licenses/`. With images on, the `sources` job collects the Debian source packages of the exact installed versions for each platform from the pushed digest, uploads `wrapt-server-<version>-<arch>-source.tar` to the release, and only then does `images-manifest` create the version tag. A pinned package that has left the Debian archive fails that job; move the pin.
 
+The server image also fetches the country table of the month from DB-IP (`images/harness/country-table.sh`), or the one of the month before while the new one is not out yet. When neither can be fetched the `images` job fails: run it again. Nothing else renews the table of an installation, so a release each month keeps it fresh.
+
 The container images `harness` and `harness-web` (`images/harness/Dockerfile`) are pushed to `ghcr.io/<owner>/wrapt` and `ghcr.io/<owner>/wrapt-web` only when the image switch is on.
 
 ## The desktop app and the installers (OV3)

@@ -137,6 +137,7 @@ fn rig(options: Options) -> Rig {
             region_header: "CloudFront-Viewer-Country-Region".into(),
             trust_country_header: options.trust,
             trust_forwarded_host: false,
+            way: wrapt_collect::Way::Edge,
         }),
         policy: options
             .signer
@@ -212,10 +213,13 @@ fn browser_body(key: &str, messages: &[Value]) -> String {
     json!({"writeKey": key, "sentAt": "2026-10-27T10:00:00Z", "batch": messages}).to_string()
 }
 
+/// A US visitor comes from New York: the policy has a stricter entry for California.
 fn browser_request(path: &str, body: String, country: &str) -> Request<Body> {
+    let region = if country == "US" { "NY" } else { "" };
     Request::post(path)
         .header("content-type", "text/plain")
         .header("cloudfront-viewer-country", country)
+        .header("cloudfront-viewer-country-region", region)
         .header("user-agent", support::fixtures::UA)
         .header("origin", format!("https://{HOST}"))
         .body(Body::from(body))
@@ -722,9 +726,9 @@ async fn an_untrusted_country_header_or_a_geoip_fallback_is_private() {
         a.text()
     );
     assert_eq!(a.header("cache-control"), Some("private, max-age=300"));
-    // No address at all: the default mode, still private.
-    let a = send(&r.app, script_request("/_hx/s.js", Some("DE"), None)).await;
-    assert!(a.text().starts_with(&prefix("full")));
+    // No address at all: the country is unknown, so the strictest mode, still private.
+    let a = send(&r.app, script_request("/_hx/s.js", Some("JP"), None)).await;
+    assert!(a.text().starts_with(&prefix("consent_required")));
     assert_eq!(a.header("cache-control"), Some("private, max-age=300"));
 }
 
@@ -776,7 +780,8 @@ async fn the_policy_route_serves_a_jws_the_public_key_verifies() {
     .await;
     assert_eq!(a.status, StatusCode::OK);
     assert_eq!(a.header("content-type"), Some("application/jose"));
-    assert_eq!(a.header("cache-control"), Some("public, max-age=300"));
+    // The forwarded host selects the property, which a shared cache may not know.
+    assert_eq!(a.header("cache-control"), Some("private, max-age=300"));
     let keys =
         std::collections::BTreeMap::from([("policy-test-1".to_owned(), r.public_key.clone())]);
     // The clock started at 2026-10-27T10:00:00Z.

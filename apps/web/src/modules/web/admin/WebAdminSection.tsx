@@ -1,6 +1,6 @@
 import { Button, Icon } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter, useRouterState } from '@tanstack/react-router';
+import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ViewBarSlot } from '@/shell/sdk';
@@ -17,7 +17,8 @@ const KIND_LABEL = { web: 'Web', app: 'App', server: 'Server' } as const;
 /**
  * Admin > Web analytics (DT5a A11/A12, mockup `poolBody` and `threadSettingsBody` style): the
  * properties, and for the selected one (`?property=<slug>`) its settings, keys, snippet, consent
- * and channel rules. *New property* is in the view bar, as Admin > Projects has it.
+ * and channel rules. *New property* is in the view bar, as Admin > Projects has it, and beside it
+ * *Set up again*, which opens the first-launch setup with the site's current answers.
  */
 export function WebAdminSection() {
   const router = useRouter();
@@ -26,6 +27,9 @@ export function WebAdminSection() {
   const [creating, setCreating] = useState(false);
   const items = [...(properties.data?.items ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const selected = items.find((p) => p.slug === search.property) ?? items[0];
+
+  // The setup is about a site: the selected one, else it takes the first.
+  const site = selected?.kind === 'web' ? selected : undefined;
 
   const select = (slug: string): void => {
     void router.navigate({
@@ -38,6 +42,18 @@ export function WebAdminSection() {
   return (
     <div className="flex flex-col gap-4">
       <ViewBarSlot placement="end">
+        <Button
+          size="sm"
+          nativeButton={false}
+          render={
+            <Link
+              to="/web"
+              search={{ setup: 1, ...(site === undefined ? {} : { property: site.slug }) }}
+            />
+          }
+        >
+          Set up again
+        </Button>
         <Button
           size="sm"
           variant="primary"

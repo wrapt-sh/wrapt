@@ -46,6 +46,7 @@ impl Service {
             .map_err(directory_error)?;
         Ok(WebPropertyList {
             items: all.into_iter().map(summary).collect(),
+            country_source: (self.deps.country_source)(),
         })
     }
 

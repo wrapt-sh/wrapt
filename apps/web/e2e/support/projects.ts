@@ -1,4 +1,4 @@
-import { expect, type BrowserContext } from '@playwright/test';
+import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 /**
  * The slug of the project every journey works in: the workspace's Default project. Isolation is on
@@ -55,3 +55,25 @@ export async function bindRepoToDefaultProject(
   }
   return project.name;
 }
+
+/** Sends a write to the server as the page's person: `path` starts below `/api/v1`. */
+async function write(page: Page, path: string, key: string, data?: unknown): Promise<void> {
+  const base = process.env.WRAPT_E2E_BASE_URL ?? 'http://localhost:15173';
+  const boot = await page.request.get('/api/v1/bootstrap', { headers: { Origin: base } });
+  const { csrf_token } = (await boot.json()) as { csrf_token: string };
+  const written = await page.request.post(`/api/v1${path}`, {
+    headers: { Origin: base, 'X-CSRF-Token': csrf_token, 'Idempotency-Key': `e2e-${key}` },
+    ...(data === undefined ? {} : { data }),
+  });
+  expect(written.ok(), await written.text()).toBe(true);
+}
+
+/** Makes a project nobody has worked in yet. Returns its slug. */
+export async function newProject(page: Page, slug: string): Promise<string> {
+  await write(page, '/projects', slug, { slug, name: slug });
+  return slug;
+}
+
+/** Switches a module off in a project, as Admin > Projects does. */
+export const switchOff = (page: Page, project: string, module: string): Promise<void> =>
+  write(page, `/projects/${project}/modules/${module}:disable`, `${project}-${module}-off`);

@@ -117,6 +117,10 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Part of the cache key of the country table, so that the cached layer is renewed monthly.
+      - name: The month of the country table
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Build the server image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -124,6 +128,7 @@ jobs:
           file: images/harness/Dockerfile
           target: harness
           build-contexts: ${{ inputs.quick && format('rust-build={0}/prebuilt', runner.temp) || '' }}
+          build-args: COUNTRY_TABLE_MONTH=${{ steps.month.outputs.month }}
           platforms: ${{ inputs.quick && 'linux/arm64' || 'linux/amd64' }}
           push: false
           outputs: type=docker,dest=${{ runner.temp }}/harness.tar
@@ -149,6 +154,7 @@ jobs:
           file: images/harness/Dockerfile
           target: harness
           build-contexts: ${{ inputs.quick && format('rust-build={0}/prebuilt', runner.temp) || '' }}
+          build-args: COUNTRY_TABLE_MONTH=${{ steps.month.outputs.month }}
           platforms: ${{ inputs.quick && 'linux/arm64' || 'linux/amd64' }}
           push: false
           outputs: type=tar,dest=${{ runner.temp }}/server.tar
@@ -343,6 +349,7 @@ jobs:
         env:
           STORAGE: ${{ matrix.storage }}
           EXPECT_ANALYTICS: ${{ matrix.storage == 'local' && '1' || '' }}
+          SESSION_FILE: ${{ runner.temp }}/session
         run: dev/selfhost-boot-check.sh "$RUNNER_TEMP/up.out" "$STORAGE"
       # The service reaches ClickHouse with the login of the installation, and every table of the
       # revenue project builds on what the server's migrations made (there is no Stripe data).
@@ -377,6 +384,11 @@ jobs:
           [ -z "$supers" ] || { echo "::error::superuser logins: $supers"; exit 1; }
           dc exec -T postgres wrapt-pg-roles verify
           dc --profile migrate run --rm migrate
+      # What Caddy tells the server about a visit, and about every other request (ADR-0133): the real
+      # Caddy with the real Caddyfile, in front of a stand-in that shows the headers it got.
+      - name: Caddy names the site and the visitor on the paths of visits only
+        if: matrix.storage == 'local'
+        run: dev/selfhost-caddy-check.sh
       # Runners can dial a generated server stack (OV4g2 D9): start it again with the flags the
       # paired-home install uses, and send requests through the real Caddy on 443.
       - name: Runner links through Caddy
@@ -386,6 +398,16 @@ jobs:
           export WRAPT_SERVER_HOME="$RUNNER_TEMP/server"
           ci-build/wrapt server up --version ci --domain wrapt-ci.example --home-network --runner-links 2>&1 | tee "$RUNNER_TEMP/up-links.out"
           dev/selfhost-runner-link-check.sh wrapt-ci.example "$WRAPT_SERVER_HOME"
+      # The rules for a site's own nginx or Caddy, as the setup shows them, in front of this
+      # installation: whose visits are stored, and what each visitor is told (ADR-0133). The step
+      # reads the rules from TypeScript, which needs the Node.js of the repository.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.storage == 'local'
+        with:
+          node-version-file: .node-version
+      - name: The rules for a site's own web server
+        if: matrix.storage == 'local'
+        run: dev/selfhost-site-rules-check.sh wrapt-ci.example "$RUNNER_TEMP/session" "$RUNNER_TEMP/server"
       - name: Status
         run: WRAPT_SERVER_HOME="$RUNNER_TEMP/server" ci-build/wrapt server status
       - name: Logs of the failed stack

@@ -4,13 +4,15 @@
 #                control plane), the `wrapt` program (the paired-machine install runs it from the
 #                pinned image, OV4g2 D10), config/, ffmpeg and the SDK dist/ folders that collect serves.
 #                Runs as uid 10001.
+#                Also the table that gives the country of a visitor's address (country-table below).
 #   harness-web  the built SPA only, FROM scratch. nginx mounts it as a Kubernetes image volume.
 #
 # CI pushes with a registry cache (mode=max), which does not carry BuildKit cache mounts. So the
 # Rust dependencies are a cargo-chef layer and the pnpm store is a `pnpm fetch` layer; neither
 # uses a cache mount.
 #
-#   docker buildx build -f images/harness/Dockerfile --target harness .
+#   docker buildx build -f images/harness/Dockerfile --target harness \
+#     --build-arg COUNTRY_TABLE_MONTH=$(date -u +%Y-%m) .
 #   docker buildx build -f images/harness/Dockerfile --target harness-web .
 
 ARG RUST_IMAGE=rust:1.99-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247
@@ -82,6 +84,18 @@ FROM js AS web-build
 ARG HARNESS_RELEASE=dev
 RUN HARNESS_RELEASE=${HARNESS_RELEASE} pnpm --filter 'web...' build
 
+# The country table (ADR-0133), the same for every architecture. Docker keeps a layer until one of
+# its arguments changes, so the month is an argument: a build that names the month renews the table
+# with it, and a build that does not may keep an old one. A release also fetches its own.
+FROM --platform=$BUILDPLATFORM ${RUNTIME_IMAGE} AS country-table
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends ca-certificates curl mmdb-bin \
+ && rm -rf /var/lib/apt/lists/*
+COPY images/harness/country-table.sh /usr/local/bin/
+ARG COUNTRY_TABLE_MONTH=
+ARG HARNESS_RELEASE=dev
+RUN COUNTRY_TABLE_MONTH="$COUNTRY_TABLE_MONTH" HARNESS_RELEASE="$HARNESS_RELEASE" sh /usr/local/bin/country-table.sh /out
+
 FROM scratch AS harness-web
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=web-build /src/apps/web/dist/ /
@@ -111,7 +125,10 @@ RUN if [ "$HARNESS_RELEASE" != "dev" ]; then \
     fi
 COPY --from=sdk-build /src/sdks/analytics-web/dist/ /app/sdks/analytics-web/dist/
 COPY --from=sdk-build /src/sdks/flags-web/dist/ /app/sdks/flags-web/dist/
-ENV HARNESS_CONFIG_DIR=/app/config WORKPLACE_PLUGINS_STORE_DIR=/var/lib/workplace/plugins
+# Without a table the folder is empty; the server then starts all the same and knows no countries.
+COPY --from=country-table /out/ /app/geo/
+ENV HARNESS_CONFIG_DIR=/app/config WORKPLACE_PLUGINS_STORE_DIR=/var/lib/workplace/plugins \
+    WRAPT__ANALYTICS__COLLECTOR__COUNTRY_DB=/app/geo/country.mmdb
 # Notices, inventory and source notice (OS1c-3, ADR-0114). Additive: root-owned, read-only for the app user.
 COPY --chmod=0644 LICENSE /usr/share/doc/workplace/
 COPY --chmod=0644 NOTICE /usr/share/doc/workplace/

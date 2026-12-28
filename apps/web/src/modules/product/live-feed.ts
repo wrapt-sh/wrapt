@@ -10,7 +10,7 @@ export const LIVE_CAP = 200;
 export const LIVE_PAGE = 100;
 
 export interface LiveFilter {
-  field: 'user_id' | 'account_id' | 'event';
+  field: 'user_id' | 'account_id' | 'event' | 'property';
   op: 'eq';
   value: string;
 }
@@ -89,5 +89,7 @@ export function useLiveFeed({
     isPending: query.isPending,
     isError: query.isError,
     error: query.error,
+    /** When the newest answer came. */
+    updatedAt: query.dataUpdatedAt,
   };
 }

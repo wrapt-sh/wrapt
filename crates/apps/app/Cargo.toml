@@ -73,6 +73,8 @@ wrapt-product = { path = "../../modules/product/impl" }
 wrapt-product-api = { path = "../../modules/product/api" }
 # Plain data (the analytics ClickHouse migrations); the adapter modules/analytics.rs maps it to a SchemaSpec.
 wrapt-analytics-clickhouse = { path = "../../modules/analytics/clickhouse" }
+# The collector inside the server of an installation (ADR-0133).
+wrapt-collect = { path = "../collect" }
 # Plain data (the A/B tests ClickHouse migrations); modules/ab.rs maps it to a SchemaSpec.
 wrapt-ab-clickhouse = { path = "../../modules/ab/clickhouse" }
 # The exposure reader (modules/ab.rs) deserializes its rows with the raw client.

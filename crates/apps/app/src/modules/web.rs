@@ -10,7 +10,11 @@ use wrapt_crm_api::{AccountRange, CompanyFact, CompanyRange, CrmError, SignalSou
 use wrapt_plugins_api::Optional;
 use wrapt_projects_api::ModuleAdoption;
 use wrapt_web::{WebDeps, WebPluginPurge};
+use wrapt_web_api::CountrySource;
 
+use wrapt_collect::enrich::geo::CountryTable;
+
+use crate::collector::CollectorStatus;
 use crate::plugin_gate::PluginGate;
 use crate::{AppBuilder, Platform};
 
@@ -256,7 +260,22 @@ pub fn deps(p: &Platform) -> WebDeps {
             wrapt_web::SCHEMA,
         ))),
         jobs: p.late_jobs.clone(),
+        country_source: country_source(p),
     }
+}
+
+/// Whose table the collector of this server reads (ADR-0133 section 4).
+fn country_source(p: &Platform) -> Arc<dyn Fn() -> CountrySource + Send + Sync> {
+    let collector = p.collector.clone();
+    Arc::new(move || match collector.get() {
+        CollectorStatus::Ready {
+            countries: Some(CountryTable::DbIp),
+        } => CountrySource::DbIp,
+        CollectorStatus::Ready {
+            countries: Some(CountryTable::Other),
+        } => CountrySource::Other,
+        _ => CountrySource::None,
+    })
 }
 
 /// Registers the module: stores the handles it makes in `late` and reads the ones it needs.

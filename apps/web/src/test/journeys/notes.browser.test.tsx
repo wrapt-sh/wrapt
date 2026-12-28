@@ -155,7 +155,7 @@ describe('two people on a Notes page (WK2b G2)', () => {
     // Both screens settle on "Saved" (the mock server acknowledges on its own).
     await waitFor(
       () => {
-        expect(screen.getByText('Saved')).toBeVisible();
+        expect(document.querySelector('[data-slot="save-indicator"]')).toHaveTextContent('Saved');
         expect(screen.getByTestId('tom-save')).toHaveTextContent('Saved');
       },
       { timeout: 15000 },

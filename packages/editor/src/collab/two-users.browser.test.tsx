@@ -112,7 +112,23 @@ async function mountPair(acks: 'auto' | 'manual' = 'auto') {
   return { maya, tom };
 }
 
-/** Puts the caret at the start or the end of the document: click the box, then the platform's key. */
+/** Whether the caret of the focused `box` stands before or after all of its text. */
+function isCaretAt(box: HTMLElement, where: 'start' | 'end'): boolean {
+  const caret = window.getSelection();
+  if (!caret?.focusNode || !box.contains(caret.focusNode)) return false;
+  const rest = document.createRange();
+  rest.selectNodeContents(box);
+  if (where === 'start') rest.setEnd(caret.focusNode, caret.focusOffset);
+  else rest.setStart(caret.focusNode, caret.focusOffset);
+  const text = rest.cloneContents();
+  for (const label of text.querySelectorAll('.wrapt-caret')) label.remove();
+  return text.textContent.trim() === '';
+}
+
+/**
+ * Puts the caret at the start or the end of the document: click the box, then the platform's key,
+ * again if the editor put the caret of the click back in between.
+ */
 async function caretAt(box: HTMLElement, where: 'start' | 'end'): Promise<void> {
   await userEvent.click(box);
   const mac = MOD_KEY === 'Meta';
@@ -123,7 +139,11 @@ async function caretAt(box: HTMLElement, where: 'start' | 'end'): Promise<void> 
     : where === 'start'
       ? 'Home'
       : 'End';
-  await userEvent.keyboard(`{${MOD_KEY}>}{${key}}{/${MOD_KEY}}`);
+  await waitFor(async () => {
+    await userEvent.keyboard(`{${MOD_KEY}>}{${key}}{/${MOD_KEY}}`);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(isCaretAt(box, where)).toBe(true);
+  }, TIMEOUT);
 }
 
 const frames = (userId: string) =>

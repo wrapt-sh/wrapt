@@ -52,5 +52,8 @@ type Json<Op> = Op extends {
   ? T
   : never;
 
+/** The properties of `GET /api/v1/web/properties`, and whose data the countries of visits are. */
+export type WebPropertyList = Json<Paths['/api/v1/web/properties']['get']>;
+
 /** A product annotation (C3/WK, `GET /api/v1/analytics/annotations`), drawn on the Overview chart. */
 export type Annotation = Json<Paths['/api/v1/analytics/annotations']['get']>['items'][number];

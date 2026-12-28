@@ -34,7 +34,8 @@ type Visitor struct {
 	Enrolled bool
 	// VisitorID is the _hx_id of an enrolled visitor, "" otherwise.
 	VisitorID string
-	// Mode and Country are the collection mode and the country it came from.
+	// Mode and Country are the collection mode and the country it came from
+	// ("" when the country is unknown).
 	Mode    analytics.Mode
 	Country string
 	// Forced are the QA overrides accepted for this request (experiment key to
@@ -53,14 +54,16 @@ type Visitor struct {
 // _hx_consent cookie, whether the request may carry a visitor id (ADR-0068
 // issuer rule). If it may, it reuses a valid UUIDv7 _hx_id cookie or issues a
 // new one with Set-Cookie on w. If it may not, no cookie is set, any _hx_id
-// is ignored and the visitor is not enrolled. Without a valid policy every
-// country is consent_required. It also reads QA forcing (hx_force query
+// is ignored and the visitor is not enrolled. An unknown country gets the
+// strictest mode of the policy; without a valid policy every country is
+// consent_required. It also reads QA forcing (hx_force query
 // parameter, _hx_force cookie, and X-Hx-Force header outside production).
 func (c *Client) Visitor(w http.ResponseWriter, r *http.Request, attrs Attributes) (*Visitor, error) {
 	if w == nil || r == nil {
 		return nil, errors.New("flags: Visitor needs a ResponseWriter and a Request")
 	}
-	country := strings.TrimSpace(r.Header.Get(c.cfg.CountryHeader))
+	// A repeated header is one value with commas (as in Node): it names no country.
+	country := countryOf(strings.Join(r.Header.Values(c.cfg.CountryHeader), ", "))
 	mode, consentName := c.modeFor(r.Context(), country)
 	var mirror analytics.Choice
 	if ck, err := r.Cookie(consentName); err == nil {
@@ -69,7 +72,7 @@ func (c *Client) Visitor(w http.ResponseWriter, r *http.Request, attrs Attribute
 		}
 	}
 	attrs = withoutReservedAttrs(attrs)
-	v := &Visitor{Mode: mode, Country: strings.ToUpper(country), c: c, attrs: attrs}
+	v := &Visitor{Mode: mode, Country: country, c: c, attrs: attrs}
 	if analytics.MayIssueVisitorID(mode, mirror) {
 		v.Enrolled = true
 		if ck, err := r.Cookie(analytics.IDCookie); err == nil && isUUIDv7(ck.Value) {

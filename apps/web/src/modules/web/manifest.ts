@@ -10,6 +10,12 @@ export default defineModule({
   // A top-menu item right after Notes (nav.config.ts order; mockup/app.js).
   nav: { placement: 'top', order: 70 },
   gate: { feature: 'web.enabled' },
+  // Which site, when it may be measured and how its visits get here (PRD-15 section 5.5). Only a
+  // workspace administrator may create a site.
+  setup: {
+    asks: 'workspace_admin',
+    Setup: lazy(() => import('./setup/WebSetup').then((m) => ({ default: m.WebSetup }))),
+  },
   // The tracking health alert (B7): a goal or key event far below its weekday baseline.
   inbox: {
     'web.tracking_anomaly': lazy(() =>

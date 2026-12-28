@@ -12,10 +12,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use self::bot::{Bots, BotsError};
-use self::geo::{Geo, GeoInfo};
+use self::geo::{CountryTable, Geo, GeoInfo};
 use self::referrer::Referrers;
 use self::ua::{UaDataError, UaInfo, UaParser};
+use wrapt_analytics_api::SnapshotConsentPolicy;
+
 use crate::config::{CollectConfig, GeoConfig};
+use crate::consent::{Region, resolve_mode, stricter};
 
 /// A failure to build the enricher from the vendored data and the configured files.
 #[derive(Debug, thiserror::Error)]
@@ -79,12 +82,28 @@ impl Location {
     }
 }
 
-/// A valid two-letter country code from a CDN header, upper case.
+/// What a request says about where its visitor is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Whereabouts<'a> {
+    /// The visitor's address.
+    pub ip: Option<IpAddr>,
+    /// A second public address the request names for the visitor ([`crate::way::Visitor::hint`]).
+    pub hint: Option<IpAddr>,
+    /// The CDN's country header.
+    pub country_header: Option<&'a str>,
+    /// The CDN's region header.
+    pub region_header: Option<&'a str>,
+}
+
+/// A valid two-letter country code, upper case. `XX` and `ZZ` say that the country is unknown, as
+/// does Cloudflare's `T1` for Tor, which is not two letters.
 #[must_use]
 pub fn country_code(value: Option<&str>) -> Option<String> {
-    let v = value?.trim();
-    (v.len() == 2 && v.bytes().all(|b| b.is_ascii_alphabetic()) && !v.eq_ignore_ascii_case("xx"))
+    // Spaces and tabs only, as in the SDKs (`sdks/conformance`, `modes.json`).
+    let v = value?.trim_matches([' ', '\t']);
+    (v.len() == 2 && v.bytes().all(|b| b.is_ascii_alphabetic()))
         .then(|| v.to_ascii_uppercase())
+        .filter(|code| code != "XX" && code != "ZZ")
 }
 
 /// A valid subdivision code from a CDN header, upper case.
@@ -133,6 +152,12 @@ impl Enricher {
     pub fn with_bots(mut self, bots: Bots) -> Self {
         self.bots = bots;
         self
+    }
+
+    /// Whether a table that knows countries is open.
+    #[must_use]
+    pub fn countries(&self) -> Option<CountryTable> {
+        self.geo.countries()
     }
 
     /// The client address: the socket address, or with `trusted_proxy_hops = n` the entry `n`
@@ -193,6 +218,29 @@ impl Enricher {
             city: geo.city,
             asn: geo.asn,
         }
+    }
+
+    /// Where the visitor is and the consent mode that counts. `hint` is a second address the
+    /// request names for the visitor: when the two give different modes, the stricter one counts.
+    #[must_use]
+    pub fn region(
+        &self,
+        policy: &SnapshotConsentPolicy,
+        from: &Whereabouts<'_>,
+    ) -> (Location, Region) {
+        let location = self.locate(from.ip, from.country_header, from.region_header);
+        let resolve = |l: &Location| {
+            resolve_mode(policy, l.country.as_deref(), l.subdivision_key().as_deref())
+        };
+        let region = resolve(&location);
+        let other = from
+            .hint
+            .map(|ip| resolve(&self.locate(Some(ip), None, None)));
+        let region = match other {
+            Some(other) if stricter(region.mode, other.mode) != region.mode => other,
+            _ => region,
+        };
+        (location, region)
     }
 
     /// Parses a user agent (cached).

@@ -297,11 +297,11 @@ export function CopyButton({
   );
 }
 
-/** A command to copy. */
-export const Command = ({ text }: { text: string }) => (
+/** A command to copy, or something else on one line that `name` says. */
+export const Command = ({ text, name = 'Copy the command' }: { text: string; name?: string }) => (
   <div className="ob3-copy">
     <code>{text}</code>
-    <CopyButton text={text} name="Copy the command" />
+    <CopyButton text={text} name={name} />
   </div>
 );
 

@@ -1,7 +1,9 @@
 import { formatNumber, percent } from '@wrapt/charts';
+import { Button } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { TD, TH } from '@/shell/sdk';
+import { TD, TH, ViewBarSlot } from '@/shell/sdk';
 import { ingestHealthQuery, propertiesQuery } from '../api';
 import { isStoreUnavailable } from '../errors';
 import { Choice } from '../components/insight-parts';
@@ -43,7 +45,8 @@ function AdminPanel({
  * Admin > Product analytics: the ingestion health of a namespace (PRD-07 PA-FR-55,
  * `GET /analytics/health`, administrators only): events per second, what the edge refused or
  * dropped and why, registry violations, personal data removed, late events, duplicates and the
- * SDK versions in use. The namespace comes from the app properties.
+ * SDK versions in use. The namespace comes from the app properties. *Set up again* in the view bar
+ * opens the first-launch setup with the app's current answers.
  */
 export function IngestHealthSection() {
   const properties = useQuery(propertiesQuery());
@@ -55,6 +58,15 @@ export function IngestHealthSection() {
   const namespace = chosen && namespaces.includes(chosen) ? chosen : namespaces[0];
   return (
     <div className="flex flex-col gap-4">
+      <ViewBarSlot placement="end">
+        <Button
+          size="sm"
+          nativeButton={false}
+          render={<Link to="/product" search={{ setup: 1 }} />}
+        >
+          Set up again
+        </Button>
+      </ViewBarSlot>
       <AdminPanel
         title="Ingestion health"
         actions={

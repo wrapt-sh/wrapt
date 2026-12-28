@@ -6,6 +6,7 @@ import { refreshProjects } from '../projects/queries';
 import { useShellServices } from '../services';
 import type { ModuleSetupOutcome } from '../sdk/manifest';
 import type { PendingSetup } from './pending';
+import { endStarted } from './started';
 import { passSetup } from './use-pending-setup';
 
 /** Steps that cannot be drawn never stand between a person and the module. */
@@ -43,6 +44,7 @@ export function PluginSetup({ pending }: { pending: PendingSetup }) {
 
   const open = useCallback(() => {
     passSetup(project.id, manifest.id);
+    endStarted(project.slug, manifest.id);
     if (again) {
       void router.navigate({
         to: '.',
@@ -50,7 +52,7 @@ export function PluginSetup({ pending }: { pending: PendingSetup }) {
         replace: true,
       } as never);
     }
-  }, [again, manifest.id, project.id, router]);
+  }, [again, manifest.id, project.id, project.slug, router]);
 
   const record = useCallback(
     async (outcome: ModuleSetupOutcome) => {

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
-import { ViewBarSlot, useShortcut, useShortcutScope } from '@/shell/sdk';
+import { ViewBarSlot, useAwaitsAdminSetup, useShortcut, useShortcutScope } from '@/shell/sdk';
 import { propertiesQuery } from '../api';
 import { PRODUCT_TABS } from '../tabs';
 import type { AnalyticsProperty } from '../types';
+import { AwaitsSetup } from './AwaitsSetup';
+import { useSeenEvents } from './use-seen-events';
 
 const SUFFIX = 'replaces Amplitude and PostHog';
 
@@ -28,7 +30,8 @@ export function subtitle(
 /**
  * The Product analytics frame (mockup `vProduct`, DT6a D11): the sub-title at the end of the view
  * bar and `actions` after it (a tab's own controls, filled by the tab). The title is the route's
- * `staticData.title` and the tabs are the manifest's.
+ * `staticData.title` and the tabs are the manifest's. Before the first event, a member of a
+ * project that nobody set up reads who can do it.
  */
 export function ProductFrame({
   actions,
@@ -41,6 +44,8 @@ export function ProductFrame({
   children: ReactNode;
 }) {
   const properties = useQuery(propertiesQuery());
+  const awaits = useAwaitsAdminSetup('product');
+  const seen = useSeenEvents(awaits);
   useShortcutScope('route:product');
   return (
     <>
@@ -53,7 +58,9 @@ export function ProductFrame({
         </p>
         {actions}
       </ViewBarSlot>
-      <div className="min-h-0 min-w-0 px-6 pt-5 pb-8">{children}</div>
+      <div className="min-h-0 min-w-0 px-6 pt-5 pb-8">
+        {awaits && seen === false ? <AwaitsSetup /> : children}
+      </div>
     </>
   );
 }

@@ -15,6 +15,7 @@ mod support;
 mod analytics_attribution;
 mod analytics_campaign_touch;
 mod analytics_catalog;
+mod analytics_collector;
 mod analytics_crm_sync;
 mod analytics_directory_sync;
 mod analytics_dt3b_integration;

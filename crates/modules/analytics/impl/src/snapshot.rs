@@ -18,18 +18,23 @@ use crate::{ENABLED, SCHEMA, keys, regions};
 
 impl Service {
     /// Builds the snapshot as of the context's clock. The caller authorizes (the internal route
-    /// checks the service account); only the kill switch is checked here.
+    /// checks the service account); only the kill switch is checked here. A collector goes on with
+    /// the snapshot it has while the switch is off, so once a purge has begun it gets one that
+    /// tells it to stop, whatever the switch says.
     ///
     /// # Errors
     /// [`AnalyticsError::Disabled`] or a store failure.
     pub async fn collect_snapshot(&self, cx: &Ctx) -> Result<CollectSnapshot, AnalyticsError> {
-        if !self.deps.settings.is_on(&ENABLED, cx.principal()) {
-            return Err(AnalyticsError::Disabled);
-        }
         let now = cx.now();
         let mut tx = wrapt_db::Tx::begin(&self.deps.db, SCHEMA, cx)
             .await
             .map_err(unavailable)?;
+        let stopped = crate::fence::collectors_stop(&mut tx)
+            .await
+            .map_err(unavailable)?;
+        if !stopped && !self.deps.settings.is_on(&ENABLED, cx.principal()) {
+            return Err(AnalyticsError::Disabled);
+        }
         let rows = sqlx::query(
             "SELECT id, slug, kind, namespace, timezone, cookie_domain FROM analytics.property
              ORDER BY id",
@@ -173,13 +178,6 @@ impl Service {
             });
         }
         let registry = crate::registry::snapshot::registries(&mut tx).await?;
-        // The edge stops accepting once a purge has set the fence (plan decision 2).
-        let stopped: Option<bool> = sqlx::query_scalar(
-            "SELECT purging_since IS NOT NULL OR quiesce FROM analytics.purge_fence WHERE id",
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(unavailable)?;
         Ok(CollectSnapshot {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
             generated_at: now,
@@ -189,7 +187,8 @@ impl Service {
             // No destination tables exist before GO2.
             forward_goals: Vec::new(),
             registry,
-            accepting: !stopped.unwrap_or(false),
+            // The edge stops accepting once a purge has set the fence (plan decision 2).
+            accepting: !stopped,
         })
     }
 }
