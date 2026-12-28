@@ -46,6 +46,10 @@ pub struct GateInput {
     pub publish_var: Option<String>,
     /// Repository variable `RELEASE_IMAGES_ENABLED`.
     pub images_var: Option<String>,
+    /// Dispatch input for the unsigned Mac app.
+    pub mac_app_input: Option<String>,
+    /// Repository variable `RELEASE_MAC_APP_ENABLED`.
+    pub mac_app_var: Option<String>,
     /// The commit.
     pub sha: String,
 }
@@ -57,6 +61,14 @@ pub struct Gate {
     pub publish: bool,
     /// Build and push images.
     pub images: bool,
+    /// Build the Mac app and its cask. They are not signed yet, so this is off by default, for the
+    /// files of the run as much as for the release: both can be downloaded from a public repository.
+    pub mac_app: bool,
+    /// The version has a suffix (`-rc.1`): GitHub marks the release as a test version and never as
+    /// the latest one.
+    pub prerelease: bool,
+    /// The desktop bundles this run builds.
+    pub desktop: Vec<DesktopJob>,
     /// The version.
     pub version: String,
     /// The commit.
@@ -64,6 +76,46 @@ pub struct Gate {
     /// Reasons a request was refused.
     pub notes: Vec<String>,
 }
+
+/// One job of the `desktop` matrix in `release.yml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct DesktopJob {
+    /// The GitHub runner.
+    pub runner: &'static str,
+    /// The target triple.
+    pub target: &'static str,
+    /// `macos`, `linux` or `windows`; the steps of the job read it.
+    pub os: &'static str,
+    /// What `cargo tauri build --bundles` makes.
+    pub bundles: &'static str,
+}
+
+const DESKTOP_JOBS: &[DesktopJob] = &[
+    DesktopJob {
+        runner: "macos-15",
+        target: "aarch64-apple-darwin",
+        os: "macos",
+        bundles: "dmg",
+    },
+    DesktopJob {
+        runner: "macos-15-intel",
+        target: "x86_64-apple-darwin",
+        os: "macos",
+        bundles: "dmg",
+    },
+    DesktopJob {
+        runner: "ubuntu-24.04",
+        target: "x86_64-unknown-linux-gnu",
+        os: "linux",
+        bundles: "deb,appimage",
+    },
+    DesktopJob {
+        runner: "windows-latest",
+        target: "x86_64-pc-windows-msvc",
+        os: "windows",
+        bundles: "nsis",
+    },
+];
 
 const TARGETS: &[&str] = &[
     "x86_64-unknown-linux-gnu",
@@ -762,10 +814,18 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
     };
 
     let is_true = |v: &Option<String>| v.as_deref().map(str::trim) == Some("true");
-    let (want_publish, want_images) = if dispatch {
-        (is_true(&input.publish_input), is_true(&input.images_input))
+    let (want_publish, want_images, mac_app) = if dispatch {
+        (
+            is_true(&input.publish_input),
+            is_true(&input.images_input),
+            is_true(&input.mac_app_input),
+        )
     } else {
-        (is_true(&input.publish_var), is_true(&input.images_var))
+        (
+            is_true(&input.publish_var),
+            is_true(&input.images_var),
+            is_true(&input.mac_app_var),
+        )
     };
     let publish = want_publish && is_tag;
     if want_publish && !is_tag {
@@ -778,9 +838,20 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
     if want_images && !publish {
         notes.push("images need publish to be on, so they are off".into());
     }
+    if !mac_app {
+        notes.push("the Mac app is not signed yet, so this run builds none and no cask".into());
+    }
+    let desktop = DESKTOP_JOBS
+        .iter()
+        .filter(|job| mac_app || job.os != "macos")
+        .copied()
+        .collect();
     Ok(Gate {
         publish,
         images,
+        mac_app,
+        prerelease: version.contains('-'),
+        desktop,
         version,
         sha: input.sha.clone(),
         notes,
@@ -807,18 +878,33 @@ pub fn run_check(archive: &Path, kind: Option<&str>, root: &Path) -> Result<i32>
     Ok(0)
 }
 
+/// The outputs of the `plan` job of `release.yml`, one `key=value` line each.
+///
+/// # Errors
+/// When the desktop jobs cannot be written as JSON.
+pub fn gate_lines(g: &Gate) -> Result<Vec<String>> {
+    Ok(vec![
+        format!("publish={}", g.publish),
+        format!("images={}", g.images),
+        format!("mac_app={}", g.mac_app),
+        format!("prerelease={}", g.prerelease),
+        format!("version={}", g.version),
+        format!("sha={}", g.sha),
+        format!("desktop={}", serde_json::to_string(&g.desktop)?),
+    ])
+}
+
 /// CLI entry of `release-gate`.
 ///
 /// # Errors
-/// As [`release_gate`].
+/// As [`release_gate`] and [`gate_lines`].
 pub fn run_gate(input: &GateInput) -> Result<i32> {
     let g = release_gate(input)?;
     for n in &g.notes {
         eprintln!("note: {n}");
     }
-    println!("publish={}", g.publish);
-    println!("images={}", g.images);
-    println!("version={}", g.version);
-    println!("sha={}", g.sha);
+    for line in gate_lines(&g)? {
+        println!("{line}");
+    }
     Ok(0)
 }

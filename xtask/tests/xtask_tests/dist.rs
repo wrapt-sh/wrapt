@@ -700,6 +700,7 @@ fn gate(
         publish_var: o(publish_var),
         images_var: o(images_var),
         sha: "0123abcdef".into(),
+        ..GateInput::default()
     })
 }
 
@@ -1010,6 +1011,129 @@ fn gate_dispatch_from_a_tag() {
     assert!(e.contains("1.2.4") && e.contains("1.2.3"), "{e}");
 }
 
+/// The Mac app is not signed yet, so no run builds one unless its own switch asks for it: the
+/// files of a run on a public repository can be downloaded by anybody who is signed in.
+#[test]
+fn gate_leaves_the_mac_app_out_unless_its_switch_is_on() {
+    let run = |event: &str, input: Option<&str>, var: Option<&str>| {
+        release_gate(&GateInput {
+            event: event.into(),
+            ref_type: "tag".into(),
+            ref_name: "v1.2.3".into(),
+            // Publishing everything else does not turn the Mac app on.
+            publish_input: Some("true".into()),
+            images_input: Some("true".into()),
+            publish_var: Some("true".into()),
+            images_var: Some("true".into()),
+            mac_app_input: input.map(str::to_string),
+            mac_app_var: var.map(str::to_string),
+            sha: "0123abcdef".into(),
+            ..GateInput::default()
+        })
+        .expect("gate")
+    };
+    let targets = |g: &xtask::dist::Gate| g.desktop.iter().map(|d| d.target).collect::<Vec<_>>();
+    let others = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+    for off in [
+        run("push", None, None),
+        run("push", None, Some("")),
+        run("push", None, Some("TRUE")),
+        // A tag push reads the variable, a dispatch the input.
+        run("push", Some("true"), None),
+        run("workflow_dispatch", None, None),
+        run("workflow_dispatch", Some("false"), None),
+        run("workflow_dispatch", None, Some("true")),
+    ] {
+        assert!(off.publish && off.images && !off.mac_app);
+        assert_eq!(targets(&off), others);
+    }
+    for on in [
+        run("push", None, Some("true")),
+        run("workflow_dispatch", Some("true"), None),
+    ] {
+        assert!(on.mac_app);
+        assert_eq!(
+            targets(&on),
+            [
+                "aarch64-apple-darwin",
+                "x86_64-apple-darwin",
+                "x86_64-unknown-linux-gnu",
+                "x86_64-pc-windows-msvc"
+            ]
+        );
+    }
+}
+
+/// The switch works without publishing too: that is how somebody tries the Mac bundles.
+#[test]
+fn gate_builds_the_mac_app_on_a_branch_when_asked() {
+    let g = release_gate(&GateInput {
+        event: "workflow_dispatch".into(),
+        ref_type: "branch".into(),
+        ref_name: "main".into(),
+        version_input: Some("1.2.3".into()),
+        mac_app_input: Some("true".into()),
+        sha: "0123abcdef".into(),
+        ..GateInput::default()
+    })
+    .expect("gate");
+    assert!(g.mac_app && !g.publish);
+    assert_eq!(g.desktop.len(), 4);
+}
+
+#[test]
+fn gate_marks_a_version_with_a_suffix_as_a_test_version() {
+    let prerelease = |tag: &str| {
+        release_gate(&GateInput {
+            event: "push".into(),
+            ref_type: "tag".into(),
+            ref_name: tag.into(),
+            sha: "0123abcdef".into(),
+            ..GateInput::default()
+        })
+        .expect("gate")
+        .prerelease
+    };
+    assert!(prerelease("v0.1.0-rc.1"));
+    assert!(!prerelease("v0.1.0"));
+}
+
+/// What the workflow reads: one `key=value` line each, the desktop jobs as JSON on one line.
+#[test]
+fn gate_prints_one_line_per_output() {
+    let g = release_gate(&GateInput {
+        event: "push".into(),
+        ref_type: "tag".into(),
+        ref_name: "v1.2.3-rc.1".into(),
+        publish_var: Some("true".into()),
+        sha: "0123abcdef".into(),
+        ..GateInput::default()
+    })
+    .expect("gate");
+    let lines = xtask::dist::gate_lines(&g).expect("lines");
+    assert_eq!(
+        lines[..6],
+        [
+            "publish=true",
+            "images=false",
+            "mac_app=false",
+            "prerelease=true",
+            "version=1.2.3-rc.1",
+            "sha=0123abcdef",
+        ]
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(lines[6].strip_prefix("desktop=").expect("desktop")).expect("json");
+    assert_eq!(
+        json,
+        serde_json::json!([
+            { "runner": "ubuntu-24.04", "target": "x86_64-unknown-linux-gnu", "os": "linux", "bundles": "deb,appimage" },
+            { "runner": "windows-latest", "target": "x86_64-pc-windows-msvc", "os": "windows", "bundles": "nsis" },
+        ])
+    );
+    assert_eq!(lines.len(), 7);
+}
+
 #[test]
 fn gate_rejects_bad_tags_and_shas() {
     for t in ["1.2.3", "v1.2", "vlatest", "release-1", "v"] {
@@ -1122,6 +1246,69 @@ fn release_publishing_jobs_are_gated_by_the_plan() {
     assert!(text.contains("--verify-tag"));
     assert!(
         !text.contains("secrets.") && !text.contains("github.token") || !text.contains("secrets.")
+    );
+}
+
+/// Which desktop apps a run builds is the gate's answer, and the cask, which only names the Mac
+/// app, is rendered and attached with the Mac app alone.
+#[test]
+fn release_builds_the_mac_app_only_when_the_gate_says_so() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let body = |name: &str| &jobs.iter().find(|(n, _)| n == name).expect(name).1;
+    assert!(body("plan").contains("desktop: ${{ steps.gate.outputs.desktop }}"));
+    assert!(body("plan").contains("MAC_APP_VAR: ${{ vars.RELEASE_MAC_APP_ENABLED }}"));
+    let desktop = body("desktop");
+    assert!(desktop.contains("include: ${{ fromJSON(needs.plan.outputs.desktop) }}"));
+    assert!(!desktop.contains("-apple-darwin"), "a target of its own");
+
+    // The job itself is never skipped: GitHub would then skip every job after it, and the images
+    // would get no version tag.
+    let cask = body("cask");
+    assert!(!cask.lines().any(|l| l.starts_with("    if:")));
+    let on = "if: needs.plan.outputs.mac_app == 'true'";
+    let steps = cask.matches("\n      - ").count();
+    assert_eq!(cask.matches(on).count(), steps, "every step has the switch");
+    let publish = body("publish");
+    let step = publish
+        .split("\n      - ")
+        .find(|s| s.contains("name: cask"))
+        .expect("the cask step");
+    assert!(step.contains(on), "{step}");
+}
+
+/// The release stays a draft until a maintainer has checked it, and a version such as
+/// `0.1.0-rc.1` never becomes the latest one, which the installers download.
+#[test]
+fn release_is_a_draft_and_a_test_version_is_marked() {
+    let text = workflow("release.yml");
+    let create = text
+        .split("gh release create")
+        .nth(1)
+        .expect("create")
+        .lines()
+        .next()
+        .expect("line");
+    assert!(
+        create.contains("--draft") && create.contains("--verify-tag"),
+        "{create}"
+    );
+    assert!(text.contains("PRERELEASE: ${{ needs.plan.outputs.prerelease }}"));
+    assert!(text.contains("flags+=(--prerelease)"));
+}
+
+/// The web image holds files only, but Docker on an Arm machine refuses an image that names
+/// another processor: "no matching manifest for linux/arm64".
+#[test]
+fn release_publishes_the_web_image_for_both_processors() {
+    let text = workflow("release.yml");
+    let step = text
+        .split("\n      - ")
+        .find(|s| s.contains("target: harness-web"))
+        .expect("web image step");
+    assert!(
+        step.contains("platforms: linux/amd64,linux/arm64\n"),
+        "{step}"
     );
 }
 

@@ -7,10 +7,14 @@ name: release
 #                            attach the archives to a GitHub Release
 #   RELEASE_IMAGES_ENABLED   repository variable (tag push) or the `images` input (dispatch):
 #                            also push the public images to GHCR (needs publish)
-# Both default to off. Never turn them on before the rename to Wrapt (BS2), ADR-0114's
-# publication prerequisites and, for images, OS1c-2 and OS1c-3 have landed. The decision logic is
-# `cargo xtask release-gate` (the `plan` job); every other job reads only its outputs. Publishing
-# needs a tag `v<version>`; a dispatch from a branch builds and checks but never publishes.
+#   RELEASE_MAC_APP_ENABLED  repository variable (tag push) or the `mac_app` input (dispatch):
+#                            also build the Mac app and its Homebrew cask. Off until the app is
+#                            signed: the artifacts of a run on a public repository can be
+#                            downloaded by anybody who is signed in to GitHub, published or not
+# All default to off. The decision logic is `cargo xtask release-gate` (the `plan` job); every other
+# job reads only its outputs. Publishing needs a tag `v<version>`; a dispatch from a branch builds
+# and checks but never publishes. The GitHub Release is made as a draft: a maintainer checks it and
+# makes it public, which is also the moment the installers' "latest" address moves to it.
 #
 # With the switches off the run builds every archive, checks its layout and checksum
 # (`cargo xtask dist-check`) and keeps the archives as workflow artifacts for 14 days. Credentials:
@@ -35,6 +39,11 @@ on:
         required: false
         type: boolean
         default: false
+      mac_app:
+        description: Also build the unsigned Mac app and its cask (anybody signed in to GitHub can download the files of this run)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,6 +63,9 @@ jobs:
     outputs:
       publish: ${{ steps.gate.outputs.publish }}
       images: ${{ steps.gate.outputs.images }}
+      mac_app: ${{ steps.gate.outputs.mac_app }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
+      desktop: ${{ steps.gate.outputs.desktop }}
       version: ${{ steps.gate.outputs.version }}
       sha: ${{ steps.gate.outputs.sha }}
     steps:
@@ -77,12 +89,15 @@ jobs:
           IMAGES_INPUT: ${{ inputs.images }}
           PUBLISH_VAR: ${{ vars.RELEASE_PUBLISH_ENABLED }}
           IMAGES_VAR: ${{ vars.RELEASE_IMAGES_ENABLED }}
+          MAC_APP_INPUT: ${{ inputs.mac_app }}
+          MAC_APP_VAR: ${{ vars.RELEASE_MAC_APP_ENABLED }}
         run: |
           set -euo pipefail
           cargo xtask release-gate \
             --event "$EVENT" --ref-type "$REF_TYPE" --ref-name "$REF_NAME" --sha "$SHA" \
             --version-input "$VERSION_INPUT" --publish-input "$PUBLISH_INPUT" \
             --images-input "$IMAGES_INPUT" --publish-var "$PUBLISH_VAR" --images-var "$IMAGES_VAR" \
+            --mac-app-input "$MAC_APP_INPUT" --mac-app-var "$MAC_APP_VAR" \
             | tee -a "$GITHUB_OUTPUT"
 
   # The web app and the two browser bundles the collector serves, built once (the Dockerfile's
@@ -189,7 +204,8 @@ jobs:
   # server and the runner resources assembled from this run's archives; the Windows bundle carries
   # the shell alone and runs no xtask (xtask does not compile on Windows). The bundles are renamed
   # wrapt-desktop-<version>-<target>.<ext> with a .sha256 file each; `checksums` folds them into
-  # SHA256SUMS and `publish` (off by default) is the only job that uploads them.
+  # SHA256SUMS and `publish` (off by default) attaches them to the release. Which bundles there are
+  # is the gate's answer (DESKTOP_JOBS in xtask/src/dist.rs): the Mac app only with its own switch.
   desktop:
     needs: [plan, archives]
     runs-on: ${{ matrix.runner }}
@@ -197,11 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { runner: macos-15, target: aarch64-apple-darwin, os: macos, bundles: dmg }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin, os: macos, bundles: dmg }
-          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu, os: linux, bundles: "deb,appimage" }
-          - { runner: windows-latest, target: x86_64-pc-windows-msvc, os: windows, bundles: nsis }
+        include: ${{ fromJSON(needs.plan.outputs.desktop) }}
     defaults:
       run:
         shell: bash
@@ -374,26 +386,33 @@ jobs:
           if-no-files-found: error
 
   # The Homebrew cask for the macOS bundles, rendered from the final SHA256SUMS. Publishing it to a
-  # tap is off; it is attached to the release like the archives.
+  # tap is off; it is attached to the release like the archives. Without the Mac app its steps do
+  # nothing. The switch is on the steps, because GitHub skips every job that comes after a skipped
+  # one, and `images-manifest` would then give the images no version tag.
   cask:
     needs: [plan, checksums]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.plan.outputs.mac_app == 'true'
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - name: Install toolchain from rust-toolchain.toml
+        if: needs.plan.outputs.mac_app == 'true'
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: needs.plan.outputs.mac_app == 'true'
         with:
           save-if: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.mac_app == 'true'
         with:
           name: SHA256SUMS
           path: release-out
       - name: Render the cask
+        if: needs.plan.outputs.mac_app == 'true'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
@@ -402,6 +421,7 @@ jobs:
           cargo xtask cask --version "$VERSION" --sums release-out/SHA256SUMS --out dist/wrapt.rb
           cat dist/wrapt.rb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.plan.outputs.mac_app == 'true'
         with:
           name: cask
           path: dist/wrapt.rb
@@ -428,6 +448,7 @@ jobs:
           merge-multiple: true
           path: release-out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.mac_app == 'true'
         with:
           name: cask
           path: release-out
@@ -440,14 +461,19 @@ jobs:
           name: SHA256SUMS
           path: release-out
       # --verify-tag: the release attaches to the tag that was built; gh never creates the tag.
-      - name: Create the GitHub Release
+      # A draft, because the images and their sources are not there yet: until a maintainer makes it
+      # public, nobody is sent to files whose server cannot start (docs/releasing.md).
+      - name: Create the GitHub Release as a draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes release-out/*
+          flags=()
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --draft --verify-tag "${flags[@]}" --title "$TAG" --generate-notes release-out/*
 
   images:
     if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
@@ -479,7 +505,6 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: |
-          # The public name moves with the rename to Wrapt (BS2).
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "server=ghcr.io/$owner/wrapt" >> "$GITHUB_OUTPUT"
           echo "web=ghcr.io/$owner/wrapt-web" >> "$GITHUB_OUTPUT"
@@ -515,7 +540,8 @@ jobs:
             GIT_SHA=${{ needs.plan.outputs.sha }}
             RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           outputs: type=image,name=${{ steps.names.outputs.dbt }},push-by-digest=true,name-canonical=true,push=true
-      # The web image is only files, so one platform is enough.
+      # The web image is only files, the same for both processors, so one machine makes both. Both have
+      # to be named: Docker on an Arm machine refuses an image that names only the other one.
       - name: Push the web image
         if: matrix.suffix == 'amd64'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -523,7 +549,7 @@ jobs:
           context: .
           file: images/harness/Dockerfile
           target: harness-web
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           build-args: HARNESS_RELEASE=${{ needs.plan.outputs.version }}
           tags: ${{ steps.names.outputs.web }}:${{ needs.plan.outputs.version }}
           push: true
