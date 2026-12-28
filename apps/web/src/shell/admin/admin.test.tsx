@@ -369,7 +369,9 @@ describe('Admin › Users', () => {
     // The list was invalidated and fetched again after the write.
     await waitFor(() => {
       expect(
-        requests.filter((r) => r.method === 'GET' && r.url.endsWith('/admin/users')),
+        requests.filter(
+          (r) => r.method === 'GET' && new URL(r.url).pathname.endsWith('/admin/users'),
+        ),
       ).toHaveLength(2);
     });
   });
