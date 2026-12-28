@@ -654,6 +654,32 @@ fn images_are_pinned_to_the_version_and_never_latest() {
     );
 }
 
+/// Docker mounts an image only when it creates a container. After a restart of the computer the mount
+/// of a container that Docker starts again is an empty folder, so the server has a copy in a volume.
+#[test]
+fn the_server_survives_a_restart_of_the_computer_without_its_image_mount() {
+    let text = compose();
+    let service = |name: &str| {
+        text.split(&format!("\n  {name}:\n"))
+            .nth(1)
+            .unwrap()
+            .lines()
+            .take_while(|l| l.is_empty() || l.starts_with("    ") || l.starts_with("  #"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let server = service("server");
+    assert!(server.contains("- web-data:/app/dist:ro"), "{server}");
+    assert!(!server.contains("type: image"), "{server}");
+    let init = service("volumes-init");
+    assert!(
+        init.contains("type: image") && init.contains("- web-data:/dist"),
+        "{init}"
+    );
+    // This service runs again with every `wrapt server up`, also when its own mount is empty.
+    assert!(init.contains("[ ! -f /web/index.html ]"), "{init}");
+}
+
 #[test]
 fn every_wrapt_variable_in_the_file_is_documented_in_the_example() {
     let text = compose();

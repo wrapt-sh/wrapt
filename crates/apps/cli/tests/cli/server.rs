@@ -343,17 +343,17 @@ fn link(port: u16) -> String {
     format!("http://localhost:{port}/setup#token=tok-fictional-1")
 }
 
-/// What `docker compose config --format json` prints: the parts the upgrade reads. The web app is
-/// an image volume of the server, and `docker compose pull` leaves those out.
+/// What `docker compose config --format json` prints: the parts the upgrade reads. The image of the
+/// web app is mounted as a volume, and `docker compose pull` leaves those out.
 const CONFIG_JSON: &str = r#"{
   "name": "workplace",
   "services": {
     "postgres": { "image": "postgres:17.11", "volumes": [
       { "type": "volume", "source": "postgres-data", "target": "/var/lib/postgresql/data" } ] },
     "server": { "image": "registry.example/wrapt:new", "volumes": [
-      { "type": "volume", "source": "files-data", "target": "/var/lib/wrapt/files" },
-      { "type": "image", "source": "registry.example/wrapt-web:new", "target": "/app/dist", "read_only": true } ] },
-    "volumes-init": { "image": "registry.example/wrapt:new" }
+      { "type": "volume", "source": "files-data", "target": "/var/lib/wrapt/files" } ] },
+    "volumes-init": { "image": "registry.example/wrapt:new", "volumes": [
+      { "type": "image", "source": "registry.example/wrapt-web:new", "target": "/web", "read_only": true } ] }
   }
 }"#;
 
@@ -1351,7 +1351,7 @@ async fn a_pull_failure_leaves_env_alone_and_keeps_the_dump() {
     assert_eq!(backups(&fx).len(), 2);
 }
 
-/// `docker compose pull` does not fetch the web app, which is an image volume. Without a pull of its
+/// `docker compose pull` does not fetch the web app, which is mounted. Without a pull of its
 /// own a missing web image showed only at the restart, after the new version was written down.
 #[tokio::test]
 async fn a_missing_web_image_stops_the_upgrade_before_anything_changes() {
