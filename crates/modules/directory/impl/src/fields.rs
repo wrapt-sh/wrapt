@@ -85,20 +85,11 @@ impl Reader {
         if !writes {
             return Err(Denied::Forbidden("The plugin needs directory:write."));
         }
-        let provides = self
-            .extensions
-            .installed(cx)
-            .await?
-            .into_iter()
-            .find(|e| e.plugin == plugin && e.enabled)
-            .map(|e| e.provides)
-            .unwrap_or_default();
-
         let mut tx = Tx::begin(&self.db, SCHEMA, cx)
             .await
             .map_err(|e| crate::writes::db_error(&e))?;
         let done = self
-            .set_in(&mut tx, door, cx, plugin, &provides, reference, values)
+            .set_in(&mut tx, door, cx, plugin, reference, values)
             .await;
         let id = match done {
             Ok(id) => id,
@@ -122,11 +113,14 @@ impl Reader {
         door: &Door,
         cx: &Ctx,
         plugin: &str,
-        provides: &ProvidesDirectory,
         reference: &str,
         values: &BTreeMap<String, Value>,
     ) -> Result<Uuid, Denied> {
         let failed = |fail: Fail| Denied::Directory(finish(fail));
+        // The plugin stays as it is read here until the commit, so its purge comes after this
+        // write and takes it, or before it and refuses it.
+        self.extensions.hold(tx).await?;
+        let provides = &self.provided(cx, plugin).await?;
         ensure_open(tx).await.map_err(failed)?;
         let target = self.target(tx, cx, reference).await?;
         let held = effective_classes(cx.principal());
@@ -164,6 +158,16 @@ impl Reader {
                 .map_err(|e| failed(e.into()))?;
         }
         Ok(target.id)
+    }
+
+    /// What the calling plugin declares; nothing when its manifest adds nothing.
+    async fn provided(&self, cx: &Ctx, plugin: &str) -> Result<ProvidesDirectory, Denied> {
+        let installed = self.extensions.installed(cx).await?;
+        match installed.into_iter().find(|e| e.plugin == plugin) {
+            Some(e) if e.enabled => Ok(e.provides),
+            Some(_) => Err(Denied::Forbidden("The plugin is not enabled.")),
+            None => Ok(ProvidesDirectory::default()),
+        }
     }
 
     /// The record `reference` names, as far as the caller may read it.

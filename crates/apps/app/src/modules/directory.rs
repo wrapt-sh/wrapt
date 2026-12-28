@@ -142,6 +142,13 @@ struct InstalledExtensions {
 
 #[async_trait::async_trait]
 impl wrapt_directory::ExtensionCatalog for InstalledExtensions {
+    async fn hold(&self, tx: &mut wrapt_db::Tx) -> Result<(), DirectoryError> {
+        self.plugins.hold(tx).await.map_err(|error| {
+            tracing::warn!(%error, "directory: the installed plugins could not be held");
+            DirectoryError::Unavailable
+        })
+    }
+
     async fn installed(
         &self,
         cx: &wrapt_core::Ctx,

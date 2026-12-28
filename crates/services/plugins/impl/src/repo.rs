@@ -106,6 +106,15 @@ pub(crate) async fn lock_installs(tx: &mut Tx) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// The shared side of [`lock_installs`]: whoever holds it keeps every install, transition and purge
+/// out until its transaction ends. It reads no table, so a transaction of any role can take it.
+pub(crate) async fn hold_installs(tx: &mut Tx) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtext('plugins.install'))")
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 /// Every marketplace, first-party first (removed ones included; the caller filters).
 pub(crate) async fn markets(tx: &mut Tx) -> Result<Vec<MarketRow>, sqlx::Error> {
     let sql = format!(

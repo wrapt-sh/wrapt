@@ -261,3 +261,93 @@ async fn a_record_that_is_gone_takes_no_field() {
     }
     assert_eq!(stored(&w).await, 0);
 }
+
+/// Polls until `ready` or until a statement of this database waits for a lock of `locktype`.
+async fn until_waiting(w: &World, locktype: &str, ready: impl Fn() -> bool) {
+    for _ in 0..400 {
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid \
+             WHERE l.locktype = $1 AND NOT l.granted AND a.datname = current_database()",
+        )
+        .bind(locktype)
+        .fetch_one(w.t.test.admin())
+        .await
+        .unwrap();
+        if waiting > 0 || ready() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("nothing waits for a {locktype} lock");
+}
+
+/// A request that found its plugin enabled and is not done yet holds the removal back, so the
+/// purge that follows takes what the request wrote: nothing of the plugin comes back after it.
+#[tokio::test]
+async fn a_purge_leaves_nothing_of_a_request_that_was_under_way() {
+    let w = world(permissions()).await;
+    let token = token(&w).await;
+    let person = ada(&w).await;
+    let admin = support::session_cx(&w.t, support::MAYA, Role::Admin, 0);
+    let plugins = &w.t.app.platform.plugins;
+
+    // The request stops at the person's row, after it checked its plugin.
+    let mut row = w.t.test.admin().begin().await.unwrap();
+    sqlx::query("SELECT id FROM directory.person FOR UPDATE")
+        .execute(&mut *row)
+        .await
+        .unwrap();
+    let purged = std::sync::atomic::AtomicBool::new(false);
+    let done = || purged.load(std::sync::atomic::Ordering::SeqCst);
+    let request = set(&w, &token, &person, json!({"acme-sync.score": 5}));
+    let removal = async {
+        until_waiting(&w, "transactionid", || false).await;
+        plugins.remove(&admin, ID).await.unwrap();
+        plugins.purge(&admin, ID, ID).await.unwrap();
+        purged.store(true, std::sync::atomic::Ordering::SeqCst);
+    };
+    let release = async {
+        until_waiting(&w, "transactionid", || false).await;
+        until_waiting(&w, "advisory", done).await;
+        row.commit().await.unwrap();
+    };
+    let ((status, out), (), ()) = tokio::join!(request, removal, release);
+    assert!(matches!(status, 200 | 403 | 422), "{status}: {out}");
+    assert_eq!(stored(&w).await, 0, "the purge took the field: {status}");
+    let sources: Vec<String> = sqlx::query_scalar("SELECT unnest(sources) FROM directory.person")
+        .fetch_all(w.t.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(sources, ["crm"]);
+}
+
+/// The other order: a removal that is under way is waited for, and then refuses the request.
+#[tokio::test]
+async fn a_request_that_waits_for_the_removal_of_its_plugin_writes_nothing() {
+    let w = world(permissions()).await;
+    let token = token(&w).await;
+    let person = ada(&w).await;
+    let mut removal = w.t.test.admin().begin().await.unwrap();
+    for sql in [
+        "SELECT pg_advisory_xact_lock(hashtext('plugins.install'))",
+        "UPDATE plugins.plugin SET state = 'maintenance' WHERE id = 'acme-sync'",
+    ] {
+        sqlx::query(sql).execute(&mut *removal).await.unwrap();
+    }
+    let answered = std::sync::atomic::AtomicBool::new(false);
+    let request = async {
+        let out = set(&w, &token, &person, json!({"acme-sync.score": 5})).await;
+        answered.store(true, std::sync::atomic::Ordering::SeqCst);
+        out
+    };
+    let commit = async {
+        until_waiting(&w, "advisory", || {
+            answered.load(std::sync::atomic::Ordering::SeqCst)
+        })
+        .await;
+        removal.commit().await.unwrap();
+    };
+    let ((status, out), ()) = tokio::join!(request, commit);
+    assert_eq!(status, 403, "{out}");
+    assert_eq!(stored(&w).await, 0);
+}

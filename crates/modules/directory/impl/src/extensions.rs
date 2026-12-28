@@ -13,6 +13,7 @@ use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
 use wrapt_core::fields::{FieldDef, validate};
 use wrapt_core::{Ctx, FieldError};
+use wrapt_db::Tx;
 use wrapt_directory_api::{
     AssertionMethod, DirectoryError, EntityKind, EntityUpdatedV1, IdentifiedEntity, PlaceIdentifier,
 };
@@ -52,6 +53,16 @@ pub trait ExtensionCatalog: Send + Sync {
     /// # Errors
     /// [`DirectoryError::Unavailable`] when the plugins cannot be read.
     async fn installed(&self, cx: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError>;
+
+    /// Holds the state and the manifest of every plugin as they are until `tx` ends: an upgrade, a
+    /// removal and a purge wait for it, and it waits for one that is under way. What
+    /// [`installed`](Self::installed) answers after it stays true for the transaction.
+    ///
+    /// Call it before `tx` locks a row: a purge holds the plugins while it asks for rows here.
+    ///
+    /// # Errors
+    /// [`DirectoryError::Unavailable`] when the wait takes too long or the database fails.
+    async fn hold(&self, tx: &mut Tx) -> Result<(), DirectoryError>;
 }
 
 /// The declaration's name of a merge entity.

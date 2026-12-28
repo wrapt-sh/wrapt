@@ -316,6 +316,17 @@ impl Plugins {
         Ok(self.deps.catalog.with_installed(&installed))
     }
 
+    /// Holds every plugin as it is until `tx`, a transaction of any module, ends: installs,
+    /// upgrades, state changes and purges wait for it, and it waits for one that is under way.
+    /// What [`installed`](Self::installed) reads afterwards stays true for the transaction. Take it
+    /// before `tx` locks a row: a purge holds the plugins while its handlers lock rows of modules.
+    ///
+    /// # Errors
+    /// A database failure, and a wait longer than the transaction's statement timeout.
+    pub async fn hold(&self, tx: &mut Tx) -> Result<(), PluginsError> {
+        repo::hold_installs(tx).await.map_err(sqlx_err)
+    }
+
     /// Every installed plugin with its state, and the stored manifest of a plugin that is not
     /// first-party (the composition root embeds the others). One read, for what a request asks of
     /// all plugins at once.

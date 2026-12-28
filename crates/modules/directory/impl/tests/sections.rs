@@ -31,6 +31,10 @@ struct Installed;
 
 #[async_trait::async_trait]
 impl ExtensionCatalog for Installed {
+    async fn hold(&self, _: &mut wrapt_db::Tx) -> Result<(), DirectoryError> {
+        Ok(())
+    }
+
     async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
         let plugin = |id: &str, enabled: bool, sections: Value| PluginExtensions {
             plugin: id.to_owned(),
