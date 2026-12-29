@@ -54,6 +54,7 @@ describe('shell/sdk public surface (plan 4.9)', () => {
         'useRefPicker',
         'PeoplePicker',
         'DirectoryMerges',
+        'useContact',
         'Dsec',
         'EYEBROW',
         'Panel',

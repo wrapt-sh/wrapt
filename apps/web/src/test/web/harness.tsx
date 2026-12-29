@@ -39,7 +39,7 @@ export interface Session {
 export let queryClient: QueryClient;
 let layer: DataLayer | undefined;
 let current = 0;
-const ON = ['web.enabled'];
+const ON = ['web.enabled', 'crm.enabled'];
 
 export function setupWebWorld(): void {
   beforeAll(() => {

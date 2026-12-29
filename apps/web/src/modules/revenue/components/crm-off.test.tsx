@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement, ReactNode } from 'react';
 import type { RevenueCustomerRef } from '../types';
 
-const mocks = vi.hoisted(() => ({ asked: [] as string[], crm: true, fetched: [] as string[] }));
+const mocks = vi.hoisted(() => ({
+  asked: [] as string[],
+  crm: true,
+  /** Whether the contact opens for the reader: always with the CRM, else through another plugin. */
+  opens: true,
+  fetched: [] as string[],
+}));
 
 // The install state of the CRM (PL7) and a data layer that records every read it is asked for.
 vi.mock('@/shell/sdk', async (importOriginal) => ({
@@ -13,6 +19,10 @@ vi.mock('@/shell/sdk', async (importOriginal) => ({
     mocks.asked.push(plugin);
     return plugin === 'crm' ? mocks.crm : true;
   },
+  useContact: (refId: string | undefined) => ({
+    opens: refId !== undefined && mocks.opens,
+    name: null,
+  }),
   EntityLink: ({ refId, children }: { refId: string; children: ReactNode }) => (
     <a href={`/entity/${refId}`}>{children}</a>
   ),
@@ -43,6 +53,7 @@ function wrap(ui: ReactElement) {
 beforeEach(() => {
   mocks.asked = [];
   mocks.crm = true;
+  mocks.opens = true;
   mocks.fetched = [];
 });
 
@@ -53,8 +64,22 @@ describe('Revenue company link with the CRM off (PL7)', () => {
     expect(mocks.asked).toContain('crm');
   });
 
-  it('shows the name as plain text and links to nothing while the CRM is not enabled', () => {
+  it('links the name to the panel while the CRM is off and another plugin opens the company', () => {
     mocks.crm = false;
+    wrap(<CompanyLink customer={linked} />);
+    expect(screen.getByRole('link', { name: 'Northwind Example' })).toBeInTheDocument();
+  });
+
+  it('offers no mapping while the CRM is off', () => {
+    mocks.crm = false;
+    wrap(<CompanyLink customer={{ ...linked, company: null }} />);
+    expect(screen.getByText('–')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('shows the name as plain text while the CRM is off and nothing else opens the company', () => {
+    mocks.crm = false;
+    mocks.opens = false;
     wrap(<CompanyLink customer={linked} />);
     expect(screen.getByText('Northwind Example')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();

@@ -40,7 +40,7 @@ export interface Session {
 export let queryClient: QueryClient;
 let layer: DataLayer | undefined;
 let current = 0;
-const ON = ['product.enabled'];
+const ON = ['product.enabled', 'crm.enabled'];
 
 export function setupProductWorld(): void {
   beforeAll(() => {

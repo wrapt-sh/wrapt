@@ -1,6 +1,6 @@
 import { Button } from '@wrapt/ui';
 import { useId } from 'react';
-import { EntityChip, usePluginEnabled } from '@/shell/sdk';
+import { EntityChip, useContact, usePluginEnabled } from '@/shell/sdk';
 import { relationshipLabel } from '../format';
 import { useMeetingWrites } from '../hooks/useMeetingWrites';
 import { companiesOf, type MeetingDetail } from '../types';
@@ -71,10 +71,19 @@ function CrmPrompt({
 
 const NOT_ALLOWED = 'Only the meeting owner or an admin can decide this.';
 
+/** A company as a chip where it opens for the reader (the CRM, or its panel), else its name. */
+function Company({ refId, name }: { refId: string; name: string }) {
+  const { opens } = useContact(refId);
+  return opens ? (
+    <EntityChip refId={refId} title={name} className="min-w-0" />
+  ) : (
+    <span className="min-w-0 truncate text-sm">{name}</span>
+  );
+}
+
 /**
- * The Customer section's rows: each CRM company with its relationship, then the "Add to CRM"
- * prompts. Companies are plain names and there are no prompts while the CRM plugin is not enabled
- * (PL7): a chip would link to a CRM page that does not exist.
+ * The Customer section's rows: each company with its relationship, then the "Add to CRM" prompts.
+ * There are no prompts while the CRM plugin is not enabled (PL7).
  */
 export function CustomerList({ meeting }: { meeting: MeetingDetail }) {
   const crm = usePluginEnabled('crm');
@@ -84,11 +93,7 @@ export function CustomerList({ meeting }: { meeting: MeetingDetail }) {
     <div className="flex flex-col gap-1.75">
       {companies.map((c) => (
         <div key={c.ref || c.name} className="flex min-w-0 items-center gap-2">
-          {c.ref && crm ? (
-            <EntityChip refId={c.ref} title={c.name} className="min-w-0" />
-          ) : (
-            <span className="min-w-0 truncate text-sm">{c.name}</span>
-          )}
+          <Company refId={c.ref} name={c.name} />
           <span className="ml-auto text-sm whitespace-nowrap text-fg-3">
             {relationshipLabel(c.relationship)}
           </span>

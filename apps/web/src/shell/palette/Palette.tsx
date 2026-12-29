@@ -26,6 +26,7 @@ import {
 import { useStore } from 'zustand';
 import { useAskAvailability } from '../ask/availability';
 import { useAskOverlayStore } from '../ask/overlay-store';
+import { CONTACT_KINDS } from '../directory/contact-home';
 import { announce } from '../frame/announcer';
 import { visibleKinds } from '../gating';
 import { useShortcut, useShortcutScope, useShortcutState, useShortcuts } from '../keyboard/hooks';
@@ -192,13 +193,17 @@ export default function Palette({ onClose, container }: PaletteProps) {
     }),
   );
   const lookup = useSyncExternalStore(lookups.subscribe, lookups.getSnapshot);
+  /** What entity search asks for: the kinds of the visible modules, and contacts always. */
+  const allowedKinds = useMemo(
+    () => [
+      ...new Set([...visibleKinds(entityModules, { role: user.role, features }), ...CONTACT_KINDS]),
+    ],
+    [entityModules, user.role, features],
+  );
   // Read by the lookups when a search starts; set in the same commit that rendered the scope.
   useLayoutEffect(() => {
-    lookups.configure({
-      kinds: visibleKinds(entityModules, { role: user.role, features }),
-      project: projectParam,
-    });
-  }, [lookups, entityModules, user.role, features, projectParam]);
+    lookups.configure({ kinds: allowedKinds, project: projectParam });
+  }, [lookups, allowedKinds, projectParam]);
   useEffect(() => {
     mounted.current = true;
     lookups.start();
@@ -262,10 +267,6 @@ export default function Palette({ onClose, container }: PaletteProps) {
   );
 
   // --- what the palette can run -----------------------------------------------------------
-  const allowedKinds = useMemo(
-    () => visibleKinds(entityModules, { role: user.role, features }),
-    [entityModules, user.role, features],
-  );
   /** The root commands from the live sources: globals, the visible modules', and `useCommand`'s. */
   const readSources = useCallback(
     (): CommandSources => ({

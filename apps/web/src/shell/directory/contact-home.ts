@@ -3,6 +3,9 @@ import { isModuleVisible, type Viewer } from '../gating';
 import type { ResolvedRef } from '../refs/types';
 import type { ModuleRegistry } from '../registry';
 
+/** The search kinds of a contact. They have no module of their own: ⌘K finds them without the CRM. */
+export const CONTACT_KINDS: readonly string[] = ['person', 'company'];
+
 /** Whether `ref` is the key of a contact: a person (`P-214`) or an organization (`C-12`). */
 export function isContactRef(ref: string): boolean {
   const parsed = parseRef(ref);

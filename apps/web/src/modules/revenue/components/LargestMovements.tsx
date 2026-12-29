@@ -1,6 +1,6 @@
 import { cn } from '@wrapt/ui';
 import { Link } from '@tanstack/react-router';
-import { EntityLink, usePluginEnabled } from '@/shell/sdk';
+import { EntityLink, useContact, usePluginEnabled } from '@/shell/sdk';
 import { billingLabel, dayLabel, moneyFull, moneySigned, monthLong } from '../format';
 import type { MovementList, MovementRow, RevenueCustomerRef } from '../types';
 import { Panel, R, Table, TD, TH } from './Panel';
@@ -20,10 +20,11 @@ export function Linked({ row }: { row: MovementRow }) {
 /** A customer's CRM company by name, or "Unmapped → map" to the mapping settings. */
 export function CompanyLink({ customer }: { customer: RevenueCustomerRef }) {
   const company = customer.company;
-  // A CRM company is a CRM page: without the plugin its name is plain text and mapping waits.
+  // Without the CRM the name opens the company's panel, or is plain text, and mapping waits.
   const crm = usePluginEnabled('crm');
-  if (!crm) return <span className="text-fg-3">{company ? company.name : '–'}</span>;
+  const { opens } = useContact(company?.key);
   if (company) {
+    if (!opens) return <span className="text-fg-3">{company.name}</span>;
     return (
       <EntityLink
         refId={company.key}
@@ -33,6 +34,7 @@ export function CompanyLink({ customer }: { customer: RevenueCustomerRef }) {
       </EntityLink>
     );
   }
+  if (!crm) return <span className="text-fg-3">–</span>;
   return (
     <Link
       to="/revenue/settings/$section"

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeetingDetail } from '../types';
 
-const mocks = vi.hoisted(() => ({ asked: [] as string[], crm: true }));
+const mocks = vi.hoisted(() => ({ asked: [] as string[], crm: true, opens: true }));
 
 // The install state of the CRM (PL7): the SDK hook answers from the test, and records what it was
 // asked, so the rail is proven to gate on the `crm` plugin and nothing else.
@@ -11,6 +11,7 @@ vi.mock('@/shell/sdk', () => ({
     mocks.asked.push(plugin);
     return plugin === 'crm' ? mocks.crm : true;
   },
+  useContact: () => ({ opens: mocks.opens, name: null }),
   EntityChip: ({ refId, title }: { refId: string; title?: string }) => (
     <a href={`/entity/${refId}`}>{title}</a>
   ),
@@ -36,6 +37,7 @@ const meeting = {
 beforeEach(() => {
   mocks.asked = [];
   mocks.crm = true;
+  mocks.opens = true;
 });
 
 describe('Meeting details rail with the CRM off (PL7)', () => {
@@ -46,8 +48,16 @@ describe('Meeting details rail with the CRM off (PL7)', () => {
     expect(mocks.asked).toContain('crm');
   });
 
-  it('shows the company as a name and offers no Add to CRM while the CRM is not enabled', () => {
+  it('links the company to its panel while the CRM is off and another plugin opens it', () => {
     mocks.crm = false;
+    render(<CustomerList meeting={meeting} />);
+    expect(screen.getByRole('link', { name: 'Northwind Example' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Add to CRM' })).toBeNull();
+  });
+
+  it('shows the company as a name and offers no Add to CRM while the CRM is off and nothing else opens it', () => {
+    mocks.crm = false;
+    mocks.opens = false;
     render(<CustomerList meeting={meeting} />);
     expect(screen.getByText('Northwind Example')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();

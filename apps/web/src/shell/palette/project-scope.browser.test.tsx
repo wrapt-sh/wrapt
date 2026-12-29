@@ -9,6 +9,8 @@ import {
   setResolution,
 } from '@/shell/projects/store';
 import type { SearchOptions, SearchResponse } from '@/shell/search/types';
+import { createModuleRegistry } from '@/shell/registry';
+import { createFixtureModules } from '@/test/fixtures/modules';
 import { createFixtureServices } from '@/test/fixtures/services';
 import { renderApp } from '@/test/render-app';
 import { usePaletteStore } from './store';
@@ -225,6 +227,48 @@ describe('⌘K project scope (PJ2 D8)', () => {
       expect(calls.length).toBeGreaterThan(0);
     });
     expect(calls.every((c) => c?.project === undefined)).toBe(true);
+  });
+});
+
+describe('people and companies without the CRM', () => {
+  const contact = (ref: string, kind: string, title: string) => ({
+    kind,
+    total_estimate: 1,
+    items: [
+      { ref, kind, title, highlights: { title: [], snippet: [] }, chip: { status: null } } as never,
+    ],
+  });
+
+  it('finds them as plain rows and opens them through /r/', async () => {
+    const { services, calls } = setup({
+      groups: [
+        contact('P-214', 'person', 'Maya Okafor'),
+        contact('C-12', 'company', 'Northwind Trading'),
+        contact('D-1', 'deal', 'Northwind deal'),
+      ],
+    });
+    const off = {
+      ...services,
+      registry: createModuleRegistry(createFixtureModules().filter((m) => m.id !== 'crm')),
+    };
+    const user = userEvent.setup();
+    const { router } = await renderApp('/tasks/T-1', { services: off });
+    const box = await openPalette(user);
+    await user.type(box, 'northwind');
+    const people = await screen.findByRole('group', { name: 'People' });
+    expect(within(people).getByRole('option', { name: /Maya Okafor/ })).toHaveTextContent('P-214');
+    const companies = screen.getByRole('group', { name: 'Companies' });
+    expect(within(companies).getByRole('option', { name: /Northwind Trading/ })).toBeVisible();
+    // A deal is the CRM's alone.
+    expect(screen.queryByRole('option', { name: /Northwind deal/ })).toBeNull();
+    expect(calls.at(-1)?.kinds).toEqual(expect.arrayContaining(['person', 'company']));
+    expect(calls.at(-1)?.kinds).not.toContain('deal');
+    const visited: string[] = [];
+    router.subscribe('onBeforeNavigate', ({ toLocation }) => visited.push(toLocation.pathname));
+    await user.click(within(people).getByRole('option', { name: /Maya Okafor/ }));
+    await waitFor(() => {
+      expect(visited).toContain('/r/P-214');
+    });
   });
 });
 
