@@ -8,7 +8,7 @@ import { runAxe } from '@/test/axe';
 import { createFixtureServices } from '@/test/fixtures/services';
 import { renderApp } from '@/test/render-app';
 import { mockBootstrap } from '../mocks/user';
-import { initProjects, resetProjects } from '../projects/store';
+import { initProjects, resetProjects, setCommittedSlug } from '../projects/store';
 import type { ResolvedRef } from '../refs/types';
 import type { Role } from '../sdk/manifest';
 import type { DirectoryPeek } from './directory-api';
@@ -276,43 +276,69 @@ describe('the panel of a person', () => {
     });
   });
 
-  it('marks a plugin that is off, also when only this project switched it off', async () => {
-    const all = { ...mockBootstrap.projects[0] };
-    initProjects({
-      ...mockBootstrap,
-      isolation: true,
-      projects: [
-        {
-          ...all,
-          id: '019a0000-0000-7000-8000-0000000000a1',
-          slug: 'default',
-          name: 'Default',
-          currency: 'USD',
-          role: 'admin',
-          modules: [{ id: 'crm', enabled: false }],
-        },
-      ],
-    } as never);
-    const { panel } = await show(
+  describe('a plugin that is off', () => {
+    /** Two projects: `alpha`, the page's own, and `beta`; each with or without the CRM. */
+    const world = (crmInAlpha: boolean, crmInBeta: boolean) => {
+      const project = (slug: string, name: string, crm: boolean) => ({
+        ...mockBootstrap.projects[0],
+        id: `p-${slug}`,
+        slug,
+        name,
+        currency: 'USD',
+        role: 'admin',
+        modules: [{ id: 'crm', enabled: crm }],
+      });
+      initProjects({
+        ...mockBootstrap,
+        isolation: true,
+        projects: [project('alpha', 'Alpha', crmInAlpha), project('beta', 'Beta', crmInBeta)],
+      } as never);
+      setCommittedSlug('alpha');
+    };
+    const of = (slug: string) => ({
+      resolved: { project: { id: `p-${slug}`, slug, name: slug } },
+    });
+    const known = (crm = 'enabled') =>
       person({
         known_to: [
-          { plugin: 'crm', name: 'CRM', state: 'enabled' },
+          { plugin: 'crm', name: 'CRM', state: crm },
           { plugin: 'meetings', name: 'Meetings', state: 'maintenance' },
           { plugin: 'web-analytics', name: 'Web Analytics', state: 'enabled' },
         ],
-      }),
-    );
-    expect(
-      await panel.findByText(
-        'Known to CRM, Meetings and Web Analytics · CRM is off · Meetings is off',
-      ),
-    ).toBeVisible();
-    const known = within(await section(panel, 'Known to')).getAllByRole('listitem');
-    expect(known.map((row) => row.textContent)).toEqual([
-      'CRM (off)',
-      'Meetings (off)',
-      'Web Analytics',
-    ]);
+      });
+    const marks = async (panel: Panel) =>
+      within(await section(panel, 'Known to'))
+        .getAllByRole('listitem')
+        .map((row) => row.textContent);
+
+    it('is marked, also when only the project of the contact switched it off', async () => {
+      world(false, true);
+      const { panel } = await show(known(), of('alpha'));
+      expect(
+        await panel.findByText(
+          'Known to CRM, Meetings and Web Analytics · CRM is off · Meetings is off',
+        ),
+      ).toBeVisible();
+      expect(await marks(panel)).toEqual(['CRM (off)', 'Meetings (off)', 'Web Analytics']);
+    });
+
+    it.each([
+      ['off in its own project, on in that of the page', true, false, 'CRM (off)'],
+      ['on in its own project, off in that of the page', false, true, 'CRM'],
+    ])('follows the contact, not the page below: %s', async (_, alpha, beta, crm) => {
+      world(alpha, beta);
+      const { panel } = await show(known(), of('beta'));
+      expect((await marks(panel))[0]).toBe(crm);
+    });
+
+    it.each([
+      ['a project the reader does not have', of('gamma')],
+      ['a project the resolver does not name', {}],
+    ])('is what the instance says for %s', async (_, options) => {
+      world(false, false);
+      const { panel } = await show(known(), options);
+      expect(await marks(panel)).toEqual(['CRM', 'Meetings (off)', 'Web Analytics']);
+    });
   });
 
   it('shows what is hidden and what would open it, never a value', async () => {

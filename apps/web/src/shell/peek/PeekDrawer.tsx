@@ -232,6 +232,7 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
     <ContactPanel
       refId={inPanel.canonical_ref}
       name={headline(peekRef, inPanel)}
+      project={inPanel.project}
       titleProps={titleProps}
       onGone={state.status === 'ready' ? state.refresh : undefined}
     />

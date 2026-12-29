@@ -14,7 +14,7 @@ type Plugins = readonly Pick<Source, 'plugin' | 'name'>[];
 type Attribute = DirectoryPeek['attributes'][number];
 type SectionValue = DirectoryPeek['sections'][number]['fields'][number]['value'];
 
-/** Whether a plugin counts as off here: for the instance, or for the project of the page. */
+/** Whether a plugin counts as off: for the instance, or for the project of the contact. */
 export type IsOff = (plugin: string, state: string) => boolean;
 
 /** The mockup's `.tag`, which may take more than one line. */

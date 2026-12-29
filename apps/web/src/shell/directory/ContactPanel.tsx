@@ -4,11 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EntityChip } from '../entity/EntityChip';
 import { Dsec } from '../parts/Dsec';
-import { pluginOf } from '../plugins/use-plugin-states';
-import { useHiddenModules } from '../projects/current';
+import { pluginOf, usePluginDisabledModules } from '../plugins/use-plugin-states';
+import { useProjectsState } from '../projects/selectors';
 import { useShortcuts, useShortcutScope } from '../keyboard/hooks';
 import { RefStateView } from '../refs/RefStateView';
-import { unavailableRef } from '../refs/types';
+import { unavailableRef, type ResolvedRef } from '../refs/types';
 import type { PeekTitleProps } from '../sdk/manifest';
 import { useShellServices } from '../services';
 import { useCurrentUser } from '../user-hook';
@@ -40,17 +40,29 @@ const reason = (evidence: readonly string[]): string =>
 const and = (names: readonly string[]): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;
 
-/** Off for the instance, as the server says, or every module of the plugin is off in this project. */
-function useIsOff(): IsOff {
+/**
+ * Off for the instance, as the server says, or every module of the plugin is off in the project of
+ * the contact, which need not be the one of the page below. Of a project the reader does not have,
+ * only the instance's word is known.
+ */
+function useIsOff(project: ResolvedRef['project']): IsOff {
   const { registry } = useShellServices();
-  const hidden = useHiddenModules();
+  const { enabled, projects } = useProjectsState();
+  const pluginOff = usePluginDisabledModules();
   return useCallback(
     (plugin, state) => {
       if (state !== 'enabled') return true;
+      const switches = enabled ? projects.find((p) => p.id === project?.id)?.modules : undefined;
       const own = registry.modules.filter((m) => pluginOf(m) === plugin);
-      return own.length > 0 && own.every((m) => hidden.includes(m.id));
+      return (
+        own.length > 0 &&
+        own.every(
+          (m) =>
+            pluginOff.includes(m.id) || switches?.some((s) => s.id === m.id && !s.enabled) === true,
+        )
+      );
     },
-    [registry, hidden],
+    [registry, enabled, projects, project?.id, pluginOff],
   );
 }
 
@@ -86,9 +98,8 @@ const Nothing = ({ children }: { children: string }) => (
 );
 
 /** What the plugins know of a person or an organization, in the order of the mockup. */
-function Contact({ contact }: { contact: DirectoryPeek }) {
+function Contact({ contact, isOff }: { contact: DirectoryPeek; isOff: IsOff }) {
   const admin = useCurrentUser().role === 'admin';
-  const isOff = useIsOff();
   const [undoing, setUndoing] = useState<DirectoryMerge>();
   const [reviewing, setReviewing] = useState<string>();
   const closeDialog = () => {
@@ -245,16 +256,18 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
 export default function ContactPanel({
   refId,
   name,
+  project,
   titleProps,
   onGone,
 }: {
   refId: string;
   name: string;
+  project: ResolvedRef['project'];
   titleProps: PeekTitleProps;
   onGone: (() => void) | undefined;
 }) {
   const peek = useQuery(directoryPeekQuery(refId));
-  const isOff = useIsOff();
+  const isOff = useIsOff(project);
   const missing = peek.isError && toApiError(peek.error).status === 404;
   const contact = missing ? undefined : peek.data;
   const gone = missing || (contact !== undefined && contact.status !== 'active');
@@ -289,7 +302,7 @@ export default function ContactPanel({
         ) : null}
       </div>
       {missing ? <RefStateView resolved={unavailableRef(refId)} level={3} headless /> : null}
-      {contact ? <Contact contact={contact} /> : null}
+      {contact ? <Contact contact={contact} isOff={isOff} /> : null}
       {peek.isPending ? <p className="text-md text-fg-2">Loading…</p> : null}
       {peek.isError && !missing && !contact ? (
         <div role="alert" className="flex flex-col items-start gap-3">
