@@ -143,7 +143,6 @@ async fn get(fx: &Fx, knows: &[Uuid], reference: &str) -> (Value, Vec<(String, V
     let graph = wrapt_graph::Graph::new(wrapt_graph::GraphRegistry::builder().build().unwrap());
     let routes = wrapt_directory::routes(DirectoryHttp::new(DirectoryHttpDeps {
         db: db.clone(),
-        access_module: "crm".to_owned(),
         plugins: Arc::new(Installed),
         extensions: Arc::new(Installed),
         sections: vec![provider("alpha"), provider("beta"), provider("gamma")],
@@ -151,7 +150,6 @@ async fn get(fx: &Fx, knows: &[Uuid], reference: &str) -> (Value, Vec<(String, V
             db,
             graph,
             events.clone(),
-            "crm".to_owned(),
             None,
         )),
         events,

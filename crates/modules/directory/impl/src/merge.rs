@@ -12,9 +12,8 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
-use wrapt_authz::{Action, Resource, Visibility as AuthzVisibility};
 use wrapt_core::Ctx;
-use wrapt_core::principal::{DataClass, PrincipalKind};
+use wrapt_core::principal::PrincipalKind;
 use wrapt_db::{Db, Tx};
 use wrapt_directory_api::{
     DirectoryError, DirectoryMerges, EntityKind, EntityMergedV1, MergeChoices, MergeDone,
@@ -26,6 +25,7 @@ use wrapt_projects_api::{ProjectDirectory, ProjectStatus};
 
 use crate::SCHEMA;
 use crate::openers::{settle, touch_ends};
+use crate::peek::{entities_by_ids, may_merge};
 use crate::writes::{Done, Fail, Who, about, draft, finish, invalid};
 
 /// The window a merge can be undone in (ADR-0126 section 8).
@@ -640,7 +640,6 @@ pub struct DirectoryMerger {
     db: Db,
     graph: Graph,
     events: Events,
-    access_module: String,
     projects: Option<Arc<dyn ProjectDirectory>>,
 }
 
@@ -651,23 +650,20 @@ impl std::fmt::Debug for DirectoryMerger {
 }
 
 impl DirectoryMerger {
-    /// A merger over the platform's handles; `access_module` is the module whose access rules
-    /// decide who may read and write a person or an organization (the CRM's). `projects` is the
-    /// registry that says whether a project is archived (`None`: nothing is looked up); it is
-    /// asked only while project isolation is on, as the CRM does.
+    /// A merger over the platform's handles. `projects` is the registry that says whether a
+    /// project is archived (`None`: nothing is looked up); it is asked only while project
+    /// isolation is on, as the CRM does.
     #[must_use]
     pub fn new(
         db: Db,
         graph: Graph,
         events: Events,
-        access_module: String,
         projects: Option<Arc<dyn ProjectDirectory>>,
     ) -> Self {
         Self {
             db,
             graph,
             events,
-            access_module,
             projects,
         }
     }
@@ -685,7 +681,9 @@ impl DirectoryMerger {
         Ok(())
     }
 
-    /// Administrators only, never an agent; and the caller can write both rows.
+    /// Administrators only, never an agent; and each of the two records opens to the caller
+    /// through a module that they administer ([`may_merge`]). A token that may write a module but
+    /// not administer it is refused, as the CRM's own merge route refuses it (ADR-0126 section 9).
     async fn authorize(
         &self,
         cx: &Ctx,
@@ -693,45 +691,21 @@ impl DirectoryMerger {
         ids: [Uuid; 2],
     ) -> Result<(), DirectoryError> {
         Self::admin_only(cx)?;
-        let p = cx.principal();
-        if !module_admin(p, &self.access_module) {
-            return Err(DirectoryError::Forbidden);
-        }
         let mut tx = Tx::begin(&self.db, SCHEMA, cx)
             .await
             .map_err(|e| db_failure(&e))?;
-        let rows = read_rows(&mut tx, kind, ids, false).await;
+        let rows = entities_by_ids(&mut tx, &ids).await;
         let _ = tx.rollback().await;
-        let rows = rows.map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?;
+        let mut rows = rows.map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?;
+        rows.retain(|r| r.kind == kind);
         if rows.len() != 2 {
             return Err(DirectoryError::NotFound);
         }
+        if !rows.iter().all(|r| may_merge(cx.principal(), r)) {
+            return Err(DirectoryError::Forbidden);
+        }
         for r in &rows {
             writable(self.projects.as_deref(), cx, r.project).await?;
-            let visibility = AuthzVisibility::parse(&r.visibility)
-                .ok_or_else(|| DirectoryError::Internal("visibility".to_owned()))?;
-            let data_class = r
-                .data_class
-                .as_deref()
-                .map(str::parse::<DataClass>)
-                .transpose()
-                .map_err(|_| DirectoryError::Internal("data class".to_owned()))?;
-            let facts = wrapt_authz::ProjectFacts::in_project(r.project);
-            let resource = Resource {
-                id: r.id,
-                module: &self.access_module,
-                visibility,
-                acl_principals: &r.principals,
-                data_class,
-            };
-            for action in [Action::Read, Action::Write] {
-                if !matches!(
-                    wrapt_authz::decide_in_project(p, action, &resource, &facts),
-                    wrapt_authz::ProjectDecision::Allow
-                ) {
-                    return Err(DirectoryError::Forbidden);
-                }
-            }
         }
         Ok(())
     }
@@ -808,24 +782,6 @@ pub(crate) async fn writable(
         }
         _ => Ok(()),
     }
-}
-
-/// Whether `p` may administer `module` (the CRM's, for people and organizations): the module-level
-/// decision the CRM's own merge route takes first, so a token scoped to write the module but not to
-/// administer it cannot merge here what it cannot merge there (ADR-0126 section 9).
-pub(crate) fn module_admin(p: &wrapt_core::principal::Principal, module: &str) -> bool {
-    wrapt_authz::require(
-        p,
-        Action::Admin,
-        &Resource {
-            id: Uuid::nil(),
-            module,
-            visibility: AuthzVisibility::Org,
-            acl_principals: &[],
-            data_class: None,
-        },
-    )
-    .is_ok()
 }
 
 fn db_failure(error: &wrapt_db::DbError) -> DirectoryError {

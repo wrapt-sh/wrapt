@@ -172,13 +172,12 @@ impl Reader {
         reference: &str,
     ) -> Result<Target, Denied> {
         let p = cx.principal();
-        let module = self.module_for(p);
         let failed = |e: sqlx::Error| Denied::Directory(finish(Fail::from(e)));
         if let Some((kind, number)) = parse_ref(reference) {
             let e = row_by_number(c, kind, number)
                 .await
                 .map_err(failed)?
-                .filter(|e| e.status != "erased" && may_read(p, module, e))
+                .filter(|e| e.status != "erased" && may_read(p, e))
                 .ok_or(Denied::NotFound)?;
             match e.status.as_str() {
                 "merged" => return Err(Denied::Gone("merged")),
@@ -195,7 +194,7 @@ impl Reader {
         // the Directory is to the caller, in its project.
         let row = account_by_key(c, reference).await.map_err(finish)?;
         let (id, project) = row.ok_or(Denied::NotFound)?;
-        if !account_readable(p, module, id, project) {
+        if !account_readable(p, id, project) {
             return Err(Denied::NotFound);
         }
         Ok(Target {
@@ -236,19 +235,14 @@ async fn account_by_key(c: &mut PgConnection, key: &str) -> Done<Option<(Uuid, U
     Ok(row.and_then(|(id, project)| Some((id, project?))))
 }
 
-fn account_readable(
-    p: &wrapt_core::principal::Principal,
-    module: &str,
-    id: Uuid,
-    project: Uuid,
-) -> bool {
+fn account_readable(p: &wrapt_core::principal::Principal, id: Uuid, project: Uuid) -> bool {
     matches!(
         wrapt_authz::decide_in_project(
             p,
             wrapt_authz::Action::Read,
             &wrapt_authz::Resource {
                 id,
-                module,
+                module: wrapt_directory_api::MODULE,
                 visibility: wrapt_authz::Visibility::Org,
                 acl_principals: &[],
                 data_class: None,

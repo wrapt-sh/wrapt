@@ -204,7 +204,6 @@ impl Api {
         assert!(late.bind(&jobs));
         let routes = wrapt_directory::routes(DirectoryHttp::new(DirectoryHttpDeps {
             db: db.clone(),
-            access_module: "crm".to_owned(),
             plugins: Arc::new(installed.clone()),
             extensions: Arc::new(installed),
             sections: Vec::new(),
@@ -212,7 +211,6 @@ impl Api {
                 db,
                 w.graph.clone(),
                 w.events.clone(),
-                "crm".to_owned(),
                 None,
             )),
             events: w.events.clone(),

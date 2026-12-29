@@ -14,6 +14,7 @@ use wrapt_plugins_api::PluginState;
 use wrapt_projects_api::DEFAULT_PROJECT_ID;
 
 use crate::merge::{W, force_state, world};
+use crate::merge_plugins::key_of;
 use crate::support::{self, MAYA, TOM, body_json, send};
 
 /// A world with the app's HTTP side and the fixture people holding the personal-data classes (a
@@ -195,6 +196,35 @@ impl Peek {
                 .await
                 .unwrap();
         }
+    }
+
+    /// `plugin` states every address and domain of `entity` too, under `class`.
+    pub(crate) async fn states(&self, entity: Uuid, plugin: &str, class: Option<&str>) {
+        sqlx::query(
+            "INSERT INTO directory.identifier_assertion (id, identifier_id, project_id, \
+             source_plugin, method, data_class) \
+             SELECT gen_random_uuid(), id, project_id, $2, 'form', $3 FROM directory.identifier \
+             WHERE entity_id = $1 AND valid_to IS NULL",
+        )
+        .bind(entity)
+        .bind(plugin)
+        .bind(class)
+        .execute(self.w.t.test.admin())
+        .await
+        .unwrap();
+        for table in ["person", "organization"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE directory.{table} SET sources = array_append(sources, $2) WHERE id = $1"
+            )))
+            .bind(entity)
+            .bind(plugin)
+            .execute(self.w.t.test.admin())
+            .await
+            .unwrap();
+        }
+        wrapt_app::modules::directory::openers::compare(&self.w.t.app.platform)
+            .await
+            .unwrap();
     }
 
     /// A current `works_at` relation asserted by the CRM.
@@ -716,4 +746,110 @@ async fn candidates_do_not_reveal_hidden_evidence() {
         row(&by_name_key)["evidence"],
         json!(["same_organization_and_name"])
     );
+}
+
+/// A contact opens through any plugin that knows it, for a reader of that plugin who holds the
+/// class of what it states, while that plugin is on (ADR-0126 section 9).
+#[tokio::test]
+async fn a_contact_known_to_web_only_opens_without_the_crm() {
+    let p = peek_world().await;
+    let wes = p.w.web_person("web-analytics", "wes@form.example").await;
+    let wes = key_of(&p.w, wes).await;
+    let (ada, ada_id) = p.w.person("Ada Example", "ada@known.example").await;
+    let (both, both_id) = p.w.person("Bea Both", "bea@known.example").await;
+    p.states(both_id, "web-analytics", None).await;
+    let crm = p.member(&["crm.pii"]).await;
+    let web = p
+        .token(TOM, Role::Member, &["web:read", "dc:crm.pii"])
+        .await;
+    let blind = p.token(TOM, Role::Member, &["web:read"]).await;
+    let seen = async |token: &str| {
+        let mut seen = Vec::new();
+        for key in [&ada, &wes, &both] {
+            let path = format!("/api/v1/directory/{key}");
+            let (status, body) = p.get(token, &path).await;
+            assert!([200, 404].contains(&status), "{key}: {body}");
+            seen.push(status == 200);
+        }
+        seen
+    };
+    assert_eq!(seen(&crm).await, [true, false, true]);
+    assert_eq!(seen(&web).await, [false, true, true]);
+    assert_eq!(seen(&blind).await, [false, false, false]);
+    force_state(&p.w.t, "crm", PluginState::Disabled).await;
+    assert_eq!(seen(&crm).await, [false, false, false]);
+    assert_eq!(seen(&web).await, [false, true, true]);
+    let body = p.ok(&web, &both).await;
+    assert!(value_of(&body, "bea@known.example").is_some(), "{body}");
+    let known: Vec<(&str, &str)> = body["known_to"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| (k["plugin"].as_str().unwrap(), k["state"].as_str().unwrap()))
+        .collect();
+    assert_eq!(known, [("crm", "disabled"), ("web-analytics", "enabled")]);
+    force_state(&p.w.t, "crm", PluginState::Enabled).await;
+    force_state(&p.w.t, "web-analytics", PluginState::Disabled).await;
+    assert_eq!(seen(&crm).await, [true, false, true]);
+    assert_eq!(seen(&web).await, [false, false, false]);
+
+    // Nobody knows the contact any more: an administrator in their own session, no token.
+    sqlx::query("UPDATE directory.person SET sources = '{}' WHERE id = $1")
+        .bind(ada_id)
+        .execute(p.w.t.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(seen(&p.admin().await).await, [false, false, true]);
+    let maya = support::sign_in(&p.app, MAYA).await;
+    let path = format!("/api/v1/directory/{ada}");
+    let response = send(&p.app, support::get_with(&path, &maya), None).await;
+    assert_eq!(response.status().as_u16(), 200);
+}
+
+/// The people of an organization, the organization of a person and the possible duplicates are
+/// contacts of their own: each needs a plugin that opens it for the reader.
+#[tokio::test]
+async fn related_people_follow_their_own_sources() {
+    let p = peek_world().await;
+    let (company, company_id) = p.w.company("Shared Works", "shared-works.example").await;
+    let (ada, ada_id) = p.w.person("Sam Same", "sam@crm.example").await;
+    let wes_id = p.w.web_person("web-analytics", "sam@web.example").await;
+    let wes = key_of(&p.w, wes_id).await;
+    sqlx::query("UPDATE directory.person SET display_name = 'Sam Same' WHERE id = $1")
+        .bind(wes_id)
+        .execute(p.w.t.test.admin())
+        .await
+        .unwrap();
+    p.works_at(ada_id, company_id).await;
+    p.works_at_under(wes_id, company_id, "web-analytics", "crm.pii")
+        .await;
+    p.states(company_id, "web-analytics", None).await;
+    let people = async |scopes: &[&str]| {
+        let token = p.token(MAYA, Role::Admin, scopes).await;
+        let body = p.ok(&token, &company).await;
+        let mut keys: Vec<String> = body["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| o["ref"].as_str().unwrap().to_owned())
+            .collect();
+        keys.sort();
+        keys
+    };
+    let mut both = vec![ada.clone(), wes.clone()];
+    both.sort();
+    assert_eq!(people(&["crm:read", "dc:crm.pii"]).await, [ada.clone()]);
+    assert_eq!(people(&["web:read", "dc:crm.pii"]).await, [wes.clone()]);
+    assert_eq!(people(&["crm:read", "web:read", "dc:crm.pii"]).await, both);
+    let duplicates = async |scopes: &[&str]| {
+        let token = p.token(MAYA, Role::Admin, scopes).await;
+        let path = format!("/api/v1/directory/{ada}/candidates");
+        let (status, body) = p.get(&token, &path).await;
+        assert_eq!(status, 200, "{body}");
+        body["candidates"].as_array().unwrap().len()
+    };
+    let crm = &["crm:read", "harness:admin", "dc:crm.pii"];
+    assert_eq!(duplicates(crm).await, 0);
+    let all = &["crm:read", "web:read", "harness:admin", "dc:crm.pii"];
+    assert_eq!(duplicates(all).await, 1);
 }

@@ -112,7 +112,6 @@ pub fn merges(platform: &Platform) -> Arc<dyn wrapt_directory_api::DirectoryMerg
         platform.db.clone(),
         platform.graph.clone(),
         platform.events.clone(),
-        resolve::resolver_config(platform).access_module,
         Some(Arc::new(platform.projects.clone())),
     ))
 }
@@ -612,7 +611,6 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
         wrapt_directory::routes(wrapt_directory::DirectoryHttp::new(
             wrapt_directory::DirectoryHttpDeps {
                 db: p.db.clone(),
-                access_module: resolve::resolver_config(p).access_module,
                 plugins: Arc::new(PluginNames {
                     plugins: p.plugins.clone(),
                     clock: p.clock.clone(),

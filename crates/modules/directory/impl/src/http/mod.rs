@@ -48,9 +48,6 @@ pub struct DirectoryHttp {
 pub struct DirectoryHttpDeps {
     /// The platform's database.
     pub db: Db,
-    /// The module whose access rules apply to people and organizations (the CRM's, as for the
-    /// merges).
-    pub access_module: String,
     /// The plugins' names and states.
     pub plugins: Arc<dyn PluginLabels>,
     /// What the installed plugins add.
@@ -97,7 +94,6 @@ impl DirectoryHttp {
             sources,
             reader: Reader {
                 db: deps.db,
-                access_module: deps.access_module,
                 plugins: deps.plugins,
                 extensions: deps.extensions,
                 sections: deps.sections,
