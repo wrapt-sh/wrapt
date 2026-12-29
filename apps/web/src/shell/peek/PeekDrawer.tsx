@@ -10,7 +10,7 @@ import {
   cn,
 } from '@wrapt/ui';
 import { Check, ChevronRight, Link as LinkIcon, Maximize, X } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { contactHome, isContactRef } from '../directory/contact-home';
 import { ButtonLink, type ButtonLinkProps } from '../frame/ButtonLink';
 import { announce } from '../frame/announcer';
@@ -24,6 +24,8 @@ import { useShellServices } from '../services';
 import { PeekActionsTarget } from './PeekActionsSlot';
 import { PlaceholderPeek } from './PlaceholderPeek';
 import { useResolvedRef } from './use-resolved-ref';
+
+const ContactPanel = lazy(() => import('../directory/ContactPanel'));
 
 export interface PeekDrawerProps {
   /** The ref in `?peek=`. */
@@ -165,9 +167,11 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
   const contact = isContactRef(peekRef);
   const home = contact && readable ? contactHome(readable, ownerVisible) : undefined;
   const hasFullPage = !contact || home === 'crm';
-  const Peek = readable && ownerVisible && home !== 'panel' ? spec?.Peek : undefined;
+  const inPanel = home === 'panel' ? readable : undefined;
+  const Peek = readable && ownerVisible && !inPanel ? spec?.Peek : undefined;
   const HeaderExtras = Peek ? spec?.PeekHeaderExtras : undefined;
-  const moduleTitle = Boolean(Peek && spec?.peekRendersTitle);
+  // The body draws the title itself, with the props below.
+  const moduleTitle = Boolean(inPanel ?? (Peek && spec?.peekRendersTitle));
   const rail = spec?.peekLayout === 'rail';
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const markOpen = () => performance.mark('peek:open');
@@ -196,10 +200,16 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
   const refKey = showRef && (
     <span className="text-sm font-medium text-fg-3 tabular-nums">{resolved.canonical_ref}</span>
   );
-  const extras = HeaderExtras && (
-    <Suspense fallback={null}>
-      <HeaderExtras refId={peekRef} />
-    </Suspense>
+  const extras = inPanel ? (
+    <span className="inline-flex h-5.5 items-center rounded-sm bg-sunken px-2 text-sm text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
+      {prefix === 'P' ? 'Person' : 'Organization'}
+    </span>
+  ) : (
+    HeaderExtras && (
+      <Suspense fallback={null}>
+        <HeaderExtras refId={peekRef} />
+      </Suspense>
+    )
   );
   const title = !moduleTitle && (
     <DrawerTitle
@@ -212,21 +222,25 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
       {headline(peekRef, resolved)}
     </DrawerTitle>
   );
-  const peek = resolved && Peek && (
+  const titleProps = {
+    id: titleId,
+    ref: bindModuleTitle,
+    tabIndex: -1 as const,
+    onFocus: markOpen,
+  };
+  const body = inPanel ? (
+    <ContactPanel
+      refId={inPanel.canonical_ref}
+      name={headline(peekRef, inPanel)}
+      titleProps={titleProps}
+      onGone={state.status === 'ready' ? state.refresh : undefined}
+    />
+  ) : (
+    resolved && Peek && <Peek refId={peekRef} {...(moduleTitle ? { titleProps } : {})} />
+  );
+  const peek = body && (
     <Suspense fallback={<p className={cn('text-md text-fg-2', rail && 'px-6 py-4.5')}>Loading…</p>}>
-      <Peek
-        refId={peekRef}
-        {...(moduleTitle
-          ? {
-              titleProps: {
-                id: titleId,
-                ref: bindModuleTitle,
-                tabIndex: -1 as const,
-                onFocus: markOpen,
-              },
-            }
-          : {})}
-      />
+      {body}
     </Suspense>
   );
 

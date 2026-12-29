@@ -17,7 +17,12 @@ import {
   type MockSetupScenario,
   type MockWebSetupScenario,
 } from './plugin-setup';
-import { addMockDependentPlugin, addMockFoundationPlugins, addMockServicePlugin } from './plugins';
+import {
+  addMockDependentPlugin,
+  addMockFoundationPlugins,
+  addMockServicePlugin,
+  setMockPluginState,
+} from './plugins';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
 import {
@@ -109,6 +114,8 @@ export function startMockWorker(): Promise<void> {
     // The foundation specs (DR2b): a foundation with dependents; the same switched off.
     if (plugins === 'foundation') addMockFoundationPlugins();
     if (plugins === 'foundation-off') addMockFoundationPlugins(true);
+    // The contact panel's specs: contacts open there while the CRM is off.
+    if (plugins === 'crm-off') setMockPluginState('crm', 'disabled');
     // The service plugin specs (PL8-2): a healthy service with a panel, an unhealthy one, a new one.
     if (plugins === 'service') {
       addMockServicePlugin('acme.scoring');

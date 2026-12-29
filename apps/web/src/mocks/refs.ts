@@ -9,6 +9,7 @@ import { resolveMockAb } from './ab';
 import { resolveMockBoard } from './boards';
 import { resolveMockCampaignRef } from './campaigns';
 import { resolveMockCrmRef } from './crm';
+import { resolveMockContactRef } from './directory';
 import { resolveMockLoop, resolveMockLoopFixtureRef } from './loops';
 import { resolveMockMeeting } from './meetings';
 import { resolveMockNote } from './notes';
@@ -42,7 +43,7 @@ export async function resolveMockRef(ref: string): Promise<ResolvedRefDto | unde
   // The shell's merge fixtures (C-912 into C-7) keep their meaning for the comments tests.
   const crm = Object.hasOwn(MERGED, ref.toUpperCase())
     ? undefined
-    : resolveMockCrmRef(ref, auth.session.userId);
+    : (resolveMockContactRef(ref, auth.user) ?? resolveMockCrmRef(ref, auth.session.userId));
   if (crm) return crm;
   const role = mockState.users.find((u) => u.id === auth.session.userId)?.role ?? auth.user.role;
   const answer = await createMockRefResolver({
@@ -97,10 +98,11 @@ export const refHandlers: HttpHandler[] = [
       const campaign = resolveMockCampaignRef(params.ref, mockUser.user.id);
       if (campaign)
         return HttpResponse.json(campaign, { headers: { 'Cache-Control': 'no-store' } });
-      // The CRM's own `C-`, `P-` and `D-` keys, as the batch resolver above answers them.
+      // `C-`, `P-` and `D-` keys, as the batch resolver above answers them.
       const crm = Object.hasOwn(MERGED, params.ref.toUpperCase())
         ? undefined
-        : resolveMockCrmRef(params.ref, mockUser.user.id);
+        : (resolveMockContactRef(params.ref, mockUser) ??
+          resolveMockCrmRef(params.ref, mockUser.user.id));
       if (crm) return HttpResponse.json(crm, { headers: { 'Cache-Control': 'no-store' } });
       const resolver = createMockRefResolver({
         user: { role, dataClasses: mockUser.dataClasses.map((c) => `dc:${c}`) },

@@ -15,6 +15,9 @@ export interface RefStateViewProps {
   headless?: boolean;
 }
 
+/** The names of modules only the server has: a contact the CRM does not open is the Directory's. */
+const SERVER_MODULES: Readonly<Record<string, string>> = { directory: 'Contacts' };
+
 /**
  * Renders ADR-0008's resolve states exactly as PRD-00 SHL-FR-21 asks, for `/r/`, the placeholder
  * peek and the palette's exact-ref row:
@@ -31,7 +34,9 @@ export function RefStateView({ resolved, level = 2, headless = false }: RefState
   const services = use(ShellServicesContext);
   const Heading = `h${level.toString()}` as 'h1' | 'h2' | 'h3';
   const module = resolved.module
-    ? (services?.registry.get(resolved.module)?.label ?? resolved.module)
+    ? (services?.registry.get(resolved.module)?.label ??
+      SERVER_MODULES[resolved.module] ??
+      resolved.module)
     : null;
   const kind = [module, resolved.entity_type].filter(Boolean).join(' · ');
 

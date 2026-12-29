@@ -12,6 +12,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { newIdempotencyKey } from '@wrapt/api-client/query';
 import { notify } from '@/data/notify';
 import { useUndoMerge, type DirectoryMerge } from './directory-api';
+import type { ContactKind } from './MergeRow';
 import { undoRefusal } from './undo-reasons';
 
 /** "Plugin A, Plugin B was purged": the names joined, with the verb that agrees. */
@@ -43,7 +44,7 @@ export function UndoMergeDialog({
 }: {
   /** The record the merge went into. */
   into: string;
-  kind: 'person' | 'company';
+  kind: ContactKind;
   merge: DirectoryMerge;
   onChanged?: (refs: readonly string[]) => Promise<void>;
   onClose: () => void;
