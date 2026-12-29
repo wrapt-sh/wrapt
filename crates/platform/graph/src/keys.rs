@@ -307,7 +307,7 @@ impl Graph {
         entity_id: Uuid,
         openers: &[Opener],
     ) -> Result<bool, GraphError> {
-        let row = lock_entity(tx, entity_id, Lock::Update)
+        let row = lock_entity(tx, entity_id, Lock::NoKeyUpdate)
             .await?
             .ok_or(GraphError::NotFound)?;
         self.require_row_owner(tx, &row)?;
@@ -339,6 +339,23 @@ impl Graph {
                 .await?;
         }
         Ok(true)
+    }
+
+    /// Holds the contacts `ids` until the transaction ends, before the Directory reads what is
+    /// stated about them for [`set_openers`](Graph::set_openers): another transaction that states
+    /// something about one of them waits here, then reads what this one committed.
+    ///
+    /// One statement, in the order of the ids, as every lock on several entities. `FOR NO KEY
+    /// UPDATE`: a link to the contact waits, a row that only refers to it does not.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn hold_contacts(&self, tx: &mut Tx, ids: &[Uuid]) -> Result<(), GraphError> {
+        sqlx::query("SELECT id FROM graph.entity WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+            .bind(ids)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
     }
 
     /// The stored openers of the live entities among `ids` (`None`: never told). A merged, erased

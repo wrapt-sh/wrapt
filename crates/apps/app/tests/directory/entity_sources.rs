@@ -32,7 +32,7 @@ async fn copy(w: &W, id: Uuid) -> Option<Vec<String>> {
 }
 
 /// Asserts the copies, and that a comparison with the Directory's tables finds nothing to repair.
-async fn open_through(w: &W, wanted: &[(Uuid, &[&str])]) {
+pub(crate) async fn open_through(w: &W, wanted: &[(Uuid, &[&str])]) {
     for (id, openers) in wanted {
         assert_eq!(copy(w, *id).await.unwrap_or_default(), *openers, "{id}");
     }
@@ -57,20 +57,29 @@ async fn announced(w: &W, id: Uuid) -> i64 {
 }
 
 /// Runs `call` with the writer of `plugin` in one transaction of its own.
-async fn as_plugin(w: &W, plugin: &str, call: impl AsyncFnOnce(&dyn DirectoryWrites, &mut Tx)) {
-    let schema = match plugin {
-        "web-analytics" => "web",
-        own => own,
-    };
+pub(crate) async fn as_plugin(
+    w: &W,
+    plugin: &str,
+    call: impl AsyncFnOnce(&dyn DirectoryWrites, &mut Tx),
+) {
+    let mut tx = begin(w, plugin).await;
     let writer = wrapt_app::modules::directory::writer_for(&w.t.app.platform, plugin);
-    let mut tx = Tx::begin(w.t.test.db(), Schema::parse(schema).unwrap(), &w.cx)
-        .await
-        .unwrap();
     call(&*writer, &mut tx).await;
     tx.commit().await.unwrap();
 }
 
-fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
+/// A transaction of `plugin`.
+pub(crate) async fn begin(w: &W, plugin: &str) -> Tx {
+    let schema = match plugin {
+        "web-analytics" => "web",
+        own => own,
+    };
+    Tx::begin(w.t.test.db(), Schema::parse(schema).unwrap(), &w.cx)
+        .await
+        .unwrap()
+}
+
+pub(crate) fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
     AssertIdentifier {
         project_id: DEFAULT_PROJECT_ID,
         entity_id: person,
@@ -85,7 +94,7 @@ fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
     }
 }
 
-fn works_at(person: Uuid, organization: Uuid, class: Option<&str>) -> AssertRelation {
+pub(crate) fn works_at(person: Uuid, organization: Uuid, class: Option<&str>) -> AssertRelation {
     AssertRelation {
         project_id: DEFAULT_PROJECT_ID,
         kind: RelationKind::WorksAt,

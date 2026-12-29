@@ -233,10 +233,20 @@ impl<'a> Who<'a> {
         }
     }
 
-    /// Records that what a plugin states about `entity`, or that it does, may have changed.
+    /// Records that who may open `entity` may have changed: its sources, its class, or what a
+    /// plugin states about it. The transaction then holds the contact to its end, so a call that
+    /// changed none of them does not say so.
     pub(crate) fn touch(&self, entity: Uuid) {
         if let Ok(mut touched) = self.touched.lock() {
             touched.insert(entity);
+        }
+    }
+
+    /// Records that the plugin states something else about `entity` now. What the CRM states
+    /// opens nothing beyond what it opens as a source.
+    pub(crate) fn restated(&self, entity: Uuid) {
+        if self.source != RULE_SOURCE {
+            self.touch(entity);
         }
     }
 
@@ -1170,9 +1180,8 @@ async fn in_own_trash(c: &mut PgConnection, who: &Who<'_>, ids: [Uuid; 2]) -> Do
 /// Adds the plugin to the `sources` of the entity (it can live in any of the three tables), which
 /// it states something about.
 pub(crate) async fn add_source(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> {
-    who.touch(entity);
     for table in ENTITY_TABLES {
-        sqlx::query(AssertSqlSafe(format!(
+        let added = sqlx::query(AssertSqlSafe(format!(
             "UPDATE directory.{table} SET sources = \
              (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(array_append(sources, $2)) s) \
              WHERE id = $1 AND NOT ($2 = ANY(sources))"
@@ -1180,7 +1189,11 @@ pub(crate) async fn add_source(c: &mut PgConnection, who: &Who<'_>, entity: Uuid
         .bind(entity)
         .bind(who.source)
         .execute(&mut *c)
-        .await?;
+        .await?
+        .rows_affected();
+        if added > 0 {
+            who.touch(entity);
+        }
     }
     Ok(())
 }
@@ -1450,19 +1463,29 @@ pub(crate) struct Claim<'a> {
     pub(crate) valid_from: Option<wrapt_core::time::Timestamp>,
 }
 
+/// What [`support`] did to the plugin's assertion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Support {
+    /// The plugin had no current one.
+    New,
+    /// It has another data class now.
+    Reclassed,
+    /// It says what it said, perhaps with other evidence.
+    Same,
+}
+
 /// Adds or refreshes this plugin's current assertion of a subject. A manual assertion is never
-/// replaced by an automatic one; manual replaces automatic. Returns whether the plugin's assertion
-/// is new (it did not have a current one).
+/// replaced by an automatic one; manual replaces automatic.
 pub(crate) async fn support(
     c: &mut PgConnection,
     who: &Who<'_>,
     kind: Subject,
     subject: Uuid,
     claim: &Claim<'_>,
-) -> Done<bool> {
+) -> Done<Support> {
     let (table, column) = (kind.table(), kind.column());
-    let existing: Option<(Uuid, String)> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT id, method FROM directory.{table} \
+    let existing: Option<(Uuid, String, Option<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT id, method, data_class FROM directory.{table} \
          WHERE {column} = $1 AND source_plugin = $2 AND valid_to IS NULL FOR UPDATE"
     )))
     .bind(subject)
@@ -1488,10 +1511,12 @@ pub(crate) async fn support(
             .bind(claim.valid_from)
             .execute(c)
             .await?;
-            return Ok(true);
+            Ok(Support::New)
         }
-        Some((_, current)) if current == "manual" && claim.method != "manual" => {}
-        Some((id, _)) => {
+        Some((_, current, _)) if current == "manual" && claim.method != "manual" => {
+            Ok(Support::Same)
+        }
+        Some((id, _, class)) => {
             sqlx::query(AssertSqlSafe(format!(
                 "UPDATE directory.{table} SET method = $2, confidence = $3, evidence = $4, \
                  asserted_by = $5, data_class = $6 WHERE id = $1 AND \
@@ -1506,9 +1531,13 @@ pub(crate) async fn support(
             .bind(claim.data_class)
             .execute(c)
             .await?;
+            Ok(if class == *claim.data_class {
+                Support::Same
+            } else {
+                Support::Reclassed
+            })
         }
     }
-    Ok(false)
 }
 
 /// Closes this plugin's current assertion of the subject and returns whether it had one and how
@@ -1593,8 +1622,11 @@ pub(crate) async fn assert_identifier(
             .bind(&a.match_key)
             .execute(&mut *c)
             .await?;
-            let new_support = support(c, who, Subject::Identifier, id, &claim).await?;
-            if new_support {
+            let said = support(c, who, Subject::Identifier, id, &claim).await?;
+            if said != Support::Same {
+                who.restated(a.entity_id);
+            }
+            if said == Support::New {
                 identifier_asserted(
                     c,
                     who,
@@ -1624,6 +1656,7 @@ pub(crate) async fn assert_identifier(
             .execute(&mut *c)
             .await?;
             support(c, who, Subject::Identifier, id, &claim).await?;
+            who.restated(a.entity_id);
             identifier_asserted(
                 c,
                 who,
@@ -1718,7 +1751,6 @@ async fn retract_identifier(
     let Some((id, entity)) = owner else {
         return Ok(());
     };
-    who.touch(entity);
     let (had, left) = withdraw(c, who, Subject::Identifier, id).await?;
     if left == 0 {
         sqlx::query("UPDATE directory.identifier SET valid_to = now() WHERE id = $1")
@@ -1727,6 +1759,7 @@ async fn retract_identifier(
             .await?;
     }
     if had {
+        who.restated(entity);
         identifier_retracted(c, who, entity, r.kind.as_str(), id, left == 0).await?;
     }
     Ok(())
@@ -1776,8 +1809,12 @@ pub(crate) async fn assert_relation(
         data_class: &a.data_class,
         valid_from: a.valid_from,
     };
-    let new_support = support(c, who, Subject::Relation, id, &claim).await?;
-    if new_support
+    let said = support(c, who, Subject::Relation, id, &claim).await?;
+    if said != Support::Same {
+        who.restated(a.from_id);
+        who.restated(a.to_id);
+    }
+    if said == Support::New
         && who.emit
         && let Some(about) = about(c, a.from_id).await?
     {
@@ -1813,9 +1850,11 @@ async fn retract_relation(c: &mut PgConnection, who: &Who<'_>, r: &RetractRelati
     .fetch_optional(&mut *c)
     .await?;
     let Some(id) = existing else { return Ok(()) };
-    who.touch(r.from_id);
-    who.touch(r.to_id);
     let (had, left) = withdraw(c, who, Subject::Relation, id).await?;
+    if had {
+        who.restated(r.from_id);
+        who.restated(r.to_id);
+    }
     if left == 0 {
         sqlx::query("UPDATE directory.relation SET valid_to = COALESCE($2, now()) WHERE id = $1")
             .bind(id)
@@ -2172,8 +2211,8 @@ async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity:
     .fetch_all(&mut *c)
     .await?;
     for (from, to) in ends {
-        who.touch(from);
-        who.touch(to);
+        who.restated(from);
+        who.restated(to);
     }
     close_unsupported(c).await?;
     let mut gone = false;
@@ -2532,8 +2571,8 @@ async fn release(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> 
     .fetch_all(&mut *c)
     .await?;
     for (project_id, kind, from_id, to_id) in relations {
-        who.touch(from_id);
-        who.touch(to_id);
+        who.restated(from_id);
+        who.restated(to_id);
         if let Some(kind) = RelationKind::parse(&kind) {
             retract_relation(
                 c,

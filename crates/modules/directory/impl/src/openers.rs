@@ -114,29 +114,31 @@ pub(crate) async fn of(c: &mut PgConnection, ids: &[Uuid]) -> Result<Openers, sq
 /// Writes the openers of `ids` to the graph's copy where it says something else, and returns
 /// them with the number of copies that changed. A contact without a live graph entity has none.
 ///
-/// The openers are read again once the graph's row is locked: a transaction that changed the
-/// same contact and held the lock until then has committed, and what it wrote counts too.
+/// The contacts are held first, also those that turn out not to change: two transactions that
+/// each withdraw one of two statements both see the other's and would both leave the copy as it
+/// is. With the lock the second one reads what the first one committed.
 pub(crate) async fn align(graph: &Graph, tx: &mut Tx, ids: &[Uuid]) -> Done<(Openers, u64)> {
-    let mut openers = of(tx, ids).await?;
-    let copies = graph.openers_of(tx, ids).await?;
+    if ids.is_empty() {
+        return Ok((Openers::new(), 0));
+    }
+    graph.hold_contacts(tx, ids).await?;
+    let openers = of(tx, ids).await?;
     let mut changed = 0;
-    for (id, list) in &mut openers {
-        if copies
-            .get(id)
-            .is_none_or(|copy| copy.as_ref() == Some(list))
-        {
-            continue;
-        }
-        let mut wrote = graph.set_openers(tx, *id, list).await?;
-        if let Some(now) = of(tx, &[*id]).await?.remove(id)
-            && now != *list
-        {
-            wrote |= graph.set_openers(tx, *id, &now).await?;
-            *list = now;
-        }
-        changed += u64::from(wrote);
+    for id in differing(graph, tx, &openers).await? {
+        changed += u64::from(graph.set_openers(tx, id, &openers[&id]).await?);
     }
     Ok((openers, changed))
+}
+
+/// The contacts whose copy in the graph says something else than `openers`.
+async fn differing(graph: &Graph, tx: &mut Tx, openers: &Openers) -> Done<Vec<Uuid>> {
+    let ids: Vec<Uuid> = openers.keys().copied().collect();
+    let copies = graph.openers_of(tx, &ids).await?;
+    Ok(openers
+        .iter()
+        .filter(|(id, list)| copies.get(id).is_some_and(|c| c.as_ref() != Some(*list)))
+        .map(|(id, _)| *id)
+        .collect())
 }
 
 /// Touches both ends of the relations `ids`: a merge or its undo moved what is stated there.
@@ -167,8 +169,8 @@ pub(crate) async fn settle(
     let touched = who.touched();
     let drafts = who.take();
     let mut known = match graph {
-        Some(graph) if !touched.is_empty() => align(graph, tx, &touched).await?.0,
-        _ => Openers::new(),
+        Some(graph) => align(graph, tx, &touched).await?.0,
+        None => Openers::new(),
     };
     let Some(events) = events else {
         return Ok(());
@@ -243,7 +245,11 @@ impl OpenersCheck {
         .fetch_all(&mut **tx)
         .await
         .map_err(Fail::from)?;
-        let (_, changed) = align(&self.graph, tx, &ids).await?;
+        // The comparison states nothing itself, so it holds only the contacts that differ: a
+        // transaction that changes one of the others brings its copy in line.
+        let openers = of(tx, &ids).await?;
+        let differ = differing(&self.graph, tx, &openers).await?;
+        let (_, changed) = align(&self.graph, tx, &differ).await?;
         Ok((ids.last().copied(), changed))
     }
 }
