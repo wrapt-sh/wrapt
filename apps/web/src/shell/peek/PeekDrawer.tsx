@@ -11,6 +11,7 @@ import {
 } from '@wrapt/ui';
 import { Check, ChevronRight, Link as LinkIcon, Maximize, X } from 'lucide-react';
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { contactHome, isContactRef } from '../directory/contact-home';
 import { ButtonLink, type ButtonLinkProps } from '../frame/ButtonLink';
 import { announce } from '../frame/announcer';
 import { isModuleVisible } from '../gating';
@@ -158,10 +159,13 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
   const moduleLabel = owner?.label;
   // `unavailable` and `merged` echo nothing: not even the ref the caller asked for (SHL-FR-21).
   const showRef = resolved !== undefined && resolved.state !== 'unavailable';
-  const Peek =
-    resolved && (resolved.state === 'active' || resolved.state === 'archived') && ownerVisible
-      ? spec?.Peek
-      : undefined;
+  const readable =
+    resolved?.state === 'active' || resolved?.state === 'archived' ? resolved : undefined;
+  // A person or an organization opens in the CRM or in the shell's panel, which has no full page.
+  const contact = isContactRef(peekRef);
+  const home = contact && readable ? contactHome(readable, ownerVisible) : undefined;
+  const hasFullPage = !contact || home === 'crm';
+  const Peek = readable && ownerVisible && home !== 'panel' ? spec?.Peek : undefined;
   const HeaderExtras = Peek ? spec?.PeekHeaderExtras : undefined;
   const moduleTitle = Boolean(Peek && spec?.peekRendersTitle);
   const rail = spec?.peekLayout === 'rail';
@@ -266,15 +270,17 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
             )}
             {refKey}
             <span className="flex-1" />
-            <ButtonLink
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Open full page"
-              title="Open full page"
-              {...fullPage}
-            >
-              <Icon icon={Maximize} size={15} />
-            </ButtonLink>
+            {hasFullPage && (
+              <ButtonLink
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Open full page"
+                title="Open full page"
+                {...fullPage}
+              >
+                <Icon icon={Maximize} size={15} />
+              </ButtonLink>
+            )}
             <Button
               size="icon-sm"
               variant="ghost"
@@ -299,9 +305,11 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
             {refKey}
             {extras}
             <span className="flex-1" />
-            <ButtonLink size="sm" variant="ghost" {...fullPage}>
-              Open full page
-            </ButtonLink>
+            {hasFullPage && (
+              <ButtonLink size="sm" variant="ghost" {...fullPage}>
+                Open full page
+              </ButtonLink>
+            )}
             <Button size="sm" variant="ghost" onClick={copy}>
               {copied ? 'Copied' : 'Copy link'}
             </Button>

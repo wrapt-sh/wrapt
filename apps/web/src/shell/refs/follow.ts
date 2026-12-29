@@ -1,4 +1,5 @@
 import { parseRef, refIdentity } from '@wrapt/api-client/refs';
+import { contactHome, crmVisible, isContactRef } from '../directory/contact-home';
 import type { Viewer } from '../gating';
 import type { ShellServices } from '../services';
 import { navigationAnchors, resolveRefRoute, type RefLocationInput } from './resolve-route';
@@ -70,7 +71,8 @@ export function safeAppUrl(url: string | null, origin: string): URL | undefined 
 /**
  * ADR-0026 `/r/` resolution, steps 1 to 4, as one async function: a known prefix redirects at
  * once; everything else asks the resolver and follows `merged`, aliases and a safe `url`, keeping
- * `t` and the hash. Resolver errors propagate (the route shows Retry).
+ * `t` and the hash. A person or an organization is always asked for: the CRM or the shell's panel
+ * opens it, and the server knows which. Resolver errors propagate (the route shows Retry).
  */
 export async function followRef({
   input,
@@ -87,10 +89,11 @@ export async function followRef({
   let shortcut = undefined as RefOutcome | undefined;
   const route = (at: RefLocationInput) => {
     const first = resolveRefRoute(at, shell.registry, viewer);
-    if (!projectsOn || first.kind !== 'redirect') return first;
+    const contact = isContactRef(at.splat);
+    if ((!projectsOn && !contact) || first.kind !== 'redirect') return first;
     const parsed = parseRef(at.splat);
     if (!parsed.ok) return first;
-    shortcut = first;
+    shortcut = contact ? undefined : first;
     return {
       kind: 'resolve' as const,
       ref: refIdentity(parsed.value),
@@ -139,7 +142,9 @@ export async function followRef({
     }
 
     if (readable) {
-      const url = safeAppUrl(resolved.url, origin);
+      const inPanel =
+        isContactRef(ref) && contactHome(resolved, crmVisible(shell.registry, viewer)) === 'panel';
+      const url = safeAppUrl(inPanel ? `/?peek=${ref}` : resolved.url, origin);
       if (url) {
         const search: Record<string, string | number> = Object.fromEntries(url.searchParams);
         if (t !== undefined) search['t'] = t;
