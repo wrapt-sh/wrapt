@@ -521,9 +521,9 @@ describe('what an administrator and a member see of merges', () => {
     expect(merges.getAllByRole('button', { name: /^Undo/ })).toHaveLength(1);
     const duplicates = within(await section(panel, 'Possible duplicates')).getAllByRole('listitem');
     expect(duplicates.map((row) => row.textContent)).toEqual([
-      'P-301 Maya Okafor · same address',
-      'P-302 Maya Okafor · same organization and name',
-      'P-303 Maya Okafor · same name',
+      'P-301 Maya Okafor · same addressReview merge…',
+      'P-302 Maya Okafor · same organization and nameReview merge…',
+      'P-303 Maya Okafor · same nameReview merge…',
     ]);
     expect(panel.queryByText('Only admins can merge or undo merges.')).toBeNull();
     await user.click(merges.getByRole('button', { name: /^Undo/ }));

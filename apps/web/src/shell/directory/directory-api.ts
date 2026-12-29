@@ -9,9 +9,13 @@ type Json200<T> = T extends { responses: { 200: { content: { 'application/json':
   ? R
   : never;
 
+type Body<T> = T extends { requestBody: { content: { 'application/json': infer B } } } ? B : never;
+
 /** `GET /api/v1/directory/{ref}`: the record as the Directory sees it, with its merges. */
 export type DirectoryPeek = Json200<Paths['/api/v1/directory/{ref}']['get']>;
 export type DirectoryMerge = DirectoryPeek['merges'][number];
+export type MergeBody = Body<Paths['/api/v1/directory/{ref}:merge']['post']>;
+export type MergeDone = Json200<Paths['/api/v1/directory/{ref}:merge']['post']>;
 export type UnmergeDone = Json200<Paths['/api/v1/directory/{ref}:unmerge']['post']>;
 
 /**
@@ -72,5 +76,31 @@ export function useUndoMerge(
     onSettled: async () => {
       await Promise.all([refreshContacts([ref, fromRef]), onChanged?.([ref, fromRef])]);
     },
+  });
+}
+
+/** `POST /api/v1/directory/{ref}:merge`: `body.from` goes into `ref` (admin only). */
+async function mergeDirectory(ref: string, body: MergeBody, key: string): Promise<MergeDone> {
+  return unwrap(
+    await guardedMutationFn(() =>
+      moduleRequest<MergeDone>('POST', '/api/v1/directory/{ref}:merge', {
+        pathParams: { ref },
+        body,
+        idempotencyKey: key,
+      }),
+    )(undefined),
+  );
+}
+
+/**
+ * Merge two contacts. `onMerged` runs before they are read again, so the caller can leave the one
+ * that went; as with an undo, both are read again whatever the answer.
+ */
+export function useMergeContacts(onMerged: (done: MergeDone) => void) {
+  return useMutation({
+    mutationFn: ({ into, body, key }: { into: string; body: MergeBody; key: string }) =>
+      mergeDirectory(into, body, key),
+    onSuccess: onMerged,
+    onSettled: (_done, _error, { into, body }) => refreshContacts([into, body.from]),
   });
 }

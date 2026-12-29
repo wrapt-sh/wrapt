@@ -6,6 +6,7 @@ import { EntityChip } from '../entity/EntityChip';
 import { Dsec } from '../parts/Dsec';
 import { pluginOf } from '../plugins/use-plugin-states';
 import { useHiddenModules } from '../projects/current';
+import { useShortcuts, useShortcutScope } from '../keyboard/hooks';
 import { RefStateView } from '../refs/RefStateView';
 import { unavailableRef } from '../refs/types';
 import type { PeekTitleProps } from '../sdk/manifest';
@@ -22,6 +23,7 @@ import {
   type IsOff,
 } from './contact-parts';
 import { directoryPeekQuery, type DirectoryMerge, type DirectoryPeek } from './directory-api';
+import { MergeContactsDialog } from './MergeContactsDialog';
 import { LINKROW, MergeRow } from './MergeRow';
 import { UndoMergeDialog } from './UndoMergeDialog';
 
@@ -58,6 +60,26 @@ function knownLine(known: DirectoryPeek['known_to'], isOff: IsOff): string {
   return `Known to ${and(known.map((k) => k.name))}${off.join('')}`;
 }
 
+/** While a dialog is open over the drawer, Esc closes the dialog alone. */
+function useDialogEsc(open: boolean, close: () => void): void {
+  const scope = 'overlay:contact-dialog' as const;
+  useShortcutScope(scope, open);
+  useShortcuts(
+    open
+      ? [
+          {
+            id: 'contact-dialog.close',
+            keys: 'esc',
+            scope,
+            group: 'Contact',
+            label: 'Close dialog',
+            run: close,
+          },
+        ]
+      : [],
+  );
+}
+
 const Nothing = ({ children }: { children: string }) => (
   <p className="text-md text-fg-3">{children}</p>
 );
@@ -67,6 +89,12 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
   const admin = useCurrentUser().role === 'admin';
   const isOff = useIsOff();
   const [undoing, setUndoing] = useState<DirectoryMerge>();
+  const [reviewing, setReviewing] = useState<string>();
+  const closeDialog = () => {
+    setUndoing(undefined);
+    setReviewing(undefined);
+  };
+  useDialogEsc(undoing !== undefined || reviewing !== undefined, closeDialog);
   const kind = contact.kind === 'person' ? 'person' : 'organization';
   const { identifiers, relations, accounts, people, merges, candidates, attributes } = contact;
   return (
@@ -146,6 +174,17 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
                     <span className="font-mono">{c.ref}</span> {c.name ? `${c.name} · ` : ''}
                     {reason(c.evidence)}
                   </span>
+                  {contact.can_merge ? (
+                    <Button
+                      size="sm"
+                      aria-label={`Review merge with ${c.ref}`}
+                      onClick={() => {
+                        setReviewing(c.ref);
+                      }}
+                    >
+                      Review merge…
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -180,15 +219,11 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
         </Dsec>
       ) : null}
       {admin ? null : <Nothing>Only admins can merge or undo merges.</Nothing>}
+      {reviewing === undefined ? null : (
+        <MergeContactsDialog contact={contact} otherRef={reviewing} onClose={closeDialog} />
+      )}
       {undoing ? (
-        <UndoMergeDialog
-          into={contact.ref}
-          kind={kind}
-          merge={undoing}
-          onClose={() => {
-            setUndoing(undefined);
-          }}
-        />
+        <UndoMergeDialog into={contact.ref} kind={kind} merge={undoing} onClose={closeDialog} />
       ) : null}
     </>
   );
