@@ -192,6 +192,12 @@ impl std::fmt::Debug for IdentityDeps {
     }
 }
 
+/// Answers which plugins are not enabled for the instance
+/// ([`Principal::sources_off`](wrapt_core::principal::Principal::sources_off)): their ids, or
+/// `None` while that must not be used yet. It must answer from memory: it is asked whenever a
+/// principal is built.
+pub type SourcesOff = Arc<dyn Fn() -> Option<Vec<String>> + Send + Sync>;
+
 /// The identity handle. Cloning is cheap; each clone shares the database, the clock, the sink
 /// and the configuration.
 #[derive(Clone)]
@@ -208,6 +214,7 @@ struct Inner {
     sink: Arc<dyn IdentityEventSink>,
     membership: Vec<Arc<dyn MembershipProvider>>,
     projects: std::sync::RwLock<Option<Arc<dyn ProjectsProvider>>>,
+    sources_off: std::sync::RwLock<Option<SourcesOff>>,
     onboarding_requirement: std::sync::RwLock<Option<Arc<dyn OnboardingRequirement>>>,
     config: IdentityConfig,
     local_access: local_access::LocalAccess,
@@ -289,6 +296,7 @@ impl Identity {
                 sink: deps.sink,
                 membership: deps.membership,
                 projects: std::sync::RwLock::new(None),
+                sources_off: std::sync::RwLock::new(None),
                 onboarding_requirement: std::sync::RwLock::new(None),
                 config,
                 local_access,
@@ -398,6 +406,31 @@ impl Identity {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(provider);
         self.evict_cached_all();
+    }
+
+    /// Registers who knows which plugins are not enabled; every principal of a person, a token,
+    /// an agent and a service plugin carries the answer. The owner of the states drops the cached
+    /// credentials ([`evict_cached_all`](Identity::evict_cached_all)) when its answer changes.
+    /// Without one, no principal says anything about it.
+    pub fn set_sources_off(&self, probe: SourcesOff) {
+        *self
+            .inner
+            .sources_off
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(probe);
+        self.evict_cached_all();
+    }
+
+    /// `principal` with the plugins that are not enabled now.
+    pub(crate) fn with_sources_off(&self, mut principal: Principal) -> Principal {
+        principal.sources_off = self
+            .inner
+            .sources_off
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(|probe| probe());
+        principal
     }
 
     /// Registers how a password-reset link is delivered (the app's mail service). Without one (mail

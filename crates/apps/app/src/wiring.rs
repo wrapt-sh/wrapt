@@ -1101,6 +1101,16 @@ async fn compose(
         projects_registration,
     );
     late_projects.bind(projects.clone());
+    // Every principal carries the plugins that are off (ADR-0126 section 9). A change drops the
+    // cached credentials at once here; another process follows when its own gate refreshes.
+    identity.set_sources_off({
+        let gate = plugin_gate.clone();
+        Arc::new(move || gate.sources_off())
+    });
+    plugin_gate.on_sources({
+        let identity = identity.clone();
+        Arc::new(move || identity.evict_cached_all())
+    });
     let content_steps = Arc::new(services::plugins::ContentSteps::default());
     let (plugins, plugin_purges) = services::plugins::build(
         &db,

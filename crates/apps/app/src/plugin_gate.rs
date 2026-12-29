@@ -135,7 +135,16 @@ struct Inner {
     /// Work a plugin needs before it counts as enabled in this process (PL5: Meetings clears its
     /// purge fence), by plugin id.
     on_enable: RwLock<HashMap<String, EnableStep>>,
+    /// Set once this process has compared every contact's copied openers with the Directory
+    /// ([`PluginGate::contacts_compared`]). Until then no principal names a plugin that is off,
+    /// so every contact follows the CRM's rule.
+    contacts_compared: AtomicBool,
+    /// Run when [`PluginGate::sources_off`] answers something else.
+    on_sources: RwLock<Option<SourcesHook>>,
 }
+
+/// What runs when the plugins that are off change ([`PluginGate::on_sources`]).
+pub type SourcesHook = Arc<dyn Fn() + Send + Sync>;
 
 /// An async step run when a plugin becomes enabled, before the gate opens in the process that
 /// made the change. It gets the time the enable started. Must be idempotent.
@@ -213,6 +222,7 @@ impl PluginGate {
 
     /// Records one plugin's state (the change hook's write).
     pub fn set(&self, id: &str, state: PluginState) {
+        let before = self.sources_off();
         let mut states = self
             .inner
             .states
@@ -221,6 +231,78 @@ impl PluginGate {
         // Bumped under the lock, so an install either sees this entry or started before it.
         let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
         states.insert(id.to_owned(), (state, generation));
+        drop(states);
+        self.sources_changed(before.as_ref());
+    }
+
+    /// The ids of the plugins that are not enabled, sorted: what every principal carries
+    /// (`Principal::sources_off`), because what such a plugin knows about a contact opens it for
+    /// nobody. `None` until [`Self::contacts_compared`].
+    #[must_use]
+    pub fn sources_off(&self) -> Option<Vec<String>> {
+        if !self.inner.contacts_compared.load(Ordering::SeqCst) {
+            return None;
+        }
+        let known: std::collections::BTreeSet<String> = self
+            .inner
+            .owners
+            .values()
+            .cloned()
+            .chain(
+                self.inner
+                    .states
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .keys()
+                    .cloned(),
+            )
+            .collect();
+        Some(
+            known
+                .into_iter()
+                .filter(|id| !self.passes(Some(id)))
+                .collect(),
+        )
+    }
+
+    /// Records that every contact's copied openers were compared with the Directory and
+    /// repaired: from now on the contacts open through them.
+    pub fn contacts_compared(&self) {
+        let before = self.sources_off();
+        self.inner.contacts_compared.store(true, Ordering::SeqCst);
+        self.sources_changed(before.as_ref());
+    }
+
+    /// Whether [`Self::contacts_compared`] was recorded.
+    #[must_use]
+    pub fn contacts_are_compared(&self) -> bool {
+        self.inner.contacts_compared.load(Ordering::SeqCst)
+    }
+
+    /// Registers what runs when [`Self::sources_off`] answers something else (the wiring drops
+    /// the cached credentials, whose principals carry the old answer).
+    pub fn on_sources(&self, hook: SourcesHook) {
+        *self
+            .inner
+            .on_sources
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
+    }
+
+    /// Runs the hook when the plugins that are off are not `before` any more.
+    fn sources_changed(&self, before: Option<&Vec<String>>) {
+        if self.sources_off().as_ref() == before {
+            return;
+        }
+        let hook = self
+            .inner
+            .on_sources
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     /// Gates every plugin until a read of the states succeeds ([`Self::refresh`] or
@@ -336,6 +418,7 @@ impl PluginGate {
     /// `started` (the read may predate them).
     #[doc(hidden)]
     pub fn install(&self, started: u64, all: Vec<(String, PluginState)>) {
+        let before = self.sources_off();
         let mut states = self
             .inner
             .states
@@ -352,6 +435,7 @@ impl PluginGate {
         }
         drop(states);
         self.inner.unloaded.store(false, Ordering::SeqCst);
+        self.sources_changed(before.as_ref());
     }
 
     /// A kind of job that keeps running in a disabled plugin (a retention job declared by the
@@ -448,11 +532,12 @@ impl PluginGate {
             .filter(|(_, plugin)| !self.passes(Some(plugin)))
             .map(|(module, _)| module.clone())
             .collect();
-        // A module whose rows another module's scope also opens (`directory` people and
-        // organizations, opened by `crm` too, ADR-0126 section 15) is off when any of those is
-        // off: until the Directory's own peek (DR5c) they resolve, link and search as before.
+        // A contact is off with each plugin that knows it, which is a question of the contact
+        // (`Self::sources_off`), not of the module. Until this process has compared the
+        // contacts' openers it is the CRM's question, as before: `directory` is off with it.
         for sourced in wrapt_core::principal::SOURCED_MODULES {
-            if !hidden.iter().any(|m| m == sourced)
+            if !self.contacts_are_compared()
+                && !hidden.iter().any(|m| m == sourced)
                 && wrapt_core::principal::scope_sources(sourced)
                     .iter()
                     .any(|source| hidden.iter().any(|m| m == source))

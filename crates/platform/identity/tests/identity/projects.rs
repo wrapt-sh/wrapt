@@ -319,3 +319,32 @@ async fn a_failing_hook_rolls_the_user_back() {
     .unwrap();
     assert_eq!(n, 0, "the creation was rolled back with the failed hook");
 }
+
+/// The plugins that are not enabled reach every principal: a person's, a token's and a service
+/// plugin's, and a new answer counts as soon as the cached credentials are dropped.
+#[tokio::test]
+async fn a_disabled_plugin_is_on_every_principal() {
+    let f = fixture().await;
+    f.identity.seed_users(&seeds()).await.unwrap();
+    let of = |kind| {
+        let identity = f.identity.clone();
+        async move {
+            let p = identity.principal_for(MAYA, kind).await.unwrap().unwrap();
+            p.sources_off
+        }
+    };
+    assert_eq!(of(PrincipalKind::Session).await, None, "nobody answers");
+    let answer = Arc::new(Mutex::new(None::<Vec<String>>));
+    let source = answer.clone();
+    f.identity
+        .set_sources_off(Arc::new(move || source.lock().unwrap().clone()));
+    assert_eq!(of(PrincipalKind::Session).await, None, "not known yet");
+    *answer.lock().unwrap() = Some(vec!["crm".to_owned()]);
+    for kind in [
+        PrincipalKind::Session,
+        PrincipalKind::Pat,
+        PrincipalKind::Agent,
+    ] {
+        assert_eq!(of(kind).await, Some(vec!["crm".to_owned()]), "{kind:?}");
+    }
+}

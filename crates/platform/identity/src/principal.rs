@@ -156,7 +156,7 @@ impl Identity {
                 };
                 principal = principal.with_projects(projects).with_modules_off(view.off);
             }
-            out.insert(user_id, Some(principal));
+            out.insert(user_id, Some(self.with_sources_off(principal)));
         }
         Ok(out)
     }

@@ -420,7 +420,7 @@ impl Identity {
                     .with_modules_off(off);
             }
         }
-        Ok(principal)
+        Ok(self.with_sources_off(principal))
     }
 
     /// Resolves an `hrn_plg_` bearer on the public listener. Every request reads the token and

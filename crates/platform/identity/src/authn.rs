@@ -245,6 +245,13 @@ fn fingerprint(p: &Principal, agent_epoch: Option<u32>) -> String {
             field(&mut h, o.project.as_bytes());
         }
     }
+    // which plugins are off decides which contacts open (ADR-0126 section 9); not known is none
+    if let Some(off) = &p.sources_off {
+        field(&mut h, b"sources_off");
+        for plugin in off {
+            field(&mut h, plugin.as_bytes());
+        }
+    }
     if let (Some(epoch), Some(agent)) = (agent_epoch, &p.agent) {
         field(&mut h, b"agent");
         field(&mut h, agent.grant_id.as_uuid().as_bytes());
@@ -663,5 +670,21 @@ mod fingerprint_tests {
             None,
         );
         assert_ne!(disabled, in_a, "a module switched off changes it");
+    }
+
+    #[test]
+    fn a_plugin_that_is_off_changes_the_fingerprint() {
+        let with = |off: &[&str]| {
+            let off = off.iter().map(|s| (*s).to_owned());
+            fingerprint(&base().with_sources_off(off), None)
+        };
+        let not_known = fingerprint(&base(), None);
+        assert_ne!(with(&[]), not_known);
+        assert_ne!(with(&["crm"]), with(&[]));
+        assert_eq!(
+            with(&["crm", "web-analytics"]),
+            with(&["web-analytics", "crm"])
+        );
+        assert_ne!(with(&["crm"]), with(&["web-analytics"]));
     }
 }
