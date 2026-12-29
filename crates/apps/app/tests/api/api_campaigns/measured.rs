@@ -159,6 +159,8 @@ async fn emit_touch(api: &Api, person: &str, campaign: &str) {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: wrapt_events::Visibility::Org,
         principals: Vec::new(),

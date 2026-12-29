@@ -49,6 +49,8 @@ pub(crate) fn snapshot(row: &BoardRow) -> AclSnapshot {
         project_id: row.project_id,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
+        besides_contacts: None,
         visibility: match row.visibility {
             BoardVisibility::Org => Visibility::Org,
             BoardVisibility::Restricted => Visibility::Restricted,

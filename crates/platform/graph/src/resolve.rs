@@ -8,11 +8,12 @@ use uuid::Uuid;
 use wrapt_core::refs::{ChildKey, HumanKey, KeyRef, Prefix, Ref};
 use wrapt_db::Tx;
 
+use crate::entity_acl::openers_of;
 use crate::lookup::{Found, find_entities, follow_merges};
 use crate::registry::GraphRegistry;
 use crate::sql::push_visible;
 use crate::{EntityState, Graph, GraphError};
-use wrapt_authz::Visible;
+use wrapt_authz::{ProjectFacts, Resource, Visible, contact_opens_in_crm};
 use wrapt_core::principal::Principal;
 
 /// What a viewer may know about a reference.
@@ -86,6 +87,7 @@ struct Row {
     state: String,
     project_id: Option<Uuid>,
     shared_project_ids: Vec<Uuid>,
+    openers: Option<Vec<String>>,
     can_exist: bool,
     can_read: bool,
 }
@@ -102,7 +104,7 @@ async fn fetch_rows(
     }
     let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT e.id, e.prefix, e.number, e.external_key, e.child_kind, e.child_number, \
-         p.number AS parent_number, e.module, e.entity_type, e.title, e.chip_state, e.state, e.project_id, e.shared_project_ids, ",
+         p.number AS parent_number, e.module, e.entity_type, e.title, e.chip_state, e.state, e.project_id, e.shared_project_ids, e.openers, ",
     );
     // coalesce: a row with no project under a project term gives null, which is "not visible"
     qb.push("coalesce(");
@@ -155,9 +157,37 @@ impl Row {
         }))
     }
 
+    /// Whether the row is a contact that something other than the CRM opens for `viewer`, who
+    /// may read it. Its registered route is a page of the CRM, which would answer "not found".
+    fn opens_beside_the_crm(&self, viewer: &Principal) -> bool {
+        let openers = openers_of(self.openers.clone());
+        self.module == "directory"
+            && !contact_opens_in_crm(
+                viewer,
+                // the row's own terms (visibility, ACL, limit) are already satisfied
+                &Resource {
+                    id: self.id,
+                    module: &self.module,
+                    visibility: wrapt_authz::Visibility::Org,
+                    acl_principals: &viewer.principal_ids,
+                    data_class: None,
+                },
+                openers.as_deref(),
+                &ProjectFacts {
+                    project: self.project_id,
+                    ..ProjectFacts::in_project(Uuid::nil())
+                },
+            )
+    }
+
     /// The route of the row from the registry templates; `None` when its prefix, child kind or
-    /// namespace is not registered.
-    fn url(&self, registry: &GraphRegistry) -> Result<Option<String>, GraphError> {
+    /// namespace is not registered. A contact that the CRM does not open for `viewer` leads to its
+    /// panel, which opens over any page.
+    fn url(
+        &self,
+        registry: &GraphRegistry,
+        viewer: &Principal,
+    ) -> Result<Option<String>, GraphError> {
         Ok(match self.canonical()? {
             Ref::External(e) => registry
                 .namespace(e.namespace())
@@ -168,6 +198,9 @@ impl Row {
                 };
                 let key = k.key.to_string();
                 match k.child {
+                    None if self.can_read && self.opens_beside_the_crm(viewer) => {
+                        Some(format!("/?peek={key}"))
+                    }
                     None => Some(spec.route.replace("{key}", &key)),
                     Some(c) => spec.children.iter().find(|s| s.kind == c.kind()).map(|s| {
                         s.route
@@ -215,6 +248,7 @@ fn unavailable(reference: &Ref) -> Resolution {
 /// targets, `rows` everything fetched.
 fn map_one(
     registry: &GraphRegistry,
+    viewer: &Principal,
     reference: &Ref,
     found: Option<Found>,
     survivors: &HashMap<Uuid, Uuid>,
@@ -242,7 +276,7 @@ fn map_one(
     if !target.can_exist {
         return Ok(unavailable(reference));
     }
-    let Some(url) = target.url(registry)? else {
+    let Some(url) = target.url(registry, viewer)? else {
         // the prefix, child kind or namespace is no longer registered
         return Ok(unavailable(reference));
     };
@@ -330,7 +364,7 @@ impl Graph {
         let rows = fetch_rows(tx, viewer, &ids).await?;
         refs.iter()
             .zip(found)
-            .map(|(r, f)| map_one(self.registry(), r, f, &survivors, &rows))
+            .map(|(r, f)| map_one(self.registry(), viewer, r, f, &survivors, &rows))
             .collect()
     }
 

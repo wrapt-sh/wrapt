@@ -415,3 +415,88 @@ async fn rows_batch_in_one_statement() {
         BTreeSet::from([a, b])
     );
 }
+
+#[tokio::test]
+async fn activity_of_a_contact_follows_its_openers() {
+    use wrapt_core::principal::{ModuleOff, ProjectSet};
+    let (g, _events) = outbox_db().await;
+    let project = Uuid::from_u128(0x0192_0000_0000_7000_8000_0000_0000_0a01);
+    query("INSERT INTO projects.project (id, slug, name) VALUES ($1, 'alpha', 'alpha')")
+        .bind(project)
+        .execute(g.test.admin())
+        .await
+        .unwrap();
+    let mut entries = Vec::new();
+    for openers in [
+        Some(&["crm/crm/"][..]),
+        Some(&["web-analytics/web/analytics.pii"][..]),
+        Some(&["crm/crm/", "web-analytics/web/analytics.pii"][..]),
+        None,
+    ] {
+        let id = entity(
+            &g,
+            Ent {
+                module: "directory",
+                ..Ent::default()
+            },
+        )
+        .await;
+        query("UPDATE graph.entity SET openers = $2, project_id = $3 WHERE id = $1")
+            .bind(id)
+            .bind(openers.map(names))
+            .bind(project)
+            .execute(g.test.admin())
+            .await
+            .unwrap();
+        let e = entry(&g, id, &[], ORG).await;
+        query("UPDATE events.activity SET project_id = $2 WHERE id = $1")
+            .bind(e)
+            .bind(project)
+            .execute(g.test.admin())
+            .await
+            .unwrap();
+        entries.push(e);
+    }
+    let reader = holding(&[DataClass::AnalyticsPii]).with_projects(ProjectSet::list([project]));
+    let crm_off = |p: Principal| {
+        p.with_modules_off([ModuleOff {
+            module: "crm".to_owned(),
+            project,
+        }])
+    };
+    let on = reader.clone().with_sources_off(Vec::<String>::new());
+    let mut no_class = on.clone();
+    no_class.data_classes = DataClassSet::empty();
+    for (name, p, expected) in [
+        ("everything on", on.clone(), [true, true, true, true]),
+        (
+            "the CRM off in the project",
+            crm_off(on.clone()),
+            [false, true, true, false],
+        ),
+        (
+            "the CRM disabled",
+            reader.clone().with_sources_off(["crm".to_owned()]),
+            [false, true, true, false],
+        ),
+        ("without the class", crm_off(no_class), [false; 4]),
+        // not known yet: the CRM's rule for every one of them
+        ("not known", reader.clone(), [true; 4]),
+        ("not known, the CRM off", crm_off(reader), [false; 4]),
+    ] {
+        let all = shown(&g, &p, &entries).await;
+        let got: Vec<bool> = entries.iter().map(|e| all.contains(e)).collect();
+        assert_eq!(got, expected, "{name}");
+        // the filter by project keeps exactly the same entries
+        let mut qb =
+            QueryBuilder::<Postgres>::new("SELECT a.id FROM events.activity a WHERE a.id = ANY(");
+        qb.push_bind(entries.clone());
+        qb.push(") AND ");
+        sql::push_activity_visible(&mut qb, &p, "a").unwrap();
+        qb.push(" AND ");
+        sql::push_activity_in_project(&mut qb, &p, "a", project).unwrap();
+        let rows: Vec<(Uuid,)> = qb.build_query_as().fetch_all(g.test.admin()).await.unwrap();
+        let in_project: BTreeSet<Uuid> = rows.into_iter().map(|(id,)| id).collect();
+        assert_eq!(in_project, all, "{name}");
+    }
+}

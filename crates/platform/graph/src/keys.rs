@@ -3,7 +3,7 @@
 
 use sqlx::{AssertSqlSafe, query_scalar};
 use uuid::Uuid;
-use wrapt_core::principal::DataClass;
+use wrapt_core::principal::{DataClass, Opener};
 use wrapt_core::refs::{ChildKey, HumanKey, Prefix, Ref, keyseq};
 use wrapt_db::Tx;
 
@@ -284,6 +284,105 @@ impl Graph {
                 .await?;
         }
         Ok(changed)
+    }
+
+    /// Replaces the openers of the contact `entity_id` (`graph.entity.openers`, ADR-0126 section 9)
+    /// by `openers` (sorted, deduplicated): who may see it, in the copy that the graph's and the
+    /// search's reads use, because neither may read the Directory's tables. The Directory calls it
+    /// in the transaction that changes what a plugin states about the contact, and when it
+    /// compares its tables with the copies; nobody else writes the column.
+    ///
+    /// When the list changes it emits `graph.entity.acl_changed` in the same transaction, as the
+    /// ACL setters do. A contact that is told its openers for the first time and opens through
+    /// the CRM alone is written without an event: the rule it followed until then says the same.
+    /// A merged, erased or purged contact keeps its last list. Returns whether the list changed.
+    ///
+    /// # Errors
+    /// [`GraphError::NotFound`] for an unknown id, [`GraphError::NotOwner`] for an entity of
+    /// another module.
+    #[tracing::instrument(skip_all, fields(entity = %entity_id, openers = openers.len()))]
+    pub async fn set_openers(
+        &self,
+        tx: &mut Tx,
+        entity_id: Uuid,
+        openers: &[Opener],
+    ) -> Result<bool, GraphError> {
+        let row = lock_entity(tx, entity_id, Lock::NoKeyUpdate)
+            .await?
+            .ok_or(GraphError::NotFound)?;
+        self.require_row_owner(tx, &row)?;
+        if matches!(
+            row.state,
+            EntityState::Merged | EntityState::Erased | EntityState::Purged
+        ) {
+            return Ok(false);
+        }
+        let mut list: Vec<String> = openers.iter().map(ToString::to_string).collect();
+        list.sort_unstable();
+        list.dedup();
+        let before: Option<Vec<String>> =
+            query_scalar("SELECT openers FROM graph.entity WHERE id = $1")
+                .bind(entity_id)
+                .fetch_one(&mut **tx)
+                .await?;
+        if before.as_ref() == Some(&list) {
+            return Ok(false);
+        }
+        sqlx::query("UPDATE graph.entity SET openers = $2, updated_at = now() WHERE id = $1")
+            .bind(entity_id)
+            .bind(&list)
+            .execute(&mut **tx)
+            .await?;
+        let same_rule = before.is_none() && openers.iter().all(|o| o.plugin == "crm");
+        if !same_rule {
+            self.emit(tx, GraphEvent::EntityAclChanged { entity_id })
+                .await?;
+        }
+        Ok(true)
+    }
+
+    /// Holds the contacts `ids` until the transaction ends, before the Directory reads what is
+    /// stated about them for [`set_openers`](Graph::set_openers): another transaction that states
+    /// something about one of them waits here, then reads what this one committed.
+    ///
+    /// One statement, in the order of the ids, as every lock on several entities. `FOR NO KEY
+    /// UPDATE`: a link to the contact waits, a row that only refers to it does not.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn hold_contacts(&self, tx: &mut Tx, ids: &[Uuid]) -> Result<(), GraphError> {
+        sqlx::query("SELECT id FROM graph.entity WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
+            .bind(ids)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    }
+
+    /// The stored openers of the live entities among `ids` (`None`: never told). A merged, erased
+    /// or purged entity is left out, as [`set_openers`](Graph::set_openers) leaves it alone. The
+    /// Directory compares them with its own tables.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn openers_of(
+        &self,
+        tx: &mut Tx,
+        ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Option<Vec<Opener>>>, GraphError> {
+        if ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let rows: Vec<(Uuid, Option<Vec<String>>)> = sqlx::query_as(
+            "SELECT id, openers FROM graph.entity \
+             WHERE id = ANY($1) AND state NOT IN ('merged', 'erased', 'purged')",
+        )
+        .bind(ids)
+        .fetch_all(&mut **tx)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, list)| (id, list.map(|l| l.into_iter().map(Opener::from).collect())))
+            .collect())
     }
 
     /// Empties the shared-project list of an entity in any state, including a merged, erased or

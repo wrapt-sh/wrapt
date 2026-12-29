@@ -139,6 +139,13 @@ pub async fn app_pool(test: &TestDb) -> wrapt_db::Db {
     wrapt_db::Db::from_pool(pool, test.db().statement_timeout())
 }
 
+/// The app once it has compared the contacts' copies with the Directory, as a process does right
+/// after its start. A database the test left without its schema has nothing to compare.
+async fn compared(t: TestApp) -> TestApp {
+    let _ = wrapt_app::modules::directory::openers::compare(&t.app.platform).await;
+    t
+}
+
 /// Builds the app for `role` on `test` with the extra registrations.
 pub async fn build_on(
     test: TestDb,
@@ -190,7 +197,7 @@ pub async fn build_on_with_db_and_join_port(
     ))
     .await
     .unwrap();
-    TestApp { test, app, clock }
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// As [`build_on_with_db`], with an in-memory object store (`hns-test` bucket) so Files is
@@ -232,7 +239,7 @@ pub async fn build_on_with_db_and_store(
     ))
     .await
     .unwrap();
-    TestApp { test, app, clock }
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// Builds the server-role app on `test` with the files store and configuration injected. The
@@ -258,7 +265,7 @@ pub async fn build_with_files(
     ))
     .await
     .unwrap();
-    TestApp { test, app, clock }
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// Rebuilds the server app on `t`'s database, once the service accounts it must list exist (the
@@ -288,7 +295,7 @@ pub async fn rebuild_with(
     ))
     .await
     .unwrap();
-    TestApp { test, app, clock }
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// A server-role app on a fresh database with the development configuration, the fixture
@@ -298,6 +305,29 @@ pub async fn app_with(extra: Vec<Adapter>) -> TestApp {
     grant_platform_roles(&test).await;
     let config = config(&test, &[]);
     build_on(test, config, ProcessRole::Server, extra).await
+}
+
+/// As [`app_with`] without extra registrations, before the app has compared the contacts' copies
+/// with the Directory.
+#[allow(dead_code)]
+pub async fn app_not_compared() -> TestApp {
+    let test = TestDb::new().await.unwrap();
+    grant_platform_roles(&test).await;
+    let clock = manual_clock();
+    let dyn_clock: Arc<dyn Clock> = clock.clone();
+    let overrides = Overrides {
+        db: Some(app_pool(&test).await),
+        clock: Some(dyn_clock),
+        ..Overrides::default()
+    };
+    let app = Box::pin(build_with(
+        config(&test, &[]),
+        ProcessRole::Server,
+        overrides,
+    ))
+    .await
+    .unwrap();
+    TestApp { test, app, clock }
 }
 
 /// Issues the platform-role grants of `wrapt_app::migrate` on the test database, as the

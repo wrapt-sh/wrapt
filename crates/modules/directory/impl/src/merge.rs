@@ -7,14 +7,13 @@
 //! merge record and queue `directory.person.merged` or `directory.organization.merged`. It
 //! writes no plugin table.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
-use wrapt_authz::{Action, Resource, Visibility as AuthzVisibility};
 use wrapt_core::Ctx;
-use wrapt_core::principal::{DataClass, PrincipalKind};
+use wrapt_core::principal::PrincipalKind;
 use wrapt_db::{Db, Tx};
 use wrapt_directory_api::{
     DirectoryError, DirectoryMerges, EntityKind, EntityMergedV1, MergeChoices, MergeDone,
@@ -25,6 +24,8 @@ use wrapt_graph::Graph;
 use wrapt_projects_api::{ProjectDirectory, ProjectStatus};
 
 use crate::SCHEMA;
+use crate::openers::{settle, touch_ends};
+use crate::peek::{entities_by_ids, may_merge};
 use crate::writes::{Done, Fail, Who, about, draft, finish, invalid};
 
 /// The window a merge can be undone in (ADR-0126 section 8).
@@ -496,6 +497,13 @@ pub(crate) async fn run(
     .bind(survivor)
     .execute(&mut **tx)
     .await?;
+    who.touch(survivor);
+    let moved_relations: Vec<Uuid> = moves
+        .relation_map
+        .iter()
+        .filter_map(|m| m["from"].as_str()?.parse().ok())
+        .collect();
+    touch_ends(tx, who, &moved_relations).await?;
     let recorded = graph.merge_recorded(tx, loser, survivor).await?;
 
     let c: &mut PgConnection = tx;
@@ -600,21 +608,24 @@ pub(crate) async fn run(
         return Err(Fail::Dir(DirectoryError::NotFound));
     };
     if who.emit {
-        who.push(draft(
-            match kind {
-                EntityKind::Person => "directory.person.merged",
-                EntityKind::Organization => "directory.organization.merged",
-            },
-            &into,
-            &EntityMergedV1 {
-                from_id: loser,
-                from_ref: from.reference.clone(),
-                into_id: survivor,
-                into_ref: into.reference.clone(),
-                merge_record_id: req.merge_record,
-                source_plugin: who.source.to_owned(),
-            },
-        ));
+        who.push_about(
+            draft(
+                match kind {
+                    EntityKind::Person => "directory.person.merged",
+                    EntityKind::Organization => "directory.organization.merged",
+                },
+                &into,
+                &EntityMergedV1 {
+                    from_id: loser,
+                    from_ref: from.reference.clone(),
+                    into_id: survivor,
+                    into_ref: into.reference.clone(),
+                    merge_record_id: req.merge_record,
+                    source_plugin: who.source.to_owned(),
+                },
+            ),
+            [loser, survivor],
+        );
     }
     Ok(MergeDone {
         merge_record: req.merge_record,
@@ -629,7 +640,6 @@ pub struct DirectoryMerger {
     db: Db,
     graph: Graph,
     events: Events,
-    access_module: String,
     projects: Option<Arc<dyn ProjectDirectory>>,
 }
 
@@ -640,23 +650,20 @@ impl std::fmt::Debug for DirectoryMerger {
 }
 
 impl DirectoryMerger {
-    /// A merger over the platform's handles; `access_module` is the module whose access rules
-    /// decide who may read and write a person or an organization (the CRM's). `projects` is the
-    /// registry that says whether a project is archived (`None`: nothing is looked up); it is
-    /// asked only while project isolation is on, as the CRM does.
+    /// A merger over the platform's handles. `projects` is the registry that says whether a
+    /// project is archived (`None`: nothing is looked up); it is asked only while project
+    /// isolation is on, as the CRM does.
     #[must_use]
     pub fn new(
         db: Db,
         graph: Graph,
         events: Events,
-        access_module: String,
         projects: Option<Arc<dyn ProjectDirectory>>,
     ) -> Self {
         Self {
             db,
             graph,
             events,
-            access_module,
             projects,
         }
     }
@@ -674,7 +681,9 @@ impl DirectoryMerger {
         Ok(())
     }
 
-    /// Administrators only, never an agent; and the caller can write both rows.
+    /// Administrators only, never an agent; and each of the two records opens to the caller
+    /// through a module that they administer ([`may_merge`]). A token that may write a module but
+    /// not administer it is refused, as the CRM's own merge route refuses it (ADR-0126 section 9).
     async fn authorize(
         &self,
         cx: &Ctx,
@@ -682,45 +691,21 @@ impl DirectoryMerger {
         ids: [Uuid; 2],
     ) -> Result<(), DirectoryError> {
         Self::admin_only(cx)?;
-        let p = cx.principal();
-        if !module_admin(p, &self.access_module) {
-            return Err(DirectoryError::Forbidden);
-        }
         let mut tx = Tx::begin(&self.db, SCHEMA, cx)
             .await
             .map_err(|e| db_failure(&e))?;
-        let rows = read_rows(&mut tx, kind, ids, false).await;
+        let rows = entities_by_ids(&mut tx, &ids).await;
         let _ = tx.rollback().await;
-        let rows = rows.map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?;
+        let mut rows = rows.map_err(|e| db_failure(&wrapt_db::DbError::from_sqlx(e)))?;
+        rows.retain(|r| r.kind == kind);
         if rows.len() != 2 {
             return Err(DirectoryError::NotFound);
         }
+        if !rows.iter().all(|r| may_merge(cx.principal(), r)) {
+            return Err(DirectoryError::Forbidden);
+        }
         for r in &rows {
             writable(self.projects.as_deref(), cx, r.project).await?;
-            let visibility = AuthzVisibility::parse(&r.visibility)
-                .ok_or_else(|| DirectoryError::Internal("visibility".to_owned()))?;
-            let data_class = r
-                .data_class
-                .as_deref()
-                .map(str::parse::<DataClass>)
-                .transpose()
-                .map_err(|_| DirectoryError::Internal("data class".to_owned()))?;
-            let facts = wrapt_authz::ProjectFacts::in_project(r.project);
-            let resource = Resource {
-                id: r.id,
-                module: &self.access_module,
-                visibility,
-                acl_principals: &r.principals,
-                data_class,
-            };
-            for action in [Action::Read, Action::Write] {
-                if !matches!(
-                    wrapt_authz::decide_in_project(p, action, &resource, &facts),
-                    wrapt_authz::ProjectDecision::Allow
-                ) {
-                    return Err(DirectoryError::Forbidden);
-                }
-            }
         }
         Ok(())
     }
@@ -734,6 +719,23 @@ impl DirectoryMerger {
         choices: &MergeChoices,
     ) -> Result<MergeDone, DirectoryError> {
         self.authorize(cx, kind, [loser, survivor]).await?;
+        for _ in 0..RERUNS {
+            match self.merge_in_tx(cx, kind, loser, survivor, choices).await {
+                Err(error) if error.is_transient() => {}
+                done => return done,
+            }
+        }
+        self.merge_in_tx(cx, kind, loser, survivor, choices).await
+    }
+
+    async fn merge_in_tx(
+        &self,
+        cx: &Ctx,
+        kind: EntityKind,
+        loser: Uuid,
+        survivor: Uuid,
+        choices: &MergeChoices,
+    ) -> Result<MergeDone, DirectoryError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, cx)
             .await
             .map_err(|e| db_failure(&e))?;
@@ -747,12 +749,11 @@ impl DirectoryMerger {
             let _ = tx.rollback().await;
             return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
         }
-        let who = Who {
-            source: wrapt_directory_api::MODULE,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
         let request = MergeEntities {
             kind,
             loser,
@@ -767,16 +768,55 @@ impl DirectoryMerger {
                 return Err(finish(fail));
             }
         };
-        for event in who.take() {
-            if let Err(error) = self.events.emit(&mut tx, event).await {
+        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
+            let _ = tx.rollback().await;
+            return Err(finish(fail));
+        }
+        tx.commit().await.map_err(|e| db_failure(&e))?;
+        Ok(done)
+    }
+
+    async fn unmerge_in_tx(
+        &self,
+        cx: &Ctx,
+        merge_record: Uuid,
+    ) -> Result<UnmergeDone, DirectoryError> {
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+            .execute(&mut *tx)
+            .await
+        {
+            let _ = tx.rollback().await;
+            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
+        }
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
+        let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
+            Ok(done) => done,
+            Err(fail) => {
                 let _ = tx.rollback().await;
-                return Err(finish(error.into()));
+                return Err(finish(fail));
             }
+        };
+        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
+            let _ = tx.rollback().await;
+            return Err(finish(fail));
         }
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)
     }
 }
+
+/// How often a merge or an undo starts again when the database ended it for another transaction.
+/// It holds its two records and then the ends of their relations; a plugin that states something
+/// about one of each holds them in the order of their ids. The next run waits where it meets it.
+const RERUNS: u32 = 4;
 
 /// Refuses a write in an archived project (`Refused("project_archived")`).
 pub(crate) async fn writable(
@@ -800,24 +840,6 @@ pub(crate) async fn writable(
         }
         _ => Ok(()),
     }
-}
-
-/// Whether `p` may administer `module` (the CRM's, for people and organizations): the module-level
-/// decision the CRM's own merge route takes first, so a token scoped to write the module but not to
-/// administer it cannot merge here what it cannot merge there (ADR-0126 section 9).
-pub(crate) fn module_admin(p: &wrapt_core::principal::Principal, module: &str) -> bool {
-    wrapt_authz::require(
-        p,
-        Action::Admin,
-        &Resource {
-            id: Uuid::nil(),
-            module,
-            visibility: AuthzVisibility::Org,
-            acl_principals: &[],
-            data_class: None,
-        },
-    )
-    .is_ok()
 }
 
 fn db_failure(error: &wrapt_db::DbError) -> DirectoryError {
@@ -871,37 +893,12 @@ impl DirectoryMerges for DirectoryMerger {
             _ => return Err(DirectoryError::Internal("merge entity".to_owned())),
         };
         self.authorize(cx, kind, [from, into]).await?;
-        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
-            .await
-            .map_err(|e| db_failure(&e))?;
-        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
-            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
-            .execute(&mut *tx)
-            .await
-        {
-            let _ = tx.rollback().await;
-            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
-        }
-        let who = Who {
-            source: wrapt_directory_api::MODULE,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
-        let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
-            Ok(done) => done,
-            Err(fail) => {
-                let _ = tx.rollback().await;
-                return Err(finish(fail));
-            }
-        };
-        for event in who.take() {
-            if let Err(error) = self.events.emit(&mut tx, event).await {
-                let _ = tx.rollback().await;
-                return Err(finish(error.into()));
+        for _ in 0..RERUNS {
+            match self.unmerge_in_tx(cx, merge_record).await {
+                Err(error) if error.is_transient() => {}
+                done => return done,
             }
         }
-        tx.commit().await.map_err(|e| db_failure(&e))?;
-        Ok(done)
+        self.unmerge_in_tx(cx, merge_record).await
     }
 }

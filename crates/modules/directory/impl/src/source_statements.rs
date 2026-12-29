@@ -159,7 +159,7 @@ pub(crate) async fn end(c: &mut PgConnection, who: &Who<'_>, ids: &[Uuid]) -> Do
     let addresses: Vec<&str> = ended.iter().map(|e| e.3.as_str()).collect();
     forget_in_merges(c, who, &people, &addresses).await?;
     for entity in touched {
-        drop_source(c, entity, who.source).await?;
+        drop_source(c, who, entity, who.source).await?;
     }
     Ok(u64::try_from(ended.len()).unwrap_or(u64::MAX))
 }
@@ -195,18 +195,21 @@ async fn end_relations(
             && who.emit
             && let Some(about) = about(c, from).await?
         {
-            who.push(draft(
-                "directory.relation.retracted",
-                &about,
-                &RelationRetractedV1 {
-                    relation_id: id,
-                    kind,
-                    from_id: from,
-                    to_id: to,
-                    source_plugin: who.source.to_owned(),
-                    closed: over,
-                },
-            ));
+            who.push_about(
+                draft(
+                    "directory.relation.retracted",
+                    &about,
+                    &RelationRetractedV1 {
+                        relation_id: id,
+                        kind,
+                        from_id: from,
+                        to_id: to,
+                        source_plugin: who.source.to_owned(),
+                        closed: over,
+                    },
+                ),
+                [from, to],
+            );
         }
         touched.push(to);
     }

@@ -302,3 +302,199 @@ async fn foundation_module_state_ignored() {
         .await
         .unwrap();
 }
+
+/// The four contacts of the next tests, as `graph.entity` rows: known to the CRM, to Web, to both,
+/// and not told their openers yet. Their keys.
+async fn contacts(t: &support::TestApp) -> [String; 4] {
+    let cx = wrapt_core::Ctx::system("test", t.app.platform.clock.clone());
+    let graph = &t.app.platform.graph;
+    graph.sync_registry(&t.app.platform.db, &cx).await.unwrap();
+    let mut keys = Vec::new();
+    for (n, openers) in [
+        Some(vec!["crm/crm/"]),
+        Some(vec!["web-analytics/web/crm.pii"]),
+        Some(vec!["crm/crm/", "web-analytics/web/crm.pii"]),
+        None,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        sqlx::query(
+            "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, chip_state, \
+             visibility, project_id, openers) \
+             VALUES ($1, 'P', $2, 'directory', 'person', 'Mira Okafor', 'active', 'org', $3, $4)",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(i64::try_from(n).unwrap() + 901)
+        .bind(wrapt_projects_api::DEFAULT_PROJECT_ID)
+        .bind(openers.map(|v| v.into_iter().map(str::to_owned).collect::<Vec<_>>()))
+        .execute(t.test.admin())
+        .await
+        .unwrap();
+        keys.push(format!("P-{}", n + 901));
+    }
+    keys.try_into().unwrap()
+}
+
+/// `/refs` of the four contacts for a signed-in administrator: `(state, url)`.
+async fn refs(
+    http: &wrapt_http::HttpApp,
+    cookie: &str,
+    keys: &[String; 4],
+) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    for key in keys {
+        let res = support::send(
+            http,
+            support::get_with(&format!("/api/v1/refs/{key}"), cookie),
+            None,
+        )
+        .await;
+        let body = support::body_json(res).await;
+        out.push((
+            body["state"].as_str().unwrap_or_default().to_owned(),
+            body["url"].as_str().map(str::to_owned),
+        ));
+    }
+    out
+}
+
+struct World {
+    t: support::TestApp,
+    http: wrapt_http::HttpApp,
+    cookie: String,
+    keys: [String; 4],
+}
+
+async fn contact_world() -> World {
+    let t = support::app_not_compared().await;
+    support::load_fixture_people(&t).await;
+    sqlx::query(
+        "INSERT INTO identity.\"grant\" (id, principal_kind, principal_id, data_class, reason, \
+         granted_by, granted_at) \
+         VALUES (gen_random_uuid(), 'user', $1, 'crm.pii', 'Support of contacts', $1, now())",
+    )
+    .bind(support::MAYA.as_uuid())
+    .execute(t.test.admin())
+    .await
+    .unwrap();
+    let keys = contacts(&t).await;
+    let http = support::http_app(&t);
+    let cookie = support::sign_in(&http, support::MAYA).await;
+    World {
+        t,
+        http,
+        cookie,
+        keys,
+    }
+}
+
+fn at(url: String) -> (String, Option<String>) {
+    ("active".to_owned(), Some(url))
+}
+
+#[tokio::test]
+async fn contacts_stay_while_the_crm_is_disabled() {
+    use wrapt_plugins_api::PluginState::{Disabled, Enabled};
+    let w = contact_world().await;
+    let gate = &w.t.app.platform.plugin_gate;
+    gate.contacts_compared();
+    let gone = ("unavailable".to_owned(), None);
+    let page = |k: &str| at(format!("/crm/people/{k}"));
+    let panel = |k: &str| at(format!("/?peek={k}"));
+    let [a, b, ab, untold] = w.keys.each_ref().map(String::as_str);
+    let on = vec![page(a), panel(b), page(ab), page(untold)];
+    assert_eq!(refs(&w.http, &w.cookie, &w.keys).await, on);
+    // the same signed-in session, at once
+    gate.set("crm", Disabled);
+    assert_eq!(
+        refs(&w.http, &w.cookie, &w.keys).await,
+        [gone.clone(), panel(b), panel(ab), gone.clone()]
+    );
+    gate.set("web-analytics", Disabled);
+    assert_eq!(
+        refs(&w.http, &w.cookie, &w.keys).await,
+        vec![gone.clone(); 4]
+    );
+    gate.set("crm", Enabled);
+    assert_eq!(
+        refs(&w.http, &w.cookie, &w.keys).await,
+        [page(a), gone, page(ab), page(untold)]
+    );
+}
+
+#[tokio::test]
+async fn contacts_go_when_the_directory_is_disabled() {
+    let w = contact_world().await;
+    let gate = &w.t.app.platform.plugin_gate;
+    gate.contacts_compared();
+    gate.set("directory", wrapt_plugins_api::PluginState::Disabled);
+    assert_eq!(
+        refs(&w.http, &w.cookie, &w.keys).await,
+        vec![("unavailable".to_owned(), None); 4]
+    );
+}
+
+#[tokio::test]
+async fn before_the_comparison_contacts_follow_the_crm() {
+    use wrapt_plugins_api::PluginState::Disabled;
+    let w = contact_world().await;
+    // a process of its own that has not compared anything
+    let gate = &w.t.app.platform.plugin_gate;
+    assert_eq!(gate.sources_off(), None);
+    let page = |k: &String| at(format!("/crm/people/{k}"));
+    let all: Vec<_> = w.keys.iter().map(page).collect();
+    assert_eq!(refs(&w.http, &w.cookie, &w.keys).await, all);
+    gate.set("web-analytics", Disabled);
+    assert_eq!(refs(&w.http, &w.cookie, &w.keys).await, all);
+    gate.set("crm", Disabled);
+    assert_eq!(
+        refs(&w.http, &w.cookie, &w.keys).await,
+        vec![("unavailable".to_owned(), None); 4]
+    );
+    // once compared, the same session follows the openers
+    gate.contacts_compared();
+    let off = gate.sources_off().unwrap();
+    assert!(off.iter().any(|p| p == "crm") && off.iter().any(|p| p == "web-analytics"));
+    gate.set("web-analytics", wrapt_plugins_api::PluginState::Enabled);
+    let states: Vec<_> = refs(&w.http, &w.cookie, &w.keys)
+        .await
+        .into_iter()
+        .map(|(state, _)| state)
+        .collect();
+    assert_eq!(states, ["unavailable", "active", "active", "unavailable"]);
+}
+
+/// The plugins that are off are part of what a cached credential says, so a change of one drops
+/// it; a change that leaves the answer as it was does not run the hook.
+#[tokio::test]
+async fn a_change_of_a_plugin_ends_the_cached_principal() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use wrapt_plugins_api::PluginState::{Disabled, Enabled, Maintenance};
+    let gate = PluginGate::with_owners(vec![("web".to_owned(), "web-analytics".to_owned())]);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let count = runs.clone();
+    gate.on_sources(Arc::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    }));
+    let runs = || runs.load(Ordering::SeqCst);
+    // not compared yet: nothing any principal says can change
+    gate.set("web-analytics", Disabled);
+    assert_eq!((gate.sources_off(), runs()), (None, 0));
+    gate.contacts_compared();
+    assert_eq!(gate.sources_off().unwrap(), ["web-analytics"]);
+    assert_eq!(runs(), 1);
+    gate.set("web-analytics", Maintenance);
+    let after = runs();
+    gate.set("web-analytics", Enabled);
+    assert_eq!(gate.sources_off().unwrap(), Vec::<String>::new());
+    assert_eq!(runs(), after + 1);
+    // the periodic refresh, and a plugin that no manifest of this build names
+    let started = gate.begin_refresh();
+    gate.install(started, vec![("web-analytics".to_owned(), Enabled)]);
+    assert_eq!(runs(), after + 1, "nothing changed");
+    let started = gate.begin_refresh();
+    gate.install(started, vec![("acme-notes".to_owned(), Disabled)]);
+    assert_eq!(gate.sources_off().unwrap(), ["acme-notes"]);
+    assert_eq!(runs(), after + 2);
+}

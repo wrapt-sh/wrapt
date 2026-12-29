@@ -179,10 +179,9 @@ impl PluginPurge for CrmPluginPurge {
             .purge_module(&system, PLUGIN)
             .await
             .map_err(store)?;
-        // The people and companies the CRM asserted are indexed by the Directory's provider
-        // (module `directory`, only records with the `crm` source, ADR-0126 section 12). No such
-        // record is left, and the people another plugin kept are not indexed in this release, so
-        // none of the Directory's documents is left either.
+        // The people and companies are indexed by the Directory's provider (module `directory`,
+        // ADR-0126 section 12). All their documents go, so none with a value of the CRM is left; the
+        // next index run writes those of the contacts another plugin kept.
         self.search
             .purge_module(&system, wrapt_directory_api::MODULE)
             .await

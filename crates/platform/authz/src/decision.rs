@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use uuid::Uuid;
 use wrapt_core::principal::{
-    DataClass, DataClassSet, Principal, PrincipalKind, ProjectScope, ResourceLimit, Role,
+    DataClass, DataClassSet, Opener, Principal, PrincipalKind, ProjectScope, ResourceLimit, Role,
     ScopeLevel, scope_sources,
 };
 
@@ -136,6 +136,9 @@ pub struct Resource<'a> {
     pub data_class: Option<DataClass>,
 }
 
+/// The module and plugin whose rule a contact follows while its openers are not known.
+pub(crate) const CRM: &str = "crm";
+
 /// How much of an entity a viewer may see.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Visible {
@@ -211,26 +214,134 @@ pub fn module_writable(p: &Principal, module: &str) -> bool {
         .is_none_or(|s| s.opens_module(module, ScopeLevel::Write))
 }
 
-/// The full form of the source term, for a Directory row that carries `sources`: `p` may read
-/// it when it is unscoped, holds `directory:read` (or higher), or reads one of the row's source
-/// modules. The system principal always passes. A scoped principal's reach is judged by its own
-/// scopes: `crm:read` reads rows that name `crm`, not every Directory row.
-#[must_use]
-pub fn sources_readable<S: AsRef<str>>(p: &Principal, sources: &[S]) -> bool {
-    if is_system(p) {
-        return true;
-    }
-    p.scopes.as_ref().is_none_or(|s| {
-        s.grants_module_named("directory", ScopeLevel::Read)
-            || sources
-                .iter()
-                .any(|m| s.grants_module_named(m.as_ref(), ScopeLevel::Read))
-    })
-}
-
 /// The resource limit of an agent principal, if its grant has one.
 pub(crate) fn resource_limit(p: &Principal) -> Option<&ResourceLimit> {
     p.agent.as_ref().and_then(|a| a.resource_limit.as_ref())
+}
+
+fn holds_text_class(p: &Principal, class: &str) -> bool {
+    class.is_empty()
+        || class
+            .parse::<DataClass>()
+            .is_ok_and(|c| effective_classes(p).contains(c))
+}
+
+/// An administrator in their own browser session: no token, no agent, no plugin. Only they open
+/// a contact that no plugin knows any more.
+pub(crate) fn is_admin_in_person(p: &Principal) -> bool {
+    p.role == Role::Admin && p.kind == PrincipalKind::Session && p.scopes.is_none() && !is_agent(p)
+}
+
+/// Whether `p` sees `r`, a contact (a row of module `directory`) with `openers`, at the given
+/// level (ADR-0126 section 9). One of the openers has to satisfy everything: its plugin is
+/// enabled, `p` may read its module (or holds `directory:read`), the module is on in the contact's
+/// project, and for the content `p` holds its class. The row's own class does not count; the
+/// limits, the ACL and the project of the row do, as for every other row.
+///
+/// `openers` is `None` for a row that was not told its openers yet. It follows the CRM's rule
+/// ([`can_see`], [`project_visible`]) while the CRM is enabled, and so does every row while
+/// [`Principal::sources_off`] is not known.
+///
+/// [`ModuleTerm::Sourced`](crate::ModuleTerm::Sourced) is the same rule in SQL.
+#[must_use]
+pub fn contact_visible(
+    p: &Principal,
+    r: &Resource<'_>,
+    openers: Option<&[Opener]>,
+    facts: &ProjectFacts,
+    level: Visible,
+) -> bool {
+    contact_opens(p, r, openers, facts, level, |_| true)
+}
+
+/// Whether `p` may administer `r`, a contact with `openers`: merge it and undo a merge. An
+/// administrator, never an agent, for whom one opener shows the content and whose scopes, if they
+/// have any, hold `admin` on the module of that same opener. A contact that no plugin knows has no
+/// such module.
+#[must_use]
+pub fn contact_administrable(
+    p: &Principal,
+    r: &Resource<'_>,
+    openers: Option<&[Opener]>,
+    facts: &ProjectFacts,
+) -> bool {
+    if is_system(p) {
+        return true;
+    }
+    p.role == Role::Admin
+        && !is_agent(p)
+        && contact_opens(p, r, openers, facts, Visible::Content, |module| {
+            !module.is_empty()
+                && p.scopes
+                    .as_ref()
+                    .is_none_or(|s| s.grants_module_named(module, ScopeLevel::Admin))
+        })
+}
+
+/// Whether the CRM shows `p` the contact `r`: one of its openers is the CRM's and satisfies
+/// everything [`contact_visible`] asks for the content. Links to a contact lead to the CRM's page
+/// then, and to the contact's own panel otherwise. With openers that are not known, only the
+/// CRM opens it.
+#[must_use]
+pub fn contact_opens_in_crm(
+    p: &Principal,
+    r: &Resource<'_>,
+    openers: Option<&[Opener]>,
+    facts: &ProjectFacts,
+) -> bool {
+    let of_crm: Option<Vec<Opener>> =
+        openers.map(|list| list.iter().filter(|o| o.plugin == CRM).cloned().collect());
+    contact_visible(p, r, of_crm.as_deref(), facts, Visible::Content)
+}
+
+/// [`contact_visible`] with one more condition on the module of the opener.
+fn contact_opens(
+    p: &Principal,
+    r: &Resource<'_>,
+    openers: Option<&[Opener]>,
+    facts: &ProjectFacts,
+    level: Visible,
+    module_ok: impl Fn(&str) -> bool,
+) -> bool {
+    if is_system(p) {
+        return true;
+    }
+    let (Some(off), Some(openers)) = (&p.sources_off, openers) else {
+        let crm_on = p
+            .sources_off
+            .as_ref()
+            .is_none_or(|off| !off.iter().any(|plugin| plugin == CRM));
+        return crm_on
+            && can_see(p, r, level)
+            && project_visible(p, r.module, facts)
+            && module_ok(CRM);
+    };
+    let listed = r.acl_principals.iter().any(|a| p.principal_ids.contains(a));
+    let in_project = !p.projects.is_scoped()
+        || match facts.project {
+            None => !facts.scope.is_per_project(),
+            Some(id) => p.projects.contains(id),
+        };
+    let row = resource_limit(p).is_none_or(|l| l.allows(r.module, r.id))
+        && ((r.visibility == Visibility::Org && p.role != Role::Guest) || listed)
+        && in_project;
+    row && openers.iter().any(|o| {
+        let enabled = if o.plugin.is_empty() {
+            is_admin_in_person(p)
+        } else {
+            !off.contains(&o.plugin)
+        };
+        let readable = p.scopes.as_ref().is_none_or(|s| {
+            s.grants_module_named(r.module, ScopeLevel::Read)
+                || s.grants_module_named(&o.module, ScopeLevel::Read)
+        });
+        let on = !p.projects.is_scoped()
+            || !p.modules_off.iter().any(|m| {
+                Some(m.project) == facts.project && (m.module == o.module || m.module == r.module)
+            });
+        let class = level == Visible::Existence || holds_text_class(p, &o.class);
+        enabled && readable && on && class && module_ok(&o.module)
+    })
 }
 
 /// Whether `p` sees `r` at the given level. Being in the ACL never bypasses a data class.

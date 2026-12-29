@@ -155,6 +155,8 @@ pub(crate) fn snapshot(acl: &Acl) -> AclSnapshot {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: match acl.visibility {
             wrapt_authz::Visibility::Org => wrapt_events::Visibility::Org,

@@ -658,7 +658,10 @@ async fn retained_crm_subjects_never_answer_a_500_with_crm_not_enabled() {
             .await;
         assert_eq!(status, 200, "{at}: {body}");
         ok(&api, "GET", "/api/v1/inbox/counts", None, 200).await;
-        ok(&api, "GET", "/api/v1/comments?subject=C-1", None, 200).await;
+        // A contact that no other plugin knows does not exist while the CRM is not enabled
+        // (ADR-0126 section 9), and with it its comments; a deal's stay readable.
+        ok(&api, "GET", "/api/v1/comments?subject=C-1", None, 404).await;
+        ok(&api, "GET", "/api/v1/comments?subject=D-1", None, 200).await;
         // The review kind is not creatable while the plugin is not enabled.
         let body = support::body_json(send(&api.app, propose(), None).await).await;
         assert!(refused(&body), "{at}: the kind is refused: {body}");

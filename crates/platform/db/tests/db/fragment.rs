@@ -399,8 +399,8 @@ async fn the_multi_predicate_equals_the_single_class_predicate_and_the_class_sub
                 .filter(|d| match term {
                     ModuleTerm::Fixed(m) => d.module == m,
                     ModuleTerm::Column(_) => true,
-                    // Not in the term list above (DR5a's sources term is tested in `wrapt-authz`).
-                    ModuleTerm::Sources(_) => unreachable!("not in the term list"),
+                    // Not in the term list above (the term of contacts is tested in `wrapt-graph`).
+                    ModuleTerm::Sourced { .. } => unreachable!("not in the term list"),
                 })
                 .filter(|d| {
                     let r = |class| Resource {

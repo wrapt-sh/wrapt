@@ -978,6 +978,7 @@ pub async fn serve_with(
         app.platform.plugin_gate.clone(),
         app.platform.plugins.clone(),
     ));
+    tasks.push(crate::modules::directory::openers::task(&app.platform));
     tasks.push(crate::relocation::mode_task(app.platform.mode.clone()));
     tasks.push(crate::relocation::left_homes::task(&app.platform));
     tasks.push(crate::relocation::banner_task(

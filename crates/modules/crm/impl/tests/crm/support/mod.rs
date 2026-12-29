@@ -1344,6 +1344,8 @@ impl Fx {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
+            besides_contacts: None,
         })
         .unwrap();
         sqlx::query(
@@ -1381,6 +1383,8 @@ impl Fx {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
+            besides_contacts: None,
         })
         .unwrap();
         sqlx::query(

@@ -613,6 +613,17 @@ impl SearchService for Search {
         .execute(&mut *tx)
         .await
         .map_err(|e| internal(&e))?;
+        // What the module's provider still has (a contact another plugin knows) comes back with
+        // the next `search.backfill.missing` run; a module that is gone lists nothing.
+        sqlx::query(
+            "UPDATE search.backfill SET completed_at = NULL, updated_at = clock_timestamp() \
+             WHERE run_id IS NULL AND kind IN \
+               (SELECT DISTINCT kind FROM search.document WHERE module = $1)",
+        )
+        .bind(module)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| internal(&e))?;
         let n = sqlx::query("DELETE FROM search.document WHERE module = $1")
             .bind(module)
             .execute(&mut *tx)

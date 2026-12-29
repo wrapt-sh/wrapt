@@ -6,7 +6,7 @@
 //! and what other plugins and people change on the record is not touched.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -17,6 +17,7 @@ use wrapt_core::{Ctx, FieldError};
 use wrapt_db::Tx;
 use wrapt_directory_api::DirectoryError;
 use wrapt_events::Events;
+use wrapt_graph::Graph;
 use wrapt_plugin_sdk::directory::{DirectoryEntity, ProvidesDirectory};
 use wrapt_projects_api::ProjectDirectory;
 
@@ -53,6 +54,7 @@ impl From<DirectoryError> for Denied {
 #[derive(Clone)]
 pub(crate) struct Door {
     pub(crate) events: Events,
+    pub(crate) graph: Option<Graph>,
     pub(crate) projects: Option<Arc<dyn ProjectDirectory>>,
 }
 
@@ -142,21 +144,13 @@ impl Reader {
                 DirectoryError::Refused(_) => Denied::Archived,
                 other => Denied::Directory(other),
             })?;
-        let who = Who {
-            source: plugin,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
+        let who = Who::new(plugin, tx.actor().map(|a| a.user_id().as_uuid()), true);
         write_attributes(tx, &who, provides, target.id, values)
             .await
             .map_err(failed)?;
-        for event in who.take() {
-            door.events
-                .emit(tx, event)
-                .await
-                .map_err(|e| failed(e.into()))?;
-        }
+        crate::openers::settle(door.graph.as_ref(), Some(&door.events), tx, &who)
+            .await
+            .map_err(failed)?;
         Ok(target.id)
     }
 
@@ -178,13 +172,12 @@ impl Reader {
         reference: &str,
     ) -> Result<Target, Denied> {
         let p = cx.principal();
-        let module = self.module_for(p);
         let failed = |e: sqlx::Error| Denied::Directory(finish(Fail::from(e)));
         if let Some((kind, number)) = parse_ref(reference) {
             let e = row_by_number(c, kind, number)
                 .await
                 .map_err(failed)?
-                .filter(|e| e.status != "erased" && may_read(p, module, e))
+                .filter(|e| e.status != "erased" && may_read(p, e))
                 .ok_or(Denied::NotFound)?;
             match e.status.as_str() {
                 "merged" => return Err(Denied::Gone("merged")),
@@ -201,7 +194,7 @@ impl Reader {
         // the Directory is to the caller, in its project.
         let row = account_by_key(c, reference).await.map_err(finish)?;
         let (id, project) = row.ok_or(Denied::NotFound)?;
-        if !account_readable(p, module, id, project) {
+        if !account_readable(p, id, project) {
             return Err(Denied::NotFound);
         }
         Ok(Target {
@@ -242,19 +235,14 @@ async fn account_by_key(c: &mut PgConnection, key: &str) -> Done<Option<(Uuid, U
     Ok(row.and_then(|(id, project)| Some((id, project?))))
 }
 
-fn account_readable(
-    p: &wrapt_core::principal::Principal,
-    module: &str,
-    id: Uuid,
-    project: Uuid,
-) -> bool {
+fn account_readable(p: &wrapt_core::principal::Principal, id: Uuid, project: Uuid) -> bool {
     matches!(
         wrapt_authz::decide_in_project(
             p,
             wrapt_authz::Action::Read,
             &wrapt_authz::Resource {
                 id,
-                module,
+                module: wrapt_directory_api::MODULE,
                 visibility: wrapt_authz::Visibility::Org,
                 acl_principals: &[],
                 data_class: None,

@@ -1,18 +1,21 @@
-//! The Directory's C12 search provider for people and organizations (ADR-0126 section 12, plan
-//! DR5b task 6): the `P` and `C` documents the CRM's provider wrote until release R1, now built
-//! from the Directory's rows. The documents are the same, entity for entity, as the CRM's: one
-//! main document per live organization and person, and a second document per person that carries
-//! the addresses as keywords with the class `crm.pii` (⌘K finds a person by address only for
-//! holders of the class). The addresses and domains are those the CRM asserts; what only the CRM
-//! knows (a role at a company, the stage of the first open deal, the account owner) comes through
-//! the [`SearchFacets`] port, which the composition root wires.
+//! The Directory's C12 search provider for people and organizations (ADR-0126 section 12).
 //!
-//! **Which records are indexed.** Release R2 indexes a record only when the `crm` source asserts
-//! it, as the CRM's provider did (the CRM's own rows, adopted). A record no CRM asserts (a lead a
-//! Web form created while the CRM was off), a trashed, merged or erased one, and a person without
-//! a name have no documents: no principal gains a result, `crm:read` holders included, until
-//! creation sources reach search. Reads bypass the plugin gate so the indexer can reconcile while
-//! a plugin is off; the search query hides the module's documents while the CRM is off.
+//! **Which documents.** Each names the openers it is for (section 9), so a search shows a contact
+//! to those who may open it:
+//!
+//! * what the CRM knows, for the CRM's opener: a main document with the domains the CRM asserts
+//!   and its facets (a role at a company, the stage of the first open deal, the account owner,
+//!   through the [`SearchFacets`] port that the composition root wires), and a second one per person
+//!   with the addresses the CRM asserts as keywords and the class `crm.pii` (⌘K finds a person by
+//!   address only for holders of the class);
+//! * a plain document for each data class under which other plugins state something: the name,
+//!   the key and the addresses they assert under that class. A result shows it only where none of
+//!   the CRM's was found. A contact no plugin knows any more has one too, with no address, for
+//!   administrators.
+//!
+//! A trashed, merged or erased record and a person without a name have no documents. Reads bypass
+//! the plugin gate so the indexer can reconcile while a plugin is off; the search query leaves out
+//! the documents whose openers are off.
 //!
 //! **The copy from the CRM.** Listing a kind waits for the CRM's copy into the Directory
 //! (`crm.directory_backfill`) to complete, so the backfill's cleanup never deletes the documents of
@@ -20,18 +23,20 @@
 //! holds the copy while the CRM or the Directory is not enabled, and an installation that leaves
 //! the CRM off from its setup never completes it.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use sqlx::Row;
 use uuid::Uuid;
-use wrapt_core::{Ctx, principal::DataClass};
+use wrapt_core::Ctx;
+use wrapt_core::principal::{DataClass, Opener};
 use wrapt_db::{Db, Tx};
 use wrapt_directory_api::{MODULE, SearchFacets};
 use wrapt_plugins_api::ModuleProbe;
 use wrapt_search_api::{DocAcl, EntityDocs, ProviderError, SearchDoc, SearchProvider};
 
-use crate::SCHEMA;
+use crate::{SCHEMA, openers};
 
 const KINDS: &[&str] = &["company", "person"];
 const PREFIXES: &[&str] = &["C", "P"];
@@ -80,10 +85,6 @@ fn is_deal_event(event_type: &str) -> bool {
     event_type.starts_with("crm.deal.")
 }
 
-/// The `crm` source's current assertion of an identifier.
-const CRM_ASSERTS: &str = "EXISTS (SELECT 1 FROM directory.identifier_assertion a \
-     WHERE a.identifier_id = i.id AND a.source_plugin = 'crm' AND a.valid_to IS NULL)";
-
 /// The plugin whose records the copy into the Directory brings (`crm.directory_backfill`).
 const CRM: &str = "crm";
 
@@ -116,21 +117,6 @@ fn permanent<T>(_: T) -> ProviderError {
     ProviderError::Permanent("a directory search row has invalid metadata".into())
 }
 
-fn acl_of(row: &sqlx::postgres::PgRow) -> Result<DocAcl, ProviderError> {
-    let visibility: String = row.try_get("visibility").map_err(retryable)?;
-    let principals: Vec<Uuid> = row.try_get("acl_principals").map_err(retryable)?;
-    let class: Option<String> = row.try_get("data_class").map_err(retryable)?;
-    let acl = match visibility.as_str() {
-        "org" => DocAcl::org(),
-        "restricted" => DocAcl::restricted(principals),
-        _ => return Err(permanent(())),
-    };
-    match class {
-        Some(class) => Ok(acl.with_data_class(class.parse::<DataClass>().map_err(permanent)?)),
-        None => Ok(acl),
-    }
-}
-
 fn key(prefix: &str, number: i64) -> String {
     format!("{prefix}-{number}")
 }
@@ -155,6 +141,32 @@ impl DirectorySearch {
             Some(port) => port.purging(cx).await.map_err(retryable),
             None => Ok(false),
         }
+    }
+
+    /// What the CRM's port knows about `contact`; nothing without the port.
+    async fn facets(&self, cx: &Ctx, id: Uuid, contact: &Contact) -> Result<Facets, ProviderError> {
+        let Some(port) = &self.facets else {
+            return Ok(Facets {
+                subtitle: contact.primary.clone().into_iter().collect(),
+                ..Facets::default()
+            });
+        };
+        if contact.organization {
+            let f = port.organization(cx, id).await.map_err(retryable)?;
+            return Ok(Facets {
+                subtitle: [contact.primary.clone(), f.stage_name]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+                stage: f.stage_key,
+                owner: f.owner,
+            });
+        }
+        let f = port.person(cx, id).await.map_err(retryable)?;
+        Ok(Facets {
+            subtitle: [f.title, f.company_name].into_iter().flatten().collect(),
+            ..Facets::default()
+        })
     }
 
     /// Whether the CRM's copy into the Directory can run now: the plugin gate dispatches
@@ -210,34 +222,40 @@ impl SearchProvider for DirectorySearch {
             tx.rollback().await.map_err(retryable)?;
             return Ok(None);
         }
-        let base = match organization(&mut tx, entity_id).await {
-            Ok(None) => person(&mut tx, entity_id).await,
-            other => other,
-        };
+        let found = contact(&mut tx, entity_id).await;
         // One connection at a time: the CRM's facets are read after this transaction ended.
         tx.rollback().await.map_err(retryable)?;
-        // Every record indexed here is one the CRM asserts: while a purge of the CRM runs or ran,
-        // a delayed index operation must not rebuild the documents the purge deleted.
-        if self.purging(cx).await? {
+        let Some(contact) = found.map_err(retryable)? else {
+            return Ok(None);
+        };
+        // While a purge of the CRM runs or ran, a delayed index operation must not rebuild the
+        // documents the purge deleted.
+        let opener = match contact.crm_opener() {
+            Some(opener) if !self.purging(cx).await? => Some(opener),
+            _ => None,
+        };
+        let mut docs = match &opener {
+            Some(opener) => {
+                let facets = self.facets(cx, entity_id, &contact).await?;
+                contact.of_crm(opener, facets)?
+            }
+            None => Vec::new(),
+        };
+        docs.extend(contact.plain()?);
+        if docs.is_empty() {
             return Ok(None);
         }
-        match base? {
-            None => Ok(None),
-            Some(Base::Organization(base)) => {
-                let facets = match &self.facets {
-                    Some(port) => port.organization(cx, entity_id).await.map_err(retryable)?,
-                    None => wrapt_directory_api::OrganizationSearchFacets::default(),
-                };
-                Ok(Some(base.docs(facets)?))
-            }
-            Some(Base::Person(base)) => {
-                let facets = match &self.facets {
-                    Some(port) => port.person(cx, entity_id).await.map_err(retryable)?,
-                    None => wrapt_directory_api::PersonSearchFacets::default(),
-                };
-                Ok(Some(base.docs(facets)?))
-            }
-        }
+        Ok(Some(EntityDocs {
+            reference: contact.reference.parse().map_err(permanent)?,
+            kind: if contact.organization {
+                "company".into()
+            } else {
+                "person".into()
+            },
+            source_version: contact.version,
+            updated_at: contact.updated_at,
+            docs,
+        }))
     }
 
     async fn list_ids(
@@ -250,19 +268,18 @@ impl SearchProvider for DirectorySearch {
         let sql: &'static str = match kind {
             "company" => {
                 "SELECT id FROM directory.organization WHERE deleted_at IS NULL \
-                 AND status IN ('active', 'hidden') AND 'crm' = ANY(sources) \
+                 AND status IN ('active', 'hidden') AND (NOT $3 OR sources <> ARRAY['crm']) \
                  AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"
             }
             "person" => {
                 "SELECT id FROM directory.person WHERE deleted_at IS NULL AND status = 'active' \
-                 AND display_name IS NOT NULL AND 'crm' = ANY(sources) \
+                 AND display_name IS NOT NULL AND (NOT $3 OR sources <> ARRAY['crm']) \
                  AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT $2"
             }
             _ => return Ok(Vec::new()),
         };
-        if self.purging(cx).await? {
-            return Ok(Vec::new());
-        }
+        // What only the CRM knows is not listed while its purge runs or ran.
+        let purging = self.purging(cx).await?;
         let mut tx = Tx::begin(&self.db, SCHEMA, cx).await.map_err(retryable)?;
         if fenced(&mut tx).await.map_err(retryable)? {
             tx.rollback().await.map_err(retryable)?;
@@ -281,7 +298,7 @@ impl SearchProvider for DirectorySearch {
         .fetch_optional(&mut *tx)
         .await
         .map_err(retryable)?;
-        if complete != Some(true) && self.copy_can_run() {
+        if complete != Some(true) && !purging && self.copy_can_run() {
             tx.rollback().await.map_err(retryable)?;
             return Err(ProviderError::Retryable(
                 "the directory copy of the CRM is not complete yet".into(),
@@ -290,6 +307,7 @@ impl SearchProvider for DirectorySearch {
         let ids = sqlx::query_scalar(sql)
             .bind(after)
             .bind(i64::from(limit))
+            .bind(purging)
             .fetch_all(&mut *tx)
             .await
             .map_err(retryable)?;
@@ -298,164 +316,180 @@ impl SearchProvider for DirectorySearch {
     }
 }
 
-/// What the Directory's rows give; the CRM's facets complete it.
-enum Base {
-    Organization(OrganizationBase),
-    Person(PersonBase),
-}
-
-struct OrganizationBase {
+/// What the Directory's rows say about one contact; the CRM's facets complete it.
+struct Contact {
+    organization: bool,
     reference: String,
     name: String,
     status: String,
+    acl: DocAcl,
+    version: i64,
+    updated_at: wrapt_core::Timestamp,
+    /// The addresses or domains the CRM asserts, a person's main address first.
+    crm: Vec<String>,
+    /// The main domain the CRM asserts.
     primary: Option<String>,
-    domains: Vec<String>,
-    acl: DocAcl,
-    version: i64,
-    updated_at: wrapt_core::Timestamp,
+    openers: Vec<Opener>,
+    /// The addresses or domains the other plugins assert, each with the class it is under.
+    others: Vec<(String, String)>,
 }
 
-struct PersonBase {
-    reference: String,
-    name: String,
-    emails: Vec<String>,
-    acl: DocAcl,
-    version: i64,
-    updated_at: wrapt_core::Timestamp,
-}
-
-async fn organization(tx: &mut Tx, id: Uuid) -> Result<Option<Base>, ProviderError> {
-    let sql = format!(
-        "SELECT o.number, o.version, o.updated_at, o.name, o.status, o.visibility, \
-                o.acl_principals, o.data_class, \
-                (SELECT i.value_norm FROM directory.identifier i \
-                   WHERE i.entity_id = o.id AND i.kind = 'domain' AND i.valid_to IS NULL \
-                     AND {CRM_ASSERTS} \
-                   ORDER BY i.is_primary DESC, i.value_norm LIMIT 1) AS primary_domain, \
-                ARRAY(SELECT i.value_norm FROM directory.identifier i \
-                   WHERE i.entity_id = o.id AND i.kind = 'domain' AND i.valid_to IS NULL \
-                     AND {CRM_ASSERTS} \
-                   ORDER BY i.value_norm) AS domains \
-         FROM directory.organization o \
-         WHERE o.id = $1 AND o.deleted_at IS NULL AND o.status IN ('active', 'hidden') \
-           AND 'crm' = ANY(o.sources)"
-    );
-    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(retryable)?
-    else {
+/// The contact `id`, unless it is one that is not indexed.
+async fn contact(tx: &mut Tx, id: Uuid) -> Result<Option<Contact>, sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT true AS organization, 'domain' AS kind, number, version, updated_at, name, status, \
+                visibility, acl_principals, sources \
+           FROM directory.organization \
+           WHERE id = $1 AND deleted_at IS NULL AND status IN ('active', 'hidden') \
+         UNION ALL \
+         SELECT false, 'email', number, version, updated_at, display_name, status, \
+                visibility, acl_principals, sources \
+           FROM directory.person \
+           WHERE id = $1 AND deleted_at IS NULL AND status = 'active' \
+             AND display_name IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(row) = row else {
         return Ok(None);
     };
-    let number: i64 = row.try_get("number").map_err(retryable)?;
-    Ok(Some(Base::Organization(OrganizationBase {
-        reference: key("C", number),
-        name: row.try_get("name").map_err(retryable)?,
-        status: row.try_get("status").map_err(retryable)?,
-        primary: row.try_get("primary_domain").map_err(retryable)?,
-        domains: row.try_get("domains").map_err(retryable)?,
-        acl: acl_of(&row)?,
-        version: row.try_get("version").map_err(retryable)?,
-        updated_at: row.try_get("updated_at").map_err(retryable)?,
-    })))
-}
-
-async fn person(tx: &mut Tx, id: Uuid) -> Result<Option<Base>, ProviderError> {
-    let sql = format!(
-        "SELECT pe.number, pe.version, pe.updated_at, pe.display_name, pe.visibility, \
-                pe.acl_principals, pe.data_class, \
-                ARRAY(SELECT i.value_norm FROM directory.identifier i \
-                   WHERE i.entity_id = pe.id AND i.kind = 'email' AND i.valid_to IS NULL \
-                     AND {CRM_ASSERTS} \
-                   ORDER BY i.is_primary DESC, i.value_norm) AS emails \
-         FROM directory.person pe \
-         WHERE pe.id = $1 AND pe.deleted_at IS NULL AND pe.status = 'active' \
-           AND pe.display_name IS NOT NULL AND 'crm' = ANY(pe.sources)"
-    );
-    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql))
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(retryable)?
-    else {
-        return Ok(None);
-    };
-    let number: i64 = row.try_get("number").map_err(retryable)?;
-    Ok(Some(Base::Person(PersonBase {
-        reference: key("P", number),
-        name: row.try_get("display_name").map_err(retryable)?,
-        emails: row.try_get("emails").map_err(retryable)?,
-        acl: acl_of(&row)?,
-        version: row.try_get("version").map_err(retryable)?,
-        updated_at: row.try_get("updated_at").map_err(retryable)?,
-    })))
-}
-
-impl OrganizationBase {
-    fn docs(
-        self,
-        facets: wrapt_directory_api::OrganizationSearchFacets,
-    ) -> Result<EntityDocs, ProviderError> {
-        let subtitle = [self.primary, facets.stage_name]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
-        let mut doc = SearchDoc::main(self.name, self.acl)
-            .with_keywords(std::iter::once(self.reference.clone()).chain(self.domains))
-            .with_facet("status", self.status);
-        if !subtitle.is_empty() {
-            doc = doc.with_subtitle(subtitle);
-        }
-        if let Some(stage) = facets.stage_key {
-            doc = doc.with_facet("stage", stage);
-        }
-        if let Some(owner) = facets.owner {
-            doc = doc.with_affinity(vec![owner]);
-        }
-        Ok(EntityDocs {
-            reference: self.reference.parse().map_err(permanent)?,
-            kind: "company".into(),
-            source_version: self.version,
-            updated_at: self.updated_at,
-            docs: vec![doc],
-        })
+    let organization: bool = row.try_get("organization")?;
+    let kind: String = row.try_get("kind")?;
+    let stated: Vec<(String, bool, String, String)> = sqlx::query_as(
+        "SELECT i.value_norm, i.is_primary, a.source_plugin, COALESCE(a.data_class, $3) \
+         FROM directory.identifier i \
+         JOIN directory.identifier_assertion a ON a.identifier_id = i.id AND a.valid_to IS NULL \
+         WHERE i.entity_id = $1 AND i.kind = $2 AND i.valid_to IS NULL \
+           AND a.source_plugin = ANY($4) \
+         ORDER BY i.is_primary DESC, i.value_norm, a.source_plugin",
+    )
+    .bind(id)
+    .bind(&kind)
+    .bind(Opener::DEFAULT_CLASS)
+    .bind(row.try_get::<Vec<String>, _>("sources")?)
+    .fetch_all(&mut **tx)
+    .await?;
+    let (by_crm, others): (Vec<_>, Vec<_>) = stated
+        .into_iter()
+        .partition(|(_, _, plugin, _)| plugin == CRM);
+    let mut crm: Vec<String> = by_crm.into_iter().map(|(value, ..)| value).collect();
+    let primary = crm.first().filter(|_| organization).cloned();
+    if organization {
+        crm.sort();
     }
+    let number: i64 = row.try_get("number")?;
+    let visibility: String = row.try_get("visibility")?;
+    Ok(Some(Contact {
+        organization,
+        reference: key(if organization { "C" } else { "P" }, number),
+        name: row.try_get("name")?,
+        status: row.try_get("status")?,
+        acl: if visibility == "org" {
+            DocAcl::org()
+        } else {
+            DocAcl::restricted(row.try_get("acl_principals")?)
+        },
+        version: row.try_get("version")?,
+        updated_at: row.try_get("updated_at")?,
+        crm,
+        primary,
+        openers: openers::of(tx, &[id])
+            .await?
+            .remove(&id)
+            .unwrap_or_default(),
+        others: others
+            .into_iter()
+            .map(|(value, _, _, class)| (value, class))
+            .collect(),
+    }))
 }
 
-impl PersonBase {
-    fn docs(
-        self,
-        facets: wrapt_directory_api::PersonSearchFacets,
-    ) -> Result<EntityDocs, ProviderError> {
-        let subtitle = [facets.title, facets.company_name]
-            .into_iter()
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(" · ");
-        let mut main = SearchDoc::main(self.name.clone(), self.acl.clone())
-            .with_keywords([self.reference.clone()])
-            .with_facet("status", "active");
+/// `acl` with the class of `opener`, where it names one.
+fn under(acl: &DocAcl, opener: &Opener) -> Result<DocAcl, ProviderError> {
+    if opener.class.is_empty() {
+        return Ok(acl.clone());
+    }
+    let class = opener.class.parse::<DataClass>().map_err(permanent)?;
+    Ok(acl.clone().with_data_class(class))
+}
+
+impl Contact {
+    /// The CRM's opener, where the CRM knows the contact.
+    fn crm_opener(&self) -> Option<Opener> {
+        self.openers.iter().find(|o| o.plugin == CRM).cloned()
+    }
+
+    /// The documents only the CRM opens: what it asserts and what its facets add.
+    fn of_crm(&self, opener: &Opener, facets: Facets) -> Result<Vec<SearchDoc>, ProviderError> {
+        let acl = under(&self.acl, opener)?;
+        let subtitle = facets.subtitle.join(" · ");
+        let addresses = if self.organization {
+            &self.crm[..]
+        } else {
+            &[]
+        };
+        let mut main = SearchDoc::main(self.name.clone(), acl.clone())
+            .with_keywords(std::iter::once(&self.reference).chain(addresses))
+            .with_facet("status", self.status.clone())
+            .with_openers(vec![opener.clone()]);
         if !subtitle.is_empty() {
             main = main.with_subtitle(subtitle);
         }
+        if let Some(stage) = facets.stage {
+            main = main.with_facet("stage", stage);
+        }
+        if let Some(owner) = facets.owner {
+            main = main.with_affinity(vec![owner]);
+        }
         let mut docs = vec![main];
-        if !self.emails.is_empty() {
+        if !self.organization && !self.crm.is_empty() {
             // Only holders of `dc:crm.pii` match (and see) this document.
             docs.push(
-                SearchDoc::main(self.name, self.acl.with_data_class(DataClass::CrmPii))
-                    .with_keywords(self.emails),
+                SearchDoc::main(self.name.clone(), acl.with_data_class(DataClass::CrmPii))
+                    .with_keywords(self.crm.clone())
+                    .with_openers(vec![opener.clone()]),
             );
         }
-        Ok(EntityDocs {
-            reference: self.reference.parse().map_err(permanent)?,
-            kind: "person".into(),
-            source_version: self.version,
-            updated_at: self.updated_at,
-            docs,
-        })
+        Ok(docs)
     }
+
+    /// The documents everybody else opens: per class one with the name, the key and the
+    /// addresses that another plugin than the CRM asserts under it.
+    fn plain(&self) -> Result<Vec<SearchDoc>, ProviderError> {
+        let mut by_class: BTreeMap<&str, Vec<Opener>> = BTreeMap::new();
+        for opener in self.openers.iter().filter(|o| o.plugin != CRM) {
+            by_class
+                .entry(&opener.class)
+                .or_default()
+                .push(opener.clone());
+        }
+        by_class
+            .into_iter()
+            .map(|(class, openers)| {
+                let addresses = self
+                    .others
+                    .iter()
+                    .filter(|(_, stated)| stated == class)
+                    .map(|(value, _)| value);
+                Ok(
+                    SearchDoc::main(self.name.clone(), under(&self.acl, &openers[0])?)
+                        .with_keywords(std::iter::once(&self.reference).chain(addresses))
+                        .with_facet("status", self.status.clone())
+                        .with_openers(openers)
+                        .plain(),
+                )
+            })
+            .collect()
+    }
+}
+
+/// What the CRM adds to a contact's document.
+#[derive(Default)]
+struct Facets {
+    subtitle: Vec<String>,
+    stage: Option<String>,
+    owner: Option<Uuid>,
 }
 
 #[cfg(test)]

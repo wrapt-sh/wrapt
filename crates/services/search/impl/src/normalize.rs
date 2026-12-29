@@ -55,6 +55,8 @@ pub(crate) struct NormalizedDoc {
     pub data_classes: Vec<String>,
     pub affinity: Vec<Uuid>,
     pub occurred_at: Option<Timestamp>,
+    pub openers: Option<Vec<String>>,
+    pub plain: bool,
     pub sha256: Vec<u8>,
 }
 
@@ -124,6 +126,11 @@ struct Canon<'a> {
     data_classes: &'a [String],
     affinity: &'a [Uuid],
     occurred_at: Option<Timestamp>,
+    // Left out where they say nothing, so the hash of every other document stays as it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    openers: &'a Option<Vec<String>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    plain: bool,
 }
 
 fn sorted<T: Ord>(mut items: Vec<T>) -> Vec<T> {
@@ -145,6 +152,8 @@ fn normalize_one(doc: SearchDoc, entity: &EntityKey<'_>) -> NormalizedDoc {
         acl,
         affinity,
         occurred_at,
+        openers,
+        plain,
         ..
     } = doc;
     let title = cut_chars(clean(&title), MAX_TITLE_CHARS);
@@ -191,6 +200,7 @@ fn normalize_one(doc: SearchDoc, entity: &EntityKey<'_>) -> NormalizedDoc {
             .collect(),
     );
     let affinity = sorted(affinity);
+    let openers = openers.map(|list| sorted(list.iter().map(ToString::to_string).collect()));
     let anchor = anchor.as_ref().map(anchor_json);
     let lang = lang_hint.unwrap_or(Lang::Simple);
 
@@ -212,6 +222,8 @@ fn normalize_one(doc: SearchDoc, entity: &EntityKey<'_>) -> NormalizedDoc {
         data_classes: &data_classes,
         affinity: &affinity,
         occurred_at,
+        openers: &openers,
+        plain,
     };
     // Serializing plain strings, numbers and options cannot fail.
     let json = serde_json::to_vec(&canon).unwrap_or_default();
@@ -232,6 +244,8 @@ fn normalize_one(doc: SearchDoc, entity: &EntityKey<'_>) -> NormalizedDoc {
         data_classes,
         affinity,
         occurred_at,
+        openers,
+        plain,
         sha256,
     }
 }

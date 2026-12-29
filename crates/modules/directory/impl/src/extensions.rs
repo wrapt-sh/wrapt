@@ -347,7 +347,7 @@ async fn place_one(
         if added {
             support(c, who, Subject::Identifier, id, &claim).await?;
             identifier_asserted(c, who, to, &kind.kind, claim.method, id, "added").await?;
-            add_source(c, to, who.source).await?;
+            add_source(c, who, to).await?;
             return Ok(true);
         }
     }
@@ -399,12 +399,18 @@ async fn close(
         .execute(&mut *c)
         .await?;
     identifier_retracted(c, who, entity, kind, row, true).await?;
-    drop_source(c, entity, who.source).await
+    drop_source(c, who, entity, who.source).await
 }
 
-/// Takes the plugin off the record's sources once it asserts nothing about it any more. The
+/// Takes `source` off the record's sources once it asserts nothing about it any more. The
 /// record stays, also with no source left: nothing is deleted for the end of an assertion.
-pub(crate) async fn drop_source(c: &mut PgConnection, entity: Uuid, source: &str) -> Done<()> {
+pub(crate) async fn drop_source(
+    c: &mut PgConnection,
+    who: &Who<'_>,
+    entity: Uuid,
+    source: &str,
+) -> Done<()> {
+    who.touch(entity);
     for table in ["person", "organization", "account"] {
         sqlx::query(AssertSqlSafe(format!(
             "UPDATE directory.{table} SET sources = array_remove(sources, $2) \
@@ -448,7 +454,7 @@ pub(crate) async fn forget(
     for (id, entity, current) in gone {
         if current {
             identifier_retracted(c, who, entity, kind, id, true).await?;
-            drop_source(c, entity, who.source).await?;
+            drop_source(c, who, entity, who.source).await?;
         }
     }
     Ok(())
@@ -660,9 +666,9 @@ pub(crate) async fn write_attributes(
         return Ok(false);
     }
     if values.values().any(|v| !v.is_null()) {
-        add_source(c, live.id, who.source).await?;
+        add_source(c, who, live.id).await?;
     }
-    drop_source(c, live.id, who.source).await?;
+    drop_source(c, who, live.id, who.source).await?;
     if who.emit
         && let Some(about) = about(c, live.id).await?
     {

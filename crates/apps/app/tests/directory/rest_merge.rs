@@ -16,9 +16,10 @@ use wrapt_authz::effective_classes;
 use wrapt_core::Ctx;
 use wrapt_core::principal::{DataClass, DataClassSet, Role};
 use wrapt_identity::CreatePat;
-use wrapt_plugins_api::PluginsService;
+use wrapt_plugins_api::{PluginState, PluginsService};
 
 use crate::authz_equivalence::{Cred, KEYS, World};
+use crate::entity_sources::copy;
 use crate::merge::{force_state, world_with_files};
 use crate::merge_plugins::run_jobs;
 use crate::peek::{Peek, peek_for, peek_world};
@@ -287,7 +288,16 @@ async fn unmerge_after_plugin_purged() {
     let meeting = meeting(w, 9801).await;
     participant(w, meeting, &loser_key).await;
 
-    let admin = p.writer().await;
+    // The loser is known to Web alone, so the administrator needs Web too.
+    let scopes = [
+        "crm:read",
+        "crm:write",
+        "crm:admin",
+        "web:admin",
+        "harness:admin",
+        PII,
+    ];
+    let admin = p.token(MAYA, Role::Admin, &scopes).await;
     let record = p.merged(&admin, &survivor_key, &loser_key).await;
     w.drain().await;
     run_jobs(w).await;
@@ -422,27 +432,6 @@ fn refs_keys(visible: &BTreeSet<String>) -> BTreeSet<String> {
 #[allow(clippy::too_many_lines)]
 async fn directory_rest_no_widening() {
     let w = World::new().await;
-    // The world is the flipped database: `P` and `C` belong to the Directory. The DR5a world
-    // restricts `C-2`/`P-2` and classifies `C-3`/`P-3` in the CRM's tables and the graph; the
-    // peek reads the Directory's own rows, so the same facts are put there (a person edited in the
-    // CRM reaches them through the dual write).
-    for table in ["person", "organization"] {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE directory.{table} SET visibility = 'restricted', \
-             acl_principals = (SELECT acl_principals FROM graph.entity WHERE prefix = $1 \
-             AND number = 2) WHERE number = 2"
-        )))
-        .bind(if table == "person" { "P" } else { "C" })
-        .execute(w.t.test.admin())
-        .await
-        .unwrap();
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE directory.{table} SET data_class = 'crm.pii' WHERE number = 3"
-        )))
-        .execute(w.t.test.admin())
-        .await
-        .unwrap();
-    }
     let admin_shape = w
         .shapes
         .iter()
@@ -662,5 +651,199 @@ async fn directory_rest_no_widening() {
             && !merged_by.contains(&"admin_pat_crm_write".to_owned())
             && !merged_by.contains(&"member_session".to_owned()),
         "the CRM's merge is for administrators: {merged_by:?}"
+    );
+}
+
+const PII: &str = "dc:crm.pii";
+
+impl Peek {
+    /// A person Web alone knows.
+    async fn visitor(&self, email: &str) -> (String, Uuid) {
+        let id = self.w.web_person("web-analytics", email).await;
+        (key_of(&self.w, id).await, id)
+    }
+
+    /// Whether the merge of `from` into `survivor` and the undo of `record`, addressed by
+    /// `undone`, are open to `token`; a refusal is a 403 or a 404.
+    async fn may(
+        &self,
+        token: &str,
+        survivor: &str,
+        from: &str,
+        undo: (&str, Uuid),
+    ) -> (bool, bool) {
+        let merge = self.merge(token, survivor, from).await;
+        let unmerge = self.unmerge(token, undo.0, undo.1).await;
+        for (status, body) in [&merge, &unmerge] {
+            assert!([200, 403, 404].contains(status), "{status}: {body}");
+        }
+        (merge.0 == 200, unmerge.0 == 200)
+    }
+}
+
+/// With the CRM off, an administrator of the plugin that knows both people merges them and undoes
+/// it; the CRM's own part follows when it is on again.
+#[tokio::test]
+async fn an_admin_merges_and_undoes_without_the_crm() {
+    let p = peek_world().await;
+    let (loser, _) = p.visitor("wes@one.example").await;
+    let (survivor, _) = p.visitor("wes@two.example").await;
+    let (known, known_id) = p.w.person("Kim Known", "kim@known.example").await;
+    p.states(known_id, "web-analytics", None).await;
+    let admin = p
+        .token(
+            MAYA,
+            Role::Admin,
+            &["web:read", "web:write", "web:admin", "harness:admin", PII],
+        )
+        .await;
+    force_state(&p.w.t, "crm", PluginState::Disabled).await;
+    assert_eq!(p.ok(&admin, &survivor).await["can_merge"], true);
+    let record = p.merged(&admin, &survivor, &loser).await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(p.status_of(&admin, &loser).await, "active");
+    // A contact the CRM knows too, merged away while the CRM is off, and back.
+    let record = p.merged(&admin, &survivor, &known).await;
+    force_state(&p.w.t, "crm", PluginState::Enabled).await;
+    p.w.drain().await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 200, "{body}");
+    p.w.drain().await;
+    let row = "SELECT count(*) FROM crm.person WHERE status = 'active' AND number = ";
+    let number = known.trim_start_matches("P-");
+    assert_eq!(p.w.count(&format!("{row}{number}")).await, 1);
+}
+
+/// Each of the two records needs an opener whose module the caller administers. The one that
+/// stays took over what Web states about the other, so Web's administrator may undo the merge.
+#[tokio::test]
+async fn a_merge_needs_an_opener_with_admin_on_both_records() {
+    let p = peek_world().await;
+    let read = ["crm:read", "web:read", "harness:admin", PII];
+    for (n, (admin_of, merge, undo)) in [
+        (&["crm:write", "crm:admin"][..], false, false),
+        (&["web:write", "web:admin"][..], false, true),
+        (&["crm:write", "web:write"][..], false, false),
+        (&["crm:admin", "web:write"][..], false, false),
+        (&["crm:admin", "web:admin"][..], true, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (known, _) = p.w.person("Cora Crm", &format!("cora@{n}.example")).await;
+        let (visitor, _) = p.visitor(&format!("wes@{n}.example")).await;
+        let (made, made_id) = p.w.person("Mia Made", &format!("mia@{n}.example")).await;
+        let (_, gone_id) = p.visitor(&format!("gus@{n}.example")).await;
+        let done =
+            p.w.merges()
+                .merge_person(&p.w.admin, gone_id, made_id)
+                .await
+                .unwrap();
+        let scopes = [&read[..], admin_of].concat();
+        let token = p.token(MAYA, Role::Admin, &scopes).await;
+        assert_eq!(
+            p.ok(&token, &known).await["can_merge"],
+            admin_of.contains(&"crm:admin")
+        );
+        assert_eq!(
+            p.may(&token, &known, &visitor, (&made, done.merge_record))
+                .await,
+            (merge, undo),
+            "{admin_of:?}"
+        );
+    }
+}
+
+/// Whoever may merge two records may undo it at once: the merge moved what Web states about the
+/// one that went, and that one still opens through what opened it before. Without the graph's
+/// copy only its sources are left to judge it by.
+#[tokio::test]
+async fn the_one_who_merged_undoes_with_the_same_rights() {
+    let p = peek_world().await;
+    let web = [
+        "web:read",
+        "web:write",
+        "web:admin",
+        "harness:admin",
+        "dc:analytics.pii",
+    ];
+    let admin = p.token(MAYA, Role::Admin, &web).await;
+    let (loser, loser_id) = p.w.person("Lena Loser", "lena@undo.example").await;
+    let (survivor, survivor_id) = p.w.person("Sam Survivor", "sam@undo.example").await;
+    for id in [loser_id, survivor_id] {
+        p.states(id, "web-analytics", Some("analytics.pii")).await;
+    }
+    let before = copy(&p.w, loser_id).await;
+    let record = p.merged(&admin, &survivor, &loser).await;
+    assert_eq!(p.status_of(&admin, &loser).await, "merged");
+    let tell = async |openers: Option<Vec<String>>| {
+        sqlx::query("UPDATE graph.entity SET openers = $2 WHERE id = $1")
+            .bind(loser_id)
+            .bind(openers)
+            .execute(p.w.t.test.admin())
+            .await
+            .unwrap();
+    };
+    tell(None).await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 403, "{body}");
+    tell(before.clone()).await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(p.status_of(&admin, &loser).await, "active");
+    assert_eq!(copy(&p.w, loser_id).await, before);
+}
+
+/// The same grants that open everything never merge for an agent, and an administrator's token
+/// of another plugin does not reach the contact at all.
+#[tokio::test]
+async fn agents_and_tokens_of_other_plugins_never_merge() {
+    use wrapt_core::principal::{Principal, PrincipalKind};
+    let p = peek_world().await;
+    let (loser, loser_id) = p.visitor("wes@one.example").await;
+    let (survivor, survivor_id) = p.visitor("wes@two.example").await;
+    let tasks = p
+        .token(
+            MAYA,
+            Role::Admin,
+            &[
+                "tasks:read",
+                "tasks:write",
+                "tasks:admin",
+                "harness:admin",
+                PII,
+            ],
+        )
+        .await;
+    let (status, body) = p.merge(&tasks, &survivor, &loser).await;
+    assert!([403, 404].contains(&status), "{status}: {body}");
+    let as_kind = |kind| {
+        let mut principal =
+            Principal::new(MAYA, Role::Admin, kind).with_data_classes(DataClassSet::ALL);
+        principal.sources_off = Some(Vec::new());
+        let clock = p.w.t.app.platform.clock.clone();
+        Ctx::builder(
+            wrapt_core::Actor::User { user_id: MAYA },
+            principal.with_auth_time(clock.now()),
+            clock,
+        )
+        .build()
+        .unwrap()
+    };
+    let merges = p.w.merges();
+    let agent = as_kind(PrincipalKind::Agent);
+    assert_eq!(
+        merges.merge_person(&agent, loser_id, survivor_id).await,
+        Err(wrapt_directory_api::DirectoryError::Forbidden)
+    );
+    let person = as_kind(PrincipalKind::Session);
+    let done = merges
+        .merge_person(&person, loser_id, survivor_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        merges.unmerge(&agent, done.merge_record).await.unwrap_err(),
+        wrapt_directory_api::DirectoryError::Forbidden
     );
 }

@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 use wrapt_core::actor::Actor;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::principal::{DataClass, DataClassSet};
+use wrapt_core::principal::{DataClass, DataClassSet, Opener};
 use wrapt_core::refs::Ref;
 use wrapt_core::{Timestamp, Version, id};
 
@@ -77,6 +77,32 @@ pub struct AclSnapshot {
     /// still needs every [`also_projects`](Self::also_projects) ([`Self::audience`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_projects: Vec<Uuid>,
+    /// The contacts (people and organizations, module `directory`) the event is about, sorted by
+    /// id: each opens through its own openers in its own project, and a reader must open every
+    /// one of them ([`ContactTerm`]). Empty (and omitted) when it is about none, and for a contact
+    /// whose openers are not known: that one follows the CRM's rule.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<ContactTerm>,
+    /// The classes a reader needs besides what the terms in [`contacts`](Self::contacts) ask: the
+    /// class of a contact's own row does not count for a reader whom an opener admits. Absent (and
+    /// omitted) when that is every class, as for a snapshot of an older process.
+    /// [`data_class`](Self::data_class) and [`data_classes`](Self::data_classes) keep them all, so
+    /// a process that does not know this field asks for more, never for less.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub besides_contacts: Option<Vec<String>>,
+}
+
+/// What opens one contact an event is about (ADR-0126 section 9): the reader needs one of its
+/// openers, in its own project (`wrapt_authz::contact_visible`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactTerm {
+    /// The contact's entity id.
+    pub id: Uuid,
+    /// The contact's project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Uuid>,
+    /// Its openers.
+    pub openers: Vec<Opener>,
 }
 
 /// Who may read a snapshot by project: one of `any_of` and every one of `all_of`
@@ -113,6 +139,12 @@ fn class_rank(name: &str) -> (usize, &str) {
     (known.unwrap_or(DataClass::ALL.len()), name)
 }
 
+/// Puts class names into that order, each once.
+fn sort_classes(names: &mut Vec<String>) {
+    names.sort_by(|x, y| class_rank(x).cmp(&class_rank(y)));
+    names.dedup();
+}
+
 impl AclSnapshot {
     /// An organisation-wide snapshot without a data class.
     #[must_use]
@@ -125,6 +157,8 @@ impl AclSnapshot {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
+            besides_contacts: None,
         }
     }
 
@@ -139,6 +173,8 @@ impl AclSnapshot {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
+            besides_contacts: None,
         }
     }
 
@@ -163,6 +199,58 @@ impl AclSnapshot {
         v.dedup();
         self.shared_projects = v;
         self
+    }
+
+    /// This snapshot of the contact `id` itself, which `openers` open in the snapshot's project:
+    /// its classes are the contact's own. `None` (openers that are not known) changes nothing.
+    /// Call after [`in_project`](Self::in_project) and [`with_classes`](Self::with_classes).
+    #[must_use]
+    pub fn about_contact(mut self, id: Uuid, openers: Option<Vec<Opener>>) -> Self {
+        if openers.is_some() {
+            self.set_besides_contacts(Vec::new());
+        }
+        self.also_about_contact(id, openers)
+    }
+
+    /// This snapshot of an event that names the contact `id` too, in the snapshot's project. Its
+    /// classes stay what they are, none of them that contact's.
+    #[must_use]
+    pub fn also_about_contact(mut self, id: Uuid, openers: Option<Vec<Opener>>) -> Self {
+        if let Some(openers) = openers {
+            self.contacts.retain(|c| c.id != id);
+            self.contacts.push(ContactTerm {
+                id,
+                project: self.project_id,
+                openers,
+            });
+            self.contacts.sort_by_key(|c| c.id);
+        }
+        self
+    }
+
+    /// Sets which of the snapshot's classes are no contact's; none is stored when all are.
+    fn set_besides_contacts(&mut self, mut names: Vec<String>) {
+        sort_classes(&mut names);
+        self.besides_contacts = (names != self.class_names()).then_some(names);
+    }
+
+    /// The names behind [`classes_besides_contacts`](Self::classes_besides_contacts).
+    fn names_besides_contacts(&self) -> Vec<String> {
+        self.besides_contacts
+            .clone()
+            .unwrap_or_else(|| self.class_names())
+    }
+
+    /// The classes a reader must hold besides what the terms of the contacts ask: every one that
+    /// [`required_classes`](Self::required_classes) lists, without a contact's own.
+    ///
+    /// # Errors
+    /// [`UnknownClass`], as for [`required_classes`](Self::required_classes).
+    pub fn classes_besides_contacts(&self) -> Result<DataClassSet, UnknownClass> {
+        self.names_besides_contacts()
+            .into_iter()
+            .map(|n| n.parse::<DataClass>().map_err(|_| UnknownClass(n)))
+            .collect()
     }
 
     /// The project audience: `any_of` is `project_id` and `shared_projects`, `all_of` is
@@ -206,6 +294,7 @@ impl AclSnapshot {
         let names: Vec<String> = classes.iter().map(|c| c.as_str().to_owned()).collect();
         self.data_class = names.first().cloned();
         self.data_classes = if names.len() >= 2 { names } else { Vec::new() };
+        self.besides_contacts = None;
         self
     }
 
@@ -221,8 +310,7 @@ impl AclSnapshot {
             .chain(&self.data_classes)
             .cloned()
             .collect();
-        names.sort_by(|x, y| class_rank(x).cmp(&class_rank(y)));
-        names.dedup();
+        sort_classes(&mut names);
         names
     }
 
@@ -249,7 +337,10 @@ impl AclSnapshot {
     ///   first of the union and `data_classes` lists it when it has two or more entries. Two
     ///   different classes therefore give a snapshot readable by whoever holds both and is on
     ///   both lists;
-    /// * projects: the union of both sides' projects, so a reader must reach every one of them.
+    /// * projects: the union of both sides' projects, so a reader must reach every one of them;
+    /// * contacts: the terms of both sides, never merged into one: a reader must open every one;
+    /// * the classes besides the contacts' own: the union of both sides', so that a class which one
+    ///   side needs itself stays needed when it is also the class of a contact on the other.
     ///
     /// Soundness is the invariant: whoever reads the result under ADR-0009's predicate reads
     /// both inputs (every class of either input is required of the reader). The rule is
@@ -279,8 +370,7 @@ impl AclSnapshot {
             .chain(&b.data_classes)
             .cloned()
             .collect();
-        names.sort_by(|x, y| class_rank(x).cmp(&class_rank(y)));
-        names.dedup();
+        sort_classes(&mut names);
         // projects: the union of both sides' (plan decision 14b); the smallest id is `project_id`
         let mut projects = a.projects();
         projects.extend(b.projects());
@@ -288,7 +378,17 @@ impl AclSnapshot {
         projects.dedup();
         let mut projects = projects.into_iter();
         let project_id = projects.next();
-        Self {
+        // the terms of the contacts: each keeps its own project and openers
+        let mut contacts = a.contacts.clone();
+        for term in &b.contacts {
+            if !contacts.contains(term) {
+                contacts.push(term.clone());
+            }
+        }
+        contacts.sort_by(|x, y| (x.id, x.project, &x.openers).cmp(&(y.id, y.project, &y.openers)));
+        let mut besides = a.names_besides_contacts();
+        besides.extend(b.names_besides_contacts());
+        let mut both = Self {
             visibility,
             principals,
             data_class: names.first().cloned(),
@@ -298,7 +398,11 @@ impl AclSnapshot {
             // alternatives of two subjects do not combine into one audience: a conjunction event
             // reaches only the projects both sides share
             shared_projects: Vec::new(),
-        }
+            contacts,
+            besides_contacts: None,
+        };
+        both.set_besides_contacts(besides);
+        both
     }
 }
 
@@ -429,6 +533,8 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
+            besides_contacts: None,
         }
     }
 
@@ -474,6 +580,78 @@ mod tests {
         assert_eq!(s.projects(), vec![u(7)]);
         // in_project drops stale shares
         assert!(s.in_project(Some(u(1))).shared_projects.is_empty());
+    }
+
+    /// A contact with a class of its own, which `analytics.pii` or `crm.pii` opens.
+    fn classed_contact() -> AclSnapshot {
+        let openers = [
+            "meetings/meetings/crm.pii",
+            "web-analytics/web/analytics.pii",
+        ];
+        acl(Visibility::Org, &[], Some("analytics.pii"))
+            .about_contact(u(1), Some(openers.map(Opener::from).to_vec()))
+    }
+
+    fn besides(s: &AclSnapshot) -> Vec<&'static str> {
+        let classes = s.classes_besides_contacts().unwrap();
+        classes.iter().map(DataClass::as_str).collect()
+    }
+
+    #[test]
+    fn a_contacts_own_class_is_told_apart_from_the_others() {
+        let contact = classed_contact();
+        assert_eq!(besides(&contact), [""; 0]);
+        let json = serde_json::to_value(&contact).unwrap();
+        assert_eq!(json["data_class"], "analytics.pii", "for an older process");
+        assert_eq!(json["besides_contacts"], serde_json::json!([]));
+        assert_eq!(
+            serde_json::from_value::<AclSnapshot>(json.clone()).unwrap(),
+            contact
+        );
+        // Without the field every class counts.
+        let mut old = json;
+        old.as_object_mut().unwrap().remove("besides_contacts");
+        let old: AclSnapshot = serde_json::from_value(old).unwrap();
+        assert_eq!(besides(&old), ["analytics.pii"]);
+        // A contact without a class, and one whose openers are not known, say what they said.
+        let term = Some(vec![Opener::from("crm/crm/")]);
+        for plain in [
+            acl(Visibility::Org, &[], None).about_contact(u(1), term.clone()),
+            acl(Visibility::Org, &[], Some("analytics.pii")).about_contact(u(1), None),
+        ] {
+            assert_eq!(plain.besides_contacts, None);
+        }
+        // Another contact that the event of a first one names adds its term and nothing else.
+        let two = acl(Visibility::Org, &[], Some("analytics.pii")).also_about_contact(u(2), term);
+        assert_eq!(
+            (two.contacts.len(), besides(&two)),
+            (1, vec!["analytics.pii"])
+        );
+        // Classes that are set later are the event's own.
+        let later = contact.with_classes([DataClass::CrmPii].into_iter().collect());
+        assert_eq!(besides(&later), ["crm.pii"]);
+    }
+
+    #[test]
+    fn a_conjunction_keeps_the_classes_that_are_no_contacts() {
+        let contact = classed_contact();
+        let task = |class| acl(Visibility::Org, &[], class);
+        for (other, wanted) in [
+            (task(None), &[][..]),
+            (task(Some("revenue")), &["revenue"][..]),
+            // The same class on the other side is that side's own.
+            (task(Some("analytics.pii")), &["analytics.pii"][..]),
+            (contact.clone(), &[][..]),
+        ] {
+            let both = AclSnapshot::conjunction(&contact, &other);
+            assert_eq!(both, AclSnapshot::conjunction(&other, &contact));
+            assert_eq!(besides(&both), wanted, "{other:?}");
+            let all = both.required_classes().unwrap();
+            assert!(all.contains(DataClass::AnalyticsPii), "{other:?}");
+            // And once more, with a third one that names no contact.
+            let three = AclSnapshot::conjunction(&both, &task(Some("crm.pii")));
+            assert_eq!(besides(&three).len(), wanted.len() + 1, "{other:?}");
+        }
     }
 
     #[test]
@@ -646,6 +824,8 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
+                besides_contacts: None,
             })
     }
 

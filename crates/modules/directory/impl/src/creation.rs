@@ -230,6 +230,7 @@ pub(crate) async fn take_over(graph: &Graph, tx: &mut Tx, who: &Who<'_>, id: Uui
         let Some((visibility, principals)) = row else {
             continue;
         };
+        who.touch(id);
         let acl = Acl {
             visibility: if visibility == Visibility::Restricted.as_str() {
                 wrapt_graph::Visibility::Restricted

@@ -52,6 +52,8 @@ async fn emit_writes_one_row_with_every_column() {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: Visibility::Restricted,
         principals: vec![Uuid::from_u128(5)],

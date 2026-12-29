@@ -14,6 +14,7 @@ use crate::services::plugins::first_party_directory;
 use crate::{AppBuilder, Platform};
 
 pub(crate) mod creation;
+pub mod openers;
 pub mod resolve;
 pub mod seam;
 pub(crate) mod sources;
@@ -111,7 +112,6 @@ pub fn merges(platform: &Platform) -> Arc<dyn wrapt_directory_api::DirectoryMerg
         platform.db.clone(),
         platform.graph.clone(),
         platform.events.clone(),
-        resolve::resolver_config(platform).access_module,
         Some(Arc::new(platform.projects.clone())),
     ))
 }
@@ -611,7 +611,6 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
         wrapt_directory::routes(wrapt_directory::DirectoryHttp::new(
             wrapt_directory::DirectoryHttpDeps {
                 db: p.db.clone(),
-                access_module: resolve::resolver_config(p).access_module,
                 plugins: Arc::new(PluginNames {
                     plugins: p.plugins.clone(),
                     clock: p.clock.clone(),
@@ -622,6 +621,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 sections: vec![super::revenue::billing_section(p)],
                 merges: merges(p),
                 events: p.events.clone(),
+                graph: Some(p.graph.clone()),
                 projects: Some(Arc::new(p.projects.clone())),
                 backfills: sources::wired(p),
                 jobs: p.late_jobs.clone(),

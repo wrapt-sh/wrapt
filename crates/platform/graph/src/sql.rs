@@ -50,6 +50,13 @@ const ENTITY_PROJECT: ProjectTerm<'static> =
     ProjectTerm::mixed("project_id", WORKSPACE_LEVEL_MODULES)
         .shared("shared_project_ids", SHAREABLE_MODULES);
 
+/// The module term of every visibility predicate over `graph.entity`: the row's module, and for a
+/// contact its openers (ADR-0126 section 9).
+const ENTITY_MODULE: ModuleTerm<'static> = ModuleTerm::Sourced {
+    module: "module",
+    openers: "openers",
+};
+
 /// Pushes `wrapt_authz`'s class-set visibility predicate
 /// (`visibility_predicate_classes_in_project`) of `principal` over the `graph.entity` row
 /// aliased `alias` (ADR-0009, ADR-0112): the one rule SQL and Rust share, so they cannot
@@ -69,7 +76,7 @@ pub(crate) fn push_visible(
         principal,
         alias,
         level,
-        ModuleTerm::Column("module"),
+        ENTITY_MODULE,
         ENTITY_PROJECT,
     )
     .map_err(|_| GraphError::Invalid(format!("`{alias}` is not a valid table alias")))?;
@@ -165,14 +172,21 @@ pub fn push_activity_in_project(
         .filter(|o| o.project == project)
         .map(|o| o.module.clone())
         .collect();
-    // a sourced module's rows (`directory`) are also off where a module that opens it (`crm`) is
+    // a sourced module's rows (`directory`) are also off where a module that opens it (`crm`) is,
+    // while their openers are not known; which openers are on is a question of the row, which
+    // `push_activity_visible` asks
+    let mut untold = Vec::new();
     for sourced in wrapt_core::principal::SOURCED_MODULES {
         if off
             .iter()
             .any(|o| wrapt_core::principal::module_switched_off_by(sourced, o))
             && !off.iter().any(|o| o == sourced)
         {
-            off.push((*sourced).to_owned());
+            if viewer.sources_off.is_some() {
+                untold.push((*sourced).to_owned());
+            } else {
+                off.push((*sourced).to_owned());
+            }
         }
     }
     qb.push(format!("(({alias}.project_id = "));
@@ -180,10 +194,18 @@ pub fn push_activity_in_project(
     if !off.is_empty() {
         qb.push(format!(
             " and not exists (select 1 from graph.entity {ACTIVITY_SHARED_ALIAS} where \
-             {ACTIVITY_SHARED_ALIAS}.id = {alias}.subject_id and {ACTIVITY_SHARED_ALIAS}.module = any("
+             {ACTIVITY_SHARED_ALIAS}.id = {alias}.subject_id and ({ACTIVITY_SHARED_ALIAS}.module = any("
         ));
         qb.push_bind(off);
-        qb.push("::text[]))");
+        qb.push("::text[])");
+        if !untold.is_empty() {
+            qb.push(format!(
+                " or ({ACTIVITY_SHARED_ALIAS}.openers is null and {ACTIVITY_SHARED_ALIAS}.module = any("
+            ));
+            qb.push_bind(untold);
+            qb.push("::text[]))");
+        }
+        qb.push("))");
     }
     qb.push(")");
     if shareable_off_in(viewer, project).len() < SHAREABLE_MODULES.len() {

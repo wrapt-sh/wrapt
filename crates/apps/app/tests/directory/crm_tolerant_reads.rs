@@ -62,8 +62,8 @@ async fn provider_of(
     )
 }
 
-/// What the entity's search provider indexes for it: its main documents' count, 0 when none.
-async fn indexed(w: &World, key: &str) -> usize {
+/// What the entity's search provider indexes for it: its main documents.
+async fn documents(w: &World, key: &str) -> Vec<wrapt_search_api::SearchDoc> {
     let kind = if key.starts_with('D') {
         "deal"
     } else {
@@ -74,7 +74,7 @@ async fn indexed(w: &World, key: &str) -> usize {
         .documents(&w.system, id_of(&w.t, key).await)
         .await
         .unwrap()
-        .map_or(0, |docs| docs.docs.len())
+        .map_or_else(Vec::new, |docs| docs.docs)
 }
 
 /// Whether a full listing of the provider (what a rebuild walks) names the entity.
@@ -162,11 +162,15 @@ async fn crm_reads_directory_written_rows() {
             .unwrap();
         // Search: the adopted rows have documents and are listed for a rebuild.
         assert!(
-            indexed(&w, &k.ad_co).await > 0,
+            !documents(&w, &k.ad_co).await.is_empty(),
             "no document for {}",
             k.ad_co
         );
-        assert!(indexed(&w, &k.ad_p).await > 0, "no document for {}", k.ad_p);
+        assert!(
+            !documents(&w, &k.ad_p).await.is_empty(),
+            "no document for {}",
+            k.ad_p
+        );
         assert!(listed(&w, "company", &k.ad_co).await);
         assert!(listed(&w, "person", &k.ad_p).await);
         // The resolver answers for the adopted domain.
@@ -350,16 +354,21 @@ async fn unadopted_rows_stay_off_the_board() {
             format!("GET person {} answers {status}", k.un_p)
         });
 
-        // Search: the unadopted rows have no documents and are not listed for a rebuild.
+        // Search: the unadopted rows are found through the plugins that made them, with nothing
+        // the CRM adds, and nothing opens them for a reader of the CRM.
         for (kind, key) in [("company", &k.un_co), ("person", &k.un_p)] {
-            leaks.check(indexed(&w, key).await == 0, || {
-                format!("the search provider indexes {key}")
+            let docs = documents(&w, key).await;
+            leaks.check(!docs.is_empty() && listed(&w, kind, key).await, || {
+                format!("search does not know {key}")
             });
-            leaks.check(!listed(&w, kind, key).await, || {
-                format!("a search rebuild lists {key}")
-            });
+            for doc in &docs {
+                let of_crm = doc.openers.iter().flatten().any(|o| o.module == "crm");
+                leaks.check(doc.plain && doc.openers.is_some() && !of_crm, || {
+                    format!("the CRM opens a search document of {key}: {doc:?}")
+                });
+            }
         }
-        leaks.check(indexed(&w, &k.ad_co).await > 0, || {
+        leaks.check(!documents(&w, &k.ad_co).await.is_empty(), || {
             format!("the search provider lacks the adopted {}", k.ad_co)
         });
 

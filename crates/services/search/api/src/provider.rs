@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
-use wrapt_core::principal::DataClass;
+use wrapt_core::principal::{DataClass, Opener};
 use wrapt_core::refs::Ref;
 use wrapt_core::{Ctx, Timestamp};
 
@@ -313,6 +313,12 @@ pub struct SearchDoc {
     pub affinity: Vec<Uuid>,
     /// When the thing happened (meetings, messages), for recency.
     pub occurred_at: Option<Timestamp>,
+    /// Who opens this document of a person or a company (ADR-0126 section 9); a reader needs one
+    /// of them besides `acl`. `None` for every other entity.
+    pub openers: Option<Vec<Opener>>,
+    /// The document only repeats what the entity's other documents say to a reader of those: a
+    /// result shows it when none of them was found.
+    pub plain: bool,
 }
 
 impl SearchDoc {
@@ -331,6 +337,8 @@ impl SearchDoc {
             acl,
             affinity: Vec::new(),
             occurred_at: None,
+            openers: None,
+            plain: false,
         }
     }
 
@@ -385,6 +393,20 @@ impl SearchDoc {
     #[must_use]
     pub fn with_affinity(mut self, users: Vec<Uuid>) -> Self {
         self.affinity = users;
+        self
+    }
+
+    /// Sets who opens the document.
+    #[must_use]
+    pub fn with_openers(mut self, openers: Vec<Opener>) -> Self {
+        self.openers = Some(openers);
+        self
+    }
+
+    /// Makes this a document that gives way to the entity's others.
+    #[must_use]
+    pub const fn plain(mut self) -> Self {
+        self.plain = true;
         self
     }
 

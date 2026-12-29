@@ -3,15 +3,18 @@
 Runs inside that service's container (.github/workflows/selfhost-boot.yml), which has its own token:
     docker compose ... exec -T revenue-dbt python - < dev/selfhost-revenue-check.py
 It builds every table of the revenue project into the database revenue_b999999, which nothing reads.
+The service calculates one thing at a time and the server asks it too, so the check waits its turn.
 """
 
 import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 TOKEN = os.environ["WRAPT_DBT_SERVICE_TOKEN"]
+LIMIT_SECONDS = 600
 RUN = {
     "build_db": "revenue_b999999",
     "command": {"name": "run"},
@@ -32,12 +35,28 @@ def call(method, path, body=None):
         return json.load(answer)
 
 
-run = call("POST", "/runs", RUN)["id"]
+def start():
+    """The id of the new run, or None while the service is busy with another one."""
+    try:
+        return call("POST", "/runs", RUN)["id"]
+    except urllib.error.HTTPError as error:
+        if error.code == 409:
+            return None
+        raise
+
+
+def wait(problem):
+    if time.monotonic() - asked > LIMIT_SECONDS:
+        sys.exit(f"FAIL: {problem} within {LIMIT_SECONDS // 60} minutes")
+    time.sleep(2)
+
+
+asked = time.monotonic()
+while (run := start()) is None:
+    wait("revenue-dbt was busy with other runs and did not take this one")
 started = time.monotonic()
 while (state := call("GET", f"/runs/{run}"))["state"] == "running":
-    if time.monotonic() - started > 600:
-        sys.exit("FAIL: the calculation did not end within 10 minutes")
-    time.sleep(2)
+    wait("the calculation did not end")
 if state["code"] != 0:
     sys.exit(f"FAIL: dbt ended with {state['code']}; see the logs of revenue-dbt")
 results = call("GET", f"/runs/{run}/artefacts/run_results.json")["results"]

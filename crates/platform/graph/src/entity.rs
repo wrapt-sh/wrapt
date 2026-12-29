@@ -88,6 +88,9 @@ pub(crate) enum Lock {
     /// `FOR SHARE`: the row stays as it is while this transaction links to it or hangs a child
     /// on it.
     Share,
+    /// `FOR NO KEY UPDATE`: this transaction changes a column that says nothing about the row's
+    /// state or links. A row that refers to this one can be written meanwhile.
+    NoKeyUpdate,
     /// `FOR UPDATE`: this transaction changes the row's state or links.
     Update,
 }
@@ -104,6 +107,17 @@ pub(crate) async fn lock_entity(
                 RawRow,
                 "SELECT id, prefix, number, external_key, module, entity_type, title, chip_state, state, visibility, \
                  acl_principals, data_class, data_classes FROM graph.entity WHERE id = $1 FOR UPDATE",
+                id
+            )
+            .fetch_optional(&mut **tx)
+            .await?;
+            r.map(|r| Ok(entity_row!(r))).transpose()
+        }
+        Lock::NoKeyUpdate => {
+            let r = query_as!(
+                RawRow,
+                "SELECT id, prefix, number, external_key, module, entity_type, title, chip_state, state, visibility, \
+                 acl_principals, data_class, data_classes FROM graph.entity WHERE id = $1 FOR NO KEY UPDATE",
                 id
             )
             .fetch_optional(&mut **tx)

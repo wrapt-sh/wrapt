@@ -42,7 +42,7 @@ mod visible;
 
 pub use acl::{Access, Acl};
 pub use consistency::{ConsistencyReport, Mismatch, MismatchField, ModuleConsistency};
-pub use entity_acl::EntityAcl;
+pub use entity_acl::{EntityAcl, openers_before_merge};
 pub use error::{GraphError, RegistryError, StartupCheckError, StartupProblem};
 pub use events::{GraphEvent, GraphEventSink, TracingSink};
 pub use maintenance::{

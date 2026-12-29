@@ -1983,6 +1983,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_class: Some("revenue".to_owned()),
             ..AclSnapshot::org()
         };
@@ -1995,6 +1996,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_class: Some("no.such.class".to_owned()),
             ..AclSnapshot::org()
         };
@@ -2587,6 +2589,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_class: Some("revenue".to_owned()),
             ..AclSnapshot::org()
         };
@@ -2696,6 +2699,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_class: Some("revenue".to_owned()),
             ..AclSnapshot::org()
         };
@@ -2735,6 +2739,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_class: Some("revenue".to_owned()),
             ..AclSnapshot::org()
         };

@@ -2,9 +2,10 @@
 //! and the keys of a merge and its undo, in the Directory's own read transaction. Nothing here
 //! writes. The handlers in `http/` run no SQL (ADR-0004); they call these reads.
 //!
-//! * **Access.** An entity opens through the same `decide_in_project` call and the same resource
-//!   the merger builds (module = the access module, visibility, ACL, row data class); anything
-//!   else is "not found", so existence is not revealed.
+//! * **Access.** An entity opens as it does on every other surface (`wrapt_authz::contact_visible`):
+//!   through one plugin that states something about it, is enabled and is open to the reader, who
+//!   holds the class of the statement. The openers come from the Directory's own tables, which
+//!   the graph's copy follows. Anything else is "not found", so existence is not revealed.
 //! * **Redaction (section 9).** An identifier's value is visible when the reader holds the data
 //!   class of at least one current assertion of it; an assertion with no class counts as
 //!   `crm.pii`. A name follows the same rule over the entity's own assertions (addresses,
@@ -25,11 +26,11 @@ use sqlx::postgres::PgRow;
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
 use wrapt_authz::{
-    Action, DataClassSet, Principal, ProjectDecision, ProjectFacts, Resource,
-    Visibility as AuthzVisibility, decide_in_project, effective_classes,
+    DataClassSet, Principal, ProjectFacts, Resource, Visibility as AuthzVisibility, Visible,
+    contact_administrable, contact_visible, effective_classes,
 };
 use wrapt_core::Ctx;
-use wrapt_core::principal::DataClass;
+use wrapt_core::principal::{DataClass, Opener};
 use wrapt_core::time::Timestamp;
 use wrapt_db::{Db, Tx};
 use wrapt_directory_api::{EntityKind, PluginLabel, PluginLabels, SectionProvider};
@@ -41,6 +42,7 @@ use crate::http::dto::{
     DirectoryKnownTo, DirectoryMerge, DirectoryMergedInto, DirectoryPeek, DirectoryPluginName,
     DirectoryRelated, DirectoryRelation, DirectorySection, DirectorySectionField, DirectorySource,
 };
+use crate::openers::{self, Openers};
 
 /// The plugins that move facets on a merge (ADR-0126 section 8).
 const MOVERS: [&str; 5] = ["crm", "meetings", "tasks", "revenue", "campaigns"];
@@ -80,7 +82,6 @@ impl From<sqlx::Error> for Failed {
 #[derive(Clone)]
 pub(crate) struct Reader {
     pub(crate) db: Db,
-    pub(crate) access_module: String,
     pub(crate) plugins: Arc<dyn PluginLabels>,
     pub(crate) extensions: Arc<dyn ExtensionCatalog>,
     pub(crate) sections: Vec<Arc<dyn SectionProvider>>,
@@ -89,7 +90,7 @@ pub(crate) struct Reader {
 /// A person's or an organization's row, as the peek reads it.
 pub(crate) struct Entity {
     pub(crate) id: Uuid,
-    kind: EntityKind,
+    pub(crate) kind: EntityKind,
     number: i64,
     pub(crate) project: Uuid,
     visibility: String,
@@ -98,6 +99,7 @@ pub(crate) struct Entity {
     pub(crate) status: String,
     name: Option<String>,
     sources: Vec<String>,
+    openers: Vec<Opener>,
 }
 
 impl Entity {
@@ -150,9 +152,11 @@ pub(crate) fn parse_ref(text: &str) -> Option<(EntityKind, i64)> {
     (number > 0).then_some((kind, number))
 }
 
-fn entity(row: &PgRow, kind: EntityKind) -> Result<Entity, sqlx::Error> {
+/// The entity of `row`; its openers are in `openers`.
+fn entity(row: &PgRow, kind: EntityKind, openers: &mut Openers) -> Result<Entity, sqlx::Error> {
+    let id = row.try_get("id")?;
     Ok(Entity {
-        id: row.try_get("id")?,
+        id,
         kind,
         number: row.try_get("number")?,
         project: row.try_get("project_id")?,
@@ -162,6 +166,7 @@ fn entity(row: &PgRow, kind: EntityKind) -> Result<Entity, sqlx::Error> {
         status: row.try_get("status")?,
         name: row.try_get("name")?,
         sources: row.try_get("sources")?,
+        openers: openers.remove(&id).unwrap_or_default(),
     })
 }
 
@@ -179,17 +184,23 @@ pub(crate) async fn row_by_number(
         table(kind)
     )))
     .bind(number)
-    .fetch_optional(c)
+    .fetch_optional(&mut *c)
     .await?;
-    row.as_ref().map(|r| entity(r, kind)).transpose()
+    let Some(row) = row else { return Ok(None) };
+    let mut openers = openers::to_judge(c, &[row.try_get("id")?]).await?;
+    entity(&row, kind, &mut openers).map(Some)
 }
 
 /// The people and organizations among `ids`, in number order per kind.
-async fn entities_by_ids(c: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Entity>, sqlx::Error> {
+pub(crate) async fn entities_by_ids(
+    c: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<Entity>, sqlx::Error> {
     let mut out = Vec::new();
     if ids.is_empty() {
         return Ok(out);
     }
+    let mut openers = openers::to_judge(c, ids).await?;
     for kind in [EntityKind::Person, EntityKind::Organization] {
         let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {ENTITY_COLUMNS}, {} AS name FROM directory.{} WHERE id = ANY($1) \
@@ -201,7 +212,7 @@ async fn entities_by_ids(c: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Entit
         .fetch_all(&mut *c)
         .await?;
         for row in &rows {
-            out.push(entity(row, kind)?);
+            out.push(entity(row, kind, &mut openers)?);
         }
     }
     Ok(out)
@@ -222,32 +233,45 @@ async fn id_of(
     .await
 }
 
-/// Whether `p` may read `e`: the call and the resource the merger builds.
-pub(crate) fn may_read(p: &Principal, module: &str, e: &Entity) -> bool {
-    let Some(visibility) = AuthzVisibility::parse(&e.visibility) else {
-        return false;
-    };
-    let data_class = match e.data_class.as_deref().map(str::parse::<DataClass>) {
-        None => None,
-        Some(Ok(class)) => Some(class),
-        Some(Err(_)) => return false,
-    };
-    let resource = Resource {
-        id: e.id,
-        module,
-        visibility,
-        acl_principals: &e.acl,
-        data_class,
-    };
-    matches!(
-        decide_in_project(
-            p,
-            Action::Read,
+impl Entity {
+    /// The answer of `rule` for this contact; `false` for a row with a value this build does not
+    /// know.
+    fn asked(
+        &self,
+        rule: impl FnOnce(&Resource<'_>, Option<&[Opener]>, &ProjectFacts) -> bool,
+    ) -> bool {
+        let Some(visibility) = AuthzVisibility::parse(&self.visibility) else {
+            return false;
+        };
+        let data_class = match self.data_class.as_deref().map(str::parse::<DataClass>) {
+            None => None,
+            Some(Ok(class)) => Some(class),
+            Some(Err(_)) => return false,
+        };
+        let resource = Resource {
+            id: self.id,
+            module: wrapt_directory_api::MODULE,
+            visibility,
+            acl_principals: &self.acl,
+            data_class,
+        };
+        rule(
             &resource,
-            &ProjectFacts::in_project(e.project)
-        ),
-        ProjectDecision::Allow
-    )
+            Some(&self.openers),
+            &ProjectFacts::in_project(self.project),
+        )
+    }
+}
+
+/// Whether `p` may read `e`.
+pub(crate) fn may_read(p: &Principal, e: &Entity) -> bool {
+    e.asked(|r, openers, facts| contact_visible(p, r, openers, facts, Visible::Content))
+}
+
+/// Whether `p` may merge `e` and undo a merge of it: one opener shows it to them, on whose module
+/// they are an administrator.
+pub(crate) fn may_merge(p: &Principal, e: &Entity) -> bool {
+    e.asked(|r, openers, facts| contact_administrable(p, r, openers, facts))
 }
 
 /// The rows of a table alias that held at `$2` (`NULL`: now).
@@ -667,17 +691,6 @@ impl Reader {
         )
     }
 
-    /// The module whose access rules open a person or an organization for `p`: the Directory's own
-    /// for a plugin that runs as its own service (`directory:read` opens it, and so does
-    /// `crm:read`), the access module for everybody else.
-    pub(crate) fn module_for(&self, p: &Principal) -> &str {
-        if p.plugin_id.is_some() {
-            wrapt_directory_api::MODULE
-        } else {
-            &self.access_module
-        }
-    }
-
     /// What the installed plugins add. Without an answer the values are shown under their keys.
     async fn installed(&self, cx: &Ctx) -> Vec<PluginExtensions> {
         self.extensions.installed(cx).await.unwrap_or_else(|error| {
@@ -839,9 +852,7 @@ impl Reader {
         let out = async {
             let p = cx.principal();
             let found = row_by_number(&mut tx, kind, number).await?;
-            let Some(e) =
-                found.filter(|e| e.status != "erased" && may_read(p, self.module_for(p), e))
-            else {
+            let Some(e) = found.filter(|e| e.status != "erased" && may_read(p, e)) else {
                 return Err(Failed::NotFound);
             };
             if !is_admin(cx) {
@@ -864,9 +875,8 @@ impl Reader {
         let p = cx.principal();
         let classes = effective_classes(p);
         let admin = is_admin(cx);
-        let module = self.module_for(p);
         let found = row_by_number(c, kind, number).await?;
-        let Some(e) = found.filter(|e| e.status != "erased" && may_read(p, module, e)) else {
+        let Some(e) = found.filter(|e| e.status != "erased" && may_read(p, e)) else {
             return Err(Failed::NotFound);
         };
 
@@ -915,7 +925,7 @@ impl Reader {
             .filter(|r| {
                 // The merge of a related record is shown even though it is merged away; an
                 // erased or trashed one never is.
-                r.status != "erased" && r.status != "trashed" && may_read(p, module, r)
+                r.status != "erased" && r.status != "trashed" && may_read(p, r)
             })
             .map(|r| (r.id, r))
             .collect();
@@ -1168,7 +1178,7 @@ impl Reader {
             merged_into,
             merges,
             candidates,
-            can_merge: admin && active && crate::merge::module_admin(p, &self.access_module),
+            can_merge: admin && active && may_merge(p, &e),
         })
     }
 
@@ -1317,7 +1327,7 @@ impl Reader {
             .filter(|r| {
                 r.kind == e.kind
                     && matches!(r.status.as_str(), "active" | "hidden")
-                    && may_read(p, &self.access_module, r)
+                    && may_read(p, r)
             })
             .collect();
         rows.sort_by_key(|r| r.number);

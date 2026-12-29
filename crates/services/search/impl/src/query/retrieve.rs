@@ -89,7 +89,10 @@ impl Plan<'_> {
             self.principal,
             "d",
             "entity_id",
-            ModuleTerm::Column("module"),
+            ModuleTerm::Sourced {
+                module: "module",
+                openers: "openers",
+            },
             ProjectTerm::mixed("project_id", WORKSPACE_LEVEL_MODULES)
                 .shared("shared_project_ids", SHAREABLE_MODULES),
         )
@@ -440,6 +443,7 @@ struct ScoreRow {
     fulltext: f32,
     trigram: f32,
     affinity: bool,
+    plain: bool,
     status: Option<Value>,
     at: Timestamp,
 }
@@ -478,7 +482,7 @@ pub(crate) async fn score_inputs(
     }
     qb.push(" AS trigram, d.affinity @> ARRAY[");
     qb.push_bind(plan.principal.user_id.as_uuid());
-    qb.push("]::uuid[] AS affinity, d.facets -> 'status' AS status, coalesce(d.occurred_at, d.updated_at) AS at \
+    qb.push("]::uuid[] AS affinity, d.plain, d.facets -> 'status' AS status, coalesce(d.occurred_at, d.updated_at) AS at \
              FROM search.document d WHERE d.entity_id = ANY(");
     qb.push_bind(entities.to_vec());
     qb.push(") AND (");
@@ -516,6 +520,7 @@ pub(crate) async fn score_inputs(
                 fulltext: f64::from(row.fulltext),
                 trigram: f64::from(row.trigram),
                 affinity: row.affinity,
+                plain: row.plain,
                 suggested: matches!(&row.status, Some(Value::String(s)) if s == "suggested"),
                 at: row.at,
             })

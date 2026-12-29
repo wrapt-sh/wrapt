@@ -3,12 +3,22 @@
 //!
 //! Every queued frame keeps the [`VisInputs`] it was judged with, so D9's purge and D11's
 //! recheck can judge it again against a newer ACL or a different principal without a lookup.
+//!
+//! A contact (a person or an organization, module `directory`) is judged by what opens it
+//! (ADR-0126 section 9): the snapshot has one term per contact the message is about, each with its
+//! own project and openers, and all of them must admit the reader. A contact without a term
+//! follows the CRM's rule.
 
 use uuid::Uuid;
-use wrapt_authz::{Resource, Visible, can_see, holds_classes, is_system};
-use wrapt_core::principal::{DataClass, Principal};
+use wrapt_authz::{
+    ProjectFacts, Resource, Visible, can_see, contact_visible, holds_classes, is_system,
+};
+use wrapt_core::principal::Principal;
 use wrapt_events::{AclSnapshot, Visibility as EventVisibility};
 use wrapt_graph::sql::WORKSPACE_LEVEL_MODULES;
+
+/// The module of people and organizations.
+const DIRECTORY: &str = "directory";
 
 /// One entity a message names besides its subject: the module that owns it and its id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +73,11 @@ impl VisInputs {
         }
     }
 
+    /// Whether the snapshot says what opens the contact `id`.
+    fn has_term(&self, id: Option<Uuid>) -> bool {
+        id.is_some_and(|id| self.acl.contacts.iter().any(|term| term.id == id))
+    }
+
     /// Marks the message as a registry event: judged by project membership, not module scopes.
     #[must_use]
     pub const fn as_registry(mut self) -> Self {
@@ -105,7 +120,8 @@ impl VisInputs {
 /// entity id (so an agent grant's resource limit applies exactly as it does for REST); an
 /// unknown data class hides the message from everyone except the system principal; when the
 /// message has another endpoint, the same rule must hold for that endpoint's module and id
-/// (the snapshot of such an item is already the conjunction of both endpoints').
+/// (the snapshot of such an item is already the conjunction of both endpoints'). A contact goes
+/// through [`wrapt_authz::contact_visible`] with its own term instead.
 ///
 /// An unknown entity id fails closed: a principal whose grant has a resource limit cannot see
 /// the message.
@@ -116,18 +132,24 @@ pub fn can_see_inputs(principal: &Principal, inputs: &VisInputs, level: Visible)
     }
     // every class the message requires (`data_class` and `data_classes`); an unknown name hides it
     // from everyone but the system principal
-    let Ok(classes) = inputs.acl.required_classes() else {
+    let (Ok(all), Ok(besides_contacts)) = (
+        inputs.acl.required_classes(),
+        inputs.acl.classes_besides_contacts(),
+    ) else {
         return is_system(principal);
+    };
+    // the class of a contact's own row does not count where its openers decide; until the
+    // plugins that are off are known, the CRM's rule does, which asks it
+    let classes = if principal.sources_off.is_some() {
+        besides_contacts
+    } else {
+        all
     };
     if level == Visible::Content && !holds_classes(principal, classes) {
         return false;
     }
     // the resource keeps the primary class, so `can_see` applies exactly as it does for REST
-    let data_class = inputs
-        .acl
-        .data_class
-        .as_deref()
-        .and_then(|text| text.parse::<DataClass>().ok());
+    let data_class = classes.iter().next();
     let visibility = match inputs.acl.visibility {
         EventVisibility::Org => wrapt_authz::Visibility::Org,
         EventVisibility::Restricted => wrapt_authz::Visibility::Restricted,
@@ -146,20 +168,36 @@ pub fn can_see_inputs(principal: &Principal, inputs: &VisInputs, level: Visible)
         .agent
         .as_ref()
         .is_some_and(|agent| agent.resource_limit.is_some());
-    let endpoint = |module: &str, id: Option<Uuid>| {
+    let resource = |id: Option<Uuid>, module| Resource {
+        id: id.unwrap_or_else(Uuid::nil),
+        module,
+        visibility,
+        acl_principals: &inputs.acl.principals,
+        data_class,
+    };
+    let endpoint = |module: &'static str, id: Option<Uuid>| {
         if limited && id.is_none() && !is_system(principal) {
             return false;
         }
-        let resource = Resource {
-            id: id.unwrap_or_else(Uuid::nil),
-            module,
-            visibility,
-            acl_principals: &inputs.acl.principals,
-            data_class,
-        };
-        can_see(principal, &resource, level)
+        if module == DIRECTORY {
+            if inputs.has_term(id) {
+                // judged with the terms
+                return true;
+            }
+            if !is_system(principal) && crm_is_off(principal) {
+                return false;
+            }
+        }
+        can_see(principal, &resource(id, module), level)
     };
-    endpoint(inputs.module, inputs.id)
+    inputs.acl.contacts.iter().all(|term| {
+        let facts = ProjectFacts {
+            project: term.project,
+            ..ProjectFacts::in_project(Uuid::nil())
+        };
+        let contact = resource(Some(term.id), DIRECTORY);
+        contact_visible(principal, &contact, Some(&term.openers), &facts, level)
+    }) && endpoint(inputs.module, inputs.id)
         && inputs
             .other_module
             .is_none_or(|module| endpoint(module, inputs.other_id))
@@ -225,11 +263,21 @@ fn project_allows(principal: &Principal, inputs: &VisInputs) -> bool {
         })
 }
 
-/// The modules a message names: its subject's, the other endpoint's and the related entities'.
+/// The modules a message names: its subject's, the other endpoint's and the related entities'. A
+/// contact with a term is left out: which modules open it, and where they are off, is the term's.
 fn involved_modules(inputs: &VisInputs) -> impl Iterator<Item = &'static str> + '_ {
-    std::iter::once(inputs.module)
-        .chain(inputs.other_module)
-        .chain(inputs.related.iter().map(|e| e.module))
+    std::iter::once((inputs.module, inputs.id))
+        .chain(inputs.other_module.map(|m| (m, inputs.other_id)))
+        .chain(inputs.related.iter().map(|e| (e.module, Some(e.id))))
+        .filter(|(module, id)| *module != DIRECTORY || !inputs.has_term(*id))
+        .map(|(module, _)| module)
+}
+
+/// Whether the CRM is known to be off, which closes a contact whose openers are not known.
+fn crm_is_off(p: &Principal) -> bool {
+    p.sources_off
+        .as_ref()
+        .is_some_and(|off| off.iter().any(|plugin| plugin == "crm"))
 }
 
 /// [`can_see_inputs`] at [`Visible::Content`]: what a `change` frame or an activity `notify`
@@ -343,6 +391,7 @@ mod tests {
                     project_id: None,
                     also_projects: Vec::new(),
                     shared_projects: Vec::new(),
+                    contacts: Vec::new(),
                     data_class: Some(c.to_owned()),
                     ..AclSnapshot::org()
                 },
@@ -371,6 +420,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_class: Some("revenue".to_owned()),
                 ..AclSnapshot::org()
             },
@@ -387,6 +437,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_class: Some(primary.to_owned()),
                 data_classes: set.iter().map(|c| (*c).to_owned()).collect(),
                 ..AclSnapshot::org()
@@ -444,6 +495,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_classes: vec!["crm.pii".to_owned()],
                 ..AclSnapshot::org()
             },
@@ -533,6 +585,227 @@ mod tests {
             &Principal::system(),
             &org().with_other_module(GADGETS)
         ));
+    }
+
+    mod contacts {
+        use wrapt_core::principal::{ModuleOff, Opener, ProjectSet, Scope, ScopeLevel, ScopeSet};
+
+        use super::*;
+
+        const DIRECTORY: &str = "directory";
+        const HOME: Uuid = Uuid::from_u128(0xa);
+        const OTHER: Uuid = Uuid::from_u128(0xb);
+
+        fn snapshot(id: u128, project: Uuid, openers: &[&str]) -> AclSnapshot {
+            AclSnapshot::org().in_project(Some(project)).about_contact(
+                Uuid::from_u128(id),
+                Some(openers.iter().map(|o| Opener::from(*o)).collect()),
+            )
+        }
+
+        /// A change of the contact `id`.
+        fn change(id: u128, project: Uuid, openers: &[&str]) -> VisInputs {
+            VisInputs::new(snapshot(id, project, openers), DIRECTORY).with_id(Uuid::from_u128(id))
+        }
+
+        const CRM: &[&str] = &["crm/crm/"];
+        const WEB: &[&str] = &["web-analytics/web/crm.pii"];
+        const BOTH: &[&str] = &["crm/crm/", "web-analytics/web/crm.pii"];
+
+        /// A member who holds `crm.pii`, with the plugins that are off.
+        fn person(off: &[&str]) -> Principal {
+            with_classes(
+                member(UserId::new()),
+                [DataClass::CrmPii].into_iter().collect(),
+            )
+            .with_sources_off(off.iter().map(|p| (*p).to_owned()))
+        }
+
+        fn token(modules: &[&str]) -> Principal {
+            person(&[]).with_scopes(
+                modules
+                    .iter()
+                    .map(|m| Scope::Module {
+                        module: m.parse().unwrap(),
+                        level: ScopeLevel::Read,
+                    })
+                    .chain([Scope::DataClass(DataClass::CrmPii)])
+                    .collect::<ScopeSet>(),
+            )
+        }
+
+        fn sees(p: &Principal) -> [bool; 3] {
+            [CRM, WEB, BOTH].map(|o| can_see_content(p, &change(1, HOME, o)))
+        }
+
+        /// The cells of a frame about one contact: the CRM's, Web's, and one both know.
+        #[test]
+        fn a_frame_about_a_contact_opens_through_the_plugins_that_know_it() {
+            assert_eq!(sees(&person(&[])), [true, true, true]);
+            assert_eq!(sees(&person(&["crm"])), [false, true, true]);
+            assert_eq!(sees(&person(&["web-analytics"])), [true, false, true]);
+            assert_eq!(sees(&token(&["crm"])), [true, false, true]);
+            assert_eq!(sees(&token(&["web"])), [false, true, true]);
+            assert_eq!(sees(&token(&["tasks"])), [false, false, false]);
+            assert!(can_see_content(&Principal::system(), &change(1, HOME, &[])));
+            let classless = member(UserId::new()).with_sources_off([]);
+            assert_eq!(sees(&classless), [true, false, true]);
+            assert!(can_see_inputs(
+                &classless,
+                &change(1, HOME, WEB),
+                Visible::Existence
+            ));
+            // a module that is off in the contact's project closes what it opened
+            let off = |module: &str| {
+                person(&[])
+                    .with_projects(ProjectSet::list([HOME, OTHER]))
+                    .with_modules_off([ModuleOff {
+                        module: module.to_owned(),
+                        project: HOME,
+                    }])
+            };
+            assert_eq!(sees(&off("crm")), [false, true, true]);
+            assert_eq!(sees(&off("web")), [true, false, true]);
+            assert_eq!(sees(&off(DIRECTORY)), [false, false, false]);
+        }
+
+        /// The snapshot of a contact whose own row has the class `analytics.pii`, and that
+        /// Meetings knows under `crm.pii`.
+        fn classed() -> AclSnapshot {
+            let openers = [
+                "meetings/meetings/crm.pii",
+                "web-analytics/web/analytics.pii",
+            ];
+            AclSnapshot {
+                data_class: Some("analytics.pii".to_owned()),
+                ..AclSnapshot::org()
+            }
+            .in_project(Some(HOME))
+            .about_contact(Uuid::from_u128(1), Some(openers.map(Opener::from).to_vec()))
+        }
+
+        /// The class of the row does not count for whoever an opener admits, as in every read;
+        /// what a linked entity needs itself counts, also when it is the same class.
+        #[test]
+        fn the_class_of_a_contacts_row_is_not_asked_of_an_openers_reader() {
+            let contact =
+                |acl: AclSnapshot| VisInputs::new(acl, DIRECTORY).with_id(Uuid::from_u128(1));
+            let link = |class: Option<&str>| {
+                let task = AclSnapshot {
+                    data_class: class.map(str::to_owned),
+                    ..AclSnapshot::org()
+                };
+                contact(AclSnapshot::conjunction(
+                    &classed(),
+                    &task.in_project(Some(HOME)),
+                ))
+                .with_other_module(WIDGETS)
+                .with_other_id(Some(Uuid::from_u128(9)))
+            };
+            let both = with_classes(
+                person(&[]),
+                [DataClass::CrmPii, DataClass::AnalyticsPii]
+                    .into_iter()
+                    .collect(),
+            );
+            let neither = with_classes(person(&[]), DataClassSet::empty());
+            for (frame, by_crm_pii, by_both) in [
+                (contact(classed()), true, true),
+                (link(None), true, true),
+                (link(Some("analytics.pii")), false, true),
+                (link(Some("revenue")), false, false),
+            ] {
+                assert_eq!(
+                    can_see_content(&person(&[]), &frame),
+                    by_crm_pii,
+                    "{frame:?}"
+                );
+                assert_eq!(can_see_content(&both, &frame), by_both, "{frame:?}");
+                assert!(!can_see_content(&neither, &frame), "{frame:?}");
+            }
+            // An event of an older process does not say whose class it is.
+            let old = AclSnapshot {
+                besides_contacts: None,
+                ..classed()
+            };
+            assert!(!can_see_content(&person(&[]), &contact(old.clone())));
+            assert!(can_see_content(&both, &contact(old)));
+            // Until this process knows which plugins are on, the CRM's rule holds: with the class
+            // of the row, also when it is not the first of the snapshot.
+            let mut early = person(&[]);
+            early.sources_off = None;
+            for frame in [contact(classed()), link(Some("crm.pii"))] {
+                assert!(!can_see_content(&early, &frame), "{frame:?}");
+            }
+        }
+
+        /// A link, a merge or a notification about two contacts, each in its own project.
+        #[test]
+        fn a_frame_about_two_contacts_needs_both() {
+            let acl = AclSnapshot::conjunction(&snapshot(1, HOME, CRM), &snapshot(2, OTHER, WEB));
+            let of = |id| Uuid::from_u128(id);
+            let frames = [
+                VisInputs::new(acl.clone(), DIRECTORY)
+                    .with_id(of(1))
+                    .with_other_module(DIRECTORY)
+                    .with_other_id(Some(of(2))),
+                VisInputs::new(acl.clone(), DIRECTORY)
+                    .with_id(of(1))
+                    .with_related([Endpoint {
+                        module: DIRECTORY,
+                        id: of(2),
+                    }]),
+                // the second one is in the terms alone
+                VisInputs::new(acl, DIRECTORY).with_id(of(1)),
+            ];
+            let in_both = |p: Principal| p.with_projects(ProjectSet::list([HOME, OTHER]));
+            let web_off_in = |project| {
+                in_both(person(&[])).with_modules_off([ModuleOff {
+                    module: "web".to_owned(),
+                    project,
+                }])
+            };
+            for frame in &frames {
+                let sees = |p: &Principal| can_see_content(p, frame);
+                assert!(sees(&person(&[])));
+                assert!(sees(&token(&["crm", "web"])));
+                assert!(!sees(&token(&["crm"])));
+                assert!(!sees(&token(&["web"])));
+                assert!(!sees(&person(&["crm"])));
+                assert!(!sees(&person(&["web-analytics"])));
+                assert!(sees(&in_both(person(&[]))));
+                assert!(!sees(&person(&[]).with_projects(ProjectSet::list([HOME]))));
+                // each module counts in the project of the contact it opens
+                assert!(sees(&web_off_in(HOME)));
+                assert!(!sees(&web_off_in(OTHER)));
+            }
+        }
+
+        /// An event an older release wrote, or one about a contact whose copy was not told: the
+        /// CRM's rule, and nothing once the CRM is off.
+        #[test]
+        fn a_frame_without_terms_follows_the_crm() {
+            let bare = VisInputs::new(AclSnapshot::org().in_project(Some(HOME)), DIRECTORY)
+                .with_id(Uuid::from_u128(1));
+            let linked = VisInputs::new(AclSnapshot::org().in_project(Some(HOME)), WIDGETS)
+                .with_id(Uuid::from_u128(7))
+                .with_other_module(DIRECTORY)
+                .with_other_id(Some(Uuid::from_u128(1)));
+            for frame in [&bare, &linked] {
+                assert!(can_see_content(&person(&[]), frame));
+                assert!(can_see_content(&person(&["web-analytics"]), frame));
+                assert!(!can_see_content(&person(&["crm"]), frame));
+            }
+            assert!(can_see_content(&token(&["crm"]), &bare));
+            assert!(!can_see_content(&token(&["web"]), &bare));
+            // which plugins are off is not known yet: the CRM's rule for every contact
+            let unknown = |mut p: Principal| {
+                p.sources_off = None;
+                p
+            };
+            assert_eq!(sees(&unknown(token(&["crm"]))), [true, true, true]);
+            assert_eq!(sees(&unknown(token(&["web"]))), [false, false, false]);
+        }
     }
 
     #[test]

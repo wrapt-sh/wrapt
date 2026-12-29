@@ -48,8 +48,8 @@ pub use consumer::{
 pub use dedupe::dedupe;
 pub use emit::{EventDraft, MAX_FACETS_BYTES, MAX_PAYLOAD_BYTES};
 pub use envelope::{
-    AclSnapshot, ActivityEntryId, AuditId, Event, EventId, ProjectAudience, Subject, UnknownClass,
-    Visibility,
+    AclSnapshot, ActivityEntryId, AuditId, ContactTerm, Event, EventId, ProjectAudience, Subject,
+    UnknownClass, Visibility,
 };
 pub use error::{EventsError, RegistryError};
 pub use feed::{FeedListener, Payloads};

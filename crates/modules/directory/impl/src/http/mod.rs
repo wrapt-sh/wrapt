@@ -17,6 +17,7 @@ use wrapt_core::ErrorCode;
 use wrapt_db::Db;
 use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels, SectionProvider};
 use wrapt_events::Events;
+use wrapt_graph::Graph;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_jobs::LateJobs;
 use wrapt_projects_api::ProjectDirectory;
@@ -47,9 +48,6 @@ pub struct DirectoryHttp {
 pub struct DirectoryHttpDeps {
     /// The platform's database.
     pub db: Db,
-    /// The module whose access rules apply to people and organizations (the CRM's, as for the
-    /// merges).
-    pub access_module: String,
     /// The plugins' names and states.
     pub plugins: Arc<dyn PluginLabels>,
     /// What the installed plugins add.
@@ -64,6 +62,9 @@ pub struct DirectoryHttpDeps {
     pub merges: Arc<dyn DirectoryMerges>,
     /// The platform's events: a plugin's fields announce the change of the record.
     pub events: Events,
+    /// The platform's graph, which is told when a plugin's fields change who opens the record.
+    /// Without it nothing is told.
+    pub graph: Option<Graph>,
     /// The registry that says whether a project is archived.
     pub projects: Option<Arc<dyn ProjectDirectory>>,
 }
@@ -93,7 +94,6 @@ impl DirectoryHttp {
             sources,
             reader: Reader {
                 db: deps.db,
-                access_module: deps.access_module,
                 plugins: deps.plugins,
                 extensions: deps.extensions,
                 sections: deps.sections,
@@ -101,6 +101,7 @@ impl DirectoryHttp {
             merges: deps.merges,
             door: Door {
                 events: deps.events,
+                graph: deps.graph,
                 projects: deps.projects,
             },
         }

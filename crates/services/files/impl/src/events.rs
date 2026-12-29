@@ -83,6 +83,8 @@ fn acl(owner: &LoadedOwner) -> AclSnapshot {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: event_visibility(owner.acl.visibility),
         principals: owner.acl.principals.clone(),

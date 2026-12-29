@@ -21,8 +21,9 @@ mod predicate;
 
 pub use decision::{
     Action, Decision, ModuleAction, ParseActionError, ProjectDecision, ProjectFacts, Reason,
-    Resource, Visibility, Visible, can_see, decide, decide_in_project, effective_classes,
-    is_system, module_readable, module_writable, project_visible, sources_readable,
+    Resource, Visibility, Visible, can_see, contact_administrable, contact_opens_in_crm,
+    contact_visible, decide, decide_in_project, effective_classes, is_system, module_readable,
+    module_writable, project_visible,
 };
 pub use error::{AuthzError, check_batch, require, require_admin, require_step_up};
 pub use policy::{WriteDecision, agent_write_policy};

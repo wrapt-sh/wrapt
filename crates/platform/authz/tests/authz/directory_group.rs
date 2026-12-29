@@ -12,8 +12,7 @@ use wrapt_authz::{
     Action, Decision, ModuleOff, ModuleTerm, Principal, PrincipalKind, ProjectDecision,
     ProjectFacts, ProjectScope, ProjectSet, ProjectTerm, Reason, Resource, ResourceLimit, Role,
     ScopeSet, SqlPart, SqlValue, Visibility, Visible, can_see, decide, decide_in_project,
-    module_readable, module_writable, sources_readable, visibility_predicate,
-    visibility_predicate_in_project,
+    module_readable, module_writable, visibility_predicate, visibility_predicate_in_project,
 };
 use wrapt_core::id::{GrantId, UserId};
 use wrapt_core::principal::{AgentScope, LimitedEntity};
@@ -297,102 +296,4 @@ fn the_module_off_term_of_a_directory_row_follows_crm_or_directory() {
         "{}",
         mixed.sql_with_placeholders()
     );
-}
-
-#[test]
-fn the_sources_term_and_its_rust_counterpart_agree() {
-    let sources = |s: &[&str]| s.iter().map(|x| (*x).to_owned()).collect::<Vec<_>>();
-    let system = Principal::system();
-    let session = Principal::new(UserId::new(), Role::Member, PrincipalKind::Session);
-    assert!(sources_readable(&system, &sources(&[])));
-    assert!(
-        sources_readable(&session, &sources(&["web"])),
-        "unscoped passes"
-    );
-    assert!(sources_readable(&session, &sources(&[])));
-    for (scopes, row_sources, expected) in [
-        (&["crm:read"][..], &["crm"][..], true),
-        (&["crm:read"][..], &["crm", "web"][..], true),
-        (&["crm:read"][..], &["web"][..], false),
-        (&["crm:read"][..], &[][..], false),
-        (&["web:read"][..], &["web", "campaigns"][..], true),
-        (&["campaigns:read"][..], &["web"][..], false),
-        (&["directory:read"][..], &["web"][..], true),
-        (&["directory:read"][..], &[][..], true),
-        (&["directory:write"][..], &["campaigns"][..], true),
-        (&["tasks:read"][..], &["crm"][..], false),
-    ] {
-        let p = scoped(scopes);
-        let owned = sources(row_sources);
-        assert_eq!(
-            sources_readable(&p, &owned),
-            expected,
-            "{scopes:?} {row_sources:?}"
-        );
-    }
-}
-
-#[test]
-fn the_sources_predicate_text() {
-    let text = |p: &Principal| {
-        visibility_predicate(p, "d", Visible::Existence, ModuleTerm::Sources("sources")).unwrap()
-    };
-    let scoped_f = text(&scoped(&["crm:read", "web:read"]));
-    let sql = scoped_f.sql_with_placeholders();
-    assert!(sql.contains("d.sources && "), "{sql}");
-    let mut binds = text_binds(&scoped_f);
-    binds[0].sort();
-    assert_eq!(
-        binds,
-        [["crm", "web"].map(str::to_owned).to_vec()],
-        "raw scope modules"
-    );
-    // a directory:read holder, an unscoped session and the system have no sources term
-    for p in [
-        scoped(&["directory:read"]),
-        Principal::new(UserId::new(), Role::Member, PrincipalKind::Session),
-    ] {
-        let sql = text(&p).sql_with_placeholders();
-        assert!(!sql.contains("sources"), "{sql}");
-    }
-    assert_eq!(text(&Principal::system()).sql_with_placeholders(), "(true)");
-    // no scope at all: nothing overlaps
-    let none = scoped(&[]);
-    assert_eq!(text_binds(&text(&none)), [Vec::<String>::new()]);
-    // a bad column name is refused
-    assert!(
-        visibility_predicate(&none, "d", Visible::Existence, ModuleTerm::Sources("a b")).is_err()
-    );
-}
-
-#[test]
-fn the_sources_term_follows_the_project_and_limit_rules_of_directory() {
-    let project = Uuid::from_u128(0xbb);
-    let p = Principal::new(UserId::new(), Role::Member, PrincipalKind::Pat)
-        .with_scopes(["crm:read"].iter().map(|s| s.parse().unwrap()).collect())
-        .with_projects(ProjectSet::List(vec![project]))
-        .with_modules_off([ModuleOff {
-            module: "crm".to_owned(),
-            project,
-        }]);
-    let f = visibility_predicate_in_project(
-        &p,
-        "d",
-        Visible::Existence,
-        ModuleTerm::Sources("sources"),
-        ProjectTerm::own("project_id", ProjectScope::PerProject),
-    )
-    .unwrap();
-    let sql = f.sql_with_placeholders();
-    assert!(sql.contains("d.project_id = any("), "{sql}");
-    assert!(sql.contains("d.project_id <> all("), "{sql}");
-    let limited = limited("crm", Uuid::from_u128(77), &["crm:read"]);
-    let f = visibility_predicate(
-        &limited,
-        "d",
-        Visible::Existence,
-        ModuleTerm::Sources("sources"),
-    )
-    .unwrap();
-    assert!(f.sql_with_placeholders().contains("d.id = any("));
 }
