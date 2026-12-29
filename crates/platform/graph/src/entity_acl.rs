@@ -53,6 +53,7 @@ impl EntityAcl {
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
             contacts: Vec::new(),
+            besides_contacts: None,
             visibility,
             principals: self.acl.principals.clone(),
             data_class: None,

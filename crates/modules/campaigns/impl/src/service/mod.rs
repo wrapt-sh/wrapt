@@ -267,6 +267,7 @@ pub(crate) fn acl_snapshot(g: &Guard<'_>) -> Result<AclSnapshot, CampaignsError>
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
         contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: match Visibility::parse(g.visibility)
             .ok_or_else(|| unavailable("visibility"))?

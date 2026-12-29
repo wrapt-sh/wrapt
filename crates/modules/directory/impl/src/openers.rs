@@ -184,7 +184,13 @@ pub(crate) async fn settle(
     known.append(&mut of(tx, &rest.into_iter().collect::<Vec<_>>()).await?);
     for (mut draft, contacts) in drafts {
         for id in contacts {
-            draft.acl = draft.acl.about_contact(id, known.get(&id).cloned());
+            let openers = known.get(&id).cloned();
+            // The snapshot is the subject's, with the class of its row.
+            draft.acl = if id == draft.subject.id {
+                draft.acl.about_contact(id, openers)
+            } else {
+                draft.acl.also_about_contact(id, openers)
+            };
         }
         events.emit(tx, draft).await?;
     }

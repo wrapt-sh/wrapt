@@ -240,6 +240,7 @@ pub(crate) fn acl_snapshot(row: &TaskRow) -> Result<AclSnapshot, TasksError> {
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
         contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: Vec::new(),
         visibility: match acl.visibility {
             Visibility::Org => wrapt_events::Visibility::Org,

@@ -16,7 +16,7 @@ use wrapt_core::principal::{
     DataClass, ModuleOff, Opener, Principal, PrincipalKind, ProjectSet, Role,
 };
 use wrapt_events::{AclSnapshot, ContactTerm};
-use wrapt_graph::GraphError;
+use wrapt_graph::{Access, GraphError, LinkSource, NewLink};
 
 const A: Uuid = Uuid::from_u128(0x0192_0000_0000_7000_8000_0000_0000_0a01);
 const B: Uuid = Uuid::from_u128(0x0192_0000_0000_7000_8000_0000_0000_0b02);
@@ -245,6 +245,63 @@ async fn an_event_about_two_contacts_keeps_both_terms() {
             .get("contacts")
             .is_none()
     );
+}
+
+/// A contact's row can have a class that none of its openers asks: a snapshot says it, and that it
+/// is the contact's own. What a linked entity needs itself stays, also when it is the same class.
+#[tokio::test]
+async fn a_snapshot_says_which_classes_are_the_contacts_own() {
+    let g = db().await;
+    let classed = async |id: Uuid| {
+        query(
+            "UPDATE graph.entity SET data_class = 'analytics.pii', data_classes = '{analytics.pii}' \
+             WHERE id = $1",
+        )
+        .bind(id)
+        .execute(g.test.admin())
+        .await
+        .unwrap();
+    };
+    let person = widget(&g).await;
+    let (plain, private) = (widget(&g).await, widget(&g).await);
+    classed(person).await;
+    classed(private).await;
+    let mut tx = widgets_tx(&g, "alice").await;
+    g.graph
+        .set_openers(&mut tx, person, &openers(&["meetings/meetings/crm.pii"]))
+        .await
+        .unwrap();
+    for to in [plain, private] {
+        let link = NewLink {
+            from: person,
+            to,
+            kind: "relates_to".to_owned(),
+            source: LinkSource::System,
+            anchor: None,
+        };
+        g.graph.link(&mut tx, Access::System, link).await.unwrap();
+    }
+    let acls = g
+        .graph
+        .entity_acl_any(&mut tx, &[person, private])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(acls[&person].snapshot().besides_contacts, Some(Vec::new()));
+    assert_eq!(acls[&private].snapshot().besides_contacts, None);
+    let told = notices(&g).await;
+    let links: Vec<Value> =
+        query_scalar("SELECT acl FROM events.outbox WHERE type = 'graph.link.created' ORDER BY id")
+            .fetch_all(g.test.admin())
+            .await
+            .unwrap();
+    assert_eq!((told.len(), links.len()), (1, 2));
+    for acl in told.iter().chain(&links) {
+        assert_eq!(acl["data_class"], "analytics.pii", "for an older process");
+    }
+    assert_eq!(told[0]["besides_contacts"], json!([]));
+    assert_eq!(links[0]["besides_contacts"], json!([]));
+    assert_eq!(links[1].get("besides_contacts"), None, "every class");
 }
 
 /// A reader of contacts: every project, the given classes, the given plugins off.

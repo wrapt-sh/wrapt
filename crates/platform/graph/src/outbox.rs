@@ -139,6 +139,7 @@ fn info_of(r: InfoRow) -> Result<Info, GraphError> {
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
         contacts: Vec::new(),
+        besides_contacts: None,
         visibility,
         principals: r.acl_principals,
         data_class: None,
