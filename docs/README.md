@@ -1,5 +1,25 @@
 # Wrapt docs
 
+## Using Wrapt
+
+Short pages for people who use Wrapt or run it:
+
+| Page | What it covers |
+|---|---|
+| [What Wrapt is](guide/index.md) | What is in it, and who may do what |
+| [Install](guide/install.md) | Start Wrapt on your computer, upgrade it, remove it |
+| [First setup](guide/setup.md) | The questions of the first start, and how to change the answers |
+| [Threads](guide/threads.md) | Work with Claude Code, Codex or OpenCode |
+| [Loops](guide/loops.md) | Work that repeats |
+| [Plugins](guide/plugins.md) | What comes with Wrapt, and plugins from other people |
+| [Connect your own agent](guide/connect-agents.md) | The command line, tokens and MCP |
+| [A server for a team](guide/team-server.md) | HTTPS, people, mail, backups, upgrades |
+| [Write a plugin](guide/write-a-plugin.md) | From the template to your own marketplace |
+
+The website shows these pages too. It takes them from here with each release, so correct them here.
+
+## Every detail
+
 | Guide | For |
 |---|---|
 | [dev-setup.md](dev-setup.md) | Building, running, testing and configuring Wrapt from source |

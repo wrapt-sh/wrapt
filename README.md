@@ -210,6 +210,7 @@ cargo xtask marketplace-check ../my-plugins
 
 | Guide                                              | What it covers                                                     |
 | -------------------------------------------------- | ------------------------------------------------------------------ |
+| [User guide](docs/README.md#using-wrapt)           | Install Wrapt, set it up and use it: nine short pages              |
 | [Development setup](docs/dev-setup.md)             | Build, run, test and configure Wrapt from source                   |
 | [Self-hosting](docs/self-hosting.md)               | A server for yourself or a team: sign-in, HTTPS, backups, upgrades |
 | [Module author guide](docs/module-author-guide.md) | Write a plugin or a module                                         |
