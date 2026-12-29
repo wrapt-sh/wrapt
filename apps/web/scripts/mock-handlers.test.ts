@@ -41,10 +41,8 @@ const NOT_MOCKED = new Set([
   '/api/v1/campaigns/{key}/readouts:draft',
   // CRM pipeline summary (PF3): the layout will read it after PF4; the mock serves the board.
   '/api/v1/crm/pipelines/{slug}/summary',
-  // The Directory merge dialog and candidates (DR5c): they wait until records can exist without
-  // the CRM, so no handler mocks them yet. The peek, the undo and the purge preview are mocked.
+  // The Directory's possible duplicates: the panel takes them from the contact's own answer.
   '/api/v1/directory/{ref}/candidates',
-  '/api/v1/directory/{ref}:merge',
   // A plugin that runs as its own service sets its fields with its own token (DR6a); no screen does.
   '/api/v1/directory/{ref}/attributes',
   // The creation sources (DR6b): the server is ready, their settings screen is not built yet.

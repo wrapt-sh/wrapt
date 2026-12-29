@@ -10,9 +10,10 @@ import {
 import { Info } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { newIdempotencyKey } from '@wrapt/api-client/query';
-import { notify } from '@/shell/sdk';
-import { useUndoMerge, type DirectoryMerge } from '../directory-api';
-import { undoRefusal } from '../undo-reasons';
+import { notify } from '@/data/notify';
+import { useUndoMerge, type DirectoryMerge } from './directory-api';
+import type { ContactKind } from './MergeRow';
+import { undoRefusal } from './undo-reasons';
 
 /** "Plugin A, Plugin B was purged": the names joined, with the verb that agrees. */
 function purgedLine(names: string[]): string {
@@ -38,16 +39,18 @@ export function UndoMergeDialog({
   into,
   kind,
   merge,
+  onChanged,
   onClose,
 }: {
   /** The record the merge went into. */
   into: string;
-  kind: 'person' | 'company';
+  kind: ContactKind;
   merge: DirectoryMerge;
+  onChanged?: (refs: readonly string[]) => Promise<void>;
   onClose: () => void;
 }) {
   const [problem, setProblem] = useState<string>();
-  const undo = useUndoMerge(into, merge.from.ref);
+  const undo = useUndoMerge(into, merge.from.ref, onChanged);
   // One key for this dialog: a retry of the same undo replays instead of repeating it.
   const requestKey = useRef(newIdempotencyKey());
   const purged = merge.nothing_to_restore.map((p) => p.name);

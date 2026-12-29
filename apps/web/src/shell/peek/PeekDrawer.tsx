@@ -10,7 +10,8 @@ import {
   cn,
 } from '@wrapt/ui';
 import { Check, ChevronRight, Link as LinkIcon, Maximize, X } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { contactHome, isContactRef } from '../directory/contact-home';
 import { ButtonLink, type ButtonLinkProps } from '../frame/ButtonLink';
 import { announce } from '../frame/announcer';
 import { isModuleVisible } from '../gating';
@@ -23,6 +24,8 @@ import { useShellServices } from '../services';
 import { PeekActionsTarget } from './PeekActionsSlot';
 import { PlaceholderPeek } from './PlaceholderPeek';
 import { useResolvedRef } from './use-resolved-ref';
+
+const ContactPanel = lazy(() => import('../directory/ContactPanel'));
 
 export interface PeekDrawerProps {
   /** The ref in `?peek=`. */
@@ -158,12 +161,17 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
   const moduleLabel = owner?.label;
   // `unavailable` and `merged` echo nothing: not even the ref the caller asked for (SHL-FR-21).
   const showRef = resolved !== undefined && resolved.state !== 'unavailable';
-  const Peek =
-    resolved && (resolved.state === 'active' || resolved.state === 'archived') && ownerVisible
-      ? spec?.Peek
-      : undefined;
+  const readable =
+    resolved?.state === 'active' || resolved?.state === 'archived' ? resolved : undefined;
+  // A person or an organization opens in the CRM or in the shell's panel, which has no full page.
+  const contact = isContactRef(peekRef);
+  const home = contact && readable ? contactHome(readable, ownerVisible) : undefined;
+  const hasFullPage = !contact || home === 'crm';
+  const inPanel = home === 'panel' ? readable : undefined;
+  const Peek = readable && ownerVisible && !inPanel ? spec?.Peek : undefined;
   const HeaderExtras = Peek ? spec?.PeekHeaderExtras : undefined;
-  const moduleTitle = Boolean(Peek && spec?.peekRendersTitle);
+  // The body draws the title itself, with the props below.
+  const moduleTitle = Boolean(inPanel ?? (Peek && spec?.peekRendersTitle));
   const rail = spec?.peekLayout === 'rail';
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const markOpen = () => performance.mark('peek:open');
@@ -192,10 +200,16 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
   const refKey = showRef && (
     <span className="text-sm font-medium text-fg-3 tabular-nums">{resolved.canonical_ref}</span>
   );
-  const extras = HeaderExtras && (
-    <Suspense fallback={null}>
-      <HeaderExtras refId={peekRef} />
-    </Suspense>
+  const extras = inPanel ? (
+    <span className="inline-flex h-5.5 items-center rounded-sm bg-sunken px-2 text-sm text-fg-2 shadow-[inset_0_0_0_1px_var(--line)]">
+      {prefix === 'P' ? 'Person' : 'Organization'}
+    </span>
+  ) : (
+    HeaderExtras && (
+      <Suspense fallback={null}>
+        <HeaderExtras refId={peekRef} />
+      </Suspense>
+    )
   );
   const title = !moduleTitle && (
     <DrawerTitle
@@ -208,21 +222,26 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
       {headline(peekRef, resolved)}
     </DrawerTitle>
   );
-  const peek = resolved && Peek && (
+  const titleProps = {
+    id: titleId,
+    ref: bindModuleTitle,
+    tabIndex: -1 as const,
+    onFocus: markOpen,
+  };
+  const body = inPanel ? (
+    <ContactPanel
+      refId={inPanel.canonical_ref}
+      name={headline(peekRef, inPanel)}
+      project={inPanel.project}
+      titleProps={titleProps}
+      onGone={state.status === 'ready' ? state.refresh : undefined}
+    />
+  ) : (
+    resolved && Peek && <Peek refId={peekRef} {...(moduleTitle ? { titleProps } : {})} />
+  );
+  const peek = body && (
     <Suspense fallback={<p className={cn('text-md text-fg-2', rail && 'px-6 py-4.5')}>Loading…</p>}>
-      <Peek
-        refId={peekRef}
-        {...(moduleTitle
-          ? {
-              titleProps: {
-                id: titleId,
-                ref: bindModuleTitle,
-                tabIndex: -1 as const,
-                onFocus: markOpen,
-              },
-            }
-          : {})}
-      />
+      {body}
     </Suspense>
   );
 
@@ -245,7 +264,11 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
           }
         }}
         aria-labelledby={titleId}
-        aria-label={moduleTitle ? headline(peekRef, resolved) : undefined}
+        // Until the body has drawn its title. A contact's own answer may hide the resolver's name,
+        // so its panel is named by the key here.
+        aria-label={
+          inPanel?.canonical_ref ?? (moduleTitle ? headline(peekRef, resolved) : undefined)
+        }
         {...(rail ? { 'data-layout': 'rail', className: '@min-[600px]:w-[min(800px,100%)]' } : {})}
       >
         {rail ? (
@@ -266,15 +289,17 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
             )}
             {refKey}
             <span className="flex-1" />
-            <ButtonLink
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Open full page"
-              title="Open full page"
-              {...fullPage}
-            >
-              <Icon icon={Maximize} size={15} />
-            </ButtonLink>
+            {hasFullPage && (
+              <ButtonLink
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Open full page"
+                title="Open full page"
+                {...fullPage}
+              >
+                <Icon icon={Maximize} size={15} />
+              </ButtonLink>
+            )}
             <Button
               size="icon-sm"
               variant="ghost"
@@ -299,9 +324,11 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
             {refKey}
             {extras}
             <span className="flex-1" />
-            <ButtonLink size="sm" variant="ghost" {...fullPage}>
-              Open full page
-            </ButtonLink>
+            {hasFullPage && (
+              <ButtonLink size="sm" variant="ghost" {...fullPage}>
+                Open full page
+              </ButtonLink>
+            )}
             <Button size="sm" variant="ghost" onClick={copy}>
               {copied ? 'Copied' : 'Copy link'}
             </Button>

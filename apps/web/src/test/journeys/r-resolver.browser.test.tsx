@@ -1,7 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import type { RefResolver } from '@/shell/refs/types';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockBootstrap } from '@/shell/mocks/user';
+import { initProjects, resetProjects } from '@/shell/projects/store';
+import type { RefResolver, ResolvedRef } from '@/shell/refs/types';
 import { fixtureModules, fixtureModulesCrmFlagged } from '@/test/fixtures/modules';
 import { createFixtureServices, type FixtureServicesOptions } from '@/test/fixtures/services';
 import { renderApp } from '@/test/render-app';
@@ -136,8 +138,8 @@ describe('/r/ resolver journeys', () => {
     expect(destination()).toMatchObject({ route: '/meetings/$ref', params: { ref: 'M-7' } });
   });
 
-  it('@SHL-FR-24 the mock merge C-912 -> C-7 is followed to its url (CRM behind a flag that is off)', async () => {
-    const { router } = await visit('/r/C-912', { modules: fixtureModulesCrmFlagged });
+  it('@SHL-FR-24 the mock merge C-912 -> C-7 is followed to its url', async () => {
+    const { router } = await visit('/r/C-912');
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/crm/companies/C-7');
     });
@@ -246,6 +248,117 @@ describe('/r/ resolver journeys', () => {
     } finally {
       warned.mockRestore();
     }
+  });
+});
+
+describe('/r/ of a person or an organization: the server says who draws it', () => {
+  afterEach(() => {
+    resetProjects();
+  });
+
+  /** A contact the CRM does not open for this reader: the server names the panel's address. */
+  const contact = (ref: string, over: Partial<ResolvedRef> = {}): ResolvedRef => ({
+    ref,
+    canonical_ref: ref,
+    id: ref,
+    module: 'directory',
+    entity_type: 'person',
+    title: 'Maya Okafor',
+    chip_state: null,
+    state: 'active',
+    url: `/?peek=${ref}`,
+    ...over,
+  });
+
+  async function visitContact(url: string, resolve: RefResolver['resolve']) {
+    const services = { ...createFixtureServices({ role: 'admin' }), refs: { resolve } };
+    return renderApp(url, { services });
+  }
+
+  function boot(slugs: string[]) {
+    initProjects({
+      ...mockBootstrap,
+      isolation: true,
+      projects: slugs.map((slug, i) => ({
+        id: `019a0000-0000-7000-8000-00000000000${String(i + 1)}`,
+        slug,
+        name: slug,
+        role: 'member' as const,
+        modules: [],
+      })),
+    });
+  }
+  const HALCYON = { id: '019a0000-0000-7000-8000-000000000002', slug: 'halcyon', name: 'Halcyon' };
+
+  it('asks the server also while projects are off, and opens the panel over Home', async () => {
+    const resolve = vi.fn((ref: string) => Promise.resolve(contact(ref)));
+    const { router } = await visitContact('/r/P-214', resolve);
+    expect(resolve).toHaveBeenCalledWith('P-214', expect.anything());
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.search).toEqual({ peek: 'P-214' });
+    expect(router.history.length).toBe(1);
+  });
+
+  it('opens the page of the CRM where the CRM opens the contact', async () => {
+    const { router } = await visitContact('/r/P-3', (ref) =>
+      Promise.resolve(contact(ref, { url: `/crm/people/${ref}` })),
+    );
+    expect(router.state.location.pathname).toBe('/crm/people/P-3');
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it('opens the panel when a setting hides the CRM, whatever the address says', async () => {
+    const { router } = await visit('/r/C-912', { modules: fixtureModulesCrmFlagged });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(router.state.location.search).toEqual({ peek: 'C-7' });
+  });
+
+  it('goes to the project of the contact', async () => {
+    boot(['default', 'halcyon']);
+    const { router } = await visitContact('/r/P-214', (ref) =>
+      Promise.resolve(contact(ref, { project: HALCYON })),
+    );
+    expect(router.state.location.publicHref).toBe('/halcyon?peek=P-214');
+  });
+
+  it('without a project in the answer the panel still opens, not the page of the CRM', async () => {
+    boot(['default']);
+    const { router } = await visitContact('/r/P-214', (ref) => Promise.resolve(contact(ref)));
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.search).toEqual({ peek: 'P-214' });
+  });
+
+  it('is no access, with no name, in a project the person cannot see', async () => {
+    boot(['default']);
+    const { router, container } = await visitContact('/r/P-214', (ref) =>
+      Promise.resolve(
+        contact(ref, { state: 'restricted', title: null, url: null, project: HALCYON }),
+      ),
+    );
+    expect(await screen.findByText('You don’t have access to this project')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/r/P-214');
+    expect(container).not.toHaveTextContent('Maya Okafor');
+  });
+
+  it('a merged contact leads to the one that survived', async () => {
+    const { router } = await visitContact('/r/P-219', (ref) =>
+      Promise.resolve(
+        ref === 'P-219'
+          ? contact(ref, { state: 'merged', canonical_ref: 'P-214', title: null, url: null })
+          : contact(ref),
+      ),
+    );
+    expect(router.state.location.search).toEqual({ peek: 'P-214' });
+  });
+
+  it('keeps the time and the fragment that were asked for', async () => {
+    const { router } = await visitContact('/r/P-214?t=90#emails', (ref) =>
+      Promise.resolve(contact(ref)),
+    );
+    expect(router.state.location.search).toEqual({ peek: 'P-214', t: 90 });
+    expect(router.state.location.hash).toBe('emails');
   });
 });
 

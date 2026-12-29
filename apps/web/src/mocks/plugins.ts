@@ -65,6 +65,11 @@ const NAMES: Record<string, string> = {
   campaigns: 'Campaigns',
   mail: 'Mail',
 };
+
+/** For the other mocks: a plugin's name and state as this one has them. */
+export const mockPluginName = (id: string): string => NAMES[id] ?? id;
+export const mockPluginState = (id: string): MockPluginState => overrides.get(id) ?? 'enabled';
+
 const REQUIRES: Record<string, string[]> = {
   threads: ['loops'],
 };

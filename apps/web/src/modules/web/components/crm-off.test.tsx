@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompanyFilters } from '../api';
 import type { CompanyVisitRow } from '../types';
 
-const mocks = vi.hoisted(() => ({ asked: [] as string[], crm: true, entities: [] as string[] }));
+const mocks = vi.hoisted(() => ({
+  asked: [] as string[],
+  crm: true,
+  /** What the shell knows of the contact: it opens for the reader, and its name. */
+  contact: { opens: true, name: null as string | null },
+  entities: [] as string[],
+}));
 
 // The install state of the CRM (PL7): the SDK hook answers from the test and records what it was
 // asked; the entity lookup and the chip are recorded stubs, so a lookup or a link is visible.
@@ -13,6 +19,7 @@ vi.mock('@/shell/sdk', async (importOriginal) => ({
     mocks.asked.push(plugin);
     return plugin === 'crm' ? mocks.crm : true;
   },
+  useContact: () => mocks.contact,
   useEntity: (ref: string) => {
     mocks.entities.push(ref);
     return { data: undefined };
@@ -37,6 +44,7 @@ const add = { known: {}, busy: null, add: vi.fn() };
 beforeEach(() => {
   mocks.asked = [];
   mocks.crm = true;
+  mocks.contact = { opens: true, name: null };
   mocks.entities = [];
 });
 
@@ -64,11 +72,23 @@ describe('Web CRM chip and cell with the CRM off (PL7)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('links to no CRM page and looks nothing up while the CRM is not enabled', () => {
+  it('links the contact to its panel while the CRM is off and another plugin opens it', () => {
     mocks.crm = false;
-    const { container } = render(<CrmChip refId="P-9" />);
-    expect(container).toBeEmptyDOMElement();
+    mocks.contact = { opens: true, name: 'Ada Example' };
+    render(<CrmChip refId="P-9" />);
+    expect(screen.getByRole('link', { name: 'Ada Example' })).toBeInTheDocument();
+    // The CRM's own read is not asked.
     expect(mocks.entities.filter((ref) => ref !== '')).toEqual([]);
+  });
+
+  it('shows the name as text, or nothing without one, when the contact does not open', () => {
+    mocks.crm = false;
+    mocks.contact = { opens: false, name: null };
+    const { container } = render(<CrmChip refId="C-4" title="Northwind Example" />);
+    expect(container).toHaveTextContent(/^Northwind Example$/);
+    expect(screen.queryByRole('link')).toBeNull();
+    // A key is not a name.
+    expect(render(<CrmChip refId="P-9" />).container).toBeEmptyDOMElement();
   });
 
   it('looks the entity up only when the caller passed no title', () => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# The setups of Web and Product analytics on a server that has the analytics parts (ADR-0133): from
-# the first question to the first visit and the first event. `dev/e2e.sh` calls this before it
+# The setups of Web and Product analytics on a server that has the analytics parts (ADR-0133), from
+# the first question to the first visit and the first event, and a contact that only Web analytics
+# knows. `dev/e2e.sh` calls this before it
 # exports any setting of the main run, whose server has no analytics on purpose.
 #
 # An isolated topology, every setting explicit:
@@ -8,7 +9,8 @@
 #           `<main database>_analytics` (created, migrated, seeded, dropped at the end),
 #           the collector with a small country table, files in a temporary folder (port 18084)
 #   Vite    localhost:15175, proxying /auth and /api to the server
-# Then `playwright test -c playwright.analytics.config.ts`. Stops exactly the processes it started
+# Then `playwright test -c playwright.analytics.config.ts`, which gets the address of the database
+# too: a journey asks for a scheduled job now instead of waiting for its hour. Stops exactly the processes it started
 # and drops the database, also on failure. Exits with Playwright's status.
 #
 # Needs: WRAPT__DB__URL (the main scratch database), psql, curl, node, pnpm, the server binary
@@ -138,6 +140,7 @@ echo "== Playwright analytics journeys"
 status=0
 WRAPT_E2E_BASE_URL="http://localhost:$WEB" \
   WRAPT_E2E_API_URL="http://127.0.0.1:$API" \
+  WRAPT_E2E_DB_URL="$own_url" \
   pnpm --filter web exec playwright test -c playwright.analytics.config.ts \
   || { echo "FAIL: Playwright analytics journeys" >&2; status=1; }
 

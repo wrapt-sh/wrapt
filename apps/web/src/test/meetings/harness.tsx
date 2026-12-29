@@ -32,7 +32,7 @@ configure({ asyncUtilTimeout: 5000 });
 
 export const server = setupServer(...handlers, ...wsHandlers);
 
-export const FEATURES = ['meetings.enabled', 'tasks.enabled'];
+export const FEATURES = ['meetings.enabled', 'tasks.enabled', 'crm.enabled'];
 
 export interface Session {
   /** Index into `MOCK_USERS`: 0 is Maya (admin), 1 is Tom (member), 4 is Omar (member). */

@@ -41,7 +41,7 @@ export interface Session {
 export let queryClient: QueryClient;
 let layer: DataLayer | undefined;
 let current = 0;
-const ON: string[] = [];
+const ON = ['crm.enabled'];
 
 export function setupRevenueWorld(): void {
   beforeAll(() => {

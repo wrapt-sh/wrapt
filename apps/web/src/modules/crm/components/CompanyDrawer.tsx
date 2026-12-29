@@ -2,13 +2,18 @@ import { Icon } from '@wrapt/ui';
 import { Link } from '@tanstack/react-router';
 import { RefreshCw } from 'lucide-react';
 import { Suspense, useRef, type ReactNode } from 'react';
-import { ActivityStream, Backlinks, usePluginEnabled, type PeekTitleProps } from '@/shell/sdk';
-import { useCompanyPatch } from '../api';
+import {
+  ActivityStream,
+  Backlinks,
+  DirectoryMerges,
+  usePluginEnabled,
+  type PeekTitleProps,
+} from '@/shell/sdk';
+import { invalidateCrm, useCompanyPatch } from '../api';
 import { fmtDate, fmtDay } from '../format';
 import { isDealRef, useCompanyDrawer } from '../hooks/useCompanyDrawer';
 import { useFocusIntent } from '../hooks/useFocusIntent';
 import type { Company, Deal, DealSummary, Pipeline } from '../types';
-import { DirectoryMerges } from './DirectoryMerges';
 import { CompanyMeetings } from './CompanyMeetings';
 import { CompanyProfile } from './CompanyProfile';
 import { CompanyPropertiesSidebar } from './CompanyPropertiesSidebar';
@@ -195,7 +200,7 @@ export function CompanySections({
       <Contacts contacts={company.contacts} company={{ key: company.key, name: company.name }} />
       <CompanyMeetings company={company.key} />
       <TasksAndNotes company={company.key} deal={summary?.key} />
-      <DirectoryMerges refId={company.key} kind="company" />
+      <DirectoryMerges refId={company.key} kind="company" onChanged={invalidateCrm} />
       <CompanyActivity company={company.key} />
     </>
   );

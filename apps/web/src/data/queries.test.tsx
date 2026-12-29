@@ -439,6 +439,13 @@ describe('useEntity', () => {
     expect(layer.ledger.derive('T-205')?.version).toBe(2);
   });
 
+  it('shows nothing for a gated ref, also when the shell holds a view of its own of it', () => {
+    const { queryClient } = makeLayer();
+    queryClient.setQueryData(entityKey('shell', 'C-1'), { ref: 'C-1', name: 'Northwind Trading' });
+    const { result } = renderHook(() => useEntity('C-1'), { wrapper: wrapperFor(queryClient) });
+    expect(result.current.data).toBeUndefined();
+  });
+
   it('never fetches an unknown ref', () => {
     const fetchTask = vi.fn();
     const { queryClient } = makeLayer({ fetchTask });

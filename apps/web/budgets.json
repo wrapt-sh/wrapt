@@ -22,6 +22,7 @@
     "src/shell/review/ReviewQueue.tsx",
     { "file": "src/shell/palette/Palette.tsx", "budget": 45 },
     "src/shell/peek/PeekDrawer.tsx",
+    "src/shell/directory/ContactPanel.tsx",
     "src/shell/keyboard/HelpSheet.tsx",
     "src/shell/ask/AskOverlay.tsx",
     "src/shell/settings/SettingsSection.tsx",

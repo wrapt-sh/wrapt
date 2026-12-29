@@ -201,7 +201,9 @@ export function createWriteLedger(
       let next: unknown = data;
       if (parsed.kind === 'entity') {
         if (!set.has(parsed.ref)) continue;
-        const d = entries.get(parsed.ref)?.derived;
+        // Another view of the same ref (a contact as the Directory sees it) has no version: a copy
+        // of the row would replace it with a different shape.
+        const d = isEntityRow(data) ? entries.get(parsed.ref)?.derived : undefined;
         if (d && !sameContent(data, d)) next = d;
       } else if (parsed.kind === 'list') {
         // One ref -> first row map per list (replacing a row never moves another ref's row).

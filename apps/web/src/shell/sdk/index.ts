@@ -33,6 +33,10 @@ export { EntityLink } from '../entity/EntityLink';
 /** Two-line link rows: what the link is, then its name (a task's Links). */
 export { EntityRow, LINK_ROW, LinkRowText } from '../entity/EntityRow';
 export { Panel, TH, TD } from '../parts/Panel';
+export { Dsec, EYEBROW } from '../parts/Dsec';
+/** The merges into a contact, with their undo (ADR-0126 section 8): the CRM's pages show them too. */
+export { DirectoryMerges } from '../directory/DirectoryMerges';
+export { useContact } from '../directory/use-contact';
 // Leaf imports: a module must never reach these through modules/index.ts (import cycle).
 export { resolveTableScroller, useTableWindow } from '../lists/use-table-window';
 export type {

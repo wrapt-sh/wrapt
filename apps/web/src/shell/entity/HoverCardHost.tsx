@@ -1,6 +1,8 @@
 import { parseRef } from '@wrapt/api-client/refs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@wrapt/ui';
 import { Suspense, use, type ReactElement, type ReactNode } from 'react';
+import { isContactRef } from '../directory/contact-home';
+import { useCrmOn } from '../directory/use-crm-on';
 import { isModuleVisible } from '../gating';
 import { useRefPluginOff } from '../plugins/ref-plugins';
 import { ShellServicesContext } from '../services-context';
@@ -20,13 +22,16 @@ export interface HoverCardHostProps {
  * Renders the module ref spec's `HoverCard` slot when the pointer rests on the anchor or it has
  * focus (SHL-FR-20). The anchor itself is unchanged. A ref whose spec has no `HoverCard`, an
  * unknown or external ref, a module the viewer cannot see, a ref whose plugin is not enabled (MET
- * with Product Analytics off, PL7), or a tree without shell services gets the bare anchor and
- * nothing else: no wrapper, no listener. The card reads the entity as the viewer; what the viewer
- * may not read is the module component's to withhold.
+ * with Product Analytics off, PL7), a contact while the CRM, whose card it is, is off, or a tree
+ * without shell services gets the bare anchor and nothing else: no wrapper, no listener. The card
+ * reads the entity as the viewer; what the viewer may not read is the module component's to
+ * withhold.
  */
 export function HoverCardHost({ refId, anchor, children }: HoverCardHostProps) {
   const services = use(ShellServicesContext);
-  const pluginOff = useRefPluginOff(refId);
+  const refPluginOff = useRefPluginOff(refId);
+  const crmOn = useCrmOn(isContactRef(refId));
+  const pluginOff = refPluginOff || !crmOn;
   const parsed = parseRef(refId);
   const prefix = parsed.ok && parsed.value.type === 'key' ? parsed.value.prefix : undefined;
   const spec = services && prefix ? services.registry.refSpecFor(prefix) : undefined;

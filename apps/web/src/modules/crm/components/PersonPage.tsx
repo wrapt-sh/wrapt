@@ -3,11 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { Users } from 'lucide-react';
-import { EntityChip, SentPanel, usePluginEnabled } from '@/shell/sdk';
-import { personQuery } from '../api';
+import { DirectoryMerges, EntityChip, SentPanel, usePluginEnabled } from '@/shell/sdk';
+import { invalidateCrm, personQuery } from '../api';
 import { fmtDate } from '../format';
 import { personCompose } from '../model/compose';
-import { DirectoryMerges } from './DirectoryMerges';
 import { Dsec } from './Dsec';
 import { PersonActions } from './MergeActions';
 import { RedirectNotice, useMergedFrom } from './RedirectNotice';
@@ -132,7 +131,7 @@ export function PersonPage({ refId }: { refId: string }) {
           </span>
         </Dsec>
       ) : null}
-      <DirectoryMerges refId={p.key} kind="person" />
+      <DirectoryMerges refId={p.key} kind="person" onChanged={invalidateCrm} />
     </div>
   );
 }

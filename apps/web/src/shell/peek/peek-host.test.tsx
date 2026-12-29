@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DrawerTitle } from '@wrapt/ui';
 import { lazy } from 'react';
@@ -10,6 +10,7 @@ import { renderApp } from '@/test/render-app';
 import { useAnnouncerStore } from '../frame/announcer';
 import { mockBootstrap } from '../mocks/user';
 import { initProjects, resetProjects, setCommittedSlug } from '../projects/store';
+import type { RefResolver } from '../refs/types';
 
 const dialog = () => screen.findByRole('dialog');
 
@@ -307,6 +308,31 @@ describe('PeekHost', () => {
       expect(router.state.location.pathname).toBe('/tasks/T-205');
     });
     expect(router.state.location.search).not.toHaveProperty('peek');
+  });
+
+  it('@SHL-FR-23 a contact the CRM opens has a full page, one that only the panel opens has none', async () => {
+    const inCrm = await renderApp('/tasks?peek=C-41', {
+      services: createFixtureServices({ role: 'admin' }),
+    });
+    expect(await screen.findByRole('link', { name: 'Open full page' })).toHaveAttribute(
+      'href',
+      '/crm/companies/C-41',
+    );
+    await act(() => inCrm.router.navigate({ to: '/tasks', search: {} }));
+
+    const base = createFixtureServices({ role: 'admin' });
+    const refs: RefResolver = {
+      resolve: async (ref, options) => ({
+        ...(await base.refs.resolve(ref, options)),
+        url: `/?peek=${ref}`,
+      }),
+    };
+    document.body.replaceChildren();
+    await renderApp('/tasks?peek=C-41', { services: { ...base, refs } });
+    const drawer = await dialog();
+    expect(await within(drawer).findByText('C-41')).toBeVisible();
+    expect(within(drawer).queryByRole('link', { name: 'Open full page' })).toBeNull();
+    expect(within(drawer).getByRole('button', { name: 'Copy link' })).toBeVisible();
   });
 
   it('@SHL-FR-23 "Open full page" keeps a fragment anchor as a fragment', async () => {

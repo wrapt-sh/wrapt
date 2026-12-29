@@ -7,7 +7,12 @@ import { useShellServices } from '../services';
 export type ResolvedRefState =
   | { status: 'loading' }
   | { status: 'error'; retry: () => void }
-  | { status: 'ready'; resolved: ResolvedRef };
+  | {
+      status: 'ready';
+      resolved: ResolvedRef;
+      /** Asks again: what is open was merged, deleted or closed to the reader in the meantime. */
+      refresh: () => void;
+    };
 
 /** `@12:34` or `#u-311`: what follows the identity of a ref. */
 const anchorOf = (ref: string): string => ref.slice((ref.split(/[@#]/)[0] ?? ref).length);
@@ -94,13 +99,9 @@ export function useResolvedRef(
   }, [refs, ref, attempt]);
 
   if (settled?.ref !== ref || settled.attempt !== attempt) return { status: 'loading' };
-  if (settled.value instanceof Error) {
-    return {
-      status: 'error',
-      retry: () => {
-        setAttempt((n) => n + 1);
-      },
-    };
-  }
-  return { status: 'ready', resolved: settled.value };
+  const again = () => {
+    setAttempt((n) => n + 1);
+  };
+  if (settled.value instanceof Error) return { status: 'error', retry: again };
+  return { status: 'ready', resolved: settled.value, refresh: again };
 }

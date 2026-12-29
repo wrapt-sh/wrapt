@@ -38,6 +38,43 @@ describe('followRef: known prefixes never reach the resolver', () => {
   });
 });
 
+describe('followRef: a person or an organization always asks the resolver', () => {
+  it('follows the panel address the server names, also with projects off', async () => {
+    const resolve = vi.fn((ref: string) =>
+      Promise.resolve(entity(ref, { module: 'directory', url: `/?peek=${ref}` })),
+    );
+    const out = await run('P-214', { refs: { resolve } });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(out).toEqual({
+      kind: 'redirect',
+      to: '/',
+      search: { peek: 'P-214' },
+      hash: undefined,
+    });
+  });
+
+  it('opens the page of the CRM where the server names it', async () => {
+    const refs: RefResolver = {
+      resolve: (ref) => Promise.resolve(entity(ref, { url: `/crm/companies/${ref}` })),
+    };
+    expect(await run('C-12', { refs })).toMatchObject({
+      kind: 'redirect',
+      to: '/crm/companies/C-12',
+      search: {},
+    });
+  });
+
+  it('shows the state of a contact that is gone instead of a page of the CRM', async () => {
+    const refs: RefResolver = {
+      resolve: (ref) => Promise.resolve(entity(ref, { state: 'deleted', title: null })),
+    };
+    expect(await run('P-214', { refs })).toMatchObject({
+      kind: 'state',
+      resolved: { state: 'deleted' },
+    });
+  });
+});
+
 describe('followRef: states', () => {
   it('shows restricted for a member behind a disabled feature (no title)', async () => {
     const services = createFixtureServices({ role: 'member', features: [] });

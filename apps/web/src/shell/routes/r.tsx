@@ -1,6 +1,7 @@
 import { Button } from '@wrapt/ui';
 import { getRouteApi, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { z } from 'zod';
+import { isContactRef } from '@/shell/directory/contact-home';
 import { followRef } from '@/shell/refs/follow';
 import { resolveRefRoute } from '@/shell/refs/resolve-route';
 import { RefStateView } from '@/shell/refs/RefStateView';
@@ -87,19 +88,22 @@ function RefResolveError({ error, reset }: ErrorComponentProps) {
 /**
  * `/r/$`: the resolver (ADR-0026, C17). The ref is the whole remainder of the path, because a
  * child ref contains a slash (`L-3/run-42`, SHL-FR-110). A known prefix redirects in `beforeLoad`
- * (no network); everything else goes through the resolver in the `loader`.
+ * (no network); everything else, and every person and organization, goes through the resolver in
+ * the `loader`.
  */
 export const refRouteOptions = {
   validateSearch: refSearchSchema,
   staticData: { title: 'Reference', icon: 'link' },
   beforeLoad: ({ context, params, search, location }: RefBeforeLoadArgs) => {
+    const splat = params._splat ?? '';
     const routed = resolveRefRoute(
-      { splat: params._splat ?? '', t: search.t, hash: location.hash },
+      { splat, t: search.t, hash: location.hash },
       context.shell.registry,
       viewerOf(context),
     );
     // With projects on, the server decides where a ref lives (its project), so the loader asks.
-    if (routed.kind === 'redirect' && !getProjectsState().enabled)
+    // It also decides whether the CRM or the panel opens a contact.
+    if (routed.kind === 'redirect' && !getProjectsState().enabled && !isContactRef(splat))
       throwReplaceRedirect({ ...routed, search: withOAuthReturn(routed.search, location.search) });
   },
   // `t` travels to the followed route, so a change of `?t=` alone must run the loader again.

@@ -298,13 +298,19 @@ export function attachToQueryClient(
       .filter((q) => topicsOfQuery(q).some((t) => set.has(effectiveTopic(t)) || set.has(t)));
   };
 
-  const entityVersion = (ref: string): number | undefined => {
-    let v: number | undefined;
-    for (const q of queriesWhere((_q, k) => k?.kind === 'entity' && k.ref === ref)) {
-      const d = q.state.data as { version?: unknown } | undefined;
-      if (typeof d?.version === 'number' && (v === undefined || d.version > v)) v = d.version;
-    }
-    return v;
+  /** The entity queries of a ref: copies of its row, and views of it other modules put together. */
+  const isEntityOf =
+    (ref: string) =>
+    (_q: Query, k: ParsedQueryKey | undefined): boolean =>
+      k?.kind === 'entity' && k.ref === ref;
+  /**
+   * The version of the row a query holds. Several queries can stand for one ref, so each answers
+   * for itself; a view without a version (a contact as the Directory sees it) has none, and can
+   * only be read again.
+   */
+  const versionOf = (q: Query): number | undefined => {
+    const v = (q.state.data as { version?: unknown } | undefined)?.version;
+    return typeof v === 'number' ? v : undefined;
   };
 
   // ---- list invalidation, debounced per collection ----------------------------------------
@@ -367,7 +373,7 @@ export function attachToQueryClient(
   };
 
   const removeEntityKey = (ref: string): void => {
-    for (const q of queriesWhere((_q, k) => k?.kind === 'entity' && k.ref === ref)) {
+    for (const q of queriesWhere(isEntityOf(ref))) {
       if (q.getObserversCount() > 0)
         void queryClient.resetQueries({ queryKey: q.queryKey, exact: true });
       else cache.remove(q);
@@ -386,8 +392,15 @@ export function attachToQueryClient(
       return;
     }
     const ref = frame.ref;
-    if (frame.client_key !== undefined && options.pending?.isPendingOrRecent(frame.client_key))
+    const isEntity = isEntityOf(ref);
+    /** What the row does not fit: a view of the ref, and a query that is still loading. */
+    const hasNoVersion = (q: Query, k: ParsedQueryKey | undefined): boolean =>
+      isEntity(q, k) && versionOf(q) === undefined;
+    if (frame.client_key !== undefined && options.pending?.isPendingOrRecent(frame.client_key)) {
+      // The write put its result into the copies of the row, and only there.
+      invalidate(hasNoVersion);
       return;
+    }
     if (options.pending?.hasPending(ref)) {
       deferred.add(ref);
       options.onDeferred?.(ref);
@@ -403,52 +416,49 @@ export function attachToQueryClient(
       return;
     }
 
-    const cachedVersion = entityVersion(ref);
+    const isCurrent = (q: Query): boolean => {
+      const v = versionOf(q);
+      return frame.version !== undefined && v !== undefined && v >= frame.version;
+    };
     if (
-      frame.version !== undefined &&
-      cachedVersion !== undefined &&
-      cachedVersion >= frame.version
+      frame.data === undefined ||
+      frame.version === undefined ||
+      queriesWhere(isEntity).some(isCurrent)
     ) {
-      // The detail is current: skip only the entity update. The lists still need their refresh
-      // (a filtered list may lack this entity), plan 4.2 rule 5 (M2).
+      // Read again what does not have the change yet. A copy that is current skips only its own
+      // update: the lists still need their refresh (a filtered list may lack this entity), plan
+      // 4.2 rule 5 (M2).
+      invalidate((q, k) => isEntity(q, k) && !isCurrent(q));
       if (collection !== undefined) scheduleLists(collection);
       return;
     }
 
-    if (frame.data !== undefined && frame.version !== undefined) {
-      if (options.writeEntity) {
-        if (module !== undefined && collection !== undefined)
-          options.writeEntity(ref, frame.data, { module, collection, version: frame.version });
-        else invalidate((_q, k) => k?.kind === 'entity' && k.ref === ref);
-      } else {
-        const entityQueries = queriesWhere((_q, k) => k?.kind === 'entity' && k.ref === ref);
-        if (entityQueries.length === 0 && module !== undefined) {
-          queryClient.setQueryData([module, 'entity', ref], frame.data);
-        }
-        for (const q of entityQueries) queryClient.setQueryData(q.queryKey, frame.data);
-        if (collection !== undefined) {
-          for (const q of queriesWhere(
-            (_q, k) => k?.kind === 'list' && k.collection === collection,
-          )) {
-            queryClient.setQueryData(q.queryKey, (old: unknown) =>
-              replaceRow(old, ref, frame.data),
-            );
-          }
+    if (options.writeEntity) {
+      if (module !== undefined && collection !== undefined)
+        options.writeEntity(ref, frame.data, { module, collection, version: frame.version });
+      else invalidate((q, k) => isEntity(q, k) && versionOf(q) !== undefined);
+    } else {
+      const entityQueries = queriesWhere(isEntity);
+      if (entityQueries.length === 0 && module !== undefined) {
+        queryClient.setQueryData([module, 'entity', ref], frame.data);
+      }
+      for (const q of entityQueries)
+        if (versionOf(q) !== undefined) queryClient.setQueryData(q.queryKey, frame.data);
+      if (collection !== undefined) {
+        for (const q of queriesWhere(
+          (_q, k) => k?.kind === 'list' && k.collection === collection,
+        )) {
+          queryClient.setQueryData(q.queryKey, (old: unknown) => replaceRow(old, ref, frame.data));
         }
       }
-    } else {
-      invalidate((_q, k) => k?.kind === 'entity' && k.ref === ref);
     }
+    invalidate(hasNoVersion);
     if (collection !== undefined) {
       // PF-18: the row was replaced in every cached variant (inline data); only variants whose
       // answer depends on a changed field need the server. Create, restore, no data or no
       // field list: everything refetches.
       const precise =
-        frame.op === 'updated' &&
-        frame.data !== undefined &&
-        frame.version !== undefined &&
-        frame.fields !== undefined &&
-        frame.fields.length > 0;
+        frame.op === 'updated' && frame.fields !== undefined && frame.fields.length > 0;
       scheduleLists(collection, { fields: precise ? frame.fields : undefined });
     }
   };
@@ -638,7 +648,7 @@ export function attachToQueryClient(
     holdTopicsFor: (queryKeys) => want(queryKeys.flatMap((k) => topicsFor(k))),
     settled: (ref) => {
       if (!deferred.delete(ref)) return;
-      invalidate((_q, k) => k?.kind === 'entity' && k.ref === ref);
+      invalidate(isEntityOf(ref));
       const c = registry.entityFor(ref)?.collection;
       if (c !== undefined) scheduleLists(c);
     },
