@@ -210,7 +210,7 @@ fn a_schema_pointer_is_accepted_and_has_no_meaning() {
     let with = manifest::read(fixture("good", "with-schema")).unwrap();
     assert_eq!(
         with.schema.as_deref(),
-        Some("https://schemas.wrapt.example/wrapt-plugin.schema.json")
+        Some("https://wrapt.sh/schemas/wrapt-plugin.schema.json")
     );
     let mut without = with.clone();
     without.schema = None;

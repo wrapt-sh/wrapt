@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.wrapt.example/wrapt-marketplace.schema.json",
+  "$id": "https://wrapt.sh/schemas/wrapt-marketplace.schema.json",
   "title": "Wrapt marketplace index",
   "description": "wrapt-marketplace.json (ADR-0115 section 5). Rules the schema cannot express are checked by the SDK parser only: the reserved marketplace id \"wrapt\", duplicate plugin ids, duplicate versions within a plugin, a tag that is not \"v<version>\", key prefixes used twice in the index, and the limits (index 2 MiB, 500 plugins, 200 versions per plugin).",
   "type": "object",
