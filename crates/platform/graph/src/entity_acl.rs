@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use sqlx::{FromRow, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_authz::Visible;
-use wrapt_core::principal::{DataClass, DataClassSet, Principal};
+use wrapt_core::principal::{DataClass, DataClassSet, Opener, Principal};
 use wrapt_db::Tx;
 use wrapt_events::AclSnapshot;
 
@@ -33,11 +33,15 @@ pub struct EntityAcl {
     pub project_id: Option<Uuid>,
     /// The other projects it is shared with (`graph.entity.shared_project_ids`, PJ4S).
     pub shared_project_ids: Vec<Uuid>,
+    /// A contact's openers (`graph.entity.openers`, ADR-0126 section 9); `None` for every other
+    /// entity and for a contact that was not told them yet.
+    pub openers: Option<Vec<Opener>>,
 }
 
 impl EntityAcl {
     /// The entity's ACL as an event snapshot: visibility and principals copied, the primary class
-    /// and, for two or more classes, the whole set (`AclSnapshot::with_classes`).
+    /// and, for two or more classes, the whole set (`AclSnapshot::with_classes`), and for a contact
+    /// the term that opens it.
     #[must_use]
     pub fn snapshot(&self) -> AclSnapshot {
         let visibility = match self.acl.visibility {
@@ -48,6 +52,7 @@ impl EntityAcl {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             visibility,
             principals: self.acl.principals.clone(),
             data_class: None,
@@ -56,6 +61,7 @@ impl EntityAcl {
         .with_classes(self.classes)
         .in_project(self.project_id)
         .shared_with(self.shared_project_ids.iter().copied())
+        .about_contact(self.id, self.openers.clone())
     }
 }
 
@@ -70,6 +76,12 @@ struct Row {
     state: String,
     project_id: Option<Uuid>,
     shared_project_ids: Vec<Uuid>,
+    openers: Option<Vec<String>>,
+}
+
+/// The openers a row stores, as values.
+pub(crate) fn openers_of(stored: Option<Vec<String>>) -> Option<Vec<Opener>> {
+    stored.map(|list| list.into_iter().map(Opener::from).collect())
 }
 
 impl Row {
@@ -104,6 +116,7 @@ impl Row {
             state,
             project_id: self.project_id,
             shared_project_ids: self.shared_project_ids,
+            openers: openers_of(self.openers),
         })
     }
 }
@@ -131,7 +144,7 @@ impl Graph {
             return Ok(HashMap::new());
         }
         let mut qb = QueryBuilder::<Postgres>::new(
-            "SELECT e.id, e.module, e.visibility, e.acl_principals, e.data_class, e.data_classes, e.state, e.project_id, e.shared_project_ids \
+            "SELECT e.id, e.module, e.visibility, e.acl_principals, e.data_class, e.data_classes, e.state, e.project_id, e.shared_project_ids, e.openers \
              FROM graph.entity e WHERE e.id = ANY(",
         );
         qb.push_bind(ids.to_vec());
@@ -325,7 +338,7 @@ impl Graph {
             return Ok(HashMap::new());
         }
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, module, visibility, acl_principals, data_class, data_classes, state, project_id, shared_project_ids \
+            "SELECT id, module, visibility, acl_principals, data_class, data_classes, state, project_id, shared_project_ids, openers \
              FROM graph.entity WHERE id = ANY($1)",
         )
         .bind(ids.to_vec())

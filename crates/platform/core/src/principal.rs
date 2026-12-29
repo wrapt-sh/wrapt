@@ -479,6 +479,98 @@ pub fn module_switched_off_by(module: &str, off: &str) -> bool {
     module == off || scope_sources(module).contains(&off)
 }
 
+/// The modules a plugin's facts about a contact are read through: the modules its manifest
+/// declares. The Analytics plugins keep the module names they had before they were plugins, and
+/// `analytics` has two; every other plugin is read through its own id.
+#[must_use]
+pub fn opener_modules(plugin: &str) -> Vec<&str> {
+    match plugin {
+        "analytics" => vec!["web", "product"],
+        "web-analytics" => vec!["web"],
+        "product-analytics" => vec!["product"],
+        own => vec![own],
+    }
+}
+
+/// One way into a contact, a row of module `directory` (ADR-0126 section 9): a plugin that states
+/// something about it, a module through which that plugin is read, and the data class of the
+/// statement. The contact exists for a reader who may read the module while the plugin and the
+/// module are on; its content also needs the class. `graph.entity` and `search.document` store the
+/// text form `plugin/module/class` ([`fmt::Display`]); an empty class needs none.
+///
+/// The opener that names no plugin ([`Opener::without_source`]) is the only one of a contact that
+/// no plugin knows any more: it admits an administrator in their own session, and nobody else.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub struct Opener {
+    /// The plugin whose state counts; empty when no plugin knows the contact.
+    pub plugin: String,
+    /// The module whose scope and project switch count.
+    pub module: String,
+    /// The class that opens the content; empty when none is needed.
+    pub class: String,
+}
+
+impl Opener {
+    /// The class of a statement that names none, where the statement is not the CRM's own row.
+    pub const DEFAULT_CLASS: &'static str = "crm.pii";
+
+    /// The openers a statement of `plugin` with `class` gives: one per module it is read through.
+    #[must_use]
+    pub fn of(plugin: &str, class: Option<&str>) -> Vec<Self> {
+        opener_modules(plugin)
+            .into_iter()
+            .map(|module| Self {
+                plugin: plugin.to_owned(),
+                module: module.to_owned(),
+                class: class.unwrap_or_default().to_owned(),
+            })
+            .collect()
+    }
+
+    /// The opener of a contact that no plugin knows any more.
+    #[must_use]
+    pub fn without_source(class: Option<&str>) -> Self {
+        Self {
+            plugin: String::new(),
+            module: String::new(),
+            class: class.unwrap_or(Self::DEFAULT_CLASS).to_owned(),
+        }
+    }
+}
+
+/// Never fails: a part that is missing is empty, and an entry of a shape this process does not
+/// know opens no more than its parts say. SQL reads the same parts with `split_part`.
+impl From<&str> for Opener {
+    fn from(s: &str) -> Self {
+        let mut parts = s.split('/');
+        let mut next = || parts.next().unwrap_or_default().to_owned();
+        Self {
+            plugin: next(),
+            module: next(),
+            class: next(),
+        }
+    }
+}
+
+impl From<String> for Opener {
+    fn from(s: String) -> Self {
+        Self::from(s.as_str())
+    }
+}
+
+impl From<Opener> for String {
+    fn from(o: Opener) -> Self {
+        o.to_string()
+    }
+}
+
+impl fmt::Display for Opener {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}/{}", self.plugin, self.module, self.class)
+    }
+}
+
 /// The other member of `module`'s resource-limit group (ADR-0126 section 9, DR5a): a limit on
 /// a `P-`, `C-` or `D-` entity (stored under module `crm`) limits the Directory's view of the
 /// same records, and the reverse. Empty for every module outside the group.
@@ -1039,6 +1131,11 @@ pub struct Principal {
     /// [`PrincipalKind::ServiceAccount`] under the agent ceiling: its writes are gated for
     /// review, it never deletes, shares or administers, and it never holds `secrets`.
     pub plugin_id: Option<String>,
+    /// The ids of the plugins that are not enabled for the instance: what they know about a contact
+    /// opens it for nobody ([`Opener`]). `None` when it is not known, or while this process has
+    /// not yet checked its copies of the contacts' openers: every contact then follows the
+    /// CRM's rule.
+    pub sources_off: Option<Vec<String>>,
 }
 
 impl Principal {
@@ -1058,6 +1155,7 @@ impl Principal {
             projects: ProjectSet::Unscoped,
             modules_off: Vec::new(),
             plugin_id: None,
+            sources_off: None,
         }
     }
 
@@ -1083,6 +1181,19 @@ impl Principal {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        self
+    }
+
+    /// Sets the plugins that are not enabled, sorted and deduplicated.
+    #[must_use]
+    pub fn with_sources_off(mut self, plugins: impl IntoIterator<Item = String>) -> Self {
+        self.sources_off = Some(
+            plugins
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect(),
+        );
         self
     }
 

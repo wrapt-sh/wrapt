@@ -150,6 +150,7 @@ impl FlagRow {
             project_id: self.project_id,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_classes: Vec::new(),
             visibility: match self.visibility.as_str() {
                 "org" => wrapt_events::Visibility::Org,

@@ -10,6 +10,7 @@ use wrapt_db::Tx;
 use wrapt_events::{AclSnapshot, EventDraft, Events, Subject, Visibility};
 
 use crate::GraphError;
+use crate::entity_acl::openers_of;
 use crate::events::{
     ENTITY_ACL_CHANGED, ENTITY_MERGED, ENTITY_PURGED, ENTITY_UNMERGED, EntityAclChangedV1,
     EntityMergedV1, EntityPurgedV1, EntityRefV1, EntityUnmergedV1, GraphEvent, GraphEventSink,
@@ -78,6 +79,7 @@ struct InfoRow {
     data_classes: Vec<String>,
     project_id: Option<Uuid>,
     shared_project_ids: Vec<Uuid>,
+    openers: Option<Vec<String>>,
 }
 
 /// Reads every entity in `ids` in one statement.
@@ -85,7 +87,7 @@ async fn load_many(tx: &mut Tx, ids: &[Uuid]) -> Result<HashMap<Uuid, Info>, Gra
     let rows: Vec<InfoRow> = sqlx::query_as(
         "SELECT e.id, e.prefix, e.number, e.external_key, e.child_kind, e.child_number, \
                 p.number AS parent_number, e.visibility, e.acl_principals, e.data_class, \
-                e.data_classes, e.project_id, e.shared_project_ids \
+                e.data_classes, e.project_id, e.shared_project_ids, e.openers \
          FROM graph.entity e LEFT JOIN graph.entity p ON p.id = e.parent_id \
          WHERE e.id = ANY($1)",
     )
@@ -136,6 +138,7 @@ fn info_of(r: InfoRow) -> Result<Info, GraphError> {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         visibility,
         principals: r.acl_principals,
         data_class: None,
@@ -143,7 +146,8 @@ fn info_of(r: InfoRow) -> Result<Info, GraphError> {
     }
     .with_classes(classes)
     .in_project(r.project_id)
-    .shared_with(r.shared_project_ids);
+    .shared_with(r.shared_project_ids)
+    .about_contact(id, openers_of(r.openers));
     Ok(Info {
         id,
         reference,

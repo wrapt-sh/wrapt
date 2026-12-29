@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 use wrapt_core::actor::Actor;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::principal::{DataClass, DataClassSet};
+use wrapt_core::principal::{DataClass, DataClassSet, Opener};
 use wrapt_core::refs::Ref;
 use wrapt_core::{Timestamp, Version, id};
 
@@ -77,6 +77,25 @@ pub struct AclSnapshot {
     /// still needs every [`also_projects`](Self::also_projects) ([`Self::audience`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_projects: Vec<Uuid>,
+    /// The contacts (people and organizations, module `directory`) the event is about, sorted by
+    /// id: each opens through its own openers in its own project, and a reader must open every
+    /// one of them ([`ContactTerm`]). Empty (and omitted) when it is about none, and for a contact
+    /// whose openers are not known: that one follows the CRM's rule.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contacts: Vec<ContactTerm>,
+}
+
+/// What opens one contact an event is about (ADR-0126 section 9): the reader needs one of its
+/// openers, in its own project (`wrapt_authz::contact_visible`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContactTerm {
+    /// The contact's entity id.
+    pub id: Uuid,
+    /// The contact's project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Uuid>,
+    /// Its openers.
+    pub openers: Vec<Opener>,
 }
 
 /// Who may read a snapshot by project: one of `any_of` and every one of `all_of`
@@ -125,6 +144,7 @@ impl AclSnapshot {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
         }
     }
 
@@ -139,6 +159,7 @@ impl AclSnapshot {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
         }
     }
 
@@ -162,6 +183,23 @@ impl AclSnapshot {
         v.sort_unstable();
         v.dedup();
         self.shared_projects = v;
+        self
+    }
+
+    /// This snapshot of an event that is also about the contact `id` with `openers` in the
+    /// snapshot's project; `None` (openers that are not known) adds nothing. Call after
+    /// [`in_project`](Self::in_project).
+    #[must_use]
+    pub fn about_contact(mut self, id: Uuid, openers: Option<Vec<Opener>>) -> Self {
+        if let Some(openers) = openers {
+            self.contacts.retain(|c| c.id != id);
+            self.contacts.push(ContactTerm {
+                id,
+                project: self.project_id,
+                openers,
+            });
+            self.contacts.sort_by_key(|c| c.id);
+        }
         self
     }
 
@@ -249,7 +287,8 @@ impl AclSnapshot {
     ///   first of the union and `data_classes` lists it when it has two or more entries. Two
     ///   different classes therefore give a snapshot readable by whoever holds both and is on
     ///   both lists;
-    /// * projects: the union of both sides' projects, so a reader must reach every one of them.
+    /// * projects: the union of both sides' projects, so a reader must reach every one of them;
+    /// * contacts: the terms of both sides, never merged into one: a reader must open every one.
     ///
     /// Soundness is the invariant: whoever reads the result under ADR-0009's predicate reads
     /// both inputs (every class of either input is required of the reader). The rule is
@@ -288,6 +327,14 @@ impl AclSnapshot {
         projects.dedup();
         let mut projects = projects.into_iter();
         let project_id = projects.next();
+        // the terms of the contacts: each keeps its own project and openers
+        let mut contacts = a.contacts.clone();
+        for term in &b.contacts {
+            if !contacts.contains(term) {
+                contacts.push(term.clone());
+            }
+        }
+        contacts.sort_by(|x, y| (x.id, x.project, &x.openers).cmp(&(y.id, y.project, &y.openers)));
         Self {
             visibility,
             principals,
@@ -298,6 +345,7 @@ impl AclSnapshot {
             // alternatives of two subjects do not combine into one audience: a conjunction event
             // reaches only the projects both sides share
             shared_projects: Vec::new(),
+            contacts,
         }
     }
 }
@@ -429,6 +477,7 @@ mod tests {
             project_id: None,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
         }
     }
 
@@ -646,6 +695,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
             })
     }
 

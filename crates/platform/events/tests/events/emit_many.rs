@@ -51,6 +51,7 @@ fn draft(i: u128) -> EventDraft {
             project_id: Some(Uuid::from_u128(0x9)),
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_classes: Vec::new(),
             visibility: Visibility::Restricted,
             principals: vec![Uuid::from_u128(5)],

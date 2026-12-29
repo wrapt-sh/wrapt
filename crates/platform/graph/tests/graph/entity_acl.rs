@@ -104,6 +104,7 @@ async fn entity_acl_returns_module_acl_and_state_of_readable_entities() {
         EntityAcl {
             project_id: None,
             shared_project_ids: Vec::new(),
+            openers: None,
             id: open,
             module: "tasks".into(),
             acl: wrapt_graph::Acl::org(),
@@ -268,6 +269,7 @@ async fn entity_acl_any_returns_every_lifecycle_acl_in_one_statement() {
             EntityAcl {
                 project_id: None,
                 shared_project_ids: Vec::new(),
+                openers: None,
                 id,
                 module: "crm".into(),
                 state,

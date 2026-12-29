@@ -9,7 +9,6 @@
 //!  [and A.<col> = any($readable_modules::text[])]              -- Column term, scoped principal
 //!  [and A.id = any($ids::uuid[])]                               -- limited agent, Fixed(m), m limited
 //!  [and (A.<col> <> all($limited_modules::text[]) or A.id = any($ids::uuid[]))]  -- limited agent, Column
-//!  [and A.<col> && $source_modules::text[]]                     -- Sources, scoped principal without directory:read
 //!  [and (A.data_class is null or A.data_class = any($classes::text[]))])  -- Content
 //! ```
 //!
@@ -22,10 +21,22 @@
 //! names `directory` for both, `Fixed("directory")` is readable through either, and a project
 //! where `crm` is off is off for `directory` rows too. A `crm` row is never opened by a
 //! `directory` scope. A resource limit on `crm` entries limits `directory` too and the reverse
-//! ([`limit_peers`](wrapt_core::principal::limit_peers)). [`ModuleTerm::Sources`] is the full
-//! form for a table with `sources text[]`: the row passes when its sources overlap the modules
-//! the principal's scopes read, or the principal holds `directory:read`; the project and limit
-//! terms treat it as the Directory's own table.
+//! ([`limit_peers`](wrapt_core::principal::limit_peers)).
+//!
+//! That is the rule for a contact whose openers are not known. [`ModuleTerm::Sourced`] is the
+//! full one, for a table with `openers text[]` ([`Opener`](wrapt_core::principal::Opener)): the row
+//! passes when one opener's plugin is on, its module is readable and on in the row's project,
+//! and, for the content, its class is held. In place of the module, module-off and class terms the
+//! text is, with `O` the column:
+//!
+//! ```text
+//! and exists (select 1 from unnest(A.O) o(e)
+//!   where split_part(o.e, '/', 1) <> all($plugins_off::text[])       -- and '' unless an administrator in person
+//!   [and split_part(o.e, '/', 2) = any($readable_modules::text[])]   -- scoped, without directory:read
+//!   [and not exists (select 1 from unnest($off_modules::text[], $off_projects::uuid[]) x(m, p)
+//!                    where x.p = A.C and x.m in (split_part(o.e, '/', 2), 'directory'))]
+//!   [and split_part(o.e, '/', 3) = any($classes_and_empty::text[])]) -- Content
+//! ```
 //!
 //! # Projects (ADR-0112)
 //!
@@ -65,7 +76,9 @@ use wrapt_core::principal::{
     MODULES, Principal, ProjectScope, ProjectSet, SOURCED_MODULES, ScopeLevel, scope_sources,
 };
 
-use crate::decision::{Visible, effective_classes, is_system, module_readable, resource_limit};
+use crate::decision::{
+    CRM, Visible, effective_classes, is_admin_in_person, is_system, module_readable, resource_limit,
+};
 use crate::error::AuthzError;
 use wrapt_core::principal::DataClassSet;
 use wrapt_core::principal::Role;
@@ -138,18 +151,33 @@ pub enum ModuleTerm<'a> {
     /// The table holds rows of several modules (`graph.entity`): a scoped principal adds
     /// `alias.<column> = any(readable modules)`.
     Column(&'a str),
-    /// The table is the Directory's own and carries `sources text[]` in this column: a scoped
-    /// principal without `directory:read` adds `alias.<column> && readable modules`. The limit,
-    /// project and module-off terms are those of `Fixed("directory")`.
-    Sources(&'a str),
+    /// [`ModuleTerm::Column`] for a table that also holds contacts (`graph.entity`,
+    /// `search.document`): a row of module `directory` with a list in `openers` is judged by its
+    /// openers, the rule of [`contact_visible`](crate::contact_visible). Every other row, and
+    /// every row while [`Principal::sources_off`] is not known, gets the text of `Column`.
+    Sourced {
+        /// The column of the row's module.
+        module: &'a str,
+        /// The column of the openers (`text[]`, null for a row that was not told them yet).
+        openers: &'a str,
+    },
 }
 
 impl<'a> ModuleTerm<'a> {
-    /// The term the project and limit rules see: `Sources` is the Directory's own table.
+    /// The term of the rows that are not judged by their openers.
     const fn rules(self) -> ModuleTerm<'a> {
         match self {
-            Self::Sources(_) => ModuleTerm::Fixed("directory"),
+            Self::Sourced { module, .. } => ModuleTerm::Column(module),
             other => other,
+        }
+    }
+
+    /// Whether every column the term names is an identifier.
+    fn columns_ok(self) -> bool {
+        match self {
+            Self::Fixed(_) => true,
+            Self::Column(c) => is_identifier(c),
+            Self::Sourced { module, openers } => is_identifier(module) && is_identifier(openers),
         }
     }
 }
@@ -280,7 +308,8 @@ fn shape<'a>(module: ModuleTerm<'a>, project: ProjectTerm<'a>) -> Option<Shape<'
         (ProjectTerm::None, _) => None,
         (ProjectTerm::Own { scope, .. }, ModuleTerm::Fixed(m)) => Some(Shape::Own(m, scope)),
         (ProjectTerm::Own { .. }, ModuleTerm::Column(c)) => Some(Shape::Mixed(c, &[])),
-        (_, ModuleTerm::Sources(_)) => None,
+        // `rules` never gives it
+        (_, ModuleTerm::Sourced { .. }) => None,
         (
             ProjectTerm::Mixed {
                 workspace_level, ..
@@ -532,8 +561,8 @@ fn readable_modules(p: &Principal) -> Vec<String> {
         .collect()
 }
 
-/// The modules `p`'s scopes name at `read` or higher, with no group widening: what a row's
-/// `sources` is compared with ([`ModuleTerm::Sources`]).
+/// The modules `p`'s scopes name at `read` or higher, with no group widening: what the module of
+/// an opener is compared with ([`ModuleTerm::Sourced`]).
 fn source_modules(p: &Principal) -> Vec<String> {
     let Some(scopes) = &p.scopes else {
         return Vec::new();
@@ -688,9 +717,7 @@ pub fn project_predicate(
     if !is_identifier(alias) || project.column().is_some_and(|c| !is_identifier(c)) {
         return Err(AuthzError::InvalidIdentifier);
     }
-    if let ModuleTerm::Column(c) | ModuleTerm::Sources(c) = module
-        && !is_identifier(c)
-    {
+    if !module.columns_ok() {
         return Err(AuthzError::InvalidIdentifier);
     }
     let mut f = SqlFragment::default();
@@ -801,6 +828,77 @@ fn push_class_terms(f: &mut SqlFragment, p: &Principal, alias: &str, class: Clas
     }
 }
 
+/// The rule of [`contact_visible`](crate::contact_visible) over a row of module `directory` whose
+/// openers are in `alias.openers`. `off` holds the plugins that are not enabled.
+#[allow(clippy::too_many_arguments)] // the inputs of `build` and what it read from them
+fn push_contact_terms(
+    f: &mut SqlFragment,
+    p: &Principal,
+    alias: &str,
+    id_column: &str,
+    class: ClassTerm,
+    openers: &str,
+    project: ProjectTerm<'_>,
+    off: &[String],
+) {
+    const DIRECTORY: &str = "directory";
+    f.sql("(");
+    push_principal_term(f, p, alias);
+    if let Some(limit) = resource_limit(p).filter(|l| !l.is_empty())
+        && limit.limits(DIRECTORY)
+    {
+        f.sql(format!(" and {alias}.{id_column} = any("));
+        f.bind(SqlValue::UuidArray(limit.ids_for(DIRECTORY)));
+        f.sql("::uuid[])");
+    }
+    // the membership in the row's project; which modules are off there is the opener's question
+    push_project_terms(f, p, alias, ModuleTerm::Fixed(DIRECTORY), project, false);
+    f.sql(format!(
+        " and exists (select 1 from unnest({alias}.{openers}) o(e) where split_part(o.e, '/', 1) <> all("
+    ));
+    let mut closed = off.to_vec();
+    if !is_admin_in_person(p) {
+        // the opener that names no plugin
+        closed.push(String::new());
+    }
+    f.bind(SqlValue::TextArray(closed));
+    f.sql("::text[])");
+    if let Some(scopes) = &p.scopes
+        && !scopes.grants_module_named(DIRECTORY, ScopeLevel::Read)
+    {
+        f.sql(" and split_part(o.e, '/', 2) = any(");
+        f.bind(SqlValue::TextArray(source_modules(p)));
+        f.sql("::text[])");
+    }
+    if let Some(col) = project.column()
+        && p.projects.is_scoped()
+        && !p.modules_off.is_empty()
+    {
+        f.sql(" and not exists (select 1 from unnest(");
+        f.bind(SqlValue::TextArray(
+            p.modules_off.iter().map(|o| o.module.clone()).collect(),
+        ));
+        f.sql("::text[], ");
+        f.bind(SqlValue::UuidArray(
+            p.modules_off.iter().map(|o| o.project).collect(),
+        ));
+        f.sql(format!(
+            "::uuid[]) x(m, p) where x.p = {alias}.{col} and x.m in (split_part(o.e, '/', 2), '{DIRECTORY}'))"
+        ));
+    }
+    if class != ClassTerm::None {
+        f.sql(" and split_part(o.e, '/', 3) = any(");
+        f.bind(SqlValue::TextArray(
+            std::iter::once("")
+                .chain(effective_classes(p).wire_names())
+                .map(str::to_owned)
+                .collect(),
+        ));
+        f.sql("::text[])");
+    }
+    f.sql("))");
+}
+
 fn build(
     p: &Principal,
     alias: &str,
@@ -815,14 +913,34 @@ fn build(
     {
         return Err(AuthzError::InvalidIdentifier);
     }
-    if let ModuleTerm::Column(c) | ModuleTerm::Sources(c) = module
-        && !is_identifier(c)
-    {
+    if !module.columns_ok() {
         return Err(AuthzError::InvalidIdentifier);
     }
     let mut f = SqlFragment::default();
     if is_system(p) {
         f.sql("(true)");
+        return Ok(f);
+    }
+    if let ModuleTerm::Sourced {
+        module: mc,
+        openers,
+    } = module
+    {
+        let other = build(p, alias, id_column, class, ModuleTerm::Column(mc), project)?;
+        let Some(off) = &p.sources_off else {
+            return Ok(other);
+        };
+        f.sql(format!(
+            "(case when {alias}.{mc} = 'directory' and {alias}.{openers} is not null then "
+        ));
+        push_contact_terms(&mut f, p, alias, id_column, class, openers, project, off);
+        f.sql(" else ");
+        if off.iter().any(|plugin| plugin == CRM) {
+            // a contact that was not told its openers follows the CRM, which is off
+            f.sql(format!("{alias}.{mc} <> 'directory' and "));
+        }
+        f.parts.extend(other.parts);
+        f.sql(" end)");
         return Ok(f);
     }
     if let ModuleTerm::Fixed(m) = module
@@ -840,14 +958,6 @@ fn build(
         f.bind(SqlValue::TextArray(readable_modules(p)));
         f.sql("::text[])");
     }
-    if let ModuleTerm::Sources(c) = module
-        && let Some(scopes) = &p.scopes
-        && !scopes.grants_module_named("directory", ScopeLevel::Read)
-    {
-        f.sql(format!(" and {alias}.{c} && "));
-        f.bind(SqlValue::TextArray(source_modules(p)));
-        f.sql("::text[]");
-    }
     if let Some(limit) = resource_limit(p).filter(|l| !l.is_empty()) {
         match module.rules() {
             ModuleTerm::Fixed(m) if limit.limits(m) => {
@@ -855,7 +965,7 @@ fn build(
                 f.bind(SqlValue::UuidArray(limit.ids_for(m)));
                 f.sql("::uuid[])");
             }
-            ModuleTerm::Fixed(_) | ModuleTerm::Sources(_) => {}
+            ModuleTerm::Fixed(_) | ModuleTerm::Sourced { .. } => {}
             ModuleTerm::Column(c) => {
                 f.sql(format!(" and ({alias}.{c} <> all("));
                 f.bind(SqlValue::TextArray(limit.modules()));

@@ -314,6 +314,7 @@ pub(crate) fn acl_snapshot(g: &Guard<'_>) -> Result<AclSnapshot, CrmError> {
         project_id: g.project,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_classes: Vec::new(),
         visibility: match Visibility::parse(g.visibility)
             .ok_or_else(|| unavailable("visibility"))?

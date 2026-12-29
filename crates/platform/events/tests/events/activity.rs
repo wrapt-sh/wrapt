@@ -383,6 +383,7 @@ async fn an_event_produces_the_describers_entry_with_subject_actor_and_acl() {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_classes: Vec::new(),
         visibility: Visibility::Restricted,
         principals: principals.clone(),
@@ -528,6 +529,7 @@ async fn entries_never_mix_content_written_under_different_acls() {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_class: Some(c.to_owned()),
         ..AclSnapshot::org()
     };
@@ -726,6 +728,7 @@ async fn the_notifier_receives_notices_with_subject_kind_notability_and_acl() {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_classes: Vec::new(),
         visibility: Visibility::Restricted,
         principals,
@@ -838,6 +841,7 @@ async fn insert_entry_stores_the_full_set_of_a_two_class_snapshot() {
         project_id: None,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_class: Some("revenue".into()),
         ..AclSnapshot::org()
     };

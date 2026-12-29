@@ -158,6 +158,7 @@ pub(crate) fn acl_snapshot(row: &LoopRow) -> Result<AclSnapshot, LoopsError> {
         project_id: row.project_id,
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
+        contacts: Vec::new(),
         data_classes: Vec::new(),
         visibility: match visibility {
             Visibility::Org => wrapt_events::Visibility::Org,

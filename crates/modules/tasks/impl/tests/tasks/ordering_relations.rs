@@ -265,6 +265,7 @@ async fn relation_events_and_activity_require_both_endpoints() {
                 project_id: Some(wrapt_projects_api::DEFAULT_PROJECT_ID),
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_classes: Vec::new(),
                 visibility: wrapt_events::Visibility::Restricted,
                 principals: to.principals.clone(),

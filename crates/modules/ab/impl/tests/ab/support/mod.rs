@@ -1124,6 +1124,7 @@ impl Fx {
             project_id,
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
+            contacts: Vec::new(),
             data_classes: Vec::new(),
             visibility: wrapt_events::Visibility::Org,
             principals: Vec::new(),

@@ -391,6 +391,7 @@ mod tests {
             EntityAcl {
                 project_id: None,
                 shared_project_ids: Vec::new(),
+                openers: None,
                 id,
                 module: "widgets".to_owned(),
                 acl,

@@ -343,6 +343,7 @@ mod tests {
                     project_id: None,
                     also_projects: Vec::new(),
                     shared_projects: Vec::new(),
+                    contacts: Vec::new(),
                     data_class: Some(c.to_owned()),
                     ..AclSnapshot::org()
                 },
@@ -371,6 +372,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_class: Some("revenue".to_owned()),
                 ..AclSnapshot::org()
             },
@@ -387,6 +389,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_class: Some(primary.to_owned()),
                 data_classes: set.iter().map(|c| (*c).to_owned()).collect(),
                 ..AclSnapshot::org()
@@ -444,6 +447,7 @@ mod tests {
                 project_id: None,
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
+                contacts: Vec::new(),
                 data_classes: vec!["crm.pii".to_owned()],
                 ..AclSnapshot::org()
             },
