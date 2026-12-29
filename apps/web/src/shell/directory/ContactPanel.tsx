@@ -266,7 +266,8 @@ export default function ContactPanel({
   titleProps: PeekTitleProps;
   onGone: (() => void) | undefined;
 }) {
-  const peek = useQuery(directoryPeekQuery(refId));
+  // Read at every opening, over what is cached: the plugins' sections have no event of their own.
+  const peek = useQuery({ ...directoryPeekQuery(refId), refetchOnMount: 'always' });
   const isOff = useIsOff(project);
   const missing = peek.isError && toApiError(peek.error).status === 404;
   const contact = missing ? undefined : peek.data;

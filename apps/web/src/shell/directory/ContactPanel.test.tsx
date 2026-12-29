@@ -623,6 +623,42 @@ describe('the states around the panel', () => {
     await clean(drawer);
   });
 
+  it('reads the contact again each time it opens, and shows the last answer meanwhile', async () => {
+    const { panel, router } = await show(organization());
+    await section(panel, 'Billing (Revenue Analytics)');
+    const before = reads;
+    await act(() => router.navigate({ to: '/tasks', search: {} as never }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    // The sections of the plugins have no event of their own.
+    const [billing] = organization().sections;
+    const plan = { id: 'plan', label: 'Plan', value: { type: 'text', value: 'Business' } };
+    let arrive: () => void = () => undefined;
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    answer = async () => {
+      await arrived;
+      return HttpResponse.json(
+        organization({ sections: [{ ...billing, fields: [plan] }] as never }),
+      );
+    };
+    await act(() => router.navigate({ to: '/tasks', search: { peek: 'C-12' } as never }));
+    const again = within(await screen.findByRole('dialog', { name: 'Northwind Trading' }));
+    expect(await section(again, 'Billing (Revenue Analytics)')).toHaveTextContent('Team, 24 seats');
+    expect(again.queryByText('Loading…')).toBeNull();
+    await waitFor(() => {
+      expect(reads).toBe(before + 1);
+    });
+    arrive();
+    await waitFor(() => {
+      expect(again.getByRole('region', { name: 'Billing (Revenue Analytics)' })).toHaveTextContent(
+        'Business',
+      );
+    });
+  });
+
   it('says that it could not load, and reads again on Retry', async () => {
     answer = refused(400);
     const { drawer, panel } = await open(person());
