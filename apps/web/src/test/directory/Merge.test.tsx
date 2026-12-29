@@ -196,21 +196,60 @@ describe('the merge dialog', { timeout: 20_000 }, () => {
     });
   });
 
-  it('does not offer a choice between an address and nothing', async () => {
+  /** Changes what the server answers for one of the two records. */
+  const change = (ref: string, over: object) => {
     server.use(
-      http.get('/api/v1/directory/P-301', async ({ request }) => {
-        const real = (await (await fetch(request.url.replace('P-301', 'P-233'))).json()) as object;
-        return HttpResponse.json({ ...real, ref: 'P-301', name: null, identifiers: [] });
+      http.get(`/api/v1/directory/${ref}`, async ({ request }) => {
+        const real = (await (await fetch(request.url.replace(ref, 'P-233'))).json()) as object;
+        return HttpResponse.json({ ...real, ref, identifiers: [], ...over });
       }),
     );
-    const { dialog, user } = await review();
-    expect(dialog.queryByRole('radiogroup', { name: 'Primary email' })).toBeNull();
+  };
+  const duplicate = { ref: 'P-301', name: null, evidence: ['same_email_match_key'] };
+  const sentBodies = () => sent.map(({ into, body }) => ({ into, body }));
+
+  it.each([
+    ['the one that stays', 'P-214', { from: 'P-301', choices: { display_name: 'into' } }],
+    ['the one that goes', 'P-301', { from: 'P-214', choices: { display_name: 'from' } }],
+  ])('keeps the only name when it is of %s, and asks nothing', async (_, into, body) => {
+    change('P-301', { name: null });
+    const { dialog, user, element } = await review();
     expect(dialog.queryByRole('radiogroup', { name: 'Name' })).toBeNull();
+    expect(dialog.getByRole('heading', { name: 'Name' }).parentElement).toHaveTextContent(
+      'NameMaya Okafor from P-214',
+    );
+    expect(await runAxe(element)).toEqual([]);
+    await user.click(group(dialog, 'Record that survives').getByLabelText(new RegExp(`^${into}`)));
     await user.click(dialog.getByRole('button', { name: 'Merge' }));
     await waitFor(() => {
-      expect(sent.map(({ into, body }) => ({ into, body }))).toEqual([
-        { into: 'P-214', body: { from: 'P-301' } },
+      expect(sentBodies()).toEqual([{ into, body }]);
+    });
+  });
+
+  it('keeps the only name when the open record has none', async () => {
+    change('P-214', { name: null, candidates: [duplicate], can_merge: true });
+    change('P-301', { name: 'Maya Okafor' });
+    const { dialog, user } = await review();
+    expect(dialog.getByRole('heading', { name: 'Name' }).parentElement).toHaveTextContent(
+      'NameMaya Okafor from P-301',
+    );
+    await user.click(dialog.getByRole('button', { name: 'Merge' }));
+    await waitFor(() => {
+      expect(sentBodies()).toEqual([
+        { into: 'P-214', body: { from: 'P-301', choices: { display_name: 'from' } } },
       ]);
+    });
+  });
+
+  it('chooses no name for the reader when one is hidden', async () => {
+    change('P-301', { name: null, name_hidden: { needs: ['crm.pii'] } });
+    const { dialog, user } = await review();
+    expect(dialog.queryByText('Name')).toBeNull();
+    // Nor between an address and nothing: the server keeps the only address by itself.
+    expect(dialog.queryByText('Primary email')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Merge' }));
+    await waitFor(() => {
+      expect(sentBodies()).toEqual([{ into: 'P-214', body: { from: 'P-301' } }]);
     });
   });
 

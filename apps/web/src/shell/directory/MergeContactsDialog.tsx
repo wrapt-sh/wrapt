@@ -67,16 +67,15 @@ function Choice({
   );
 }
 
-/** The value of each record, when both have one the reader can see: else there is no choice. */
+/** The value of each record that has one the reader can see. Two of them are a choice. */
 function values(
   sides: Sides,
   of: (contact: DirectoryPeek) => string | null | undefined,
 ): { ref: string; label: string; detail: string }[] {
-  const out = sides.flatMap((s) => {
+  return sides.flatMap((s) => {
     const value = of(s);
     return value ? [{ ref: s.ref, label: value, detail: `from ${s.ref}` }] : [];
   });
-  return out.length === 2 ? out : [];
 }
 
 /** The questions, once both records are read. The answers name a record, so they hold either way. */
@@ -96,7 +95,11 @@ function Questions({
   const [name, setName] = useState(mine.ref);
   const [email, setEmail] = useState(mine.ref);
   const [problem, setProblem] = useState<string>();
-  const names = values(sides, (s) => s.name);
+  // The server keeps the survivor's name, also when it has none, unless it is told otherwise: the
+  // only name is sent as the choice. Of a name the reader may not see, nothing is said.
+  const names = sides.some((s) => s.name_hidden) ? [] : values(sides, (s) => s.name);
+  const [onlyName] = names.length === 1 ? names : [];
+  // The only address needs no choice: the server moves it and leaves it primary.
   const emails = values(sides, primaryEmail);
   const merge = useMergeContacts((done) => {
     onClose();
@@ -112,8 +115,10 @@ function Questions({
     const side = (chosen: string) => (chosen === survivor ? 'into' : 'from');
     const person = mine.kind === 'person';
     const choices = {
-      ...(names.length > 0 ? { [person ? 'display_name' : 'name']: side(name) } : {}),
-      ...(emails.length > 0 ? { primary_email: side(email) } : {}),
+      ...(names.length > 0
+        ? { [person ? 'display_name' : 'name']: side(onlyName?.ref ?? name) }
+        : {}),
+      ...(emails.length > 1 ? { primary_email: side(email) } : {}),
     } as NonNullable<MergeBody['choices']>;
     const body: MergeBody = {
       from: survivor === mine.ref ? other.ref : mine.ref,
@@ -150,10 +155,18 @@ function Questions({
           value={survivor}
           onChange={onSurvivor}
         />
-        {names.length > 0 ? (
+        {names.length > 1 ? (
           <Choice title="Name" options={names} value={name} onChange={setName} />
         ) : null}
-        {emails.length > 0 ? (
+        {onlyName ? (
+          <div className="flex flex-col gap-2">
+            <h3 className={`${EYEBROW} mb-px`}>Name</h3>
+            <p className="py-[3px] text-base wrap-anywhere">
+              {onlyName.label} <span className="text-sm text-fg-3">{onlyName.detail}</span>
+            </p>
+          </div>
+        ) : null}
+        {emails.length > 1 ? (
           <Choice title="Primary email" options={emails} value={email} onChange={setEmail}>
             <p className="text-sm text-fg-3">
               The email you do not choose stays as another identifier.
