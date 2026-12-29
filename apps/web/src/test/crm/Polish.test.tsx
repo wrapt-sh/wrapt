@@ -117,6 +117,9 @@ describe('polish (b): Show more survives a refetch', { timeout: 20_000 }, () => 
     });
     mockCrm.boardLimit = 1;
     await userEvent.keyboard('/');
+    await waitFor(() => {
+      expect(screen.getByRole('searchbox', { name: 'Filter companies' })).toHaveFocus();
+    });
     await userEvent.keyboard('Kestrel');
     await waitFor(() => {
       expect(namesIn('Inbound')).toEqual(['Kestrel Robotics']);

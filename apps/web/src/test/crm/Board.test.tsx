@@ -540,6 +540,46 @@ describe('the board (CC4b S2)', () => {
       });
       expect(namesIn('Demo')).toEqual([]);
     });
+
+    it('/ keeps the focus while the filtered board loads, so typing goes on', async () => {
+      const view = await board();
+      await userEvent.keyboard('/');
+      const filter = await screen.findByRole('searchbox', { name: 'Filter companies' });
+      await waitFor(() => {
+        expect(filter).toHaveFocus();
+      });
+      await userEvent.keyboard('kes');
+      await waitFor(() => {
+        expect(namesIn('Inbound')).toEqual(['Kestrel Robotics']);
+      });
+      expect(filter).toHaveFocus();
+      // Without the focus, the "n" would open the card and the "c" its comments.
+      await userEvent.keyboard('nc');
+      expect(filter).toHaveValue('kesnc');
+      await waitFor(() => {
+        expect(namesIn('Inbound')).toEqual([]);
+      });
+      expect(filter).toHaveFocus();
+      expect((view.router.state.location.search as { peek?: string }).peek).toBeUndefined();
+    });
+
+    it('/ keeps a space at the end while the rest of the name is being typed', async () => {
+      const view = await board();
+      await userEvent.keyboard('/');
+      const filter = await screen.findByRole('searchbox', { name: 'Filter companies' });
+      await waitFor(() => {
+        expect(filter).toHaveFocus();
+      });
+      await userEvent.keyboard('kestrel ');
+      await waitFor(() => {
+        expect((view.router.state.location.search as { q?: string }).q).toBe('kestrel');
+      });
+      await userEvent.keyboard('rob');
+      expect(filter).toHaveValue('kestrel rob');
+      await waitFor(() => {
+        expect(namesIn('Inbound')).toEqual(['Kestrel Robotics']);
+      });
+    });
   });
 
   describe('filters', () => {
