@@ -263,7 +263,11 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
           }
         }}
         aria-labelledby={titleId}
-        aria-label={moduleTitle ? headline(peekRef, resolved) : undefined}
+        // Until the body has drawn its title. A contact's own answer may hide the resolver's name,
+        // so its panel is named by the key here.
+        aria-label={
+          inPanel?.canonical_ref ?? (moduleTitle ? headline(peekRef, resolved) : undefined)
+        }
         {...(rail ? { 'data-layout': 'rail', className: '@min-[600px]:w-[min(800px,100%)]' } : {})}
       >
         {rail ? (

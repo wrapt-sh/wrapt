@@ -10,6 +10,7 @@ import { day } from './MergeRow';
 
 type Identifier = DirectoryPeek['identifiers'][number];
 type Source = Identifier['sources'][number];
+type Plugins = readonly Pick<Source, 'plugin' | 'name'>[];
 type Attribute = DirectoryPeek['attributes'][number];
 type SectionValue = DirectoryPeek['sections'][number]['fields'][number]['value'];
 
@@ -59,14 +60,35 @@ export const Rows = ({ children }: { children: ReactNode }) => (
 );
 
 /** `revenue` → "Revenue data"; a class a plugin declared is that plugin's data. */
-function className(id: string, sources: readonly Source[]): string {
+function className(id: string, sources: Plugins): string {
   const known = GRANT_CLASSES.find((c) => c.id === id)?.label;
   if (known !== undefined) return /(data|recordings)$/.test(known) ? known : `${known} data`;
   const plugin = id.split(':')[0];
   return `${sources.find((s) => s.plugin === plugin)?.name ?? "another plugin's"} data`;
 }
 
-/** A value the reader may not see: what it is and what would open it. */
+/** What a hidden value is and what would open it. `sources` name the plugins behind its classes. */
+export function HiddenText({
+  label,
+  needs,
+  sources,
+}: {
+  label: string;
+  needs: readonly string[];
+  sources: Plugins;
+}) {
+  const classes = [...new Set(needs.map((id) => className(id, sources)))].join(' or ');
+  return (
+    <>
+      <Icon icon={Lock} size={14} className="flex-none" />
+      <span>
+        {label} · hidden: needs access to {classes}
+      </span>
+    </>
+  );
+}
+
+/** A value the reader may not see. */
 function HiddenRow({
   label,
   needs,
@@ -76,13 +98,9 @@ function HiddenRow({
   needs: readonly string[];
   sources: readonly Source[];
 }) {
-  const classes = [...new Set(needs.map((id) => className(id, sources)))].join(' or ');
   return (
     <li className="flex flex-col items-start gap-1 border-t border-line py-1.5 text-md text-fg-3 first:border-t-0">
-      <Icon icon={Lock} size={14} />
-      <span>
-        {label} · hidden: needs access to {classes}
-      </span>
+      <HiddenText label={label} needs={needs} sources={sources} />
     </li>
   );
 }

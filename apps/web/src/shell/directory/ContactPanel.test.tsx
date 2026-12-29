@@ -341,9 +341,26 @@ describe('the panel of a person', () => {
     await clean(drawer);
   });
 
-  it('shows the key when the name is hidden', async () => {
-    const { panel } = await show(person({ name: null, name_hidden: { needs: ['crm.pii'] } }));
+  it('shows the key, and what would open the name, when the contact hides it', async () => {
+    // The resolver may know the name through a rule of its own: the contact's answer decides.
+    const { drawer, panel } = await show(
+      person({ name: null, name_hidden: { needs: ['crm.pii', 'web-analytics:visitors'] } }),
+      { resolved: { title: 'Maya Okafor' } },
+    );
     expect(await panel.findByRole('heading', { level: 2, name: 'P-214' })).toBeVisible();
+    expect(
+      panel.getByText('Name · hidden: needs access to CRM personal data or Web Analytics data'),
+    ).toBeVisible();
+    expect(drawer).toHaveAccessibleName('P-214');
+    // Nor in a label that only assistive technology reads.
+    expect(drawer.getAttribute('aria-label')).not.toContain('Maya');
+    await clean(drawer);
+  });
+
+  it('shows the key of a contact without a name, and hides nothing', async () => {
+    const { panel } = await show(person({ name: null }), { resolved: { title: 'Maya Okafor' } });
+    expect(await panel.findByRole('heading', { level: 2, name: 'P-214' })).toBeVisible();
+    expect(panel.queryByText(/^Name · hidden/)).toBeNull();
   });
 
   it('says so when no plugin knows the contact any more', async () => {

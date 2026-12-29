@@ -15,6 +15,7 @@ import { useCurrentUser } from '../user-hook';
 import {
   AccountRows,
   AttributeRow,
+  HiddenText,
   IdentifierRow,
   PluginTag,
   RelationRow,
@@ -237,8 +238,9 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
 /**
  * The panel of a person or an organization (ADR-0126 section 8): what every plugin knows of it,
  * without the CRM. The peek drawer draws it for a contact the server sends here and has already
- * resolved the ref, so the name stands at once. `onGone` asks the drawer to resolve again when the
- * open contact was merged away, deleted or closed to the reader.
+ * resolved the ref, so the resolver's `name` stands at once; as soon as the contact's own answer is
+ * here, only that says which name the reader sees. `onGone` asks the drawer to resolve again when
+ * the open contact was merged away, deleted or closed to the reader.
  */
 export default function ContactPanel({
   refId,
@@ -275,8 +277,13 @@ export default function ContactPanel({
           {...titleProps}
           className="text-[18px] leading-[1.3] font-semibold tracking-[-0.015em] outline-none"
         >
-          {missing ? 'Not found' : (contact?.name ?? name)}
+          {missing ? 'Not found' : contact ? (contact.name ?? contact.ref) : name}
         </DrawerTitle>
+        {contact?.name_hidden ? (
+          <p className="flex items-center gap-1.5 text-md text-fg-3">
+            <HiddenText label="Name" needs={contact.name_hidden.needs} sources={contact.known_to} />
+          </p>
+        ) : null}
         {contact ? (
           <p className="text-base text-fg-3">{knownLine(contact.known_to, isOff)}</p>
         ) : null}
