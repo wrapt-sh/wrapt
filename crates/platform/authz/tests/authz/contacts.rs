@@ -63,7 +63,7 @@ fn person(role: Role, classes: &[DataClass]) -> Principal {
 }
 
 fn token(role: Role, scopes: &[&str]) -> Principal {
-    let mut p = person(role, &DataClass::ALL.to_vec());
+    let mut p = person(role, DataClass::ALL);
     p.kind = PrincipalKind::Pat;
     p.with_scopes(scopes.iter().map(|s| s.parse().unwrap()).collect())
 }
@@ -257,7 +257,7 @@ fn the_class_belongs_to_the_opener() {
     let p = token(Role::Admin, &["crm:read", "web:read", "dc:analytics.pii"]);
     assert_eq!(cell(&p, 1, Some(&o)), 'C');
     // a class this process does not know opens nothing, and the row's own class does not count
-    let p = person(Role::Member, &DataClass::ALL.to_vec());
+    let p = person(Role::Member, DataClass::ALL);
     assert_eq!(cell(&p, 1, Some(&openers(&["crm/crm/later:class"]))), 'R');
     let mut classed = row(1);
     classed.data_class = Some(DataClass::Revenue);

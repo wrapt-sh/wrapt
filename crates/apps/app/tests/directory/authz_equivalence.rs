@@ -626,6 +626,12 @@ impl World {
             rest: None,
             mcp: None,
         });
+        // As a sign-in gives them: with the plugins that are off.
+        let off = self.t.app.platform.plugin_gate.sources_off();
+        assert!(off.is_some(), "the contacts were compared");
+        for shape in &mut shapes {
+            shape.principal.sources_off.clone_from(&off);
+        }
         shapes
     }
 

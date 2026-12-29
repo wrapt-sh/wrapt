@@ -468,3 +468,28 @@ fn mail_holds_meetings_as_optional_and_revenue_declares_no_search_provider() {
     let providers = revenue["registrations"]["search_providers"].as_array();
     assert_eq!(providers.map_or(0, Vec::len), 0);
 }
+
+/// A plugin that can state something about a contact opens it for the readers of its own module.
+/// Analytics is the one that is read through two modules of other plugins.
+#[test]
+fn a_contact_opens_through_the_module_a_manifest_names() {
+    use wrapt_core::principal::opener_modules;
+
+    let all = manifests();
+    let states = |m: &&Manifest| {
+        let on = &m.dependencies;
+        on.requires.contains_key("directory") || on.optional.contains_key("directory")
+    };
+    let mut seen = 0;
+    for m in all.iter().filter(states) {
+        let modules = opener_modules(&m.plugin.id);
+        if m.plugin.id == "analytics" {
+            let of = |id| legacy(plugin(&all, id));
+            assert_eq!(modules, [of("web-analytics"), of("product-analytics")]);
+        } else {
+            assert_eq!(modules, [legacy(m)], "{}", m.plugin.id);
+        }
+        seen += 1;
+    }
+    assert!(seen >= 5, "only {seen} plugins may state something");
+}

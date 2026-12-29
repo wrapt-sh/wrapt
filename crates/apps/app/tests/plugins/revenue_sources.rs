@@ -440,3 +440,40 @@ async fn an_erased_customer_is_not_added_by_a_back_fill_that_is_under_way() {
     assert_eq!(counts(&run), [1, 0, 0, 2]);
     assert_eq!(made_of(t).await, ["kite-works.example"]);
 }
+
+/// The key Revenue shows for a customer it brought in leads somewhere without the CRM's page.
+#[tokio::test]
+async fn a_paying_customer_key_opens() {
+    let Some(w) = world("rev_sources_key").await else {
+        return;
+    };
+    let t = &w.api.t;
+    w.settles().await;
+    serve(t).await;
+    let admin = Admin::new(t).await;
+    admin.switch(PAYING, true).await;
+    wrapt_app::modules::directory::openers::compare(&t.app.platform)
+        .await
+        .unwrap();
+    w.wait();
+    let customer = json!({"name": "Kite Works", "email": "ops@kite-works.example"});
+    w.customer("cus_kite", customer, (12_000, "paying")).await;
+    w.maps().await;
+    let key: String = sqlx::query_scalar(
+        "SELECT 'C-' || number FROM directory.organization WHERE name = 'Kite Works'",
+    )
+    .fetch_one(t.test.admin())
+    .await
+    .unwrap();
+
+    let get = async |uri: String| admin.call("GET", &uri, None, None).await;
+    let (status, _) = get(format!("/api/v1/crm/companies/{key}")).await;
+    assert_eq!(status, 404, "the CRM does not hold it");
+    let (status, seen) = get(format!("/api/v1/refs/{key}")).await;
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(seen["title"], "Kite Works");
+    assert_eq!(seen["url"], json!(format!("/?peek={key}")));
+    let (status, shown) = get(format!("/api/v1/directory/{key}")).await;
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(shown["name"], "Kite Works");
+}

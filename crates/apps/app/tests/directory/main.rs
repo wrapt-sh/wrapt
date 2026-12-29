@@ -38,6 +38,7 @@ mod search_sources;
 mod search_stage_follows_deal;
 mod search_unadopted_lead;
 mod search_upgrade;
+mod source_visibility;
 mod sources_crm;
 mod sources_meetings;
 mod sources_privacy;

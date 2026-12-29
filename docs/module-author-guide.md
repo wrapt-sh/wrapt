@@ -515,6 +515,13 @@ You name records the Directory already has; you cannot create one. Your identifi
 
 **Showing a section.** Implement `SectionProvider` (`wrapt-directory-api`) and add it to the list in `crates/apps/app/src/modules/directory.rs`. `facets_for_many` gets a batch of records and the reader's context: answer with one read, check your own data classes and projects, and leave out a record you have nothing to say about. `GET /api/v1/directory/{ref}` calls the providers of the enabled plugins only; one that fails is shown as not available and does not fail the record. Test that a batch equals its single reads.
 
+**Who opens a contact (ADR-0126 section 9).** What you state decides who may open the record. A person or an organization exists for everybody who may read your module (`<your module>:read`) while your plugin is enabled and your module is on in the record's project. Its content also needs the data class of your statement; a statement without a class asks for `crm.pii`. One plugin that knows the record is enough, but the module, the state and the class have to be those of the same plugin. So:
+- Give every statement the narrowest data class that is true. It protects the value and says who gets to see the record at all.
+- End what you no longer know. When your last statement goes, your readers lose the record at once; when nobody states anything any more, only an administrator in their own session still opens it.
+- Never ask for the CRM (its scope, its state or its page) before you show a contact. Ask the graph (`resolve`, `entity_acl`, `push_readable`), link with the `url` it returns and show a contact that comes back `restricted` by its key.
+- An event about contacts takes its access from `EntityAcl::snapshot()`, and one about two of them from `AclSnapshot::conjunction`; a hand-made snapshot is treated as the CRM's.
+- A plugin whose module name differs from its id is listed in `opener_modules` (`wrapt-core`); a test compares that with the manifests.
+
 ## 21c. Creating people and organizations that no rule creates (DR6b, ADR-0126 section 6)
 
 A form, an open deal and the other rules of the product create people and companies whatever is configured. For everything else a plugin declares a **creation source**, a switch that starts off and that only an administrator moves, in their own session: no agent, access token or tool can.

@@ -479,15 +479,17 @@ pub fn module_switched_off_by(module: &str, off: &str) -> bool {
     module == off || scope_sources(module).contains(&off)
 }
 
-/// The modules a plugin's facts about a contact are read through: the modules its manifest
-/// declares. The Analytics plugins keep the module names they had before they were plugins, and
-/// `analytics` has two; every other plugin is read through its own id.
+/// The modules a plugin's facts about a contact are read through: the module its manifest names.
+/// The Analytics plugins and Mail keep the module names they had before they were plugins, and
+/// `analytics` is read through two; every other plugin is read through its own id. A test of the
+/// app compares this with the manifests.
 #[must_use]
 pub fn opener_modules(plugin: &str) -> Vec<&str> {
     match plugin {
         "analytics" => vec!["web", "product"],
         "web-analytics" => vec!["web"],
         "product-analytics" => vec!["product"],
+        "mail" => vec!["outreach"],
         own => vec![own],
     }
 }

@@ -55,7 +55,7 @@ impl Peek {
     }
 
     /// The copy of the CRM's rows into the Directory, which the listing for the index waits for.
-    async fn copied(&self) {
+    pub(crate) async fn copied(&self) {
         wrapt_app::modules::crm::directory_backfill(&self.w.t.app.platform)
             .run(&self.w.cx, 7, || false)
             .await
@@ -63,7 +63,7 @@ impl Peek {
     }
 
     /// One run of the index backfill over people and companies.
-    async fn reindex(&self) {
+    pub(crate) async fn reindex(&self) {
         let p = &self.w.t.app.platform;
         for kind in ["person", "company"] {
             let provider = p.search_providers.by_kind(kind).unwrap();
@@ -124,7 +124,7 @@ async fn a_contact_is_found_through_the_plugins_that_know_it() {
     }
     assert_eq!(
         p.found(&web, "quince.44@orchard.example").await,
-        [wes.clone()]
+        std::slice::from_ref(&wes)
     );
     assert_eq!(p.hits(&web, &bea).await[0]["ref"], json!(bea));
 

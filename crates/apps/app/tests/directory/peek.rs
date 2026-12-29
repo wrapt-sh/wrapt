@@ -838,8 +838,14 @@ async fn related_people_follow_their_own_sources() {
     };
     let mut both = vec![ada.clone(), wes.clone()];
     both.sort();
-    assert_eq!(people(&["crm:read", "dc:crm.pii"]).await, [ada.clone()]);
-    assert_eq!(people(&["web:read", "dc:crm.pii"]).await, [wes.clone()]);
+    assert_eq!(
+        people(&["crm:read", "dc:crm.pii"]).await,
+        std::slice::from_ref(&ada)
+    );
+    assert_eq!(
+        people(&["web:read", "dc:crm.pii"]).await,
+        std::slice::from_ref(&wes)
+    );
     assert_eq!(people(&["crm:read", "web:read", "dc:crm.pii"]).await, both);
     let duplicates = async |scopes: &[&str]| {
         let token = p.token(MAYA, Role::Admin, scopes).await;

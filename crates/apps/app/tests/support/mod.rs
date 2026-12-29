@@ -197,7 +197,7 @@ pub async fn build_on_with_db_and_join_port(
     ))
     .await
     .unwrap();
-    compared(TestApp { test, app, clock }).await
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// As [`build_on_with_db`], with an in-memory object store (`hns-test` bucket) so Files is
@@ -239,7 +239,7 @@ pub async fn build_on_with_db_and_store(
     ))
     .await
     .unwrap();
-    compared(TestApp { test, app, clock }).await
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// Builds the server-role app on `test` with the files store and configuration injected. The
@@ -265,7 +265,7 @@ pub async fn build_with_files(
     ))
     .await
     .unwrap();
-    compared(TestApp { test, app, clock }).await
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// Rebuilds the server app on `t`'s database, once the service accounts it must list exist (the
@@ -295,7 +295,7 @@ pub async fn rebuild_with(
     ))
     .await
     .unwrap();
-    compared(TestApp { test, app, clock }).await
+    Box::pin(compared(TestApp { test, app, clock })).await
 }
 
 /// A server-role app on a fresh database with the development configuration, the fixture

@@ -58,7 +58,8 @@ pub(crate) async fn world_with_files() -> W {
     prepare(t).await
 }
 
-async fn prepare(t: TestApp) -> W {
+/// The registries, the fixture people and the CRM over an app that was just built.
+pub(crate) async fn prepare(t: TestApp) -> W {
     support::sync_jobs(&t).await;
     support::load_fixture_people(&t).await;
     let cx = Ctx::system("merge.tests", t.app.platform.clock.clone());
