@@ -369,6 +369,82 @@ describe('change frames', () => {
     expect((qc.getQueryData(entityKey('tasks', 'T-1')) as Row).title).toBe('New');
   });
 
+  describe('a view of the ref that has no version', () => {
+    const view = (name: string) => ({ ref: 'D-7', name });
+    /** The CRM's row of `D-7` at version 7, and beside it another module's view of the same ref. */
+    async function both(options: AttachOptions = {}) {
+      await setup(options);
+      const copy = vi.fn(() => row('D-7', 7));
+      const other = vi.fn(() => view('as the server puts it together'));
+      observe(entityKey('crm', 'D-7'), copy);
+      observe(entityKey('shell', 'D-7'), other);
+      await advance(1000);
+      copy.mockClear();
+      other.mockClear();
+      const emit = async (over: Partial<Parameters<typeof changeFrame>[0]>) => {
+        const subs = [server.subId('entity:D-7') ?? ''];
+        server.emit(changeFrame({ ref: 'D-7', subs, ...over }));
+        await advance(1000);
+      };
+      return { copy, other, emit };
+    }
+
+    it('is read at every frame; a copy of the row skips the version it has', async () => {
+      const { copy, other, emit } = await both();
+      await emit({ version: 7 });
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(copy).not.toHaveBeenCalled();
+      await emit({ version: 8 });
+      expect(other).toHaveBeenCalledTimes(2);
+      expect(copy).toHaveBeenCalledTimes(1);
+    });
+
+    it('is read, never written, when the frame carries the row', async () => {
+      const { copy, other, emit } = await both();
+      await emit({ version: 8, data: row('D-7', 8, 'New') });
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(qc.getQueryData(entityKey('shell', 'D-7'))).toEqual(
+        view('as the server puts it together'),
+      );
+      expect(copy).not.toHaveBeenCalled();
+      expect(qc.getQueryData<Row>(entityKey('crm', 'D-7'))?.title).toBe('New');
+    });
+
+    it('is read when the ledger takes the row of the frame', async () => {
+      const writeEntity = vi.fn();
+      const { copy, other, emit } = await both({ writeEntity });
+      await emit({ version: 8, data: row('D-7', 8, 'New') });
+      expect(writeEntity).toHaveBeenCalledTimes(1);
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(copy).not.toHaveBeenCalled();
+    });
+
+    it('is read on an own echo: the write knew only the copies of the row', async () => {
+      const { copy, other, emit } = await both({
+        pending: { isPendingOrRecent: (k) => k === 'KEY-1', hasPending: () => false },
+      });
+      await emit({ version: 8, client_key: 'KEY-1' });
+      expect(other).toHaveBeenCalledTimes(1);
+      expect(copy).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reads the copy that is behind, not the one that has the version', async () => {
+    await setup();
+    const ahead = vi.fn(() => row('D-7', 8));
+    const behind = vi.fn(() => row('D-7', 7));
+    observe(entityKey('crm', 'D-7'), ahead);
+    observe(entityKey('revenue', 'D-7'), behind);
+    await advance(1000);
+    ahead.mockClear();
+    behind.mockClear();
+    const subs = [server.subId('entity:D-7') ?? ''];
+    server.emit(changeFrame({ ref: 'D-7', subs, version: 8 }));
+    await advance(1000);
+    expect(behind).toHaveBeenCalledTimes(1);
+    expect(ahead).not.toHaveBeenCalled();
+  });
+
   it('invalidates list queries debounced 250 ms: five frames, one refetch', async () => {
     await setup();
     const fn = vi.fn(() => ({ items: [] }));

@@ -47,8 +47,9 @@ export function entityQuery(ref: string): EntityQueryOptions | undefined {
 export function useEntity(ref: string): UseQueryResult<EntityPayload> {
   const resolved = resolve(ref);
   const { queryClient } = getDataLayer();
-  // An unknown ref still needs a key; its query is disabled, so it never runs.
-  const queryKey = resolved?.options.queryKey ?? entityKey('shell', ref);
+  // An unknown ref still needs a key; its query is disabled, so it never runs. The key names no
+  // ref: the shell has views of its own under those, which this must neither show nor disable.
+  const queryKey = resolved?.options.queryKey ?? entityKey('shell', '');
   return useQuery({
     ...(resolved?.options ?? { queryFn: skipToken }),
     queryKey,

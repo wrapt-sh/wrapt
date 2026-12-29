@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import { entityKey } from '@wrapt/api-client/query';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetMockDirectory } from '@/mocks/directory';
 import { resetMockPlugins, setMockPluginState } from '@/mocks/plugins';
 import { commitChange, subscribedTopics } from '@/mocks/realtime';
-import { open, server, setupCrmWorld, startCrmRealtime } from '../crm/harness';
+import { open, queryClient, server, setupCrmWorld, startCrmRealtime } from '../crm/harness';
 
 setupCrmWorld();
 beforeEach(() => {
@@ -38,5 +39,34 @@ describe('an open panel', { timeout: 20_000 }, () => {
     expect(reads).toBe(before);
     commitChange(['entity:P-214'], { ref: 'P-214', event_type: 'directory.person.updated' });
     expect(await screen.findByRole('heading', { name: 'Maya Okafor-Lind' })).toBeVisible();
+  });
+
+  it('is read again at a version the cached person of the CRM already has', async () => {
+    let reads = 0;
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname === '/api/v1/directory/P-214') reads += 1;
+    });
+    startCrmRealtime();
+    await open('/?peek=P-214');
+    await screen.findByRole('region', { name: 'Identifiers' });
+    await waitFor(() => {
+      expect(subscribedTopics()).toContain('entity:P-214');
+    });
+    const crm = entityKey('crm', 'P-214');
+    queryClient.setQueryData(crm, { ref: 'P-214', version: 7 });
+    const before = reads;
+    const change = { ref: 'P-214', event_type: 'directory.person.updated' };
+    // A field another plugin adds changes the contact, not the version of its row.
+    commitChange(['entity:P-214'], { ...change, version: 7 });
+    await waitFor(() => {
+      expect(reads).toBe(before + 1);
+    });
+    expect(queryClient.getQueryState(crm)?.isInvalidated).toBe(false);
+    commitChange(['entity:P-214'], { ...change, version: 8 });
+    await waitFor(() => {
+      expect(reads).toBe(before + 2);
+    });
+    expect(queryClient.getQueryState(crm)?.isInvalidated).toBe(true);
+    server.events.removeAllListeners();
   });
 });
