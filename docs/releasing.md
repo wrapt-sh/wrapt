@@ -44,6 +44,8 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 
 Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTICES.md`. The version is stamped into `config/default.toml` (`[release] version`), so the running server reports it, and into the `wrapt` program (`WRAPT_RELEASE` when it is built), because `wrapt server up` starts the images of its own version. The `wrapt-egress` archive, a second installer of `wrapt` alone (cargo-dist's `dist-workspace.toml` has no CI wiring and stays as it is) and Windows binaries are not built (see ADR-0116 "OS3a as built").
 
+**Who builds them.** Each target has its own computer at GitHub, except the Mac's two: the Arm Mac builds for Intel as well, because GitHub's Intel Mac takes about three times as long. With the desktop switch on, the Intel Mac builds its own, since npm installs the local runner's tools for the computer it runs on. Count on more than two hours for it then.
+
 **Which Linux they start on.** The archives are built on Ubuntu 24.04 and need its C library (glibc 2.39) or a newer one: Ubuntu 24.04, Debian 13, Fedora 40. Checked with `wrapt`: it does not start on Debian 12 or Ubuntu 22.04, and `install.sh` then installs nothing and says so. The images bring their own system and run wherever Docker does.
 
 **The images.** `images/harness/Dockerfile` and `images/dbt/Dockerfile` build three, and they are pushed only when the image switch is on. Each has the tag `<version>`, without a `v`, for `linux/amd64` and `linux/arm64`. There is no `latest` tag.

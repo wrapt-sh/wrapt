@@ -137,8 +137,11 @@ jobs:
 
   archives:
     needs: [plan, web]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    # GitHub's Intel Mac takes about three times as long as its Arm Mac, so the Arm Mac builds for both.
+    # Only the tools of the local runner (the desktop switch) need the real one: npm installs them for
+    # the computer it runs on.
+    runs-on: ${{ needs.plan.outputs.desktop_apps == 'true' && matrix.desktop_runner || matrix.runner }}
+    timeout-minutes: ${{ needs.plan.outputs.desktop_apps == 'true' && 240 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -146,14 +149,18 @@ jobs:
           - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
           - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
           - { runner: macos-15, target: aarch64-apple-darwin }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { runner: macos-15, target: x86_64-apple-darwin, desktop_runner: macos-15-intel }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - name: Install toolchain from rust-toolchain.toml
-        run: rustup toolchain install
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install
+          rustup target add "$TARGET"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release-${{ matrix.target }}
@@ -167,15 +174,17 @@ jobs:
           node-version-file: .node-version
       # The sandbox, the thread daemon and the console gateway are built for macOS too: the local
       # runner starts them natively (the gateway gives its threads the console, LC1).
-      # `wrapt` runs the images of its own version, so it has to know the version of the release.
+      # `wrapt` runs the images of its own version, so it has to know the version of the release. The
+      # Arm Mac starts the Intel one too, through Rosetta.
       - name: Build the binaries
         env:
           WRAPT_RELEASE: ${{ needs.plan.outputs.version }}
+          TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          cargo build --release --locked -p wrapt-server -p wrapt-worker -p wrapt-collect -p wrapt-cli \
-            -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
-          [ "$(target/release/wrapt --version)" = "wrapt $WRAPT_RELEASE" ]
+          cargo build --release --locked --target "$TARGET" -p wrapt-server -p wrapt-worker \
+            -p wrapt-collect -p wrapt-cli -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
+          [ "$("target/$TARGET/release/wrapt" --version)" = "wrapt $WRAPT_RELEASE" ]
       - name: Assemble and check the archives
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -185,7 +194,7 @@ jobs:
           kinds=(wrapt-server wrapt-worker wrapt-collect wrapt wrapt-sandbox wrapt-threadd wrapt-gateway)
           mkdir -p release-out
           for kind in "${kinds[@]}"; do
-            cargo xtask dist "$kind" --bin-path "target/release/$kind" --target "$TARGET" \
+            cargo xtask dist "$kind" --bin-path "target/$TARGET/release/$kind" --target "$TARGET" \
               --version "$VERSION" --web-dir apps/web/dist --out release-out
             cargo xtask dist-check "release-out/$kind-$VERSION-$TARGET.tar.gz" --kind "$kind"
           done

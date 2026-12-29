@@ -1317,6 +1317,33 @@ fn release_builds_the_tools_of_the_local_runner_only_with_the_desktop_apps() {
     );
 }
 
+/// GitHub's Intel Mac needs about three times as long as its Arm Mac, more than the job may take. So
+/// the Arm Mac builds for both, and an Intel Mac works only for the tools of the local runner, which
+/// npm installs for the computer it runs on. Every target is named to Cargo and read from its own
+/// directory, so an archive never holds programs for the computer that built them.
+#[test]
+fn release_builds_for_intel_macs_on_the_arm_mac() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let body = &jobs.iter().find(|(n, _)| n == "archives").expect("job").1;
+    let intel = body
+        .lines()
+        .find(|l| l.contains("target: x86_64-apple-darwin"))
+        .expect("intel target");
+    assert!(intel.contains("runner: macos-15,"), "{intel}");
+    assert!(intel.contains("desktop_runner: macos-15-intel"), "{intel}");
+    assert!(
+        body.contains(&format!(
+            "runs-on: ${{{{ {DESKTOP_ON} && matrix.desktop_runner || matrix.runner }}}}\n"
+        )),
+        "{body}"
+    );
+    assert!(body.contains("rustup target add \"$TARGET\"\n"), "{body}");
+    assert!(body.contains("cargo build --release --locked --target \"$TARGET\" "));
+    assert!(body.contains("--bin-path \"target/$TARGET/release/$kind\""));
+    assert!(!body.contains(" target/release/") && !body.contains("\"target/release/"));
+}
+
 /// GitHub skips every job behind a skipped one, unless its own `if` asks about the run. So a job
 /// behind `desktop` asks, or a release without desktop apps would have no checksums, no images and
 /// nothing published, with a green run. And because it asks, it also has to name what it needs: a
