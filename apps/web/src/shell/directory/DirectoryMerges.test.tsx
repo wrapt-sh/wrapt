@@ -4,7 +4,7 @@ import {
   useQuery,
   type InvalidateQueryFilters,
 } from '@tanstack/react-query';
-import { entityKey, auxKey, unwrap, type FetchResultLike } from '@wrapt/api-client/query';
+import { entityKey, unwrap, type FetchResultLike } from '@wrapt/api-client/query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -18,31 +18,30 @@ const state = vi.hoisted(() => ({
   client: undefined as undefined | import('@tanstack/react-query').QueryClient,
 }));
 
-// The SDK as a module sees it: the user comes from the test, names are plain text, and the
-// read epochs are the test client's own invalidation. Transport is real, over MSW.
-vi.mock('@/shell/sdk', async (importOriginal) => {
-  const sdk = await importOriginal<typeof import('@/shell/sdk')>();
-  return {
-    ...sdk,
-    notify: (arg: { title: string }) => {
-      state.notify(arg);
-    },
-    useCurrentUser: () => ({ id: 'u1', name: 'Test', handle: 'test', role: state.role }),
-    PersonName: ({ userId }: { userId: string }) => <span>{`Person ${userId}`}</span>,
-    auxQueryOptions: <T,>(args: {
-      module: 'crm';
-      name: string;
-      params?: unknown;
-      fetch: (signal: AbortSignal) => Promise<FetchResultLike<T>>;
-    }) => ({
-      queryKey: auxKey(args.module, args.name, args.params),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => unwrap(await args.fetch(signal)),
-    }),
-    currentProjectSlug: () => undefined,
-    invalidateQueries: (filters: InvalidateQueryFilters) =>
-      state.client?.invalidateQueries(filters),
-  };
-});
+// The user comes from the test, names are plain text, and the read epochs are the test client's own
+// invalidation. Transport is real, over MSW.
+vi.mock('@/data/notify', () => ({
+  notify: (arg: { title: string }) => {
+    state.notify(arg);
+  },
+}));
+vi.mock('../user-hook', () => ({
+  useCurrentUser: () => ({ id: 'u1', name: 'Test', handle: 'test', role: state.role }),
+}));
+vi.mock('../people/sdk', () => ({
+  PersonName: ({ userId }: { userId: string }) => <span>{`Person ${userId}`}</span>,
+}));
+vi.mock('@/data/bound-queries', () => ({
+  entityQueryOptions: <T,>(args: {
+    module: 'shell';
+    ref: string;
+    fetch: (signal: AbortSignal) => Promise<FetchResultLike<T>>;
+  }) => ({
+    queryKey: entityKey(args.module, args.ref),
+    queryFn: async ({ signal }: { signal: AbortSignal }) => unwrap(await args.fetch(signal)),
+  }),
+  invalidateQueries: (filters: InvalidateQueryFilters) => state.client?.invalidateQueries(filters),
+}));
 
 const future = new Date(Date.now() + 80 * 86_400_000).toISOString();
 const past = new Date(Date.now() - 86_400_000).toISOString();

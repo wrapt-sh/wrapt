@@ -499,17 +499,19 @@ export const CRM_AUX = [
   'revenue',
   'accounts',
   'merge-preview',
-  'directory-peek',
 ] as const;
 
-/** Entity and list keys of the CRM that a write to `refs` may have changed, plus the auxiliary reads. */
+/**
+ * What a write to `refs` may have changed: the entities themselves, whoever reads them (the Merges
+ * section reads a contact through the shell), and the lists and auxiliary reads of the CRM.
+ */
 export function invalidateCrm(refs: readonly string[] = []): Promise<void> {
   const affected = new Set(refs);
   return invalidateQueries({
     predicate: (query) => {
       const key = parseQueryKey(query.queryKey);
+      if (key?.kind === 'entity') return affected.has(key.ref);
       if (key?.module !== 'crm') return false;
-      if (key.kind === 'entity') return affected.has(key.ref);
       // The watch lists of `useCrmLive` are what triggers this; refreshing them again would loop.
       if (key.kind === 'list')
         return (key.params as { watch?: boolean } | undefined)?.watch !== true;

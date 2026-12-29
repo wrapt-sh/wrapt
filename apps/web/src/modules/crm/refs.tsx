@@ -3,12 +3,13 @@ import { Link } from '@tanstack/react-router';
 import { User } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
+  DirectoryMerges,
   PersonName,
   useEntity,
   type PeekComponentProps,
   type RefComponentProps,
 } from '@/shell/sdk';
-import { DirectoryMerges } from './components/DirectoryMerges';
+import { invalidateCrm } from './api';
 import { StageGlyph } from './components/StageGlyph';
 import { fmtDay, money } from './format';
 import type { Company, Deal, Person, StageKind } from './types';
@@ -203,7 +204,7 @@ export function PersonPeek({ refId }: PeekComponentProps) {
       >
         Open contact page
       </Link>
-      <DirectoryMerges refId={person.key} kind="person" />
+      <DirectoryMerges refId={person.key} kind="person" onChanged={invalidateCrm} />
     </section>
   );
 }

@@ -1,9 +1,10 @@
 import { Button } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { PersonName, useCurrentUser } from '@/shell/sdk';
-import { directoryPeekQuery, type DirectoryMerge } from '../directory-api';
-import { Dsec } from './Dsec';
+import { Dsec } from '../parts/Dsec';
+import { PersonName } from '../people/sdk';
+import { useCurrentUser } from '../user-hook';
+import { directoryPeekQuery, type DirectoryMerge } from './directory-api';
 import { UndoMergeDialog } from './UndoMergeDialog';
 
 const day = (iso: string): string =>
@@ -23,7 +24,16 @@ const undoable = (merge: DirectoryMerge, now = Date.now()): boolean =>
  * merged into this one and "Undo merge" while the window is open. Admins only, and only when there
  * is something to undo; a failed read draws nothing.
  */
-export function DirectoryMerges({ refId, kind }: { refId: string; kind: 'person' | 'company' }) {
+export function DirectoryMerges({
+  refId,
+  kind,
+  onChanged,
+}: {
+  refId: string;
+  kind: 'person' | 'company';
+  /** Refreshes what the caller shows of the two contacts after an undo. */
+  onChanged?: (refs: readonly string[]) => Promise<void>;
+}) {
   const user = useCurrentUser();
   const admin = user.role === 'admin';
   const peek = useQuery({ ...directoryPeekQuery(refId), enabled: admin });
@@ -64,6 +74,7 @@ export function DirectoryMerges({ refId, kind }: { refId: string; kind: 'person'
           into={refId}
           kind={kind}
           merge={open}
+          {...(onChanged === undefined ? {} : { onChanged })}
           onClose={() => {
             setOpen(undefined);
           }}

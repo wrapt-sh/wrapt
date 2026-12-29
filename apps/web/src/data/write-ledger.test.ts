@@ -113,6 +113,20 @@ describe('RFC 7386 overlays (WK1 A2, D5)', () => {
   });
 });
 
+describe('flush over cached entities', () => {
+  it('updates every copy that has a version and leaves another view of the same ref alone', () => {
+    const client = new QueryClient();
+    const ledger = createWriteLedger(client, { generation: createGeneration() });
+    // The CRM's person and the shell's view of the same contact share the ref, not the shape.
+    const view = { ref: 'P-214', name: 'Maya Okafor', identifiers: [] };
+    client.setQueryData(['crm', 'entity', 'P-214'], { key: 'P-214', version: 1 });
+    client.setQueryData(['shell', 'entity', 'P-214'], view);
+    ledger.applyServer('P-214', { key: 'P-214', version: 2, full_name: 'Maya Okafor' }, 0);
+    expect(client.getQueryData(['crm', 'entity', 'P-214'])).toMatchObject({ version: 2 });
+    expect(client.getQueryData(['shell', 'entity', 'P-214'])).toBe(view);
+  });
+});
+
 describe('flush over cached lists', () => {
   it('updates every changed row of a list and leaves an unrelated list untouched', () => {
     const queryClient = new QueryClient();

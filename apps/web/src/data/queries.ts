@@ -169,8 +169,15 @@ export function createQueryFactories(getContext: () => ReadContext) {
     });
   }
 
-  /** The entity of `ref` as a query: key `[module, 'entity', ref]`. */
-  function entityQueryOptions<M extends QueryScope, T extends { readonly version: number }>(args: {
+  /**
+   * The entity of `ref` as a query: key `[module, 'entity', ref]`. One with a `version` goes
+   * through the write ledger; one without (a view put together by the server, which only names
+   * its `ref`) is returned as read.
+   */
+  function entityQueryOptions<
+    M extends QueryScope,
+    T extends { readonly version: number } | { readonly ref: string },
+  >(args: {
     module: M;
     ref: string;
     fetch: Fetcher<T>;
