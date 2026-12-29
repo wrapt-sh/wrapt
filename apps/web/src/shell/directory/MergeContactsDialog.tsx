@@ -208,8 +208,8 @@ export function MergeContactsDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            Merge <span className="font-mono">{loser}</span> into{' '}
-            <span className="font-mono">{survivor}</span>?
+            Merge <span className="font-mono text-sm">{loser}</span> into{' '}
+            <span className="font-mono text-sm">{survivor}</span>?
           </DialogTitle>
         </DialogHeader>
         {other.data ? (

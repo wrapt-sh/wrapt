@@ -105,7 +105,12 @@ function Contact({ contact }: { contact: DirectoryPeek }) {
         ) : (
           <Rows>
             {identifiers.map((i, n) => (
-              <IdentifierRow key={`${i.kind}-${String(n)}`} identifier={i} isOff={isOff} />
+              <IdentifierRow
+                key={`${i.kind}-${String(n)}`}
+                identifier={i}
+                organization={contact.kind === 'organization'}
+                isOff={isOff}
+              />
             ))}
             {relations.map((r) => (
               <RelationRow key={`${r.kind}-${r.target.ref}`} relation={r} isOff={isOff} />

@@ -96,7 +96,15 @@ const METHODS: Readonly<Record<string, string>> = {
 
 const KINDS: Readonly<Record<string, string>> = { email: 'Email', domain: 'Domain' };
 
-export function IdentifierRow({ identifier, isOff }: { identifier: Identifier; isOff: IsOff }) {
+export function IdentifierRow({
+  identifier,
+  organization,
+  isOff,
+}: {
+  identifier: Identifier;
+  organization: boolean;
+  isOff: IsOff;
+}) {
   const { kind, label, value, hidden, sources } = identifier;
   if (hidden || value == null)
     return (
@@ -108,7 +116,13 @@ export function IdentifierRow({ identifier, isOff }: { identifier: Identifier; i
     );
   return (
     <Row
-      value={label ? `${label} ${value}` : <span className="font-mono">{value}</span>}
+      value={
+        label && !organization ? (
+          `${label} ${value}`
+        ) : (
+          <span className="font-mono">{label ? `${label} ${value}` : value}</span>
+        )
+      }
       tags={
         <Tags>
           {sources.map((s) => (
