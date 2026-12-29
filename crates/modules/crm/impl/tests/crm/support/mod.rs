@@ -1509,6 +1509,11 @@ recorded! {
 
         register_entity(entity: &wrapt_directory_api::RegisterEntity) -> wrapt_directory_api::RegisteredEntity;
         ensure_person(request: &wrapt_directory_api::EnsurePerson) -> wrapt_directory_api::Ensured;
+        ensure_organization(request: &wrapt_directory_api::EnsureOrganization) -> wrapt_directory_api::EnsuredOrganization;
+        source_on_since(source: &str) -> Option<wrapt_core::Timestamp>;
+        source_made(ids: &[Uuid]) -> std::collections::BTreeMap<Uuid, String>;
+        take_over(id: Uuid) -> ();
+        claim_source_made(claim: &wrapt_directory_api::ClaimRecord) -> Option<wrapt_directory_api::ClaimedRecord>;
         upsert_person(person: &wrapt_directory_api::PersonUpsert) -> ();
         upsert_organization(organization: &wrapt_directory_api::OrganizationUpsert) -> ();
         upsert_account(account: &wrapt_directory_api::AccountUpsert) -> Uuid;
@@ -1525,6 +1530,7 @@ recorded! {
         purge_entity(entity: Uuid) -> ();
         present_entities(ids: &[Uuid]) -> Vec<Uuid>;
         trash_person(person: &wrapt_directory_api::PersonUpsert) -> wrapt_directory_api::TrashOutcome;
+        trash_organization(organization: &wrapt_directory_api::OrganizationUpsert) -> wrapt_directory_api::TrashOutcome;
         source_entities_after(kind: wrapt_directory_api::SourceKind, after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::SourceEntity>;
         upsert_domain_rule(rule: &wrapt_directory_api::DomainRule) -> ();
         delete_domain_rule(pattern: &str) -> ();
@@ -1533,6 +1539,8 @@ recorded! {
         copy_rules(rules: &wrapt_directory_api::RuleSet) -> ();
         place_identifiers(placements: &[wrapt_directory_api::PlaceIdentifier]) -> u64;
         forget_identifiers(kind: &str, values: &[String]) -> ();
+        source_statements_after(after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::SourceStatement>;
+        end_source_statements(ids: &[Uuid]) -> u64;
         identified_after(kind: &str, after: Option<Uuid>, limit: i64) -> Vec<wrapt_directory_api::IdentifiedEntity>;
         identifier_values_after(kind: &str, after: Option<&str>, limit: i64) -> Vec<String>;
         write_attributes(entity: Uuid, values: &std::collections::BTreeMap<String, serde_json::Value>) -> bool;

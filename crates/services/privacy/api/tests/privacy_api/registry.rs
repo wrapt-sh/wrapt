@@ -10,7 +10,8 @@ use wrapt_core::time::Timestamp;
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseMode, EraseReport, ExpireReport,
     ExportBundle, Finding, LegalBasis, Phase, PrivacyCtx, PrivacyEntry, PrivacyError,
-    PrivacyHandler, PrivacyRegistry, Retention, RetentionRule, SubjectIdentifiers,
+    PrivacyHandler, PrivacyRegistry, Retention, RetentionRule, RopaActivity, RopaActivityState,
+    SubjectIdentifiers,
 };
 
 struct Fake(&'static str);
@@ -257,7 +258,18 @@ fn ropa_lists_categories_retention_and_stores() {
         )
         .build()
         .unwrap();
-    let ropa = r.ropa();
+    let switched = RopaActivity {
+        id: "web.visitors".to_owned(),
+        module: "web".to_owned(),
+        label: "Visitors".to_owned(),
+        purpose: "follow up".to_owned(),
+        legal_basis: "consent".to_owned(),
+        data: vec!["Email".to_owned()],
+        grant_class: None,
+        state: RopaActivityState::NeedsConfirmation,
+        since: None,
+    };
+    let ropa = r.ropa(vec![switched]);
     let m = &ropa.modules[0];
     assert_eq!(m.module, "crm");
     assert!(m.has_handler);
@@ -273,6 +285,7 @@ fn ropa_lists_categories_retention_and_stores() {
     );
     let json = serde_json::to_value(&ropa).unwrap();
     assert_eq!(json["modules"][0]["phase"], "source");
+    assert_eq!(json["activities"][0]["state"], "needs_confirmation");
 
     let stores = r.stores();
     assert_eq!(stores["crm.person"], vec!["crm"]);

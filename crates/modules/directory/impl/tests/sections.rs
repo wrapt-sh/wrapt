@@ -35,6 +35,10 @@ impl ExtensionCatalog for Installed {
         Ok(())
     }
 
+    async fn try_hold(&self, _: &mut wrapt_db::Tx) -> Result<bool, DirectoryError> {
+        Ok(true)
+    }
+
     async fn installed(&self, _: &Ctx) -> Result<Vec<PluginExtensions>, DirectoryError> {
         let plugin = |id: &str, enabled: bool, sections: Value| PluginExtensions {
             plugin: id.to_owned(),
@@ -152,6 +156,8 @@ async fn get(fx: &Fx, knows: &[Uuid], reference: &str) -> (Value, Vec<(String, V
         )),
         events,
         projects: None,
+        backfills: Arc::default(),
+        jobs: wrapt_jobs::LateJobs::new(),
     }));
     let parts = routes.split().unwrap();
     let member = Principal::new(

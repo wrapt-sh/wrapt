@@ -63,6 +63,13 @@ pub trait ExtensionCatalog: Send + Sync {
     /// # Errors
     /// [`DirectoryError::Unavailable`] when the wait takes too long or the database fails.
     async fn hold(&self, tx: &mut Tx) -> Result<(), DirectoryError>;
+
+    /// As [`hold`](Self::hold), and answers `false` at once while a plugin is being changed. For a
+    /// caller whose other transaction a purge may be waiting for.
+    ///
+    /// # Errors
+    /// [`DirectoryError::Unavailable`] when the database fails.
+    async fn try_hold(&self, tx: &mut Tx) -> Result<bool, DirectoryError>;
 }
 
 /// The declaration's name of a merge entity.

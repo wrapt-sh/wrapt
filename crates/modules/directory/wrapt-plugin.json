@@ -65,7 +65,8 @@
     ],
     "events_consume": [],
     "jobs": [
-      "directory.drift_check"
+      "directory.drift_check",
+      "directory.source_backfill"
     ],
     "mcp_tools": [],
     "toolsets": [],

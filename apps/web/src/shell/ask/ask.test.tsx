@@ -376,7 +376,9 @@ describe('Ask on Home: follow-ups and limits (plan E5)', () => {
   });
 
   it('429 shows when the person can ask again, and keeps the question in the box', async () => {
-    const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
+    // The wait is told in whole seconds and counts from the answer, so the page can be a few seconds
+    // late. The hour ends in the middle of a minute, where that does not show.
+    const tenMinutesAgo = Math.floor(Date.now() / 60_000) * 60_000 + 30_000 - 10 * 60_000;
     mockAsks.admitted.set(
       MAYA,
       Array.from({ length: 20 }, () => tenMinutesAgo),

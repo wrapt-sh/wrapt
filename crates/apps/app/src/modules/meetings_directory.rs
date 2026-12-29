@@ -37,14 +37,15 @@ use wrapt_core::Ctx;
 use wrapt_crm_api::{COMPANY, EntityRef, MatchRequest, MatchedCompany, Matches, PERSON};
 use wrapt_directory_api::{
     AssertionMethod, CreationPolicy, DirectoryError, DirectoryResolver, EnsurePerson,
-    MeetingOverride, OrganizationLink, ResolveRule, ResolvedRef,
+    MeetingOverride, OrganizationLink, ResolveRule, ResolvedRef, SourceArrival,
 };
 use wrapt_identifiers::{normalize_domain, normalize_email};
-use wrapt_meetings::{DirectoryLinkError, DirectoryLinks, ParticipantDirectory};
+use wrapt_meetings::{DirectoryLinkError, DirectoryLinks, GuestMeeting, ParticipantDirectory};
 
 use crate::Platform;
 use crate::modules::directory::creation::Creator;
 use crate::modules::directory::resolve::{crm_project_in, resolver};
+use crate::modules::directory::sources::{MEETING_GUESTS, guest_request};
 use crate::modules::directory::{DirectoryGate, gate};
 
 /// Meetings' `ParticipantDirectory` over the Directory's resolver.
@@ -188,6 +189,71 @@ impl ParticipantDirectory for DirectoryParticipants {
         Ok(())
     }
 
+    async fn create_guests(
+        &self,
+        cx: &Ctx,
+        meeting: &GuestMeeting,
+    ) -> Result<(), DirectoryLinkError> {
+        Self::module_write(cx)?;
+        let failed = |e: DirectoryError| Self::failure(&e);
+        let since = self
+            .creator
+            .source_on_since(cx, MEETING_GUESTS)
+            .await
+            .map_err(failed)?;
+        if since.is_none_or(|since| meeting.start < since) {
+            return Ok(());
+        }
+        if !self.serves(cx).await {
+            return Err(DirectoryLinkError::Unavailable);
+        }
+        // The rules of a match are the CRM's project's, as for the match itself.
+        let rules = self.project(cx).await?;
+        if self
+            .reads
+            .meeting_override(cx, rules, &meeting.meeting_ref)
+            .await
+            .map_err(failed)?
+            == MeetingOverride::NoCompany
+        {
+            return Ok(());
+        }
+        let project = self
+            .creator
+            .source_project(cx, meeting.project)
+            .await
+            .map_err(failed)?;
+        for guest in &meeting.guests {
+            let arrival = SourceArrival::At(meeting.start);
+            let request = guest_request(guest, &meeting.meeting_ref, project, arrival);
+            match self.creator.ensure(cx, &request).await {
+                // An address that is none is no guest.
+                Ok(_) | Err(DirectoryError::Invalid(_)) => {}
+                Err(e) => return Err(failed(e)),
+            }
+        }
+        Ok(())
+    }
+
+    async fn end_unkept_guests(&self, cx: &Ctx) -> Result<u64, DirectoryLinkError> {
+        self.creator
+            .end_unkept(cx, |addresses| {
+                Box::pin(async move {
+                    let kept = wrapt_meetings::kept_guests(self.creator.db(), cx, &addresses)
+                        .await
+                        .map_err(|_| DirectoryError::Unavailable)?;
+                    // The Directory keeps an address with its host in ASCII.
+                    Ok(kept
+                        .iter()
+                        .filter_map(|e| normalize_email(e).ok())
+                        .map(|n| n.email)
+                        .collect())
+                })
+            })
+            .await
+            .map_err(|e| Self::failure(&e))
+    }
+
     async fn link(
         &self,
         cx: &Ctx,
@@ -273,7 +339,8 @@ impl ParticipantDirectory for DirectoryParticipants {
                 )
                 .await
                 .map_err(|e| Self::failure(&e))?;
-            if created.person.is_some_and(|p| p.created) {
+            // Also somebody only a creation source knew: the rule makes them an ordinary person.
+            if who.person.is_none() && created.person.is_some() {
                 who = self
                     .reads
                     .resolve_person(cx, project, &n.email)

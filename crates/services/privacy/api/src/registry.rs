@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use jiff::{Span, tz::TimeZone};
 use serde::Serialize;
+use wrapt_core::Ctx;
 use wrapt_core::principal::DataClass;
 use wrapt_core::time::Timestamp;
 
@@ -583,10 +584,12 @@ impl PrivacyRegistry {
         map
     }
 
-    /// The Record of Processing Activities (ADR-0019 §1).
+    /// The Record of Processing Activities (ADR-0019 §1), with the activities that run only while
+    /// an administrator has them on.
     #[must_use]
-    pub fn ropa(&self) -> Ropa {
+    pub fn ropa(&self, activities: Vec<RopaActivity>) -> Ropa {
         Ropa {
+            activities,
             modules: self
                 .entries
                 .iter()
@@ -631,6 +634,57 @@ impl PrivacyRegistry {
 pub struct Ropa {
     /// One block per registered module, ordered by name.
     pub modules: Vec<RopaModule>,
+    /// The activities an administrator switches on and off, whether they run now or not.
+    pub activities: Vec<RopaActivity>,
+}
+
+/// An activity that starts to keep personal data only once an administrator switched it on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct RopaActivity {
+    /// The id of its switch.
+    pub id: String,
+    /// The module it belongs to.
+    pub module: String,
+    /// Its name.
+    pub label: String,
+    /// The purpose.
+    pub purpose: String,
+    /// The legal basis.
+    pub legal_basis: String,
+    /// The data it starts to keep.
+    pub data: Vec<String>,
+    /// The grant class that gates it.
+    pub grant_class: Option<String>,
+    /// Whether it runs now.
+    pub state: RopaActivityState,
+    /// When its switch was moved last; null for one nobody touched.
+    pub since: Option<Timestamp>,
+}
+
+/// Whether an activity runs now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RopaActivityState {
+    /// Switched off.
+    Off,
+    /// Switched on.
+    On,
+    /// Switched on for an earlier statement: it runs again once an administrator confirms the
+    /// new one.
+    NeedsConfirmation,
+    /// Its plugin is not enabled.
+    Unavailable,
+}
+
+/// Who knows the activities an administrator switches on and off.
+#[async_trait::async_trait]
+pub trait ActivitySource: Send + Sync {
+    /// Every one, in the order to list them.
+    ///
+    /// # Errors
+    /// A message for the log when they could not be read. The record is then not answered: one
+    /// without them would be wrong.
+    async fn activities(&self, cx: &Ctx) -> Result<Vec<RopaActivity>, String>;
 }
 
 /// A module in the RoPA.

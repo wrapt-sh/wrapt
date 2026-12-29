@@ -74,7 +74,7 @@ async fn prepare(t: TestApp) -> W {
 }
 
 /// A session of Maya with `role` (an admin reads every data class).
-fn session(t: &TestApp, role: Role, kind: Option<PrincipalKind>) -> Ctx {
+pub(crate) fn session(t: &TestApp, role: Role, kind: Option<PrincipalKind>) -> Ctx {
     let clock: Arc<dyn Clock> = t.clock.clone();
     let principal = Principal::new(MAYA, role, kind.unwrap_or(PrincipalKind::Session))
         .with_auth_time(clock.now())

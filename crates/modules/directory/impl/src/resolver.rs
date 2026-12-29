@@ -29,6 +29,7 @@ use wrapt_directory_api::{
 };
 use wrapt_identifiers::{NormalizedEmail, normalize_domain, normalize_email, normalize_host};
 
+use crate::creation::Records;
 use crate::reads::{DirectoryReader, organization, person};
 
 /// What the resolver needs besides the database. The composition root builds it once.
@@ -247,17 +248,20 @@ impl DirectoryReader {
             project,
             domain,
             number,
+            Records::Ordinary,
         )
         .await
     }
 
     /// [`organization_lookup`](Self::organization_lookup) with the readability predicate given.
+    /// `records` says which ones a domain finds; a number finds every one.
     pub(crate) async fn organization_lookup_with(
         c: &mut PgConnection,
         vis: Vis<'_>,
         project: Uuid,
         domain: Option<&str>,
         number: Option<i64>,
+        records: Records<'_>,
     ) -> Done<Found> {
         let number = match number {
             Some(n) => Some(Self::canonical_number(c, n).await?),
@@ -272,6 +276,7 @@ impl DirectoryReader {
                  AND i.valid_to IS NULL WHERE i.value_norm = ",
             )
             .push_bind(domain.to_owned());
+            records.push(&mut q, "o");
         } else {
             q.push("WHERE o.number = ").push_bind(number.unwrap_or(-1));
         }
@@ -299,6 +304,7 @@ impl DirectoryReader {
         cx: &Ctx,
         project: Uuid,
         who: &Who,
+        records: Records<'_>,
     ) -> Done<Resolved> {
         let cfg = self.config()?;
         let module = cfg.access_module.as_str();
@@ -309,6 +315,7 @@ impl DirectoryReader {
             &|q, alias| visible(q, p, alias, module),
             project,
             who,
+            records,
         )
         .await
     }
@@ -322,6 +329,7 @@ pub(crate) async fn organization_for_with(
     vis: Vis<'_>,
     project: Uuid,
     who: &Who,
+    records: Records<'_>,
 ) -> Done<Resolved> {
     {
         let mut kinds: BTreeSet<String> = BTreeSet::new();
@@ -374,9 +382,15 @@ pub(crate) async fn organization_for_with(
                 return Ok(Resolved::none(ResolveRule::Override));
             };
             if let Some(n) = number_of("C", &target)
-                && let Found::Hit(hit) =
-                    DirectoryReader::organization_lookup_with(c, vis, project, None, Some(n))
-                        .await?
+                && let Found::Hit(hit) = DirectoryReader::organization_lookup_with(
+                    c,
+                    vis,
+                    project,
+                    None,
+                    Some(n),
+                    records,
+                )
+                .await?
             {
                 return Ok(Resolved::found(hit, ResolveRule::Override));
             }
@@ -388,6 +402,7 @@ pub(crate) async fn organization_for_with(
                 project,
                 Some(&who.domain),
                 None,
+                records,
             )
             .await?
             {
@@ -417,6 +432,7 @@ pub(crate) async fn person_for_with(
     vis: Vis<'_>,
     project: Uuid,
     n: &NormalizedEmail,
+    records: Records<'_>,
 ) -> Done<Option<PersonHit>> {
     {
         for (column, key, rule) in [
@@ -433,8 +449,9 @@ pub(crate) async fn person_for_with(
             ))
             .push_bind(key.clone())
             .push(" AND p.deleted_at IS NULL AND p.status = 'active' AND p.project_id = ")
-            .push_bind(project)
-            .push(" ORDER BY p.number LIMIT 1");
+            .push_bind(project);
+            records.push(&mut q, "p");
+            q.push(" ORDER BY p.number LIMIT 1");
             if let Some(row) = q.build().fetch_optional(&mut *c).await.map_err(db)? {
                 return Ok(Some(PersonHit {
                     person: ResolvedRef {
@@ -479,7 +496,26 @@ impl DirectoryResolver for DirectoryReader {
         self.config()?;
         let who = who_of(hint, "domain_or_email")?;
         let mut tx = self.begin(cx).await?;
-        let out = self.organization_for(&mut tx, cx, project, &who).await;
+        let out = self
+            .organization_for(&mut tx, cx, project, &who, Records::Ordinary)
+            .await;
+        let _ = tx.rollback().await;
+        out.map(|r| r.resolution)
+    }
+
+    async fn resolve_organization_for(
+        &self,
+        cx: &Ctx,
+        project: Uuid,
+        hint: &str,
+        plugin: &str,
+    ) -> Result<OrganizationResolution, DirectoryError> {
+        self.config()?;
+        let who = who_of(hint, "domain_or_email")?;
+        let mut tx = self.begin(cx).await?;
+        let out = self
+            .organization_for(&mut tx, cx, project, &who, Records::WithMadeBy(plugin))
+            .await;
         let _ = tx.rollback().await;
         out.map(|r| r.resolution)
     }
@@ -508,7 +544,9 @@ impl DirectoryResolver for DirectoryReader {
             .await?;
         let mut tx = self.begin(cx).await?;
         let out = async {
-            let company = self.organization_for(&mut tx, cx, project, &who).await?;
+            let company = self
+                .organization_for(&mut tx, cx, project, &who, Records::Ordinary)
+                .await?;
             if erased {
                 return Ok(PersonResolution {
                     person: None,
@@ -522,6 +560,7 @@ impl DirectoryResolver for DirectoryReader {
                 &|q, alias| visible(q, p, alias, &module),
                 project,
                 &n,
+                Records::Ordinary,
             )
             .await?
             {
@@ -758,8 +797,9 @@ impl DirectoryResolver for DirectoryReader {
     ) -> Result<Vec<Organization>, DirectoryError> {
         let module = self.config()?.access_module.clone();
         let mut q = QueryBuilder::new(format!(
-            "SELECT {} FROM directory.organization o WHERE o.deleted_at IS NULL AND (",
-            organization_columns("o")
+            "SELECT {} FROM directory.organization o WHERE o.deleted_at IS NULL AND NOT {} AND (",
+            organization_columns("o"),
+            crate::creation::source_made("o")
         ));
         visible(&mut q, cx.principal(), "o", &module)?;
         q.push(")");

@@ -26,7 +26,26 @@
   },
   "provides": {
     "extension_points": [],
-    "capabilities": []
+    "capabilities": [],
+    "directory": {
+      "sources": [
+        {
+          "id": "meetings.guests",
+          "creates": "person",
+          "label": "Meeting guests",
+          "description": "Every external guest of a meeting becomes a person, not only guests from known organizations. Private and recruiting meetings are skipped.",
+          "collects": [
+            "Email",
+            "Display name",
+            "Which meeting"
+          ],
+          "purpose": "Keep a record of the people you meet",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "crm.pii",
+          "backfill": true
+        }
+      ]
+    }
   },
   "native": {
     "api_crate": "crates/modules/meetings/api",
@@ -47,6 +66,7 @@
       "search:read"
     ],
     "data_classes": [
+      "crm.pii",
       "recordings.private"
     ],
     "events_publish": [

@@ -15,7 +15,7 @@ use wrapt_crm_api::{
     PersonUpdatedV1,
 };
 use wrapt_db::{DbError, Tx};
-use wrapt_directory_api::{EntityKind, RegisterEntity, Visibility};
+use wrapt_directory_api::{ClaimRecord, EntityKind, RegisterEntity, Visibility};
 use wrapt_graph::{Access, EntityMetaPatch, LinkKey, LinkSource, NewLink};
 
 use super::{
@@ -508,18 +508,39 @@ impl Service {
     ) -> Result<PersonRow, Failure> {
         self.writable(cx, Some(project)).await?;
         let list: Vec<String> = prepared.emails.iter().map(|e| e.email.clone()).collect();
+        // A person that only a creation source made becomes this one: it keeps its key.
+        let claimed = if list.is_empty() {
+            None
+        } else {
+            self.dir()
+                .claim_source_made(
+                    tx,
+                    &ClaimRecord {
+                        project,
+                        kind: EntityKind::Person,
+                        title: prepared.name.clone(),
+                        values: list.clone(),
+                        match_keys: prepared
+                            .emails
+                            .iter()
+                            .map(|e| e.match_key.clone())
+                            .collect(),
+                    },
+                )
+                .await?
+        };
         if let Some(existing) = email_holder(tx, cx.principal(), Some(project), &list, None).await?
         {
             return Err(CrmError::Conflict { existing }.into());
         }
         refuse_erased(tx, &prepared.emails).await?;
         let custom = custom::validate_new(tx, FieldEntity::Person, project, &input.custom).await?;
-        let id = Uuid::now_v7();
+        let id = claimed.map_or_else(Uuid::now_v7, |c| c.id);
         let actor = serde_json::to_value(cx.actor()).map_err(unavailable)?;
         let origin = companies::origin_of(cx, input.origin);
         let mut row = PersonRow {
             id,
-            number: 0,
+            number: claimed.map_or(0, |c| c.number),
             version: Version::INITIAL,
             visibility: "org".into(),
             acl_principals: Vec::new(),
@@ -543,24 +564,26 @@ impl Service {
         };
         // The Directory owns the `P` prefix (DR5b): it draws the number and writes the graph row
         // with module `directory`, in this transaction.
-        let key = self
-            .dir()
-            .register_entity(
-                tx,
-                &RegisterEntity {
-                    id,
-                    kind: EntityKind::Person,
-                    title: prepared.name.clone(),
-                    chip_state: Some(row.status.clone()),
-                    project_id: Some(project),
-                    visibility: Visibility::Org,
-                    acl_principals: Vec::new(),
-                    data_class: None,
-                },
-            )
-            .await?
-            .key;
-        row.number = i64::try_from(key.number()).map_err(unavailable)?;
+        if claimed.is_none() {
+            let key = self
+                .dir()
+                .register_entity(
+                    tx,
+                    &RegisterEntity {
+                        id,
+                        kind: EntityKind::Person,
+                        title: prepared.name.clone(),
+                        chip_state: Some(row.status.clone()),
+                        project_id: Some(project),
+                        visibility: Visibility::Org,
+                        acl_principals: Vec::new(),
+                        data_class: None,
+                    },
+                )
+                .await?
+                .key;
+            row.number = i64::try_from(key.number()).map_err(unavailable)?;
+        }
         repo::insert_person(tx, &row).await?;
         insert_emails(tx, id, Some(project), &prepared.emails, cx.now()).await?;
         mirror::mirror_person(tx, self.dir(), id).await?;
@@ -683,7 +706,10 @@ impl Service {
             })
         })
         .await;
-        self.email_race(cx, None, &prepared, outcome).await
+        let outcome = self.email_race(cx, None, &prepared, outcome).await;
+        let emails: Vec<String> = prepared.emails.iter().map(|e| e.email.clone()).collect();
+        self.name_source_made(cx, EntityKind::Person, which, &emails, outcome)
+            .await
     }
 
     #[allow(clippy::too_many_arguments)]

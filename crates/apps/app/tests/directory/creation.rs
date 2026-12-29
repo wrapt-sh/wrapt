@@ -128,7 +128,7 @@ impl W {
 
     async fn hand(&self, v: VisitorIdentified) -> Result<(), JobError> {
         let deps = wrapt_app::modules::web::deps(&self.api.t.app.platform);
-        wrapt_web::hand_visitor_over(&deps, &self.cx, v).await
+        wrapt_web::hand_visitor_over(&deps, &self.cx, v, None).await
     }
 
     async fn count(&self, sql: &str) -> i64 {

@@ -47,6 +47,12 @@ const NOT_MOCKED = new Set([
   '/api/v1/directory/{ref}:merge',
   // A plugin that runs as its own service sets its fields with its own token (DR6a); no screen does.
   '/api/v1/directory/{ref}/attributes',
+  // The creation sources (DR6b): the server is ready, their settings screen is not built yet.
+  '/api/v1/directory/sources',
+  '/api/v1/directory/sources/{id}',
+  '/api/v1/directory/sources/{id}:previewBackfill',
+  '/api/v1/directory/sources/{id}:backfill',
+  '/api/v1/directory/backfills/{id}',
   '/api/health',
   '/api/health/ready',
   '/api/v1/rum',

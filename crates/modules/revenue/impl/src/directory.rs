@@ -3,7 +3,9 @@
 //! suggestions. The composition root implements it over the CRM service; the module's tests use
 //! an in-memory fake ([`FakeCrm`](crate::testing::FakeCrm)).
 //!
-//! No call creates a CRM company: Revenue only reads (option O-4 is not approved).
+//! No call creates a CRM company (option O-4 is not approved). A paying customer can become an
+//! organization of the Directory, which the CRM does not show, while an administrator has the
+//! creation source on.
 
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -105,6 +107,48 @@ pub trait CompanyDirectory: Send + Sync {
     /// # Errors
     /// [`RevenueError::Unavailable`] when the CRM fails.
     async fn search(&self, cx: &Ctx, name: &str) -> Result<Vec<CompanyInfo>, RevenueError>;
+
+    /// The organization that exists only because Revenue's creation source made it of a customer
+    /// at `domain` (ADR-0126 section 6); [`resolve`](Self::resolve) does not know it. The
+    /// default is `None`.
+    ///
+    /// # Errors
+    /// [`RevenueError::Unavailable`] when the directory fails.
+    async fn made_from_paying(
+        &self,
+        _cx: &Ctx,
+        _project: Option<Uuid>,
+        _domain: &str,
+    ) -> Result<Option<CompanyInfo>, RevenueError> {
+        Ok(None)
+    }
+
+    /// Creates the organization of a customer that pays since `since`, while an administrator has
+    /// the creation source "Paying Stripe customers" on and for a customer that started after it
+    /// was switched on. Answers whether [`made_from_paying`](Self::made_from_paying) knows it
+    /// now. The default creates nothing.
+    ///
+    /// # Errors
+    /// [`RevenueError::Unavailable`] when the directory fails.
+    async fn create_paying(
+        &self,
+        _cx: &Ctx,
+        _customer: &PayingCustomer,
+        _since: wrapt_core::Timestamp,
+    ) -> Result<bool, RevenueError> {
+        Ok(false)
+    }
+}
+
+/// A Stripe customer with a paid subscription and a business domain no company holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PayingCustomer {
+    /// The project of the Stripe source (ADR-0112).
+    pub project: Option<Uuid>,
+    /// The domain.
+    pub domain: String,
+    /// The name in Stripe's billing details, if any.
+    pub name: Option<String>,
 }
 
 /// No CRM: nothing resolves, nothing is found.

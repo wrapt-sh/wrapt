@@ -15,7 +15,7 @@ const CUSTOMER: &str = "revenue.stripe_customer";
 const BILLING: &str = "revenue.billing";
 
 /// Runs the back-fill as its schedule does.
-async fn back_fill(w: &W) {
+pub(crate) async fn back_fill(w: &W) {
     let p = &w.t.app.platform;
     let mut tx = wrapt_db::Tx::begin(w.t.test.db(), wrapt_revenue::SCHEMA, &w.cx)
         .await

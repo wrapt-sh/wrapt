@@ -16,6 +16,7 @@ pub mod r2_shape;
 pub mod realtime;
 pub mod search;
 pub mod settings;
+pub mod sources;
 pub mod spec;
 
 use std::collections::HashMap;

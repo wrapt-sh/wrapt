@@ -59,6 +59,9 @@ const PARSER_ONLY: &[&str] = &[
     "directory-duplicate-key",
     "directory-select-without-choices",
     "directory-format-without-part",
+    "directory-foreign-source",
+    "directory-source-on-service",
+    "directory-source-class-not-requested",
 ];
 
 #[test]

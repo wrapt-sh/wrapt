@@ -148,6 +148,17 @@ pub struct SourceEntity {
     pub external_key: Option<String>,
 }
 
+/// What a creation source of the asking plugin says about the address of a person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceStatement {
+    /// The statement.
+    pub id: Uuid,
+    /// The person it is about.
+    pub person: Uuid,
+    /// The address, as the Directory keeps it.
+    pub address: String,
+}
+
 /// The ADR-0003 standard columns, copied from the writing plugin's own row so that the Directory
 /// mirrors them exactly.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -674,6 +685,8 @@ text_enum! {
         Erased => "erased",
         /// Nothing matched.
         NoMatch => "no_match",
+        /// The creation source is switched off, or was when this arrived: nothing was looked up.
+        SourceOff => "source_off",
     }
 }
 
@@ -708,19 +721,48 @@ pub struct RegisteredEntity {
     pub key: HumanKey,
 }
 
-text_enum! {
-    /// When [`DirectoryWrites::ensure_person`](crate::DirectoryWrites::ensure_person) may create a
-    /// person (the CRM's `CreatePolicy`, ADR-0126 section 5).
-    CreationPolicy {
-        /// Only look and assert; create nothing.
-        Never => "never",
-        /// Create when the address's domain resolves to an organization the Directory knows.
-        IfOrgKnown => "if_org_known",
-        /// Create for any address that is not erased and not an internal, ignored or disposable
-        /// domain; the `works_at` relation follows only when the domain resolves to an
-        /// organization.
-        Always => "always",
-    }
+/// When [`DirectoryWrites::ensure_person`](crate::DirectoryWrites::ensure_person) may create a
+/// person (the CRM's `CreatePolicy`, ADR-0126 section 5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CreationPolicy {
+    /// Only look and assert; create nothing.
+    Never,
+    /// Create when the address's domain resolves to an organization the Directory knows.
+    IfOrgKnown,
+    /// Create for any address that is not erased and not an internal, ignored or disposable
+    /// domain; the `works_at` relation follows only when the domain resolves to an
+    /// organization.
+    Always,
+    /// Create as [`Always`](Self::Always) while an administrator has the creation source
+    /// switched on (ADR-0126 section 6). While it is off, and for what arrived before it was
+    /// switched on, nothing is looked up or asserted, so nothing differs from a caller that did
+    /// not ask. The same holds while the caller's plugin is not enabled. Both are read in the
+    /// caller's transaction and stay as they are until it ends. While a plugin is being changed
+    /// the call fails with [`DirectoryError::Transient`](crate::DirectoryError::Transient) and
+    /// does not wait. A person who is known already gains nothing.
+    IfSourceEnabled {
+        /// The source, one the caller's plugin declares.
+        source: String,
+        /// When what the caller reports arrived.
+        arrival: SourceArrival,
+        /// What the source keeps with the address, an object: ids, sites, touches and times, as
+        /// its statement says; never a value the statement does not name. The Directory adds
+        /// which source it is, so that the plugin finds the statement again when it has to end
+        /// ([`source_statements_after`](crate::DirectoryWrites::source_statements_after)).
+        evidence: Value,
+    },
+}
+
+/// When what a creation source reports arrived. A plugin may look at the same thing many times
+/// (a nightly mapping, a meeting matched again), so the time says whether it is new.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceArrival {
+    /// It happened then. Switching a source on affects only what arrives afterwards.
+    At(Timestamp),
+    /// It existed before, and an administrator asked for the earlier ones too.
+    Backfill,
 }
 
 /// Which organization [`EnsurePerson`] links a new person to (and whether the domain rules
@@ -779,6 +821,59 @@ pub struct Ensured {
     pub organization: Option<crate::ResolvedRef>,
     /// The rule that decided.
     pub rule: ResolveRule,
+}
+
+/// A request to find or create the organization of a domain from a creation source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EnsureOrganization {
+    /// The project.
+    pub project: Uuid,
+    /// The domain as written, or an address at it (nothing of the address is kept).
+    pub hint: String,
+    /// The name to give a new organization; the domain when blank.
+    pub name: String,
+    /// The creation source, one the caller's plugin declares.
+    pub source: String,
+    /// When the customer, or whatever names the organization, arrived.
+    pub arrival: SourceArrival,
+    /// What the source keeps with the domain: ids and times, as its statement says.
+    pub evidence: Value,
+}
+
+/// What [`ensure_organization`](crate::DirectoryWrites::ensure_organization) did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EnsuredOrganization {
+    /// The organization, or `None` when the source is off or the domain is no business domain of
+    /// its own.
+    pub organization: Option<crate::ResolvedRef>,
+    /// Whether this call created it.
+    pub created: bool,
+    /// The rule that decided.
+    pub rule: ResolveRule,
+}
+
+/// The person or organization a plugin is about to create by its own rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimRecord {
+    /// The project.
+    pub project: Uuid,
+    /// A person or an organization.
+    pub kind: EntityKind,
+    /// The title it gets.
+    pub title: String,
+    /// Its addresses or domains, normalised.
+    pub values: Vec<String>,
+    /// The matching keys of its addresses.
+    pub match_keys: Vec<String>,
+}
+
+/// The record a plugin [claimed](crate::DirectoryWrites::claim_source_made).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClaimedRecord {
+    /// The id (the graph entity id).
+    pub id: Uuid,
+    /// The number of its key.
+    pub number: i64,
 }
 
 /// What [`trash_person`](crate::DirectoryWrites::trash_person) did.

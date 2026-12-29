@@ -115,6 +115,13 @@ pub(crate) async fn hold_installs(tx: &mut Tx) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// [`hold_installs`] without a wait: whether the lock was free.
+pub(crate) async fn try_hold_installs(tx: &mut Tx) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT pg_try_advisory_xact_lock_shared(hashtext('plugins.install'))")
+        .fetch_one(&mut **tx)
+        .await
+}
+
 /// Every marketplace, first-party first (removed ones included; the caller filters).
 pub(crate) async fn markets(tx: &mut Tx) -> Result<Vec<MarketRow>, sqlx::Error> {
     let sql = format!(

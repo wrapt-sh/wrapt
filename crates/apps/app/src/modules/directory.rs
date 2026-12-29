@@ -16,6 +16,7 @@ use crate::{AppBuilder, Platform};
 pub(crate) mod creation;
 pub mod resolve;
 pub mod seam;
+pub(crate) mod sources;
 
 /// The Directory's handles, empty until the platform exists. A dependent plugin's adapter keeps
 /// a clone from the registration `Lates` and asks for its writer when it builds its own handles
@@ -27,7 +28,7 @@ pub(crate) struct DirectoryHandles {
 
 struct Built {
     reads: Arc<dyn DirectoryReads>,
-    writers: BTreeMap<String, Arc<dyn DirectoryWrites>>,
+    writers: BTreeMap<String, DirectoryWriter>,
 }
 
 /// One writer per plugin that holds a delegation of the Directory. The writer carries the
@@ -40,27 +41,42 @@ fn writers_of(
     graph: &wrapt_graph::Graph,
     events: &wrapt_events::Events,
     resolver: &wrapt_directory::ResolverConfig,
-) -> BTreeMap<String, Arc<dyn DirectoryWrites>> {
+) -> BTreeMap<String, DirectoryWriter> {
     delegations
         .pairs()
         .filter(|(_, foundation)| *foundation == wrapt_directory_api::MODULE)
         .filter_map(|(dependent, foundation)| {
             let delegation = delegations.get(dependent, foundation)?;
-            let writer: Arc<dyn DirectoryWrites> = Arc::new(
-                DirectoryWriter::new(delegation.clone())
-                    .with_graph(graph.clone())
-                    .with_events(events.clone())
-                    .with_resolver(resolver.clone())
-                    .with_declared(
-                        first_party_directory()
-                            .get(dependent)
-                            .cloned()
-                            .unwrap_or_default(),
-                    ),
-            );
+            let writer = DirectoryWriter::new(delegation.clone())
+                .with_graph(graph.clone())
+                .with_events(events.clone())
+                .with_resolver(resolver.clone())
+                .with_declared(
+                    first_party_directory()
+                        .get(dependent)
+                        .cloned()
+                        .unwrap_or_default(),
+                );
             Some((dependent.to_owned(), writer))
         })
         .collect()
+}
+
+/// [`writers_of`] the platform, each with the state of the plugins, which decides whether its
+/// plugin's creation sources make anything.
+fn writers(p: &Platform) -> BTreeMap<String, DirectoryWriter> {
+    let plugins: Arc<dyn wrapt_directory::ExtensionCatalog> = Arc::new(InstalledExtensions {
+        plugins: p.plugins.clone(),
+    });
+    writers_of(
+        &p.delegations,
+        &p.graph,
+        &p.events,
+        &resolve::resolver_config(p),
+    )
+    .into_iter()
+    .map(|(plugin, writer)| (plugin, writer.with_plugins(Arc::clone(&plugins))))
+    .collect()
 }
 
 /// The write handle of `plugin` for adapters that build their handles from the platform alone
@@ -69,19 +85,15 @@ fn writers_of(
 /// refuses every write with `Unavailable`, and the composition fails when an adapter asked for
 /// one, so a mistake in the manifests never reaches a running server.
 pub(crate) fn writes_of(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites> {
-    writers_of(
-        &platform.delegations,
-        &platform.graph,
-        &platform.events,
-        &resolve::resolver_config(platform),
+    writers(platform).remove(plugin).map_or_else(
+        || -> Arc<dyn DirectoryWrites> {
+            platform
+                .delegations
+                .refuse(plugin, wrapt_directory_api::MODULE);
+            Arc::new(NoDelegation)
+        },
+        |writer| Arc::new(writer),
     )
-    .remove(plugin)
-    .unwrap_or_else(|| {
-        platform
-            .delegations
-            .refuse(plugin, wrapt_directory_api::MODULE);
-        Arc::new(NoDelegation)
-    })
 }
 
 /// The write handle of `plugin` for tests and tools: the same writer the plugin's adapter uses
@@ -149,6 +161,13 @@ impl wrapt_directory::ExtensionCatalog for InstalledExtensions {
         })
     }
 
+    async fn try_hold(&self, tx: &mut wrapt_db::Tx) -> Result<bool, DirectoryError> {
+        self.plugins.try_hold(tx).await.map_err(|error| {
+            tracing::warn!(%error, "directory: the installed plugins could not be held");
+            DirectoryError::Unavailable
+        })
+    }
+
     async fn installed(
         &self,
         cx: &wrapt_core::Ctx,
@@ -193,6 +212,41 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<wrapt_directory_api::Ensured, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn ensure_organization(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::EnsureOrganization,
+    ) -> Result<wrapt_directory_api::EnsuredOrganization, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn source_on_since(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &str,
+    ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn source_made(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[uuid::Uuid],
+    ) -> Result<std::collections::BTreeMap<uuid::Uuid, String>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn claim_source_made(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::ClaimRecord,
+    ) -> Result<Option<wrapt_directory_api::ClaimedRecord>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn take_over(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: uuid::Uuid,
+    ) -> Result<(), DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
     async fn present_entities(
         &self,
         _: &mut (dyn std::any::Any + Send),
@@ -204,6 +258,13 @@ impl DirectoryWrites for NoDelegation {
         &self,
         _: &mut (dyn std::any::Any + Send),
         _: &wrapt_directory_api::PersonUpsert,
+    ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn trash_organization(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &wrapt_directory_api::OrganizationUpsert,
     ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
@@ -325,6 +386,21 @@ impl DirectoryWrites for NoDelegation {
     ) -> Result<bool, DirectoryError> {
         Err(DirectoryError::Unavailable)
     }
+    async fn source_statements_after(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: Option<uuid::Uuid>,
+        _: i64,
+    ) -> Result<Vec<wrapt_directory_api::SourceStatement>, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
+    async fn end_source_statements(
+        &self,
+        _: &mut (dyn std::any::Any + Send),
+        _: &[uuid::Uuid],
+    ) -> Result<u64, DirectoryError> {
+        Err(DirectoryError::Unavailable)
+    }
     async fn source_entities_after(
         &self,
         _: &mut (dyn std::any::Any + Send),
@@ -424,19 +500,15 @@ impl DirectoryHandles {
     fn bind(&self, platform: &Platform) {
         let _ = self.built.set(Built {
             reads: Arc::new(DirectoryReader::new(platform.db.clone())),
-            writers: writers_of(
-                &platform.delegations,
-                &platform.graph,
-                &platform.events,
-                &resolve::resolver_config(platform),
-            ),
+            writers: writers(platform),
         });
     }
 
     /// The write handle for `plugin`: `None` while the manifests give it no delegation of the
     /// Directory (it does not require it) or before the platform exists.
     pub(crate) fn writes_for(&self, plugin: &str) -> Option<Arc<dyn DirectoryWrites>> {
-        self.built.get()?.writers.get(plugin).cloned()
+        let writer = self.built.get()?.writers.get(plugin).cloned()?;
+        Some(Arc::new(writer))
     }
 
     /// The read handle (the Directory's own transactions), once the platform exists.
@@ -551,8 +623,35 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 merges: merges(p),
                 events: p.events.clone(),
                 projects: Some(Arc::new(p.projects.clone())),
+                backfills: sources::wired(p),
+                jobs: p.late_jobs.clone(),
             },
         ))
+    });
+    // Each creation source, with its state, in the Record of Processing Activities.
+    app.on_platform(|p| {
+        p.privacy
+            .bind_activities(Arc::new(wrapt_directory::SourceActivities::new(
+                p.db.clone(),
+                Arc::new(PluginNames {
+                    plugins: p.plugins.clone(),
+                    clock: p.clock.clone(),
+                }),
+                Arc::new(InstalledExtensions {
+                    plugins: p.plugins.clone(),
+                }),
+            )));
+    });
+    // The earlier records of a creation source an administrator asked for (ADR-0126 section 6).
+    app.job_kind_with(|p| {
+        wrapt_directory::source_backfill_job(
+            p.db.clone(),
+            sources::wired(p),
+            Arc::new(InstalledExtensions {
+                plugins: p.plugins.clone(),
+            }),
+            p.clock.clone(),
+        )
     });
     app.registry_source_with(|db| wrapt_directory::registry_source(db.clone()));
     // The people and company documents (ADR-0126 section 12): the Directory's rows plus the

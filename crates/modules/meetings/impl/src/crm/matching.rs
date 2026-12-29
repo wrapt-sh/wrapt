@@ -26,7 +26,7 @@ use wrapt_db::Tx;
 use wrapt_jobs::{JobCtx, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule};
 use wrapt_meetings_api::MeetingCategory;
 
-use super::{Inputs, enqueue_match, inputs};
+use super::{Inputs, enqueue_match, guests, inputs};
 use crate::SCHEMA;
 use crate::deps::{DirectoryLinkError, MeetingsDeps};
 use crate::failure::Failure;
@@ -220,6 +220,9 @@ async fn attempt(deps: &MeetingsDeps, cx: &Ctx, id: Uuid) -> Result<Done, Stop> 
         tx.rollback().await?;
         return Ok(Done::Stored);
     }
+    let guests = matches!(answer, Answer::Matched(..) | Answer::Linked(..))
+        .then(|| guests::of_meeting(&row, &input))
+        .flatten();
     let mut late_link = false;
     match answer {
         // A private meeting keeps the companies it was matched to before it turned private: the
@@ -282,6 +285,16 @@ async fn attempt(deps: &MeetingsDeps, cx: &Ctx, id: Uuid) -> Result<Done, Stop> 
         // transaction, and the link is best effort (A1-9).
         let system = Ctx::system("meetings", deps.clock.clone());
         crate::process::suggest::link_company(deps, &system, id).await;
+    }
+    if let Some(guests) = guests {
+        // Last, so a match never waits for it: what failed here is asked again with the job.
+        match deps.directory.create_guests(cx, &guests).await {
+            Ok(()) => {}
+            Err(DirectoryLinkError::Unavailable) => return Err(Stop::Retry),
+            Err(DirectoryLinkError::Forbidden) => {
+                tracing::warn!("the Directory refused the guests of a meeting");
+            }
+        }
     }
     Ok(Done::Stored)
 }

@@ -45,6 +45,23 @@
             "organization"
           ]
         }
+      ],
+      "sources": [
+        {
+          "id": "revenue.paying_customers",
+          "creates": "organization",
+          "label": "Paying Stripe customers",
+          "description": "A customer with a paid subscription and a business domain becomes an organization.",
+          "collects": [
+            "Company name from Stripe billing details",
+            "Company domain",
+            "Stripe customer id"
+          ],
+          "purpose": "Know which organizations pay, before anyone adds them to the CRM",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "revenue",
+          "backfill": true
+        }
       ]
     }
   },

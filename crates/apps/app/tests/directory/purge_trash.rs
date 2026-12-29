@@ -197,6 +197,7 @@ async fn crm_purge_keeps_the_directory_serving() {
             last_touch: None,
             self_reported: None,
         },
+        None,
     )
     .await
     .expect("the lead is not held");
@@ -269,6 +270,7 @@ async fn crm_purge_keeps_the_domain_rules() {
                 last_touch: None,
                 self_reported: None,
             },
+            None,
         )
         .await
         .expect("the lead is not held");
@@ -389,7 +391,7 @@ async fn crm_purge_blocked_by_open_request_naming_directory_entity() {
     );
 }
 
-async fn sweep(
+pub(crate) async fn sweep(
     w: &W,
     handler: &dyn PrivacyHandler,
     module: &str,
@@ -414,7 +416,7 @@ async fn sweep(
         .unwrap()
 }
 
-fn crm_handler(w: &W) -> wrapt_crm::CrmPrivacyHandler {
+pub(crate) fn crm_handler(w: &W) -> wrapt_crm::CrmPrivacyHandler {
     wrapt_crm::CrmPrivacyHandler::new(wrapt_app::modules::crm::privacy(&w.t.app.platform))
         .with_person_trash_days(30)
 }

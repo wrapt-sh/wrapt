@@ -82,7 +82,9 @@ pub use crm_merge::{
     directory_merged_reconcile_job, directory_merged_reconcile_schedule, request_directory_merged,
 };
 pub use dict::{DICT_PUSH, DictTable, PushArgs, dict_push_job, dict_push_schedule, enqueue_push};
-pub use directory::{AccountCompany, CompanyDirectory, CompanyInfo, NoCrm, applies_automatically};
+pub use directory::{
+    AccountCompany, CompanyDirectory, CompanyInfo, NoCrm, PayingCustomer, applies_automatically,
+};
 pub use drift::{DRIFT_SWEEP, SweepArgs, drift_job, drift_sweep_schedule};
 pub use fence::{clear_purge_fence, clear_purge_fence_before, set_purge_fence};
 pub use fetch::{FETCH, FETCH_DELAY, FetchArgs, fetch_job};
@@ -99,7 +101,10 @@ pub use ledger::{
     CustomerRow, LEDGER_CHUNK, LedgerDiff, MovementRow, bump_customer_revision, movement_id,
 };
 pub use links::{AccountMethod, CompanyMethod};
-pub use mapping::{MAP_CUSTOMERS, MapArgs, enqueue_map, map_customers_job, map_customers_schedule};
+pub use mapping::{
+    EarlierPaying, MAP_CUSTOMERS, MapArgs, earlier_paying_customers, enqueue_map,
+    is_earlier_paying_customer, map_customers_job, map_customers_schedule,
+};
 pub use mcp::{LateGate, mcp_tools};
 pub use metrics::{
     AfterPublishAll, EnsureMetrics, EnsureReport, Ensured, MetricCatalog, ensure_revenue_metrics,

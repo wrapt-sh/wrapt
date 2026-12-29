@@ -1,10 +1,13 @@
 //! The Directory's REST routes (ADR-0126 section 13, plan DR5c part 2) under `/api/v1/directory`:
 //! the peek of a person or an organization, its duplicate candidates, the administrators' merge
-//! and undo, and the fields a plugin that runs as its own service sets. Authorization stays in the reads and in the merger; the handlers map their
-//! failures to problems (ADR-0004).
+//! and undo, the fields a plugin that runs as its own service sets, and the creation sources
+//! administrators switch on and off (section 6). Authorization stays in the reads, in the merger
+//! and in the sources; the handlers map their failures to problems (ADR-0004).
 
+mod backfills;
 pub(crate) mod dto;
 mod merge;
+mod sources;
 
 use std::sync::Arc;
 
@@ -15,8 +18,11 @@ use wrapt_db::Db;
 use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels, SectionProvider};
 use wrapt_events::Events;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
+use wrapt_jobs::LateJobs;
 use wrapt_projects_api::ProjectDirectory;
 
+use crate::backfill::{BackfillSources, Backfills};
+use crate::creation::Sources;
 use crate::extensions::ExtensionCatalog;
 use crate::fields::{Denied, Door};
 use crate::peek::{Failed, Reader, is_admin};
@@ -33,6 +39,8 @@ pub struct DirectoryHttp {
     reader: Reader,
     merges: Arc<dyn DirectoryMerges>,
     door: Door,
+    sources: Sources,
+    backfills: Backfills,
 }
 
 /// The handles [`DirectoryHttp`] is built from.
@@ -46,6 +54,10 @@ pub struct DirectoryHttpDeps {
     pub plugins: Arc<dyn PluginLabels>,
     /// What the installed plugins add.
     pub extensions: Arc<dyn ExtensionCatalog>,
+    /// The sources whose earlier records can be added.
+    pub backfills: Arc<BackfillSources>,
+    /// The jobs registry, which runs a back-fill.
+    pub jobs: LateJobs,
     /// The sections plugins show on a record.
     pub sections: Vec<Arc<dyn SectionProvider>>,
     /// The administrators' merge and undo.
@@ -66,7 +78,19 @@ impl DirectoryHttp {
     /// The routes over `deps`.
     #[must_use]
     pub fn new(deps: DirectoryHttpDeps) -> Self {
+        let sources = Sources {
+            db: deps.db.clone(),
+            plugins: Arc::clone(&deps.plugins),
+            extensions: Arc::clone(&deps.extensions),
+        };
         Self {
+            backfills: Backfills {
+                db: deps.db.clone(),
+                sources: sources.clone(),
+                wired: deps.backfills,
+                jobs: deps.jobs,
+            },
+            sources,
             reader: Reader {
                 db: deps.db,
                 access_module: deps.access_module,
@@ -261,6 +285,11 @@ async fn patch_attributes(
 /// The Directory's routes, mounted at `/api/v1`.
 pub fn routes(http: DirectoryHttp) -> ApiRouter {
     let api = ApiRouter::<DirectoryHttp>::new()
+        .routes(routes!(sources::get_sources))
+        .routes(routes!(sources::patch_source))
+        .routes(routes!(backfills::post_preview))
+        .routes(routes!(backfills::post_backfill))
+        .routes(routes!(backfills::get_backfill))
         .routes(routes!(get_peek))
         .routes(routes!(get_candidates))
         .routes(routes!(patch_attributes))

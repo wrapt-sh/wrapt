@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 use wrapt_analytics_api::{AnalyticsError, Identification, PersonCard, Touch};
-use wrapt_core::Ctx;
 use wrapt_core::refs::{ExternalRef, Ref};
 use wrapt_core::time::Clock;
+use wrapt_core::{Ctx, Timestamp};
 use wrapt_crm_api::{CrmError, IntakeVia, TouchSummary, VisitorIdentified};
 use wrapt_db::Tx;
 use wrapt_events::{
@@ -42,6 +42,8 @@ pub const CRM_INTAKE_KIND: &str = "web.crm_intake";
 pub const CRM_INTAKE_CONSUMER: &str = "web.crm_intake";
 /// The name of the hand-off's row in `web.handoff_cursor`.
 const CURSOR: &str = "identification";
+/// The row of the visitors who are known without a form (their creation source).
+const KNOWN_CURSOR: &str = "known_by_email";
 /// Records per page of the hand-off (D9).
 const PAGE: u32 = 200;
 /// A stop for the paging loop, so a misbehaving port cannot hold the job forever.
@@ -81,16 +83,32 @@ fn subject(record: &Identification) -> Result<Subject, WebError> {
     })
 }
 
-/// The cursor: the `seq` of the last record handed over (0 when none).
-async fn read_cursor(deps: &WebDeps, cx: &Ctx) -> Result<i64, WebError> {
+/// The cursor `name`: the `seq` of the last record handed over (0 when none).
+async fn read_cursor(deps: &WebDeps, cx: &Ctx, name: &str) -> Result<i64, WebError> {
     let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await.map_err(unavailable)?;
     let seq: Option<i64> = sqlx::query_scalar("SELECT seq FROM web.handoff_cursor WHERE name = $1")
-        .bind(CURSOR)
+        .bind(name)
         .fetch_optional(&mut *tx)
         .await
         .map_err(unavailable)?;
     tx.rollback().await.map_err(unavailable)?;
     Ok(seq.unwrap_or(0))
+}
+
+/// Moves the cursor `name` forward to `seq`.
+async fn move_cursor(tx: &mut Tx, cx: &Ctx, name: &str, seq: i64) -> Result<(), WebError> {
+    sqlx::query(
+        "INSERT INTO web.handoff_cursor (name, seq, updated_at) VALUES ($1, $2, $3) \
+         ON CONFLICT (name) DO UPDATE SET seq = GREATEST(web.handoff_cursor.seq, EXCLUDED.seq), \
+                                          updated_at = EXCLUDED.updated_at",
+    )
+    .bind(name)
+    .bind(seq)
+    .bind(cx.now())
+    .execute(&mut **tx)
+    .await
+    .map_err(unavailable)?;
+    Ok(())
 }
 
 /// One record: the event (when the person still exists) and the cursor, in one transaction.
@@ -132,17 +150,7 @@ async fn hand_over(
             .await
             .map_err(unavailable)?;
     }
-    sqlx::query(
-        "INSERT INTO web.handoff_cursor (name, seq, updated_at) VALUES ($1, $2, $3) \
-         ON CONFLICT (name) DO UPDATE SET seq = GREATEST(web.handoff_cursor.seq, EXCLUDED.seq), \
-                                          updated_at = EXCLUDED.updated_at",
-    )
-    .bind(CURSOR)
-    .bind(record.seq)
-    .bind(cx.now())
-    .execute(&mut *tx)
-    .await
-    .map_err(unavailable)?;
+    move_cursor(&mut tx, cx, CURSOR, record.seq).await?;
     tx.commit().await.map_err(unavailable)?;
     Ok(card.is_some())
 }
@@ -168,7 +176,7 @@ pub async fn run_identification_handoff(
         return Err(WebError::Disabled);
     }
     let mut report = HandoffReport::default();
-    let mut cursor = read_cursor(deps, &cx).await?;
+    let mut cursor = read_cursor(deps, &cx, CURSOR).await?;
     for _ in 0..MAX_PAGES {
         let page = deps
             .persons
@@ -195,18 +203,92 @@ pub async fn run_identification_handoff(
     Err(unavailable("the identification hand-off did not end"))
 }
 
+/// Makes persons of the visitors who gave their address on a website without a form, while an
+/// administrator has their creation source on (ADR-0126 section 6); returns how many were handed
+/// over. While it is off nobody is read.
+///
+/// # Errors
+/// [`WebError::Disabled`] while a module is off or purged; `Internal` when a store fails (the
+/// cursor stays at the last page that was handed over).
+pub async fn run_known_visitors(deps: &WebDeps, clock: Arc<dyn Clock>) -> Result<usize, WebError> {
+    let cx = Ctx::system(HANDOFF_KIND, clock);
+    if !deps.settings.is_on(&ENABLED, cx.principal()) {
+        return Err(WebError::Disabled);
+    }
+    let source = VisitorSource::IdentifiedVisitors;
+    let since = deps
+        .people
+        .source_on_since(&cx, source)
+        .await
+        .map_err(|_| unavailable("the creation source could not be read"))?;
+    let Some(since) = since else { return Ok(0) };
+    if !deps.people.serves(&cx).await {
+        return Ok(0);
+    }
+    let mut handed = 0;
+    let mut cursor = read_cursor(deps, &cx, KNOWN_CURSOR).await?;
+    for _ in 0..MAX_PAGES {
+        let page = deps
+            .persons
+            .known_by_email(&cx, since, cursor, PAGE)
+            .await
+            .map_err(|e| analytics_error(&e))?;
+        if page.through == cursor {
+            break;
+        }
+        // The writes sit inside the purge fence.
+        let Some(fence) = crate::fence::hold(&deps.db, &cx).await? else {
+            return Err(WebError::Disabled);
+        };
+        for person in &page.persons {
+            let Some(email) = person.card.email.as_deref() else {
+                continue;
+            };
+            let visitor = SourceVisitor {
+                source,
+                namespace: &person.card.namespace,
+                email,
+                name: person.card.name.as_deref(),
+                arrived: person.arrived,
+                first_touch: person.card.first_touch.as_ref(),
+                last_touch: person.card.last_touch.as_ref(),
+            };
+            match deps.people.create_from_source(&cx, &visitor).await {
+                Ok(()) | Err(PeopleError::Invalid) => handed += 1,
+                Err(PeopleError::Unavailable) => {
+                    return Err(unavailable("a visitor could not be handed over"));
+                }
+            }
+        }
+        move_cursor(&mut *fence.lock().await, &cx, KNOWN_CURSOR, page.through).await?;
+        fence.commit().await?;
+        cursor = page.through;
+        if !page.more {
+            break;
+        }
+    }
+    Ok(handed)
+}
+
 struct Handoff(WebDeps);
 
 impl JobHandler for Handoff {
     fn run<'a>(&'a self, job: &'a JobCtx) -> BoxFuture<'a, Result<(), JobError>> {
         Box::pin(async move {
-            match run_identification_handoff(&self.0, job.cx().clock().clone()).await {
-                Ok(report) => {
-                    if report.emitted + report.skipped > 0 {
-                        tracing::info!(?report, "identifications handed over");
-                    }
-                    Ok(())
+            let clock = job.cx().clock();
+            let handed = async {
+                let report = run_identification_handoff(&self.0, clock.clone()).await?;
+                if report.emitted + report.skipped > 0 {
+                    tracing::info!(?report, "identifications handed over");
                 }
+                let known = run_known_visitors(&self.0, clock.clone()).await?;
+                if known > 0 {
+                    tracing::info!(known, "visitors known by email handed over");
+                }
+                Ok(())
+            };
+            match handed.await {
+                Ok(()) => Ok(()),
                 // The next minute tries again; nothing is lost while a module is off.
                 Err(WebError::Disabled | WebError::AnalyticsUnavailable) => Ok(()),
                 Err(_) => Err(JobError::retryable(
@@ -386,7 +468,7 @@ impl JobHandler for CrmIntake {
                 // Personal text: from the card, never from the event (ADR-0019).
                 self_reported: card.self_reported,
             };
-            hand_visitor_over(&self.0, &cx, visitor).await
+            hand_visitor_over(&self.0, &cx, visitor, p.occurred_at.parse().ok()).await
         })
     }
 }
@@ -419,6 +501,67 @@ pub trait VisitorPeople: Send + Sync {
     /// # Errors
     /// [`PeopleError`].
     async fn assert_source(&self, cx: &Ctx, email: &str) -> Result<(), PeopleError>;
+
+    /// Since when an administrator has `source` on; `None` while it is off (ADR-0126 section 6).
+    ///
+    /// # Errors
+    /// [`PeopleError`].
+    async fn source_on_since(
+        &self,
+        cx: &Ctx,
+        source: VisitorSource,
+    ) -> Result<Option<Timestamp>, PeopleError>;
+
+    /// Creates the person of a visitor no rule creates, while the visitor's source is on and for
+    /// an arrival after it was switched on: any address except the workspace's own, service and
+    /// disposable domains and an erased one. Somebody known stays as they are.
+    ///
+    /// # Errors
+    /// [`PeopleError`].
+    async fn create_from_source(
+        &self,
+        cx: &Ctx,
+        visitor: &SourceVisitor<'_>,
+    ) -> Result<(), PeopleError>;
+
+    /// Ends what the sources wrote about an address no identity in Analytics has any more, be it
+    /// for its retention, an erasure or a purge; returns how many statements ended. What Web said
+    /// by another rule and what other plugins say stay, and so does the person. Works while Web
+    /// Analytics or Analytics is off. The default does nothing.
+    ///
+    /// # Errors
+    /// [`PeopleError`]; nothing ends for an identity that could not be read.
+    async fn end_unkept_visitors(&self, _cx: &Ctx) -> Result<u64, PeopleError> {
+        Ok(0)
+    }
+}
+
+/// The creation sources Web feeds (ADR-0126 section 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisitorSource {
+    /// People who signed up for a product.
+    ProductSignups,
+    /// Visitors who gave their address without a form.
+    IdentifiedVisitors,
+}
+
+/// A visitor a creation source may make a person of.
+#[derive(Debug, Clone)]
+pub struct SourceVisitor<'a> {
+    /// The source.
+    pub source: VisitorSource,
+    /// The product or site the visitor came to.
+    pub namespace: &'a str,
+    /// The address.
+    pub email: &'a str,
+    /// The name, when given.
+    pub name: Option<&'a str>,
+    /// When they signed up or were first known.
+    pub arrived: Timestamp,
+    /// The first visit.
+    pub first_touch: Option<&'a Touch>,
+    /// The last visit.
+    pub last_touch: Option<&'a Touch>,
 }
 
 /// Why [`VisitorPeople`] did not write.
@@ -445,6 +588,43 @@ impl VisitorPeople for NoVisitorPeople {
     async fn assert_source(&self, _: &Ctx, _: &str) -> Result<(), PeopleError> {
         Err(PeopleError::Unavailable)
     }
+    async fn source_on_since(
+        &self,
+        _: &Ctx,
+        _: VisitorSource,
+    ) -> Result<Option<Timestamp>, PeopleError> {
+        Ok(None)
+    }
+    async fn create_from_source(&self, _: &Ctx, _: &SourceVisitor<'_>) -> Result<(), PeopleError> {
+        Err(PeopleError::Unavailable)
+    }
+}
+
+/// What became of a sign-up the CRM named nobody for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SignupSource {
+    /// Its source is off, or the sign-up is older than the switch: everything is as without it.
+    Off,
+    /// The Directory has the person, or keeps the address out.
+    Done,
+    /// The source is on and the Directory cannot take the person now.
+    Later,
+}
+
+/// Makes a person of a sign-up while the source "Product sign-ups" is on.
+async fn signup_from_source(deps: &WebDeps, cx: &Ctx, signup: &SourceVisitor<'_>) -> SignupSource {
+    match deps.people.source_on_since(cx, signup.source).await {
+        Ok(Some(since)) if signup.arrived >= since => {}
+        Ok(_) => return SignupSource::Off,
+        Err(_) => return SignupSource::Later,
+    }
+    if !deps.people.serves(cx).await {
+        return SignupSource::Later;
+    }
+    match deps.people.create_from_source(cx, signup).await {
+        Ok(()) | Err(PeopleError::Invalid) => SignupSource::Done,
+        Err(PeopleError::Unavailable) => SignupSource::Later,
+    }
 }
 
 /// Hands one identified visitor over. While the CRM answers its intake decides and writes as
@@ -453,6 +633,10 @@ impl VisitorPeople for NoVisitorPeople {
 /// Directory (the CRM adopts it when it is back) and a sign-up waits: its eligibility is a CRM
 /// fact. The job calls it; tests call it directly.
 ///
+/// A sign-up the CRM names nobody for, or cannot decide on now, becomes a person when an
+/// administrator switched "Product sign-ups" on before `arrived`, the time of the sign-up. It
+/// still waits for a CRM that is off, whose rules may adopt the person later.
+///
 /// # Errors
 /// [`JobError::Snooze`] while the visitor must wait (a sign-up with the CRM off, the Directory not
 /// serving, or the purge fence set), [`JobError::Retryable`] when a store fails.
@@ -460,6 +644,7 @@ pub async fn hand_visitor_over(
     deps: &WebDeps,
     cx: &Ctx,
     visitor: VisitorIdentified,
+    arrived: Option<Timestamp>,
 ) -> Result<(), JobError> {
     let event_id = visitor.event_id;
     let hold = || JobError::Snooze(Duration::from_secs(60 * 60));
@@ -471,6 +656,18 @@ pub async fn hand_visitor_over(
         return Err(hold());
     }
     let (email, name, via) = (visitor.email.clone(), visitor.name.clone(), visitor.via);
+    let namespace = visitor.namespace.clone();
+    let signup = arrived
+        .filter(|_| via == IntakeVia::Signup)
+        .map(|arrived| SourceVisitor {
+            source: VisitorSource::ProductSignups,
+            namespace: &namespace,
+            email: &email,
+            name: name.as_deref(),
+            arrived,
+            first_touch: None,
+            last_touch: None,
+        });
     let outcome = match deps.web_intake.get() {
         Some(intake) => intake.visitor_identified(cx, visitor).await,
         // The CRM plugin is off.
@@ -478,8 +675,14 @@ pub async fn hand_visitor_over(
     };
     let result = match outcome {
         Err(CrmError::Disabled) => match via {
-            // The CRM cannot decide: a form needs no CRM fact; a sign-up does.
-            IntakeVia::Signup => Err(hold()),
+            // The CRM cannot decide: a form needs no CRM fact; a sign-up does. Its source does
+            // not, and the CRM still gets the sign-up when it is back.
+            IntakeVia::Signup => {
+                if let Some(signup) = &signup {
+                    signup_from_source(deps, cx, signup).await;
+                }
+                Err(hold())
+            }
             IntakeVia::Form => {
                 if deps.people.serves(cx).await {
                     match deps
@@ -513,6 +716,11 @@ pub async fn hand_visitor_over(
                     Err(PeopleError::Unavailable) => Err(JobError::retryable(
                         "the Directory could not record the source",
                     )),
+                }
+            } else if let (Some(signup), Ok(())) = (&signup, &done) {
+                match signup_from_source(deps, cx, signup).await {
+                    SignupSource::Off | SignupSource::Done => done,
+                    SignupSource::Later => Err(hold()),
                 }
             } else {
                 done

@@ -4,7 +4,9 @@
 
 use std::path::PathBuf;
 
-use wrapt_plugin_sdk::directory::{AttributeType, DirectoryEntity, DirectoryRule, ValueFormat};
+use wrapt_plugin_sdk::directory::{
+    AttributeType, CreatedRecord, DirectoryEntity, DirectoryRule, LawfulBasis, ValueFormat,
+};
 use wrapt_plugin_sdk::manifest::{self, Manifest, ManifestError};
 
 fn fixture(dir: &str, name: &str) -> PathBuf {
@@ -104,6 +106,89 @@ fn malformed_declarations_are_refused() {
         "directory-section-on-account",
     ] {
         assert_eq!(broken(name).0, DirectoryRule::Shape, "{name}");
+    }
+}
+
+/// A source says what it creates, what it starts keeping, why and on what basis: an administrator
+/// confirms these words before it is switched on.
+#[test]
+fn a_plugin_declares_creation_sources_with_their_statement() {
+    let m = good("directory-sources");
+    let [customers, contacts] = m.provides.directory.sources.as_slice() else {
+        panic!("two sources")
+    };
+    assert_eq!(customers.id, "acme-billing.paying_customers");
+    assert_eq!(customers.creates, CreatedRecord::Organization);
+    assert_eq!(customers.label, "Paying customers");
+    assert_eq!(customers.collects, ["Company name", "Company domain"]);
+    assert_eq!(customers.lawful_basis, LawfulBasis::LegitimateInterest);
+    assert_eq!(customers.data_class, "revenue");
+    assert!(customers.backfill);
+    assert_eq!(contacts.creates, CreatedRecord::Person);
+    assert!(
+        !contacts.backfill,
+        "adding earlier ones is offered only when declared"
+    );
+    // A source holds no values: the lock has no key for it.
+    assert!(m.provides.directory.key_types().is_empty());
+}
+
+/// Every source starts switched off; a manifest that names a default is refused by name, whatever
+/// the value.
+#[test]
+fn a_source_has_no_default() {
+    let (rule, text) = broken("directory-source-default");
+    assert_eq!(rule, DirectoryRule::SourceDefault, "{text}");
+    assert!(text.contains("acme-billing.paying_customers"), "{text}");
+}
+
+#[test]
+fn a_source_follows_the_rules_of_the_other_declarations() {
+    for (name, rule) in [
+        ("directory-foreign-source", DirectoryRule::Namespace),
+        ("directory-source-on-service", DirectoryRule::Tier),
+        (
+            "directory-source-class-not-requested",
+            DirectoryRule::DataClass,
+        ),
+        ("directory-source-blank-description", DirectoryRule::Shape),
+        ("directory-source-collects-nothing", DirectoryRule::Shape),
+    ] {
+        let (found, text) = broken(name);
+        assert_eq!(found, rule, "{name}: {text}");
+    }
+    for name in [
+        "directory-source-unknown-basis",
+        "directory-source-without-purpose",
+        "directory-source-without-class",
+        "directory-source-creates-accounts",
+    ] {
+        manifest::read(fixture("bad", name)).expect_err(name);
+    }
+}
+
+/// The version of a statement changes with every word an administrator confirms, and not with
+/// the name of the switch.
+#[test]
+fn the_statement_version_covers_what_is_confirmed() {
+    let source = good("directory-sources").provides.directory.sources[0].clone();
+    let version = source.statement_version();
+    assert_eq!(version.len(), 32);
+    let mut relabelled = source.clone();
+    relabelled.label = "Customers who pay".to_owned();
+    assert_eq!(relabelled.statement_version(), version);
+    let changes: [fn(&mut wrapt_plugin_sdk::directory::CreationSource); 6] = [
+        |s| s.creates = CreatedRecord::Person,
+        |s| s.description.push('.'),
+        |s| s.collects.push("Country".to_owned()),
+        |s| s.purpose.push('.'),
+        |s| s.lawful_basis = LawfulBasis::Consent,
+        |s| s.data_class = "crm.pii".to_owned(),
+    ];
+    for change in changes {
+        let mut other = source.clone();
+        change(&mut other);
+        assert_ne!(other.statement_version(), version, "{other:?}");
     }
 }
 

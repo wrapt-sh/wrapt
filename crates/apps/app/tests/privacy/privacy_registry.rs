@@ -305,7 +305,7 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
     }
     // The RoPA (what `wrapt admin privacy ropa` renders) mentions every module.
     let admin = session_cx(&t, MAYA, Role::Admin, 60);
-    let ropa = t.app.platform.privacy.ropa(&admin).unwrap();
+    let ropa = t.app.platform.privacy.ropa(&admin).await.unwrap();
     let text = serde_json::to_string(&ropa).unwrap();
     for entry in registry.entries() {
         assert!(

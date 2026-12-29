@@ -6544,6 +6544,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/directory/backfills/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** How far a back-fill is. Administrators only, in their own session. */
+    get: operations['directory_backfill'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/directory/sources': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The creation sources of the installed plugins, each with what it creates and collects, why, on
+     *     what legal basis, and whether it is switched on. Administrators only, in their own session.
+     */
+    get: operations['directory_sources'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/directory/sources/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Switches a creation source on or off. Administrators only, in their own session: never an
+     *     agent, a service account or an access token. Switching on takes the `statement_version` that
+     *     was shown; 409 with the `reason` `statement_changed` when it is not the current one, or
+     *     `plugin_not_enabled`. It affects what arrives from then on. Switching off deletes nothing.
+     *     `If-Match` with the source's `version` is required (428 without it, 412 when it is stale).
+     */
+    patch: operations['directory_source_set'];
+    trace?: never;
+  };
+  '/api/v1/directory/sources/{id}:backfill': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Starts adding the earlier records of a source, in the background. Takes the token of a preview
+     *     the same administrator asked for in the last 15 minutes. 409 with the `reason`
+     *     `preview_expired`, `backfill_running`, `source_off` or `plugin_not_enabled`.
+     */
+    post: operations['directory_source_backfill'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/directory/sources/{id}:previewBackfill': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Counts what adding the earlier records of a source would do: how many would be created, and
+     *     how many are skipped and why. Nothing is created. Administrators only, in their own session.
+     *     409 with the `reason` `source_off`, `plugin_not_enabled` or `backfill_unsupported`.
+     */
+    post: operations['directory_source_preview_backfill'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/directory/{ref}': {
     parameters: {
       query?: never;
@@ -20111,6 +20213,105 @@ export interface components {
       /** @description The value; `null` when the reader does not hold its data class. */
       value?: unknown;
     };
+    /** @description A back-fill that was started. */
+    DirectoryBackfill: {
+      /**
+       * Format: int64
+       * @description How many people or organizations were created.
+       */
+      created: number;
+      /**
+       * Format: int64
+       * @description How many were looked at so far.
+       */
+      done: number;
+      /**
+       * Format: int64
+       * @description How many were skipped because the person was erased.
+       */
+      erased: number;
+      /**
+       * Format: int64
+       * @description How many had an address or a domain that is never added, are gone since the preview, or
+       *     could not be added.
+       */
+      excluded: number;
+      finished_at?: components['schemas']['Timestamp'] | null;
+      /**
+       * Format: uuid
+       * @description Its id, the token it was started with.
+       */
+      id: string;
+      /**
+       * Format: int64
+       * @description How many were known already.
+       */
+      known: number;
+      /**
+       * Format: uuid
+       * @description Who started it.
+       */
+      requested_by: string;
+      /** @description The source. */
+      source: string;
+      started_at?: components['schemas']['Timestamp'] | null;
+      /** @description Where it is. */
+      state: components['schemas']['DirectoryBackfillState'];
+      /**
+       * Format: int64
+       * @description How many records the preview counted.
+       */
+      total: number;
+    };
+    /** @description What adding the earlier records of a source would do now. */
+    DirectoryBackfillPreview: {
+      /**
+       * Format: int64
+       * @description How many people or organizations would be created.
+       */
+      eligible: number;
+      /**
+       * Format: int64
+       * @description How many are skipped because the person was erased.
+       */
+      erased: number;
+      /**
+       * Format: int64
+       * @description How many have an address or a domain that is never added: free mail for an organization,
+       *     disposable, internal and ignored domains.
+       */
+      excluded: number;
+      /** @description Until when the token works: 15 minutes. */
+      expires_at: components['schemas']['Timestamp'];
+      /**
+       * Format: int64
+       * @description How many are known already.
+       */
+      known: number;
+      /**
+       * Format: int64
+       * @description How many are older than the plugin keeps its data.
+       */
+      outside_retention: number;
+      /**
+       * Format: uuid
+       * @description Starts exactly this back-fill, once, for the administrator who asked.
+       */
+      preview_token: string;
+    };
+    /** @description The preview to start. */
+    DirectoryBackfillStart: {
+      /**
+       * Format: uuid
+       * @description The `preview_token` of the preview the administrator saw.
+       */
+      preview_token: string;
+    };
+    /**
+     * @description What became of a back-fill.
+     * @enum {string}
+     */
+    DirectoryBackfillState: 'running' | 'finished' | 'stopped' | 'failed';
     /** @description A possible duplicate (administrators only). */
     DirectoryCandidate: {
       /** @description Why it is a candidate: `same_organization_and_name`, `same_email_match_key`, `same_name`. */
@@ -20124,6 +20325,61 @@ export interface components {
     DirectoryCandidates: {
       /** @description At most 20. */
       candidates: components['schemas']['DirectoryCandidate'][];
+    };
+    /** @description A source from which a plugin can create people or organizations, with its switch. */
+    DirectoryCreationSource: {
+      /** @description Whether the records that existed before can be added too. */
+      backfill: boolean;
+      changed_at?: components['schemas']['Timestamp'] | null;
+      /**
+       * Format: uuid
+       * @description Who changed the switch last.
+       */
+      changed_by?: string | null;
+      /** @description The data it starts to keep. */
+      collects: string[];
+      /** @description What it creates. */
+      creates: components['schemas']['DirectorySourceCreates'];
+      /** @description The data class of the records only this source knows. */
+      data_class: string;
+      /** @description Which records it creates. */
+      description: string;
+      /** @description The position of the switch. */
+      enabled: boolean;
+      /** @description `<plugin>.<name>`. */
+      id: string;
+      /** @description The name of the switch. */
+      label: string;
+      last_backfill?: components['schemas']['DirectoryBackfill'] | null;
+      /** @description The legal basis. */
+      lawful_basis: components['schemas']['DirectorySourceBasis'];
+      /** @description The plugin that declares it. */
+      plugin: string;
+      /** @description The plugin's display name. */
+      plugin_name: string;
+      /** @description What the data is for. */
+      purpose: string;
+      /** @description Whether it creates records now. */
+      state: components['schemas']['DirectorySourceState'];
+      /** @description The version of this statement, which switching on confirms. */
+      statement_version: string;
+      /**
+       * Format: int64
+       * @description The version of the switch, for `If-Match`.
+       */
+      version: number;
+    };
+    /** @description The new position of a switch. */
+    DirectoryCreationSourcePatch: {
+      /** @description On or off. */
+      enabled: boolean;
+      /** @description The `statement_version` the administrator confirmed. Required to switch on. */
+      statement_version?: string | null;
+    };
+    /** @description Every creation source of the installed plugins. */
+    DirectoryCreationSources: {
+      /** @description The sources, by plugin. */
+      items: components['schemas']['DirectoryCreationSource'][];
     };
     /** @description A plugin's own fields on a record. */
     DirectoryFields: {
@@ -20460,6 +20716,21 @@ export interface components {
       /** @description The plugin's state. */
       state: string;
     };
+    /**
+     * @description The legal basis of keeping what a source collects.
+     * @enum {string}
+     */
+    DirectorySourceBasis: 'contract' | 'legitimate_interest' | 'legal_obligation' | 'consent';
+    /**
+     * @description What a source creates.
+     * @enum {string}
+     */
+    DirectorySourceCreates: 'person' | 'organization';
+    /**
+     * @description Whether a source creates records now.
+     * @enum {string}
+     */
+    DirectorySourceState: 'off' | 'on' | 'needs_confirmation' | 'unavailable';
     /** @description The body of `POST /directory/{ref}:unmerge`. */
     DirectoryUnmergeBody: {
       /**
@@ -32601,9 +32872,36 @@ export interface components {
     Role: 'admin' | 'member' | 'guest';
     /** @description The Record of Processing Activities. */
     Ropa: {
+      /** @description The activities an administrator switches on and off, whether they run now or not. */
+      activities: components['schemas']['RopaActivity'][];
       /** @description One block per registered module, ordered by name. */
       modules: components['schemas']['RopaModule'][];
     };
+    /** @description An activity that starts to keep personal data only once an administrator switched it on. */
+    RopaActivity: {
+      /** @description The data it starts to keep. */
+      data: string[];
+      /** @description The grant class that gates it. */
+      grant_class?: string | null;
+      /** @description The id of its switch. */
+      id: string;
+      /** @description Its name. */
+      label: string;
+      /** @description The legal basis. */
+      legal_basis: string;
+      /** @description The module it belongs to. */
+      module: string;
+      /** @description The purpose. */
+      purpose: string;
+      since?: components['schemas']['Timestamp'] | null;
+      /** @description Whether it runs now. */
+      state: components['schemas']['RopaActivityState'];
+    };
+    /**
+     * @description Whether an activity runs now.
+     * @enum {string}
+     */
+    RopaActivityState: 'off' | 'on' | 'needs_confirmation' | 'unavailable';
     /** @description A category in the RoPA. */
     RopaCategory: {
       /** @description The ADR-0019 category name. */
@@ -54320,6 +54618,134 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['QueryResult_DealCard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_backfill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The back-fill's id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The back-fill */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryBackfill'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_sources: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sources */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryCreationSources'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_source_set: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The version of the source, `"3"`. */
+        'If-Match'?: string | null;
+      };
+      path: {
+        /** @description The source, `<plugin>.<name>`. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/merge-patch+json': components['schemas']['DirectoryCreationSourcePatch'];
+      };
+    };
+    responses: {
+      /** @description The source */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryCreationSource'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_source_backfill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The source, `<plugin>.<name>`. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DirectoryBackfillStart'];
+      };
+    };
+    responses: {
+      /** @description The back-fill that was started */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryBackfill'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  directory_source_preview_backfill: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The source, `<plugin>.<name>`. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The numbers and the token that starts it */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DirectoryBackfillPreview'];
         };
       };
       default: components['responses']['Problem'];

@@ -111,7 +111,8 @@ const ROPA: &str = r#"{"modules":[
    "not_personal":["mail.template"],
    "retention":[{"rule":"mail.message","category":"contact","data":"sent messages","default":"90 days","enforcement":"job: mail.purge","overridable":false,"hold_exempt_reason":null}]},
   {"module":"settings","phase":"source","has_handler":false,"no_handler_reason":"actor ids only",
-   "categories":[],"not_personal":[],"retention":[]}]}"#;
+   "categories":[],"not_personal":[],"retention":[]}],
+  "activities":[{"id":"mail.guests","module":"mail","label":"Mail guests","purpose":"Know who writes","legal_basis":"legitimate_interest","data":["Email","Name"],"grant_class":"crm.pii","state":"off","since":null}]}"#;
 
 #[tokio::test]
 async fn privacy_ropa_renders_markdown_by_default() {
@@ -147,6 +148,12 @@ async fn privacy_ropa_renders_markdown_by_default() {
     assert!(
         text.contains(
             "| mail.message | contact | sent messages | 90 days | job: mail.purge | no |"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "| Mail guests | mail | Know who writes | legitimate_interest | `Email`, `Name` | crm.pii | off |"
         ),
         "{text}"
     );

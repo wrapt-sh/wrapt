@@ -4,6 +4,9 @@
 //! the way the composition root issues the delegations.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod http;
+pub mod sources;
+
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
@@ -24,6 +27,8 @@ pub const CALLER: Schema = Schema::new("crm");
 pub struct Fx {
     pub test: TestDb,
     pub user: Uuid,
+    /// A second user, for what one administrator may not do with another's request.
+    pub other_admin: Uuid,
     pub project: Uuid,
     pub cx: Ctx,
 }
@@ -32,12 +37,21 @@ impl Fx {
     pub async fn new() -> Self {
         let test = TestDb::new().await.unwrap();
         let user = Uuid::now_v7();
+        let other_admin = Uuid::now_v7();
         let project = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO identity.\"user\" (id, email, handle, display_name, role, status, created_at, updated_at) \
              VALUES ($1, 'fx-admin@fixture.example', '@fxadmin', 'Fx Admin', 'member', 'active', now(), now())",
         )
         .bind(user)
+        .execute(test.admin())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO identity.\"user\" (id, email, handle, display_name, role, status, created_at, updated_at) \
+             VALUES ($1, 'fx-other@fixture.example', '@fxother', 'Fx Other', 'admin', 'active', now(), now())",
+        )
+        .bind(other_admin)
         .execute(test.admin())
         .await
         .unwrap();
@@ -55,6 +69,7 @@ impl Fx {
         Self {
             test,
             user,
+            other_admin,
             project,
             cx,
         }

@@ -6,8 +6,8 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use wrapt_ai_api::AiService;
 use wrapt_core::id::UserId;
-use wrapt_core::{Clock, Ctx};
-use wrapt_crm_api::{CrmService, MatchRequest, Matches, MeetingFeed};
+use wrapt_core::{Clock, Ctx, Timestamp};
+use wrapt_crm_api::{CrmService, MatchRequest, Matches, MeetingFeed, Participant};
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_files_api::FilesService;
@@ -300,6 +300,47 @@ pub trait ParticipantDirectory: Send + Sync {
     ) -> Result<(), DirectoryLinkError> {
         Ok(())
     }
+
+    /// Creates the people of the guests no rule creates, while an administrator has the source
+    /// "Meeting guests" on and for a meeting that starts after it was switched on (ADR-0126
+    /// section 6). Never the workspace's own, service or disposable domains, an erased address
+    /// or a meeting overridden to nobody. Somebody known gains nothing. While the source is off
+    /// nothing is read. Idempotent. The default does nothing.
+    ///
+    /// # Errors
+    /// [`DirectoryLinkError`].
+    async fn create_guests(
+        &self,
+        _cx: &Ctx,
+        _meeting: &GuestMeeting,
+    ) -> Result<(), DirectoryLinkError> {
+        Ok(())
+    }
+
+    /// Ends what the source wrote about an address that no meeting it takes keeps any more
+    /// ([`kept_guests`](crate::kept_guests)); returns how many statements ended. What Meetings
+    /// said by another rule and what other plugins say stay, and so does the person. Works while
+    /// Meetings is off. The default does nothing.
+    ///
+    /// # Errors
+    /// [`DirectoryLinkError`]; nothing ends for a meeting that could not be read.
+    async fn end_unkept_guests(&self, _cx: &Ctx) -> Result<u64, DirectoryLinkError> {
+        Ok(0)
+    }
+}
+
+/// A matched meeting whose guests a creation source may make people of: never a private or a
+/// recruiting one, nor one that was cancelled or is to be left alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GuestMeeting {
+    /// The key, `M-n`.
+    pub meeting_ref: String,
+    /// The meeting's project (ADR-0112).
+    pub project: Option<uuid::Uuid>,
+    /// When it starts.
+    pub start: Timestamp,
+    /// Its external participants with an address.
+    pub guests: Vec<Participant>,
 }
 
 /// What [`ParticipantDirectory::link`] found.

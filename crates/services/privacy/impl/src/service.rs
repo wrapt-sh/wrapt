@@ -11,7 +11,7 @@ use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_graph::Graph;
 use wrapt_jobs::{Jobs, WeakJobs};
-use wrapt_privacy_api::{PrivacyRegistry, SubjectResolver};
+use wrapt_privacy_api::{ActivitySource, PrivacyRegistry, SubjectResolver};
 
 use crate::SCHEMA;
 use crate::error::{AdminResult, PrivacyAdminError};
@@ -75,6 +75,8 @@ pub(crate) struct Core {
     pub(crate) jobs: OnceLock<WeakJobs>,
     // The admins to alert; bound by the composition root, absent in a bare service.
     pub(crate) admins: OnceLock<Arc<dyn AdminDirectory>>,
+    // The activities an administrator switches; bound by the composition root.
+    pub(crate) activities: OnceLock<Arc<dyn ActivitySource>>,
     pub(crate) metrics: PrivacyMetrics,
 }
 
@@ -114,6 +116,7 @@ impl Privacy {
             resolvers,
             jobs: OnceLock::new(),
             admins: OnceLock::new(),
+            activities: OnceLock::new(),
             metrics: PrivacyMetrics::default(),
         }))
     }
@@ -144,6 +147,12 @@ impl Privacy {
     /// one the alerts carry no recipients. Later calls leave the first binding in place.
     pub fn bind_admins(&self, admins: Arc<dyn AdminDirectory>) {
         let _ = self.0.admins.set(admins);
+    }
+
+    /// Binds who knows the activities that the Record of Processing Activities lists with their
+    /// switch. Later calls leave the first binding in place.
+    pub fn bind_activities(&self, activities: Arc<dyn ActivitySource>) {
+        let _ = self.0.activities.set(activities);
     }
 
     /// The active admins; empty before [`bind_admins`](Self::bind_admins).

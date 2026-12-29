@@ -21,21 +21,23 @@ use async_trait::async_trait;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 use wrapt_authz::{Action, AuthzError, Resource, Visibility, require};
-use wrapt_core::Ctx;
 use wrapt_core::actor::ActorKind;
 use wrapt_core::principal::PrincipalKind;
+use wrapt_core::{Ctx, Timestamp};
 use wrapt_crm_api::{CompanyResolution, MAX_COMPANY_BRIEFS, MatchRule};
 use wrapt_directory_api::{
-    DirectoryError, DirectoryResolver, EntityLookup, Organization, ProjectFilter,
+    DirectoryError, DirectoryResolver, EntityLookup, Organization, ProjectFilter, SourceArrival,
 };
-use wrapt_revenue::{AccountCompany, CompanyDirectory, CompanyInfo};
+use wrapt_revenue::{AccountCompany, CompanyDirectory, CompanyInfo, PayingCustomer};
 use wrapt_revenue_api::RevenueError;
 
 use super::directory::{CACHE, CrmDirectory, normal};
 use crate::Platform;
+use crate::modules::directory::creation::Creator;
 use crate::modules::directory::resolve::{
     crm_company_resolution, crm_project_in, lookup, resolver,
 };
+use crate::modules::directory::sources::{PAYING_CUSTOMERS, paying_request};
 use crate::modules::directory::{DirectoryGate, gate};
 
 /// The page size of the company listing behind the name search.
@@ -292,6 +294,8 @@ impl CompanyDirectory for DirectoryCompanies {
 /// The production `CompanyDirectory`: the Directory while it serves the caller, else the CRM's.
 pub(crate) struct SwitchingCompanies {
     gate: DirectoryGate,
+    /// Revenue's own delegated writer, for its creation source.
+    creator: Creator,
     directory: DirectoryCompanies,
     crm: CrmDirectory,
 }
@@ -300,6 +304,7 @@ impl SwitchingCompanies {
     pub(crate) fn new(p: &Platform) -> Self {
         Self {
             gate: gate(p),
+            creator: Creator::new(p, "revenue", wrapt_revenue::SCHEMA),
             directory: DirectoryCompanies::new(p),
             crm: CrmDirectory::new(p),
         }
@@ -369,6 +374,72 @@ impl CompanyDirectory for SwitchingCompanies {
             self.directory.account_company(cx, account_ref).await
         } else {
             Ok(AccountCompany::Projection)
+        }
+    }
+
+    // The Directory alone knows these, whether its copy of the CRM's rows is complete or not.
+    async fn made_from_paying(
+        &self,
+        cx: &Ctx,
+        project: Option<Uuid>,
+        domain: &str,
+    ) -> Result<Option<CompanyInfo>, RevenueError> {
+        let failed = |e: DirectoryError| DirectoryCompanies::failure(&e);
+        let project = self
+            .creator
+            .source_project(cx, project)
+            .await
+            .map_err(failed)?;
+        let Some(found) = self
+            .directory
+            .reads
+            .resolve_organization_for(cx, project, domain, "revenue")
+            .await
+            .map_err(failed)?
+            .organization
+        else {
+            return Ok(None);
+        };
+        let made = self
+            .creator
+            .source_made(cx, &[found.id])
+            .await
+            .map_err(failed)?;
+        Ok(made.contains_key(&found.id).then(|| CompanyInfo {
+            id: found.id,
+            key: format!("{}-{}", wrapt_crm_api::COMPANY, found.number),
+            name: found.name,
+        }))
+    }
+
+    async fn create_paying(
+        &self,
+        cx: &Ctx,
+        customer: &PayingCustomer,
+        since: Timestamp,
+    ) -> Result<bool, RevenueError> {
+        let failed = |e: DirectoryError| DirectoryCompanies::failure(&e);
+        let on = self
+            .creator
+            .source_on_since(cx, PAYING_CUSTOMERS)
+            .await
+            .map_err(failed)?;
+        // A Directory that does not serve yet could make a second organization of one the CRM
+        // knows: the next run asks again.
+        if on.is_none_or(|on| since < on) || !self.gate.serves(cx).await {
+            return Ok(false);
+        }
+        let project = self
+            .creator
+            .source_project(cx, customer.project)
+            .await
+            .map_err(failed)?;
+        let request = paying_request(customer, project, SourceArrival::At(since));
+        match self.creator.ensure_organization(cx, &request).await {
+            Ok(done) => Ok(done.organization.is_some()),
+            // A domain that is none is nobody's.
+            Err(DirectoryError::Invalid(_)) => Ok(false),
+            Err(e) => Err(failed(e)),
         }
     }
 }

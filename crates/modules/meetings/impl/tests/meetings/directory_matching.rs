@@ -256,3 +256,52 @@ async fn people_the_crm_matched_record_meetings_as_a_source() {
         "the CRM matched, not the Directory"
     );
 }
+
+/// The guests of a matched meeting are offered to the Directory's creation source once the match
+/// is stored: the external ones with the meeting's key and start, never those of a private
+/// meeting, and a failure there costs the match nothing.
+#[tokio::test]
+async fn the_guests_of_a_matched_meeting_are_offered_after_the_match_is_stored() {
+    let f = Fx::new().await;
+    f.crm.answer(Ok(matches(&[NORTHWIND])));
+    f.directory.refuse_guests(DirectoryLinkError::Unavailable);
+    f.cal(&future("evt1").with_attendees(attendees(&["sam@stranger.example"])))
+        .await;
+    let id = f.live_meetings().await[0];
+    assert_eq!(crm_state(&f, id).await, "matched");
+    assert_eq!(companies(&f, id).await.len(), 1);
+    f.clock.advance(jiff::SignedDuration::from_mins(30));
+    f.drain_jobs_now().await;
+    let offered = f.directory.offered();
+    assert_eq!(offered.len(), 2, "asked again after the failure");
+    assert_eq!(offered[0], offered[1]);
+    let key = text(
+        &f,
+        "SELECT 'M-' || number FROM meetings.meeting WHERE id = $1",
+        id,
+    )
+    .await;
+    assert_eq!(offered[0].meeting_ref, key);
+    assert_eq!(offered[0].start, FUT_START.parse().unwrap());
+    let guests: Vec<&str> = offered[0].guests.iter().map(|g| g.email.as_str()).collect();
+    assert_eq!(guests, ["pat@northwind.example", "sam@stranger.example"]);
+
+    // The owner makes it private: the match runs again and offers nobody.
+    sqlx::query("UPDATE meetings.meeting SET privacy = 'private', privacy_manual = true")
+        .execute(f.test.admin())
+        .await
+        .unwrap();
+    f.enqueue(wrapt_meetings::CRM_MATCH_KIND, json!({"meeting_id": id}))
+        .await;
+    f.drain_jobs_now().await;
+    assert_eq!(f.directory.offered().len(), 2);
+}
+
+/// Without an answer about the meeting nobody is offered: it was not matched.
+#[tokio::test]
+async fn a_meeting_that_waits_for_the_crm_offers_no_guests() {
+    let f = Fx::new().await;
+    f.availability.set_crm(false);
+    f.cal(&future("evt1").with_attendees(attendees(&[]))).await;
+    assert!(f.directory.offered().is_empty());
+}

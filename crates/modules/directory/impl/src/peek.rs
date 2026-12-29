@@ -1306,7 +1306,11 @@ impl Reader {
             }
         }
         evidence.remove(&e.id);
-        let ids: Vec<Uuid> = evidence.keys().copied().collect();
+        // A record only a creation source made is no candidate: it is nobody's duplicate until a
+        // plugin creates it, and then it becomes that record.
+        let mut ids: Vec<Uuid> = evidence.keys().copied().collect();
+        let made = crate::creation::source_made_of(c, &ids).await?;
+        ids.retain(|id| !made.contains_key(id));
         let mut rows: Vec<Entity> = entities_by_ids(c, &ids)
             .await?
             .into_iter()

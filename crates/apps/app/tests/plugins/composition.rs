@@ -419,6 +419,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "crm.signals_daily",
             "crm.signals_reconcile",
             "directory.drift_check",
+            "directory.source_backfill",
             "events.activity_project_backfill",
             "events.partitions",
             "events.processed_event.purge",

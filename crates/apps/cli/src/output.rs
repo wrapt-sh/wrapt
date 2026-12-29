@@ -304,7 +304,7 @@ fn md_table(headers: &[&str], rows: &[Vec<String>]) -> String {
 
 /// The Record of Processing Activities as Markdown: one section per module with its data
 /// categories (purpose, legal basis, grant class, stores) and a retention table (default and
-/// enforcement).
+/// enforcement), then the activities an administrator switches on and off.
 pub(crate) fn ropa_markdown(value: &Value) -> String {
     let mut out = String::from("# Record of Processing Activities\n");
     let modules = value
@@ -393,6 +393,42 @@ pub(crate) fn ropa_markdown(value: &Value) -> String {
                 &rows,
             ));
         }
+    }
+    let activities = value
+        .get("activities")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    if !activities.is_empty() {
+        out.push_str("\n## Activities with a switch\n\n");
+        let rows: Vec<Vec<String>> = activities
+            .iter()
+            .map(|a| {
+                [
+                    "label",
+                    "module",
+                    "purpose",
+                    "legal_basis",
+                    "data",
+                    "grant_class",
+                    "state",
+                ]
+                .iter()
+                .map(|k| md_cell(a.get(*k)))
+                .collect()
+            })
+            .collect();
+        out.push_str(&md_table(
+            &[
+                "Activity",
+                "Module",
+                "Purpose",
+                "Legal basis",
+                "Data",
+                "Grant class",
+                "State",
+            ],
+            &rows,
+        ));
     }
     out
 }

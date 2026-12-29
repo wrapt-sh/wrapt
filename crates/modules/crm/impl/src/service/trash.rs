@@ -20,13 +20,14 @@
 //! 3. checks eligibility in its own statement, so its READ COMMITTED snapshot sees every writer
 //!    that committed before the locks were granted (one statement with `FOR UPDATE` would keep
 //!    the snapshot from before the wait);
-//! 4. purges the graph and deletes.
+//! 4. deletes, then purges the graph entity unless another plugin still asserts the company.
 //!
 //! A deadlock with another writer is retried by `in_tx_exempt`.
 
 use uuid::Uuid;
 use wrapt_core::{Ctx, Timestamp};
 use wrapt_crm_api::{CrmError, TrashPurged};
+use wrapt_graph::GraphError;
 
 use super::{Failure, MERGE_ERASURE_LOCK, Service, in_tx_exempt, unavailable};
 use crate::directory::mirror;
@@ -265,7 +266,6 @@ impl Service {
         if !eligible {
             return Ok(false);
         }
-        self.deps.graph.purge(tx, id).await?;
         // The companies merged into this one are deleted with it; the Directory drops them too.
         let mut gone: Vec<Uuid> = vec![id];
         if matches!(kind, Kind::Company) {
@@ -285,8 +285,21 @@ impl Service {
         for sql in deletes {
             sqlx::query(*sql).bind(id).execute(&mut **tx).await?;
         }
-        if matches!(kind, Kind::Company) {
+        // A company another plugin still asserts stays in the Directory with its graph entity
+        // (ADR-0126 section 10); any other one, and every deal, leaves the graph.
+        let kept = if matches!(kind, Kind::Company) {
             mirror::purge_entities(tx, self.dir(), &gone).await?;
+            !mirror::present(tx, self.dir(), &[id]).await?.is_empty()
+        } else {
+            false
+        };
+        if !kept {
+            // An organization the Directory kept until now is still active in the graph.
+            match self.deps.graph.delete(tx, id).await {
+                Ok(()) | Err(GraphError::InvalidState(_)) => {}
+                Err(e) => return Err(e.into()),
+            }
+            self.deps.graph.purge(tx, id).await?;
         }
         Ok(true)
     }

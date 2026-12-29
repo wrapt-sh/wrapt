@@ -13,8 +13,8 @@ use n1_check::{fixture, n1_startup_check};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Executor, query, query_scalar};
 use uuid::Uuid;
-use wrapt_db::Schema;
 use wrapt_db::migrate::{MigrationOrder, MigrationPlan, MigratorSpec, run_all};
+use wrapt_db::{Schema, Tx};
 use wrapt_testkit::{TestDb, workspace_plan};
 
 /// The schema of the test-only expand migration and its (far future) version.
@@ -351,6 +351,269 @@ async fn the_previous_releases_merge_record_statements_run_against_the_undo_colu
     }
     let problems = n1_startup_check(t.db().pool(), &fixture()).await;
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// The `directory.organization` statements of the previous release (before `trashed_by`), frozen
+/// verbatim with their parameters filled in: the mirror's upsert, the purge's survival rule, and
+/// the reads of what a plugin asserts. Never regenerate; a later release adds its own frozen copy.
+const N1_ORGANIZATION_STATEMENTS: &[&str] = &[
+    "INSERT INTO directory.organization AS t (id, number, project_id, version, visibility, \
+     acl_principals, data_class, created_at, updated_at, created_by, updated_by, created_via, \
+     updated_via, archived_at, deleted_at, name, website, status, merged_into, sources) \
+     VALUES ('00000000-0000-7000-8000-0000000000b1'::uuid, 990001, '{project}'::uuid, 1, 'org', '{}'::uuid[], NULL, now(), now(), '{user}'::uuid, '{user}'::uuid, '{}'::jsonb, '{}'::jsonb, NULL, NULL, 'Alpha', NULL, 'active', \
+             NULL, ARRAY['crm'::text]) \
+     ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, project_id = EXCLUDED.project_id, \
+       version = EXCLUDED.version, visibility = EXCLUDED.visibility, \
+       acl_principals = EXCLUDED.acl_principals, data_class = EXCLUDED.data_class, \
+       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, \
+       created_by = EXCLUDED.created_by, updated_by = EXCLUDED.updated_by, \
+       created_via = EXCLUDED.created_via, updated_via = EXCLUDED.updated_via, \
+       archived_at = EXCLUDED.archived_at, deleted_at = EXCLUDED.deleted_at, \
+       name = EXCLUDED.name, website = EXCLUDED.website, status = EXCLUDED.status, \
+       merged_into = EXCLUDED.merged_into, \
+       sources = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(array_append(t.sources, 'crm'::text)) s) \
+     WHERE (t.number, t.project_id, t.version, t.visibility, t.acl_principals, t.data_class, \
+            t.created_at, t.updated_at, t.created_by, t.updated_by, t.created_via, \
+            t.updated_via, t.archived_at, t.deleted_at, t.name, t.website, t.status, t.merged_into) \
+           IS DISTINCT FROM \
+           (EXCLUDED.number, EXCLUDED.project_id, EXCLUDED.version, EXCLUDED.visibility, \
+            EXCLUDED.acl_principals, EXCLUDED.data_class, EXCLUDED.created_at, \
+            EXCLUDED.updated_at, EXCLUDED.created_by, EXCLUDED.updated_by, \
+            EXCLUDED.created_via, EXCLUDED.updated_via, EXCLUDED.archived_at, \
+            EXCLUDED.deleted_at, EXCLUDED.name, EXCLUDED.website, EXCLUDED.status, \
+            EXCLUDED.merged_into) \
+        OR NOT ('crm'::text = ANY(t.sources)) \
+     RETURNING 1",
+    "UPDATE directory.organization SET sources = array_remove(sources, 'crm') \
+     WHERE 'crm' = ANY(sources) RETURNING id, cardinality(sources) AS left_over",
+    "SELECT id FROM directory.person \
+       WHERE id = ANY('{00000000-0000-7000-8000-0000000000b1}'::uuid[]) AND 'crm' = ANY(sources) \
+     UNION SELECT id FROM directory.organization \
+       WHERE id = ANY('{00000000-0000-7000-8000-0000000000b1}'::uuid[]) AND 'crm' = ANY(sources) \
+     UNION SELECT id FROM directory.account \
+       WHERE id = ANY('{00000000-0000-7000-8000-0000000000b1}'::uuid[]) AND 'crm' = ANY(sources)",
+    "SELECT EXISTS (SELECT 1 FROM directory.organization WHERE 'crm' = ANY(sources))",
+];
+
+#[tokio::test]
+async fn the_previous_releases_organization_statements_run_against_trashed_by() {
+    let t = TestDb::new().await.unwrap();
+    // The expand: one column the previous release never writes, empty by default.
+    let (ty, nullable, default): (String, String, Option<String>) = sqlx::query_as(
+        "SELECT data_type, is_nullable, column_default FROM information_schema.columns \
+         WHERE table_schema = 'directory' AND table_name = 'organization' \
+         AND column_name = 'trashed_by'",
+    )
+    .fetch_one(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        (ty.as_str(), nullable.as_str(), default.as_deref()),
+        ("ARRAY", "NO", Some("'{}'::text[]"))
+    );
+    run_as_directory(&t, N1_ORGANIZATION_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// The `directory.person` upsert of the previous release (before `creation_source`), frozen verbatim
+/// with its parameters filled in, and what its adoption and purge run. The organization's are in
+/// [`N1_ORGANIZATION_STATEMENTS`]. Never regenerate; a later release adds its own frozen copy.
+const N1_CREATED_RECORD_STATEMENTS: &[&str] = &[
+    "INSERT INTO directory.person AS t (id, number, project_id, version, visibility, \
+     acl_principals, data_class, created_at, updated_at, created_by, updated_by, created_via, \
+     updated_via, archived_at, deleted_at, display_name, status, merged_into, sources) \
+     VALUES ('00000000-0000-7000-8000-0000000000a1'::uuid, 990001, '{project}'::uuid, 1, 'org', '{}'::uuid[], NULL, now(), now(), '{user}'::uuid, '{user}'::uuid, '{}'::jsonb, '{}'::jsonb, NULL, NULL, 'Una Fixture', 'active', NULL, \
+             ARRAY['crm'::text]) \
+     ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, project_id = EXCLUDED.project_id, \
+       version = EXCLUDED.version, visibility = EXCLUDED.visibility, \
+       acl_principals = EXCLUDED.acl_principals, data_class = EXCLUDED.data_class, \
+       created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, \
+       created_by = EXCLUDED.created_by, updated_by = EXCLUDED.updated_by, \
+       created_via = EXCLUDED.created_via, updated_via = EXCLUDED.updated_via, \
+       archived_at = EXCLUDED.archived_at, deleted_at = EXCLUDED.deleted_at, \
+       display_name = EXCLUDED.display_name, status = EXCLUDED.status, \
+       merged_into = EXCLUDED.merged_into, \
+       sources = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(array_append(t.sources, 'crm'::text)) s) \
+     WHERE (t.number, t.project_id, t.version, t.visibility, t.acl_principals, t.data_class, \
+            t.created_at, t.updated_at, t.created_by, t.updated_by, t.created_via, \
+            t.updated_via, t.archived_at, t.deleted_at, t.display_name, t.status, t.merged_into) \
+           IS DISTINCT FROM \
+           (EXCLUDED.number, EXCLUDED.project_id, EXCLUDED.version, EXCLUDED.visibility, \
+            EXCLUDED.acl_principals, EXCLUDED.data_class, EXCLUDED.created_at, \
+            EXCLUDED.updated_at, EXCLUDED.created_by, EXCLUDED.updated_by, \
+            EXCLUDED.created_via, EXCLUDED.updated_via, EXCLUDED.archived_at, \
+            EXCLUDED.deleted_at, EXCLUDED.display_name, EXCLUDED.status, EXCLUDED.merged_into) \
+        OR NOT ('crm'::text = ANY(t.sources)) \
+     RETURNING 1",
+    "UPDATE directory.person SET sources = array_remove(sources, 'crm') \
+     WHERE 'crm' = ANY(sources) RETURNING id, cardinality(sources) AS left_over",
+    "SELECT EXISTS (SELECT 1 FROM directory.person WHERE 'crm' = ANY(sources))",
+];
+
+#[tokio::test]
+async fn the_previous_releases_statements_run_against_the_records_of_creation_sources() {
+    let t = TestDb::new().await.unwrap();
+    // The expand: one nullable column per table that the previous release never writes.
+    let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT table_name, is_nullable, column_default FROM information_schema.columns \
+         WHERE table_schema = 'directory' AND table_name IN ('person', 'organization') \
+         AND column_name = 'creation_source' ORDER BY table_name",
+    )
+    .fetch_all(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        columns,
+        [
+            ("organization".to_owned(), "YES".to_owned(), None),
+            ("person".to_owned(), "YES".to_owned(), None)
+        ]
+    );
+    run_as_directory(&t, N1_CREATED_RECORD_STATEMENTS).await;
+    run_as_directory(&t, N1_ORGANIZATION_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// What the previous release (before `creation_backfill`) runs on the switches of the creation
+/// sources: its purges of one plugin and of the Directory, frozen verbatim with their parameters
+/// filled in. Never regenerate; a later release adds its own frozen copy.
+const N1_CREATION_SOURCE_STATEMENTS: &[&str] = &[
+    "DELETE FROM directory.creation_source WHERE split_part(id, '.', 1) = 'fixture'",
+    "DELETE FROM directory.creation_source WHERE ctid IN \
+     (SELECT ctid FROM directory.creation_source LIMIT 1000)",
+];
+
+/// The previous release does not know the back-fills: a source it purges with a back-fill
+/// running, finished or only previewed goes without them, so nothing may tie the two tables.
+#[tokio::test]
+async fn the_previous_releases_purge_runs_against_the_backfills_of_creation_sources() {
+    let t = TestDb::new().await.unwrap();
+    for sql in [
+        "INSERT INTO directory.creation_source (id, enabled) VALUES ('fixture.people', true)",
+        "INSERT INTO directory.creation_backfill (id, source, statement_version, state, \
+         requested_by, created_at, expires_at, eligible, erased, known, excluded, \
+         outside_retention) SELECT gen_random_uuid(), 'fixture.people', 'v', s, u.id, now(), \
+         now(), 1, 0, 0, 0, 0 FROM unnest(ARRAY['previewed', 'running', 'finished']) s, \
+         (SELECT id FROM identity.\"user\" LIMIT 1) u",
+    ] {
+        t.admin().execute(sql).await.unwrap();
+    }
+    run_as_directory(&t, N1_CREATION_SOURCE_STATEMENTS).await;
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// The `analytics.person` writes of the previous release (before `email_known_at`), frozen verbatim
+/// with their parameters filled in: the identity job's insert, its trait row and its merge. Never
+/// regenerate; a later release adds its own frozen copy.
+const N1_ANALYTICS_PERSON_STATEMENTS: &[&str] = &[
+    "INSERT INTO analytics.person
+                 (person_id, namespace, user_id, first_seen, seq, created_at, updated_at)
+             SELECT t.person_id, t.namespace, t.user_id,
+                    timestamptz 'epoch' + t.ms * interval '1 millisecond',
+                    nextval('analytics.identity_seq'), now(), now()
+               FROM unnest(ARRAY['00000000-0000-7000-8000-0000000000f2'::uuid], ARRAY['acme'], ARRAY['bo'], ARRAY[0::int8])
+                    WITH ORDINALITY AS t(person_id, namespace, user_id, ms, ord)
+              ORDER BY t.ord
+             ON CONFLICT (namespace, user_id) DO NOTHING",
+    "UPDATE analytics.person
+            SET email = COALESCE('ada@new.example', email), name = COALESCE('Ada', name),
+                email_domain = COALESCE('new.example', email_domain), traits = traits || '{}'::jsonb,
+                traits_at = now(), seq = nextval('analytics.identity_seq'), updated_at = now()
+          WHERE namespace = 'acme' AND user_id = 'ada'
+            AND (traits_at IS NULL OR traits_at <= now())
+            AND (COALESCE('ada@new.example', email), COALESCE('Ada', name), COALESCE('new.example', email_domain), traits || '{}'::jsonb)
+                IS DISTINCT FROM (email, name, email_domain, traits)",
+    "UPDATE analytics.person p
+                SET merged_into = t.to_person, seq = t.seq, updated_at = now()
+               FROM (SELECT from_person, to_person, nextval('analytics.identity_seq') AS seq
+                       FROM unnest(ARRAY['00000000-0000-7000-8000-0000000000f1'::uuid], ARRAY['00000000-0000-7000-8000-0000000000f1'::uuid])
+                            WITH ORDINALITY AS u(from_person, to_person, ord)
+                      ORDER BY u.ord) t
+              WHERE p.person_id = t.from_person AND p.merged_into IS DISTINCT FROM t.to_person
+          RETURNING p.person_id",
+];
+
+/// An address the previous release writes has no time: it is earlier than any arrival, so only an
+/// administrator's back-fill takes it.
+#[tokio::test]
+async fn the_previous_releases_person_statements_run_against_the_time_of_the_address() {
+    let t = TestDb::new().await.unwrap();
+    let columns: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT column_name, is_nullable, column_default FROM information_schema.columns \
+         WHERE table_schema = 'analytics' AND table_name = 'person' \
+         AND column_name IN ('email_known_at', 'email_from_site') ORDER BY column_name",
+    )
+    .fetch_all(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        columns,
+        [
+            ("email_from_site".to_owned(), "YES".to_owned(), None),
+            ("email_known_at".to_owned(), "YES".to_owned(), None)
+        ]
+    );
+    sqlx::query(
+        "INSERT INTO analytics.person (person_id, namespace, user_id, first_seen, seq, \
+           created_at, updated_at) \
+         VALUES ('00000000-0000-7000-8000-0000000000f1', 'acme', 'ada', now(), 1, now(), now())",
+    )
+    .execute(t.admin())
+    .await
+    .unwrap();
+    let cx = wrapt_core::Ctx::system("rollback.tests", wrapt_testkit::manual_clock());
+    for sql in N1_ANALYTICS_PERSON_STATEMENTS {
+        let mut tx = Tx::begin(t.db(), Schema::new("analytics"), &cx)
+            .await
+            .unwrap();
+        let done = sqlx::query(*sql).execute(&mut *tx).await;
+        assert_eq!(done.unwrap().rows_affected(), 1, "{sql}");
+        tx.commit().await.unwrap();
+    }
+    let bare: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM analytics.person WHERE email = 'ada@new.example' \
+         AND email_known_at IS NULL AND email_from_site IS NULL",
+    )
+    .fetch_one(t.admin())
+    .await
+    .unwrap();
+    assert_eq!(bare, 1);
+    let problems = n1_startup_check(t.db().pool(), &fixture()).await;
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// Runs frozen statements one by one against the migrated database and rolls each back. An
+/// insert runs as the migrator (its foreign keys read schemas the bare test database does not
+/// grant to the Directory's role), the rest under the Directory's.
+async fn run_as_directory(t: &TestDb, statements: &[&str]) {
+    let project: Uuid = query_scalar("SELECT id FROM projects.project LIMIT 1")
+        .fetch_one(t.admin())
+        .await
+        .unwrap();
+    let user: Uuid = query_scalar("SELECT id FROM identity.\"user\" LIMIT 1")
+        .fetch_one(t.admin())
+        .await
+        .unwrap();
+    for sql in statements {
+        let insert = sql.starts_with("INSERT");
+        let sql = sql
+            .replace("{project}", &project.to_string())
+            .replace("{user}", &user.to_string());
+        let mut tx = if insert {
+            t.admin().begin().await.unwrap()
+        } else {
+            let mut tx = t.db().pool().begin().await.unwrap();
+            tx.execute("SET LOCAL ROLE harness_directory")
+                .await
+                .unwrap();
+            tx
+        };
+        tx.execute(AssertSqlSafe(sql)).await.unwrap();
+        tx.rollback().await.unwrap();
+    }
 }
 
 /// The `crm.merge_record` statements of the previous release (DR5c part 2 before the undo

@@ -86,8 +86,17 @@ pub(crate) async fn read_rows(
     ids: [Uuid; 2],
     lock: bool,
 ) -> Result<Vec<Ends>, sqlx::Error> {
+    // An organization a plugin holds in its own trash is trashed for a merge and its undo: the
+    // plugin could restore the end the merge took away.
+    let status = match kind {
+        EntityKind::Person => "status",
+        EntityKind::Organization => {
+            "CASE WHEN status IN ('active', 'hidden') AND NOT (trashed_by <@ sources) \
+                  THEN 'trashed' ELSE status END AS status"
+        }
+    };
     let rows = sqlx::query(AssertSqlSafe(format!(
-        "SELECT id, project_id, status, visibility, acl_principals, data_class \
+        "SELECT id, project_id, {status}, visibility, acl_principals, data_class \
          FROM directory.{} WHERE id = ANY($1) ORDER BY id{}",
         table(kind),
         if lock { " FOR UPDATE" } else { "" }

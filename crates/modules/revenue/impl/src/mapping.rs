@@ -9,6 +9,11 @@
 //! billing email's domain; only business-domain and exact-email answers apply; nothing creates a
 //! CRM company).
 //!
+//! **Creation source.** While an administrator has "Paying Stripe customers" on (ADR-0126
+//! section 6), a customer who started to pay after the switch and whose business domain no company
+//! holds becomes an organization, and the customer is linked to it as to any other. The link of
+//! an organization made that way stays when the source is switched off.
+//!
 //! **Precedence.** The highest method present wins; a lower method never overwrites it. The
 //! automatic part of a link is derived again on every run from the signals that exist now (a
 //! trait that went away lets the next method take over); the manual part changes only when a
@@ -17,7 +22,7 @@
 //!
 //! The job is idempotent: a run that finds nothing new writes nothing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,7 +31,8 @@ use futures_core::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
-use wrapt_core::Ctx;
+use wrapt_core::{Ctx, Timestamp};
+use wrapt_crm_api::MatchRule;
 use wrapt_db::Tx;
 use wrapt_jobs::{
     JobCtx, JobDraft, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule,
@@ -34,7 +40,7 @@ use wrapt_jobs::{
 use wrapt_revenue_api::RevenueError;
 
 use crate::RevenueDeps;
-use crate::directory::{AccountCompany, CompanyInfo, applies_automatically};
+use crate::directory::{AccountCompany, CompanyInfo, PayingCustomer, applies_automatically};
 use crate::links::{
     AccountMethod, AccountSide, CompanyMethod, CompanySide, LinkSides, LinkSource, Provenance,
     current_link, lock_customer, replace_link,
@@ -148,6 +154,18 @@ pub async fn enqueue_map(
 pub(crate) struct MapSource {
     pub(crate) link: LinkSource,
     workspace_key: Option<String>,
+    project: Option<Uuid>,
+}
+
+/// `(id, key, warehouse id, workspace metadata key, project)` of a source.
+type SourceRow = (Uuid, String, String, Option<String>, Option<Uuid>);
+
+/// What a customer without a company offers to the creation source: a business domain no company
+/// holds and the name Stripe has.
+#[derive(Debug, Clone)]
+struct Newcomer {
+    domain: String,
+    name: Option<String>,
 }
 
 /// What a person (or the merge) imposes on a run: a manual account and/or company, or the removal
@@ -179,7 +197,6 @@ pub(crate) struct StripeSignals {
     exists: bool,
     deleted: bool,
     pub(crate) name: Option<String>,
-    email: Option<String>,
     metadata_account: Option<String>,
     checkout_account: Option<String>,
     domains: Vec<String>,
@@ -187,6 +204,13 @@ pub(crate) struct StripeSignals {
 
 #[derive(Row, Deserialize)]
 struct PayloadRow {
+    payload: String,
+    deleted: u8,
+}
+
+#[derive(Row, Deserialize)]
+struct CustomerPayload {
+    id: String,
     payload: String,
     deleted: u8,
 }
@@ -245,6 +269,24 @@ pub(crate) fn host_of(value: &str) -> Option<String> {
     (v.contains('.') && !v.chars().any(char::is_whitespace)).then(|| v.to_owned())
 }
 
+/// The name of a customer and its domain hints, in order: a metadata domain, a website, the
+/// billing email's domain.
+fn billing_details(payload: &Value) -> (Option<String>, Vec<String>) {
+    let text = |field: &str| payload.get(field).and_then(Value::as_str);
+    let name = text("name")
+        .filter(|n| !n.trim().is_empty())
+        .map(str::to_owned);
+    let mut domains: Vec<String> = ["domain", "company_domain", "website"]
+        .into_iter()
+        .filter_map(|hint| metadata_str(payload, hint))
+        .chain(text("email"))
+        .filter_map(host_of)
+        .collect();
+    let mut seen = BTreeSet::new();
+    domains.retain(|d| seen.insert(d.clone()));
+    (name, domains)
+}
+
 fn metadata_str<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
     payload.get("metadata")?.get(key)?.as_str()
 }
@@ -277,31 +319,14 @@ impl Service {
             return Ok(Some(StripeSignals::default()));
         };
         let payload: Value = serde_json::from_str(&latest.payload).unwrap_or(Value::Null);
+        let (name, domains) = billing_details(&payload);
         let mut signals = StripeSignals {
             exists: true,
             deleted: latest.deleted == 1,
-            name: payload
-                .get("name")
-                .and_then(Value::as_str)
-                .filter(|n| !n.trim().is_empty())
-                .map(str::to_owned),
-            email: payload
-                .get("email")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            name,
+            domains,
             ..StripeSignals::default()
         };
-        // Domain hints, in order: a metadata domain, a website, the billing email's domain.
-        for hint in ["domain", "company_domain", "website"] {
-            if let Some(host) = metadata_str(&payload, hint).and_then(host_of) {
-                signals.domains.push(host);
-            }
-        }
-        if let Some(host) = signals.email.as_deref().and_then(host_of) {
-            signals.domains.push(host);
-        }
-        let mut seen = BTreeSet::new();
-        signals.domains.retain(|d| seen.insert(d.clone()));
         if let Some(workspace_key) = &source.workspace_key {
             signals.metadata_account =
                 metadata_str(&payload, workspace_key).and_then(|v| normalise_account(key, v));
@@ -402,8 +427,8 @@ impl Service {
     ) -> Result<Vec<MapSource>, RevenueError> {
         let cx = Ctx::system("revenue.map_customers", self.deps.clock.clone());
         let mut tx = self.begin_w(&cx).await?;
-        let rows: Vec<(Uuid, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT id, key, warehouse_id, workspace_metadata_key FROM revenue.source
+        let rows: Vec<SourceRow> = sqlx::query_as(
+            "SELECT id, key, warehouse_id, workspace_metadata_key, project_id FROM revenue.source
              WHERE ($1::uuid IS NULL OR id = $1) ORDER BY key",
         )
         .bind(only)
@@ -413,14 +438,17 @@ impl Service {
         let _ = tx.rollback().await;
         Ok(rows
             .into_iter()
-            .map(|(id, key, warehouse_id, workspace_key)| MapSource {
-                link: LinkSource {
-                    id,
-                    key,
-                    warehouse_id,
+            .map(
+                |(id, key, warehouse_id, workspace_key, project)| MapSource {
+                    link: LinkSource {
+                        id,
+                        key,
+                        warehouse_id,
+                    },
+                    workspace_key,
+                    project,
                 },
-                workspace_key,
-            })
+            )
             .collect())
     }
 
@@ -447,6 +475,179 @@ impl Service {
         customer: &str,
         edit: &Edit,
     ) -> Result<Mapped, RevenueError> {
+        let (mapped, newcomer) = self.map_once(cx, source, customer, edit).await?;
+        // Only the platform's own runs create: a person who changes a link gets the link.
+        let Some(newcomer) = newcomer.filter(|_| cx.principal().is_system()) else {
+            return Ok(mapped);
+        };
+        if !self.create_paying(cx, source, customer, &newcomer).await? {
+            return Ok(mapped);
+        }
+        let (again, _) = self
+            .map_once(cx, source, customer, &Edit::default())
+            .await?;
+        Ok(match (mapped, again) {
+            (
+                Mapped::Done {
+                    changed: before, ..
+                },
+                Mapped::Done { changed, link },
+            ) => Mapped::Done {
+                changed: before || changed,
+                link,
+            },
+            (_, again) => again,
+        })
+    }
+
+    /// Asks for the organization of a customer that pays; answers whether it is there now. The
+    /// erasure of the customer waits for it, and an erased customer creates nothing.
+    async fn create_paying(
+        &self,
+        cx: &Ctx,
+        source: &MapSource,
+        customer: &str,
+        newcomer: &Newcomer,
+    ) -> Result<bool, RevenueError> {
+        let mut tx = self.begin_w(cx).await?;
+        let made = match paying_since(&mut tx, source.link.id, customer).await? {
+            Some(since) => {
+                let customer = PayingCustomer {
+                    project: source.project,
+                    domain: newcomer.domain.clone(),
+                    name: newcomer.name.clone(),
+                };
+                self.deps.crm.create_paying(cx, &customer, since).await?
+            }
+            None => false,
+        };
+        let _ = tx.rollback().await;
+        Ok(made)
+    }
+
+    /// The customers that pay, have no company and a business domain no company holds: `limit`
+    /// of them looked at per page, after `after`.
+    async fn earlier_page(
+        &self,
+        cx: &Ctx,
+        after: Option<(Uuid, String)>,
+        limit: u32,
+    ) -> Result<EarlierPaying, RevenueError> {
+        let mut tx = self.begin_w(cx).await?;
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT s.source_id, s.stripe_customer_id FROM revenue.customer_state s \
+             WHERE {PAYS} \
+               AND ($1::uuid IS NULL OR (s.source_id, s.stripe_customer_id) > ($1, $2)) \
+               AND NOT EXISTS (SELECT 1 FROM revenue.customer_link l \
+                   WHERE l.source_id = s.source_id AND l.stripe_customer_id = s.stripe_customer_id \
+                     AND l.valid_to IS NULL AND l.company_id IS NOT NULL) \
+             ORDER BY s.source_id, s.stripe_customer_id LIMIT $3"
+        )))
+        .bind(after.as_ref().map(|a| a.0))
+        .bind(after.as_ref().map(|a| a.1.as_str()))
+        .bind(i64::from(limit))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        let _ = tx.rollback().await;
+        let mut page = EarlierPaying {
+            next: rows
+                .last()
+                .filter(|_| u32::try_from(rows.len()).is_ok_and(|n| n == limit))
+                .map(|(source, customer)| format!("{source}:{customer}")),
+            ..EarlierPaying::default()
+        };
+        for of_source in rows.chunk_by(|a, b| a.0 == b.0) {
+            let id = of_source[0].0;
+            for source in self.map_sources(Some(id)).await? {
+                let customers: Vec<&str> = of_source.iter().map(|r| r.1.as_str()).collect();
+                let mut stripe = self.stripe_payloads(&source, &customers).await?;
+                for customer in customers {
+                    let Some(payload) = stripe.remove(customer) else {
+                        continue;
+                    };
+                    let (name, domains) = billing_details(&payload);
+                    if let (None, Some(domain)) = self.company_of(cx, &domains).await? {
+                        page.customers.push((
+                            format!("{id}:{customer}"),
+                            PayingCustomer {
+                                project: source.project,
+                                domain,
+                                name,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(page)
+    }
+
+    /// What Stripe has of `customers`, without those it deleted.
+    async fn stripe_payloads(
+        &self,
+        source: &MapSource,
+        customers: &[&str],
+    ) -> Result<HashMap<String, Value>, RevenueError> {
+        let client = raw_client(&self.deps).ok_or(RevenueError::Unavailable)?;
+        let rows: Vec<CustomerPayload> = client
+            .query(
+                "SELECT id, payload, deleted FROM stripe_customers
+                 WHERE source_id = ? AND id IN ? ORDER BY _fetched_at DESC LIMIT 1 BY id",
+            )
+            .bind(&source.link.warehouse_id)
+            .bind(customers)
+            .fetch_all()
+            .await
+            .map_err(unavailable)?;
+        Ok(rows
+            .into_iter()
+            .filter(|r| r.deleted == 0)
+            .map(|r| {
+                (
+                    r.id,
+                    serde_json::from_str(&r.payload).unwrap_or(Value::Null),
+                )
+            })
+            .collect())
+    }
+
+    /// The company the domains name, in order, or else the first business domain no company
+    /// holds: none when one of them is the workspace's own or a service's.
+    async fn company_of(
+        &self,
+        cx: &Ctx,
+        domains: &[String],
+    ) -> Result<(Option<CompanyInfo>, Option<String>), RevenueError> {
+        let (mut unknown, mut ours) = (None, false);
+        for hint in domains {
+            let answer = self.deps.crm.resolve(cx, hint).await?;
+            match answer.rule {
+                MatchRule::UnknownBusinessDomain => {
+                    unknown.get_or_insert_with(|| hint.clone());
+                }
+                MatchRule::Internal | MatchRule::Ignored => ours = true,
+                _ => {}
+            }
+            if !applies_automatically(answer.rule) {
+                continue;
+            }
+            if let Some(found) = answer.company
+                && let Some(info) = self.deps.crm.by_key(cx, &found.key).await?
+            {
+                return Ok((Some(info), None));
+            }
+        }
+        Ok((None, unknown.filter(|_| !ours)))
+    }
+
+    async fn map_once(
+        &self,
+        cx: &Ctx,
+        source: &MapSource,
+        customer: &str,
+        edit: &Edit,
+    ) -> Result<(Mapped, Option<Newcomer>), RevenueError> {
         let mut tx = self.begin_w(cx).await?;
         let tombstoned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM revenue.privacy_tombstone WHERE source_id = $1 AND stripe_customer_id = $2)",
@@ -471,15 +672,15 @@ impl Service {
             .is_some();
         let _ = tx.rollback().await;
         if tombstoned {
-            return Ok(Mapped::Skipped("tombstoned"));
+            return Ok((Mapped::Skipped("tombstoned"), None));
         }
         let signals = self.stripe_signals(source, customer).await?;
         if let Some(s) = &signals {
             if s.deleted {
-                return Ok(Mapped::Skipped("deleted"));
+                return Ok((Mapped::Skipped("deleted"), None));
             }
             if !s.exists && !has_link && traits.is_empty() {
-                return Ok(Mapped::Skipped("unknown"));
+                return Ok((Mapped::Skipped("unknown"), None));
             }
         }
         let signals_known = signals.is_some();
@@ -497,21 +698,21 @@ impl Service {
         }
 
         // The CRM is asked outside the transaction.
-        let mut resolved: Option<CompanyInfo> = None;
-        if edit.company.is_none() {
-            for hint in &signals.domains {
-                let answer = self.deps.crm.resolve(cx, hint).await?;
-                if !applies_automatically(answer.rule) {
-                    continue;
-                }
-                if let Some(found) = answer.company
-                    && let Some(info) = self.deps.crm.by_key(cx, &found.key).await?
-                {
-                    resolved = Some(info);
-                    break;
-                }
+        let (resolved, unknown) = if edit.company.is_none() {
+            self.company_of(cx, &signals.domains).await?
+        } else {
+            (None, None)
+        };
+        // An organization only the creation source made is unknown to every rule but this one.
+        let made = match &unknown {
+            Some(domain) => {
+                self.deps
+                    .crm
+                    .made_from_paying(cx, source.project, domain)
+                    .await?
             }
-        }
+            None => None,
+        };
         let name_matches = match (&resolved, &signals.name) {
             (None, Some(name)) => self.deps.crm.search(cx, name).await?,
             _ => Vec::new(),
@@ -536,7 +737,7 @@ impl Service {
         .map_err(unavailable)?;
         if erased {
             let _ = tx.rollback().await;
-            return Ok(Mapped::Skipped("tombstoned"));
+            return Ok((Mapped::Skipped("tombstoned"), None));
         }
         let cur = current_link(&mut tx, source.link.id, customer, true)
             .await?
@@ -576,6 +777,14 @@ impl Service {
         };
         let (company, company_conflict) =
             decide_company(&cur.company, edit, account_company, resolved);
+        let company = company.or_else(|| {
+            made.map(|c| CompanySide {
+                id: c.id,
+                key: c.key,
+                method: CompanyMethod::CrmResolverDomain,
+                confidence: 1.0,
+            })
+        });
         let sides = LinkSides { account, company };
 
         let provenance = Provenance {
@@ -655,11 +864,100 @@ impl Service {
             .map_err(unavailable)?;
         }
         tx.commit().await.map_err(unavailable)?;
-        Ok(Mapped::Done {
-            changed,
-            link: sides,
-        })
+        let newcomer = unknown
+            .filter(|_| sides.company.is_none())
+            .map(|domain| Newcomer {
+                domain,
+                name: signals.name,
+            });
+        Ok((
+            Mapped::Done {
+                changed,
+                link: sides,
+            },
+            newcomer,
+        ))
     }
+}
+
+/// The condition of a paid subscription on `revenue.customer_state s`: one that is behind with
+/// its payments, was never paid or has ended creates nothing, and neither does an erased customer,
+/// nor one with an open question whether a company of the same name is the customer's.
+const PAYS: &str = "s.status = 'paying' AND s.mrr_cents > 0 AND s.paying_since IS NOT NULL \
+     AND NOT EXISTS (SELECT 1 FROM revenue.link_suggestion q \
+         WHERE q.source_id = s.source_id AND q.stripe_customer_id = s.stripe_customer_id \
+           AND q.status = 'open' AND q.company_id IS NOT NULL) \
+     AND NOT EXISTS (SELECT 1 FROM revenue.privacy_tombstone t \
+         WHERE t.source_id = s.source_id AND t.stripe_customer_id = s.stripe_customer_id)";
+
+/// A page of [`earlier_paying_customers`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EarlierPaying {
+    /// The customers and their places in the list, which hold ids only.
+    pub customers: Vec<(String, PayingCustomer)>,
+    /// Where the next page starts; `None` at the end. A page can be empty and not the last.
+    pub next: Option<String>,
+}
+
+/// The customers that pay now, have no company and have a business domain no company holds, after
+/// the place `after`: `limit` of them looked at per page.
+///
+/// # Errors
+/// [`RevenueError::Unavailable`] while Revenue is off, without the warehouse, or on a store
+/// failure.
+pub async fn earlier_paying_customers(
+    deps: &RevenueDeps,
+    cx: &Ctx,
+    after: Option<&str>,
+    limit: u32,
+) -> Result<EarlierPaying, RevenueError> {
+    let service = crate::service(deps.clone());
+    if !service.enabled(cx) {
+        return Err(RevenueError::Unavailable);
+    }
+    let after = after.map(customer_at).transpose()?;
+    service.earlier_page(cx, after, limit).await
+}
+
+/// Whether the customer at `place` of [`earlier_paying_customers`] still pays and is not erased.
+/// `tx` is a transaction in Revenue's schema; an erasure of the customer waits until it ends.
+///
+/// # Errors
+/// [`RevenueError::Unavailable`] for a place of another list or on a store failure.
+pub async fn is_earlier_paying_customer(tx: &mut Tx, place: &str) -> Result<bool, RevenueError> {
+    let (source, customer) = customer_at(place)?;
+    Ok(paying_since(tx, source, &customer).await?.is_some())
+}
+
+/// The source and the customer of a place in the list.
+fn customer_at(place: &str) -> Result<(Uuid, String), RevenueError> {
+    place
+        .split_once(':')
+        .and_then(|(source, customer)| Some((source.parse().ok()?, customer.to_owned())))
+        .ok_or(RevenueError::Unavailable)
+}
+
+/// Since when `customer` has paid, if it does and is not erased. Takes the customer's lock shared,
+/// so an erasure waits until `tx` ends.
+async fn paying_since(
+    tx: &mut Tx,
+    source: Uuid,
+    customer: &str,
+) -> Result<Option<Timestamp>, RevenueError> {
+    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
+        .bind(crate::archive::lock_name(source, customer))
+        .execute(&mut **tx)
+        .await
+        .map_err(unavailable)?;
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT s.paying_since FROM revenue.customer_state s \
+         WHERE s.source_id = $1 AND s.stripe_customer_id = $2 AND {PAYS}"
+    )))
+    .bind(source)
+    .bind(customer)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(unavailable)
 }
 
 fn evidence(sides: &LinkSides, edit: &Edit) -> Value {

@@ -38,6 +38,7 @@ use crate::deps::MeetingsDeps;
 use crate::expire::{
     CALENDAR_EVENT, CANDIDATE_RECORDINGS, CANDIDATE_TRANSCRIPTS, MERGE_MOVE,
     PARTICIPANT_AFTER_PURGE, PRIVATE_RECORDINGS, PRIVATE_TRANSCRIPTS, RECORDINGS, TRANSCRIPTS,
+    TRANSCRIPTS_KEPT,
 };
 use crate::recordings::RECORDINGS_SWEEP_KIND;
 
@@ -133,7 +134,7 @@ pub fn privacy_entry(handler: Arc<MeetingsPrivacy>, calendar_event_days: u32) ->
             TRANSCRIPTS,
             Category::MeetingText,
             "transcripts, summaries, decisions, action items and insights of standard meetings, after the meeting ends",
-            Retention::Months(36),
+            TRANSCRIPTS_KEPT,
             Enforcement::Sweeper,
         ))
         .rule(RetentionRule::new(
@@ -326,6 +327,16 @@ impl PrivacyHandler for MeetingsPrivacy {
                 .await
                 .map_err(|_| unavailable_store())?;
             report.add(MERGE_MOVE, "meetings.merge_move", gone);
+        }
+        // What the creation source told the Directory follows the guests: it has no window.
+        let ended = self
+            .deps
+            .directory
+            .end_unkept_guests(&cx.ctx)
+            .await
+            .map_err(|_| PrivacyError::Unavailable("the Directory is unavailable".to_owned()))?;
+        if ended > 0 {
+            tracing::info!(ended, "ended statements about guests no meeting keeps");
         }
         Ok(report)
     }

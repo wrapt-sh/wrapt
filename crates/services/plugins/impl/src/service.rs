@@ -327,6 +327,15 @@ impl Plugins {
         repo::hold_installs(tx).await.map_err(sqlx_err)
     }
 
+    /// As [`hold`](Self::hold), and answers `false` at once while an install, a state change or a
+    /// purge is under way.
+    ///
+    /// # Errors
+    /// A database failure.
+    pub async fn try_hold(&self, tx: &mut Tx) -> Result<bool, PluginsError> {
+        repo::try_hold_installs(tx).await.map_err(sqlx_err)
+    }
+
     /// Every installed plugin with its state, and the stored manifest of a plugin that is not
     /// first-party (the composition root embeds the others). One read, for what a request asks of
     /// all plugins at once.

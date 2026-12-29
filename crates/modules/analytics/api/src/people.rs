@@ -97,6 +97,59 @@ pub struct Identification {
     pub occurred_at: Timestamp,
 }
 
+/// A person with the time they became one: when they signed up, or when their address became
+/// known.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrivedPerson {
+    /// The person.
+    pub card: PersonCard,
+    /// When.
+    pub arrived: Timestamp,
+}
+
+/// A page of [`PersonDirectory::known_by_email`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnownPersons {
+    /// The persons, in the order they changed.
+    pub persons: Vec<ArrivedPerson>,
+    /// Where the next page starts: every person up to here was looked at.
+    pub through: i64,
+    /// Whether persons after `through` can be read now.
+    pub more: bool,
+}
+
+/// Which persons of the past [`PersonDirectory::earlier`] lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EarlierPersons {
+    /// Those who signed up.
+    SignedUp,
+    /// Those who gave their address on a website, without signing up or using a form. Whether it was
+    /// on a website is kept with the address. For one from before it was kept, the events that are
+    /// still there decide: all identifications have to come from websites.
+    KnownByEmail,
+}
+
+/// A page of [`PersonDirectory::earlier`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarlierPage {
+    /// The persons, by id.
+    pub persons: Vec<ArrivedPerson>,
+    /// Persons of this page past the retention period, who wait for the sweeper.
+    pub outside_retention: u64,
+    /// Where the next page starts; `None` at the end. A page can be empty and not the last.
+    pub next: Option<Uuid>,
+}
+
+/// An address Analytics keeps, and a person that has it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptAddress {
+    /// The address as the caller wrote it.
+    pub email: String,
+    /// The person, a merged one too.
+    pub person_id: Uuid,
+}
+
 /// The most records one `identifications` page returns.
 pub const IDENTIFICATIONS_MAX: u32 = 500;
 
@@ -104,7 +157,7 @@ pub const IDENTIFICATIONS_MAX: u32 = 500;
 ///
 /// `persons` and `person_by_email` need `dc:analytics.pii` or the system principal and answer
 /// [`AnalyticsError::Forbidden`] otherwise; `identifications` is the system principal only. The
-/// `analytics.enabled` gate applies to all three.
+/// `analytics.enabled` gate applies to all of them but `kept_addresses`.
 #[async_trait]
 pub trait PersonDirectory: Send + Sync {
     /// Persons by id (merged persons are answered by their survivor, once).
@@ -143,4 +196,46 @@ pub trait PersonDirectory: Send + Sync {
         after_seq: i64,
         limit: u32,
     ) -> Result<Vec<Identification>, AnalyticsError>;
+
+    /// Persons who gave their address on a website, did not sign up and used no form, in the order
+    /// they changed: the persons after `after_seq` that have not changed for ten minutes. In that
+    /// time a form or a sign-up of the same visit is recorded, and then the person is not listed.
+    /// Only those whose address became known at `since` or later, by the time of the event that
+    /// told it: not when the person was first seen, and not when Analytics read the event. A
+    /// person is listed again after a change.
+    ///
+    /// # Errors
+    /// Disabled, forbidden (not the system principal) or a store failure.
+    async fn known_by_email(
+        &self,
+        cx: &Ctx,
+        since: Timestamp,
+        after_seq: i64,
+        limit: u32,
+    ) -> Result<KnownPersons, AnalyticsError>;
+
+    /// The persons with an email that Analytics has from before, by id, `limit` of them looked at
+    /// per page. A sign-up counts while its event is kept.
+    ///
+    /// # Errors
+    /// Disabled, forbidden (not the system principal) or a store failure.
+    async fn earlier(
+        &self,
+        cx: &Ctx,
+        which: EarlierPersons,
+        after: Option<Uuid>,
+        limit: u32,
+    ) -> Result<EarlierPage, AnalyticsError>;
+
+    /// Which of `emails` a person still has, in any namespace. An address that is not answered is
+    /// not kept any more, by whatever ended it: the retention rule with its exceptions, an
+    /// erasure or a purge. Answers while Analytics is off too, because its retention goes on.
+    ///
+    /// # Errors
+    /// Forbidden (not the system principal) or a store failure.
+    async fn kept_addresses(
+        &self,
+        cx: &Ctx,
+        emails: &[String],
+    ) -> Result<Vec<KeptAddress>, AnalyticsError>;
 }

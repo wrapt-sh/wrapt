@@ -26,7 +26,43 @@
   },
   "provides": {
     "extension_points": [],
-    "capabilities": []
+    "capabilities": [],
+    "directory": {
+      "sources": [
+        {
+          "id": "web-analytics.product_signups",
+          "creates": "person",
+          "label": "Product sign-ups",
+          "description": "Every new product sign-up becomes a person.",
+          "collects": [
+            "Email",
+            "Name, if given",
+            "Product and product user id",
+            "Sign-up time"
+          ],
+          "purpose": "Follow up with people who signed up",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "analytics.pii",
+          "backfill": true
+        },
+        {
+          "id": "web-analytics.identified_visitors",
+          "creates": "person",
+          "label": "Identified website visitors",
+          "description": "A visitor who gave an email on your site becomes a person, even without a form.",
+          "collects": [
+            "Email",
+            "Name, if given",
+            "Site",
+            "First and last visit"
+          ],
+          "purpose": "Follow up with visitors who gave their email",
+          "lawful_basis": "legitimate_interest",
+          "data_class": "analytics.pii",
+          "backfill": true
+        }
+      ]
+    }
   },
   "native": {
     "api_crate": "crates/modules/web/api",
@@ -43,7 +79,9 @@
       "web:read",
       "web:write"
     ],
-    "data_classes": [],
+    "data_classes": [
+      "analytics.pii"
+    ],
     "events_publish": [
       "web.company.buying_signal",
       "web.company.visited",

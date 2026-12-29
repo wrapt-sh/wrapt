@@ -4,10 +4,11 @@ use uuid::Uuid;
 use wrapt_core::Timestamp;
 
 use crate::{
-    AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, DirectoryError, DomainRule,
-    EnsurePerson, Ensured, IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror,
-    OrganizationUpsert, PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity,
-    RetractIdentifier, RetractRelation, RuleSet, SourceEntity, SourceKind, TrashOutcome,
+    AccountUpsert, AssertIdentifier, AssertOutcome, AssertRelation, ClaimRecord, ClaimedRecord,
+    DirectoryError, DomainRule, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization,
+    IdentifiedEntity, MatchOverride, MergeDone, MergeEntities, MergeMirror, OrganizationUpsert,
+    PersonUpsert, PlaceIdentifier, RegisterEntity, RegisteredEntity, RetractIdentifier,
+    RetractRelation, RuleSet, SourceEntity, SourceKind, SourceStatement, TrashOutcome,
 };
 
 /// Writes into the Directory inside the caller's own database transaction. A handle is bound to
@@ -37,13 +38,64 @@ pub trait DirectoryWrites: Send + Sync {
     /// when [`CreationPolicy`](crate::CreationPolicy) allows. An existing person gets the caller's
     /// assertions; a new one is registered, written with the caller as its only source and
     /// reverse-written as the legacy rows the previous release reads, unadopted. It never creates
-    /// an organization. Fails with [`DirectoryError::Unavailable`] for a caller without a
+    /// an organization. A record only a creation source made is unknown to the policies that
+    /// always apply; one of them that would have created the person takes it over. Takes
+    /// [`MERGE_ERASURE_LOCK`](crate::MERGE_ERASURE_LOCK) shared first, so the caller holds no
+    /// row lock yet. Fails with [`DirectoryError::Unavailable`] for a caller without a
     /// delegation or a writer without the resolver configuration.
     async fn ensure_person(
         &self,
         tx: &mut (dyn std::any::Any + Send),
         request: &EnsurePerson,
     ) -> Result<Ensured, DirectoryError>;
+
+    /// Finds or creates the organization of a business domain from a creation source of the
+    /// caller's plugin (ADR-0126 section 6): only while the plugin is enabled and an administrator
+    /// has the source switched on (as for a person, a plugin change under way is
+    /// [`DirectoryError::Transient`]), never for a free-mail, disposable, internal or ignored domain, and with the caller as
+    /// its only source. An organization that is known already gains nothing. It is the only way
+    /// a plugin other than the one that manages organizations creates one.
+    async fn ensure_organization(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        request: &EnsureOrganization,
+    ) -> Result<EnsuredOrganization, DirectoryError>;
+
+    /// Since when an administrator has a creation source of the caller's plugin switched on;
+    /// `None` while it creates nothing. A plugin that has to look for arrivals asks this first
+    /// and reads nothing while the source is off.
+    async fn source_on_since(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        source: &str,
+    ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError>;
+
+    /// Which of `ids` exist only because a creation source made them, with the source: no rule
+    /// that always applies would have created them, and no plugin has taken them over.
+    async fn source_made(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        ids: &[Uuid],
+    ) -> Result<std::collections::BTreeMap<Uuid, String>, DirectoryError>;
+
+    /// Makes a record a creation source made an ordinary one, because the caller creates it by
+    /// its own rules: it loses the mark and the data class of the source. Does nothing for
+    /// another record.
+    async fn take_over(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        id: Uuid,
+    ) -> Result<(), DirectoryError>;
+
+    /// Before the caller creates a record: the one that only a creation source made and that
+    /// holds one of its addresses or domains, made an ordinary one with the caller's title. The
+    /// unadopted legacy rows of it are gone, so the caller writes its own with this id and number
+    /// instead of registering a new entity. `None` when there is none.
+    async fn claim_source_made(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        claim: &ClaimRecord,
+    ) -> Result<Option<ClaimedRecord>, DirectoryError>;
 
     /// Inserts or updates a person (mirroring the writer's row and standard columns).
     async fn upsert_person(
@@ -136,6 +188,30 @@ pub trait DirectoryWrites: Send + Sync {
         values: &[String],
     ) -> Result<(), DirectoryError>;
 
+    /// The addresses of people that the creation sources of this plugin wrote (ADR-0126 section
+    /// 10), after `after` in id order, ended ones and those of a record another plugin took over
+    /// included. The plugin compares them with the data they came from and ends the others
+    /// ([`end_source_statements`](Self::end_source_statements)) in the same transaction, which
+    /// holds them until it ends. Takes [`MERGE_ERASURE_LOCK`](crate::MERGE_ERASURE_LOCK) shared
+    /// first, so the caller holds no row lock yet.
+    async fn source_statements_after(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<SourceStatement>, DirectoryError>;
+
+    /// Deletes statements of this plugin's creation sources with their evidence, and what
+    /// followed from them: an address nobody else names goes, and where the person works ends
+    /// with the last address the sources named. The statements of other plugins and of this
+    /// plugin's other rules stay, and so does the record, without this plugin among its sources
+    /// when nothing else of it is left. Answers how many ended.
+    async fn end_source_statements(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        ids: &[Uuid],
+    ) -> Result<u64, DirectoryError>;
+
     /// The live records a kind this plugin declared can identify, after `after` in id order, each
     /// with what the plugin matches on and the values of `kind` it has now. One query.
     async fn identified_after(
@@ -207,7 +283,8 @@ pub trait DirectoryWrites: Send + Sync {
     ) -> Result<(), DirectoryError>;
 
     /// Mirrors a hard delete: retracts this plugin's assertions on the entity and deletes its
-    /// rows when no other source remains. Works while the fence is set.
+    /// rows when no other source remains. An organization that stood in the trash and that another
+    /// plugin asserts is active again, with its graph entity. Works while the fence is set.
     async fn purge_entity(
         &self,
         tx: &mut (dyn std::any::Any + Send),
@@ -245,6 +322,21 @@ pub trait DirectoryWrites: Send + Sync {
         &self,
         tx: &mut (dyn std::any::Any + Send),
         person: &PersonUpsert,
+    ) -> Result<TrashOutcome, DirectoryError>;
+
+    /// The plugin deleted the organization (`organization.status` is `Trashed`): the rule of
+    /// [`trash_person`](Self::trash_person). When another plugin still asserts it, this plugin's
+    /// assertions and its source are retracted and the organization and its graph entity stay
+    /// active ([`TrashOutcome::Kept`]). The Directory remembers that the plugin holds it in its
+    /// trash: until an active [`upsert_organization`](Self::upsert_organization) restores it or
+    /// [`purge_entity`](Self::purge_entity) ends the trash, the plugin's relations to it are not
+    /// written, and a purge of the last plugin that asserts it hands it to this plugin's trash.
+    /// Otherwise the row is written as trashed with this plugin as its source and its assertions
+    /// kept ([`TrashOutcome::Trashed`]: the caller deletes the graph entity).
+    async fn trash_organization(
+        &self,
+        tx: &mut (dyn std::any::Any + Send),
+        organization: &OrganizationUpsert,
     ) -> Result<TrashOutcome, DirectoryError>;
 
     /// Records that the copy from this plugin's existing rows is complete.
