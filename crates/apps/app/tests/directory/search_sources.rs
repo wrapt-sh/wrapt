@@ -9,6 +9,7 @@ use wrapt_core::principal::Role;
 use wrapt_plugins_api::{PluginState, PluginsService as _};
 use wrapt_search::{BackfillMode, KindOutcome};
 
+use crate::entity_sources::as_plugin;
 use crate::merge::{force_state, world_with_files};
 use crate::merge_plugins::key_of;
 use crate::peek::{Peek, peek_for, peek_world};
@@ -135,6 +136,63 @@ async fn a_contact_is_found_through_the_plugins_that_know_it() {
     force_state(&p.w.t, "web-analytics", PluginState::Disabled).await;
     assert_eq!(p.found(&crm, "zephyr").await, [ada, bea]);
     assert_eq!(p.found(&web, "zephyr").await, none);
+}
+
+/// An identifier of a plugin's own kind protects itself with its class and does not open the name:
+/// its value is no statement of who the contact is. The contact's own answer, a reference to it and
+/// the search agree.
+#[tokio::test]
+async fn an_identifier_of_a_plugins_own_kind_does_not_open_the_name() {
+    let p = peek_world().await;
+    let (key, id) = p.w.person("Ada Zephyr", "ada@crm.example").await;
+    let place = wrapt_directory_api::PlaceIdentifier {
+        kind: "analytics.user".to_owned(),
+        value: "toucan:u_1".to_owned(),
+        from: None,
+        to: Some(id),
+        method: wrapt_directory_api::AssertionMethod::EmailExact,
+        confidence: None,
+    };
+    as_plugin(&p.w, "analytics", async |writer, tx| {
+        writer.place_identifiers(tx, &[place]).await.unwrap();
+    })
+    .await;
+    p.w.drain().await;
+    p.copied().await;
+    p.reindex().await;
+    force_state(&p.w.t, "crm", PluginState::Disabled).await;
+    let user_id = "dc:analytics.pii";
+    for module in ["web:read", "product:read"] {
+        for (classes, opens, id_shown) in [
+            (&[user_id][..], false, false),
+            (&[PII][..], true, false),
+            (&[user_id, PII][..], true, true),
+        ] {
+            let case = format!("{module} {classes:?}");
+            let reader = p.reader(&[&[module], classes].concat()).await;
+            let (status, body) = p.get(&reader, &format!("/api/v1/refs/{key}")).await;
+            assert_eq!(status, 200, "{case}: {body}");
+            assert_eq!(body["ref"], json!(key), "{case}");
+            let (state, title) = if opens {
+                ("active", json!("Ada Zephyr"))
+            } else {
+                ("restricted", Value::Null)
+            };
+            assert_eq!(
+                (&body["state"], &body["title"]),
+                (&json!(state), &title),
+                "{case}"
+            );
+            let found = p.found(&reader, "zephyr").await;
+            assert_eq!(found == [key.clone()], opens, "{case}: {found:?}");
+            let (status, body) = p.get(&reader, &format!("/api/v1/directory/{key}")).await;
+            assert_eq!(status, if opens { 200 } else { 404 }, "{case}: {body}");
+            if opens {
+                assert_eq!(body["name"], "Ada Zephyr", "{case}");
+            }
+            assert_eq!(body.to_string().contains("u_1"), id_shown, "{case}: {body}");
+        }
+    }
 }
 
 /// What only the CRM knows about a contact (a role, an account's stage, its addresses) is in no

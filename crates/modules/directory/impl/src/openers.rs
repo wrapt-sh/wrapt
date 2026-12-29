@@ -27,8 +27,12 @@ const PAGE: i64 = 500;
 
 /// What the row and the statements of one contact give. The CRM's opener has the class of the
 /// row, as its rule always had. Another plugin has one per class of its statements; a statement
-/// that names none counts as personal data, and a plugin that states nothing of its own (it only
-/// added a field or an identifier of its own kind) counts with the class of the row.
+/// that names none counts as personal data (`crm.pii`).
+///
+/// A field or an identifier of a plugin's own kind is no such statement: it does not say who the
+/// contact is. Its class protects its value and does not open the contact, or a reference and the
+/// search would show a name that the contact's own answer hides from the same reader. A plugin
+/// that added only those opens the contact with the class of the row, or `crm.pii` without one.
 fn from_statements(
     sources: &[String],
     row_class: Option<&str>,
