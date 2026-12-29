@@ -605,7 +605,10 @@ impl World {
             cursor: None,
             project: None,
         };
-        match self.search.query_page(&self.cx(p), request).await {
+        // As a sign-in gives it: with the plugins that are off now.
+        let mut p = p.clone();
+        p.sources_off = self.t.app.platform.plugin_gate.sources_off();
+        match self.search.query_page(&self.cx(&p), request).await {
             Ok(page) => {
                 let body = serde_json::to_value(&page.results).unwrap();
                 hits(&body)

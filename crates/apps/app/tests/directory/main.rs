@@ -34,6 +34,7 @@ mod rest_merge;
 mod reverse_write;
 mod search_copy_wait;
 mod search_results_equivalent;
+mod search_sources;
 mod search_stage_follows_deal;
 mod search_unadopted_lead;
 mod search_upgrade;

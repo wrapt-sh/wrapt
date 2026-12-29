@@ -11,6 +11,7 @@ use wrapt_authz::{
     DataClass, ModuleOff, ModuleTerm, Principal, PrincipalKind, ProjectFacts, ProjectSet,
     ProjectTerm, Resource, ResourceLimit, Role, Visibility, Visible, can_see,
     contact_administrable, contact_visible, visibility_predicate, visibility_predicate_in_project,
+    visibility_predicate_multi,
 };
 use wrapt_core::id::{GrantId, UserId};
 use wrapt_core::principal::{AgentScope, LimitedEntity, Opener, opener_modules};
@@ -477,6 +478,14 @@ fn the_fragment_is_the_old_one_until_the_copies_are_known() {
             }
         }
     }
+    // a search document has classes of its own next to its openers
+    let multi =
+        visibility_predicate_multi(&person(Role::Member, &[]), "d", "entity_id", sourced).unwrap();
+    let sql = multi.sql_with_placeholders();
+    let (contact, rest) = sql.split_once(" else ").unwrap();
+    assert!(contact.contains("unnest(d.openers)"), "{sql}");
+    assert!(contact.contains(") and d.data_classes <@ "), "{sql}");
+    assert!(rest.contains("d.data_classes <@ "), "{sql}");
     // the system has no term, a bad column is refused
     let f = visibility_predicate(&Principal::system(), "e", Visible::Content, sourced).unwrap();
     assert_eq!(f.sql_with_placeholders(), "(true)");

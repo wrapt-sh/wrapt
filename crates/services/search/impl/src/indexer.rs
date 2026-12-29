@@ -814,7 +814,7 @@ struct StateRows {
     sampled: Vec<Timestamp>,
 }
 
-/// Rows per `INSERT` into `search.document`: 25 binds each against the 65,535 bind limit.
+/// Rows per `INSERT` into `search.document`: 26 binds each against the 65,535 bind limit.
 const INSERT_ROWS: usize = 2500;
 
 struct InsertRow<'a> {
@@ -831,7 +831,7 @@ async fn insert_documents(tx: &mut Tx, rows: &[InsertRow<'_>]) -> Result<(), sql
         "INSERT INTO search.document (doc_id, entity_id, ref, module, kind, part, anchor, title, \
            subtitle, body, keywords, keyword_text, facets, lang, visibility, acl_principals, \
            data_classes, affinity, occurred_at, updated_at, source_version, doc_sha256, project_id, \
-           shared_project_ids) ",
+           shared_project_ids, openers, plain) ",
     );
     builder.push_values(rows, |mut row, r| {
         let d = r.doc;
@@ -859,7 +859,9 @@ async fn insert_documents(tx: &mut Tx, rows: &[InsertRow<'_>]) -> Result<(), sql
             .push_bind(r.set.source_version)
             .push_bind(&d.sha256)
             .push_bind(r.project)
-            .push_bind(r.shared);
+            .push_bind(r.shared)
+            .push_bind(&d.openers)
+            .push_bind(d.plain);
     });
     builder.build().execute(&mut **tx).await?;
     Ok(())

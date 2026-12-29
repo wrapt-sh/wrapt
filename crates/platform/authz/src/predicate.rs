@@ -36,6 +36,7 @@
 //!   [and not exists (select 1 from unnest($off_modules::text[], $off_projects::uuid[]) x(m, p)
 //!                    where x.p = A.C and x.m in (split_part(o.e, '/', 2), 'directory'))]
 //!   [and split_part(o.e, '/', 3) = any($classes_and_empty::text[])]) -- Content
+//!   [and A.data_classes <@ $classes::text[]]                         -- several classes per row
 //! ```
 //!
 //! # Projects (ADR-0112)
@@ -896,7 +897,12 @@ fn push_contact_terms(
         ));
         f.sql("::text[])");
     }
-    f.sql("))");
+    f.sql(")");
+    if class == ClassTerm::Multi {
+        // a document has the classes of what it says, whatever its openers are
+        push_class_terms(f, p, alias, class);
+    }
+    f.sql(")");
 }
 
 fn build(

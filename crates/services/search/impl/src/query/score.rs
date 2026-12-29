@@ -10,6 +10,7 @@
 //! "suggested"`.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use uuid::Uuid;
 use wrapt_core::Timestamp;
@@ -38,6 +39,8 @@ pub(crate) struct DocInputs {
     pub trigram: f64,
     /// The viewer is in the document's `affinity`.
     pub affinity: bool,
+    /// Another document of the entity says the same and more.
+    pub plain: bool,
     /// The `status` facet is the string `suggested`.
     pub suggested: bool,
     /// `occurred_at`, else `updated_at`.
@@ -104,15 +107,23 @@ fn part_rank(part: Part) -> u8 {
     }
 }
 
-/// Collapses documents to one hit per entity (the best document), orders them, and pins the
-/// entity whose reference is `canonical` first.
+/// Collapses documents to one hit per entity (the best document; a plain one only where no other
+/// was found), orders them, and pins the entity whose reference is `canonical` first.
 pub(crate) fn collapse(
     docs: Vec<DocInputs>,
     t0: Timestamp,
     canonical: Option<&str>,
 ) -> Vec<EntityHit> {
-    let mut scored: Vec<(f64, DocInputs)> =
-        docs.into_iter().map(|d| (doc_score(&d, t0), d)).collect();
+    let ordinary: HashSet<Uuid> = docs
+        .iter()
+        .filter(|d| !d.plain)
+        .map(|d| d.entity_id)
+        .collect();
+    let mut scored: Vec<(f64, DocInputs)> = docs
+        .into_iter()
+        .filter(|d| !d.plain || !ordinary.contains(&d.entity_id))
+        .map(|d| (doc_score(&d, t0), d))
+        .collect();
     // Best document first within an entity: score, then part, then id (deterministic).
     scored.sort_by(|(sa, a), (sb, b)| {
         (a.entity_id, sb.total_cmp(sa), part_rank(a.part), a.doc_id).cmp(&(
@@ -183,9 +194,30 @@ mod tests {
             fulltext: 0.0,
             trigram: 0.0,
             affinity: false,
+            plain: false,
             suggested: false,
             at: t0(),
         }
+    }
+
+    /// A plain document never changes the place of an entity that was found without it, and is
+    /// the result where it is all that was found.
+    #[test]
+    fn a_plain_document_gives_way_to_the_others_of_its_entity() {
+        let ordinary = DocInputs {
+            trigram: 0.2,
+            ..doc(1)
+        };
+        let plain = |n: u128| DocInputs {
+            doc_id: Uuid::from_u128(n * 100 + 1),
+            exact: true,
+            plain: true,
+            ..doc(n)
+        };
+        let alone = collapse(vec![ordinary.clone()], t0(), None);
+        assert_eq!(collapse(vec![plain(1), ordinary], t0(), None), alone);
+        let hits = collapse(vec![plain(2)], t0(), None);
+        assert_eq!(hits[0].best_doc, Uuid::from_u128(201));
     }
 
     fn close(a: f64, b: f64) {
