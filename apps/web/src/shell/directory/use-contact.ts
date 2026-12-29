@@ -54,8 +54,8 @@ function readContact(ref: string): Promise<FetchResultLike<Contact>> {
  * knows it and the reader may see it; otherwise its name stays text, also until the answer is here.
  */
 export function useContact(refId: string | undefined): { opens: boolean; name: string | null } {
-  const crm = useCrmOn();
   const ref = refId ?? '';
+  const crm = useCrmOn(ref !== '');
   const query = useQuery({
     ...auxQueryOptions<Contact>({
       module: 'shell',
