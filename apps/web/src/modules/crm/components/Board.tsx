@@ -595,7 +595,8 @@ export function Board({ search }: { search: CrmSearch }) {
   const [urlQ, setUrlQ] = useState(search.q);
   if (urlQ !== search.q) {
     setUrlQ(search.q);
-    setText(search.q ?? '');
+    // The URL has the text without the space somebody has just typed after a word.
+    if (text.trim() !== (search.q ?? '')) setText(search.q ?? '');
   }
   const navigateQ = (value: string) => {
     void router.navigate({
@@ -620,17 +621,51 @@ export function Board({ search }: { search: CrmSearch }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `navigateQ` only reads the router
   }, [text]);
 
+  // A new filter loads a new board. The field stays where it is, with its focus and what is being
+  // typed: the key makes it the same one in every return.
+  const filterField = (filterOpen || text !== '') && (
+    <div key="filter" className="flex items-center gap-2 px-6 pt-3">
+      <Input
+        ref={filterInput}
+        type="search"
+        aria-label="Filter companies"
+        placeholder="Filter companies"
+        className="max-w-xs"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setText('');
+            navigateQ('');
+            setFilterOpen(false);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+    </div>
+  );
+
   if (board.isPending)
     return (
-      <p role="status" className="px-6 py-4 text-fg-3">
-        Loading the pipeline…
-      </p>
+      <>
+        {filterField}
+        <p role="status" className="px-6 py-4 text-fg-3">
+          Loading the pipeline…
+        </p>
+      </>
     );
   if (board.isError)
     return (
-      <p role="alert" className="px-6 py-4 text-bad-ink">
-        The pipeline could not be loaded.
-      </p>
+      <>
+        {filterField}
+        <p role="alert" className="px-6 py-4 text-bad-ink">
+          The pipeline could not be loaded.
+        </p>
+      </>
     );
 
   const stageName = (key: string | undefined) => columns.find((c) => c.key === key)?.name;
@@ -657,31 +692,7 @@ export function Board({ search }: { search: CrmSearch }) {
             }
           />
         ))}
-      {(filterOpen || text !== '') && (
-        <div className="flex items-center gap-2 px-6 pt-3">
-          <Input
-            ref={filterInput}
-            type="search"
-            aria-label="Filter companies"
-            placeholder="Filter companies"
-            className="max-w-xs"
-            value={text}
-            onChange={(event) => {
-              setText(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                setText('');
-                navigateQ('');
-                setFilterOpen(false);
-                event.currentTarget.blur();
-              }
-            }}
-          />
-        </div>
-      )}
+      {filterField}
       {awaitsSetup && cards.length === 0 && q === undefined && (
         <p className="px-6 pt-3 text-md text-fg-2">An administrator can set up the CRM.</p>
       )}
