@@ -517,9 +517,10 @@ You name records the Directory already has; you cannot create one. Your identifi
 
 **Who opens a contact (ADR-0126 section 9).** What you state decides who may open the record. A person or an organization exists for everybody who may read your module (`<your module>:read`) while your plugin is enabled and your module is on in the record's project. Its content also needs the data class of your statement; a statement without a class asks for `crm.pii`. One plugin that knows the record is enough, but the module, the state and the class have to be those of the same plugin. So:
 - Give every statement the narrowest data class that is true. It protects the value and says who gets to see the record at all.
+- Identifiers and fields of your own kind (`analytics.user`, `revenue.stripe_customer`) protect themselves with their class, but they do not open the name: they do not say who the contact is. A plugin that added only those opens the record under the class of the record's row, or under `crm.pii` when it has none.
 - End what you no longer know. When your last statement goes, your readers lose the record at once; when nobody states anything any more, only an administrator in their own session still opens it.
 - Never ask for the CRM (its scope, its state or its page) before you show a contact. Ask the graph (`resolve`, `entity_acl`, `push_readable`), link with the `url` it returns and show a contact that comes back `restricted` by its key.
-- An event about contacts takes its access from `EntityAcl::snapshot()`, and one about two of them from `AclSnapshot::conjunction`; a hand-made snapshot is treated as the CRM's.
+- An event about contacts takes its access from `EntityAcl::snapshot()`, and one about two of them from `AclSnapshot::conjunction`; a hand-made snapshot is treated as the CRM's. Such a snapshot also says which classes are the contacts' own, so add a class of your event with `conjunction` too, never by changing its fields.
 - A plugin whose module name differs from its id is listed in `opener_modules` (`wrapt-core`); a test compares that with the manifests.
 
 ## 21c. Creating people and organizations that no rule creates (DR6b, ADR-0126 section 6)

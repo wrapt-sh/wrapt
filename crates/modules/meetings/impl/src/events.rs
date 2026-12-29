@@ -104,6 +104,7 @@ impl Facts {
             also_projects: Vec::new(),
             shared_projects: self.shared.clone(),
             contacts: Vec::new(),
+            besides_contacts: None,
             visibility: match self.acl.visibility {
                 Visibility::Org => wrapt_events::Visibility::Org,
                 Visibility::Restricted => wrapt_events::Visibility::Restricted,

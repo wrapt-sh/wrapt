@@ -13,7 +13,7 @@ use uuid::Uuid;
 use wrapt_authz::{
     ProjectFacts, Resource, Visible, can_see, contact_visible, holds_classes, is_system,
 };
-use wrapt_core::principal::{DataClass, Principal};
+use wrapt_core::principal::Principal;
 use wrapt_events::{AclSnapshot, Visibility as EventVisibility};
 use wrapt_graph::sql::WORKSPACE_LEVEL_MODULES;
 
@@ -132,18 +132,24 @@ pub fn can_see_inputs(principal: &Principal, inputs: &VisInputs, level: Visible)
     }
     // every class the message requires (`data_class` and `data_classes`); an unknown name hides it
     // from everyone but the system principal
-    let Ok(classes) = inputs.acl.required_classes() else {
+    let (Ok(all), Ok(besides_contacts)) = (
+        inputs.acl.required_classes(),
+        inputs.acl.classes_besides_contacts(),
+    ) else {
         return is_system(principal);
+    };
+    // the class of a contact's own row does not count where its openers decide; until the
+    // plugins that are off are known, the CRM's rule does, which asks it
+    let classes = if principal.sources_off.is_some() {
+        besides_contacts
+    } else {
+        all
     };
     if level == Visible::Content && !holds_classes(principal, classes) {
         return false;
     }
     // the resource keeps the primary class, so `can_see` applies exactly as it does for REST
-    let data_class = inputs
-        .acl
-        .data_class
-        .as_deref()
-        .and_then(|text| text.parse::<DataClass>().ok());
+    let data_class = classes.iter().next();
     let visibility = match inputs.acl.visibility {
         EventVisibility::Org => wrapt_authz::Visibility::Org,
         EventVisibility::Restricted => wrapt_authz::Visibility::Restricted,
@@ -661,6 +667,76 @@ mod tests {
             assert_eq!(sees(&off("crm")), [false, true, true]);
             assert_eq!(sees(&off("web")), [true, false, true]);
             assert_eq!(sees(&off(DIRECTORY)), [false, false, false]);
+        }
+
+        /// The snapshot of a contact whose own row has the class `analytics.pii`, and that
+        /// Meetings knows under `crm.pii`.
+        fn classed() -> AclSnapshot {
+            let openers = [
+                "meetings/meetings/crm.pii",
+                "web-analytics/web/analytics.pii",
+            ];
+            AclSnapshot {
+                data_class: Some("analytics.pii".to_owned()),
+                ..AclSnapshot::org()
+            }
+            .in_project(Some(HOME))
+            .about_contact(Uuid::from_u128(1), Some(openers.map(Opener::from).to_vec()))
+        }
+
+        /// The class of the row does not count for whoever an opener admits, as in every read;
+        /// what a linked entity needs itself counts, also when it is the same class.
+        #[test]
+        fn the_class_of_a_contacts_row_is_not_asked_of_an_openers_reader() {
+            let contact =
+                |acl: AclSnapshot| VisInputs::new(acl, DIRECTORY).with_id(Uuid::from_u128(1));
+            let link = |class: Option<&str>| {
+                let task = AclSnapshot {
+                    data_class: class.map(str::to_owned),
+                    ..AclSnapshot::org()
+                };
+                contact(AclSnapshot::conjunction(
+                    &classed(),
+                    &task.in_project(Some(HOME)),
+                ))
+                .with_other_module(WIDGETS)
+                .with_other_id(Some(Uuid::from_u128(9)))
+            };
+            let both = with_classes(
+                person(&[]),
+                [DataClass::CrmPii, DataClass::AnalyticsPii]
+                    .into_iter()
+                    .collect(),
+            );
+            let neither = with_classes(person(&[]), DataClassSet::empty());
+            for (frame, by_crm_pii, by_both) in [
+                (contact(classed()), true, true),
+                (link(None), true, true),
+                (link(Some("analytics.pii")), false, true),
+                (link(Some("revenue")), false, false),
+            ] {
+                assert_eq!(
+                    can_see_content(&person(&[]), &frame),
+                    by_crm_pii,
+                    "{frame:?}"
+                );
+                assert_eq!(can_see_content(&both, &frame), by_both, "{frame:?}");
+                assert!(!can_see_content(&neither, &frame), "{frame:?}");
+            }
+            // An event of an older process does not say whose class it is.
+            let old = AclSnapshot {
+                besides_contacts: None,
+                ..classed()
+            };
+            assert!(!can_see_content(&person(&[]), &contact(old.clone())));
+            assert!(can_see_content(&both, &contact(old)));
+            // Until this process knows which plugins are on, the CRM's rule holds: with the class
+            // of the row, also when it is not the first of the snapshot.
+            let mut early = person(&[]);
+            early.sources_off = None;
+            for frame in [contact(classed()), link(Some("crm.pii"))] {
+                assert!(!can_see_content(&early, &frame), "{frame:?}");
+            }
         }
 
         /// A link, a merge or a notification about two contacts, each in its own project.

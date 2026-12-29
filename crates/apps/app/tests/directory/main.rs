@@ -25,6 +25,7 @@ mod gate;
 mod merge;
 mod merge_plugins;
 mod merge_record;
+mod openers_race;
 mod peek;
 mod purge_trash;
 mod r1_lifecycle;

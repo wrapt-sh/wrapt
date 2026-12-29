@@ -38,6 +38,7 @@ pub(crate) async fn opened(
         also_projects: Vec::new(),
         shared_projects: Vec::new(),
         contacts: Vec::new(),
+        besides_contacts: None,
         data_classes: sandbox.acl.data_classes.clone(),
         visibility,
         principals: sandbox.acl.principals.clone(),

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use sqlx::{FromRow, Postgres, QueryBuilder};
+use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_authz::Visible;
 use wrapt_core::principal::{DataClass, DataClassSet, Opener, Principal};
@@ -53,6 +53,7 @@ impl EntityAcl {
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
             contacts: Vec::new(),
+            besides_contacts: None,
             visibility,
             principals: self.acl.principals.clone(),
             data_class: None,
@@ -82,6 +83,27 @@ struct Row {
 /// The openers a row stores, as values.
 pub(crate) fn openers_of(stored: Option<Vec<String>>) -> Option<Vec<Opener>> {
     stored.map(|list| list.into_iter().map(Opener::from).collect())
+}
+
+/// The openers that the merged contacts among `ids` had when they were merged away: their rows keep
+/// them. An entity that is not merged, or that was never told its openers, is left out.
+///
+/// # Errors
+/// Database errors.
+pub async fn openers_before_merge(
+    c: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, Vec<Opener>)>, sqlx::Error> {
+    let rows: Vec<(Uuid, Option<Vec<String>>)> = sqlx::query_as(
+        "SELECT id, openers FROM graph.entity WHERE id = ANY($1) AND state = 'merged'",
+    )
+    .bind(ids)
+    .fetch_all(c)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, list)| Some((id, openers_of(list)?)))
+        .collect())
 }
 
 impl Row {

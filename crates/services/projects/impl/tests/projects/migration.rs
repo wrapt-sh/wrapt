@@ -167,9 +167,9 @@ async fn a_database_upgraded_from_main_keeps_its_rows_and_gains_the_registry() {
     assert!(applied("projects") >= 1);
     assert_eq!(
         applied("graph"),
-        7,
+        8,
         "column, index, foreign key, shared projects column and index, autovacuum profile, \
-         people and organizations owned by the Directory"
+         people and organizations owned by the Directory, and who opens a contact"
     );
     // The order: projects before graph.
     let order: Vec<&str> = report.migrators.iter().map(|m| m.schema.as_str()).collect();

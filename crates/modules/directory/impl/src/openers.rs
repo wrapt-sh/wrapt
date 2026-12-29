@@ -27,8 +27,12 @@ const PAGE: i64 = 500;
 
 /// What the row and the statements of one contact give. The CRM's opener has the class of the
 /// row, as its rule always had. Another plugin has one per class of its statements; a statement
-/// that names none counts as personal data, and a plugin that states nothing of its own (it only
-/// added a field or an identifier of its own kind) counts with the class of the row.
+/// that names none counts as personal data (`crm.pii`).
+///
+/// A field or an identifier of a plugin's own kind is no such statement: it does not say who the
+/// contact is. Its class protects its value and does not open the contact, or a reference and the
+/// search would show a name that the contact's own answer hides from the same reader. A plugin
+/// that added only those opens the contact with the class of the row, or `crm.pii` without one.
 fn from_statements(
     sources: &[String],
     row_class: Option<&str>,
@@ -111,32 +115,55 @@ pub(crate) async fn of(c: &mut PgConnection, ids: &[Uuid]) -> Result<Openers, sq
         .collect()
 }
 
+/// The openers `ids` are judged by. The merge moved what plugins state about a contact that was
+/// merged away, so it keeps the openers it had: whoever merged it may see and undo the merge.
+pub(crate) async fn to_judge(c: &mut PgConnection, ids: &[Uuid]) -> Result<Openers, sqlx::Error> {
+    let mut openers = of(c, ids).await?;
+    for (id, before) in wrapt_graph::openers_before_merge(c, ids).await? {
+        if let Some(now) = openers.get_mut(&id) {
+            keep_before(now, before);
+        }
+    }
+    Ok(openers)
+}
+
+/// Puts the openers a contact had before its merge in place of those it has `now`, without those
+/// of a plugin that was purged since.
+fn keep_before(now: &mut Vec<Opener>, mut before: Vec<Opener>) {
+    before.retain(|b| now.iter().any(|n| n.plugin == b.plugin));
+    if !before.is_empty() {
+        *now = before;
+    }
+}
+
 /// Writes the openers of `ids` to the graph's copy where it says something else, and returns
 /// them with the number of copies that changed. A contact without a live graph entity has none.
 ///
-/// The openers are read again once the graph's row is locked: a transaction that changed the
-/// same contact and held the lock until then has committed, and what it wrote counts too.
+/// The contacts are held first, also those that turn out not to change: two transactions that
+/// each withdraw one of two statements both see the other's and would both leave the copy as it
+/// is. With the lock the second one reads what the first one committed.
 pub(crate) async fn align(graph: &Graph, tx: &mut Tx, ids: &[Uuid]) -> Done<(Openers, u64)> {
-    let mut openers = of(tx, ids).await?;
-    let copies = graph.openers_of(tx, ids).await?;
+    if ids.is_empty() {
+        return Ok((Openers::new(), 0));
+    }
+    graph.hold_contacts(tx, ids).await?;
+    let openers = of(tx, ids).await?;
     let mut changed = 0;
-    for (id, list) in &mut openers {
-        if copies
-            .get(id)
-            .is_none_or(|copy| copy.as_ref() == Some(list))
-        {
-            continue;
-        }
-        let mut wrote = graph.set_openers(tx, *id, list).await?;
-        if let Some(now) = of(tx, &[*id]).await?.remove(id)
-            && now != *list
-        {
-            wrote |= graph.set_openers(tx, *id, &now).await?;
-            *list = now;
-        }
-        changed += u64::from(wrote);
+    for id in differing(graph, tx, &openers).await? {
+        changed += u64::from(graph.set_openers(tx, id, &openers[&id]).await?);
     }
     Ok((openers, changed))
+}
+
+/// The contacts whose copy in the graph says something else than `openers`.
+async fn differing(graph: &Graph, tx: &mut Tx, openers: &Openers) -> Done<Vec<Uuid>> {
+    let ids: Vec<Uuid> = openers.keys().copied().collect();
+    let copies = graph.openers_of(tx, &ids).await?;
+    Ok(openers
+        .iter()
+        .filter(|(id, list)| copies.get(id).is_some_and(|c| c.as_ref() != Some(*list)))
+        .map(|(id, _)| *id)
+        .collect())
 }
 
 /// Touches both ends of the relations `ids`: a merge or its undo moved what is stated there.
@@ -167,8 +194,8 @@ pub(crate) async fn settle(
     let touched = who.touched();
     let drafts = who.take();
     let mut known = match graph {
-        Some(graph) if !touched.is_empty() => align(graph, tx, &touched).await?.0,
-        _ => Openers::new(),
+        Some(graph) => align(graph, tx, &touched).await?.0,
+        None => Openers::new(),
     };
     let Some(events) = events else {
         return Ok(());
@@ -182,7 +209,13 @@ pub(crate) async fn settle(
     known.append(&mut of(tx, &rest.into_iter().collect::<Vec<_>>()).await?);
     for (mut draft, contacts) in drafts {
         for id in contacts {
-            draft.acl = draft.acl.about_contact(id, known.get(&id).cloned());
+            let openers = known.get(&id).cloned();
+            // The snapshot is the subject's, with the class of its row.
+            draft.acl = if id == draft.subject.id {
+                draft.acl.about_contact(id, openers)
+            } else {
+                draft.acl.also_about_contact(id, openers)
+            };
         }
         events.emit(tx, draft).await?;
     }
@@ -243,7 +276,11 @@ impl OpenersCheck {
         .fetch_all(&mut **tx)
         .await
         .map_err(Fail::from)?;
-        let (_, changed) = align(&self.graph, tx, &ids).await?;
+        // The comparison states nothing itself, so it holds only the contacts that differ: a
+        // transaction that changes one of the others brings its copy in line.
+        let openers = of(tx, &ids).await?;
+        let differ = differing(&self.graph, tx, &openers).await?;
+        let (_, changed) = align(&self.graph, tx, &differ).await?;
         Ok((ids.last().copied(), changed))
     }
 }
@@ -302,5 +339,23 @@ mod tests {
             openers(&[], Some("analytics.pii"), &[]),
             ["//analytics.pii"]
         );
+    }
+
+    #[test]
+    fn a_merged_away_contact_keeps_what_opened_it_until_a_purge() {
+        let web = "web-analytics/web/analytics.pii";
+        let after = |now: &[&str], before: &[&str]| {
+            let list = |o: &[&str]| o.iter().map(|o| Opener::from(*o)).collect::<Vec<_>>();
+            let mut now = list(now);
+            keep_before(&mut now, list(before));
+            now.iter().map(ToString::to_string).collect::<Vec<_>>()
+        };
+        let fallen_back = "web-analytics/web/crm.pii";
+        assert_eq!(
+            after(&["crm/crm/", fallen_back], &["crm/crm/", web]),
+            ["crm/crm/", web]
+        );
+        assert_eq!(after(&["crm/crm/"], &["crm/crm/", web]), ["crm/crm/"]);
+        assert_eq!(after(&["//crm.pii"], &[web]), ["//crm.pii"]);
     }
 }

@@ -719,6 +719,23 @@ impl DirectoryMerger {
         choices: &MergeChoices,
     ) -> Result<MergeDone, DirectoryError> {
         self.authorize(cx, kind, [loser, survivor]).await?;
+        for _ in 0..RERUNS {
+            match self.merge_in_tx(cx, kind, loser, survivor, choices).await {
+                Err(error) if error.is_transient() => {}
+                done => return done,
+            }
+        }
+        self.merge_in_tx(cx, kind, loser, survivor, choices).await
+    }
+
+    async fn merge_in_tx(
+        &self,
+        cx: &Ctx,
+        kind: EntityKind,
+        loser: Uuid,
+        survivor: Uuid,
+        choices: &MergeChoices,
+    ) -> Result<MergeDone, DirectoryError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, cx)
             .await
             .map_err(|e| db_failure(&e))?;
@@ -758,7 +775,48 @@ impl DirectoryMerger {
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)
     }
+
+    async fn unmerge_in_tx(
+        &self,
+        cx: &Ctx,
+        merge_record: Uuid,
+    ) -> Result<UnmergeDone, DirectoryError> {
+        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
+            .await
+            .map_err(|e| db_failure(&e))?;
+        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
+            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
+            .execute(&mut *tx)
+            .await
+        {
+            let _ = tx.rollback().await;
+            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
+        }
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
+        let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
+            Ok(done) => done,
+            Err(fail) => {
+                let _ = tx.rollback().await;
+                return Err(finish(fail));
+            }
+        };
+        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
+            let _ = tx.rollback().await;
+            return Err(finish(fail));
+        }
+        tx.commit().await.map_err(|e| db_failure(&e))?;
+        Ok(done)
+    }
 }
+
+/// How often a merge or an undo starts again when the database ended it for another transaction.
+/// It holds its two records and then the ends of their relations; a plugin that states something
+/// about one of each holds them in the order of their ids. The next run waits where it meets it.
+const RERUNS: u32 = 4;
 
 /// Refuses a write in an archived project (`Refused("project_archived")`).
 pub(crate) async fn writable(
@@ -835,34 +893,12 @@ impl DirectoryMerges for DirectoryMerger {
             _ => return Err(DirectoryError::Internal("merge entity".to_owned())),
         };
         self.authorize(cx, kind, [from, into]).await?;
-        let mut tx = Tx::begin(&self.db, SCHEMA, cx)
-            .await
-            .map_err(|e| db_failure(&e))?;
-        if let Err(e) = sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
-            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
-            .execute(&mut *tx)
-            .await
-        {
-            let _ = tx.rollback().await;
-            return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
-        }
-        let who = Who::new(
-            wrapt_directory_api::MODULE,
-            tx.actor().map(|a| a.user_id().as_uuid()),
-            true,
-        );
-        let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
-            Ok(done) => done,
-            Err(fail) => {
-                let _ = tx.rollback().await;
-                return Err(finish(fail));
+        for _ in 0..RERUNS {
+            match self.unmerge_in_tx(cx, merge_record).await {
+                Err(error) if error.is_transient() => {}
+                done => return done,
             }
-        };
-        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
-            let _ = tx.rollback().await;
-            return Err(finish(fail));
         }
-        tx.commit().await.map_err(|e| db_failure(&e))?;
-        Ok(done)
+        self.unmerge_in_tx(cx, merge_record).await
     }
 }

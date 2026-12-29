@@ -266,6 +266,7 @@ async fn relation_events_and_activity_require_both_endpoints() {
                 also_projects: Vec::new(),
                 shared_projects: Vec::new(),
                 contacts: Vec::new(),
+                besides_contacts: None,
                 data_classes: Vec::new(),
                 visibility: wrapt_events::Visibility::Restricted,
                 principals: to.principals.clone(),

@@ -182,6 +182,7 @@ async fn attached_events_carry_the_conjunction_of_the_page_and_target_acls() {
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
             contacts: Vec::new(),
+            besides_contacts: None,
             data_classes: Vec::new(),
             visibility: Visibility::Restricted,
             principals: vec![team.id.as_uuid()],

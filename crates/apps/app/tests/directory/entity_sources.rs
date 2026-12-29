@@ -23,7 +23,7 @@ use crate::support::sources::{Admin, serve};
 const VISITORS: &str = "web-analytics.identified_visitors";
 
 /// The graph's copy: `None` while it was never told.
-async fn copy(w: &W, id: Uuid) -> Option<Vec<String>> {
+pub(crate) async fn copy(w: &W, id: Uuid) -> Option<Vec<String>> {
     sqlx::query_scalar("SELECT openers FROM graph.entity WHERE id = $1")
         .bind(id)
         .fetch_one(w.t.test.admin())
@@ -32,7 +32,7 @@ async fn copy(w: &W, id: Uuid) -> Option<Vec<String>> {
 }
 
 /// Asserts the copies, and that a comparison with the Directory's tables finds nothing to repair.
-async fn open_through(w: &W, wanted: &[(Uuid, &[&str])]) {
+pub(crate) async fn open_through(w: &W, wanted: &[(Uuid, &[&str])]) {
     for (id, openers) in wanted {
         assert_eq!(copy(w, *id).await.unwrap_or_default(), *openers, "{id}");
     }
@@ -57,20 +57,29 @@ async fn announced(w: &W, id: Uuid) -> i64 {
 }
 
 /// Runs `call` with the writer of `plugin` in one transaction of its own.
-async fn as_plugin(w: &W, plugin: &str, call: impl AsyncFnOnce(&dyn DirectoryWrites, &mut Tx)) {
-    let schema = match plugin {
-        "web-analytics" => "web",
-        own => own,
-    };
+pub(crate) async fn as_plugin(
+    w: &W,
+    plugin: &str,
+    call: impl AsyncFnOnce(&dyn DirectoryWrites, &mut Tx),
+) {
+    let mut tx = begin(w, plugin).await;
     let writer = wrapt_app::modules::directory::writer_for(&w.t.app.platform, plugin);
-    let mut tx = Tx::begin(w.t.test.db(), Schema::parse(schema).unwrap(), &w.cx)
-        .await
-        .unwrap();
     call(&*writer, &mut tx).await;
     tx.commit().await.unwrap();
 }
 
-fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
+/// A transaction of `plugin`.
+pub(crate) async fn begin(w: &W, plugin: &str) -> Tx {
+    let schema = match plugin {
+        "web-analytics" => "web",
+        own => own,
+    };
+    Tx::begin(w.t.test.db(), Schema::parse(schema).unwrap(), &w.cx)
+        .await
+        .unwrap()
+}
+
+pub(crate) fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
     AssertIdentifier {
         project_id: DEFAULT_PROJECT_ID,
         entity_id: person,
@@ -85,7 +94,7 @@ fn email(person: Uuid, value: &str, class: Option<&str>) -> AssertIdentifier {
     }
 }
 
-fn works_at(person: Uuid, organization: Uuid, class: Option<&str>) -> AssertRelation {
+pub(crate) fn works_at(person: Uuid, organization: Uuid, class: Option<&str>) -> AssertRelation {
     AssertRelation {
         project_id: DEFAULT_PROJECT_ID,
         kind: RelationKind::WorksAt,
@@ -232,6 +241,34 @@ async fn a_statement_changes_the_openers_with_itself() {
     // The plugin stays a source with nothing of its own left: it counts as personal data.
     for id in [ada, works] {
         open_through(&w, &[(id, &["crm/crm/", "web-analytics/web/crm.pii"])]).await;
+    }
+}
+
+/// The person of a creation source has the class of the source. Its events say that this class is
+/// the contact's own, so that whoever opens the contact without it sees them.
+#[tokio::test]
+async fn an_event_says_which_class_is_the_contacts_own() {
+    let w = world().await;
+    let (_, works) = w.company("Known Works", "known.example").await;
+    let made = visitor(&w, "vic@visitor.example").await;
+    as_plugin(&w, "web-analytics", async |writer, tx| {
+        let relation = works_at(made, works, None);
+        writer.assert_relation(tx, &relation).await.unwrap();
+    })
+    .await;
+    let acls: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT type, acl FROM events.outbox WHERE subject_id = $1 AND type LIKE 'directory.%'",
+    )
+    .bind(made)
+    .fetch_all(w.t.test.admin())
+    .await
+    .unwrap();
+    for wanted in ["directory.person.created", "directory.relation.asserted"] {
+        assert!(acls.iter().any(|(kind, _)| kind == wanted), "{wanted}");
+    }
+    for (kind, acl) in acls {
+        assert_eq!(acl["data_class"], "analytics.pii", "{kind}");
+        assert_eq!(acl["besides_contacts"], json!([]), "{kind}");
     }
 }
 

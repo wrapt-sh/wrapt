@@ -372,6 +372,7 @@ async fn edits_by_different_actors_stay_separate_entries() {
             also_projects: Vec::new(),
             shared_projects: Vec::new(),
             contacts: Vec::new(),
+            besides_contacts: None,
             data_classes: Vec::new(),
             visibility: Visibility::Org,
             principals: vec![],
