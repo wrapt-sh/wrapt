@@ -6,7 +6,7 @@
 //! and what other plugins and people change on the record is not touched.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, PgConnection};
@@ -17,6 +17,7 @@ use wrapt_core::{Ctx, FieldError};
 use wrapt_db::Tx;
 use wrapt_directory_api::DirectoryError;
 use wrapt_events::Events;
+use wrapt_graph::Graph;
 use wrapt_plugin_sdk::directory::{DirectoryEntity, ProvidesDirectory};
 use wrapt_projects_api::ProjectDirectory;
 
@@ -53,6 +54,7 @@ impl From<DirectoryError> for Denied {
 #[derive(Clone)]
 pub(crate) struct Door {
     pub(crate) events: Events,
+    pub(crate) graph: Option<Graph>,
     pub(crate) projects: Option<Arc<dyn ProjectDirectory>>,
 }
 
@@ -142,21 +144,13 @@ impl Reader {
                 DirectoryError::Refused(_) => Denied::Archived,
                 other => Denied::Directory(other),
             })?;
-        let who = Who {
-            source: plugin,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
+        let who = Who::new(plugin, tx.actor().map(|a| a.user_id().as_uuid()), true);
         write_attributes(tx, &who, provides, target.id, values)
             .await
             .map_err(failed)?;
-        for event in who.take() {
-            door.events
-                .emit(tx, event)
-                .await
-                .map_err(|e| failed(e.into()))?;
-        }
+        crate::openers::settle(door.graph.as_ref(), Some(&door.events), tx, &who)
+            .await
+            .map_err(failed)?;
         Ok(target.id)
     }
 

@@ -367,7 +367,7 @@ struct World {
 }
 
 async fn contact_world() -> World {
-    let t = support::app_with(vec![]).await;
+    let t = support::app_not_compared().await;
     support::load_fixture_people(&t).await;
     sqlx::query(
         "INSERT INTO identity.\"grant\" (id, principal_kind, principal_id, data_class, reason, \

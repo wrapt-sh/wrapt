@@ -341,6 +341,33 @@ impl Graph {
         Ok(true)
     }
 
+    /// The stored openers of the live entities among `ids` (`None`: never told). A merged, erased
+    /// or purged entity is left out, as [`set_openers`](Graph::set_openers) leaves it alone. The
+    /// Directory compares them with its own tables.
+    ///
+    /// # Errors
+    /// Database errors.
+    pub async fn openers_of(
+        &self,
+        tx: &mut Tx,
+        ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Option<Vec<Opener>>>, GraphError> {
+        if ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let rows: Vec<(Uuid, Option<Vec<String>>)> = sqlx::query_as(
+            "SELECT id, openers FROM graph.entity \
+             WHERE id = ANY($1) AND state NOT IN ('merged', 'erased', 'purged')",
+        )
+        .bind(ids)
+        .fetch_all(&mut **tx)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, list)| (id, list.map(|l| l.into_iter().map(Opener::from).collect())))
+            .collect())
+    }
+
     /// Empties the shared-project list of an entity in any state, including a merged, erased or
     /// purged one that [`set_shared_projects`](Graph::set_shared_projects) refuses: a terminal
     /// entity keeps no audience, and a list left on one would be drift nothing can repair. Emits

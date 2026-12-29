@@ -16,6 +16,7 @@ mod crm_role;
 mod crm_tolerant_reads;
 mod crm_tx;
 mod drift;
+mod entity_sources;
 mod extensions;
 mod extensions_analytics;
 mod extensions_revenue;

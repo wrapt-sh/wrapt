@@ -21,6 +21,7 @@ use wrapt_graph::{Graph, GraphError, MergeTrail, Unmerge};
 
 use crate::extensions::{drop_source, is_added, owner};
 use crate::merge::{read_rows, refused, table};
+use crate::openers::touch_ends;
 use crate::writes::{Done, Fail, Who, about, draft};
 
 const CHANGED: &str = "changed_after_merge";
@@ -656,8 +657,13 @@ pub(crate) async fn run(
     stayed.sort();
     stayed.dedup();
     for plugin in &stayed {
-        drop_source(c, loser, plugin).await?;
+        drop_source(c, who, loser, plugin).await?;
     }
+
+    who.touch(loser);
+    who.touch(survivor);
+    let relations: Vec<Uuid> = moved.relation_map.iter().map(|m| m.from).collect();
+    touch_ends(&mut *c, who, &relations).await?;
 
     // The graph.
     let outcome = graph
@@ -718,21 +724,24 @@ pub(crate) async fn run(
     .execute(&mut *c)
     .await?;
     if who.emit {
-        who.push(draft(
-            match kind {
-                EntityKind::Person => "directory.person.unmerged",
-                EntityKind::Organization => "directory.organization.unmerged",
-            },
-            &into,
-            &EntityUnmergedV1 {
-                from_id: loser,
-                from_ref: done.from_ref.clone(),
-                into_id: survivor,
-                into_ref: done.into_ref.clone(),
-                merge_record_id: record,
-                source_plugin: who.source.to_owned(),
-            },
-        ));
+        who.push_about(
+            draft(
+                match kind {
+                    EntityKind::Person => "directory.person.unmerged",
+                    EntityKind::Organization => "directory.organization.unmerged",
+                },
+                &into,
+                &EntityUnmergedV1 {
+                    from_id: loser,
+                    from_ref: done.from_ref.clone(),
+                    into_id: survivor,
+                    into_ref: done.into_ref.clone(),
+                    merge_record_id: record,
+                    source_plugin: who.source.to_owned(),
+                },
+            ),
+            [loser, survivor],
+        );
     }
     Ok(done)
 }

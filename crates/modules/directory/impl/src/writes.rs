@@ -6,6 +6,7 @@
 //! runs its statements as the Directory's role inside the caller's transaction.
 
 use std::any::Any;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use serde::Serialize;
@@ -25,6 +26,8 @@ use wrapt_directory_api::{
 use wrapt_events::{AclSnapshot, EventDraft, Events, EventsError, Subject as EventSubject};
 use wrapt_graph::{Acl, Graph, GraphError, NewEntity};
 use wrapt_plugin_sdk::directory::{CreatedRecord, ProvidesDirectory};
+
+use crate::openers::settle;
 
 /// Writes into the Directory for one plugin.
 #[derive(Clone)]
@@ -185,28 +188,67 @@ pub(crate) fn finish(fail: Fail) -> DirectoryError {
     }
 }
 
-/// Who writes: the plugin and the actor of the caller's transaction, and the events the
-/// statements of one call decided to emit. The statements run on a plain connection; the macro
-/// below emits the collected drafts through the transaction once they are done, still inside the
-/// delegated scope, so the events come from the Directory's schema.
+/// Who writes: the plugin and the actor of the caller's transaction, the events the statements of
+/// one call decided to emit and the contacts whose sources or statements they changed. The
+/// statements run on a plain connection; the macro below settles both through the transaction
+/// once they are done ([`settle`]), still inside the delegated scope, so the events come from the
+/// Directory's schema.
 pub(crate) struct Who<'a> {
     pub(crate) source: &'a str,
     pub(crate) actor: Option<Uuid>,
     /// Whether events are wired (a statement skips the lookups for a draft nobody will emit).
     pub(crate) emit: bool,
-    pub(crate) out: Mutex<Vec<EventDraft>>,
+    /// The drafts, each with the contacts it is about.
+    out: Mutex<Vec<(EventDraft, Vec<Uuid>)>>,
+    touched: Mutex<BTreeSet<Uuid>>,
 }
 
-impl Who<'_> {
-    pub(crate) fn push(&self, draft: Option<EventDraft>) {
-        if let Some(draft) = draft
-            && let Ok(mut out) = self.out.lock()
-        {
-            out.push(draft);
+impl<'a> Who<'a> {
+    pub(crate) const fn new(source: &'a str, actor: Option<Uuid>, emit: bool) -> Self {
+        Self {
+            source,
+            actor,
+            emit,
+            out: Mutex::new(Vec::new()),
+            touched: Mutex::new(BTreeSet::new()),
         }
     }
 
-    pub(crate) fn take(&self) -> Vec<EventDraft> {
+    /// Queues a draft about its subject.
+    pub(crate) fn push(&self, draft: Option<EventDraft>) {
+        let subject = draft.as_ref().map(|d| d.subject.id);
+        self.push_about(draft, subject);
+    }
+
+    /// Queues a draft that is about every one of `contacts`: it reaches who may see them all.
+    pub(crate) fn push_about(
+        &self,
+        draft: Option<EventDraft>,
+        contacts: impl IntoIterator<Item = Uuid>,
+    ) {
+        if let Some(draft) = draft
+            && let Ok(mut out) = self.out.lock()
+        {
+            out.push((draft, contacts.into_iter().collect()));
+        }
+    }
+
+    /// Records that what a plugin states about `entity`, or that it does, may have changed.
+    pub(crate) fn touch(&self, entity: Uuid) {
+        if let Ok(mut touched) = self.touched.lock() {
+            touched.insert(entity);
+        }
+    }
+
+    /// The touched entities, which are taken.
+    pub(crate) fn touched(&self) -> Vec<Uuid> {
+        self.touched
+            .lock()
+            .map(|mut touched| std::mem::take(&mut *touched).into_iter().collect())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn take(&self) -> Vec<(EventDraft, Vec<Uuid>)> {
         self.out
             .lock()
             .map(|mut out| std::mem::take(&mut *out))
@@ -241,8 +283,8 @@ enum Plugins {
 
 /// Opens the delegated scope on the caller's transaction and runs `$body` in it with `$c` the
 /// connection (the Directory's role) and `$who` the writer's identity. `$fenced` refuses the
-/// write while the purge fence is set. The events the body collected are written to the outbox
-/// before the scope closes. The long form also names the scoped transaction (`$tx`), for a body
+/// write while the purge fence is set. What the body collected is settled before the scope
+/// closes. The long form also names the scoped transaction (`$tx`), for a body
 /// that calls a platform handle (the graph) instead of running statements.
 macro_rules! scoped {
     ($self:ident, $any:ident, $fenced:expr, |$c:ident, $who:ident| $body:expr) => {
@@ -252,12 +294,11 @@ macro_rules! scoped {
         let outer = tx_of($any)?;
         outer
             .delegated(&$self.delegation, async |$tx: &mut Tx| -> Result<_, Fail> {
-                let $who = Who {
-                    source: $self.delegation.dependent(),
-                    actor: $tx.actor().map(|a| a.user_id().as_uuid()),
-                    emit: $self.events.is_some(),
-                    out: Mutex::new(Vec::new()),
-                };
+                let $who = Who::new(
+                    $self.delegation.dependent(),
+                    $tx.actor().map(|a| a.user_id().as_uuid()),
+                    $self.events.is_some(),
+                );
                 let value = {
                     let $c: &mut PgConnection = &mut **$tx;
                     if $fenced {
@@ -265,11 +306,7 @@ macro_rules! scoped {
                     }
                     $body?
                 };
-                if let Some(events) = &$self.events {
-                    for draft in $who.take() {
-                        events.emit($tx, draft).await?;
-                    }
-                }
+                settle($self.graph.as_ref(), $self.events.as_ref(), $tx, &$who).await?;
                 Ok(value)
             })
             .await
@@ -282,6 +319,7 @@ macro_rules! scoped {
 async fn whole<T>(
     tx: &mut Tx,
     who: &Who<'_>,
+    graph: Option<&Graph>,
     events: Option<&Events>,
     call: impl AsyncFnOnce(&mut PgConnection) -> Done<T>,
 ) -> Done<T> {
@@ -290,11 +328,7 @@ async fn whole<T>(
         .await?;
     let done = async {
         let value = call(&mut **tx).await?;
-        if let Some(events) = events {
-            for draft in who.take() {
-                events.emit(tx, draft).await?;
-            }
-        }
+        settle(graph, events, tx, who).await?;
         Ok(value)
     }
     .await;
@@ -622,9 +656,13 @@ impl DirectoryWrites for DirectoryWriter {
         placements: &[wrapt_directory_api::PlaceIdentifier],
     ) -> Result<u64, DirectoryError> {
         scoped!(self, tx, true, |tx, c, who| {
-            whole(tx, &who, self.events.as_ref(), async |c| {
-                crate::extensions::place(c, &who, &self.declared, placements).await
-            })
+            whole(
+                tx,
+                &who,
+                self.graph.as_ref(),
+                self.events.as_ref(),
+                async |c| crate::extensions::place(c, &who, &self.declared, placements).await,
+            )
             .await
         })
     }
@@ -636,9 +674,13 @@ impl DirectoryWrites for DirectoryWriter {
         values: &[String],
     ) -> Result<(), DirectoryError> {
         scoped!(self, tx, false, |tx, c, who| {
-            whole(tx, &who, self.events.as_ref(), async |c| {
-                crate::extensions::forget(c, &who, &self.declared, kind, values).await
-            })
+            whole(
+                tx,
+                &who,
+                self.graph.as_ref(),
+                self.events.as_ref(),
+                async |c| crate::extensions::forget(c, &who, &self.declared, kind, values).await,
+            )
             .await
         })
     }
@@ -699,9 +741,16 @@ impl DirectoryWrites for DirectoryWriter {
         values: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> Result<bool, DirectoryError> {
         scoped!(self, tx, true, |tx, c, who| {
-            whole(tx, &who, self.events.as_ref(), async |c| {
-                crate::extensions::write_attributes(c, &who, &self.declared, entity, values).await
-            })
+            whole(
+                tx,
+                &who,
+                self.graph.as_ref(),
+                self.events.as_ref(),
+                async |c| {
+                    crate::extensions::write_attributes(c, &who, &self.declared, entity, values)
+                        .await
+                },
+            )
             .await
         })
     }
@@ -1118,8 +1167,10 @@ async fn in_own_trash(c: &mut PgConnection, who: &Who<'_>, ids: [Uuid; 2]) -> Do
     .await?)
 }
 
-/// Adds the plugin to the `sources` of the entity (it can live in any of the three tables).
-pub(crate) async fn add_source(c: &mut PgConnection, entity: Uuid, source: &str) -> Done<()> {
+/// Adds the plugin to the `sources` of the entity (it can live in any of the three tables), which
+/// it states something about.
+pub(crate) async fn add_source(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> {
+    who.touch(entity);
     for table in ENTITY_TABLES {
         sqlx::query(AssertSqlSafe(format!(
             "UPDATE directory.{table} SET sources = \
@@ -1127,7 +1178,7 @@ pub(crate) async fn add_source(c: &mut PgConnection, entity: Uuid, source: &str)
              WHERE id = $1 AND NOT ($2 = ANY(sources))"
         )))
         .bind(entity)
-        .bind(source)
+        .bind(who.source)
         .execute(&mut *c)
         .await?;
     }
@@ -1203,6 +1254,9 @@ pub(crate) async fn upsert_person(
         .bind(who.source)
         .fetch_optional(c)
         .await?;
+    if changed.is_some() {
+        who.touch(p.id);
+    }
     if changed.is_some() && who.emit {
         upsert_event(
             who,
@@ -1273,6 +1327,9 @@ pub(crate) async fn upsert_organization(
         .bind(who.source)
         .fetch_optional(c)
         .await?;
+    if changed.is_some() {
+        who.touch(o.id);
+    }
     if changed.is_some() && who.emit {
         upsert_event(
             who,
@@ -1580,7 +1637,7 @@ pub(crate) async fn assert_identifier(
             AssertOutcome::Added
         }
     };
-    add_source(c, a.entity_id, who.source).await?;
+    add_source(c, who, a.entity_id).await?;
     Ok(outcome)
 }
 
@@ -1661,6 +1718,7 @@ async fn retract_identifier(
     let Some((id, entity)) = owner else {
         return Ok(());
     };
+    who.touch(entity);
     let (had, left) = withdraw(c, who, Subject::Identifier, id).await?;
     if left == 0 {
         sqlx::query("UPDATE directory.identifier SET valid_to = now() WHERE id = $1")
@@ -1723,21 +1781,24 @@ pub(crate) async fn assert_relation(
         && who.emit
         && let Some(about) = about(c, a.from_id).await?
     {
-        who.push(draft(
-            "directory.relation.asserted",
-            &about,
-            &RelationAssertedV1 {
-                relation_id: id,
-                kind: a.kind.as_str().to_owned(),
-                from_id: a.from_id,
-                to_id: a.to_id,
-                source_plugin: who.source.to_owned(),
-                method: a.method.as_str().to_owned(),
-            },
-        ));
+        who.push_about(
+            draft(
+                "directory.relation.asserted",
+                &about,
+                &RelationAssertedV1 {
+                    relation_id: id,
+                    kind: a.kind.as_str().to_owned(),
+                    from_id: a.from_id,
+                    to_id: a.to_id,
+                    source_plugin: who.source.to_owned(),
+                    method: a.method.as_str().to_owned(),
+                },
+            ),
+            [a.from_id, a.to_id],
+        );
     }
-    add_source(c, a.from_id, who.source).await?;
-    add_source(c, a.to_id, who.source).await
+    add_source(c, who, a.from_id).await?;
+    add_source(c, who, a.to_id).await
 }
 
 async fn retract_relation(c: &mut PgConnection, who: &Who<'_>, r: &RetractRelation) -> Done<()> {
@@ -1752,6 +1813,8 @@ async fn retract_relation(c: &mut PgConnection, who: &Who<'_>, r: &RetractRelati
     .fetch_optional(&mut *c)
     .await?;
     let Some(id) = existing else { return Ok(()) };
+    who.touch(r.from_id);
+    who.touch(r.to_id);
     let (had, left) = withdraw(c, who, Subject::Relation, id).await?;
     if left == 0 {
         sqlx::query("UPDATE directory.relation SET valid_to = COALESCE($2, now()) WHERE id = $1")
@@ -1764,18 +1827,21 @@ async fn retract_relation(c: &mut PgConnection, who: &Who<'_>, r: &RetractRelati
         && who.emit
         && let Some(about) = about(c, r.from_id).await?
     {
-        who.push(draft(
-            "directory.relation.retracted",
-            &about,
-            &RelationRetractedV1 {
-                relation_id: id,
-                kind: r.kind.as_str().to_owned(),
-                from_id: r.from_id,
-                to_id: r.to_id,
-                source_plugin: who.source.to_owned(),
-                closed: left == 0,
-            },
-        ));
+        who.push_about(
+            draft(
+                "directory.relation.retracted",
+                &about,
+                &RelationRetractedV1 {
+                    relation_id: id,
+                    kind: r.kind.as_str().to_owned(),
+                    from_id: r.from_id,
+                    to_id: r.to_id,
+                    source_plugin: who.source.to_owned(),
+                    closed: left == 0,
+                },
+            ),
+            [r.from_id, r.to_id],
+        );
     }
     Ok(())
 }
@@ -1834,8 +1900,8 @@ async fn record_closed_relation(
     .bind(ended)
     .execute(&mut *c)
     .await?;
-    add_source(c, a.from_id, who.source).await?;
-    add_source(c, a.to_id, who.source).await
+    add_source(c, who, a.from_id).await?;
+    add_source(c, who, a.to_id).await
 }
 
 async fn sync_identifiers(
@@ -2016,11 +2082,25 @@ pub(crate) async fn erase_values(c: &mut PgConnection, entity: Uuid) -> Result<b
     Ok(person + organization > 0)
 }
 
-/// Removes the rows that hang on entities that no longer exist.
-pub(crate) async fn delete_entity_rows(c: &mut PgConnection, ids: &[Uuid]) -> Done<()> {
+/// Removes the rows that hang on entities that no longer exist. Returns the entities at the other
+/// end of their relations, about which less is stated now.
+pub(crate) async fn delete_entity_rows(c: &mut PgConnection, ids: &[Uuid]) -> Done<Vec<Uuid>> {
+    let ends: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "DELETE FROM directory.relation WHERE from_id = ANY($1) OR to_id = ANY($1) \
+         RETURNING from_id, to_id",
+    )
+    .bind(ids)
+    .fetch_all(&mut *c)
+    .await?;
+    let mut others: Vec<Uuid> = ends
+        .into_iter()
+        .flat_map(|(from, to)| [from, to])
+        .filter(|id| !ids.contains(id))
+        .collect();
+    others.sort_unstable();
+    others.dedup();
     for sql in [
         "DELETE FROM directory.identifier WHERE entity_id = ANY($1)",
-        "DELETE FROM directory.relation WHERE from_id = ANY($1) OR to_id = ANY($1)",
         "DELETE FROM directory.attribute WHERE entity_id = ANY($1)",
         "DELETE FROM directory.merge_record WHERE from_id = ANY($1) OR into_id = ANY($1)",
     ] {
@@ -2042,7 +2122,7 @@ pub(crate) async fn delete_entity_rows(c: &mut PgConnection, ids: &[Uuid]) -> Do
         .execute(&mut *c)
         .await?;
     }
-    Ok(())
+    Ok(others)
 }
 
 /// Closes owner rows whose last current assertion is gone.
@@ -2064,6 +2144,7 @@ async fn close_unsupported(c: &mut PgConnection) -> Done<()> {
 
 async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity: Uuid) -> Done<()> {
     let c: &mut PgConnection = tx;
+    who.touch(entity);
     // The plugin's own trash is over as well.
     sqlx::query(
         "UPDATE directory.organization SET trashed_by = array_remove(trashed_by, $2) \
@@ -2081,15 +2162,19 @@ async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity:
     .bind(who.source)
     .execute(&mut *c)
     .await?;
-    sqlx::query(
+    let ends: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "UPDATE directory.relation_assertion a SET valid_to = now() FROM directory.relation r \
          WHERE a.relation_id = r.id AND (r.from_id = $1 OR r.to_id = $1) AND a.source_plugin = $2 \
-           AND a.valid_to IS NULL",
+           AND a.valid_to IS NULL RETURNING r.from_id, r.to_id",
     )
     .bind(entity)
     .bind(who.source)
-    .execute(&mut *c)
+    .fetch_all(&mut *c)
     .await?;
+    for (from, to) in ends {
+        who.touch(from);
+        who.touch(to);
+    }
     close_unsupported(c).await?;
     let mut gone = false;
     for table in ENTITY_TABLES {
@@ -2104,7 +2189,10 @@ async fn purge_entity(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'_>, entity:
         gone |= left == Some(0);
     }
     if gone {
-        return delete_entity_rows(c, &[entity]).await;
+        for other in delete_entity_rows(c, &[entity]).await? {
+            who.touch(other);
+        }
+        return Ok(());
     }
     revive(graph, tx, who, entity).await
 }
@@ -2199,12 +2287,16 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
         .await?;
         for row in rows {
             let id = row.try_get("id")?;
+            who.touch(id);
             if row.try_get::<i32, _>("left_over")? == 0 {
                 gone.push(id);
             } else {
                 held.push(id);
             }
         }
+    }
+    for id in &handed {
+        who.touch(*id);
     }
     if let Some(graph) = graph {
         for id in &handed {
@@ -2230,7 +2322,9 @@ pub(crate) async fn purge_source(graph: Option<&Graph>, tx: &mut Tx, who: &Who<'
     if !gone.is_empty() {
         let c: &mut PgConnection = tx;
         crate::legacy::delete_unadopted(c, &gone).await?;
-        delete_entity_rows(c, &gone).await?;
+        for other in delete_entity_rows(c, &gone).await? {
+            who.touch(other);
+        }
     }
     Ok(())
 }
@@ -2403,6 +2497,7 @@ pub(crate) fn settled(done: Result<(), GraphError>) -> Done<()> {
 /// relations and fields, and the plugin among its sources. Each retraction goes through the
 /// ordinary path, so its event is emitted (design D5).
 async fn release(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> {
+    who.touch(entity);
     let identifiers: Vec<(Uuid, String, String)> = sqlx::query_as(
         "SELECT i.project_id, i.kind, i.value_norm FROM directory.identifier i \
          JOIN directory.identifier_assertion a ON a.identifier_id = i.id \
@@ -2437,6 +2532,8 @@ async fn release(c: &mut PgConnection, who: &Who<'_>, entity: Uuid) -> Done<()> 
     .fetch_all(&mut *c)
     .await?;
     for (project_id, kind, from_id, to_id) in relations {
+        who.touch(from_id);
+        who.touch(to_id);
         if let Some(kind) = RelationKind::parse(&kind) {
             retract_relation(
                 c,

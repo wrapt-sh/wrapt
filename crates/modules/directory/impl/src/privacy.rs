@@ -615,9 +615,17 @@ impl DirectoryPrivacyHandler {
         }
         let mut ids = vec![id];
         ids.extend(live);
-        crate::writes::delete_entity_rows(tx, &ids)
+        let failed =
+            |_| PrivacyError::Unavailable("a directory row could not be deleted".to_owned());
+        let others = crate::writes::delete_entity_rows(tx, &ids)
             .await
-            .map_err(|_| PrivacyError::Unavailable("a directory row could not be deleted".into()))
+            .map_err(failed)?;
+        if let Some(graph) = &self.graph {
+            crate::openers::align(graph, tx, &others)
+                .await
+                .map_err(failed)?;
+        }
+        Ok(())
     }
 }
 

@@ -14,6 +14,7 @@ use crate::services::plugins::first_party_directory;
 use crate::{AppBuilder, Platform};
 
 pub(crate) mod creation;
+pub mod openers;
 pub mod resolve;
 pub mod seam;
 pub(crate) mod sources;
@@ -622,6 +623,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 sections: vec![super::revenue::billing_section(p)],
                 merges: merges(p),
                 events: p.events.clone(),
+                graph: Some(p.graph.clone()),
                 projects: Some(Arc::new(p.projects.clone())),
                 backfills: sources::wired(p),
                 jobs: p.late_jobs.clone(),

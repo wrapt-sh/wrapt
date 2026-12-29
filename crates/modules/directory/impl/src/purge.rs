@@ -321,15 +321,14 @@ impl PluginPurge for DirectoryServicePluginPurge {
             .execute(&mut *tx)
             .await
             .map_err(store)?;
-        let who = crate::writes::Who {
-            source: ctx.plugin,
-            actor: None,
-            emit: false,
-            out: std::sync::Mutex::new(Vec::new()),
-        };
+        let who = crate::writes::Who::new(ctx.plugin, None, false);
+        let failed = |e| store(crate::writes::finish(e));
         crate::writes::purge_source(Some(&self.graph), &mut tx, &who)
             .await
-            .map_err(|e| store(crate::writes::finish(e)))?;
+            .map_err(failed)?;
+        crate::openers::settle(Some(&self.graph), None, &mut tx, &who)
+            .await
+            .map_err(failed)?;
         tx.commit().await.map_err(store)
     }
 }

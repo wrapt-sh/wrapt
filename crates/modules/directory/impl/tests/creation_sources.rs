@@ -131,6 +131,7 @@ impl Api {
                 None,
             )),
             events,
+            graph: None,
             projects: None,
             backfills: Arc::default(),
             jobs: wrapt_jobs::LateJobs::new(),

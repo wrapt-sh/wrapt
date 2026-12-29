@@ -121,6 +121,7 @@ pub async fn run(
         app.platform.plugin_gate.clone(),
         app.platform.plugins.clone(),
     ));
+    all.push(crate::modules::directory::openers::task(&app.platform));
     // The instance mode of this worker: it holds back what must not run while the instance moves
     // and tells the freeze when it is quiet (OV4f, plan D2).
     app.platform

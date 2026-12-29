@@ -216,6 +216,7 @@ impl Api {
                 None,
             )),
             events: w.events.clone(),
+            graph: None,
             projects: None,
             backfills: wired,
             jobs: late,

@@ -7,7 +7,7 @@
 //! merge record and queue `directory.person.merged` or `directory.organization.merged`. It
 //! writes no plugin table.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgConnection, Row};
@@ -25,6 +25,7 @@ use wrapt_graph::Graph;
 use wrapt_projects_api::{ProjectDirectory, ProjectStatus};
 
 use crate::SCHEMA;
+use crate::openers::{settle, touch_ends};
 use crate::writes::{Done, Fail, Who, about, draft, finish, invalid};
 
 /// The window a merge can be undone in (ADR-0126 section 8).
@@ -496,6 +497,13 @@ pub(crate) async fn run(
     .bind(survivor)
     .execute(&mut **tx)
     .await?;
+    who.touch(survivor);
+    let moved_relations: Vec<Uuid> = moves
+        .relation_map
+        .iter()
+        .filter_map(|m| m["from"].as_str()?.parse().ok())
+        .collect();
+    touch_ends(tx, who, &moved_relations).await?;
     let recorded = graph.merge_recorded(tx, loser, survivor).await?;
 
     let c: &mut PgConnection = tx;
@@ -600,21 +608,24 @@ pub(crate) async fn run(
         return Err(Fail::Dir(DirectoryError::NotFound));
     };
     if who.emit {
-        who.push(draft(
-            match kind {
-                EntityKind::Person => "directory.person.merged",
-                EntityKind::Organization => "directory.organization.merged",
-            },
-            &into,
-            &EntityMergedV1 {
-                from_id: loser,
-                from_ref: from.reference.clone(),
-                into_id: survivor,
-                into_ref: into.reference.clone(),
-                merge_record_id: req.merge_record,
-                source_plugin: who.source.to_owned(),
-            },
-        ));
+        who.push_about(
+            draft(
+                match kind {
+                    EntityKind::Person => "directory.person.merged",
+                    EntityKind::Organization => "directory.organization.merged",
+                },
+                &into,
+                &EntityMergedV1 {
+                    from_id: loser,
+                    from_ref: from.reference.clone(),
+                    into_id: survivor,
+                    into_ref: into.reference.clone(),
+                    merge_record_id: req.merge_record,
+                    source_plugin: who.source.to_owned(),
+                },
+            ),
+            [loser, survivor],
+        );
     }
     Ok(MergeDone {
         merge_record: req.merge_record,
@@ -747,12 +758,11 @@ impl DirectoryMerger {
             let _ = tx.rollback().await;
             return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
         }
-        let who = Who {
-            source: wrapt_directory_api::MODULE,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
         let request = MergeEntities {
             kind,
             loser,
@@ -767,11 +777,9 @@ impl DirectoryMerger {
                 return Err(finish(fail));
             }
         };
-        for event in who.take() {
-            if let Err(error) = self.events.emit(&mut tx, event).await {
-                let _ = tx.rollback().await;
-                return Err(finish(error.into()));
-            }
+        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
+            let _ = tx.rollback().await;
+            return Err(finish(fail));
         }
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)
@@ -882,12 +890,11 @@ impl DirectoryMerges for DirectoryMerger {
             let _ = tx.rollback().await;
             return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
         }
-        let who = Who {
-            source: wrapt_directory_api::MODULE,
-            actor: tx.actor().map(|a| a.user_id().as_uuid()),
-            emit: true,
-            out: Mutex::new(Vec::new()),
-        };
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
         let done = match crate::unmerge::run(&self.graph, &mut tx, &who, merge_record).await {
             Ok(done) => done,
             Err(fail) => {
@@ -895,11 +902,9 @@ impl DirectoryMerges for DirectoryMerger {
                 return Err(finish(fail));
             }
         };
-        for event in who.take() {
-            if let Err(error) = self.events.emit(&mut tx, event).await {
-                let _ = tx.rollback().await;
-                return Err(finish(error.into()));
-            }
+        if let Err(fail) = settle(Some(&self.graph), Some(&self.events), &mut tx, &who).await {
+            let _ = tx.rollback().await;
+            return Err(finish(fail));
         }
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)

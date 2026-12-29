@@ -29,6 +29,7 @@ mod fields;
 mod http;
 mod legacy;
 mod merge;
+mod openers;
 mod peek;
 mod privacy;
 mod purge;
@@ -51,6 +52,7 @@ pub use exports::DirectoryExporter;
 pub use extensions::{ExtensionCatalog, PluginExtensions};
 pub use http::{DirectoryHttp, DirectoryHttpDeps, routes};
 pub use merge::DirectoryMerger;
+pub use openers::OpenersCheck;
 pub use privacy::{
     DirectoryPrivacyHandler, DirectorySubjectResolver, PERSON_TRASH_RULE, privacy_entry,
 };

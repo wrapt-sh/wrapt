@@ -303,9 +303,16 @@ impl World {
         }
         let db = self.t.test.admin();
         // C-2, P-2 and D-2 are restricted to the admin and the guest; C-3 and P-3 carry the
-        // personal-data class. The CRM's tables and the graph hold the same facts.
+        // personal-data class. The CRM's tables, the Directory's and the graph hold the same
+        // facts, as the CRM's own writes leave them.
         let acl = vec![MAYA.as_uuid(), GUEST.as_uuid()];
-        for (table, prefix) in [("crm.company", "C"), ("crm.person", "P"), ("crm.deal", "D")] {
+        for (table, prefix) in [
+            ("crm.company", "C"),
+            ("crm.person", "P"),
+            ("crm.deal", "D"),
+            ("directory.organization", "C"),
+            ("directory.person", "P"),
+        ] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET visibility = 'restricted', acl_principals = $1 \
                  WHERE number = 2"
@@ -324,7 +331,12 @@ impl World {
             .await
             .unwrap();
         }
-        for (table, prefix) in [("crm.company", "C"), ("crm.person", "P")] {
+        for (table, prefix) in [
+            ("crm.company", "C"),
+            ("crm.person", "P"),
+            ("directory.organization", "C"),
+            ("directory.person", "P"),
+        ] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET data_class = 'crm.pii' WHERE number = 3"
             )))
@@ -340,6 +352,10 @@ impl World {
             .await
             .unwrap();
         }
+
+        wrapt_app::modules::directory::openers::compare(&self.t.app.platform)
+            .await
+            .unwrap();
 
         // A task, then a link from it to every CRM entity and a comment on every entity.
         let maya = self.browser(MAYA).await;
