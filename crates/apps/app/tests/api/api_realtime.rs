@@ -320,3 +320,102 @@ async fn the_project_topic_is_served_by_the_registry() {
     })
     .await;
 }
+
+/// One contact the CRM alone knows and one that Web knows too: with the CRM off, an open socket
+/// hears of the second one only.
+#[tokio::test]
+async fn switching_the_crm_off_ends_frames_of_its_contacts() {
+    use wrapt_core::Ctx;
+    use wrapt_core::principal::{DataClass, Role};
+    use wrapt_db::{Schema, Tx};
+    use wrapt_directory_api::{AssertIdentifier, AssertionMethod, IdentifierKind};
+
+    let listen = free_addr();
+    let t = app(&[("WRAPT__SERVER__LISTEN", &listen.to_string())]).await;
+    let (cookie, _csrf) = login(&t).await;
+    let p = &t.app.platform;
+    p.identity
+        .grant_data_class(
+            &support::session_cx(&t, support::MAYA, Role::Admin, 60),
+            wrapt_identity::GrantTarget::User(support::MAYA),
+            DataClass::CrmPii,
+            "fixture",
+            None,
+        )
+        .await
+        .unwrap();
+    let cx = Ctx::system("realtime.contacts", p.clock.clone());
+    let crm = wrapt_app::modules::crm::service(p);
+    let mut people = Vec::new();
+    for name in ["Ada Known", "Bea Both"] {
+        let person = serde_json::from_value(json!({"full_name": name})).unwrap();
+        let key = crm.create_person(&cx, person).await.unwrap().key;
+        let id: uuid::Uuid =
+            sqlx::query_scalar("SELECT id FROM graph.entity WHERE prefix || '-' || number = $1")
+                .bind(&key)
+                .fetch_one(t.test.admin())
+                .await
+                .unwrap();
+        people.push((key, id));
+    }
+    let [(ada, ada_id), (bea, bea_id)] = <[_; 2]>::try_from(people).unwrap();
+    // `plugin` states one more address of `person`, which is a change of the contact.
+    let state = async |plugin: &str, schema: &str, person, address: &str| {
+        let writer = wrapt_app::modules::directory::writer_for(p, plugin);
+        let mut tx = Tx::begin(t.test.db(), Schema::parse(schema).unwrap(), &cx)
+            .await
+            .unwrap();
+        let email = AssertIdentifier {
+            project_id: wrapt_projects_api::DEFAULT_PROJECT_ID,
+            entity_id: person,
+            kind: IdentifierKind::Email,
+            value: address.to_owned(),
+            match_key: Some(address.to_owned()),
+            is_primary: false,
+            method: AssertionMethod::EmailExact,
+            confidence: None,
+            evidence: json!({}),
+            data_class: None,
+        };
+        writer.assert_identifier(&mut tx, &email).await.unwrap();
+        tx.commit().await.unwrap();
+    };
+    state("web-analytics", "web", bea_id, "bea@web.example").await;
+    let (ada, bea) = (&ada, &bea);
+    serving(&t, listen, true, Duration::from_secs(2), |_| async {
+        let mut ws = Ws::connect(listen, Some(APP_ORIGIN), Some(&cookie))
+            .await
+            .expect("the upgrade succeeds");
+        let (one, two) = (format!("entity:{ada}"), format!("entity:{bea}"));
+        let wait = Duration::from_secs(10);
+        // The first frame may be about what was made above.
+        let first = ws
+            .hello(&[("all", "collection:people"), ("a", &one), ("b", &two)])
+            .await;
+        if first["t"] != "welcome" {
+            ws.until(wait, |f| f["t"] == "welcome").await;
+        }
+        state("crm", "crm", ada_id, "ada@one.example").await;
+        let change = ws
+            .until(wait, |f| f["t"] == "change" && f["ref"] == ada.as_str())
+            .await;
+        assert_eq!(change["subs"], json!(["a", "all"]), "{change}");
+
+        sqlx::query("UPDATE plugins.plugin SET state = 'disabled' WHERE id = 'crm'")
+            .execute(t.test.admin())
+            .await
+            .unwrap();
+        p.plugin_gate.refresh(&p.plugins).await.unwrap();
+        // The socket asks again who its reader is, and the contact's own topic ends.
+        let ended = ws
+            .until(Duration::from_secs(30), |f| f["t"] == "error")
+            .await;
+        assert_eq!(ended["sub"], "a", "{ended}");
+        state("crm", "crm", ada_id, "ada@two.example").await;
+        state("web-analytics", "web", bea_id, "bea@three.example").await;
+        let change = ws.until(wait, |f| f["t"] == "change").await;
+        assert_eq!(change["ref"], bea.as_str(), "{change}");
+        assert_eq!(change["subs"], json!(["all", "b"]), "{change}");
+    })
+    .await;
+}
