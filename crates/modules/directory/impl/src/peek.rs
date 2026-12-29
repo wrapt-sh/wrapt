@@ -187,7 +187,7 @@ pub(crate) async fn row_by_number(
     .fetch_optional(&mut *c)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    let mut openers = openers::of(c, &[row.try_get("id")?]).await?;
+    let mut openers = openers::to_judge(c, &[row.try_get("id")?]).await?;
     entity(&row, kind, &mut openers).map(Some)
 }
 
@@ -200,7 +200,7 @@ pub(crate) async fn entities_by_ids(
     if ids.is_empty() {
         return Ok(out);
     }
-    let mut openers = openers::of(c, ids).await?;
+    let mut openers = openers::to_judge(c, ids).await?;
     for kind in [EntityKind::Person, EntityKind::Organization] {
         let rows = sqlx::query(AssertSqlSafe(format!(
             "SELECT {ENTITY_COLUMNS}, {} AS name FROM directory.{} WHERE id = ANY($1) \

@@ -19,6 +19,7 @@ use wrapt_identity::CreatePat;
 use wrapt_plugins_api::{PluginState, PluginsService};
 
 use crate::authz_equivalence::{Cred, KEYS, World};
+use crate::entity_sources::copy;
 use crate::merge::{force_state, world_with_files};
 use crate::merge_plugins::run_jobs;
 use crate::peek::{Peek, peek_for, peek_world};
@@ -752,6 +753,46 @@ async fn a_merge_needs_an_opener_with_admin_on_both_records() {
             "{admin_of:?}"
         );
     }
+}
+
+/// Whoever may merge two records may undo it at once: the merge moved what Web states about the
+/// one that went, and that one still opens through what opened it before. Without the graph's
+/// copy only its sources are left to judge it by.
+#[tokio::test]
+async fn the_one_who_merged_undoes_with_the_same_rights() {
+    let p = peek_world().await;
+    let web = [
+        "web:read",
+        "web:write",
+        "web:admin",
+        "harness:admin",
+        "dc:analytics.pii",
+    ];
+    let admin = p.token(MAYA, Role::Admin, &web).await;
+    let (loser, loser_id) = p.w.person("Lena Loser", "lena@undo.example").await;
+    let (survivor, survivor_id) = p.w.person("Sam Survivor", "sam@undo.example").await;
+    for id in [loser_id, survivor_id] {
+        p.states(id, "web-analytics", Some("analytics.pii")).await;
+    }
+    let before = copy(&p.w, loser_id).await;
+    let record = p.merged(&admin, &survivor, &loser).await;
+    assert_eq!(p.status_of(&admin, &loser).await, "merged");
+    let tell = async |openers: Option<Vec<String>>| {
+        sqlx::query("UPDATE graph.entity SET openers = $2 WHERE id = $1")
+            .bind(loser_id)
+            .bind(openers)
+            .execute(p.w.t.test.admin())
+            .await
+            .unwrap();
+    };
+    tell(None).await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 403, "{body}");
+    tell(before.clone()).await;
+    let (status, body) = p.unmerge(&admin, &survivor, record).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(p.status_of(&admin, &loser).await, "active");
+    assert_eq!(copy(&p.w, loser_id).await, before);
 }
 
 /// The same grants that open everything never merge for an agent, and an administrator's token

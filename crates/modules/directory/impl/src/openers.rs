@@ -111,6 +111,27 @@ pub(crate) async fn of(c: &mut PgConnection, ids: &[Uuid]) -> Result<Openers, sq
         .collect()
 }
 
+/// The openers `ids` are judged by. The merge moved what plugins state about a contact that was
+/// merged away, so it keeps the openers it had: whoever merged it may see and undo the merge.
+pub(crate) async fn to_judge(c: &mut PgConnection, ids: &[Uuid]) -> Result<Openers, sqlx::Error> {
+    let mut openers = of(c, ids).await?;
+    for (id, before) in wrapt_graph::openers_before_merge(c, ids).await? {
+        if let Some(now) = openers.get_mut(&id) {
+            keep_before(now, before);
+        }
+    }
+    Ok(openers)
+}
+
+/// Puts the openers a contact had before its merge in place of those it has `now`, without those
+/// of a plugin that was purged since.
+fn keep_before(now: &mut Vec<Opener>, mut before: Vec<Opener>) {
+    before.retain(|b| now.iter().any(|n| n.plugin == b.plugin));
+    if !before.is_empty() {
+        *now = before;
+    }
+}
+
 /// Writes the openers of `ids` to the graph's copy where it says something else, and returns
 /// them with the number of copies that changed. A contact without a live graph entity has none.
 ///
@@ -314,5 +335,23 @@ mod tests {
             openers(&[], Some("analytics.pii"), &[]),
             ["//analytics.pii"]
         );
+    }
+
+    #[test]
+    fn a_merged_away_contact_keeps_what_opened_it_until_a_purge() {
+        let web = "web-analytics/web/analytics.pii";
+        let after = |now: &[&str], before: &[&str]| {
+            let list = |o: &[&str]| o.iter().map(|o| Opener::from(*o)).collect::<Vec<_>>();
+            let mut now = list(now);
+            keep_before(&mut now, list(before));
+            now.iter().map(ToString::to_string).collect::<Vec<_>>()
+        };
+        let fallen_back = "web-analytics/web/crm.pii";
+        assert_eq!(
+            after(&["crm/crm/", fallen_back], &["crm/crm/", web]),
+            ["crm/crm/", web]
+        );
+        assert_eq!(after(&["crm/crm/"], &["crm/crm/", web]), ["crm/crm/"]);
+        assert_eq!(after(&["//crm.pii"], &[web]), ["//crm.pii"]);
     }
 }
