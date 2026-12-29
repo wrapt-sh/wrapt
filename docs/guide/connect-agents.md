@@ -45,7 +45,7 @@ A script or an agent outside Wrapt needs a token of its own.
 
 A token works for 90 days unless you choose another date, up to a year. You can revoke it in the same place at any time.
 
-> **A token acts as you.** What an agent changes with it applies at once, without waiting for your review. Give it only the rights it needs. To review an agent's changes first, let it work in a [thread](./threads.md) instead.
+> **A token acts as you.** What an agent changes with it can apply at once, without waiting for your review. Give it only the rights it needs. To see every change first, use a [loop](./loops.md) whose results need approval.
 
 For the command line, put the token into `WRAPT_TOKEN`:
 

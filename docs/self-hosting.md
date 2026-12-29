@@ -154,7 +154,7 @@ Their passwords are `WRAPT_PG_APP_PASSWORD` and `WRAPT_PG_MIGRATOR_PASSWORD` in 
 
 ## Backup
 
-`wrapt server upgrade` backs up Postgres (dump and roles) only. Back up all three of these on your own schedule:
+`wrapt server upgrade` backs up Postgres (dump and roles) only. Back up all of these on your own schedule, in this order: the database records what the other parts hold, so a part that is older than the dump can lack something the dump expects.
 
 1. **The database.** From a shell with the Compose helper below:
    ```sh
@@ -168,7 +168,17 @@ Their passwords are `WRAPT_PG_APP_PASSWORD` and `WRAPT_PG_MIGRATOR_PASSWORD` in 
    ```sh
    docker run --rm -v workplace_files-data:/data:ro -v "$PWD":/backup debian:trixie-slim tar -czf /backup/wrapt-files.tar.gz -C /data .
    ```
-3. **`~/.workplace/server/.env`**, above all the privacy pepper and the feature keys (the Revenue archive key, the integrations master key, the Threads seat key, the playback grant key, the analytics email pepper, the ticket signing key and the move seal key), and with the analytics parts `WRAPT_COLLECT_POLICY_KEY`. Without the original pepper the erasure ledger cannot be read; without the original archive key the archived revenue rows cannot be read; without the integrations master key and the seat key the stored credentials cannot be read. Keep all of them together, for the life of the instance. After a move (below), the moved instance's keys are sealed in the database under the seal key, so `.env` with the seal key must stay in the backup. A collector you run by hand must get the analytics pepper as `WRAPT__COLLECT__PII_PEPPER`.
+3. **The plugins volume** (`workplace_plugins-data`), when you installed plugins from a marketplace: their files. Without them such a plugin has no content until you install it again.
+   ```sh
+   docker run --rm -v workplace_plugins-data:/data:ro -v "$PWD":/backup debian:trixie-slim tar -czf /backup/wrapt-plugins.tar.gz -C /data .
+   ```
+4. **The analytics store** (`workplace_clickhouse-data`), only with `--with-analytics` or `--with-clickhouse`. It is not in the Postgres dump. ClickHouse has to stop for the copy; the analytics pages do not work meanwhile.
+   ```sh
+   $WP_COMPOSE stop clickhouse
+   docker run --rm -v workplace_clickhouse-data:/data:ro -v "$PWD":/backup debian:trixie-slim tar -czf /backup/wrapt-clickhouse.tar.gz -C /data .
+   $WP_COMPOSE start clickhouse
+   ```
+5. **`~/.workplace/server/.env`**, above all the privacy pepper and the feature keys (the Revenue archive key, the integrations master key, the Threads seat key, the playback grant key, the analytics email pepper, the ticket signing key and the move seal key), and with the analytics parts `WRAPT_COLLECT_POLICY_KEY`. Without the original pepper the erasure ledger cannot be read; without the original archive key the archived revenue rows cannot be read; without the integrations master key and the seat key the stored credentials cannot be read. Keep all of them together, for the life of the instance. After a move (below), the moved instance's keys are sealed in the database under the seal key, so `.env` with the seal key must stay in the backup. A collector you run by hand must get the analytics pepper as `WRAPT__COLLECT__PII_PEPPER`.
 
 ## Restore
 
@@ -194,7 +204,18 @@ $WP_COMPOSE run --rm --no-deps server wrapt-server privacy restore-tombstones
 wrapt server up
 ```
 
-Restore the files volume first when you are on a new machine (the reverse of the tar command above). `restore-tombstones` prints a report and exits non-zero when an erasure is unfinished; read `docs/dev-setup.md`, Privacy, and run it again as it says before you start `wrapt server up`.
+**The other volumes** come first when you are on a new machine, before the commands above. Files and plugins are the reverse of the tar commands: mount the volume without `:ro` and unpack with `tar -xzf`.
+
+**The analytics store** comes before `restore-tombstones`, which also erases there. Use the copy that was made together with the dump. An older one lacks the hours that the database counts as stored, and can bring erased people back.
+
+```sh
+$WP_COMPOSE stop clickhouse
+$WP_COMPOSE create clickhouse
+docker run --rm -v workplace_clickhouse-data:/data -v "$PWD":/backup:ro debian:trixie-slim sh -c 'find /data -mindepth 1 -delete && tar -xzf /backup/wrapt-clickhouse.tar.gz -C /data'
+$WP_COMPOSE up -d --wait clickhouse
+```
+
+ `restore-tombstones` prints a report and exits non-zero when an erasure is unfinished; read `docs/dev-setup.md`, Privacy, and run it again as it says before you start `wrapt server up`.
 
 
 **A move fallback restored by hand.** The old computer keeps a fallback for 30 days after a move (see "Move to another server"). If you restore it by hand instead of using `wrapt-server move reopen`, repeat every erasure that was made on the new server after the move, before any traffic. The fallback does not know about them (ADR-0019).

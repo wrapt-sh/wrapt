@@ -42,7 +42,7 @@ wrapt threads start --task T-12
 
 Type `[[` in the message to bring in a task, a note, a meeting or a company. The agent gets what is in it, and it can look up the rest by itself, as far as you may see it.
 
-With **+** you attach files, link a task, choose skills, or ask for a plan first. With **Plan first** the agent writes down what it is going to do and waits until you choose **Start on this plan**.
+With **+** you attach files, link a task, choose skills, or ask for a plan first. With **Plan first**, which works with Claude Code only, the agent writes down what it is going to do and waits until you choose **Start on this plan**.
 
 ## Decide how freely it works
 

@@ -5,7 +5,7 @@ description: One place where people and AI agents work together, on your own ser
 
 Wrapt is a workspace that you run yourself. Your tasks, notes, meetings and numbers live in it, and AI agents work in it next to you, with the same information.
 
-It is open source under the Apache License 2.0. Your data stays on your own computer or server.
+It is open source under the Apache License 2.0. Wrapt keeps your data on your own computer or server. What an agent reads also goes to the AI provider that you connect, such as Anthropic or OpenAI.
 
 ## What is in it
 
@@ -30,8 +30,9 @@ These are the same Wrapt with different plugins switched on.
 People and agents use the same data, but not with the same rights:
 
 - An agent in a thread works for the person who started it. It never sees more than that person may see.
-- What an agent wants to change in Wrapt, such as a task or a note, normally arrives as a suggestion. You accept it, change it or throw it away.
-- A plugin gets only the permissions that an admin approved when installing it.
+- In tasks, notes, boards and campaigns, an agent in a thread changes things at once. Its changes in other plugins, such as the CRM or a mail draft, wait for your approval.
+- For a loop you choose: its results apply at once, or they wait for you.
+- An admin sees what a plugin asks for before installing it. How far that limits the plugin [depends on its kind](./plugins.md#three-kinds-of-plugin).
 
 ## Where to go next
 

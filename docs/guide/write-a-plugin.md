@@ -91,7 +91,7 @@ You do this once. Keep the key outside the repository. The name after `-C` becom
 ```sh
 ssh-keygen -t ed25519 -C "my-plugins" -f ../marketplace-key
 git config gpg.format ssh
-git config user.signingkey ../marketplace-key.pub
+git config user.signingkey ../marketplace-key
 ```
 
 Put the line from `../marketplace-key.pub` into the index, as `"keys": ["ssh-ed25519 …"]` inside `marketplace`. People who add your marketplace approve this key once. From then on only you can change what it offers.

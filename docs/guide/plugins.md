@@ -65,8 +65,8 @@ wrapt plugin install release-notes --marketplace my-plugins --approve …
 
 | Kind | What it is | What installing does |
 |---|---|---|
-| **Content** | Files that agents read: skills, instructions, loop templates | Copies the files. Nothing runs on your server |
-| **Service** | A program that its author or you run somewhere else | Connects it to Wrapt with the rights you approved |
-| **Native** | Code that is part of Wrapt itself | Wrapt records the request. An admin builds their own Wrapt with it |
+| **Content** | Files that agents read: skills, instructions, loop templates | Copies the files. Nothing in them runs on the server. Commands that come with them run in a thread, with the rights of that thread |
+| **Service** | A program that its author or you run somewhere else | Connects it to Wrapt. It can do only what you approved |
+| **Native** | Code that is part of Wrapt itself | Wrapt records the request. An admin builds their own Wrapt with it. The code can then do everything the server can, so read it first |
 
 To make one, read [Write a plugin](./write-a-plugin.md).

@@ -66,25 +66,35 @@ Then continue with [Give agents a place to work](./threads.md#give-agents-a-plac
 
 ## Back up
 
-Three things belong together. Without any one of them you cannot bring everything back.
+The parts belong together. Make them in this order, so that nothing in the database points to something that the other parts do not have yet.
 
 **1. The database:**
 
 ```sh
 mkdir -p -m 700 ~/wrapt-backup && cd ~/wrapt-backup
 wrapt_compose() { (cd ~/.workplace/server && docker compose -f compose.selfhost.yaml "$@"); }
+wrapt_volume() { docker run --rm -v "workplace_$1-data":/data:ro -v "$PWD":/backup debian:trixie-slim tar -czf "/backup/wrapt-$1.tar.gz" -C /data .; }
+
 wrapt_compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > wrapt.dump
 wrapt_compose exec -T postgres sh -c 'pg_dumpall -U "$POSTGRES_USER" --globals-only' > wrapt.globals.sql
 ```
 
-**2. The files:**
+**2. The files, and the plugins you installed from other people:**
 
 ```sh
-docker run --rm -v workplace_files-data:/data:ro -v "$PWD":/backup debian:trixie-slim \
-  tar -czf /backup/wrapt-files.tar.gz -C /data .
+wrapt_volume files
+wrapt_volume plugins
 ```
 
-**3. The keys:** the file `~/.workplace/server/.env`. Without it, stored credentials cannot be read again.
+**3. The analytics,** if you started Wrapt with `--with-analytics`. Visits and events are in a database of their own, which has to stop for the copy:
+
+```sh
+wrapt_compose stop clickhouse
+wrapt_volume clickhouse
+wrapt_compose start clickhouse
+```
+
+**4. The keys:** the file `~/.workplace/server/.env`. Without it, stored credentials cannot be read again.
 
 Copy all of them to another machine, and keep them private. Try a restore once before you need it. The steps are in the [self-hosting guide](../self-hosting.md#restore).
 
@@ -99,7 +109,7 @@ wrapt server upgrade
 
 Wrapt copies the database, downloads the new version and restarts. The copy goes to `~/.workplace/server/backups`. If the new version does not start, the command prints how to go back.
 
-An upgrade does not copy your files and keys. Your own backup has to do that.
+An upgrade does not copy your files, plugins, analytics and keys. Your own backup has to do that.
 
 ## More
 
