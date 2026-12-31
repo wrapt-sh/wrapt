@@ -111,8 +111,6 @@ pub fn writer_for(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites>
 pub fn merges(platform: &Platform) -> Arc<dyn wrapt_directory_api::DirectoryMerges> {
     Arc::new(wrapt_directory::DirectoryMerger::new(
         platform.db.clone(),
-        platform.graph.clone(),
-        platform.events.clone(),
         Some(Arc::new(platform.projects.clone())),
     ))
 }

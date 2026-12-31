@@ -215,6 +215,8 @@ BEGIN
     DELETE FROM crm.affiliation a USING crm.person p
     WHERE a.person_id = p.id AND p.id = ANY(p_ids) AND p.origin = 'directory';
     DELETE FROM crm.person WHERE id = ANY(p_ids) AND origin = 'directory';
+    DELETE FROM crm.affiliation a USING crm.company c
+    WHERE a.company_id = c.id AND c.id = ANY(p_ids) AND c.origin = 'directory' AND a.source = 'directory';
     DELETE FROM crm.company_domain d USING crm.company c
     WHERE d.company_id = c.id AND c.id = ANY(p_ids) AND c.origin = 'directory';
     DELETE FROM crm.company WHERE id = ANY(p_ids) AND origin = 'directory';

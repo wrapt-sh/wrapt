@@ -9205,6 +9205,7 @@ dependencies = [
  "futures-util",
  "garde",
  "jiff",
+ "jsonschema",
  "serde",
  "serde_json",
  "sqlx",

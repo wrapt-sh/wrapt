@@ -37,6 +37,7 @@ workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
 
 [dev-dependencies]
 jiff.workspace = true
+jsonschema.workspace = true
 wrapt-plugin-db = { path = "../../../platform/plugin-db" }
 wrapt-testkit = { path = "../../../platform/testkit", features = ["jobs"] }
 wrapt-http = { path = "../../../platform/http", features = ["testing"] }

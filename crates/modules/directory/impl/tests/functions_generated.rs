@@ -1,24 +1,27 @@
-//! The rules in the database are the rules the server had: the same generated writes, by two
-//! plugins, through the writer as it was before `directory_api_v1` and through the functions, on
-//! two databases that start alike. After every write each row of the Directory, the graph and the
-//! outbox is compared, and at the end every row of every table.
+//! Generated writes by two plugins and by an administrator, through the functions of
+//! `directory_api_v1`: merges of merged records and their undo, erased people, records of creation
+//! sources, values that two plugins state differently, a plugin that is switched off. After every
+//! write the rows are consistent, the events fit their registered schemas, and a caller that
+//! rolled back left nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use jsonschema::Validator;
 use serde_json::json;
 use support::Fx;
-use support::compare::{Rng, assert_same, dump, without_ids};
+use support::generated::{Rng, assert_same, dump};
 use support::sources::{self, Installed, Ledger};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::id::{CorrelationId, UserId};
 use wrapt_core::principal::{DataClass, Principal, PrincipalKind, Role};
 use wrapt_core::time::{Clock, Timestamp};
-use wrapt_directory::{DirectoryMerger, DirectoryWriter, ResolverConfig};
+use wrapt_directory::{DirectoryMerger, DirectoryWriter, OpenersCheck, ResolverConfig};
 use wrapt_directory_api::{
     AccountUpsert, AssertIdentifier, AssertRelation, AssertionMethod, ClaimRecord, CreationPolicy,
     DirectoryError, DirectoryMerges, DirectoryWrites, DomainRule, DomainRuleKind,
@@ -38,7 +41,7 @@ const ORGANIZATIONS: u64 = 5;
 const USER: &str = "fxdep.user";
 const TENANT: &str = "fxdep.tenant";
 
-/// The id number `n` of a kind, the same on both sides.
+/// The id number `n` of a kind.
 fn id(kind: u64, n: u64) -> Uuid {
     Uuid::from_u128((0x0192_0000_0000_7000_8000_0000_0000_0000_u128) | u128::from(kind * 1000 + n))
 }
@@ -57,14 +60,16 @@ fn at(day: u64) -> Timestamp {
         .unwrap()
 }
 
-/// One database with a writer for each of two plugins.
-struct Side {
+/// A database with a writer for each of two plugins.
+struct World {
     fx: Fx,
     second_project: Uuid,
     crm: DirectoryWriter,
     other: DirectoryWriter,
     merger: DirectoryMerger,
     admin: Ctx,
+    /// The registered schema of each event type.
+    schemas: BTreeMap<String, Validator>,
     /// Whether the plugin `fxdep` is on.
     installed: Installed,
 }
@@ -91,8 +96,8 @@ fn declared() -> ProvidesDirectory {
     .unwrap()
 }
 
-impl Side {
-    async fn new(before: bool) -> Self {
+impl World {
+    async fn new() -> Self {
         let mut fx = Fx::with_ids(id(9, 1), id(9, 2), id(9, 3)).await;
         let context = |principal: Principal| {
             let clock: Arc<dyn Clock> = manual_clock();
@@ -134,37 +139,27 @@ impl Side {
         };
         let installed = Installed(Arc::new(AtomicBool::new(true)));
         let wired = |plugin: &str| {
-            let writer = Fx::writer(plugin)
+            Fx::writer(plugin)
                 .with_graph(graph.clone())
                 .with_events(events.clone())
                 .with_resolver(config.clone())
-                .with_plugins(Arc::new(installed.clone()));
-            if before {
-                writer.before_functions()
-            } else {
-                writer
-            }
+                .with_plugins(Arc::new(installed.clone()))
         };
-        let merger =
-            DirectoryMerger::new(fx.test.db().clone(), graph.clone(), events.clone(), None);
-        let side = Self {
+        let world = Self {
             crm: wired("crm"),
             other: wired("fxdep").with_declared(declared()),
-            merger: if before {
-                merger.before_functions()
-            } else {
-                merger
-            },
+            merger: DirectoryMerger::new(fx.test.db().clone(), None),
+            schemas: schemas(&events),
             admin,
             installed,
             second_project,
             fx,
         };
-        side.other_records().await;
+        world.other_records().await;
         for source in sources::declared().sources {
-            side.switch(&source, true).await;
+            world.switch(&source, true).await;
         }
-        side
+        world
     }
 
     async fn switch(&self, source: &CreationSource, on: bool) {
@@ -1095,67 +1090,135 @@ impl Side {
     }
 }
 
+/// The schema of the newest version of each type.
+fn schemas(events: &Events) -> BTreeMap<String, Validator> {
+    let catalog = events.catalog();
+    let newest = catalog.iter().map(|t| {
+        let schema = serde_json::to_value(&t.versions.last().unwrap().schema).unwrap();
+        (
+            t.event_type.to_owned(),
+            jsonschema::validator_for(&schema).unwrap(),
+        )
+    });
+    newest.collect()
+}
+
+impl World {
+    /// What holds after every write, whoever wrote.
+    async fn sound(&self, seen: &mut i64, context: &dyn Fn() -> String) {
+        let events: Vec<(i64, String, serde_json::Value)> = sqlx::query_as(
+            "SELECT row_number() OVER (ORDER BY occurred_at, id), type, payload FROM events.outbox \
+             ORDER BY 1 OFFSET $1",
+        )
+        .bind(*seen)
+        .fetch_all(self.fx.test.admin())
+        .await
+        .unwrap();
+        for (n, event_type, payload) in events {
+            let errors: Vec<String> = self.schemas[&event_type]
+                .iter_errors(&payload)
+                .map(|e| e.to_string())
+                .collect();
+            assert!(errors.is_empty(), "{event_type} {errors:?}\n{}", context());
+            *seen = n;
+        }
+        for (what, sql) in RULES {
+            let broken = self.fx.count(sql).await;
+            assert_eq!(broken, 0, "{what}\n{}", context());
+        }
+    }
+}
+
+/// Counts of what must not be.
+const RULES: &[(&str, &str)] = &[
+    (
+        "a fact stands that nobody states",
+        "SELECT (SELECT count(*) FROM directory.identifier i WHERE i.valid_to IS NULL AND NOT EXISTS ( \
+           SELECT 1 FROM directory.identifier_assertion a WHERE a.identifier_id = i.id AND a.valid_to IS NULL)) \
+         + (SELECT count(*) FROM directory.relation r WHERE r.valid_to IS NULL AND NOT EXISTS ( \
+           SELECT 1 FROM directory.relation_assertion a WHERE a.relation_id = r.id AND a.valid_to IS NULL))",
+    ),
+    (
+        "a plugin states a fact that ended",
+        "SELECT (SELECT count(*) FROM directory.identifier i JOIN directory.identifier_assertion a \
+           ON a.identifier_id = i.id WHERE i.valid_to IS NOT NULL AND a.valid_to IS NULL) \
+         + (SELECT count(*) FROM directory.relation r JOIN directory.relation_assertion a \
+           ON a.relation_id = r.id WHERE r.valid_to IS NOT NULL AND a.valid_to IS NULL)",
+    ),
+    (
+        // An erased contact keeps its openers until the graph erases its own copy.
+        "the graph has other openers than the Directory",
+        "SELECT count(*) FROM graph.entity e JOIN directory_api_v1._openers(ARRAY( \
+           SELECT id FROM directory.person WHERE status <> 'erased' UNION ALL \
+           SELECT id FROM directory.organization WHERE status <> 'erased')) o ON o.id = e.id \
+         WHERE e.state IN ('active', 'archived', 'deleted') AND e.openers IS DISTINCT FROM o.openers",
+    ),
+];
+
 const WRITTEN: &[&str] = &["directory", "graph", "events"];
 
-async fn compare(seed: u64, steps: u64) {
-    let (before, now) = tokio::join!(Side::new(true), Side::new(false));
+async fn generated(seed: u64, steps: u64) {
+    let world = World::new().await;
     let mut rng = Rng::new(seed);
-    let mut own = rng.clone();
-    tokio::join!(before.begin(&mut own), now.begin(&mut rng));
+    world.begin(&mut rng).await;
     let mut trace = Vec::new();
+    let mut seen = 0;
     for step in 1..=steps {
         if rng.one_in(3) {
             let open = "UPDATE directory.purge_fence SET purging_since = NULL";
-            tokio::join!(before.sql(open), now.sql(open));
+            world.sql(open).await;
         }
-        let last = dump(now.fx.test.admin(), WRITTEN).await;
-        let mut own = rng.clone();
-        let (a, b) = tokio::join!(before.step(&mut own, step), now.step(&mut rng, step));
-        let (a, b) = (without_ids(&a), without_ids(&b));
-        trace.push(format!("{step}: {a}"));
+        let last = dump(world.fx.test.admin(), WRITTEN).await;
+        let said = world.step(&mut rng, step).await;
+        trace.push(format!("{step}: {said}"));
         let context = || format!("seed {seed}\n{}", trace.join("\n"));
-        assert_eq!(a, b, "the callers got different answers\n{}", context());
-        let (x, y) = tokio::join!(
-            dump(before.fx.test.admin(), WRITTEN),
-            dump(now.fx.test.admin(), WRITTEN)
-        );
-        if b.ends_with("rolled back") {
-            assert_same(&last, &y, &context);
+        // The graph does not merge a record that a plugin wrote again after it was merged.
+        let known = said.replace("Internal(\"conflict\")", "");
+        assert!(!known.contains("Internal("), "{}", context());
+        if said.ends_with("rolled back") {
+            let now = dump(world.fx.test.admin(), WRITTEN).await;
+            assert_same(&last, &now, &context);
         }
-        assert_same(&x, &y, &context);
+        if said == "surroundings" {
+            // The test changed the rows behind the back of the functions.
+            let openers = OpenersCheck::new(world.fx.test.db().clone());
+            openers.run(&world.fx.cx).await.unwrap();
+        }
+        world.sound(&mut seen, &context).await;
     }
-    let (x, y) = tokio::join!(
-        dump(before.fx.test.admin(), &[]),
-        dump(now.fx.test.admin(), &[])
-    );
-    assert_same(&x, &y, &|| format!("seed {seed}, every table"));
-    if std::env::var_os("DIRECTORY_COMPARE_TRACE").is_some() {
+    if std::env::var_os("DIRECTORY_TRACE").is_some() {
         println!("seed {seed}\n{}", trace.join("\n"));
     }
 }
 
-/// `DIRECTORY_COMPARE_SEEDS=<n>` runs that many more seeds in each of the four tests.
+/// `DIRECTORY_SEEDS=<n>` runs that many seeds in each of the four tests, `DIRECTORY_SEED=<n>`
+/// that one.
 fn seeds(first: u64) -> impl Iterator<Item = u64> {
-    let extra = std::env::var("DIRECTORY_COMPARE_SEEDS")
+    let one = std::env::var("DIRECTORY_SEED").ok();
+    let one = one.and_then(|n| n.parse::<u64>().ok());
+    let asked = std::env::var("DIRECTORY_SEEDS")
         .ok()
         .and_then(|n| n.parse::<u64>().ok());
-    (0..extra.unwrap_or(3)).map(move |n| first + n * 4)
+    (0..asked.unwrap_or(3))
+        .map(move |n| first + n * 4)
+        .chain(one)
+        .filter(move |seed| one.is_none_or(|one| one == *seed))
 }
 
-macro_rules! generated {
+macro_rules! tests {
     ($($name:ident: $first:literal),+) => {$(
-        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        #[tokio::test]
         async fn $name() {
             for seed in seeds($first) {
-                compare(seed, 60).await;
+                generated(seed, 60).await;
             }
         }
     )+};
 }
 
-generated!(
-    generated_writes_match_a: 0,
-    generated_writes_match_b: 1,
-    generated_writes_match_c: 2,
-    generated_writes_match_d: 3
+tests!(
+    generated_writes_a: 0,
+    generated_writes_b: 1,
+    generated_writes_c: 2,
+    generated_writes_d: 3
 );

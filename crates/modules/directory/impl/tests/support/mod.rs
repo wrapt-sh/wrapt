@@ -4,7 +4,7 @@
 //! the way the composition root issues the delegations.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-pub mod compare;
+pub mod generated;
 pub mod http;
 pub mod sources;
 

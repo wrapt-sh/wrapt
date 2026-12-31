@@ -16,13 +16,12 @@ use wrapt_core::time::SystemClock;
 use wrapt_core::{Actor, Ctx, Timestamp};
 use wrapt_db::Tx;
 use wrapt_directory_api::{
-    AssertIdentifier, AssertOutcome, AssertRelation, AssertionMethod, BackfillRequest,
-    CreationPolicy, DirectoryError, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization,
-    EnsuredPerson, EntityKind, ErasedProbe, IdentifierKind, OrganizationLink, OrganizationStatus,
+    AssertIdentifier, AssertRelation, AssertionMethod, BackfillRequest, CreationPolicy,
+    DirectoryError, EnsureOrganization, EnsurePerson, Ensured, EnsuredOrganization, EnsuredPerson,
+    EntityKind, ErasedProbe, IdentifierKind, OrganizationLink, OrganizationStatus,
     OrganizationUpsert, PersonStatus, PersonUpsert, RegisterEntity, RelationKind, ResolveRule,
     ResolvedRef, StandardColumns, Visibility,
 };
-use wrapt_graph::Graph;
 use wrapt_identifiers::{normalize_domain, normalize_email};
 use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirectory};
 
@@ -34,10 +33,7 @@ use crate::resolver::{
     PersonHit, ResolverConfig, Vis, Who, organization_for_with, person_for_with, who_of,
 };
 use crate::source_statements::{mark_of, marked, of_address};
-use crate::writes::{
-    Done, Fail, Who as Writer, assert_identifier, assert_relation, entity_json, register,
-    upsert_organization, upsert_person,
-};
+use crate::writes::{Done, Fail, Who as Writer, entity_json};
 
 /// The data class an address carries (the CRM mirror's fallback for an address).
 const PII: &str = "crm.pii";
@@ -93,24 +89,6 @@ fn class_of(source: &CreationSource) -> Done<DataClass> {
         .map_err(|_| Fail::Dir(DirectoryError::Internal("source data class".to_owned())))
 }
 
-/// Marks the new record of `table` as made by the source.
-async fn mark_row(
-    c: &mut PgConnection,
-    table: &str,
-    id: Uuid,
-    source: &CreationSource,
-) -> Done<()> {
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE directory.{table} SET creation_source = $2 WHERE id = $1"
-    )))
-    .bind(id)
-    .bind(&source.id)
-    .execute(c)
-    .await
-    .map_err(db)?;
-    Ok(())
-}
-
 /// The standard columns of a record `actor` creates now.
 fn created_now(actor: &Actor, now: Timestamp, class: Option<DataClass>) -> Done<StandardColumns> {
     let via = serde_json::to_value(actor).map_err(|_| invalid("the actor"))?;
@@ -161,15 +139,6 @@ fn held_fail() -> Fail {
     Fail::Dir(DirectoryError::Refused(
         "the address belongs to another person".to_owned(),
     ))
-}
-
-/// The outcome of asserting the address: another owner is an error, so no caller commits a person
-/// that does not hold its address.
-fn held_elsewhere(outcome: AssertOutcome) -> Result<(), Fail> {
-    match outcome {
-        AssertOutcome::Added | AssertOutcome::Supported => Ok(()),
-        AssertOutcome::Conflict { .. } => Err(held_fail()),
-    }
 }
 
 /// Whether a person, whatever its state, already holds the address in the Directory or in the
@@ -356,7 +325,6 @@ pub(crate) const NOTHING_OFF: EnsuredOrganization = EnsuredOrganization {
 };
 
 pub(crate) async fn run(
-    graph: &Graph,
     cfg: &ResolverConfig,
     provides: &ProvidesDirectory,
     scope: &mut Tx,
@@ -485,26 +453,16 @@ pub(crate) async fn run(
         let employment = org_id.map(|org| works_at(project, hit.person.id, org, req, class, mark));
         // The stored address belongs to the person it matched; another owner can only appear when
         // a concurrent writer moved it, and the caller's transaction rolls back.
-        if who.before {
-            if taken_over {
-                creation::take_over(graph, scope, who, hit.person.id).await?;
-            }
-            held_elsewhere(assert_identifier(scope, who, &address).await?)?;
-            if let Some(works_at) = &employment {
-                assert_relation(scope, who, works_at).await?;
-            }
-        } else {
-            let context = context(scope, who.source, who.emit, true);
-            let () = call_with!(
-                scope,
-                context,
-                "SELECT directory_api_v1.support_record($1, $2, $3, $4)",
-                Json(&address),
-                employment.map(Json),
-                taken_over
-            )
-            .map_err(Fail::Dir)?;
-        }
+        let context = context(scope, who.source, who.emit, true);
+        let () = call_with!(
+            scope,
+            context,
+            "SELECT directory_api_v1.support_record($1, $2, $3, $4)",
+            Json(&address),
+            employment.map(Json),
+            taken_over
+        )
+        .map_err(Fail::Dir)?;
         let c: &mut PgConnection = scope;
         repair_legacy(
             c,
@@ -585,27 +543,13 @@ pub(crate) async fn run(
     let employment = org_id.map(|org| works_at(project, id, org, req, class, mark));
     // A person is never committed without its address (a race with a writer that took it since
     // the check above): the error rolls the caller's transaction back.
-    let number = if who.before {
-        let number = register(graph, scope, &entity).await?.key.number();
-        let number = i64::try_from(number).map_err(|_| invalid("the key number"))?;
-        upsert_person(scope, who, &PersonUpsert { number, ..row }).await?;
-        if let Some(arrival) = &arrival {
-            mark_row(scope, "person", id, arrival.source).await?;
-        }
-        held_elsewhere(assert_identifier(scope, who, &address).await?)?;
-        if let Some(works_at) = &employment {
-            assert_relation(scope, who, works_at).await?;
-        }
-        number
-    } else {
-        create(
-            scope,
-            who,
-            &json!({"entity": entity_json(&entity), "row": row, "source": arrival.map(|a| &a.source.id),
-                "identifier": address, "relation": employment}),
-        )
-        .await?
-    };
+    let number = create(
+        scope,
+        who,
+        &json!({"entity": entity_json(&entity), "row": row, "source": arrival.map(|a| &a.source.id),
+            "identifier": address, "relation": employment}),
+    )
+    .await?;
     let c: &mut PgConnection = scope;
     legacy::write_person(
         c,
@@ -672,7 +616,6 @@ async fn domain_held(c: &mut PgConnection, project: Uuid, domain: &str) -> Done<
 
 /// `ensure_organization`: the organization of a business domain, created by a source that is on.
 pub(crate) async fn organization(
-    graph: &Graph,
     cfg: &ResolverConfig,
     provides: &ProvidesDirectory,
     scope: &mut Tx,
@@ -760,21 +703,12 @@ pub(crate) async fn organization(
         evidence: req.evidence.clone(),
         data_class: Some(class.as_str().to_owned()),
     };
-    let number = if who.before {
-        let number = register(graph, scope, &entity).await?.key.number();
-        let number = i64::try_from(number).map_err(|_| invalid("the key number"))?;
-        upsert_organization(scope, who, &OrganizationUpsert { number, ..row }).await?;
-        mark_row(scope, "organization", id, source).await?;
-        held_elsewhere(assert_identifier(scope, who, &held).await?)?;
-        number
-    } else {
-        create(
-            scope,
-            who,
-            &json!({"entity": entity_json(&entity), "row": row, "source": source.id, "identifier": held}),
-        )
-        .await?
-    };
+    let number = create(
+        scope,
+        who,
+        &json!({"entity": entity_json(&entity), "row": row, "source": source.id, "identifier": held}),
+    )
+    .await?;
     legacy::write_company(
         scope,
         &legacy::LegacyBase {
@@ -858,7 +792,8 @@ async fn repair_legacy(
                 id: person,
                 number,
                 project,
-                name: name.as_deref().unwrap_or_default(),
+                // The CRM's row needs a name, the Directory's does not.
+                name: &free_text(name.as_deref()).unwrap_or_else(|| name_from_local(email)),
                 actor: by,
                 via: &via,
                 at,

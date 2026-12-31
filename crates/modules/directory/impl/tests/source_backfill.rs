@@ -207,12 +207,7 @@ impl Api {
             plugins: Arc::new(installed.clone()),
             extensions: Arc::new(installed),
             sections: Vec::new(),
-            merges: Arc::new(wrapt_directory::DirectoryMerger::new(
-                db,
-                w.graph.clone(),
-                w.events.clone(),
-                None,
-            )),
+            merges: Arc::new(wrapt_directory::DirectoryMerger::new(db, None)),
             graph: None,
             projects: None,
             backfills: wired,
