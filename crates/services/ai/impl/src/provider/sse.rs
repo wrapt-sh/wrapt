@@ -1,6 +1,6 @@
 //! Incremental SSE decoding and lossless content accumulation.
 
-use std::pin::Pin;
+use std::{future::ready, pin::Pin};
 
 use bytes::Bytes;
 use eventsource_stream::{Event, EventStreamError, Eventsource};
@@ -28,7 +28,7 @@ where
     S: Stream<Item = Result<Bytes, ProviderError>> + Send + 'static,
 {
     let state = State {
-        events: Box::pin(source.eventsource()),
+        events: Box::pin(without_leading_marks(source).eventsource()),
         accumulator: Accumulator::default(),
         metadata: metadata.clone(),
         finished: false,
@@ -60,6 +60,36 @@ where
         metadata,
         events: Box::pin(events),
     }
+}
+
+/// Leaves out every byte order mark at the start, also one that is cut in two by a chunk.
+/// eventsource-stream 0.2.3 panics on a mark there (RUSTSEC-2026-0733), and on the second of two
+/// when only the first is gone.
+fn without_leading_marks<S>(source: S) -> impl Stream<Item = Result<Bytes, ProviderError>> + Send
+where
+    S: Stream<Item = Result<Bytes, ProviderError>> + Send,
+{
+    const MARK: &[u8] = "\u{feff}".as_bytes();
+    let mut started = false;
+    let mut start = Vec::new();
+    source.filter_map(move |chunk| {
+        ready(match chunk {
+            Ok(bytes) if !started => {
+                start.extend_from_slice(&bytes);
+                while start.starts_with(MARK) {
+                    start.drain(..MARK.len());
+                }
+                // Nothing yet, or the beginning of a mark: wait for the next chunk.
+                if MARK.starts_with(&start) {
+                    None
+                } else {
+                    started = true;
+                    Some(Ok(Bytes::from(std::mem::take(&mut start))))
+                }
+            }
+            chunk => Some(chunk),
+        })
+    })
 }
 
 fn protocol(metadata: &ResponseMetadata) -> ProviderError {
@@ -336,5 +366,39 @@ mod tests {
         assert_eq!(message.usage.output_tokens, 5);
         assert_eq!(message.usage.server_tool_use.web_search_requests, 1);
         assert!(parsed.next().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn byte_order_marks_at_the_start_are_left_out() {
+        let answer = "event: message_start\ndata: {\"message\":{\"id\":\"msg_sample\",\"model\":\"claude-opus-5-5\",\"content\":[],\"usage\":{\"input_tokens\":1}}}\n\n\
+                      event: content_block_start\ndata: {\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n\
+                      event: content_block_delta\ndata: {\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"\u{feff}ok\"}}\n\n";
+        for marks in ["\u{feff}", "\u{feff}\u{feff}"] {
+            let body = format!("{marks}{answer}").into_bytes();
+            // Whole, byte by byte, and cut inside a mark.
+            for size in [body.len(), 1, 2, 4] {
+                let chunks: Vec<_> = body
+                    .chunks(size)
+                    .map(|part| Ok(Bytes::copy_from_slice(part)))
+                    .collect();
+                let mut parsed = parse(stream::iter(chunks), ResponseMetadata::default());
+                assert_eq!(
+                    parsed.next().await.unwrap().unwrap(),
+                    ProviderStreamEvent::TextDelta("\u{feff}ok".into()),
+                    "{} marks in chunks of {size}",
+                    marks.chars().count()
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_answer_of_a_byte_order_mark_alone_is_an_error() {
+        for body in ["\u{feff}".as_bytes(), &"\u{feff}".as_bytes()[..2]] {
+            let chunks = [Ok(Bytes::copy_from_slice(body))];
+            let mut parsed = parse(stream::iter(chunks), ResponseMetadata::default());
+            assert!(parsed.next().await.unwrap().is_err());
+            assert!(parsed.next().await.is_none());
+        }
     }
 }
