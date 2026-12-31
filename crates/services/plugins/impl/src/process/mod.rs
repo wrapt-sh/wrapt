@@ -119,6 +119,38 @@ pub trait CoreSide: Send + Sync {
     fn router(&self, plugin: &str, sealer: &Sealer) -> axum::Router;
 }
 
+/// A plugin that is a program of its own and has data in this instance.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct KeptProgram {
+    /// Its name for people.
+    pub name: String,
+    /// It was removed, and its data was not deleted yet.
+    pub removed: bool,
+}
+
+/// The plugins that are programs of their own and are installed, removed without a purge, or on
+/// their way.
+///
+/// # Errors
+/// The database's error.
+pub async fn kept_programs(db: &Db, cx: &Ctx) -> Result<Vec<KeptProgram>, wrapt_db::DbError> {
+    let mut tx = Tx::begin(db, crate::SCHEMA, cx).await?;
+    let programs = sqlx::query_as(
+        "SELECT COALESCE(v.manifest->'plugin'->>'name', k.id) AS name, \
+           COALESCE(p.state = 'maintenance', false) AS removed \
+         FROM (SELECT id FROM plugins.plugin WHERE tier = 'process' AND state <> 'purged' \
+               UNION SELECT plugin_id FROM plugins.program) AS k \
+         LEFT JOIN plugins.plugin p ON p.id = k.id AND p.tier = 'process' \
+         LEFT JOIN plugins.plugin_version v \
+           ON v.plugin_id = p.id AND v.version = p.installed_version \
+         ORDER BY 1",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.rollback().await?;
+    Ok(programs)
+}
+
 /// Told when what the installed programs offer has changed: after a new `describe`, after a plugin
 /// was switched on or off, after a purge.
 pub type OffersHook = Arc<dyn Fn(&Programs, &[Offer]) + Send + Sync>;
