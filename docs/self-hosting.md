@@ -119,6 +119,15 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 
 **Not there yet:** a Mac or another Linux as a runner, a runner for a Wrapt that only your home network reaches (`--home-network`), and the terminal inside a thread. The chat with the agent works.
 
+### Wrapt and the agents on one machine
+
+If Wrapt itself runs on Ubuntu 24.04, the agents can work on that machine, too. No domain and no open port are needed. Follow the steps above with two differences:
+
+- Run the command on the machine that Wrapt runs on. Wrapt is away for a moment when Docker restarts.
+- In step 3, the address is `host.docker.internal`, not `localhost`.
+
+> **Wrapt and its agents then share one Docker.** Agents work in containers. An agent that breaks out of its container reaches everything Wrapt has on that machine: the database, the settings, the keys and every stored login. For yourself that may be fine. As soon as several people use Wrapt, take a second machine for the agents.
+
 ## Sign-in options
 
 Password and generic OpenID Connect sign-in are built in; Google is one optional provider. Admins configure providers in the app (the admin settings). Settings that come from files or variables, such as a Google client, go into `extra.env`:
