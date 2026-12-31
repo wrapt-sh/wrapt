@@ -12,7 +12,7 @@ name: images-thread
 #               gitleaks scan gate), then the Syft SBOM and the Grype gate, and records the image size, peak disk
 #               use and per-case results in the job summary. Two images per architecture (OS7d-3b): canary, the
 #               default of build.sh with all layers (images/thread/layers), is the image of record and runs the whole
-#               suite; canary-base is the plain base (no layer), the one that may be published, and runs u-47, u-48 and u-52 only.
+#               suite; canary-base is the plain base (no layer), the one that may be published, and runs u-47, u-48, u-52 and u-57 only.
 #               On main it is skipped when the identical tree passed the full suite on its pull request.
 #   cli-stage   only when the CLI's shared Cargo inputs changed and the image inputs did not: builds the
 #               Dockerfile's wrapt-cli stage for arm64 and amd64 and runs the binary
@@ -291,15 +291,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       # The plain base (OS7d-3b): the same Dockerfile with no manifest, so no Claude Code, no Claude Agent SDK and no
       # tool of a layer. The base layers come from the build cache, only the harness-tools step and what follows it are
-      # built again. Only the cases that assert the absence (and agent_unavailable) and check the notices run on it.
+      # built again. Only the cases that assert the absence (and agent_unavailable), check the notices and add the layers run on it.
       - name: Build the plain base image (WRAPT_THREAD_HARNESS_MANIFESTS="")
         run: |
           set -o pipefail
           WRAPT_THREAD_CHANNEL=canary-base \
           WRAPT_THREAD_HARNESS_MANIFESTS="" \
             images/thread/build.sh 2>&1 | tee "$RUNNER_TEMP/build-base.log"
-      - name: Base image contract tests (u-47, u-48 with no browsers, u-52)
-        run: WRAPT_EXPECT_LAYERS=none WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:canary-base --only u-47-agent-fragment,u-48-browsers,u-52-notices --results "$RUNNER_TEMP/results-base.tsv"
+      - name: Base image contract tests (u-47, u-48 with no browsers, u-52, u-57)
+        run: WRAPT_EXPECT_LAYERS=none WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:canary-base --only u-47-agent-fragment,u-48-browsers,u-52-notices,u-57-add-layers --results "$RUNNER_TEMP/results-base.tsv"
       - name: Base image result
         if: always()
         run: |

@@ -51,4 +51,6 @@ else
 fi
 chmod 0644 /etc/wrapt/image.json
 rm -f "$tmp"
+# gh keeps an id of the computer it ran on: every copy of the image would have the same one.
+rm -rf /root/.local/state/gh
 jq . /etc/wrapt/image.json

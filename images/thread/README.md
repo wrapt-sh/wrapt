@@ -28,9 +28,18 @@ The base image holds no tool of a harness. Such a tool is installed at image bui
 
 A deployment that wants its own tools in the image adds a directory under `layers/` with such a manifest and names it in the build argument.
 
-The proprietary Claude Code binary and Claude Agent SDK are a layer too, `layers/anthropic/` (OS7d-3b): `harness.json` installs `claude` (the pin and the checksums of both architectures), `post-install.sh` installs `sdk/` (`package.json` and its lockfile, the SDK alone with its closure) into the root-owned `/opt/wrapt/agent-sdk` with `npm ci --omit=optional --ignore-scripts`, and writes the `50-anthropic` fragment; `versions.toml` holds the SDK pin and `components.json` the two entries. The base image has neither: `agent-driver` loads the SDK from that directory and, when it is missing, ends a Claude thread with the typed error `agent_unavailable`; Codex threads work. `build.sh` builds with all layers unless `WRAPT_THREAD_HARNESS_MANIFESTS` says otherwise (empty builds the plain base). CI builds two images per architecture (the default one with all layers is the image of record and runs the whole suite; `canary-base` runs `u-47-agent-fragment`, `u-48-browsers` and `u-52-notices`).
+The proprietary Claude Code binary and Claude Agent SDK are a layer too, `layers/anthropic/` (OS7d-3b): `harness.json` installs `claude` (the pin and the checksums of both architectures), `post-install.sh` installs `sdk/` (`package.json` and its lockfile, the SDK alone with its closure) into the root-owned `/opt/wrapt/agent-sdk` with `npm ci --omit=optional --ignore-scripts`, and writes the `50-anthropic` fragment; `versions.toml` holds the SDK pin and `components.json` the two entries. The base image has neither: `agent-driver` loads the SDK from that directory and, when it is missing, ends a Claude thread with the typed error `agent_unavailable`; Codex threads work. `build.sh` builds with all layers unless `WRAPT_THREAD_HARNESS_MANIFESTS` says otherwise (empty builds the plain base). CI builds two images per architecture (the default one with all layers is the image of record and runs the whole suite; `canary-base` runs `u-47-agent-fragment`, `u-48-browsers`, `u-52-notices` and `u-57-add-layers`).
 
 **`layers/upstream/`** holds OpenCode, Bun and `cargo-binstall`. They are open source, but `cargo-binstall` is GPL-3.0 and the other two contain JavaScriptCore (LGPL-2), so whoever passes them on has to pass on their source too. The image we publish leaves them out, and each comes from its maker. To put them into a published image, name `upstream/harness.json` in its manifests and publish their source as well. OpenCode is a plain binary the driver speaks to over ACP (`opencode acp`); its system config `/etc/opencode/opencode.json`, which is in the base, turns sharing off. Without the layer an OpenCode thread ends with `agent_unavailable`.
+
+**`add-layers.sh`** adds both layers to a downloaded image, on the computer that runs the threads. It is in the image, and the runner's installer takes it out and calls it:
+
+```sh
+docker run --rm --network none --entrypoint cat "$IMAGE" /usr/local/lib/wrapt/add-layers.sh > add-layers.sh
+bash add-layers.sh --from "$IMAGE" --tag wrapt-thread:stable [--without-claude]
+```
+
+It builds on the image with the image's own steps (`50-harness-tools`, `96-notices`, `99-metadata`) and checksums. A layer the image has already is left out. When something fails, the name stays on the image it was on, and the exit status is 1. Case `u-57` runs it.
 
 ## Browser testing (OS1c-4)
 
