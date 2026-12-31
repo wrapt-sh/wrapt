@@ -1,0 +1,8 @@
+# Versions of the upstream layer that its harness.json does not hold (read by post-install.sh).
+#
+# About the pins in harness.json: OpenCode's sha256 are those of its release's SHA256SUMS; the amd64 build is
+# the baseline one, which needs no AVX2. xtask host_toolchain pins npm @opencode/cli at the same version.
+
+[mise]
+# mise downloads Bun from Bun's own releases.
+bun = "1.4.4"

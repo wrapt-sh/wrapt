@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# u-30-agents-versions: Codex, its SDK, OpenCode (ADR-0118 OS5c-1), the wrapt CLI and (on an image with the anthropic fragment, OS7d-3b) Claude
-# Code and its SDK are installed at the versions in versions.toml and in layers/anthropic and recorded in image.json;
-# the SDK and Claude Code versions correspond (0.3.N <-> 2.1.N); the fragment's tool is the only harness tool of the
+# u-30-agents-versions: Codex, its SDK and the wrapt CLI, and on an image with their layer Claude Code with its SDK
+# (layers/anthropic) and OpenCode (layers/upstream), are installed at the pinned versions and recorded in image.json;
+# the SDK and Claude Code versions correspond (0.3.N <-> 2.1.N); the layers' tools are the only harness tools of the
 # image (a deployment adds its own with a layer, layers/README.md); the managed skill
 # directories are root-owned and read-only for dev; no auto-updater is active. All with the network disabled.
-# CI runs it on the agents image (wrapt-thread:canary: the anthropic fragment). The Claude Code and Claude SDK checks
-# apply when `claude` is a harness tool of the image; the base image (no fragment) is checked by u-47.
+# CI runs it on the image with all layers (wrapt-thread:canary). The checks of an agent apply when it is a harness tool
+# of the image; the base image (no layer) is checked by u-47.
 # shellcheck source=../lib.sh
 # shellcheck disable=SC2016,SC2088  # single-quoted scripts run inside the container; "~" in messages
 source "$(dirname "$0")/../lib.sh"
@@ -24,6 +24,7 @@ cc_ver="$(docker exec "$c" jq -r --arg a "$arch" '[.harness.tools[] | select(.id
 sdk_ver_want="$(docker exec "$c" bash -c "VERSIONS_TOML=$layer_in_image/versions.toml; . /usr/local/lib/wrapt/lib/common.sh; version agents.claude_agent_sdk" 2>/dev/null)"
 has_tool() { [ "$(docker exec "$c" jq -r --arg t "$1" '[(.harness_tools // [])[] | select(.id == $t)] | length' /etc/wrapt/image.json)" != 0 ]; }
 has_claude=0; has_tool claude && has_claude=1
+has_opencode=0; has_tool opencode && has_opencode=1
 check_ver() {
   local name="$1" key="$2" jkey="$3" cmd="$4" w
   w="$(want "$key")"
@@ -39,18 +40,27 @@ else
   t_eq "no claude binary without the anthropic fragment" "" "$(docker exec "$c" sh -c 'command -v claude || true')"
 fi
 check_ver "codex" tools.codex.version tools.codex 'codex --version | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1'
-check_ver "opencode" tools.opencode.version tools.opencode 'opencode --version | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1'
+if [ "$has_opencode" = 1 ]; then
+  oc_ver="$(layer_pin upstream opencode)"
+  t_eq "opencode $oc_ver (installed, as dev)" "$oc_ver" "$(dev_sh 'opencode --version | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1' 2>&1 | tail -1)"
+  t_eq "image.json records opencode" "$oc_ver" "$(img tools.opencode)"
+fi
 check_ver "wrapt CLI" wrapt.cli tools.wrapt_cli 'wrapt --version | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1'
-binaries="codex opencode wrapt"; [ "$has_claude" = 1 ] && binaries="claude codex opencode wrapt"
+binaries="codex wrapt"
+[ "$has_claude" = 0 ] || binaries="$binaries claude"
+[ "$has_opencode" = 0 ] || binaries="$binaries opencode cargo-binstall"
 for b in $binaries; do
   t_eq "$b is /usr/local/bin/$b, owned by root, not writable by dev" "/usr/local/bin/$b root:root" \
-    "$(docker exec "$c" sh -c "command -v $b; stat -c '%U:%G' /usr/local/bin/$b" | paste -sd' ')"
+    "$(docker exec "$c" sh -c "command -v $b; stat -c '%U:%G' /usr/local/bin/$b" | paste -sd' ' -)"
   t_fails "dev cannot modify $b" as_dev sh -c "test -w /usr/local/bin/$b"
 done
 
-# The agents image holds exactly the anthropic fragment's tool.
-if [ "$has_claude" = 1 ]; then want_tools='[{"id":"claude","version":"'"$cc_ver"'","command":"claude"}]'; else want_tools='[]'; fi
-t_eq "image.json lists the harness tools of the fragment only" "$want_tools" "$(docker exec "$c" jq -c '.harness_tools' /etc/wrapt/image.json)"
+# The image holds exactly the tools of its layers.
+want_tools=""
+[ "$has_opencode" = 0 ] || want_tools="cargo-binstall=$(layer_pin upstream cargo-binstall)"
+[ "$has_claude" = 0 ] || want_tools="$want_tools claude=$cc_ver"
+[ "$has_opencode" = 0 ] || want_tools="$want_tools opencode=$oc_ver"
+t_eq "image.json lists the harness tools of the layers only" "${want_tools# }" "$(img 'harness_tools | map("\(.id)=\(.version)") | sort | join(" ")')"
 
 # The CLI wrapper reads current tmpfs credentials; its root-owned ELF is retained at this path.
 t_eq "wrapt wrapper is root 0755" "root:root 755" "$(docker exec "$c" stat -c '%U:%G %a' /usr/local/bin/wrapt)"
@@ -82,16 +92,16 @@ if [ "$has_claude" = 1 ]; then
   t_check "the Claude SDK imports under Node 24 (as dev)" dev_sh "cd $sdk && node --input-type=module -e 'await import(\"@anthropic-ai/claude-agent-sdk\")'"
   t_eq "no platform binaries of the Claude SDK (optional dependencies omitted)" "0" \
     "$(docker exec "$c" sh -c "ls -d $sdk/node_modules/@anthropic-ai/claude-agent-sdk-* 2>/dev/null | wc -l")"
-  t_eq "$sdk is root-owned and not writable by dev" "root:root" "$(docker exec "$c" stat -c '%U:%G' "$sdk" "$sdk/node_modules" "$sdk/package.json" | sort -u | paste -sd,)"
+  t_eq "$sdk is root-owned and not writable by dev" "root:root" "$(docker exec "$c" stat -c '%U:%G' "$sdk" "$sdk/node_modules" "$sdk/package.json" | sort -u | paste -sd, -)"
   t_fails "dev cannot write into $sdk" as_dev sh -c "touch $sdk/.w"
 else
   t_check "no /opt/wrapt/agent-sdk without the fragment" docker exec "$c" test ! -e /opt/wrapt/agent-sdk
 fi
-t_eq "$drv is root-owned and not writable by dev" "root:root" "$(docker exec "$c" stat -c '%U:%G' "$drv" "$drv/node_modules" "$drv/package.json" | sort -u | paste -sd,)"
+t_eq "$drv is root-owned and not writable by dev" "root:root" "$(docker exec "$c" stat -c '%U:%G' "$drv" "$drv/node_modules" "$drv/package.json" | sort -u | paste -sd, -)"
 t_fails "dev cannot write into $drv" as_dev sh -c "touch $drv/.w"
 t_eq "/opt/wrapt itself is root-owned" "root:root" "$(docker exec "$c" stat -c '%U:%G' /opt/wrapt)"
 t_fails "dev cannot create files in /opt/wrapt" as_dev sh -c 'touch /opt/wrapt/.w'
-t_eq "dev owns the Playwright install and browsers" "dev dev" "$(docker exec "$c" stat -c '%U' /opt/wrapt/playwright /opt/wrapt/ms-playwright | paste -sd' ')"
+t_eq "dev owns the Playwright install and browsers" "dev dev" "$(docker exec "$c" stat -c '%U' /opt/wrapt/playwright /opt/wrapt/ms-playwright | paste -sd' ' -)"
 
 # Runtime type stripping must resolve the driver's .ts imports, without build tools in the image.
 for source in main protocol claude codex opencode acp events log queue; do
@@ -107,7 +117,7 @@ t_check "driver tests are excluded from the build context" docker exec "$c" sh -
 t_eq "DISABLE_AUTOUPDATER=1 for dev" "1" "$(as_dev printenv DISABLE_AUTOUPDATER)"
 t_eq "OPENCODE_DISABLE_AUTOUPDATE=1 for dev" "1" "$(as_dev printenv OPENCODE_DISABLE_AUTOUPDATE)"
 t_eq "OpenCode's system config is root-owned and never shares sessions" "root:root 644 disabled" \
-  "$(docker exec "$c" sh -c "stat -c '%U:%G %a' /etc/opencode/opencode.json; jq -r .share /etc/opencode/opencode.json" | paste -sd' ')"
+  "$(docker exec "$c" sh -c "stat -c '%U:%G %a' /etc/opencode/opencode.json; jq -r .share /etc/opencode/opencode.json" | paste -sd' ' -)"
 t_fails "dev cannot modify /etc/opencode/opencode.json" as_dev sh -c 'test -w /etc/opencode/opencode.json'
 
 # --- the managed skill directories ------------------------------------------------------------------------------------

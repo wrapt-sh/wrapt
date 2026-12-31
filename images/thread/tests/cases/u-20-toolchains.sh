@@ -41,7 +41,14 @@ t_eq "pnpm runs under Node 22" "$(want corepack.pnpm)" "$(dev_sh 'cd /tmp && mis
 t_check "pnpm is 11.x" as_dev sh -c 'cd /tmp && pnpm --version | grep -q "^11\."'
 check_ver "pnpm (corepack, offline)" corepack.pnpm pnpm 'cd /tmp && pnpm --version'
 check_ver "yarn (corepack, offline)" corepack.yarn yarn 'cd /tmp && yarn --version'
-check_ver "bun" mise.bun bun 'bun --version'
+# Bun and cargo-binstall come with the upstream layer; u-47 checks that they are absent without it.
+upstream=0; image_has_tool cargo-binstall && upstream=1
+if [ "$upstream" = 1 ]; then
+  bun="$(docker exec "$c" bash -c 'VERSIONS_TOML=/usr/local/lib/wrapt/layers/upstream/versions.toml; . /usr/local/lib/wrapt/lib/common.sh; version mise.bun')"
+  t_eq "bun $bun (installed, as dev)" "$bun" "$(dev_sh 'bun --version' 2>&1 | tail -1)"
+  t_eq "image.json records bun" "$bun" "$(img bun)"
+  t_check "bunx is installed" as_dev sh -c 'command -v bunx'
+fi
 check_ver "go" mise.go go 'go version | grep -oE "go[0-9]+\.[0-9]+(\.[0-9]+)?" | head -1 | sed s/^go//'
 t_check "go is 1.26" as_dev sh -c 'go version | grep -q "go1\.26\."'
 check_ver "python (default 3.13)" mise.python_default python313 'mise exec python@$(. /usr/local/lib/wrapt/lib/common.sh; version mise.python_default) -- python --version | cut -d" " -f2'
@@ -60,7 +67,11 @@ t_eq "clippy 0.1.$rust_minor (as dev)" "0.1.$rust_minor" "$(dev_sh 'cargo clippy
 t_eq "image.json records clippy" "0.1.$rust_minor" "$(img clippy)"
 t_check "rustfmt runs and image.json records its version" dev_sh "[ \"\$(rustfmt --version | cut -d' ' -f2 | sed 's/-.*//')\" = '$(img rustfmt)' ]"
 check_ver "rustup" tools.rustup-init.version rustup 'rustup --version 2>/dev/null | cut -d" " -f2'
-check_ver "cargo-binstall" tools.cargo-binstall.version cargo_binstall 'cargo binstall -V'
+if [ "$upstream" = 1 ]; then
+  binstall="$(layer_pin upstream cargo-binstall)"
+  t_eq "cargo-binstall $binstall (installed, as dev)" "$binstall" "$(dev_sh 'cargo binstall -V' 2>&1 | tail -1)"
+  t_eq "image.json records cargo-binstall" "$binstall" "$(img cargo_binstall)"
+fi
 check_ver "sqlx-cli" rust.sqlx_cli sqlx_cli 'sqlx --version | cut -d" " -f2'
 
 # --- PHP ------------------------------------------------------------------------------------------------
@@ -116,7 +127,7 @@ console.log(greeting);
 EOT
 node hello.ts')"
 t_eq "TypeScript via Node 22 (mise)" "hello from ts" "$(dev_sh 'set -e; d=$(mktemp -d); cd $d; echo "const g: string = \"hello from ts\"; console.log(g);" > hello.ts; mise exec node@$(. /usr/local/lib/wrapt/lib/common.sh; version mise.node_alt) -- node --experimental-strip-types --no-warnings hello.ts')"
-t_eq "Bun runs TypeScript" "hello from bun" "$(dev_sh 'set -e; d=$(mktemp -d); cd $d; echo "const g: string = \"hello from bun\"; console.log(g);" > h.ts; bun h.ts')"
+[ "$upstream" = 0 ] || t_eq "Bun runs TypeScript" "hello from bun" "$(dev_sh 'set -e; d=$(mktemp -d); cd $d; echo "const g: string = \"hello from bun\"; console.log(g);" > h.ts; bun h.ts')"
 t_eq "uv run a script (no dependencies)" "hello from uv" "$(dev_sh 'set -e; d=$(mktemp -d); cd $d; cat > hello.py <<EOT
 print("hello from uv")
 EOT
