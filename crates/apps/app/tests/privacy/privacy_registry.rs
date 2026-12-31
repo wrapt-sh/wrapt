@@ -10,6 +10,7 @@ use crate::support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use support::build::in_this_build;
 use support::{MAYA, app_with, session_cx};
 use wrapt_core::principal::Role;
 use wrapt_privacy_api::{Enforcement, PrivacyRegistry, Retention};
@@ -96,6 +97,9 @@ async fn every_table_of_every_schema_is_listed_by_exactly_one_entry() {
     );
     let problems = coverage_problems(registry, &tables, &partitions);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    if cfg!(not(feature = "bundled-plugins")) {
+        return;
+    }
     // The A/B tests schema (DT10 A19b): all of its tables, and the ClickHouse exposure table.
     for table in [
         "experiment",
@@ -125,36 +129,36 @@ async fn the_coverage_check_names_an_uncovered_table_a_double_listing_and_a_typo
     let partitions = partitions(&t).await;
     let mut tables = tables(&t).await;
     // A table nobody lists.
-    tables.insert("crm.brand_new_table".to_owned());
+    tables.insert("loops.brand_new_table".to_owned());
     let problems = coverage_problems(registry, &tables, &partitions);
     assert_eq!(
         problems,
-        ["table `brand_new_table` of schema `crm` is listed by no privacy entry"]
+        ["table `brand_new_table` of schema `loops` is listed by no privacy entry"]
     );
     // A listed store that does not exist: drop a real table from the set.
     let mut tables = self::tables(&t).await;
-    tables.remove("crm.person");
+    tables.remove("loops.loop");
     let problems = coverage_problems(registry, &tables, &partitions);
     assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].contains("`crm.person`") && problems[0].contains("not a table"));
+    assert!(problems[0].contains("`loops.loop`") && problems[0].contains("not a table"));
     // A table listed twice: a second entry for it.
     let double = PrivacyRegistry::builder()
         .entry(
             wrapt_privacy_api::PrivacyEntry::new("one")
-                .not_personal(&["crm.person"])
+                .not_personal(&["loops.loop"])
                 .no_handler("test"),
         )
         .entry(
             wrapt_privacy_api::PrivacyEntry::new("two")
-                .not_personal(&["crm.person"])
+                .not_personal(&["loops.loop"])
                 .no_handler("test"),
         )
         .build()
         .unwrap();
-    let only: BTreeSet<String> = ["crm.person".to_owned()].into();
+    let only: BTreeSet<String> = ["loops.loop".to_owned()].into();
     let problems = coverage_problems(&double, &only, &BTreeSet::new());
     assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(problems[0].contains("`crm.person`") && problems[0].contains("one"));
+    assert!(problems[0].contains("`loops.loop`") && problems[0].contains("one"));
     assert!(problems[0].contains("two"));
 }
 
@@ -196,7 +200,10 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
         "boards",
         "campaigns",
         "outreach",
-    ] {
+    ]
+    .into_iter()
+    .filter(|module| in_this_build(module))
+    {
         assert!(
             registry.entries().iter().any(|e| e.module == module),
             "no entry for `{module}`"
@@ -208,7 +215,10 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
         ("threads", "threads.trash"),
         ("crm", "crm.person_trash"),
         ("crm", "crm.trash"),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(module, _)| in_this_build(module))
+    {
         let entry = registry
             .entries()
             .iter()

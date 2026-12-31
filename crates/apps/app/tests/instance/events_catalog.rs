@@ -3,10 +3,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use crate::support::build::of_this_build;
 use wrapt_app::events::{static_catalog, to_json};
 
 #[tokio::test]
-async fn the_catalog_lists_graph_and_tasks_types_without_connecting() {
+async fn the_catalog_lists_the_types_of_the_modules_without_connecting() {
     let catalog = static_catalog().await.unwrap();
     let find = |t: &str| {
         catalog
@@ -14,7 +15,7 @@ async fn the_catalog_lists_graph_and_tasks_types_without_connecting() {
             .find(|i| i.event_type == t)
             .unwrap_or_else(|| panic!("`{t}` is not in the catalog"))
     };
-    for event_type in [
+    let tasks = of_this_build(&[
         "tasks.task.created",
         "tasks.task.suggested",
         "tasks.task.updated",
@@ -36,7 +37,8 @@ async fn the_catalog_lists_graph_and_tasks_types_without_connecting() {
         "tasks.relation.added",
         "tasks.relation.removed",
         "tasks.task.parent_changed",
-    ] {
+    ]);
+    for event_type in tasks {
         let info = find(event_type);
         assert_eq!(info.module, "tasks");
         assert_eq!(info.versions.len(), 1);

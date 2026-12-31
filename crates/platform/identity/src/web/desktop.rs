@@ -25,7 +25,7 @@ use wrapt_authz::require_step_up;
 use wrapt_core::HasErrorCode as _;
 use wrapt_core::auth::legacy_session_cookie_names;
 use wrapt_core::id::UserId;
-use wrapt_core::principal::{MODULES, Principal, PrincipalKind};
+use wrapt_core::principal::{Principal, PrincipalKind};
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 
@@ -305,14 +305,7 @@ pub(super) async fn authorize_page(State(identity): State<Identity>, parts: Part
                 "<p>Allow the Wrapt desktop app on this computer to sign you in?</p>\
                  <p>It will also get a read-only token for these modules, with your rights: {modules}.</p>\
                  <p>The token lasts 90 days. You can revoke it at any time in your settings.</p>",
-                modules = html::escape(
-                    &MODULES
-                        .iter()
-                        .filter(|m| !crate::tokens::is_unlisted_module(m))
-                        .copied()
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                ),
+                modules = html::escape(&identity.offered_modules().join(", ")),
             ),
             String::new(),
         ),

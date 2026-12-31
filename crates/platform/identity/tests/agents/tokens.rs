@@ -155,6 +155,28 @@ fn malformed_agent_tokens_are_not_well_formed() {
     }
 }
 
+/// A server without a module offers no scope of it, to a token that names no scopes. A scope that
+/// is asked for by name is still accepted: it opens nothing.
+#[tokio::test]
+async fn the_default_scopes_leave_out_a_module_this_server_does_not_have() {
+    let f = seeded().await;
+    let absent = vec!["tasks".to_owned(), "crm".to_owned()];
+    assert!(f.identity.set_absent_modules(absent));
+    let created = f
+        .identity
+        .tokens()
+        .create(&member_cx(&f, TOM), new_pat("laptop"))
+        .await
+        .unwrap();
+    let got: Vec<String> = created.scopes.iter().map(ToString::to_string).collect();
+    assert!(got.contains(&"threads:write".to_owned()), "{got:?}");
+    assert!(
+        !got.iter()
+            .any(|s| s.starts_with("tasks:") || s.starts_with("crm:")),
+        "{got:?}"
+    );
+}
+
 #[tokio::test]
 async fn create_stores_only_the_hash_with_default_scopes_and_expiry() {
     let f = seeded().await;

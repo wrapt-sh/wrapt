@@ -14,7 +14,7 @@ use super::{
 
 pub const LIST: &str = "/api/v1/admin/settings";
 pub const ITEM: &str = "/api/v1/admin/settings/{key}";
-pub const GATE: &str = "/api/v1/admin/settings/tasks.enabled";
+pub const GATE: &str = "/api/v1/admin/settings/loops.enabled";
 pub const MAINTENANCE: &str = "/api/v1/admin/settings/system.maintenance";
 pub const RELEASE: &str = "/api/v1/admin/settings/system.release";
 pub const BOOTSTRAP: &str = "/api/v1/bootstrap";

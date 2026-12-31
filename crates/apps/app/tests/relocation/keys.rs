@@ -102,21 +102,17 @@ async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys(
             .all(|s| !s.has_rows)
     );
     // Check values are 32 hex characters, differ per key, and never equal the key.
-    let analytics = report
-        .keys
-        .iter()
-        .find(|k| k.name == "analytics_email_pepper")
-        .unwrap();
-    assert!(analytics.configured);
-    let check = analytics.check.clone().unwrap();
+    let [one, other] = if cfg!(feature = "bundled-plugins") {
+        ["analytics_email_pepper", "revenue_archive_key"]
+    } else {
+        ["privacy_pepper", "integrations_master_key"]
+    }
+    .map(|name| report.keys.iter().find(|k| k.name == name).unwrap());
+    assert!(one.configured && other.configured);
+    let check = one.check.clone().unwrap();
     assert_eq!(check.len(), 32);
     assert!(!check.contains("development-email-pepper"));
-    let revenue = report
-        .keys
-        .iter()
-        .find(|k| k.name == "revenue_archive_key")
-        .unwrap();
-    assert_ne!(revenue.check, analytics.check);
+    assert_ne!(other.check, one.check);
     // A key that is not configured has no check value and is said not to be configured.
     let ca = report
         .keys
@@ -127,15 +123,18 @@ async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys(
     // The manifest entries carry the same.
     let keys = report.manifest_keys();
     assert_eq!(keys.len(), REGISTRY.len());
-    assert!(
-        keys.iter()
-            .any(|k| k.name == "analytics_email_pepper" && k.check == check)
-    );
+    assert!(keys.iter().any(|k| k.name == one.name && k.check == check));
     assert!(
         keys.iter()
             .any(|k| k.name == "console_ssh_ca_key" && !k.configured && k.check.is_empty())
     );
-    assert_eq!(report.manifest_stores().len(), 7);
+    // One of the stores is of the Revenue plugin.
+    let stores = if cfg!(feature = "bundled-plugins") {
+        7
+    } else {
+        6
+    };
+    assert_eq!(report.manifest_stores().len(), stores);
 }
 
 #[tokio::test]

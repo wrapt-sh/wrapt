@@ -4,6 +4,7 @@
 
 use crate::support;
 
+#[cfg(feature = "bundled-plugins")]
 #[path = "../mail/notification.rs"]
 mod notification;
 

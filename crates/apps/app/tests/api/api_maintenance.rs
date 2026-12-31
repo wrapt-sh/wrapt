@@ -146,7 +146,7 @@ async fn post_queries_read_methods_and_identity_routes_still_work_in_maintenance
     for (method, status) in [("GET", 200), ("HEAD", 200), ("OPTIONS", 405)] {
         let response = send(
             &app,
-            request(method, "/api/v1/tasks", &cookie, &csrf, None),
+            request(method, "/api/v1/threads", &cookie, &csrf, None),
             None,
         )
         .await;

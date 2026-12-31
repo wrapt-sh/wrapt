@@ -49,6 +49,7 @@ async fn tools_list_profiles_and_default_pat_snapshots() {
     insta::assert_json_snapshot!("comments_default_pat", tools);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn create_on_task_and_page_preserves_agent_actor_mentions_and_activity() {
     let w = World::new().await;
@@ -110,6 +111,7 @@ async fn create_on_task_and_page_preserves_agent_actor_mentions_and_activity() {
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn agent_and_pat_replay_once_and_refuse_changed_request() {
     let w = World::new().await;
@@ -145,6 +147,7 @@ async fn agent_and_pat_replay_once_and_refuse_changed_request() {
     assert_eq!(count, 2);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn concurrent_replays_share_the_actor_key_across_grants_and_parent_ids_follow_threads() {
     let w = World::new().await;
@@ -190,6 +193,7 @@ async fn concurrent_replays_share_the_actor_key_across_grants_and_parent_ids_fol
     assert_eq!(requests, 3);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn private_subject_is_not_found_and_failed_writes_do_not_consume_the_key() {
     let w = World::new().await;
@@ -223,6 +227,7 @@ async fn private_subject_is_not_found_and_failed_writes_do_not_consume_the_key()
     assert_eq!(ok_content(&body)["status"], "applied");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_replay_is_not_found_after_subject_access_is_revoked() {
     let w = World::new().await;
@@ -248,6 +253,7 @@ async fn a_replay_is_not_found_after_subject_access_is_revoked() {
     assert_eq!(error_code(&replay), "not_found");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn list_paging_and_full_serialized_budget_continue_after_last_returned_comment() {
     let w = World::new().await;
@@ -291,6 +297,7 @@ async fn list_paging_and_full_serialized_budget_continue_after_last_returned_com
     assert_eq!(seen, expected);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn unreadable_subject_is_not_found_and_review_record_only_and_deny_are_enforced() {
     let w = World::new().await;

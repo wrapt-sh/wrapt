@@ -6,6 +6,7 @@ use crate::support;
 
 use serde_json::{Value, json};
 use support::TOM;
+use support::build::{members_of_this_build, of_this_build};
 use support::settings::{BOOTSTRAP, GATE, RELEASE, SettingsApi};
 
 #[tokio::test]
@@ -16,11 +17,13 @@ async fn default_bootstrap_has_maintenance_and_the_module_gates_but_never_the_ad
         .await;
     assert_eq!(
         body["settings"],
-        json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+        members_of_this_build(
+            json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+        )
     );
     assert_eq!(
         body["features"],
-        json!([
+        json!(of_this_build(&[
             "ab.enabled",
             "analytics.attribution_readouts",
             "analytics.enabled",
@@ -36,7 +39,7 @@ async fn default_bootstrap_has_maintenance_and_the_module_gates_but_never_the_ad
             "tasks.enabled",
             "threads.enabled",
             "web.enabled"
-        ])
+        ]))
     );
     assert!(!body.to_string().contains("system.release"));
     // Projects (ADR-0112): isolation is off and the one "Default" project is there for everyone.
@@ -60,11 +63,13 @@ async fn default_bootstrap_has_maintenance_and_the_module_gates_but_never_the_ad
             .await;
         assert_eq!(
             body["settings"],
-            json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+            members_of_this_build(
+                json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+            )
         );
         assert_eq!(
             body["features"],
-            json!([
+            json!(of_this_build(&[
                 "ab.enabled",
                 "analytics.attribution_readouts",
                 "analytics.enabled",
@@ -80,7 +85,7 @@ async fn default_bootstrap_has_maintenance_and_the_module_gates_but_never_the_ad
                 "tasks.enabled",
                 "threads.enabled",
                 "web.enabled"
-            ])
+            ]))
         );
         assert!(!body.to_string().contains("system.release"));
         assert!(!body.to_string().contains("announcement"));
@@ -107,7 +112,7 @@ async fn a_targeted_gate_is_evaluated_for_the_requesting_user() {
         .await;
     assert_eq!(
         tom["features"],
-        json!([
+        json!(of_this_build(&[
             "ab.enabled",
             "analytics.attribution_readouts",
             "analytics.enabled",
@@ -123,29 +128,29 @@ async fn a_targeted_gate_is_evaluated_for_the_requesting_user() {
             "tasks.enabled",
             "threads.enabled",
             "web.enabled"
-        ])
+        ]))
     );
     assert_eq!(
         maya["features"],
-        json!([
+        json!(of_this_build(&[
             "ab.enabled",
             "analytics.attribution_readouts",
             "analytics.enabled",
             "boards.enabled",
             "campaigns.enabled",
             "crm.enabled",
-            "loops.enabled",
             "meetings.enabled",
             "notes.enabled",
             "outreach.enabled",
             "product.enabled",
             "revenue.enabled",
+            "tasks.enabled",
             "threads.enabled",
             "web.enabled"
-        ])
+        ]))
     );
-    assert!(tom["settings"].get("tasks.enabled").is_none());
-    assert!(maya["settings"].get("tasks.enabled").is_none());
+    assert!(tom["settings"].get("loops.enabled").is_none());
+    assert!(maya["settings"].get("loops.enabled").is_none());
 }
 
 #[tokio::test]

@@ -58,6 +58,7 @@ async fn module_lookups_answer_while_the_main_pool_is_exhausted() {
 }
 
 /// ADR-0115: a plugin with a login of its own reads its tables only through it, in lookups too.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_membership_lookup_uses_the_plugins_own_login() {
     let test = TestDb::new().await.unwrap();

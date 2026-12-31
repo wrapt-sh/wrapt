@@ -4,6 +4,7 @@
 
 use crate::support;
 
+use support::build::of_this_build;
 use support::{
     TestApp, app_with, build_on, config, create_fixture_sequences, grant_platform_roles, widgets,
 };
@@ -121,7 +122,7 @@ async fn an_unmigrated_database_is_not_migrated_for_every_platform_schema() {
     missing.sort_unstable();
     assert_eq!(
         missing,
-        [
+        of_this_build(&[
             "ai",
             "analytics",
             "api",
@@ -155,7 +156,7 @@ async fn an_unmigrated_database_is_not_migrated_for_every_platform_schema() {
             "tasks",
             "threads",
             "web"
-        ]
+        ])
     );
     assert!(
         error.to_string().contains("wrapt-server migrate"),

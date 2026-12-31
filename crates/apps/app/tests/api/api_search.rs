@@ -382,6 +382,7 @@ async fn an_entity_is_found_after_its_event_and_hidden_from_who_may_not_see_it()
     assert_eq!(refs_of(&body), [public.to_string()], "{body}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_task_created_through_the_tasks_api_is_found_by_a_typo() {
     let w = world().await;

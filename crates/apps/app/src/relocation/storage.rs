@@ -52,9 +52,13 @@ pub mod suffix {
         PRIVACY_LEDGER,
         PRIVACY_REPLAY,
         RECORDINGS,
+        #[cfg(feature = "bundled-plugins")]
         FLAGS,
+        #[cfg(feature = "bundled-plugins")]
         ANALYTICS_RAW,
+        #[cfg(feature = "bundled-plugins")]
         ANALYTICS_PII,
+        #[cfg(feature = "bundled-plugins")]
         REVENUE_RAW,
     ];
 }

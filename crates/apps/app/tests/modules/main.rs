@@ -36,6 +36,7 @@ mod projects_data_product;
 mod projects_data_revenue;
 mod projects_default_on;
 mod projects_readiness;
+#[cfg(feature = "bundled-plugins")]
 mod replay;
 #[cfg(feature = "bundled-plugins")]
 mod revenue;

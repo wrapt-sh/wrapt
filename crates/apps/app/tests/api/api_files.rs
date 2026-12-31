@@ -174,6 +174,7 @@ fn register_body(name: &str, data: &[u8]) -> Value {
 
 const UPLOADS: &str = "/api/v1/files/uploads";
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_file_is_attached_downloaded_and_removed_over_rest_on_garage() {
     let Some(w) = garage_world().await else {
@@ -273,6 +274,7 @@ async fn a_file_is_attached_downloaded_and_removed_over_rest_on_garage() {
     assert_eq!(gone.status, StatusCode::NOT_FOUND, "{}", gone.body);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_restricted_task_hides_its_files_from_other_users() {
     let Some(w) = garage_world().await else {
@@ -340,6 +342,7 @@ async fn a_restricted_task_hides_its_files_from_other_users() {
     assert_eq!(meta.status, StatusCode::OK, "{}", meta.body);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn without_a_store_section_files_answer_503_and_the_rest_keeps_serving() {
     let t = app_with(vec![]).await;
@@ -392,6 +395,7 @@ async fn without_a_store_section_files_answer_503_and_the_rest_keeps_serving() {
     assert_eq!(list.status, StatusCode::OK, "{}", list.body);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_unreachable_store_at_startup_leaves_the_app_serving_and_files_unavailable() {
     // A closed local port: bucket creation (development) fails, the app builds anyway.
@@ -501,6 +505,7 @@ async fn complete(w: &World, id: &str, body: &Value) -> Reply {
     .await
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_file_is_uploaded_and_downloaded_through_the_blob_listener_on_the_local_backend() {
     // Keep the directory guard alive: `..` would drop the temp dir at once.
@@ -600,6 +605,7 @@ async fn a_file_is_uploaded_and_downloaded_through_the_blob_listener_on_the_loca
     assert_eq!(got.bytes().await.unwrap().as_ref(), big.as_slice());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_app_origin_serves_no_blobs_and_no_media_route_on_the_local_backend() {
     // Keep the directory guard alive: `..` would drop the temp dir at once.
@@ -625,6 +631,7 @@ async fn the_app_origin_serves_no_blobs_and_no_media_route_on_the_local_backend(
     assert_eq!(res.status(), StatusCode::FORBIDDEN);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn buckets_of_the_other_adapters_exist_with_their_expiry_without_create_buckets() {
     let LocalWorld { w, dir, .. } = Box::pin(local_world()).await;

@@ -149,8 +149,8 @@ fn probe(
     handler: wrapt_mcp_api::ToolHandler,
 ) -> ToolSpec {
     let scopes: &'static [&'static str] = match scope {
-        "tasks:read" => &["tasks:read"],
-        _ => &["tasks:write"],
+        "loops:read" => &["loops:read"],
+        _ => &["loops:write"],
     };
     ToolSpec {
         name,
@@ -181,10 +181,10 @@ fn probe_tools(p: &Probes) -> Vec<ToolSpec> {
     let (started, release) = (p.started.clone(), p.release.clone());
     vec![
         probe(
-            "tasks.ask_probe_read",
-            Toolset::Tasks,
+            "loops.ask_probe_read",
+            Toolset::Loops,
             Access::Read,
-            "tasks:read",
+            "loops:read",
             &[],
             Arc::new(move |_| {
                 reads.fetch_add(1, Ordering::SeqCst);
@@ -192,10 +192,10 @@ fn probe_tools(p: &Probes) -> Vec<ToolSpec> {
             }),
         ),
         probe(
-            "tasks.ask_probe_write",
-            Toolset::TasksWrite,
+            "loops.ask_probe_write",
+            Toolset::LoopsWrite,
             Access::Write,
-            "tasks:write",
+            "loops:write",
             &[],
             Arc::new(move |_| {
                 writes.fetch_add(1, Ordering::SeqCst);
@@ -203,10 +203,10 @@ fn probe_tools(p: &Probes) -> Vec<ToolSpec> {
             }),
         ),
         probe(
-            "tasks.ask_probe_gated",
-            Toolset::Tasks,
+            "loops.ask_probe_gated",
+            Toolset::Loops,
             Access::Read,
-            "tasks:read",
+            "loops:read",
             &[DataClass::Revenue],
             Arc::new(move |_| {
                 let (started, release) = (started.clone(), release.clone());
@@ -422,9 +422,9 @@ fn tool_results(request: &Value) -> Vec<Value> {
 async fn a_members_turn_lists_and_calls_read_tools_only_and_the_audit_names_the_ask() {
     let w = World::new(true).await;
     w.script.push(vec![
-        tool_use(&[("tasks_ask_probe_read", json!({}))]),
+        tool_use(&[("loops_ask_probe_read", json!({}))]),
         tool_use(&[
-            ("tasks_ask_probe_write", json!({})),
+            ("loops_ask_probe_write", json!({})),
             (
                 "internet_fetch",
                 json!({"url": "https://docs.example/page"}),
@@ -443,14 +443,14 @@ async fn a_members_turn_lists_and_calls_read_tools_only_and_the_audit_names_the_
     // What the model is offered.
     let offered = tool_names(&requests[0]);
     assert!(
-        offered.contains(&"tasks_ask_probe_read".to_owned()),
+        offered.contains(&"loops_ask_probe_read".to_owned()),
         "{offered:?}"
     );
-    assert!(offered.contains(&"tasks_search".to_owned()), "{offered:?}");
+    assert!(offered.contains(&"loops_list".to_owned()), "{offered:?}");
     for hidden in [
-        "tasks_ask_probe_write",
-        "tasks_ask_probe_gated",
-        "tasks_create",
+        "loops_ask_probe_write",
+        "loops_ask_probe_gated",
+        "loops_create",
         "internet_fetch",
         "internet_search",
     ] {
@@ -487,7 +487,7 @@ async fn a_members_turn_lists_and_calls_read_tools_only_and_the_audit_names_the_
     let (_, outcome, actor, details) = &rows[0];
     assert_eq!(outcome, "success", "{rows:?}");
     assert!(
-        details.to_string().contains("tasks.ask_probe_read"),
+        details.to_string().contains("loops.ask_probe_read"),
         "{details}"
     );
     assert_eq!(actor["type"], "agent", "{actor}");
@@ -536,15 +536,15 @@ async fn a_call_naming_another_project_is_refused_and_a_module_that_is_off_is_no
         .unwrap();
     platform
         .projects
-        .set_module(&admin, ids[0], "notes", false)
+        .set_module(&admin, ids[0], "threads", false)
         .await
         .unwrap();
     platform.identity.evict_cached_all();
 
     w.script.push(vec![
         tool_use(&[
-            ("tasks_ask_probe_read", json!({"project": "beta"})),
-            ("tasks_ask_probe_read", json!({"project": "alpha"})),
+            ("loops_ask_probe_read", json!({"project": "beta"})),
+            ("loops_ask_probe_read", json!({"project": "alpha"})),
         ]),
         text("Done."),
     ]);
@@ -554,10 +554,10 @@ async fn a_call_naming_another_project_is_refused_and_a_module_that_is_off_is_no
     assert_eq!(done["state"], "answered", "{done}");
     let requests = w.requests().await;
     let offered = tool_names(&requests[0]);
-    assert!(offered.contains(&"tasks_search".to_owned()), "{offered:?}");
+    assert!(offered.contains(&"loops_list".to_owned()), "{offered:?}");
     assert!(
-        !offered.iter().any(|n| n.starts_with("notes_")),
-        "notes is off in alpha: {offered:?}"
+        !offered.iter().any(|n| n.starts_with("threads_")),
+        "threads is off in alpha: {offered:?}"
     );
     let results = tool_results(&requests[1]);
     assert_eq!(results.len(), 2, "{results:?}");
@@ -630,7 +630,7 @@ async fn a_change_of_access_while_a_tool_call_is_gated_ends_the_turn_before_anot
     ] {
         let w = World::with(TOM, true, &[DataClass::Revenue]).await;
         w.script.push(vec![
-            tool_use(&[("tasks_ask_probe_gated", json!({}))]),
+            tool_use(&[("loops_ask_probe_gated", json!({}))]),
             text("This request must never be made."),
         ]);
         let (status, ask) = w.ask("default", "Read the gated probe.").await;
@@ -675,7 +675,7 @@ async fn a_change_of_access_before_a_truncation_retry_stops_it_with_one_request(
 async fn a_turn_outlives_a_ten_second_request_deadline() {
     let w = World::with(TOM, true, &[DataClass::Revenue]).await;
     w.script.push(vec![
-        tool_use(&[("tasks_ask_probe_gated", json!({}))]),
+        tool_use(&[("loops_ask_probe_gated", json!({}))]),
         text("It took a while."),
     ]);
     let (status, ask) = w.ask("default", "Read the slow probe.").await;
@@ -848,6 +848,7 @@ fn unanchored(
 /// Ask reads a private page that is shared with the person (ADR-0009;
 /// NTS-FR-91). When the share is removed, a new question gets nothing from the page and the old
 /// answer is withheld.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn ask_reads_a_private_page_shared_with_the_person_until_the_share_is_removed() {
     let w = World::new(true).await;
@@ -1282,6 +1283,7 @@ async fn conformance_app(ch: Option<&wrapt_clickhouse::testing::TestClickHouse>)
     TestApp { test, app, clock }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 #[allow(clippy::print_stderr)] // names the tools a lane without ClickHouse skips
 async fn every_read_tool_ask_offers_names_the_entities_it_mentions_by_ref() {

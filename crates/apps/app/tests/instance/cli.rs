@@ -399,6 +399,7 @@ async fn client_json(
     .unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_journey_searches_reads_and_updates_tasks_edits_notes_and_lists_inbox() {
     use serde_json::json;

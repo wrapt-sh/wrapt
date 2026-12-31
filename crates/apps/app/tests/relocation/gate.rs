@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use wrapt_identity::{FIXTURE_PEOPLE, SignInMethod, StartSession};
 
 use crate::fx::{Browser, World};
+use crate::mv::{ROWS, row_body};
 use crate::support::mcp::{self, call, pat};
 use crate::support::realtime::{Ws, free_addr, serving};
 use crate::support::{APP_ORIGIN, MAYA, authenticate, body_json, header_of};
@@ -16,8 +17,7 @@ const HOST: &str = "localhost:5173";
 const TOM_EMAIL: &str = "tom@wrapt.example";
 
 fn write(w: &World) -> Request<Body> {
-    w.maya
-        .req("POST", "/api/v1/tasks", Some(json!({"title": "A task"})))
+    w.maya.req("POST", ROWS, Some(row_body("A task")))
 }
 
 #[tokio::test]
@@ -37,7 +37,7 @@ async fn a_write_is_refused_with_503_moving_while_reads_and_sign_in_pass_and_can
     assert_eq!(problem["detail"], "Wrapt is moving");
 
     // A read passes, the bootstrap reports the state, and a password sign-in still works.
-    let res = w.send(w.maya.req("GET", "/api/v1/tasks", None)).await;
+    let res = w.send(w.maya.req("GET", ROWS, None)).await;
     assert_eq!(res.status(), StatusCode::OK);
     let res = w.send(w.maya.req("GET", "/api/v1/bootstrap", None)).await;
     assert_eq!(res.status(), StatusCode::OK);
@@ -313,8 +313,9 @@ async fn an_mcp_write_tool_is_refused_while_moving_and_a_read_tool_passes() {
         call(
             HOST,
             Some(token),
-            "tasks_create",
-            json!({"title": "T", "idempotency_key": uuid::Uuid::now_v7().to_string()}),
+            "loops_create",
+            json!({"name": "A loop", "definition": {"instructions": "Say hello."},
+                   "idempotency_key": uuid::Uuid::now_v7().to_string()}),
         )
     };
     let res = w.send(created(&token)).await;
