@@ -471,6 +471,7 @@ pub struct ServerDestroyCheck {
 }
 
 /// The cloud server admin API (OV4d).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsRunnerServers: Send + Sync {
     /// The choices in "Add a machine" and the DigitalOcean accounts the caller may use.

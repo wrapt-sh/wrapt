@@ -12,6 +12,7 @@ use crate::subject::{IdentifierKind, SubjectIdentifiers};
 
 /// Completes a subject's identifiers (user ids from emails, names and handles from user ids,
 /// CRM person references). Modules that know people register one with the composition root.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SubjectResolver: Send + Sync {
     /// Adds what this resolver knows to `s`.
@@ -145,6 +146,7 @@ pub struct Consent {
 }
 
 /// The privacy service as other modules use it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PrivacyService: Send + Sync {
     /// True when an erasure request has recorded a tombstone for this identifier: re-ingestion

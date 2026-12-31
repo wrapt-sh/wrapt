@@ -44,6 +44,7 @@ pub enum RouteStatus {
 
 /// In-product model access through registered, code-reviewed routes.
 /// Every method carries the caller's context for attribution and data-class checks.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AiService: Send + Sync {
     /// Renders the route's prompt and returns text or validated JSON with provenance.
@@ -53,6 +54,7 @@ pub trait AiService: Send + Sync {
     async fn call(
         &self,
         cx: &Ctx,
+        #[in_process = "a constant of the caller; from another program only its id would travel"]
         route: &'static RouteSpec,
         input: CallInput,
     ) -> Result<AiResult<Value>, AiError>;
@@ -61,6 +63,7 @@ pub trait AiService: Send + Sync {
     ///
     /// # Errors
     /// Pre-flight failures are returned here; subsequent errors terminate the stream.
+    #[in_process = "a stream"]
     async fn stream(
         &self,
         cx: &Ctx,
@@ -73,6 +76,7 @@ pub trait AiService: Send + Sync {
     /// # Errors
     /// Pre-flight failures only. After the first request, errors become
     /// [`crate::AgentStop::Interrupted`] with the transcript and accumulated metadata.
+    #[in_process = "the caller hands its own tools over"]
     async fn agent_loop(
         &self,
         cx: &Ctx,
@@ -94,6 +98,7 @@ pub trait AiService: Send + Sync {
     async fn batch_submit(
         &self,
         cx: &Ctx,
+        #[in_process = "a constant of the caller; from another program only its id would travel"]
         route: &'static RouteSpec,
         items: Vec<BatchItem>,
     ) -> Result<BatchId, AiError>;
@@ -112,6 +117,7 @@ pub trait AiService: Send + Sync {
     /// # Errors
     /// Collection failures; per-item errors, including [`AiError::MissingOriginal`], remain
     /// inside [`BatchItemResult`] so other results can still be returned.
+    #[in_process = "the caller hands its own inputs over"]
     async fn batch_results(
         &self,
         cx: &Ctx,

@@ -138,6 +138,7 @@ pub struct AgentRevertOutcome {
 /// policy order of ADR-0103: the token's policy for `boards:write` first (`deny` is refused
 /// before anything), then the board's `agent_policy`; a write is applied directly only when
 /// both allow it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait BoardsAgent: Send + Sync {
     /// The boards the caller can read.

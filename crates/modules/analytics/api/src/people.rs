@@ -158,6 +158,7 @@ pub const IDENTIFICATIONS_MAX: u32 = 500;
 /// `persons` and `person_by_email` need `dc:analytics.pii` or the system principal and answer
 /// [`AnalyticsError::Forbidden`] otherwise; `identifications` is the system principal only. The
 /// `analytics.enabled` gate applies to all of them but `kept_addresses`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PersonDirectory: Send + Sync {
     /// Persons by id (merged persons are answered by their survivor, once).

@@ -3,6 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::principal::{
     DataClass, DataClassSet, Opener, Principal, PrincipalKind, ProjectScope, ResourceLimit, Role,
@@ -87,7 +88,8 @@ pub struct ModuleAction {
 }
 
 /// Who can see an entity exist (`graph.entity.visibility`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Visibility {
     /// Every member of the organisation (guests need an ACL entry).
     Org,

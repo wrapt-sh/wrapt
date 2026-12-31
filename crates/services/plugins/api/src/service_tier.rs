@@ -82,6 +82,7 @@ impl fmt::Debug for MintedAccount {
 }
 
 /// The identity side: mints, narrows and revokes the account behind a plugin token.
+#[wrapt_core::contract(in_process = "keys stay in the server")]
 #[async_trait]
 pub trait ServiceIdentity: Send + Sync {
     /// Creates the plugin's account and token.
@@ -114,6 +115,7 @@ pub trait ServiceIdentity: Send + Sync {
 
 /// The secrets vault side (ADR-0015, envelope encryption): seals and opens a plugin's signing
 /// secret. The sealed form is an opaque text the plugins service stores next to the credential.
+#[wrapt_core::contract(in_process = "keys stay in the server")]
 #[async_trait]
 pub trait ServiceVault: Send + Sync {
     /// Seals `secret` for `plugin_id`.
@@ -247,6 +249,7 @@ pub struct PublishedEvent {
 
 /// The service tier's operations beyond the lifecycle (PL8 T4 to T6). Every method authorizes the
 /// caller itself.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginServiceTier: Send + Sync {
     /// The distinct, sorted origins (`scheme://host[:port]`, default ports omitted) of the
@@ -395,6 +398,7 @@ pub struct DataWritten {
 /// A collection is one the plugin's approved manifest declares in
 /// `permissions.data_collections` with a data class. A call needs that class (`internal` needs
 /// none): the plugin's token needs it among its classes, and so does an admin or a member.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginData: Send + Sync {
     /// One document.
@@ -406,6 +410,7 @@ pub trait PluginData: Send + Sync {
     async fn data_get(
         &self,
         cx: &Ctx,
+        #[in_process = "borrowed from a request; a plugin uses the REST API of its data"]
         at: DataAddress<'_>,
         key: &str,
     ) -> Result<DataDoc, PluginsError>;
@@ -419,6 +424,7 @@ pub trait PluginData: Send + Sync {
     async fn data_put(
         &self,
         cx: &Ctx,
+        #[in_process = "borrowed from a request; a plugin uses the REST API of its data"]
         at: DataAddress<'_>,
         key: &str,
         write: DataWrite,
@@ -433,6 +439,7 @@ pub trait PluginData: Send + Sync {
     async fn data_delete(
         &self,
         cx: &Ctx,
+        #[in_process = "borrowed from a request; a plugin uses the REST API of its data"]
         at: DataAddress<'_>,
         key: &str,
         expected_version: Option<i64>,
@@ -445,6 +452,7 @@ pub trait PluginData: Send + Sync {
     async fn data_list(
         &self,
         cx: &Ctx,
+        #[in_process = "borrowed from a request; a plugin uses the REST API of its data"]
         at: DataAddress<'_>,
         cursor: Option<&str>,
         limit: u32,

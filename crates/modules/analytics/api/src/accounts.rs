@@ -49,6 +49,7 @@ pub struct AccountRevenue {
 /// Reads accounts for the Product module. `accounts` and `account` need product or web read
 /// access; `account_revenue` needs `dc:revenue` or the system principal and answers
 /// [`AnalyticsError::Forbidden`] otherwise. The `analytics.enabled` gate applies to all three.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AccountDirectory: Send + Sync {
     /// Accounts by name, then key; `search` matches a part of the name or key, any case. At most
@@ -99,7 +100,7 @@ pub struct AccountUsage {
 }
 
 /// What [`UsagePublisher::publish_usage`] did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsagePublished {
     /// How many `product.account.usage_summarized` events were emitted.
     pub emitted: usize,
@@ -111,6 +112,7 @@ pub struct UsagePublished {
 /// analytics schema, so the Product module's daily job hands its numbers to this port, which
 /// records the day and emits one `product.account.usage_summarized` per account in one
 /// transaction. System principal only.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait UsagePublisher: Send + Sync {
     /// Emits the usage of `day` (a UTC day) once: a day that was published before emits nothing.

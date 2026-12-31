@@ -438,7 +438,7 @@ pub struct SessionGoal {
 }
 
 /// Everything the session job reads from the web module for one property.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionRules {
     /// The active channel rule set.
     pub channels: ChannelRuleSet,
@@ -456,6 +456,7 @@ impl Default for SessionRules {
 }
 
 /// Where the session jobs read a property's rules (implemented by the `web` module).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SessionRulesSource: Send + Sync {
     /// The property's active channel rules and non-archived goals.
@@ -470,7 +471,7 @@ pub trait SessionRulesSource: Send + Sync {
 pub const WRITER_LOCK_BUSY: &str = "writer_lock_busy";
 
 /// What rebuilding one reporting day wrote.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RebuiltDay {
     /// Session chunks rewritten (one per rebuilt day).
     pub sessions_written: u64,
@@ -481,6 +482,7 @@ pub struct RebuiltDay {
 
 /// Re-materialises one reporting day of a property under the rules active now (plan DT5 D7).
 /// Implemented by the analytics module; the `web` module's rebuild job calls it day by day.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SessionRebuild: Send + Sync {
     /// Rewrites every session of `day` (in the property's reporting time zone) with the active

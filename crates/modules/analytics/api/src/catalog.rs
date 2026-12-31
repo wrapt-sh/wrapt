@@ -347,6 +347,7 @@ pub struct DimensionList {
 }
 
 /// The catalog of metric definitions (ADR-0065).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CatalogService: Send + Sync {
     /// Creates a metric at version 1, `draft`.

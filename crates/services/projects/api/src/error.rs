@@ -2,13 +2,16 @@
 //! (`projects.*`, `project.*`) maps to the matching `ErrorCode` where one exists and carries a
 //! module code otherwise.
 
+use serde::{Deserialize, Serialize};
+use wrapt_core::wire::Code;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 use crate::adoption::NotReady;
 
 /// What a [`ProjectsService`](crate::ProjectsService) call can fail with. Messages name rules and
 /// ids, never content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProjectsError {
     /// No such project, member, resource or module, or the caller may not see it (404).
     #[error("not found")]
@@ -39,7 +42,7 @@ pub enum ProjectsError {
     },
     /// The slug or name belongs to another project (409, `projects.taken`).
     #[error("the {0} is taken")]
-    Taken(&'static str),
+    Taken(#[serde(deserialize_with = "wrapt_core::wire::code")] Code),
     /// The project is archived and read-only (409 `project.archived`).
     #[error("the project is archived")]
     Archived,

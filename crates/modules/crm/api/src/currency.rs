@@ -3,11 +3,12 @@
 //! or not the module is switched on.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 
 use crate::CrmError;
 
 /// A visible pipeline's slug with the currency of its project.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PipelineCurrency {
     /// The pipeline's slug.
     pub slug: String,
@@ -17,6 +18,7 @@ pub struct PipelineCurrency {
 
 /// Whether the CRM holds any stored deal amount, read by the platform at start-up with no module
 /// gate and no archive filter, so no stored amount can be relabelled unseen.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CrmStoredAmounts: Send + Sync {
     /// `true` when any deal has a monthly or a one-time value.

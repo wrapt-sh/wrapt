@@ -173,6 +173,7 @@ pub struct CommentPage {
 }
 
 /// Reads and writes comments on behalf of `cx`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CommentService: Send + Sync {
     /// The comments on `subject` the caller can read, oldest first.
@@ -227,6 +228,7 @@ pub trait CommentService: Send + Sync {
 /// A module's own rule for who may comment on its entities, asked by the comment service after
 /// its generic `decide(Comment)` when a comment is created or edited on a subject whose
 /// reference carries the prefix the policy is registered for.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CommentPolicy: Send + Sync {
     /// Whether `cx` may comment on `subject` (the subject is readable by `cx`).

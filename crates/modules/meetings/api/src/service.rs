@@ -19,6 +19,7 @@ use crate::{ActionItemId, DecisionId, MeetingsError};
 /// (dependency). Missing and unreadable meetings have the same `NotFound` result. Writes take
 /// the meeting's version as `expected` (`None` skips the check; the HTTP layer requires it of
 /// agents, which get no writes in M0 and are refused with `Forbidden`).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait MeetingsService: Send + Sync {
     /// Whether the module is enabled for the caller; `Err(Disabled)` when the kill switch is off.

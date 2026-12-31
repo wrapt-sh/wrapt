@@ -41,6 +41,7 @@ pub struct BackfillPage {
 }
 
 /// The earlier records a plugin has for one of its creation sources.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait BackfillCandidates: Send + Sync {
     /// The records after `after` in a stable order, about `limit` of them. Only what the source

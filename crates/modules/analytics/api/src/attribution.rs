@@ -372,6 +372,7 @@ pub struct AnnotationList {
 }
 
 /// The annotation registry for in-process use (plan D2).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AnnotationService: Send + Sync {
     /// Lists annotations in `(at, id)` order; unarchived only.
@@ -575,6 +576,7 @@ pub struct ImpactResponse {
 
 /// The readout service for in-process use (plan DT6 D5, D7): what `impact:query` and the agent
 /// tool `product.impact` call. Every answer applies the caller's metric read check.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ImpactService: Send + Sync {
     /// Answers one of the two query shapes.

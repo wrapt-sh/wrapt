@@ -511,6 +511,7 @@ pub struct ProjectRunnerDefault {
 
 /// The runner profile admin API (OS4b, ADR-0117 section 5). Administrators only, never an agent;
 /// setting the default and enabling a `shared` profile also need a recent sign-in.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsRunnerAdmin: Send + Sync {
     /// Every profile and the instance default.
@@ -566,7 +567,7 @@ pub trait ThreadsRunnerAdmin: Send + Sync {
         cx: &Ctx,
         name: &str,
         secret: &str,
-        input: SetRunnerSecret,
+        #[in_process = "keys stay in the server"] input: SetRunnerSecret,
     ) -> Result<(), ThreadsError>;
     /// Removes the secret `secret` of a profile (administrators, with a recent sign-in).
     async fn delete_runner_secret(
@@ -719,6 +720,7 @@ impl LocalRunnerError {
 /// doctor's refusals, and start, stop and state of the supervisor. The server implements it
 /// (`wrapt-app`, over the supervisor and the host facts); [`RefusingLocalRunner`] is the
 /// default.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait LocalRunnerHost: Send + Sync {
     /// What this machine looks like.

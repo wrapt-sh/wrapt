@@ -15,6 +15,7 @@ use crate::error::ProviderError;
 /// Modules never write the index. The indexer calls [`documents`](Self::documents) after an event
 /// the provider declared in [`triggers`](Self::triggers), and [`list_ids`](Self::list_ids) while
 /// backfilling a kind. Both run with a system [`Ctx`] and read the module's own tables.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SearchProvider: Send + Sync {
     /// The owning module, e.g. `tasks`.
@@ -42,6 +43,7 @@ pub trait SearchProvider: Send + Sync {
     /// its own transaction has committed (or failed) and then drops. A module that must not
     /// change under an indexing in flight, such as one that purges its data, keeps a lock in the
     /// hold. The default has no hold.
+    #[in_process = "the hold is a lock in the program of the provider"]
     async fn documents_held(
         &self,
         cx: &Ctx,
@@ -79,7 +81,7 @@ pub trait SearchProvider: Send + Sync {
 pub type IndexHold = Box<dyn std::any::Any + Send>;
 
 /// The documents of one entity.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntityDocs {
     /// The entity's canonical reference, e.g. `T-12`.
     pub reference: Ref,
@@ -287,7 +289,7 @@ impl DocAcl {
 
 /// One searchable document of an entity. Build it with [`SearchDoc::main`] and the setters; the
 /// struct is `#[non_exhaustive]` so fields (Phase 3's embedding mode) can be added.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SearchDoc {
     /// Which part of the entity this is.

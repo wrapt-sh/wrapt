@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::actor::Actor;
 use wrapt_core::id::UserId;
@@ -44,7 +45,7 @@ pub struct InboxTypeSpec {
 }
 
 /// One notice a producer wants to put in people's Inboxes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InboxDraft {
     /// The workspace project the item belongs to (ADR-0112). `None`: the producing event's
     /// project when an event made the draft, otherwise no project (read as Default until the
@@ -77,7 +78,7 @@ pub struct InboxDraft {
 
 /// An event as describers see it: the facts of `wrapt_events::Event` without its ACL
 /// snapshot (an `-api` crate may not depend on the events crate, ADR-0002).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EventView {
     /// The event type, e.g. `tasks.task.assigned`.
     pub event_type: String,
@@ -100,7 +101,7 @@ pub struct EventView {
 }
 
 /// An open or snoozed condition item, as a [`ConditionCheck`] sees it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConditionItem {
     /// The item's type.
     pub type_id: String,
@@ -113,12 +114,14 @@ pub struct ConditionItem {
 }
 
 /// Turns events into Inbox drafts. Pure and synchronous: it reads the event only.
+#[wrapt_core::contract]
 pub trait InboxDescriber: Send + Sync {
     /// The drafts `event` calls for; none when it calls for none.
     fn describe(&self, ev: &EventView) -> Vec<InboxDraft>;
 }
 
 /// Tells whether a condition item is still true when its snooze ends.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ConditionCheck: Send + Sync {
     /// `true` keeps the item (it reopens); `false` resolves it (`condition_cleared`). `cx` acts as
@@ -127,7 +130,8 @@ pub trait ConditionCheck: Send + Sync {
 }
 
 /// What happened to one recipient's item in [`InboxService::raise`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RaiseKind {
     /// A new item.
     Created,
@@ -138,7 +142,7 @@ pub enum RaiseKind {
 }
 
 /// One recipient's result of [`InboxService::raise`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Raised {
     /// The recipient.
     pub recipient_id: UserId,
@@ -149,7 +153,7 @@ pub struct Raised {
 }
 
 /// The result of [`InboxService::raise`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RaiseOutcome {
     /// One entry per recipient who got the notice.
     pub raised: Vec<Raised>,
@@ -158,6 +162,7 @@ pub struct RaiseOutcome {
 }
 
 /// What other modules and agents call to use the Inbox.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait InboxService: Send + Sync {
     /// Puts `draft` in its recipients' Inboxes.

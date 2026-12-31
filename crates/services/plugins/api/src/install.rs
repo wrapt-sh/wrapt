@@ -239,6 +239,7 @@ pub enum InstallOutcome {
 
 /// Plan, install and upgrade plugins from marketplaces. Every method needs `plugins:admin` and
 /// never an agent.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginInstallService: Send + Sync {
     /// Fetches and verifies a version and returns what installing it would do. Writes nothing

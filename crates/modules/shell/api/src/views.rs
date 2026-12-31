@@ -1,13 +1,14 @@
 //! Read-only saved queries for tools owned by other modules.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wrapt_core::{Ctx, query::QueryRequest};
 
 use crate::ShellError;
 
 /// A readable saved view, preserving ADR-0004's query and the collection's layout options.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedView {
     /// Stored filter, free text, sort and grouping. Callers choose their own page size/cursor.
     pub query: QueryRequest,
@@ -16,6 +17,7 @@ pub struct SavedView {
 }
 
 /// Looks up a caller's saved queries without exposing the shell's tables (ADR-0002).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SavedViewReader: Send + Sync {
     /// Returns an owned or shared view in `collection`, selected by UUID or exact name.

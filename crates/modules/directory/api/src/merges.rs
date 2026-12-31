@@ -11,6 +11,7 @@ use crate::{DirectoryError, MergeChoices, MergeDone, UnmergeDone};
 /// itself is [`DirectoryWrites::merge`](crate::DirectoryWrites::merge) with a fresh merge record
 /// id. It writes no plugin table: each plugin moves its own facets from the
 /// `directory.*.merged` event (the CRM's consumer also updates its legacy rows).
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait DirectoryMerges: Send + Sync {
     /// Merges the person `loser` into `survivor`, applying the field `choices`.

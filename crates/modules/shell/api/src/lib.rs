@@ -29,8 +29,8 @@ pub use proposals::{
     Applied, AppliedSummary, ApplyCall, ApplyError, ApplyHandler, Attempt, DiffDoc, DiffField,
     DiffRow, DiffSender, DiffSource, GateOutcome, PolicyFloor, Proposal, ProposalAcl,
     ProposalDecision, ProposalDraft, ProposalError, ProposalId, ProposalService, ProposalSource,
-    ProposalTransition, ProposalView, RevertCall, Reverted, SettleError, Settled, Submitted,
-    Target, Validated,
+    ProposalTransition, ProposalView, RevertCall, Reverted, SentApplyCall, SentRevertCall,
+    SettleError, Settled, Submitted, Target, Validated,
 };
 pub use views::{SavedView, SavedViewReader};
 pub use zones::TimeZones;

@@ -5,10 +5,12 @@
 //! problem codes; the domain codes that the set lacks travel as the field-level `code` of the
 //! problem's `errors` (and in the problem `detail`) until the REST layer registers them.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 /// Failures of the Loops service. Messages name rules and keys, never loop content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LoopsError {
     /// Missing or unreadable loop, version or run.
     #[error("loop not found")]

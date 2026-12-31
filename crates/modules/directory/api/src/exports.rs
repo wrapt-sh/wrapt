@@ -159,6 +159,7 @@ pub struct PersonKeyRow {
 /// The Directory's exports for the Analytics sync. `since` returns the rows whose change time is
 /// at or after it; without it every current row is returned. A fenced Directory answers
 /// [`DirectoryError::Fenced`], never an empty page.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait DirectoryExports: Send + Sync {
     /// Organization domains, keyed `(change time, domain, project, identifier)`.
@@ -227,6 +228,7 @@ pub trait DirectoryExports: Send + Sync {
 /// 11 and 14). The Directory's purge handler calls it after its fence; the composition root binds
 /// Analytics' implementation. The trait lives here, not in the Analytics API, so the Directory
 /// (a foundation) needs no manifest edge to a plugin that depends on it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait DirectoryDimensionsPurge: Send + Sync {
     /// Physically deletes the base `dim` rows Analytics copied from the Directory, and clears the
