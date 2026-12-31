@@ -15077,6 +15077,12 @@ export interface components {
       move?: components['schemas']['MoveBlock'] | null;
       /** @description The first-run checklist state; the SPA goes to `/welcome` while `pending`. */
       onboarding: components['schemas']['OnboardingStateBlock'];
+      /**
+       * @description The installed plugins that are on; what this server was built with is in `modules`. Always
+       *     set by the server; optional in the schema so earlier clients and typed fixtures are
+       *     unaffected.
+       */
+      plugins?: components['schemas']['BootstrapPlugin'][] | null;
       /** @description The caller's preferences (the shell module's; the defaults until they change any). */
       preferences: components['schemas']['Preferences'];
       /**
@@ -15102,6 +15108,16 @@ export interface components {
       telemetry: components['schemas']['Telemetry'];
       /** @description The signed-in user. */
       user: components['schemas']['UserView'];
+    };
+    /** @description An installed plugin of the bootstrap payload. */
+    BootstrapPlugin: {
+      /** @description Its id. */
+      id: string;
+      /** @description Its name. */
+      name: string;
+      /** @description The installed version. */
+      version: string;
+      web?: components['schemas']['PluginWeb'] | null;
     };
     /** @description One project of the bootstrap payload. */
     BootstrapProject: {
@@ -30347,6 +30363,46 @@ export interface components {
       updated_at: components['schemas']['Timestamp'];
       /** @description The installed version. */
       version: string;
+    };
+    /** @description What a package says about its screens. In the package the paths are relative to [`FOLDER`]. */
+    PluginWeb: {
+      /** @description The JavaScript module that the app loads. */
+      entry: string;
+      /** @description The plugin's parts of the menu, known before any of its code runs. */
+      modules: components['schemas']['PluginWebModule'][];
+      /** @description What `entry` imports at once. */
+      preload?: string[];
+      /** @description The version of the SDK for screens they were built with. The app compares it with its own. */
+      sdk: string;
+      /** @description The style sheets. */
+      styles?: string[];
+    };
+    /** @description A module of a plugin, as the app shows it when its code did not load. */
+    PluginWebModule: {
+      /** @description The path its pages begin with, such as `/counters`. */
+      basePath: string;
+      /** @description The name of its icon. */
+      icon: string;
+      /** @description Its id. */
+      id: string;
+      /** @description Its name in the menu. */
+      label: string;
+      /** @description Its place in the menu. */
+      nav: components['schemas']['PluginWebNav'];
+      /** @description The key prefixes of its records. */
+      prefixes?: string[];
+    };
+    /** @description The place of a module in the menu. */
+    PluginWebNav: {
+      /**
+       * Format: double
+       * @description The lowest comes first.
+       */
+      order: number;
+      /** @description The module that a `tab` belongs to. */
+      parent?: string | null;
+      /** @description `top`, `tab` or `hidden`. */
+      placement: string;
     };
     /** @description One point of a series (plan D7). */
     Point: {

@@ -1286,7 +1286,7 @@ impl PluginInstallService for Plugins {
                 .find(|r| r.id == id)
                 .map(|r| r.marketplace_id.clone())
                 .ok_or(PluginsError::NotFound)?;
-            self.run(
+            Box::pin(self.run(
                 cx,
                 &market,
                 id,
@@ -1294,7 +1294,7 @@ impl PluginInstallService for Plugins {
                 input.approve.as_deref(),
                 Mode::Upgrade,
                 &[],
-            )
+            ))
             .await
         }
         .await;

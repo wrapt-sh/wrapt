@@ -55149,6 +55149,16 @@
             "$ref": "#/components/schemas/OnboardingStateBlock",
             "description": "The first-run checklist state; the SPA goes to `/welcome` while `pending`."
           },
+          "plugins": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BootstrapPlugin"
+            },
+            "description": "The installed plugins that are on; what this server was built with is in `modules`. Always\nset by the server; optional in the schema so earlier clients and typed fixtures are\nunaffected."
+          },
           "preferences": {
             "$ref": "#/components/schemas/Preferences",
             "description": "The caller's preferences (the shell module's; the defaults until they change any)."
@@ -55187,6 +55197,40 @@
           "user": {
             "$ref": "#/components/schemas/UserView",
             "description": "The signed-in user."
+          }
+        }
+      },
+      "BootstrapPlugin": {
+        "type": "object",
+        "description": "An installed plugin of the bootstrap payload.",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "version": {
+            "type": "string",
+            "description": "The installed version."
+          },
+          "web": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginWeb",
+                "description": "Its screens, with paths from the root of this address; absent when it has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -95405,6 +95449,112 @@
           "version": {
             "type": "string",
             "description": "The installed version."
+          }
+        }
+      },
+      "PluginWeb": {
+        "type": "object",
+        "description": "What a package says about its screens. In the package the paths are relative to [`FOLDER`].",
+        "required": [
+          "sdk",
+          "entry",
+          "modules"
+        ],
+        "properties": {
+          "entry": {
+            "type": "string",
+            "description": "The JavaScript module that the app loads."
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginWebModule"
+            },
+            "description": "The plugin's parts of the menu, known before any of its code runs."
+          },
+          "preload": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What `entry` imports at once."
+          },
+          "sdk": {
+            "type": "string",
+            "description": "The version of the SDK for screens they were built with. The app compares it with its own."
+          },
+          "styles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The style sheets."
+          }
+        }
+      },
+      "PluginWebModule": {
+        "type": "object",
+        "description": "A module of a plugin, as the app shows it when its code did not load.",
+        "required": [
+          "id",
+          "label",
+          "icon",
+          "basePath",
+          "nav"
+        ],
+        "properties": {
+          "basePath": {
+            "type": "string",
+            "description": "The path its pages begin with, such as `/counters`."
+          },
+          "icon": {
+            "type": "string",
+            "description": "The name of its icon."
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name in the menu."
+          },
+          "nav": {
+            "$ref": "#/components/schemas/PluginWebNav",
+            "description": "Its place in the menu."
+          },
+          "prefixes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The key prefixes of its records."
+          }
+        }
+      },
+      "PluginWebNav": {
+        "type": "object",
+        "description": "The place of a module in the menu.",
+        "required": [
+          "placement",
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "type": "number",
+            "format": "double",
+            "description": "The lowest comes first."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The module that a `tab` belongs to."
+          },
+          "placement": {
+            "type": "string",
+            "description": "`top`, `tab` or `hidden`."
           }
         }
       },
