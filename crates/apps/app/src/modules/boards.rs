@@ -296,6 +296,30 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.boards.set(build(app));
 }
 
+/// What Boards adds to the shell: the kinds of the agent edits and board creations it holds back
+/// for review, its Inbox types, who may comment on a board (role at least commenter), and the
+/// shell's proposal gate and comments (`include_comments` reads through them).
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let boards = late.boards.get();
+    parts.proposals(wrapt_boards::apply_handlers(boards.handler.clone()));
+    parts.inbox(
+        wrapt_boards_api::MODULE,
+        wrapt_boards::inbox_types(),
+        wrapt_boards::inbox_describers(),
+    );
+    parts.comments(
+        wrapt_boards_api::MODULE,
+        wrapt_boards_api::PREFIX,
+        wrapt_boards::comment_policy(boards.handle.clone()),
+    );
+    parts.bind(move |_, shell| {
+        boards
+            .gate
+            .set(Arc::new(wrapt_boards::ProposalGate(shell.proposals())));
+        boards.comments.set(shell.comments());
+    });
+}
+
 /// Feeds the module's registration items to the builder; returns the handle the comment policy
 /// shares with the attachment policy (filled when the routes are built).
 fn build(app: &mut AppBuilder) -> BoardsLate {

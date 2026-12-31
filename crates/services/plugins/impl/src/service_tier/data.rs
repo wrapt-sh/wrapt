@@ -26,7 +26,6 @@ use wrapt_projects_api::{ProjectsError, resolve_project};
 
 use super::repo::{self as tier_repo, DataAddr, DataPut, DataRow};
 use crate::error::{db, internal, sqlx_err};
-use crate::repo;
 use crate::service::{Plugins, gate, is_http_service};
 
 /// The largest document, serialized.
@@ -132,7 +131,7 @@ impl Plugins {
                 "A collection is 1 to 64 characters of a-z, 0-9, underscore, dot and hyphen.",
             ));
         }
-        let rows = repo::all(tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(tx, false).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == at.plugin)

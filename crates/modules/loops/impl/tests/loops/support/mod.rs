@@ -210,6 +210,7 @@ pub fn all_caps() -> Capabilities {
         sandbox_host: true,
         integrations: BTreeSet::from(["acme".to_owned()]),
         workflow_bodies: BTreeSet::from(["weekly_digest".to_owned(), "test_fixture".to_owned()]),
+        not_installed: BTreeSet::new(),
     }
 }
 

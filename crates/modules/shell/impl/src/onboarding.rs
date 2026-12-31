@@ -189,6 +189,12 @@ pub struct StepSpec {
 pub trait StepSource: Send + Sync {
     /// The runtime steps, in order.
     fn dynamic_steps(&self) -> Vec<StepSpec>;
+
+    /// Whether the static step `id` is for a plugin that this server does not contain: nobody is
+    /// asked for it and no administrator sees it.
+    fn leaves_out(&self, _id: &str) -> bool {
+        false
+    }
 }
 
 /// A source with no runtime steps.
@@ -291,7 +297,11 @@ impl From<&StepDef> for Entry {
 /// runtime item whose id equals a static step id is dropped (the core wins); a repeated runtime
 /// step id keeps the first.
 fn entries(source: &dyn StepSource) -> Vec<Entry> {
-    let mut out: Vec<Entry> = steps().iter().map(Entry::from).collect();
+    let mut out: Vec<Entry> = steps()
+        .iter()
+        .filter(|d| !source.leaves_out(d.id))
+        .map(Entry::from)
+        .collect();
     let mut seen: BTreeSet<String> = out.iter().map(|e| e.id.clone()).collect();
     for spec in source.dynamic_steps() {
         let final_id = format!("{}.{}", spec.plugin, spec.id);
@@ -1260,6 +1270,22 @@ mod tests {
         assert_eq!(owners, ["core", "meetings", "core", "acme-harness"]);
         let none: Vec<_> = entries(&NoSteps).iter().map(|e| e.id.clone()).collect();
         assert_eq!(none, ["google", "granola", "github"]);
+    }
+
+    #[test]
+    fn a_static_step_of_a_plugin_that_is_not_on_the_server_is_no_step_at_all() {
+        struct NoMeetings;
+        impl StepSource for NoMeetings {
+            fn dynamic_steps(&self) -> Vec<StepSpec> {
+                Vec::new()
+            }
+            fn leaves_out(&self, id: &str) -> bool {
+                ["google", "granola"].contains(&id)
+            }
+        }
+        let left: Vec<_> = entries(&NoMeetings).iter().map(|e| e.id.clone()).collect();
+        assert_eq!(left, ["github"]);
+        assert!(required_by_default(&entries(&NoMeetings)).is_empty());
     }
 
     #[test]

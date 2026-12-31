@@ -11,7 +11,7 @@ use wrapt_db::Db;
 use wrapt_db::migrate::MigrationPlan;
 
 use crate::TestKitError;
-use crate::plan::workspace_plan;
+use crate::plan::{core_plan, workspace_plan};
 use crate::template;
 use crate::url::{ServerUrl, TestEnv};
 
@@ -64,6 +64,8 @@ impl fmt::Debug for TestDb {
 
 impl TestDb {
     /// A clone of the template of [`workspace_plan`]: every migrator of `migrators.toml`, applied.
+    /// With `WRAPT_TEST_CORE_ONLY=1` it is the template of [`core_plan`](crate::core_plan), without
+    /// the schemas of our plugins.
     ///
     /// # Errors
     /// [`TestKitError`] when no server is configured, the plan cannot be loaded, the template
@@ -77,7 +79,11 @@ impl TestDb {
     /// # Errors
     /// As for [`TestDb::new`].
     pub async fn new_in(env: &TestEnv) -> Result<TestDb, TestKitError> {
-        let plan = workspace_plan().await?;
+        let plan = if env.core_only() {
+            core_plan().await?
+        } else {
+            workspace_plan().await?
+        };
         Self::with_plan_in(env, &plan).await
     }
 

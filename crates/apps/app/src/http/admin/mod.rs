@@ -1,5 +1,6 @@
 //! Platform administration routes (PH1).
 
+#[cfg(feature = "bundled-plugins")]
 mod analytics_parts;
 mod audit;
 mod csv;
@@ -12,6 +13,7 @@ mod move_reconnect;
 mod move_servers;
 mod move_source;
 mod search;
+#[cfg(feature = "bundled-plugins")]
 mod seed_packs;
 
 use wrapt_http::ApiRouter;
@@ -20,9 +22,13 @@ pub use audit::AuditExportLimit;
 pub(crate) use move_checks::callback_router as move_callback_router;
 
 pub(crate) fn routes(platform: &crate::Platform) -> ApiRouter {
-    audit::routes(platform.db.clone(), platform.events.clone())
-        .merge(events::routes(platform.db.clone(), platform.events.clone()))
+    let routes = audit::routes(platform.db.clone(), platform.events.clone())
+        .merge(events::routes(platform.db.clone(), platform.events.clone()));
+    #[cfg(feature = "bundled-plugins")]
+    let routes = routes
         .merge(analytics_parts::routes(platform))
+        .merge(seed_packs::routes(platform.clone()));
+    routes
         .merge(demo::routes(platform.clone()))
         .merge(jobs::routes(
             platform.db.clone(),
@@ -33,7 +39,6 @@ pub(crate) fn routes(platform: &crate::Platform) -> ApiRouter {
             platform.late_jobs.clone(),
             platform.search_providers.clone(),
         ))
-        .merge(seed_packs::routes(platform.clone()))
         .merge(mail::routes(platform.clone()))
         .merge(move_checks::routes(platform.clone()))
         .merge(move_servers::routes(platform.clone()))

@@ -1,5 +1,6 @@
 //! [`workspace_plan`]: every migrator `migrators.toml` declares, loaded from disk.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use wrapt_db::migrate::{MigrationOrder, MigrationPlan, MigratorSpec};
@@ -32,12 +33,56 @@ pub async fn workspace_plan() -> Result<MigrationPlan, TestKitError> {
     .await
 }
 
+/// [`workspace_plan`] without the schemas of the plugins whose manifest says `core: false`: what
+/// a server that is built without our plugins migrates.
+///
+/// # Errors
+/// As for [`workspace_plan`], or when a plugin manifest cannot be read.
+pub async fn core_plan() -> Result<MigrationPlan, TestKitError> {
+    let root = workspace_root();
+    let left_out = plugin_schemas(&root)?;
+    let order = MigrationOrder::declared().map_err(plan_error)?;
+    let specs = specs_for(&order, &root, |schema| !left_out.contains(schema)).await?;
+    MigrationPlan::declared(specs).map_err(plan_error)
+}
+
+/// The schemas of the plugins that are not core, by `plugins.lock` and the manifests it names.
+fn plugin_schemas(root: &Path) -> Result<BTreeSet<String>, TestKitError> {
+    let read = |path: PathBuf| -> Result<serde_norway::Value, TestKitError> {
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| TestKitError::Plan(format!("{}: {e}", path.display())))?;
+        // JSON is YAML.
+        serde_norway::from_str(&text).map_err(plan_error)
+    };
+    let lock = read(root.join("plugins.lock"))?;
+    let mut schemas = BTreeSet::new();
+    for plugin in lock["plugins"].as_sequence().into_iter().flatten() {
+        let path = plugin["path"].as_str().unwrap_or_default();
+        let manifest = read(root.join(path).join("wrapt-plugin.json"))?;
+        if manifest["plugin"]["core"].as_bool() == Some(false)
+            && let Some(schema) = manifest["native"]["schema"].as_str()
+        {
+            schemas.insert(schema.to_owned());
+        }
+    }
+    Ok(schemas)
+}
+
 pub(crate) async fn plan_for(
     order: &MigrationOrder,
     root: &Path,
 ) -> Result<MigrationPlan, TestKitError> {
+    let specs = specs_for(order, root, |_| true).await?;
+    MigrationPlan::new(order, specs).map_err(plan_error)
+}
+
+async fn specs_for(
+    order: &MigrationOrder,
+    root: &Path,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<MigratorSpec>, TestKitError> {
     let mut specs = Vec::with_capacity(order.entries().len());
-    for entry in order.entries() {
+    for entry in order.entries().iter().filter(|e| wanted(e.schema.name())) {
         let dir = root.join(&entry.path).join(&entry.migrations);
         specs.push(
             MigratorSpec::from_dir(entry.schema.clone(), &entry.crate_name, &dir)
@@ -45,7 +90,7 @@ pub(crate) async fn plan_for(
                 .map_err(plan_error)?,
         );
     }
-    MigrationPlan::new(order, specs).map_err(plan_error)
+    Ok(specs)
 }
 
 fn plan_error(e: impl std::error::Error) -> TestKitError {
@@ -113,6 +158,25 @@ mod tests {
         let err = plan_for(&order, &root).await.unwrap_err().to_string();
         std::fs::remove_dir_all(&root).unwrap();
         assert!(err.contains("db"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn the_core_plan_leaves_out_the_schemas_of_the_plugins() {
+        let names = |plan: &MigrationPlan| -> Vec<String> {
+            plan.specs()
+                .iter()
+                .map(|s| s.schema().name().to_owned())
+                .collect()
+        };
+        let all = names(&workspace_plan().await.unwrap());
+        let core = names(&core_plan().await.unwrap());
+        for plugin in ["directory", "tasks", "experiments", "outreach", "analytics"] {
+            assert!(all.iter().any(|s| s == plugin), "{plugin}");
+            assert!(!core.iter().any(|s| s == plugin), "{plugin}");
+        }
+        for kept in ["identity", "plugins", "shell", "threads", "loops"] {
+            assert!(core.iter().any(|s| s == kept), "{kept}");
+        }
     }
 
     #[tokio::test]

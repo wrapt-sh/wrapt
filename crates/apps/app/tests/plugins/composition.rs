@@ -8,6 +8,7 @@ use crate::support;
 use std::sync::Arc;
 
 use futures_core::future::BoxFuture;
+use support::build::{in_this_build, of_this_build};
 use support::{
     Adapter, GADGETS, MAYA, TestApp, WG, WIDGETS, app_pool, app_with, build_on, config, gadgets,
     load_fixture_people, session_cx, widgets,
@@ -33,6 +34,7 @@ fn schemas(t: &TestApp) -> Vec<String> {
 }
 
 /// The document compaction of Boards (ADR-0101 section 3) is registered and scheduled.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn boards_registers_its_document_compaction() {
     let test = TestDb::new().await.unwrap();
@@ -70,7 +72,7 @@ async fn the_platform_registrations_are_exactly_the_planned_ones() {
 fn assert_platform_registrations(t: &TestApp) {
     assert_eq!(
         schemas(t),
-        [
+        of_this_build(&[
             "identity",
             "projects",
             "graph",
@@ -104,11 +106,11 @@ fn assert_platform_registrations(t: &TestApp) {
             "boards",
             "campaigns",
             "outreach"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -125,7 +127,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
 
     // The ClickHouse schemas, in migration order: the A/B tests view is chained on the raw
@@ -146,6 +148,9 @@ fn assert_platform_registrations(t: &TestApp) {
                 ["revenue_raw", "revenue_dict", "revenue_api"].as_slice()
             )
         ]
+        .into_iter()
+        .filter(|(owner, _)| in_this_build(owner))
+        .collect::<Vec<_>>()
     );
 
     let types: Vec<&str> = t
@@ -235,7 +240,7 @@ fn assert_platform_registrations(t: &TestApp) {
         .collect();
     assert_eq!(
         sources,
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -249,11 +254,11 @@ fn assert_platform_registrations(t: &TestApp) {
             "outreach",
             "review",
             "product"
-        ]
+        ])
     );
     assert_eq!(
         t.app.platform.events.consumer_names(),
-        [
+        of_this_build(&[
             "activity",
             "audit.domain_writes",
             "projects.principal_cache",
@@ -319,7 +324,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "revenue.inbox",
             "revenue.signals",
             "search.indexer"
-        ]
+        ])
     );
 
     let queues: Vec<_> = t.app.jobs.queues().iter().map(|q| q.name).collect();
@@ -350,7 +355,7 @@ fn assert_platform_registrations(t: &TestApp) {
     let kinds: Vec<_> = t.app.jobs.kinds().iter().map(|k| k.kind).collect();
     assert_eq!(
         kinds,
-        [
+        of_this_build(&[
             "ab.archive_due",
             "ab.decision_follow_ups",
             "ab.flag_stale_check",
@@ -566,26 +571,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "web.retention_logs",
             "web.sessions_rebuild",
             "web.tracking_health"
-        ]
-    );
-    // Durable completion after a CRM decision: retried for a long while.
-    let complete = t.app.jobs.kind("crm.complete_task").unwrap();
-    assert_eq!(complete.queue, "default");
-    assert_eq!(complete.max_attempts, 8);
-    assert!(!complete.critical);
-    // The signal notices are durable too (CC5 D7).
-    for kind in ["crm.signal_deliver", "crm.signal_resolve"] {
-        let job = t.app.jobs.kind(kind).unwrap();
-        assert_eq!(
-            (job.queue, job.max_attempts, job.critical),
-            ("default", 8, false)
-        );
-    }
-    // The back-fill reads a provider for 90 days, so it runs on the bulk queue (CC5 D12).
-    let backfill = t.app.jobs.kind("crm.backfill_company").unwrap();
-    assert_eq!(
-        (backfill.queue, backfill.max_attempts, backfill.critical),
-        ("bulk", 5, false)
+        ])
     );
     let deliver = t.app.jobs.kind("shell.deliver").unwrap();
     assert_eq!(deliver.queue, "mail");
@@ -613,7 +599,7 @@ fn assert_platform_registrations(t: &TestApp) {
     let schedules: Vec<_> = t.app.jobs.schedules().iter().map(|s| s.name).collect();
     assert_eq!(
         schedules,
-        [
+        of_this_build(&[
             "events.partitions",
             "events.processed_event.purge",
             "events.activity_project_backfill",
@@ -771,7 +757,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "revenue.map_customers",
             "revenue.build_tick",
             "revenue.unmapped_digest",
-        ]
+        ])
     );
     // The privacy service plans its sweep daily and checks deadlines hourly, on the privacy queue.
     for (name, cron, queue) in [
@@ -825,7 +811,10 @@ fn assert_platform_registrations(t: &TestApp) {
         ("campaigns.project_backfill", "47 3 * * *"),
         ("outreach.project_backfill", "57 3 * * *"),
         ("projects.auto_activate", "17 * * * *"),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(name, _)| in_this_build(name))
+    {
         assert_eq!(t.app.jobs.kind(name).unwrap().queue, "maintenance");
         let schedule = t
             .app
@@ -840,6 +829,93 @@ fn assert_platform_registrations(t: &TestApp) {
         assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
         assert_eq!(schedule.misfire, wrapt_jobs::Misfire::RunOnce);
     }
+    #[cfg(feature = "bundled-plugins")]
+    the_jobs_of_the_plugins_run_as_planned(&t);
+    // The Threads pool and queue jobs run every minute (the probe every five), skipping a missed
+    // fire: each run reads the current state, so catching up adds nothing.
+    for (name, cron) in [
+        ("threads.dispatch", "* * * * *"),
+        ("threads.pool.uncool", "* * * * *"),
+        ("threads.pool.release_watchdog", "* * * * *"),
+        ("threads.pool.health", "*/5 * * * *"),
+        ("threads.grants.reconcile", "* * * * *"),
+        ("threads.grants.renew", "*/10 * * * *"),
+        ("threads.acl.sweep", "* * * * *"),
+        ("threads.approval_timeout", "* * * * *"),
+        ("threads.idle_suspend", "* * * * *"),
+        ("threads.waiting", "* * * * *"),
+        ("threads.agent_catalog.refresh", "0 */6 * * *"),
+        ("threads.first_input.release", "* * * * *"),
+        ("threads.ttl", "0 * * * *"),
+        ("threads.tiering", "30 * * * *"),
+        ("threads.event_partitions", "10 3 * * *"),
+        ("threads.loop_run.expire", "* * * * *"),
+        ("threads.github_tokens", "* * * * *"),
+        ("threads.cloud_servers", "* * * * *"),
+        ("threads.projects_merge", "* * * * *"),
+        ("loops.projects_backfill", "* * * * *"),
+        ("boards.projects_backfill", "* * * * *"),
+    ]
+    .into_iter()
+    .filter(|(name, _)| in_this_build(name))
+    {
+        let job = t.app.jobs.kind(name).unwrap();
+        assert_eq!(
+            (job.queue, job.max_attempts, job.critical),
+            ("maintenance", 3, false)
+        );
+        let schedule = t
+            .app
+            .jobs
+            .schedules()
+            .into_iter()
+            .find(|s| s.name == name)
+            .unwrap();
+        assert_eq!(
+            (schedule.kind, schedule.cron, schedule.timezone),
+            (name, cron, "UTC")
+        );
+        assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
+        assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
+    }
+    // The durable report of a loop-run ending (AG6d D8) is enqueued on demand: critical, retried
+    // with backoff, and has no schedule.
+    let report = t.app.jobs.kind("threads.loop_run.report").unwrap();
+    assert_eq!(
+        (report.queue, report.max_attempts, report.critical),
+        ("default", 20, true)
+    );
+    assert!(
+        t.app
+            .jobs
+            .schedules()
+            .iter()
+            .all(|s| s.name != "threads.loop_run.report")
+    );
+}
+
+/// The queues and times of the plugins' own jobs.
+#[cfg(feature = "bundled-plugins")]
+fn the_jobs_of_the_plugins_run_as_planned(t: &support::TestApp) {
+    // Durable completion after a CRM decision: retried for a long while.
+    let complete = t.app.jobs.kind("crm.complete_task").unwrap();
+    assert_eq!(complete.queue, "default");
+    assert_eq!(complete.max_attempts, 8);
+    assert!(!complete.critical);
+    // The signal notices are durable too (CC5 D7).
+    for kind in ["crm.signal_deliver", "crm.signal_resolve"] {
+        let job = t.app.jobs.kind(kind).unwrap();
+        assert_eq!(
+            (job.queue, job.max_attempts, job.critical),
+            ("default", 8, false)
+        );
+    }
+    // The back-fill reads a provider for 90 days, so it runs on the bulk queue (CC5 D12).
+    let backfill = t.app.jobs.kind("crm.backfill_company").unwrap();
+    assert_eq!(
+        (backfill.queue, backfill.max_attempts, backfill.critical),
+        ("bulk", 5, false)
+    );
     // The A/B tests health refresh (DT10 D15): every six hours on the default queue, one sweep
     // over the running experiments; a sweep still running makes the next one skip.
     assert_eq!(t.app.jobs.kind("ab.refresh").unwrap().queue, "default");
@@ -939,64 +1015,6 @@ fn assert_platform_registrations(t: &TestApp) {
     assert_eq!(schedule.args, serde_json::json!({"full": true}));
     assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
     assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
-    // The Threads pool and queue jobs run every minute (the probe every five), skipping a missed
-    // fire: each run reads the current state, so catching up adds nothing.
-    for (name, cron) in [
-        ("threads.dispatch", "* * * * *"),
-        ("threads.pool.uncool", "* * * * *"),
-        ("threads.pool.release_watchdog", "* * * * *"),
-        ("threads.pool.health", "*/5 * * * *"),
-        ("threads.grants.reconcile", "* * * * *"),
-        ("threads.grants.renew", "*/10 * * * *"),
-        ("threads.acl.sweep", "* * * * *"),
-        ("threads.approval_timeout", "* * * * *"),
-        ("threads.idle_suspend", "* * * * *"),
-        ("threads.waiting", "* * * * *"),
-        ("threads.agent_catalog.refresh", "0 */6 * * *"),
-        ("threads.first_input.release", "* * * * *"),
-        ("threads.ttl", "0 * * * *"),
-        ("threads.tiering", "30 * * * *"),
-        ("threads.event_partitions", "10 3 * * *"),
-        ("threads.loop_run.expire", "* * * * *"),
-        ("threads.github_tokens", "* * * * *"),
-        ("threads.cloud_servers", "* * * * *"),
-        ("threads.projects_merge", "* * * * *"),
-        ("loops.projects_backfill", "* * * * *"),
-        ("boards.projects_backfill", "* * * * *"),
-    ] {
-        let job = t.app.jobs.kind(name).unwrap();
-        assert_eq!(
-            (job.queue, job.max_attempts, job.critical),
-            ("maintenance", 3, false)
-        );
-        let schedule = t
-            .app
-            .jobs
-            .schedules()
-            .into_iter()
-            .find(|s| s.name == name)
-            .unwrap();
-        assert_eq!(
-            (schedule.kind, schedule.cron, schedule.timezone),
-            (name, cron, "UTC")
-        );
-        assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
-        assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
-    }
-    // The durable report of a loop-run ending (AG6d D8) is enqueued on demand: critical, retried
-    // with backoff, and has no schedule.
-    let report = t.app.jobs.kind("threads.loop_run.report").unwrap();
-    assert_eq!(
-        (report.queue, report.max_attempts, report.critical),
-        ("default", 20, true)
-    );
-    assert!(
-        t.app
-            .jobs
-            .schedules()
-            .iter()
-            .all(|s| s.name != "threads.loop_run.report")
-    );
 }
 
 #[tokio::test]
@@ -1099,7 +1117,7 @@ async fn fixture_modules_register_through_adapters() {
     let t = app_with(vec![widgets(), gadgets()]).await;
     assert_eq!(
         schemas(&t),
-        [
+        of_this_build(&[
             "identity",
             "projects",
             "graph",
@@ -1135,11 +1153,11 @@ async fn fixture_modules_register_through_adapters() {
             "outreach",
             "fx_widgets",
             "fx_gadgets"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1158,26 +1176,39 @@ async fn fixture_modules_register_through_adapters() {
             "revenue",
             "widgets",
             "gadgets"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_schemas(),
         [
+            #[cfg(feature = "bundled-plugins")]
             wrapt_directory::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_tasks::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_ab::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_notes::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_boards::SCHEMA,
             wrapt_threads::SCHEMA,
             wrapt_loops::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_meetings::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_crm::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_campaigns::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_outreach::SCHEMA,
             wrapt_shell::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_analytics::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_web::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_product::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_revenue::SCHEMA,
             WIDGETS,
             GADGETS,
@@ -1206,12 +1237,13 @@ async fn fixture_modules_register_through_adapters() {
     assert_eq!(widget.emitter, Emitter::Module);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_tasks_skeleton_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1228,7 +1260,7 @@ async fn the_tasks_skeleton_registers_its_contract_before_the_shell() {
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
     assert!(schemas(&t).contains(&"tasks".to_owned()));
     let registry = t.app.platform.graph.registry();
@@ -1304,6 +1336,7 @@ async fn the_loops_module_registers_its_contract_before_the_shell() {
     assert!(t.app.jobs.kind("loops.fire").is_some());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_crm_module_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
@@ -1351,6 +1384,7 @@ async fn the_crm_module_registers_its_contract_before_the_shell() {
     assert!(months.admin_only());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_ab_module_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
@@ -1474,6 +1508,7 @@ async fn the_ab_module_registers_its_contract_before_the_shell() {
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_web_module_registers_its_schema_and_kill_switch() {
     let t = app_with(vec![]).await;
@@ -1485,6 +1520,7 @@ async fn the_web_module_registers_its_schema_and_kill_switch() {
     assert!(!gate.admin_only());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() {
     let t = app_with(vec![]).await;
@@ -1517,6 +1553,7 @@ async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() 
     assert_eq!(certifiers.default_json(), &serde_json::json!({}));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_product_module_registers_its_schema_settings_and_graph_namespace() {
     let t = app_with(vec![]).await;
@@ -1639,12 +1676,12 @@ async fn two_search_providers_claiming_one_prefix_or_kind_name_both_modules() {
         "{text}"
     );
 
-    // `tasks` registers a provider too: a second `task` kind collides with it.
-    let error = failure(vec![claim("widgets", &["task"], &["WG"])]).await;
+    // `threads` registers a provider too: a second `thread` kind collides with it.
+    let error = failure(vec![claim("widgets", &["thread"], &["WG"])]).await;
     let text = error.to_string();
-    assert!(text.contains("kind `task`"), "{text}");
+    assert!(text.contains("kind `thread`"), "{text}");
     assert!(
-        text.contains("`tasks`") && text.contains("`widgets`"),
+        text.contains("`threads`") && text.contains("`widgets`"),
         "{text}"
     );
 }
@@ -1887,7 +1924,7 @@ async fn registry_source_with_registers_a_source_built_from_the_pool() {
         .collect();
     assert_eq!(
         modules,
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1902,7 +1939,7 @@ async fn registry_source_with_registers_a_source_built_from_the_pool() {
             "review",
             "product",
             "widgets"
-        ]
+        ])
     );
 }
 
@@ -1942,7 +1979,7 @@ async fn the_files_service_is_in_the_grant_checks_but_not_in_the_bootstrap_modul
     // `notes`, `shell`) alone.
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1959,7 +1996,7 @@ async fn the_files_service_is_in_the_grant_checks_but_not_in_the_bootstrap_modul
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
     assert!(t.app.modules.iter().all(|m| m.id != "files"));
     // The grant checks (startup, events, jobs) take the files schema.
@@ -2029,13 +2066,13 @@ async fn a_service_id_registered_twice_names_both() {
 #[tokio::test]
 async fn two_attachment_policies_for_one_module_are_refused() {
     let error = failure(vec![adapter(|app| {
-        app.attachment_policy("tasks", Arc::new(wrapt_files_api::BaseRules));
+        app.attachment_policy("threads", Arc::new(wrapt_files_api::BaseRules));
     })])
     .await;
     let text = error.to_string();
     assert!(matches!(error, BuildError::Registration { .. }), "{text}");
     assert!(
-        text.contains("attachment policy") && text.contains("`tasks`"),
+        text.contains("attachment policy") && text.contains("`threads`"),
         "{text}"
     );
 }
@@ -2046,7 +2083,10 @@ async fn the_tasks_notes_boards_and_threads_modules_have_attachment_policies() {
     let mut modules: Vec<_> = t.app.platform.attachment_policies.keys().collect();
     modules.sort_unstable();
     // Threads: for files attached to messages (threads-composer TC6, ADR-0014).
-    assert_eq!(modules, ["boards", "notes", "tasks", "threads"]);
+    assert_eq!(
+        modules,
+        of_this_build(&["boards", "notes", "tasks", "threads"])
+    );
 }
 
 #[tokio::test]

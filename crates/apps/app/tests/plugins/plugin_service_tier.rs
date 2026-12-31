@@ -225,6 +225,7 @@ async fn make_task(w: &World, title: &str) -> String {
     made["key"].as_str().unwrap().to_owned()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_plugin_token_works_within_what_was_approved_and_nowhere_else() {
     let w = world().await;
@@ -369,6 +370,7 @@ async fn the_plugin_token_works_within_what_was_approved_and_nowhere_else() {
     let _ = &w.fx;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn rotation_and_disable_stop_the_token_at_once() {
     let w = world().await;
@@ -514,6 +516,7 @@ fn spec(scopes: &[&str]) -> wrapt_plugins_api::ServiceAccountSpec {
 /// reach, as it is now, can read the event's object. A real task is the graph entity; the plugin
 /// that holds `tasks:read` is inside, the one that holds only `revenue:read` is outside, and an
 /// object the graph no longer knows is judged by the event's own ACL snapshot.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_real_webhook_access_delivers_inside_the_acl_and_not_outside_it() {
     use wrapt_events::AclSnapshot;
@@ -577,6 +580,7 @@ async fn the_real_webhook_access_delivers_inside_the_acl_and_not_outside_it() {
 /// scope it may hold still cannot decide a review proposal, install or administer a plugin, write
 /// a core table beyond its approved scopes (its writes are attributed to the plugin), or
 /// publish another plugin's or a core event type.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_hard_limits_hold_through_rest_for_a_plugin_that_holds_write_scopes() {
     let w = world_with(json!({
@@ -697,6 +701,7 @@ async fn the_hard_limits_hold_through_rest_for_a_plugin_that_holds_write_scopes(
 /// not only in the authorization layer: its REST writes are never applied directly. A create is a
 /// suggestion for a person to accept (as an agent's is), an update, a delete and an archive are
 /// refused, whatever `If-Match` it sends.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_plugin_token_with_a_write_scope_never_applies_a_task_write_directly() {
     let w = world_with(json!({
@@ -789,6 +794,7 @@ async fn a_plugin_token_with_a_write_scope_never_applies_a_task_write_directly()
 
 /// The same ceiling in the notes module: a plugin token with `notes:write` neither creates a page
 /// directly (an agent's page create needs a `direct` policy it never has) nor creates a space.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_plugin_token_with_a_notes_write_scope_never_creates_a_page_directly() {
     let w = world_with(json!({
@@ -915,6 +921,7 @@ async fn a_pending_privacy_export_blocks_the_purge_of_a_service_plugin() {
 /// Finding 5: a plugin-originated native write proposal gets a real person as its default
 /// reviewer (the admin who installed the plugin), so it is accepted end to end, and it keeps the
 /// plugin as its proposer.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_native_write_by_a_plugin_token_is_filed_with_its_installing_admin_as_reviewer() {
     let w = world_with(json!({

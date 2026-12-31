@@ -5,17 +5,21 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 pub mod admin;
+#[cfg(feature = "bundled-plugins")]
 pub mod analytics_world;
+pub mod build;
 pub mod clock;
 pub mod integrations;
 pub mod login;
 pub mod mcp;
 pub mod people;
 pub mod privacy;
+#[cfg(feature = "bundled-plugins")]
 pub mod r2_shape;
 pub mod realtime;
 pub mod search;
 pub mod settings;
+#[cfg(feature = "bundled-plugins")]
 pub mod sources;
 pub mod spec;
 
@@ -142,6 +146,7 @@ pub async fn app_pool(test: &TestDb) -> wrapt_db::Db {
 /// The app once it has compared the contacts' copies with the Directory, as a process does right
 /// after its start. A database the test left without its schema has nothing to compare.
 async fn compared(t: TestApp) -> TestApp {
+    #[cfg(feature = "bundled-plugins")]
     let _ = wrapt_app::modules::directory::openers::compare(&t.app.platform).await;
     t
 }

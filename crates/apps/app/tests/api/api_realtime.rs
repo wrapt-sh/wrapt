@@ -323,6 +323,7 @@ async fn the_project_topic_is_served_by_the_registry() {
 
 /// One contact the CRM alone knows and one that Web knows too: with the CRM off, an open socket
 /// hears of the second one only.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn switching_the_crm_off_ends_frames_of_its_contacts() {
     use wrapt_core::Ctx;

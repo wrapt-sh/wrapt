@@ -1,0 +1,11 @@
+[migrate]
+table-name = "wrapt_foundation_v1._sqlx_migrations"
+migrations-dir = "migrations"
+
+[migrate.defaults]
+migration-type = "simple"
+migration-versioning = "timestamp"
+
+[macros.type-overrides]
+'TIMESTAMPTZ' = "wrapt_core::time::Timestamp"
+'DATE' = "wrapt_core::time::Date"

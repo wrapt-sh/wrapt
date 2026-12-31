@@ -31,7 +31,6 @@ use wrapt_plugins_api::{PluginsError, ServiceToolsView};
 use super::client::{ApprovedService, ServiceCallError, ServiceRequest, ServiceResponse};
 use super::repo as tier_repo;
 use crate::error::{db, sqlx_err};
-use crate::repo;
 use crate::service::{Plugins, gate, is_http_service};
 
 /// The longest a forwarded call may take (the caller's own deadline may be shorter).
@@ -393,7 +392,7 @@ impl Plugins {
         let unavailable =
             || ToolError::new(ErrorCode::ServiceUnavailable, "the plugin is not available");
         let mut tx = self.begin(cx).await.map_err(|_| unavailable())?;
-        let rows = repo::all(&mut tx, false).await.map_err(|_| unavailable())?;
+        let rows = self.rows(&mut tx, false).await.map_err(|_| unavailable())?;
         let service = match rows.iter().find(|r| r.id == plugin) {
             Some(row) => self
                 .approved_service_of(&mut tx, row)
@@ -609,7 +608,7 @@ impl Plugins {
     ) -> Result<ServiceToolsView, PluginsError> {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)

@@ -79,6 +79,7 @@ pub const REGISTRY: &[KeyDef] = &[
             name: "identity.auth_provider_secret",
         }],
     },
+    #[cfg(feature = "bundled-plugins")]
     KeyDef {
         name: "revenue_archive_key",
         setting: "WRAPT__REVENUE__ARCHIVE__MASTER_KEY",
@@ -139,6 +140,7 @@ pub const REGISTRY: &[KeyDef] = &[
         set: |c, v| c.console.ssh.ca_key = Some(Secret::new(v)),
         stores: NONE,
     },
+    #[cfg(feature = "bundled-plugins")]
     KeyDef {
         name: "analytics_email_pepper",
         setting: "WRAPT__ANALYTICS__EMAIL_PEPPER",
@@ -309,6 +311,7 @@ impl Platform {
                 .probe_provider_secret()
                 .await
                 .map_err(|e| failed(store, e)),
+            #[cfg(feature = "bundled-plugins")]
             "revenue.pii_key" => {
                 let keys: Arc<dyn wrapt_revenue::KeyWrapper> = self
                     .revenue

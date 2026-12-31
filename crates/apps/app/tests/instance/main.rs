@@ -1,5 +1,8 @@
 //! wrapt-app integration tests: instance. Each module is a former test binary.
 
+// Without the plugins some helpers have no caller: their tests are not compiled.
+#![cfg_attr(not(feature = "bundled-plugins"), allow(dead_code, unused_imports))]
+
 #[allow(clippy::too_many_lines)]
 #[path = "../support/mod.rs"]
 mod support;
@@ -8,6 +11,7 @@ mod cli;
 mod config;
 mod demo;
 mod demo_neutral;
+#[cfg(feature = "bundled-plugins")]
 mod demo_pack;
 mod env;
 mod events_catalog;

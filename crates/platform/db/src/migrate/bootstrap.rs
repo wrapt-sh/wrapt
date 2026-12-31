@@ -17,6 +17,12 @@ use super::plan::MigrationPlan;
 pub(crate) mod sql {
     pub const MIGRATOR_ROLE: &str = "harness_migrator";
     pub const APP_ROLE: &str = "harness_app";
+    /// The group that may call `wrapt_api_v1`, the functions for the shared tables. Every schema
+    /// role is a member; a plugin that runs as its own program has no other right on them.
+    pub const API_ROLE: &str = "wrapt_api_user";
+    /// The group that may call `wrapt_foundation_v1`, where the functions take the plugin they
+    /// act for. Only a role that owns the functions of a foundation becomes a member.
+    pub const FOUNDATION_ROLE: &str = "wrapt_foundation";
 
     pub const ROLE_EXISTS: &str = "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)";
     pub const CAN_CREATE_ROLE: &str =
@@ -50,8 +56,16 @@ pub(crate) mod sql {
         AND m.member = (SELECT oid FROM pg_roles WHERE rolname = $2) \
         AND NOT m.inherit_option AND m.set_option)";
 
+    /// Whether role `$2` has the rights of group `$1` without switching to it.
+    pub const IS_API_MEMBER: &str = "SELECT EXISTS (SELECT 1 FROM pg_auth_members m \
+        WHERE m.roleid = (SELECT oid FROM pg_roles WHERE rolname = $1) \
+        AND m.member = (SELECT oid FROM pg_roles WHERE rolname = $2) AND m.inherit_option)";
+
     pub const CREATE_MIGRATOR: &str = "CREATE ROLE {role} NOLOGIN CREATEROLE";
     pub const CREATE_ROLE: &str = "CREATE ROLE {role} NOLOGIN";
+    /// A group whose members `harness_migrator` decides, whichever login ran the first bootstrap
+    /// of the cluster.
+    pub const CREATE_GROUP: &str = "CREATE ROLE {role} NOLOGIN ADMIN harness_migrator";
     pub const CREATE_SCHEMA: &str = "CREATE SCHEMA {schema} AUTHORIZATION harness_migrator";
     pub const GRANT_USAGE: &str = "GRANT USAGE ON SCHEMA {schema} TO {role}";
     pub const DEFAULT_TABLES: &str = "ALTER DEFAULT PRIVILEGES FOR ROLE harness_migrator IN SCHEMA {schema} \
@@ -67,6 +81,7 @@ pub(crate) mod sql {
     pub const REVOKE_DEFAULT_SEQUENCES_WRITE: &str = "ALTER DEFAULT PRIVILEGES FOR ROLE harness_migrator IN SCHEMA {schema} \
         REVOKE UPDATE ON SEQUENCES FROM {role}";
     pub const GRANT_MEMBERSHIP: &str = "GRANT {role} TO harness_app WITH INHERIT FALSE, SET TRUE";
+    pub const GRANT_API_MEMBERSHIP: &str = "GRANT {group} TO {role} WITH INHERIT TRUE, SET FALSE";
     /// Grants schema role `{schema_role}` to plugin login role `{role}` (PL1b-2). The plugin role
     /// is created `NOLOGIN` with no password by [`CREATE_ROLE`]; `harness_app` is never a member
     /// of it.
@@ -149,8 +164,12 @@ pub(crate) mod sql {
         DEFAULT_ACL_COUNT,
         IS_MEMBER_NO_INHERIT,
         IS_PLUGIN_MEMBER_NO_INHERIT,
+        API_ROLE,
+        FOUNDATION_ROLE,
+        IS_API_MEMBER,
         CREATE_MIGRATOR,
         CREATE_ROLE,
+        CREATE_GROUP,
         CREATE_SCHEMA,
         GRANT_USAGE,
         DEFAULT_TABLES,
@@ -160,6 +179,7 @@ pub(crate) mod sql {
         REVOKE_DEFAULT_TABLES_WRITE,
         REVOKE_DEFAULT_SEQUENCES_WRITE,
         GRANT_MEMBERSHIP,
+        GRANT_API_MEMBERSHIP,
         GRANT_PLUGIN_MEMBERSHIP,
         REVOKE_HISTORY,
         SET_LOCK_TIMEOUT,
@@ -533,7 +553,7 @@ async fn ensure_schema(
     finish(conn, outcome).await
 }
 
-/// The schema role is a member of `harness_app` (as `SET`, no inherit).
+/// The schema role is a member of `harness_app` (as `SET`, no inherit) and may call `wrapt_api_v1`.
 async fn ensure_membership(
     conn: &mut PgConnection,
     schema: &str,
@@ -549,7 +569,22 @@ async fn ensure_membership(
         }
         Ok(())
     })
-    .map_err(bootstrap_err(format!("granting {role} to harness_app")))
+    .map_err(bootstrap_err(format!("granting {role} to harness_app")))?;
+    let step = format!("granting {} to {role}", sql::API_ROLE);
+    retry!(conn, step, c => {
+        let member: bool = query_scalar(sql::IS_API_MEMBER)
+            .bind(sql::API_ROLE)
+            .bind(role)
+            .fetch_one(&mut *c)
+            .await?;
+        if !member {
+            let statement = render(sql::GRANT_API_MEMBERSHIP, schema, role, "")
+                .replace("{group}", &ident(sql::API_ROLE));
+            exec(c, statement).await?;
+        }
+        Ok(())
+    })
+    .map_err(bootstrap_err(step))
 }
 
 /// The plugin's login role (PL1b-2): NOLOGIN, no password, a member of the schema roles of its own
@@ -617,6 +652,9 @@ async fn ensure_base(conn: &mut PgConnection) -> Result<(), MigrateError> {
         return Err(missing_privilege(conn, "SET ROLE").await?);
     }
     ensure_role(conn, sql::APP_ROLE, sql::CREATE_ROLE).await?;
+    for group in [sql::API_ROLE, sql::FOUNDATION_ROLE] {
+        ensure_role(conn, group, sql::CREATE_GROUP).await?;
+    }
     for extension in EXTENSIONS {
         ensure_extension(conn, extension).await?;
     }

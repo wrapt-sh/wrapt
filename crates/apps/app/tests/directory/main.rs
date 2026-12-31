@@ -1,6 +1,8 @@
 //! wrapt-app integration tests: the Directory's delegation from the CRM, with the real database
 //! roles (DR3, ADR-0126 sections 2 and 4). Needs `WRAPT_TEST_DATABASE_URL`.
 
+// These tests are about plugins: the build without them has none.
+#![cfg(feature = "bundled-plugins")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[allow(clippy::too_many_lines)]

@@ -117,6 +117,7 @@ impl CollabRuntimes {
 
     /// Registers the Notes runtime (once) and installs the update gate that counts its updates
     /// and refuses them while the instance is moving.
+    #[cfg(feature = "bundled-plugins")]
     pub fn register_notes(
         &self,
         runtime: &Arc<wrapt_notes::CollabRuntime>,

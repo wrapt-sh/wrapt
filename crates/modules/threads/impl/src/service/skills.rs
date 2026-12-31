@@ -345,7 +345,7 @@ impl Service {
         input: CreateSkill,
     ) -> Result<Skill, Failure> {
         let name = input.name.trim().to_owned();
-        if builtin_skills::is_reserved(&name) {
+        if builtin_skills::is_reserved(&self.deps.company_modules, &name) {
             return Err(invalid("/name", "That name belongs to a built-in skill.").into());
         }
         let checked = skills_format::check(&name, &input.files)?;
@@ -550,7 +550,7 @@ impl SkillsService for Service {
         let heads: Vec<Head> = rows.iter().map(Head::read).collect::<Result<_, _>>()?;
         let ids: Vec<Uuid> = heads.iter().map(|h| h.updated_by).collect();
         let names = self.person_names(&ids).await;
-        let mut out = builtin_skills::summaries();
+        let mut out = builtin_skills::summaries(&self.deps.company_modules);
         out.extend(heads.into_iter().map(|h| SkillSummary {
             id: Some(SkillId::from_uuid(h.id)),
             name: h.name,

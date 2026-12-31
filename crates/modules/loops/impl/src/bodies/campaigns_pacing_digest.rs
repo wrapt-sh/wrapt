@@ -219,6 +219,9 @@ fn tool_error(error: &ToolError) -> RunError {
 
 impl CampaignsPacingDigest {
     async fn page(&self, cx: &RunCx<'_>, cursor: Option<&str>) -> Result<Value, RunError> {
+        if !cx.deps.module_enabled("campaigns") {
+            return Err(cx.deps.module_unavailable("campaigns", "Campaigns"));
+        }
         let agent = cx.agent_cx().await?;
         let mut args = json!({"status": ["live"], "limit": PAGE});
         if let Some(cursor) = cursor {

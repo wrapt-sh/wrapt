@@ -208,6 +208,7 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
             sandbox_host: true,
             integrations: std::collections::BTreeSet::new(),
             workflow_bodies: std::collections::BTreeSet::new(),
+            not_installed: crate::absent::owners().map(|(module, _)| module).collect(),
         },
         // Threads implements the sandbox host (AG6d D1), behind `[loops] sandbox_runs_enabled`
         // (on by default; the switch turns the class off).
@@ -223,16 +224,28 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
         bodies: bodies.clone(),
         // Tasks and Notes are optional neighbours (PL7-0): the handles answer `None` while the
         // plugin gate says the module is not enabled.
+        #[cfg(feature = "bundled-plugins")]
         tasks: wrapt_plugins_api::Optional::bound(
             wrapt_tasks_api::MODULE,
             Arc::new(p.plugin_gate.clone()),
             wrapt_tasks::service(super::tasks::deps(p)),
         ),
+        #[cfg(not(feature = "bundled-plugins"))]
+        tasks: wrapt_plugins_api::Optional::new(
+            wrapt_tasks_api::MODULE,
+            Arc::new(p.plugin_gate.clone()),
+        ),
         // Runs create pages as their agent; the review gate is the edit path's, not create's.
+        #[cfg(feature = "bundled-plugins")]
         notes: wrapt_plugins_api::Optional::bound(
             wrapt_notes_api::MODULE,
             Arc::new(p.plugin_gate.clone()),
             wrapt_notes::service(super::notes::deps(p, &wrapt_notes::LateGate::new())),
+        ),
+        #[cfg(not(feature = "bundled-plugins"))]
+        notes: wrapt_plugins_api::Optional::new(
+            wrapt_notes_api::MODULE,
+            Arc::new(p.plugin_gate.clone()),
         ),
         // Mail is an optional plugin: its namespace is `outreach` (`module_enabled("mail")` always
         // passes).
