@@ -111,7 +111,8 @@ test('every non-proprietary component has existing, non-empty licence files', ()
 
 test('every licence file under third-party belongs to a component', () => {
   const all = [...components, ...browsers, ...upstream];
-  const listed = new Set([...all.flatMap((c) => c.licenceFiles ?? []), ...all.flatMap((c) => c.parts ?? []).flatMap((p) => [p.text, ...(p.alsoText ?? [])])]);
+  const generated = components.filter((c) => !c.partsTexts).map((c) => `${c.id}/PARTS.txt`);
+  const listed = new Set([...generated, ...all.flatMap((c) => c.licenceFiles ?? []), ...all.flatMap((c) => c.parts ?? []).flatMap((p) => [p.text, ...(p.alsoText ?? [])])]);
   for (const dirName of readdirSync(thirdParty)) {
     for (const f of readdirSync(join(thirdParty, dirName))) assert.ok(listed.has(`${dirName}/${f}`), `${dirName}/${f}`);
   }
@@ -168,6 +169,12 @@ test('the parts inside every program were reviewed for the pinned versions', () 
   });
   assert.deepEqual(old, [], 'run: node dev/licences/parts.mjs review --write');
   for (const c of components) assert.ok(c.partsFrom || c.partsNote, `${c.id}: says how its parts were found`);
+  // The licence texts of all parts: in a file that the review writes, or `partsTexts` says where they are.
+  for (const c of components.filter((x) => !x.partsTexts)) {
+    const text = readFileSync(join(thirdParty, c.id, 'PARTS.txt'), 'utf8');
+    for (const k of covered(c)) assert.ok(text.includes(`${k} ${versions[k]}`), `${c.id}/PARTS.txt is not for ${k} ${versions[k]}: node dev/licences/parts.mjs review --write`);
+    for (const p of c.parts ?? []) if (!p.byHand) assert.ok(text.includes(`\n${p.name} ${p.version}, `), `${c.id}/PARTS.txt: ${p.name}`);
+  }
 });
 
 test('every part has a version, a licence text, and a source that is checked', () => {

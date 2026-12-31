@@ -7,6 +7,9 @@ the manifests named by the Docker build argument `WRAPT_HARNESS_MANIFESTS` (for 
 `anthropic/harness.json browsers/harness.json upstream/harness.json`, the default of `build.sh`); the base image is
 built with none.
 
+The image we publish is the base. The computer that runs the threads adds `anthropic/` and `upstream/` to it with
+`add-layers.sh`, which is in the image (`../README.md`).
+
 A deployment adds its own tools with a layer of its own, for example `acme/harness.json`. The entries of a layer's
 `components.json` join `COMPONENTS.md` only when the layer is installed (`96-notices.sh`).
 

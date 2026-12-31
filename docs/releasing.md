@@ -147,7 +147,7 @@ The thread image is not part of a release. It has its own workflow, see below.
 
 `.github/workflows/thread-image.yml` publishes the image that threads run in, as `ghcr.io/wrapt-sh/wrapt-thread:<day>.<number of the run>`. It is started by hand, because the image changes less often than Wrapt. **Publishing is off:** without the repository variable `RELEASE_THREAD_IMAGE_ENABLED` = `true`, and on any branch but `main`, a run does the same work and pushes nothing. Coding agents never turn it on.
 
-What is published is the plain base: nothing proprietary and no browser (`images/thread/README.md`). The computer that runs the threads adds Claude Code, OpenCode, Bun and `cargo-binstall` itself, from their makers.
+What is published is the plain base: nothing proprietary and no browser (`images/thread/README.md`). The download is about 1.0 GB (measured on Arm; the run shows both). The computer that runs the threads adds Claude Code, OpenCode, Bun and `cargo-binstall` itself, from their makers, about 0.7 GB more.
 
 The run builds the image for both processors and pushes each without a tag. On exactly these images it runs the contract tests, with and without the added agents, checks that every licence was reviewed and that no part of a plugin is inside, lists the contents (SBOM), and stops at a critical vulnerability that has a fix. Then it collects the source of the copyleft packages, and of such parts inside other programs, and pushes it as `<version>-source`. The version tag comes last.
 

@@ -7,7 +7,8 @@ name: thread-image
 #   image    for each processor: builds the image and pushes it by digest, without a tag. On exactly that
 #            image: the cases of the base, the whole suite with the layers that people add on their own
 #            computer (add-layers.sh), the licences, the search for parts of plugins, and the scan
-#   sources  the source of the copyleft Ubuntu packages, as the image <version>-source
+#   sources  the source of the copyleft Ubuntu packages and of the copyleft parts inside the programs, as the
+#            image <version>-source
 #   tag      gives both digests the version. Last, so that nothing with a version lacks its source
 # `image-sources.mjs check-config` checks this order.
 
@@ -158,8 +159,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The corresponding source of the copyleft packages (ADR-0114), once for both processors: unmodified Ubuntu
-  # packages, from the same snapshot that the image was built from.
+  # The corresponding source (ADR-0114), once for both processors: unmodified Ubuntu packages, from the same
+  # snapshot that the image was built from, and the parts that images/thread/components.json lists.
   sources:
     needs: [plan, image]
     runs-on: ubuntu-24.04
