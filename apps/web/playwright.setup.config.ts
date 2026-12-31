@@ -19,6 +19,8 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'Europe/Berlin',
     trace: 'retain-on-failure',
+    // As in playwright.config.ts: headless Chromium crashes on the check for dictation.
+    launchOptions: { args: ['--disable-blink-features=OnDeviceWebSpeechAvailable'] },
   },
   expect: { timeout: 15_000 },
   timeout: 240_000,
