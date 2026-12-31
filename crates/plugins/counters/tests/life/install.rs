@@ -174,8 +174,8 @@ async fn agent_tool(world: &World, key: &str) {
     };
     let answer = ask(
         "tools/call",
-        Some("counters.list"),
-        json!({"name": "counters.list", "arguments": {}}),
+        Some("counters_list"),
+        json!({"name": "counters_list", "arguments": {}}),
     )
     .await;
     let items = &answer["result"]["structuredContent"]["items"];
