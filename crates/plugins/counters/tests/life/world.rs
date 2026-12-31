@@ -37,6 +37,8 @@ pub(crate) struct World {
     pub test: TestDb,
     pub packages: TempDir,
     entries: Vec<Value>,
+    /// The prefixes that the index gives the plugin.
+    pub(crate) prefixes: Vec<&'static str>,
     files: Arc<wrapt_files::store::memory::MemoryStore>,
     server: Option<Server>,
     _turn: PgConnection,
@@ -164,6 +166,7 @@ impl World {
             test,
             packages: tempfile::tempdir().unwrap(),
             entries: Vec::new(),
+            prefixes: vec!["CNT"],
             files: Arc::new(wrapt_files::store::memory::MemoryStore::new()),
             server: None,
             _turn: turn,
@@ -249,7 +252,11 @@ impl World {
         let stop = CancellationToken::new();
         let done = tokio::spawn({
             let (app, stop) = (app.clone(), stop.clone());
-            async move { Box::pin(wrapt_app::cli::serve(&app, true, stop)).await }
+            async move {
+                Box::pin(wrapt_app::cli::serve(&app, true, stop))
+                    .await
+                    .inspect_err(|e| eprintln!("the server stopped: {e:?}"))
+            }
         });
         let mut server = Server {
             app,
@@ -446,7 +453,7 @@ impl World {
             "kind": "module",
             "tier": "process",
             "license": "Apache-2.0",
-            "prefixes": ["CNT"],
+            "prefixes": self.prefixes,
             "versions": self.entries,
         });
         self.market.publish(options, vec![plugin]);

@@ -57,6 +57,7 @@ async fn the_plugins_part_goes_on_until_it_is_done_also_after_a_restart() {
         file.display(),
         std::env::current_exe().unwrap().display(),
     );
+    world.prefixes.clear();
     world
         .publish(&[Version {
             script: Some(&script),
