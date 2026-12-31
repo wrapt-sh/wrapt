@@ -14,6 +14,7 @@ source "$(dirname "$0")/../lib.sh"
 # shellcheck source=../driver/lib.sh
 source "$TESTS_DIR/driver/lib.sh"
 
+require_opencode
 FICTIONAL_ANTHROPIC=fictional-anthropic-api-key-U49
 mock="$(start_mock mock49)" || { t_fail "start mock"; t_done; }
 url="$(mock_url "$mock")"

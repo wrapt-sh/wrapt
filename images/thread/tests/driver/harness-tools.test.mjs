@@ -297,7 +297,7 @@ test('versions.toml of the fragment and the CI workflow agree with the manifest'
   assert.match(wf, /u-47-agent-fragment/);
   assert.match(wf, /layers\/anthropic\/sdk/);
   const build = readFileSync(join(thread, 'build.sh'), 'utf8');
-  assert.match(build, /WRAPT_THREAD_HARNESS_MANIFESTS-anthropic\/harness\.json browsers\/harness\.json/);
+  assert.match(build, /WRAPT_THREAD_HARNESS_MANIFESTS-anthropic\/harness\.json browsers\/harness\.json upstream\/harness\.json/);
   assert.match(build, /--build-arg "WRAPT_HARNESS_MANIFESTS=/);
   const lic = readFileSync(join(repo, '.github', 'workflows', 'licences.yml'), 'utf8');
   assert.match(lic, /npm-lock images\/thread\/layers\/anthropic\/sdk\/package-lock\.json/);
@@ -329,4 +329,37 @@ test('the base image holds no browser; the browsers layer installs them (OS1c-4)
   // u_start runs `sleep`: /data/workspace exists only after u_prepare, which dev_exec needs.
   const u48 = readFileSync(join(thread, 'tests', 'cases', 'u-48-browsers.sh'), 'utf8');
   assert.ok(u48.indexOf('u_prepare "$c"') > 0 && u48.indexOf('u_prepare "$c"') < u48.indexOf('dev_exec'), 'u-48 prepares the container before dev_exec');
+});
+
+// --- the upstream layer (layers/upstream): what we do not pass on, fetched from its makers ---------------------
+
+const upstream = join(thread, 'layers', 'upstream');
+
+test('the base installs no Bun, OpenCode or cargo-binstall, and pins none', () => {
+  const files = [join(thread, 'versions.toml'), join(thread, 'components.json')];
+  for (const d of ['provision.d', 'lib']) walk(join(thread, d), files);
+  const bad = /tools\.(opencode|cargo-binstall)|mise\.bun|"id": "(opencode|bun|cargo-binstall)"|^bun = |cargo-binstall-|opencode-linux|\bbun --version|cargo binstall|opencode --version/m;
+  assert.deepEqual(files.filter((f) => bad.test(readFileSync(f, 'utf8'))).map((f) => relative(thread, f)), []);
+});
+
+test('the upstream layer has OpenCode and cargo-binstall for both architectures, and Bun through mise', () => {
+  const { tools } = JSON.parse(readFileSync(join(upstream, 'harness.json'), 'utf8')).harness;
+  const makers = { opencode: 'https://github.com/anomalyco/opencode/', 'cargo-binstall': 'https://github.com/cargo-bins/cargo-binstall/' };
+  assert.deepEqual([...new Set(tools.map((x) => x.id))].sort(), Object.keys(makers).sort());
+  for (const [id, maker] of Object.entries(makers)) {
+    const both = ['arm64', 'amd64'].map((arch) => tools.find((x) => x.id === id && x.arch === arch));
+    assert.equal(both[0].version, both[1].version, id);
+    assert.notEqual(both[0].sha256, both[1].sha256, id);
+    for (const e of both) {
+      assert.equal(e.command, id);
+      assert.ok(e.url.startsWith(maker) && e.url.includes(`/v${e.version}/`), e.url);
+    }
+  }
+  const hook = readFileSync(join(upstream, 'post-install.sh'), 'utf8');
+  assert.ok(statSync(join(upstream, 'post-install.sh')).mode & 0o111, 'the layer hook is executable');
+  assert.match(hook, /version mise\.bun/);
+  assert.match(hook, /image_fragment 50-upstream/);
+  // The licences and versions of the three are known, so the notices name them where the layer is installed.
+  const comps = JSON.parse(readFileSync(join(upstream, 'components.json'), 'utf8')).components;
+  assert.deepEqual(comps.map((c) => c.id).sort(), ['bun', 'cargo-binstall', 'opencode']);
 });

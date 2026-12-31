@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 20-mise: mise (pinned, sha256) and the language runtimes it manages, system-wide under /opt/mise:
-# Node 24 (default) and 22 (with npm 11 in place of its bundled npm 10), pnpm and yarn through corepack (prepared offline), Bun, Go, Python 3.13
-# (default) and 3.12, and uv. The dev user owns /opt/mise and /opt/corepack, so it can install more.
+# Node 24 (default) and 22 (with npm 11 in place of its bundled npm 10), pnpm and yarn through corepack (prepared offline), Go, Python 3.13
+# (default) and 3.12, and uv. Bun is in layers/upstream. The dev user owns /opt/mise and /opt/corepack, so it can install more.
 set -euo pipefail
 # shellcheck source=../lib/common.sh
 source "$(dirname "$0")/../lib/common.sh"
@@ -25,7 +25,6 @@ cat >/etc/mise/config.toml <<CONF
 node = ["${node_default}", "${node_alt}"]
 python = ["${python_default}", "${python_alt}"]
 go = "$(version mise.go)"
-bun = "$(version mise.bun)"
 uv = "$(version mise.uv)"
 CONF
 
@@ -64,7 +63,6 @@ corepack prepare "yarn@$(version corepack.yarn)" --activate
 [ "$(node --version)" = "v${node_default}" ] || die "default node is $(node --version)"
 [ "$(python3 --version)" = "Python ${python_default}" ] || die "default python is $(python3 --version)"
 go version
-bun --version
 uv --version
 (cd "$work" && pnpm --version && yarn --version)
 [ "$(cd "$work" && mise exec "node@${node_alt}" -- pnpm --version)" = "$(version corepack.pnpm)" ] || die "pnpm does not run under Node ${node_alt}"
@@ -94,7 +92,7 @@ chmod 0644 /etc/profile.d/wrapt-toolchains.sh
 # Metadata fragment.
 # shellcheck disable=SC2016  # jq variables, not shell
 image_fragment 20-mise '{tools: {mise: $mise, node: $node, node22: $n22, node24: $n24, npm22: $npm22, npm24: $npm24, pnpm: $pnpm, yarn: $yarn,
-    bun: $bun, go: $go, python: $py, python312: $p312, python313: $p313, uv: $uv}}' \
+    go: $go, python: $py, python312: $p312, python313: $p313, uv: $uv}}' \
   --arg mise "$(mise --version | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')" \
   --arg node "$(node --version | tr -d v)" \
   --arg n22 "$(mise exec node@"$node_alt" -- node --version | tr -d v)" \
@@ -102,7 +100,6 @@ image_fragment 20-mise '{tools: {mise: $mise, node: $node, node22: $n22, node24:
   --arg npm22 "$(mise exec node@"$node_alt" -- npm --version)" \
   --arg npm24 "$(mise exec node@"$node_default" -- npm --version)" \
   --arg pnpm "$(cd "$work" && pnpm --version)" --arg yarn "$(cd "$work" && yarn --version)" \
-  --arg bun "$(bun --version)" \
   --arg go "$(go version | grep -oE 'go[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1 | sed 's/^go//')" \
   --arg py "$(python3 --version | awk '{print $2}')" \
   --arg p312 "$(mise exec python@"$python_alt" -- python --version | awk '{print $2}')" \

@@ -98,7 +98,6 @@ node_alt = "22.23.4"
 python_default = "3.13.18"
 python_alt = "3.12.16"
 go = "1.26.10"
-bun = "1.4.4"
 uv = "0.13.5"
 
 [corepack]
@@ -121,11 +120,6 @@ integrity = "sha512-5Cf+jE+XctbhH/zjOOqXC+ity7eec/Tkk4Ql38tf6w+1htp2wYPHmE4c1R1E
 version = "1.29.2"
 sha256.arm64 = "a9c168dbea81a84671c6b7a5c1795cb0eb699020110d107ddfca427bd797e697"
 sha256.amd64 = "5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4"
-
-[tools.cargo-binstall]
-version = "1.26.1"
-sha256.arm64 = "5e1413cda21a619b9eb66477c9a78904aadc70e724855d2b3572209ed12f67c3"
-sha256.amd64 = "97d3fe139df2eb0947e9db09c129e4381847440a4622d2a94fc38ce4bd52f378"
 
 [rust]
 # Stable channel as of 2026-10-25, profile minimal plus clippy and rustfmt.
@@ -160,7 +154,7 @@ sha256.amd64 = "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6
 # npm package installed into /opt/wrapt/playwright; Chromium into /opt/wrapt/ms-playwright.
 version = "1.64.1"
 
-# --- G3: agents (Codex, OpenCode), Wrapt CLI ------------------------------------------------------
+# --- G3: agents (Codex), Wrapt CLI ------------------------------------------------------
 [tools.codex]
 # GitHub release rust-v<version> of openai/codex, assets codex-{aarch64,x86_64}-unknown-linux-musl.tar.gz
 # (sha256 = the asset digests published by GitHub). Installed as /usr/local/bin/codex.
@@ -168,19 +162,10 @@ version = "0.163.0"
 sha256.arm64 = "a7261e65f4a96d8f4ca65a069c6cf2dc2c33defc341e48078acefda9461fffe4"
 sha256.amd64 = "beb339e8ecd9ba057a6bb2dc81ad8ca474812edfbf0fc5056ca818797648dde4"
 
-[tools.opencode]
-# OpenCode 2.x (ADR-0118 OS5c-1): GitHub release v<version> of anomalyco/opencode, assets
-# opencode-linux-{arm64,x64}.tar.gz holding one glibc binary (the x64 build is the baseline one, no
-# AVX2 needed; its digest equals opencode-linux-x64-baseline.tar.gz). sha256 = the release's
-# SHA256SUMS. Installed as /usr/local/bin/opencode. The host toolchain pins npm @opencode/cli at the
-# same version (xtask host_toolchain).
-version = "2.4.6"
-sha256.arm64 = "80cc40d5e38bdd55b70582cb640b94a2f66d336868d3683d1265304119df65b1"
-sha256.amd64 = "fea03236fe825c9fcdebe879dc227d88031580656769fb38742ccdd7cce90fa9"
-
 [agents]
 # /opt/wrapt/agent-driver: package.json and package-lock.json (images/thread/agent-driver/) pin
-# this exactly. The Claude Code and Claude Agent SDK pins are in the optional fragment layers/anthropic.
+# this exactly. The pins of Claude Code and the Claude Agent SDK are in layers/anthropic, those of OpenCode, Bun
+# and cargo-binstall in layers/upstream.
 codex_sdk = "0.163.0"
 
 [wrapt]
