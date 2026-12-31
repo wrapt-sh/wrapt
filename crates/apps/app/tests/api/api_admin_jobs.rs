@@ -355,10 +355,12 @@ async fn workflow_cancel_commits_pending_completion_without_cancellation_audit()
 async fn audit_failure_rolls_back_job_queue_and_workflow_mutations() {
     let api = SettingsApi::new().await;
     let id = seed_job(&api, 1, "retryable").await;
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_jobs")
-        .execute(api.t.test.admin())
-        .await
-        .unwrap();
+    // One failure for each of the three requests below.
+    for _ in 0..3 {
+        wrapt_testkit::faults::raise_once(api.t.test.admin(), "audit.entry", "42501")
+            .await
+            .unwrap();
+    }
     let path = format!("/api/v1/admin/jobs/{id}:retry");
     let response = support::send(&api.app, post(&api, &path, None), None).await;
     assert_eq!(response.status(), 500);

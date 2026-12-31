@@ -549,8 +549,7 @@ async fn a_failing_start_rolls_the_enable_back() {
 async fn a_failed_setting_write_revokes_the_account_the_enable_just_created() {
     let api = alone().await;
     // The guarded write audits in its own transaction; without the grant it fails.
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_settings")
-        .execute(api.fx.test.admin())
+    wrapt_testkit::faults::raise_once(api.fx.test.admin(), "audit.entry", "42501")
         .await
         .unwrap();
     let r = enable(&api, "sess-admin", true).await;
@@ -567,10 +566,6 @@ async fn a_failed_setting_write_revokes_the_account_the_enable_just_created() {
         "the account the failed enable created is revoked"
     );
     // The next enable is not blocked by a leftover account.
-    sqlx::raw_sql("GRANT INSERT ON audit.entry TO harness_settings")
-        .execute(api.fx.test.admin())
-        .await
-        .unwrap();
     let r = enable(&api, "sess-admin", true).await;
     assert_eq!(r.status, 200, "{}", r.body);
 }
