@@ -2,8 +2,11 @@
 //! hook that tells realtime about new entries, and the platform consumer `activity` that writes
 //! and coalesces entries.
 
+use std::sync::Arc;
+
 use futures_core::future::BoxFuture;
-use serde_json::Value;
+use serde_json::{Value, json};
+use sqlx::Row as _;
 use uuid::Uuid;
 use wrapt_core::Timestamp;
 use wrapt_core::actor::Actor;
@@ -11,8 +14,7 @@ use wrapt_core::id::UserId;
 use wrapt_db::Tx;
 
 use crate::SCHEMA;
-use crate::consumer::{EventHandler, HandlerCtx, HandlerError};
-use crate::dedupe::dedupe;
+use crate::consumer::{ConsumerSpec, EventFilter, EventHandler, HandlerCtx, HandlerError};
 use crate::envelope::{AclSnapshot, ActivityEntryId, Event, EventId, Visibility};
 use crate::error::EventsError;
 
@@ -188,13 +190,6 @@ impl ActivityNotifier for NoopActivityNotifier {
     fn activity_written(&self, _ids: &[ActivityEntryId]) {}
 }
 
-const fn visibility_str(v: Visibility) -> &'static str {
-    match v {
-        Visibility::Org => "org",
-        Visibility::Restricted => "restricted",
-    }
-}
-
 fn visibility_from(text: &str) -> Result<Visibility, EventsError> {
     match text {
         "org" => Ok(Visibility::Org),
@@ -206,27 +201,20 @@ fn visibility_from(text: &str) -> Result<Visibility, EventsError> {
     }
 }
 
-/// Whether a stored class set equals the event's, as sets (both are written in canonical order,
-/// but the comparison does not depend on it).
-fn same_class_names(stored: &[String], want: &[String]) -> bool {
-    let mut a = stored.to_vec();
-    let mut b = want.to_vec();
-    a.sort_unstable();
-    a.dedup();
-    b.sort_unstable();
-    b.dedup();
-    a == b
-}
-
-fn sorted(ids: &[Uuid]) -> Vec<Uuid> {
-    let mut v = ids.to_vec();
-    v.sort_unstable();
-    v.dedup();
-    v
-}
-
-/// `activity`: calls the owning module's describer and writes (or merges) the entries.
+/// Calls the owning module's describer and writes (or merges) the entries. The server's `activity`
+/// consumer runs it for all of its modules, a plugin's own one ([`history_consumer`]) for its own.
 pub(crate) struct ActivityConsumer;
+
+/// The consumer that writes the history lines of the events of `modules`, for a plugin that runs as
+/// its own program. `name` starts with the plugin's module: `tasks.activity`.
+#[must_use]
+pub fn history_consumer(name: &'static str, modules: Vec<&'static str>) -> ConsumerSpec {
+    ConsumerSpec::new(
+        name,
+        EventFilter::Modules(modules),
+        Arc::new(ActivityConsumer),
+    )
+}
 
 impl EventHandler for ActivityConsumer {
     fn handle<'a>(
@@ -235,12 +223,16 @@ impl EventHandler for ActivityConsumer {
         event: &'a Event,
     ) -> BoxFuture<'a, Result<(), HandlerError>> {
         Box::pin(async move {
+            let registry = &cx.events().registry;
+            // The event of a plugin that is a program of its own: the plugin writes its line.
+            if !registry.has_module_of(&event.event_type) {
+                return Ok(());
+            }
             if !event.known {
                 return Err(HandlerError::unsupported(
                     "the event type or version is unknown to this binary",
                 ));
             }
-            let registry = &cx.events().registry;
             let Some(entry) = registry.types.get(event.event_type.as_str()) else {
                 return Err(HandlerError::unsupported(
                     "the event type is not registered",
@@ -314,181 +306,108 @@ async fn write(
     describer: &dyn ActivityDescriber,
     drafts: Vec<ActivityDraft>,
 ) -> Result<Vec<ActivityNotice>, EventsError> {
-    let actor = serde_json::to_value(&event.actor).map_err(|e| EventsError::Serialize {
-        event_type: event.event_type.clone(),
-        message: e.to_string(),
-    })?;
     let mut tx = Tx::begin(cx.db(), SCHEMA, cx.ctx()).await?;
-    if !dedupe(&mut tx, CONSUMER, event.id).await? {
-        tx.commit().await?;
-        return Ok(Vec::new());
-    }
-    let mut written = Vec::new();
+    let mut lines = Vec::with_capacity(drafts.len());
+    let mut said = Vec::with_capacity(drafts.len());
     for draft in drafts {
-        // A purged entity's entries stay deleted: a parked event replayed after the purge must
-        // not write them again.
-        let mut named: Vec<Uuid> = draft.related_ids.clone();
-        named.push(event.subject.id);
-        let purged: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM events.activity_purged WHERE entity_id = ANY($1))",
-        )
-        .bind(&named)
-        .fetch_one(&mut *tx)
-        .await?;
-        if purged {
-            continue;
-        }
-        let merged = match draft.coalesce_key.as_deref() {
-            Some(key) => try_coalesce(&mut tx, event, &actor, describer, key, &draft).await?,
+        let into = match draft.coalesce_key.as_deref() {
+            Some(key) => last_entry(&mut tx, event, key)
+                .await?
+                .and_then(|last| describer.coalesce(&last, &draft).map(|m| (last.id, m))),
             None => None,
         };
-        let (id, kind, notable, related_ids) = if let Some((id, merged)) = merged {
-            update_entry(&mut tx, id, event, &merged).await?;
-            (id, NoticeKind::Updated, merged.notable, merged.related_ids)
-        } else {
-            let id = insert_entry(&mut tx, event, &actor, &draft).await?;
-            (id, NoticeKind::Created, draft.notable, draft.related_ids)
+        let (into, draft) = match into {
+            // Its key and kind stay; the merged draft says the rest.
+            Some((id, merged)) => (
+                Some(id),
+                ActivityDraft {
+                    coalesce_key: draft.coalesce_key,
+                    ..merged
+                },
+            ),
+            None => (None, draft),
         };
-        written.push(ActivityNotice {
-            id,
-            subject_ref: event.subject.reference.to_string(),
-            kind,
-            notable,
-            acl: event.acl.clone(),
-            subject_id: event.subject.id,
-            related_ids,
-        });
+        lines.push(line(&draft, into));
+        said.push(draft);
     }
+    let rows: Vec<(i32, Uuid, bool)> =
+        sqlx::query_as("SELECT line, id, created FROM wrapt_api_v1.activity_add($1, $2)")
+            .bind(event.id.as_uuid())
+            .bind(Value::Array(lines))
+            .fetch_all(&mut *tx)
+            .await?;
     tx.commit().await?;
-    Ok(written)
+    Ok(rows
+        .into_iter()
+        .filter_map(|(line, id, created)| {
+            let draft = said.get(usize::try_from(line).ok()?)?;
+            Some(ActivityNotice {
+                id: ActivityEntryId::from_uuid(id),
+                subject_ref: event.subject.reference.to_string(),
+                kind: if created {
+                    NoticeKind::Created
+                } else {
+                    NoticeKind::Updated
+                },
+                notable: draft.notable,
+                acl: event.acl.clone(),
+                subject_id: event.subject.id,
+                related_ids: draft.related_ids.clone(),
+            })
+        })
+        .collect())
+}
+
+/// A line as `activity_add` takes it.
+fn line(draft: &ActivityDraft, into: Option<ActivityEntryId>) -> Value {
+    json!({
+        "kind": draft.kind,
+        "summary": draft.summary,
+        "data": draft.data,
+        "related_ids": draft.related_ids,
+        "notable": draft.notable,
+        "coalesce_key": draft.coalesce_key,
+        "into": into.map(|id| id.as_uuid()),
+    })
 }
 
 /// The newest entry with the draft's key and the event's subject within the window, if it has
-/// the same full actor and ACL and the describer merges it with `draft`.
-async fn try_coalesce(
+/// the same full actor and ACL. It stays locked until `tx` ends.
+async fn last_entry(
     tx: &mut Tx,
     event: &Event,
-    actor: &Value,
-    describer: &dyn ActivityDescriber,
     key: &str,
-    draft: &ActivityDraft,
-) -> Result<Option<(ActivityEntryId, ActivityDraft)>, EventsError> {
-    let row = sqlx::query!(
-        r#"SELECT id, event_id, occurred_at, subject_id, subject_ref, related_ids, actor,
-                  actor_user_id, kind, data, summary, notable, coalesce_key, visibility,
-                  acl_principals, data_class, data_classes
-           FROM events.activity
-           WHERE subject_id = $1 AND coalesce_key = $2
-             AND occurred_at <= $3 AND occurred_at > $3 - interval '5 minutes'
-           ORDER BY occurred_at DESC, id DESC
-           LIMIT 1
-           FOR UPDATE"#,
-        event.subject.id,
-        key,
-        event.occurred_at,
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
+) -> Result<Option<ActivityEntry>, EventsError> {
+    let row = sqlx::query("SELECT * FROM wrapt_api_v1.activity_last($1, $2)")
+        .bind(event.id.as_uuid())
+        .bind(key)
+        .fetch_optional(&mut **tx)
+        .await?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let previous_actor: Actor =
-        serde_json::from_value(row.actor.clone()).map_err(|_| EventsError::Decode {
+    Ok(Some(ActivityEntry {
+        id: ActivityEntryId::from_uuid(row.try_get("id")?),
+        event_id: EventId::from_uuid(row.try_get("event_id")?),
+        occurred_at: row.try_get("occurred_at")?,
+        subject_id: row.try_get("subject_id")?,
+        subject_ref: row.try_get("subject_ref")?,
+        related_ids: row.try_get("related_ids")?,
+        actor: serde_json::from_value(row.try_get("actor")?).map_err(|_| EventsError::Decode {
             feed_seq: event.feed_seq,
             what: "activity.actor",
-        })?;
-    let visibility = visibility_from(&row.visibility)?;
-    let same_acl = visibility == event.acl.visibility
-        && sorted(&row.acl_principals) == sorted(&event.acl.principals)
-        && row.data_class == event.acl.data_class
-        && same_class_names(&row.data_classes, &event.acl.class_names());
-    if &row.actor != actor || !same_acl {
-        return Ok(None);
-    }
-    let previous = ActivityEntry {
-        id: ActivityEntryId::from_uuid(row.id),
-        event_id: EventId::from_uuid(row.event_id),
-        occurred_at: row.occurred_at,
-        subject_id: row.subject_id,
-        subject_ref: row.subject_ref,
-        related_ids: row.related_ids,
-        actor: previous_actor,
-        actor_user_id: UserId::from_uuid(row.actor_user_id),
-        kind: row.kind,
-        data: row.data,
-        summary: row.summary,
-        notable: row.notable,
-        coalesce_key: row.coalesce_key,
-        visibility,
-        acl_principals: row.acl_principals,
-        data_class: row.data_class,
-        data_classes: row.data_classes,
-    };
-    Ok(describer
-        .coalesce(&previous, draft)
-        .map(|merged| (previous.id, merged)))
-}
-
-async fn update_entry(
-    tx: &mut Tx,
-    id: ActivityEntryId,
-    event: &Event,
-    merged: &ActivityDraft,
-) -> Result<(), EventsError> {
-    sqlx::query!(
-        "UPDATE events.activity SET data = $2, summary = $3, notable = $4, related_ids = $5, \
-         occurred_at = $6, event_id = $7 WHERE id = $1",
-        id.as_uuid(),
-        merged.data,
-        merged.summary,
-        merged.notable,
-        &merged.related_ids,
-        event.occurred_at,
-        event.id.as_uuid(),
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-async fn insert_entry(
-    tx: &mut Tx,
-    event: &Event,
-    actor: &Value,
-    draft: &ActivityDraft,
-) -> Result<ActivityEntryId, EventsError> {
-    let id = ActivityEntryId::new();
-    // a link event's conjunction names several projects: a reader must reach all of them
-    // (plan decision 14b); a single-project or project-less entry stores none
-    let acl_projects = (!event.acl.also_projects.is_empty()).then(|| event.acl.projects());
-    sqlx::query!(
-        "INSERT INTO events.activity (id, event_id, occurred_at, subject_id, subject_ref, \
-         related_ids, actor, actor_user_id, kind, data, summary, notable, coalesce_key, \
-         visibility, acl_principals, data_class, data_classes, project_id, acl_projects) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
-        id.as_uuid(),
-        event.id.as_uuid(),
-        event.occurred_at,
-        event.subject.id,
-        event.subject.reference.to_string(),
-        &draft.related_ids,
-        actor,
-        event.actor.user_id().as_uuid(),
-        draft.kind,
-        draft.data,
-        draft.summary,
-        draft.notable,
-        draft.coalesce_key,
-        visibility_str(event.acl.visibility),
-        &event.acl.principals,
-        event.acl.data_class,
-        &event.acl.class_names(),
-        event.acl.project_id,
-        acl_projects.as_deref(),
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(id)
+        })?,
+        actor_user_id: UserId::from_uuid(row.try_get("actor_user_id")?),
+        kind: row.try_get("kind")?,
+        data: row.try_get("data")?,
+        summary: row.try_get("summary")?,
+        notable: row.try_get("notable")?,
+        coalesce_key: row.try_get("coalesce_key")?,
+        visibility: visibility_from(row.try_get("visibility")?)?,
+        acl_principals: row.try_get("acl_principals")?,
+        data_class: row.try_get("data_class")?,
+        data_classes: row.try_get("data_classes")?,
+    }))
 }
 
 #[cfg(test)]

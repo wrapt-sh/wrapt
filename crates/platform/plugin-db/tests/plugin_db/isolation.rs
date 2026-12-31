@@ -267,22 +267,14 @@ async fn a_name_has_one_owner() {
 #[tokio::test]
 async fn the_fence_stops_uploads_of_its_module() {
     let w = world().await;
-    let guard = "SELECT wrapt_api_v1.guard_shared('tasks', $1)";
-    let open = |id: Uuid| {
-        sqlx::query_scalar::<_, bool>(guard)
-            .bind(id)
-            .fetch_one(&w.tasks)
-    };
-    let task = Uuid::now_v7();
-    assert!(open(task).await.unwrap());
+    let guard = "SELECT wrapt_api_v1.guard_shared('tasks')";
+    let open = || sqlx::query_scalar::<_, bool>(guard).fetch_one(&w.tasks);
+    assert!(open().await.unwrap());
 
-    // The purge waits for an upload that runs.
+    // The purge waits for an upload that runs; another upload does not.
     let mut upload = w.tasks.begin().await.unwrap();
-    sqlx::query(guard)
-        .bind(task)
-        .execute(&mut *upload)
-        .await
-        .unwrap();
+    sqlx::query(guard).execute(&mut *upload).await.unwrap();
+    assert!(open().await.unwrap());
     let mut purge = w.tasks.begin().await.unwrap();
     raw_sql("SET LOCAL lock_timeout = '200ms'")
         .execute(&mut *purge)
@@ -293,28 +285,6 @@ async fn the_fence_stops_uploads_of_its_module() {
         .await;
     assert_eq!(code(blocked), "55P03");
     drop(purge);
-    // Deleting the record waits too, deleting another does not.
-    let mut delete = w.tasks.begin().await.unwrap();
-    raw_sql("SET LOCAL lock_timeout = '200ms'")
-        .execute(&mut *delete)
-        .await
-        .unwrap();
-    let exclusive = "SELECT wrapt_api_v1.guard_exclusive('tasks', $1)";
-    sqlx::query(exclusive)
-        .bind(Uuid::now_v7())
-        .execute(&mut *delete)
-        .await
-        .unwrap();
-    assert_eq!(
-        code(
-            sqlx::query(exclusive)
-                .bind(task)
-                .execute(&mut *delete)
-                .await
-        ),
-        "55P03"
-    );
-    drop(delete);
     upload.commit().await.unwrap();
 
     // An upload that waited for the purge finds the fence.
@@ -324,18 +294,14 @@ async fn the_fence_stops_uploads_of_its_module() {
         .await
         .unwrap();
     let pool = w.tasks.clone();
-    let waiting = tokio::spawn(async move {
-        sqlx::query_scalar::<_, bool>(guard)
-            .bind(task)
-            .fetch_one(&pool)
-            .await
-    });
+    let waiting =
+        tokio::spawn(async move { sqlx::query_scalar::<_, bool>(guard).fetch_one(&pool).await });
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(!waiting.is_finished());
     purge.commit().await.unwrap();
     assert!(!waiting.await.unwrap().unwrap());
 
-    // Only Wrapt takes it away, and only an old one; the guards of others are out of reach.
+    // Only Wrapt takes it away, and only an old one; the fences of others are out of reach.
     let clear = "SELECT wrapt_api_v1.fence_clear('tasks', now() + $1 * interval '1 hour')";
     assert_eq!(
         code(sqlx::query(clear).bind(1).execute(&w.tasks).await),
@@ -348,9 +314,59 @@ async fn the_fence_stops_uploads_of_its_module() {
     };
     assert!(!by_core(-1).await.unwrap());
     assert!(by_core(1).await.unwrap());
-    assert!(open(task).await.unwrap());
-    let foreign = sqlx::query("SELECT wrapt_api_v1.guard_exclusive('notes', NULL)")
+    assert!(open().await.unwrap());
+    for foreign in [
+        "SELECT wrapt_api_v1.guard_shared('notes')",
+        "SELECT wrapt_api_v1.fence_set('notes')",
+    ] {
+        assert_eq!(
+            code(sqlx::query(foreign).execute(&w.tasks).await),
+            REFUSED,
+            "{foreign}"
+        );
+    }
+}
+
+/// The role that owns a plugin's schema may point at two keys of the core, and at nothing else.
+#[tokio::test]
+async fn a_plugins_tables_may_point_at_people_and_projects_only() {
+    let w = world().await;
+    raw_sql(AssertSqlSafe(format!(
+        "CREATE SCHEMA plugin_tables AUTHORIZATION {TASKS}"
+    )))
+    .execute(w.db.admin())
+    .await
+    .unwrap();
+    raw_sql(
+        "CREATE TABLE plugin_tables.item (id uuid PRIMARY KEY, \
+           by uuid NOT NULL REFERENCES identity.\"user\" (id), \
+           project uuid REFERENCES projects.project (id))",
+    )
+    .execute(&w.tasks)
+    .await
+    .unwrap();
+    let insert = "INSERT INTO plugin_tables.item (id, by) VALUES (gen_random_uuid(), $1)";
+    sqlx::query(insert)
+        .bind(ALICE)
+        .execute(&w.tasks)
+        .await
+        .unwrap();
+    let nobody = sqlx::query(insert)
+        .bind(Uuid::now_v7())
         .execute(&w.tasks)
         .await;
-    assert_eq!(code(foreign), REFUSED);
+    assert_eq!(code(nobody), "23503");
+    for statement in [
+        "CREATE TABLE plugin_tables.a (id uuid REFERENCES graph.entity (id))",
+        "CREATE TABLE plugin_tables.b (id uuid REFERENCES projects.resource_binding (id))",
+        "CREATE TABLE plugin_tables.c (mail text REFERENCES identity.\"user\" (email))",
+        "SELECT count(*) FROM identity.\"user\"",
+        "SELECT count(*) FROM projects.project",
+    ] {
+        assert_eq!(
+            code(sqlx::query(statement).execute(&w.tasks).await),
+            REFUSED,
+            "{statement}"
+        );
+    }
 }

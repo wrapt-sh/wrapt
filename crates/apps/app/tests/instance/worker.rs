@@ -196,6 +196,7 @@ async fn the_worker_leads_every_singleton_and_cancelling_releases_every_lease() 
         "events.publisher",
         "jobs.reaper",
         "jobs.scheduler",
+        "search.queue",
     ]
     .into_iter()
     .filter(|name| in_this_build(name.strip_prefix("events.consumer.").unwrap_or(name)))

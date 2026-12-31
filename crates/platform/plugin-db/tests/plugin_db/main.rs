@@ -3,7 +3,9 @@
 
 mod consumers;
 mod directory;
+mod history;
 mod isolation;
 mod jobs;
 mod records;
+mod search;
 mod support;

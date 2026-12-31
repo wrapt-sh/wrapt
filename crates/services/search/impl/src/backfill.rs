@@ -125,7 +125,7 @@ pub async fn run_kind(
                         skipped += 1;
                         page_skipped = true;
                     }
-                    Err(retryable) => return Err(retryable),
+                    Err(other) => return Err(other),
                 }
             }
         }
@@ -391,6 +391,10 @@ impl JobHandler for BackfillHandler {
                     }
                     Err(IndexError::Permanent(m)) => {
                         failure.get_or_insert_with(|| JobError::permanent("search_backfill", m));
+                    }
+                    // Its plugin is away: the next run takes the kind up where this one stopped.
+                    Err(IndexError::Away(m)) => {
+                        tracing::info!(kind, why = %m, "search backfill waits for a plugin");
                     }
                 }
             }

@@ -38,7 +38,7 @@ mod wake;
 
 pub use activity::{
     ActivityDescriber, ActivityDraft, ActivityEntry, ActivityNotice, ActivityNotifier,
-    NoopActivityNotifier, NoticeKind,
+    NoopActivityNotifier, NoticeKind, history_consumer,
 };
 pub use audit::{AuditCategory, AuditDraft, AuditOutcome, AuditWriter, AuditWriterConfig};
 pub use consumer::{

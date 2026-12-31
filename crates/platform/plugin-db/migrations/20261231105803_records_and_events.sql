@@ -194,6 +194,123 @@ BEGIN
 END
 $$;
 
+-- ---- history ---------------------------------------------------------------------------------
+
+-- Whether the plugin writes the history lines of an event, and may read it at all when it is about
+-- people: its own events, and people mentioned in its own records.
+CREATE FUNCTION wrapt_foundation_v1._describes(p_owner text, p_type text, p_subject uuid)
+RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN p_type = 'graph.user.mentioned' THEN wrapt_foundation_v1._trusted(p_owner)
+            OR EXISTS (SELECT 1 FROM graph.entity e WHERE e.id = p_subject
+                AND wrapt_foundation_v1._owns(p_owner, e.prefix, e.module))
+        ELSE wrapt_foundation_v1._may(p_owner, 'module', split_part(p_type, '.', 1)) END
+$$;
+
+-- The newest line that a line of this event may be merged into: about the same record, with the
+-- same merge key, by the same actor, for the same readers and at most five minutes older. It stays
+-- locked until the transaction ends. No row: the event gets a line of its own.
+CREATE FUNCTION wrapt_foundation_v1.activity_last(p_owner text, p_event uuid, p_key text)
+RETURNS TABLE (id uuid, event_id uuid, occurred_at timestamptz, subject_id uuid, subject_ref text,
+    related_ids uuid[], actor jsonb, actor_user_id uuid, kind text, data jsonb, summary text,
+    notable boolean, coalesce_key text, visibility text, acl_principals uuid[], data_class text,
+    data_classes text[])
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_owner text := wrapt_foundation_v1._enter(p_owner);
+    o record;
+    a record;
+BEGIN
+    SELECT x.type, x.occurred_at, x.subject_id, x.actor, x.acl INTO o
+    FROM events.outbox x WHERE x.id = p_event;
+    IF NOT FOUND OR wrapt_foundation_v1._describes(v_owner, o.type, o.subject_id) IS NOT TRUE THEN
+        PERFORM wrapt_foundation_v1._refuse('describe this event');
+    END IF;
+    SELECT x.* INTO a FROM events.activity x
+    WHERE x.subject_id = o.subject_id AND x.coalesce_key = p_key
+        AND x.occurred_at <= o.occurred_at AND x.occurred_at > o.occurred_at - interval '5 minutes'
+    ORDER BY x.occurred_at DESC, x.id DESC LIMIT 1 FOR UPDATE;
+    IF NOT FOUND OR a.actor <> o.actor OR a.visibility <> o.acl->>'visibility'
+        OR wrapt_foundation_v1._sorted(a.acl_principals)
+            <> wrapt_foundation_v1._sorted(wrapt_foundation_v1._texts(o.acl->'principals')::uuid[])
+        OR a.data_class IS DISTINCT FROM o.acl->>'data_class'
+        OR wrapt_foundation_v1._classes(a.data_classes) <> wrapt_foundation_v1._acl_classes(o.acl)
+        -- A plugin merges only into lines of its own events.
+        OR NOT (wrapt_foundation_v1._trusted(v_owner) OR EXISTS (SELECT 1 FROM events.outbox p
+            WHERE p.id = a.event_id AND split_part(p.type, '.', 1) = split_part(o.type, '.', 1)))
+    THEN
+        RETURN;
+    END IF;
+    RETURN QUERY SELECT a.id, a.event_id, a.occurred_at, a.subject_id, a.subject_ref, a.related_ids,
+        a.actor, a.actor_user_id, a.kind, a.data, a.summary, a.notable, a.coalesce_key, a.visibility,
+        a.acl_principals, a.data_class, a.data_classes;
+END
+$$;
+
+-- Writes the history lines of an event, all of them in one call: [{"kind", "summary", "data",
+-- "related_ids", "notable", "coalesce_key", "into"}]. Who did it, when, to which record and who may
+-- read it comes from the event. `into` is a line of `activity_last` that this one replaces, with
+-- what both say. Returns one row per line written: its place in the list (from 0), its id and
+-- whether it is new. No row for an event that has its lines already, and for a line that names a
+-- record that is gone for good.
+CREATE FUNCTION wrapt_foundation_v1.activity_add(p_owner text, p_event uuid, p_lines jsonb)
+RETURNS TABLE (line integer, id uuid, created boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_owner text := wrapt_foundation_v1._enter(p_owner);
+    v_line jsonb;
+    v_related uuid[];
+    v_also uuid[];
+    o record;
+BEGIN
+    SELECT x.type, x.occurred_at, x.subject_id, x.subject_ref, x.actor, x.acl INTO o
+    FROM events.outbox x WHERE x.id = p_event;
+    IF NOT FOUND OR wrapt_foundation_v1._describes(v_owner, o.type, o.subject_id) IS NOT TRUE THEN
+        PERFORM wrapt_foundation_v1._refuse('describe this event');
+    END IF;
+    INSERT INTO events.processed_event (consumer, event_id) VALUES ('activity', p_event)
+    ON CONFLICT DO NOTHING;
+    IF NOT FOUND THEN
+        RETURN;
+    END IF;
+    v_also := wrapt_foundation_v1._texts(o.acl->'also_projects')::uuid[];
+    FOR v_line, line IN
+        SELECT l.value, l.ordinality - 1 FROM jsonb_array_elements(p_lines) WITH ORDINALITY l
+    LOOP
+        v_related := wrapt_foundation_v1._texts(NULLIF(v_line->'related_ids', 'null'))::uuid[];
+        CONTINUE WHEN EXISTS (SELECT 1 FROM events.activity_purged g
+            WHERE g.entity_id = ANY (v_related || o.subject_id));
+        id := (v_line->>'into')::uuid;
+        created := id IS NULL;
+        IF created THEN
+            id := wrapt_foundation_v1.next_id();
+            INSERT INTO events.activity (id, event_id, occurred_at, subject_id, subject_ref,
+                related_ids, actor, actor_user_id, kind, data, summary, notable, coalesce_key,
+                visibility, acl_principals, data_class, data_classes, project_id, acl_projects)
+            VALUES (activity_add.id, p_event, o.occurred_at, o.subject_id, o.subject_ref, v_related,
+                o.actor, (o.actor->>'user_id')::uuid, v_line->>'kind', v_line->'data',
+                v_line->>'summary', COALESCE((v_line->>'notable')::boolean, false),
+                v_line->>'coalesce_key', o.acl->>'visibility',
+                wrapt_foundation_v1._texts(o.acl->'principals')::uuid[], o.acl->>'data_class',
+                wrapt_foundation_v1._acl_classes(o.acl), (o.acl->>'project_id')::uuid,
+                -- An event about two records names the projects of both: a reader needs all.
+                CASE WHEN v_also <> '{}' THEN wrapt_foundation_v1._sorted(
+                    array_remove(v_also || (o.acl->>'project_id')::uuid, NULL)) END);
+        ELSE
+            IF NOT EXISTS (SELECT 1 FROM wrapt_foundation_v1.activity_last(
+                p_owner, p_event, v_line->>'coalesce_key') l WHERE l.id = activity_add.id) THEN
+                PERFORM wrapt_foundation_v1._refuse('merge into this line');
+            END IF;
+            UPDATE events.activity a SET data = v_line->'data', summary = v_line->>'summary',
+                notable = COALESCE((v_line->>'notable')::boolean, false), related_ids = v_related,
+                occurred_at = o.occurred_at, event_id = p_event
+            WHERE a.id = activity_add.id;
+        END IF;
+        RETURN NEXT;
+    END LOOP;
+END
+$$;
+
 -- ---- events of the graph ---------------------------------------------------------------------
 
 -- A record as an event names it.

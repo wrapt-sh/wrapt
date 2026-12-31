@@ -712,10 +712,47 @@ async fn domain_writes_records_an_event_of_an_unknown_type_without_parking_it() 
             .await
             .unwrap();
     assert_eq!((action.as_str(), event_id), (THING_HAPPENED, id.as_uuid()));
-    // The activity consumer of the same old binary parks it as unsupported.
+    // Its history line is up to the plugin the module belongs to.
     let out = run(&test, &old, "activity").await;
-    assert_eq!(out.parked, 1);
-    assert_eq!(dead(&test, "activity").await[0].0, "unsupported");
+    assert_eq!((out.handled, out.parked), (1, 0));
+    assert!(dead(&test, "activity").await.is_empty());
+    assert!(entries(&test).await.is_empty());
+    test.close().await.unwrap();
+}
+
+/// A plugin that is a program of its own has a consumer for its history: only its modules, and a
+/// line that another consumer wrote already is not written twice.
+#[tokio::test]
+async fn a_plugin_writes_the_history_of_its_own_modules() {
+    let test = TestDb::new().await.unwrap();
+    let server = registry(false, false, false, None);
+    let widget = emit_widget(&test, &server, "a", 0).await;
+    let plugin = Events::builder()
+        .without_platform_consumers()
+        .module(ModuleEvents {
+            schema: WIDGETS,
+            module: "widgets",
+            emitter: Emitter::Module,
+            events: vec![
+                EventSpec::new(WIDGET_CREATED)
+                    .version::<WidgetCreated>(1)
+                    .activity(),
+            ],
+            describer: Some(Arc::new(Widgets { merge: false })),
+        })
+        .consumer(wrapt_events::history_consumer(
+            "widgets.activity",
+            vec!["widgets"],
+        ))
+        .build()
+        .unwrap();
+    let out = run(&test, &plugin, "widgets.activity").await;
+    assert_eq!((out.handled, out.parked), (1, 0));
+    let all = entries(&test).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].event_id, widget.as_uuid());
+    run(&test, &server, "activity").await;
+    assert_eq!(entries(&test).await.len(), 1);
     test.close().await.unwrap();
 }
 
