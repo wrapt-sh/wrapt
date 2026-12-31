@@ -13,6 +13,7 @@ use axum::routing::{get, post};
 use http::{HeaderValue, Method, StatusCode};
 use serde::Serialize;
 use tower::ServiceExt as _;
+use tracing::Instrument as _;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
 use wrapt_events::{Events, EventsError};
@@ -24,11 +25,11 @@ use wrapt_plugin_link::wire::{self, Describe, Health, Purged, Resume, Retried, R
 use wrapt_plugin_link::wire::{SettingValue, ToolAnswer};
 use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
-use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler};
+use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
 
 use crate::builder::{Host, PurgeHandler};
 use crate::gate::{Gate, Work};
-use crate::replies::{Claim, Replies};
+use crate::replies::{Claim, Fingerprint, Kept, Replies};
 
 /// How long `pause` waits for writes, jobs and events that are under way.
 const PAUSE_PATIENCE: Duration = Duration::from_secs(8);
@@ -138,54 +139,62 @@ fn take_settings(plugin: &Served, values: Vec<SettingValue>) {
     plugin.host.settings.install(values.collect());
 }
 
-/// Runs `work` once per idempotency key; a repeat gets the first result.
+/// Runs `work` once per idempotency key; a repeat gets the first answer. The work goes on when
+/// nobody waits for it any more, so its answer is there for whoever asks again.
 async fn once(
     plugin: &Served,
-    cx: &Ctx,
+    cx: Ctx,
     key: Option<String>,
-    target: &str,
-    body: &[u8],
-    work: impl Future<Output = Response>,
+    call: Fingerprint,
+    work: impl Future<Output = Response> + Send + 'static,
 ) -> Response {
     let Some(key) = key else {
         return work.await;
     };
-    match plugin.replies.claim(cx, &key, target, body).await {
-        Ok(Claim::New) => {}
-        Ok(Claim::Done(status, body)) => return json_answer(status, body),
-        Ok(Claim::Running) => {
-            return refuse(
-                StatusCode::CONFLICT,
-                "idempotency_in_progress",
-                "The first attempt of this call still runs.",
-            );
+    let replies = plugin.replies.clone();
+    let done = async move {
+        match replies.claim(&cx, &key, &call).await {
+            Ok(Claim::New) => {}
+            Ok(Claim::Done(kept)) => return kept.answer(),
+            Ok(Claim::Running) => {
+                let mut response = refuse(
+                    StatusCode::CONFLICT,
+                    "idempotency_in_progress",
+                    "A request with this Idempotency-Key is still running; retry shortly.",
+                );
+                response
+                    .headers_mut()
+                    .insert(wire::REPEAT, HeaderValue::from_static(wire::RUNNING));
+                return response;
+            }
+            Ok(Claim::Other) => {
+                return refuse(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "idempotency_key_reused",
+                    "This Idempotency-Key was already used with a different request, or before \
+                     your rights changed.",
+                );
+            }
+            Err(error) => return no_database(&error),
         }
-        Ok(Claim::Other) => {
-            return refuse(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "idempotency_key_reused",
-                "This key belongs to another call.",
-            );
+        let (head, body) = work.await.into_parts();
+        let body = to_bytes(body, MAX_BODY).await.unwrap_or_default();
+        let kept = Kept::of(head.status, &head.headers, &body);
+        if let Err(error) = replies.finish(&cx, &key, kept.as_ref()).await {
+            tracing::error!(%error, "the answer to a call could not be kept for a repeat");
         }
-        Err(error) => return no_database(&error),
-    }
-    let (head, body) = work.await.into_parts();
-    let body = to_bytes(body, MAX_BODY).await.unwrap_or_default();
-    // A failure of the moment is not a result: the next attempt runs again.
-    let result = (!head.status.is_server_error()).then_some((head.status, body.as_ref()));
-    if let Err(error) = plugin.replies.finish(cx, &key, result).await {
-        tracing::error!(%error, "the result of a call could not be kept for a repeat");
-    }
-    Response::from_parts(head, Body::from(body))
-}
-
-fn json_answer(status: StatusCode, body: Bytes) -> Response {
-    (
-        status,
-        [(http::header::CONTENT_TYPE, "application/json")],
-        body,
-    )
-        .into_response()
+        Response::from_parts(head, Body::from(body))
+    };
+    tokio::spawn(done.in_current_span())
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!(%error, "a call ended early");
+            refuse(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "An unexpected error occurred.",
+            )
+        })
 }
 
 /// Why a call is refused before it begins.
@@ -222,7 +231,7 @@ async fn tool(
     body: Bytes,
 ) -> Result<Response, Refused> {
     let cx = context(&who, &plugin.host.clock)?;
-    let _known = plugin.host.core.hold(&who);
+    let known = plugin.host.core.hold(&who);
     let call: wire::ToolCall = input(&body)?;
     let Some(spec) = plugin.tools.get(&call.tool) else {
         return Err(Refused(
@@ -236,17 +245,17 @@ async fn tool(
     } else {
         Work::Write
     };
-    let _busy = match plugin.gate.enter(work) {
+    let busy = match plugin.gate.enter(work) {
         Ok(busy) => busy,
         Err(mode) => return Ok(unavailable(mode)),
     };
-    let run = async {
-        let answer = (spec.handler)(ToolCall {
-            cx: cx.clone(),
-            args: call.args,
-        })
-        .await;
-        match answer {
+    let answer = (spec.handler)(ToolCall {
+        cx: cx.clone(),
+        args: call.args,
+    });
+    let run = async move {
+        let _until_done = (known, busy);
+        match answer.await {
             Ok(output) => Json(ToolAnswer::Ok(output.value)).into_response(),
             // The status tells `once` whether another attempt makes sense.
             Err(error) => (
@@ -263,7 +272,8 @@ async fn tool(
                 .into_response(),
         }
     };
-    Ok(once(&plugin, &cx, key, "tool", &body, run).await)
+    let call = Fingerprint::of(&[b"tool", &body]);
+    Ok(once(&plugin, cx, key, call, run).await)
 }
 
 /// Only Wrapt itself asks for privacy work and purges.
@@ -316,7 +326,20 @@ async fn privacy(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Re
     Ok(match call.operation {
         Operation::Find(who) => answer(handler.find(&cx, &who).await),
         Operation::Export(who) => answer(handler.export(&cx, &who).await),
-        Operation::Erase(who, mode) => answer(handler.erase(&cx, &who, mode).await),
+        Operation::Erase(who, mode) => {
+            let report = handler.erase(&cx, &who, mode).await;
+            // The answers that are kept for repeats go with the person.
+            if report.is_ok()
+                && let Ok(redactor) = Redactor::new(&who)
+                && let Err(error) = plugin
+                    .replies
+                    .erase(&cx.ctx, &redactor.like_patterns())
+                    .await
+            {
+                return Ok(no_database(&error));
+            }
+            answer(report)
+        }
         Operation::Expire(cutoffs) => answer(handler.expire(&cx, &cutoffs).await),
     })
 }
@@ -372,17 +395,46 @@ async fn retry(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Resp
 }
 
 /// A public route, forwarded by Wrapt after its own checks.
-async fn public(State(plugin): Plugin, who: Option<CallerOf>, mut request: Request) -> Response {
+async fn public(
+    State(plugin): Plugin,
+    who: Option<CallerOf>,
+    IdempotencyKey(key): IdempotencyKey,
+    mut request: Request,
+) -> Response {
     let work = if matches!(*request.method(), Method::GET | Method::HEAD) {
         Work::Read
     } else {
         Work::Write
     };
-    let _busy = match plugin.gate.enter(work) {
+    let busy = match plugin.gate.enter(work) {
         Ok(busy) => busy,
         Err(mode) => return unavailable(mode),
     };
-    let _known = who.as_ref().map(|who| plugin.host.core.hold(who));
+    let known = who.as_ref().map(|who| plugin.host.core.hold(who));
+    let (cx, call) = {
+        let (parts, body) = request.into_parts();
+        // The guard has read it before.
+        let body = to_bytes(body, MAX_BODY).await.unwrap_or_default();
+        let rights = who
+            .as_ref()
+            .and_then(|who| who.caller.credential.as_ref())
+            .map_or(&b""[..], |c| c.fingerprint.as_bytes());
+        let call = Fingerprint::of(&[
+            parts.method.as_str().as_bytes(),
+            parts.uri.to_string().as_bytes(),
+            &body,
+            rights,
+        ]);
+        request = Request::from_parts(parts, Body::from(body));
+        let cx = match &who {
+            Some(who) => context(who, &plugin.host.clock),
+            None => Ok(Ctx::system("plugin.call", plugin.host.clock.clone())),
+        };
+        match cx {
+            Ok(cx) => (cx, call),
+            Err(refused) => return refused.into_response(),
+        }
+    };
     let authentication = match who {
         None => Authentication::Anonymous,
         Some(who) => {
@@ -393,10 +445,15 @@ async fn public(State(plugin): Plugin, who: Option<CallerOf>, mut request: Reque
         }
     };
     request.extensions_mut().insert(authentication);
-    match plugin.public.clone().oneshot(request).await {
-        Ok(response) => for_repeats(response),
-        Err(never) => match never {},
-    }
+    let answer = plugin.public.clone().oneshot(request);
+    let run = async move {
+        let _until_done = (known, busy);
+        match answer.await {
+            Ok(response) => for_repeats(response),
+            Err(never) => match never {},
+        }
+    };
+    once(&plugin, cx, key, call, run).await
 }
 
 /// Tells Wrapt what a handler said about a repeat of its request.

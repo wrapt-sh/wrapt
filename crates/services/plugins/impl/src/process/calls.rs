@@ -8,18 +8,18 @@ use std::time::Duration;
 use async_trait::async_trait;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderName, header};
+use axum::http::{HeaderMap, HeaderName, Method, header};
 use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wrapt_authz::{WriteDecision, agent_write_policy};
 use wrapt_core::principal::{Scope, ScopeLevel};
 use wrapt_core::{Ctx, ErrorCode};
-use wrapt_http::idempotency::OmitStoredBody;
-use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources};
+use wrapt_http::idempotency::{KeptAnswer, NotAdmitted, OmitStoredBody};
+use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources, is_read_class};
 use wrapt_mcp_api::{Access, ProxyCall, ProxyResult, ProxyTool, ToolError, Toolset};
 use wrapt_plugin_link::wire::{self, PLUGIN, Period, ToolAnswer};
-use wrapt_plugin_link::{Call, Caller, LinkError, MAX_BODY};
+use wrapt_plugin_link::{Answer, Call, Caller, LinkError, MAX_BODY};
 use wrapt_plugin_sdk::manifest::ToolAccess;
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{
@@ -36,6 +36,11 @@ use crate::service_tier::tools::required_of;
 const PATIENCE: Duration = Duration::from_secs(3);
 /// How long a second try of an event may take, with the pauses between its attempts.
 const RETRY: Duration = Duration::from_secs(60);
+/// How long the server asks again when the answer to a call that writes gets lost. A program that
+/// stopped is back within seconds, and the server ends a request after ten.
+const REPEAT: Duration = Duration::from_secs(8);
+/// The pause before it asks again.
+const REPEAT_PAUSE: Duration = Duration::from_millis(200);
 /// How long one privacy operation may take.
 const PRIVACY: Duration = Duration::from_secs(120);
 
@@ -80,6 +85,7 @@ fn passes(name: &HeaderName) -> bool {
             | "content-security-policy"
             | wire::RECORDS
             | wire::SHOWN_ONCE
+            | wire::REPEAT
     )
 }
 
@@ -154,6 +160,57 @@ impl Programs {
     fn seal(&self, live: &Live, caller: &Caller) -> String {
         live.sealer.seal(caller, self.0.deps.clock.now())
     }
+
+    /// Asks the program of plugin `id`. The answer to a `call` with an idempotency key can get lost
+    /// after the plugin did its work, when the program stops in that moment. The plugin keeps every
+    /// answer, so the same call is sent again until its answer comes: that changes nothing a second
+    /// time. Also answers whether it was sent more than once.
+    async fn ask(
+        &self,
+        id: &str,
+        caller: Option<&Caller>,
+        call: &Call<'_>,
+    ) -> Result<(Answer, bool), CallError> {
+        let end = tokio::time::Instant::now() + REPEAT;
+        let mut again = false;
+        loop {
+            let asked = async {
+                let live = self.running(id).await?;
+                let sealed = caller.map(|c| self.seal(&live, c));
+                let mut call = call.clone();
+                call.caller = sealed.as_deref();
+                Ok(live.link.send(call).await?)
+            }
+            .await;
+            let no_answer = match &asked {
+                Ok(answer) => repeat_of(answer) == Some(wire::RUNNING),
+                Err(CallError::Link(e)) => matches!(
+                    e,
+                    LinkError::Broken(_) | LinkError::NotSigned | LinkError::Unreachable(_)
+                ),
+                // It is starting again.
+                Err(CallError::NotRunning) => again,
+            };
+            if call.idempotency.is_none()
+                || !no_answer
+                || tokio::time::Instant::now() + REPEAT_PAUSE > end
+            {
+                return asked.map(|answer| (answer, again));
+            }
+            again = true;
+            tokio::time::sleep(REPEAT_PAUSE).await;
+        }
+    }
+}
+
+/// What the answer says about a repeated call.
+fn repeat_of(answer: &Answer) -> Option<&str> {
+    answer.headers.get(wire::REPEAT)?.to_str().ok()
+}
+
+/// Whether a call was done before and nothing but the status of its answer is left.
+fn only_status_kept(answer: &Answer) -> bool {
+    repeat_of(answer) == Some(wire::FIRST) && answer.headers.contains_key(wire::SHOWN_ONCE)
 }
 
 /// Passes a request on to the plugin that owns its path. The server has already checked the
@@ -173,10 +230,6 @@ pub async fn forward_routes(programs: &Programs, request: Request) -> PluginCall
 }
 
 async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Response, ApiError> {
-    let live = programs
-        .running(id)
-        .await
-        .map_err(|e| unreachable(id, &e))?;
     let who = match request.extensions().get::<Authentication>() {
         Some(Authentication::Authenticated(who)) => Some(who.clone()),
         _ => None,
@@ -185,7 +238,6 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
         .as_ref()
         .zip(request.extensions().get::<RequestInfo>())
         .map(|(who, info)| Caller::of_request(who, info.request_id));
-    let sealed = caller.as_ref().map(|c| programs.seal(&live, c));
     let (parts, body) = request.into_parts();
     let body = axum::body::to_bytes(body, MAX_BODY)
         .await
@@ -200,27 +252,44 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
             headers.insert(name, value.clone());
         }
     }
-    // The key of one person's request must not answer another's.
-    let key = (!parts.method.is_safe()).then(|| {
-        let own = parts
-            .headers
-            .get("idempotency-key")
+    // Every write has a key. The sender's own counts where the server minds it, too, and one
+    // person's key must not answer another's.
+    let key = (!is_read_class(&parts.method, parts.uri.path())).then(|| {
+        let own = matches!(parts.method, Method::POST | Method::PATCH)
+            .then(|| parts.headers.get("idempotency-key"))
+            .flatten()
             .and_then(|v| v.to_str().ok());
         match (own, &who) {
             (Some(key), Some(who)) => format!("{}:{key}", who.credential_id),
             _ => uuid::Uuid::new_v4().to_string(),
         }
     });
-    let mut call = Call::new(parts.method, &target).caller(sealed.as_deref());
+    let mut call = Call::new(parts.method, &target);
     call.idempotency = key.as_deref();
     call.headers = headers;
     call.body = body;
-    let answer = live.link.send(call).await.map_err(|e| {
-        let e = CallError::from(e);
-        unreachable(id, &e)
-    })?;
+    let (answer, again) = programs
+        .ask(id, caller.as_ref(), &call)
+        .await
+        .map_err(|e| unreachable(id, &e))?;
+    if only_status_kept(&answer) {
+        return Err(ApiError::from_code(ErrorCode::Conflict)
+            .with_detail(
+                "The original request completed; its response was not kept. Read the resource \
+                 instead.",
+            )
+            .with_extension("completed_status", answer.status.as_u16()));
+    }
+    let repeat = repeat_of(&answer).map(str::to_owned);
     let mut response = Response::new(Body::from(answer.body));
     *response.status_mut() = answer.status;
+    match repeat.as_deref() {
+        // Not a result: the sender may ask again with this key.
+        Some(wire::RUNNING) => drop(response.extensions_mut().insert(NotAdmitted)),
+        // The answer to an earlier request, whose sender never got it.
+        Some(wire::FIRST) if !again => drop(response.extensions_mut().insert(KeptAnswer)),
+        _ => {}
+    }
     if let Some(ids) = answer.headers.get(wire::RECORDS) {
         let ids = ids.to_str().unwrap_or_default().split(',');
         // An id that cannot be read counts as none: then the answer is not given a second time.
@@ -342,23 +411,29 @@ impl ProcessTools {
             ToolError::new(ErrorCode::ServiceUnavailable, "the plugin is not available")
                 .with_hint("try again in a moment")
         };
-        let live = self.0.running(&tool.plugin).await.map_err(unavailable)?;
-        let sealed = self.0.seal(&live, &Caller::of(&call.cx));
         let input = wire::ToolCall {
             tool: tool.name.clone(),
             args: call.args,
         };
         let path = format!("{PLUGIN}/tool");
         let key = uuid::Uuid::new_v4().to_string();
-        let answer = live
-            .link
-            .send(
-                Call::post(&path, &input)
-                    .caller(Some(&sealed))
-                    .idempotency(&key),
-            )
+        let mut asked = Call::post(&path, &input);
+        if tool.access != Access::Read {
+            asked.idempotency = Some(&key);
+        }
+        let caller = Caller::of(&call.cx);
+        let (answer, _) = self
+            .0
+            .ask(&tool.plugin, Some(&caller), &asked)
             .await
-            .map_err(|e| unavailable(e.into()))?;
+            .map_err(unavailable)?;
+        if only_status_kept(&answer) {
+            return Err(ToolError::new(
+                ErrorCode::Conflict,
+                "this is done, but its result got lost",
+            )
+            .with_hint("read the record instead of calling the tool again"));
+        }
         // An error the plugin names travels with a 503 when a repeat may help.
         match serde_json::from_slice::<ToolAnswer>(&answer.body) {
             Ok(ToolAnswer::Ok(value)) => Ok(ProxyResult::Forwarded {

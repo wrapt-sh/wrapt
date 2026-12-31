@@ -18,6 +18,14 @@ pub const RECORDS: &str = "x-wrapt-records";
 /// On the answer of a public route: Wrapt must not keep the body, because it holds a secret that is
 /// shown once.
 pub const SHOWN_ONCE: &str = "x-wrapt-shown-once";
+/// On the answer to a call with an idempotency key that the plugin has seen before: [`FIRST`] or
+/// [`RUNNING`].
+pub const REPEAT: &str = "x-wrapt-repeat";
+/// The plugin did not work again: this is the answer of the first call. With [`SHOWN_ONCE`] only its
+/// status is left.
+pub const FIRST: &str = "first";
+/// The first call with this key still runs, or its program ended before it was done.
+pub const RUNNING: &str = "running";
 
 /// Everything a plugin registers, as it answers `describe`. Wrapt keeps the last answer, so it
 /// knows this while the program is not running.

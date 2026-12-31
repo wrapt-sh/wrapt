@@ -20,6 +20,7 @@ use wrapt_plugin_link::Mode;
 use crate::builder::Host;
 use crate::core::{ActorError, Core};
 use crate::gate::{Gate, Work};
+use crate::replies::{Replies, TIDY};
 
 /// How long a job waits that was claimed in the moment the plugin was paused or switched off.
 const AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
@@ -42,7 +43,10 @@ impl JobHandler for Gated {
     }
 }
 
-/// Asks Wrapt before every attempt what the job's actor may do now.
+/// Asks Wrapt before every attempt what the job's actor may do now. An event is another matter: it
+/// tells what has happened, and a consumer acts as the plugin, also when who did it has left. What
+/// a consumer does in the name of a person goes through [`Core::resolve`], which it has as
+/// [`Host::core`].
 struct Asks(Core);
 
 impl ActorGuard for Asks {
@@ -66,6 +70,7 @@ pub(crate) async fn run(
     jobs: Jobs,
     events: Events,
     gate: Gate,
+    replies: Replies,
     stop: CancellationToken,
 ) {
     // A program starts paused, and gets its rights on jobs and events before it is let go.
@@ -76,6 +81,20 @@ pub(crate) async fn run(
     }
     let cx = |label: &str| Ctx::system(label, host.clock.clone());
     let mut tasks = JoinSet::new();
+    {
+        let (gate, stop, clock) = (gate.clone(), stop.clone(), host.clock.clone());
+        tasks.spawn(async move {
+            while tokio::time::timeout(TIDY, stop.cancelled()).await.is_err() {
+                let Ok(_busy) = gate.enter(Work::Care) else {
+                    continue;
+                };
+                let cx = Ctx::system("plugin.replies", clock.clone());
+                if let Err(error) = replies.tidy(&cx).await {
+                    tracing::error!(%error, "old answers could not be deleted");
+                }
+            }
+        });
+    }
     let job_wakes = JobWakes::new();
     let wakes = ConsumerWakes::new().with_jobs(job_wakes.clone());
     let consumers: Vec<String> = events

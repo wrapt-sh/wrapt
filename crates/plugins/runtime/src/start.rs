@@ -357,7 +357,10 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     let stop = CancellationToken::new();
     let working = tokio::spawn({
         let (served, gate, stop) = (served.clone(), gate.clone(), stop.clone());
-        async move { work::run(&served.host, queue, consuming, gate, stop).await }
+        async move {
+            let replies = served.replies.clone();
+            work::run(&served.host, queue, consuming, gate, replies, stop).await;
+        }
     });
     let router = serve::router(served, guard);
     tokio::select! {
