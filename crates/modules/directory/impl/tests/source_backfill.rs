@@ -213,7 +213,6 @@ impl Api {
                 w.events.clone(),
                 None,
             )),
-            events: w.events.clone(),
             graph: None,
             projects: None,
             backfills: wired,

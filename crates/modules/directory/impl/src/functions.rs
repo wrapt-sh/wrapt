@@ -103,6 +103,10 @@ fn failed(error: sqlx::Error) -> DirectoryError {
         match e.code() {
             FAILED => Some(DirectoryError::Internal(detail)),
             REFUSED => Some(DirectoryError::Refused(detail)),
+            // The platform's functions (`wrapt_foundation_v1`).
+            "WP404" => Some(DirectoryError::Internal("not_found".to_owned())),
+            "WP409" => Some(DirectoryError::Internal("conflict".to_owned())),
+            "WP422" => Some(DirectoryError::Internal("validation_failed".to_owned())),
             _ => None,
         }
     });

@@ -147,12 +147,8 @@ async fn get(fx: &Fx, knows: &[Uuid], reference: &str) -> (Value, Vec<(String, V
         extensions: Arc::new(Installed),
         sections: vec![provider("alpha"), provider("beta"), provider("gamma")],
         merges: Arc::new(wrapt_directory::DirectoryMerger::new(
-            db,
-            graph,
-            events.clone(),
-            None,
+            db, graph, events, None,
         )),
-        events,
         graph: None,
         projects: None,
         backfills: Arc::default(),

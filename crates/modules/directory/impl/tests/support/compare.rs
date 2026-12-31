@@ -125,6 +125,11 @@ fn places(events: &[Value]) -> (Vec<String>, Vec<String>) {
     (out, orders.collect())
 }
 
+/// `text` without the ids that no test chose.
+pub fn without_ids(text: &str) -> String {
+    replaced(text, |_| "<id>".to_owned())
+}
+
 fn moments(value: Value) -> Value {
     match value {
         Value::String(text) => Value::String(moment(text)),

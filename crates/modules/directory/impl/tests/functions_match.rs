@@ -6,27 +6,31 @@
 
 mod support;
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 use support::Fx;
-use support::compare::{Rng, assert_same, dump};
+use support::compare::{Rng, assert_same, dump, without_ids};
+use support::sources::{self, Installed, Ledger};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::id::{CorrelationId, UserId};
 use wrapt_core::principal::{DataClass, Principal, PrincipalKind, Role};
 use wrapt_core::time::{Clock, Timestamp};
-use wrapt_directory::{DirectoryMerger, DirectoryWriter};
+use wrapt_directory::{DirectoryMerger, DirectoryWriter, ResolverConfig};
 use wrapt_directory_api::{
-    AccountUpsert, AssertIdentifier, AssertRelation, AssertionMethod, ClaimRecord, DirectoryError,
-    DirectoryMerges, DirectoryWrites, DomainRule, DomainRuleKind, EntityKind, IdentifierKind,
-    MatchOverride, MergeChoices, MergeEntities, MergeMirror, MergeSide, OrganizationStatus,
+    AccountUpsert, AssertIdentifier, AssertRelation, AssertionMethod, ClaimRecord, CreationPolicy,
+    DirectoryError, DirectoryMerges, DirectoryWrites, DomainRule, DomainRuleKind,
+    EnsureOrganization, EnsurePerson, EntityKind, IdentifierKind, MatchOverride, MergeChoices,
+    MergeEntities, MergeMirror, MergeSide, OrganizationLink, OrganizationStatus,
     OrganizationUpsert, PersonStatus, PersonUpsert, PlaceIdentifier, RegisterEntity, RelationKind,
-    RetractIdentifier, RetractRelation, RuleSet, SourceKind, StandardColumns, Visibility,
+    RetractIdentifier, RetractRelation, RuleSet, SourceArrival, SourceKind, StandardColumns,
+    Visibility,
 };
 use wrapt_events::Events;
 use wrapt_graph::{Graph, GraphRegistry, OutboxSink};
-use wrapt_plugin_sdk::directory::ProvidesDirectory;
+use wrapt_plugin_sdk::directory::{CreationSource, ProvidesDirectory};
 use wrapt_testkit::manual_clock;
 
 const PEOPLE: u64 = 7;
@@ -61,6 +65,8 @@ struct Side {
     other: DirectoryWriter,
     merger: DirectoryMerger,
     admin: Ctx,
+    /// Whether the plugin `fxdep` is on.
+    installed: Installed,
 }
 
 /// What the plugin `fxdep` adds to the Directory.
@@ -80,6 +86,7 @@ fn declared() -> ProvidesDirectory {
             {"key": "fxdep.size", "entity": "organization", "label": "Size", "type": "number"},
             {"key": "fxdep.tier", "entity": "account", "label": "Tier", "type": "text"},
         ],
+        "sources": sources::declared().sources,
     }))
     .unwrap()
 }
@@ -116,10 +123,22 @@ impl Side {
             Arc::new(OutboxSink::new(events.clone())),
         );
         graph.sync_registry(fx.test.db(), &fx.cx).await.unwrap();
+        // An address of the tests that belongs to an erased person.
+        let erased = Ledger(Arc::new(Mutex::new(vec!["p7@alpha.example".to_owned()])));
+        let config = ResolverConfig {
+            access_module: "crm".to_owned(),
+            instance_project: Uuid::nil(),
+            workspace_domains: vec!["d6.example".to_owned()],
+            erased: vec![Arc::new(erased)],
+            creation_erased: Vec::new(),
+        };
+        let installed = Installed(Arc::new(AtomicBool::new(true)));
         let wired = |plugin: &str| {
             let writer = Fx::writer(plugin)
                 .with_graph(graph.clone())
-                .with_events(events.clone());
+                .with_events(events.clone())
+                .with_resolver(config.clone())
+                .with_plugins(Arc::new(installed.clone()));
             if before {
                 writer.before_functions()
             } else {
@@ -137,11 +156,27 @@ impl Side {
                 merger
             },
             admin,
+            installed,
             second_project,
             fx,
         };
         side.other_records().await;
+        for source in sources::declared().sources {
+            side.switch(&source, true).await;
+        }
         side
+    }
+
+    async fn switch(&self, source: &CreationSource, on: bool) {
+        self.sql(&format!(
+            "INSERT INTO directory.creation_source (id, enabled, statement_version, changed_by, changed_at) \
+             VALUES ('{}', {on}, '{}', '{}', '{}') ON CONFLICT (id) DO UPDATE SET enabled = {on}",
+            source.id,
+            source.statement_version(),
+            self.fx.user,
+            at(3),
+        ))
+        .await;
     }
 
     async fn sql(&self, sql: &str) {
@@ -373,13 +408,13 @@ impl Side {
         let task = id(3, rng.below(3) + 1);
         let project = self.fx.project;
         let user = self.fx.user;
-        let kind = rng.below(9);
+        let kind = rng.below(12);
         let person = match self.stated("email", rng).await {
-            Some(id) if kind < 2 => id,
+            Some((id, _)) if kind < 2 => id,
             _ => person,
         };
         let organization = match self.stated("domain", rng).await {
-            Some(id) if kind == 2 => id,
+            Some((id, _)) if kind == 2 => id,
             _ => organization,
         };
         let statement = match kind {
@@ -432,8 +467,17 @@ impl Side {
                 if rng.one_in(4) { "manual" } else { "directory" },
             ),
             7 => "UPDATE directory.purge_fence SET purging_since = now()".to_owned(),
-            _ => "UPDATE directory.sync_state SET last_drift_full_at = now(), last_drift_count = 1"
+            8 => "UPDATE directory.sync_state SET last_drift_full_at = now(), last_drift_count = 1"
                 .to_owned(),
+            9 => {
+                self.installed.0.store(!rng.one_in(4), Ordering::SeqCst);
+                return "surroundings".to_owned();
+            }
+            _ => {
+                let source = sources::declared().sources.remove(rng.index(2));
+                self.switch(&source, !rng.one_in(4)).await;
+                return "surroundings".to_owned();
+            }
         };
         self.sql(&statement).await;
         "surroundings".to_owned()
@@ -473,6 +517,9 @@ impl Side {
         }
         if rng.one_in(6) {
             return self.write_own(tx, rng).await;
+        }
+        if rng.one_in(6) {
+            return self.ensure(tx, rng).await;
         }
         match rng.below(46) {
             0 => {
@@ -711,18 +758,18 @@ impl Side {
         }
     }
 
-    /// A record that has an identifier of `kind`.
-    async fn stated(&self, kind: &str, rng: &mut Rng) -> Option<Uuid> {
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT DISTINCT entity_id FROM directory.identifier \
-             WHERE kind = $1 AND valid_to IS NULL ORDER BY 1",
+    /// An identifier of `kind`: the record that has it, and its value.
+    async fn stated(&self, kind: &str, rng: &mut Rng) -> Option<(Uuid, String)> {
+        let found: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT entity_id, value_norm FROM directory.identifier \
+             WHERE kind = $1 AND valid_to IS NULL ORDER BY value_norm, project_id",
         )
         .bind(kind)
         .fetch_all(self.fx.test.admin())
         .await
         .unwrap();
-        let place = rng.index(ids.len().max(1));
-        ids.get(place).copied()
+        let place = rng.index(found.len().max(1));
+        found.get(place).cloned()
     }
 
     /// An address or a domain of a record a source made, which the CRM may claim.
@@ -857,6 +904,84 @@ impl Side {
         }
     }
 
+    /// A person or an organization that a source or a rule met.
+    async fn ensure(&self, tx: &mut wrapt_db::Tx, rng: &mut Rng) -> Result<String, DirectoryError> {
+        let arrival = match rng.below(4) {
+            0 => SourceArrival::Backfill,
+            1 => SourceArrival::At(at(0)),
+            _ => SourceArrival::At(at(9)),
+        };
+        let evidence = json!({"seen": rng.below(3)});
+        if rng.one_in(3) {
+            let hint = if rng.one_in(3) {
+                format!("somebody@d{}.example", rng.below(8))
+            } else {
+                format!("https://www.d{}.example/x", rng.below(8))
+            };
+            let request = EnsureOrganization {
+                project: self.fx.project,
+                hint,
+                name: if rng.one_in(3) {
+                    String::new()
+                } else {
+                    "Payer".to_owned()
+                },
+                source: sources::PAYERS.to_owned(),
+                arrival,
+                evidence,
+            };
+            let done = self.other.ensure_organization(tx, &request).await?;
+            let number = done.organization.map(|o| (o.number, o.name));
+            return Ok(format!(
+                "ensure_organization: {} {number:?} {:?}",
+                done.created, done.rule
+            ));
+        }
+        let from_source = rng.one_in(2);
+        let known = self.stated("email", rng).await;
+        let request = EnsurePerson {
+            project: self.fx.project,
+            email: match rng.below(12) {
+                0 => "no address".to_owned(),
+                1..=4 if known.is_some() => known.unwrap().1,
+                1..=6 => format!("Guest{}@d{}.example", rng.below(6), rng.below(8)),
+                n => format!(
+                    "p{}{}@Alpha.example",
+                    n - 3,
+                    if rng.one_in(3) { "+tag" } else { "" }
+                ),
+            },
+            display_name: rng.one_in(2).then(|| " Ada Example ".to_owned()),
+            policy: match rng.below(3) {
+                _ if from_source => CreationPolicy::IfSourceEnabled {
+                    source: sources::VISITORS.to_owned(),
+                    arrival,
+                    evidence,
+                },
+                0 => CreationPolicy::Never,
+                1 => CreationPolicy::IfOrgKnown,
+                _ => CreationPolicy::Always,
+            },
+            method: Self::method(rng),
+            organization: match rng.below(6) {
+                0 => OrganizationLink::None,
+                1 => match self.stated("domain", rng).await {
+                    Some((id, _)) => OrganizationLink::Forced(id),
+                    None => OrganizationLink::None,
+                },
+                _ => OrganizationLink::ByDomain,
+            },
+        };
+        let writer = if from_source || rng.one_in(2) {
+            &self.other
+        } else {
+            &self.crm
+        };
+        let done = writer.ensure_person(tx, &request).await?;
+        let person = done.person.map(|p| (p.number, p.created));
+        Ok(format!("ensure_person: {person:?} {:?}", done.rule))
+    }
+
     /// A merge an administrator makes, or the undo of one, in a transaction of its own.
     async fn administer(&self, rng: &mut Rng) -> String {
         let records: Vec<Uuid> = sqlx::query_scalar(
@@ -986,6 +1111,7 @@ async fn compare(seed: u64, steps: u64) {
         let last = dump(now.fx.test.admin(), WRITTEN).await;
         let mut own = rng.clone();
         let (a, b) = tokio::join!(before.step(&mut own, step), now.step(&mut rng, step));
+        let (a, b) = (without_ids(&a), without_ids(&b));
         trace.push(format!("{step}: {a}"));
         let context = || format!("seed {seed}\n{}", trace.join("\n"));
         assert_eq!(a, b, "the callers got different answers\n{}", context());

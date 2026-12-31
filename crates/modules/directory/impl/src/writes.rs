@@ -213,6 +213,8 @@ pub(crate) struct Who<'a> {
     pub(crate) actor: Option<Uuid>,
     /// Whether events are wired (a statement skips the lookups for a draft nobody will emit).
     pub(crate) emit: bool,
+    /// See [`DirectoryWriter::before_functions`].
+    pub(crate) before: bool,
     /// The drafts, each with the contacts it is about.
     out: Mutex<Vec<(EventDraft, Vec<Uuid>)>>,
     touched: Mutex<BTreeSet<Uuid>>,
@@ -224,6 +226,7 @@ impl<'a> Who<'a> {
             source,
             actor,
             emit,
+            before: false,
             out: Mutex::new(Vec::new()),
             touched: Mutex::new(BTreeSet::new()),
         }
@@ -281,6 +284,20 @@ impl<'a> Who<'a> {
     }
 }
 
+/// `RegisterEntity` as the functions read it.
+pub(crate) fn entity_json(entity: &RegisterEntity) -> serde_json::Value {
+    serde_json::json!({
+        "id": entity.id,
+        "kind": entity.kind,
+        "title": entity.title,
+        "chip_state": entity.chip_state,
+        "project_id": entity.project_id,
+        "visibility": entity.visibility,
+        "acl_principals": entity.acl_principals,
+        "data_class": entity.data_class.map(DataClass::as_str),
+    })
+}
+
 /// The key of a new person or organization.
 fn key_of(kind: EntityKind, number: i64) -> Result<HumanKey, DirectoryError> {
     let prefix = match kind {
@@ -331,11 +348,12 @@ macro_rules! scoped {
         let outer = tx_of($any)?;
         outer
             .delegated(&$self.delegation, async |$tx: &mut Tx| -> Result<_, Fail> {
-                let $who = Who::new(
+                let mut $who = Who::new(
                     $self.delegation.dependent(),
                     $tx.actor().map(|a| a.user_id().as_uuid()),
                     $self.events.is_some(),
                 );
+                $who.before = $self.before;
                 let value = {
                     let $c: &mut PgConnection = &mut **$tx;
                     if $fenced {
@@ -489,16 +507,7 @@ impl DirectoryWrites for DirectoryWriter {
                 self,
                 tx_of(tx)?,
                 "SELECT directory_api_v1.register_entity($1, $2)",
-                json!({
-                    "id": entity.id,
-                    "kind": entity.kind,
-                    "title": entity.title,
-                    "chip_state": entity.chip_state,
-                    "project_id": entity.project_id,
-                    "visibility": entity.visibility,
-                    "acl_principals": entity.acl_principals,
-                    "data_class": entity.data_class.map(DataClass::as_str),
-                }),
+                entity_json(entity)
             )?;
             return key_of(entity.kind, number).map(|key| RegisteredEntity { key });
         }
@@ -592,6 +601,15 @@ impl DirectoryWrites for DirectoryWriter {
             .ok_or_else(|| {
                 DirectoryError::Invalid("the plugin declares no such creation source".to_owned())
             })?;
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.source_on_since($1, $2, $3)",
+                &source.id,
+                source.statement_version()
+            );
+        }
         scoped!(self, tx, false, |c, _who| crate::creation::on_since(
             c, source
         )

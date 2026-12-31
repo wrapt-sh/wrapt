@@ -15,7 +15,7 @@ LANGUAGE sql IMMUTABLE AS $$
     SELECT CASE
         WHEN p_state IN ('40001', '40P01') THEN directory_api_v1._error('transient', p_state)
         WHEN p_state = 'WD001' THEN directory_api_v1._error('internal', p_detail)
-        WHEN p_state = '23505' THEN directory_api_v1._error('internal', 'conflict')
+        WHEN p_state IN ('23505', 'WP409') THEN directory_api_v1._error('internal', 'conflict')
         ELSE directory_api_v1._error('internal', 'internal') END
 $$;
 
@@ -196,7 +196,7 @@ BEGIN
         ELSIF FOUND THEN
             PERFORM directory_api_v1._close_own(p_who, v_row, v_entity, v_kind);
         END IF;
-        v_row := directory_api_v1._new_id();
+        v_row := wrapt_foundation_v1.next_id();
         INSERT INTO directory.identifier (id, project_id, kind, value_norm, entity_id, is_primary)
         VALUES (v_row, v_project, v_kind, v_value, v_to, false)
         ON CONFLICT (project_id, kind, value_norm) WHERE valid_to IS NULL DO NOTHING;
@@ -441,6 +441,25 @@ $$;
 --
 -- A statement a creation source made carries `creation_source` in its evidence.
 
+-- Since when a creation source of the plugin creates records; null while it is off. A switch-off
+-- waits for the caller's transaction, and one that begins after it sees the source off.
+CREATE FUNCTION directory_api_v1.source_on_since(p_cx jsonb, p_source text, p_version text)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_who directory_api_v1.writer;
+    v_since timestamptz;
+BEGIN
+    v_who := directory_api_v1._begin(p_cx);
+    IF NOT directory_api_v1._own(v_who, p_source) THEN
+        RETURN directory_api_v1._error('invalid', 'the plugin declares no such creation source');
+    END IF;
+    SELECT changed_at INTO v_since FROM directory.creation_source
+    WHERE id = p_source AND enabled AND statement_version = p_version FOR SHARE;
+    RETURN directory_api_v1._ok(to_jsonb(v_since));
+END
+$$;
+
 -- A page of the addresses that the plugin's creation sources stated (`SourceStatement`).
 CREATE FUNCTION directory_api_v1.source_statements_after(p_cx jsonb, p_after uuid, p_limit bigint)
 RETURNS jsonb
@@ -649,89 +668,17 @@ LANGUAGE sql IMMUTABLE AS $$
         'reason', p_reason))
 $$;
 
--- Reverses a merge of two graph entities from what `_graph_merge` returned. Only what the merge
--- changed is reversed: what was edited, moved or deleted since keeps its newer state. Returns the
--- links left as they are (`kept`, with `gone` for one that is deleted) and how many links and
--- aliases came back.
+-- Reverses the graph's part of a merge from what the merge kept. A record that is not as the merge
+-- left it refuses the undo.
 CREATE FUNCTION directory_api_v1._graph_unmerge(
-    p_who directory_api_v1.writer, p_loser uuid, p_winner uuid, p_trail jsonb
+    p_who directory_api_v1.writer, p_loser uuid, p_winner uuid, p_trail jsonb, p_until timestamptz
 ) RETURNS jsonb
 LANGUAGE plpgsql AS $$
-DECLARE
-    l graph.entity;
-    w graph.entity;
-    v_row jsonb;
-    v_kept jsonb := '[]';
-    v_created jsonb := '[]';
-    v_links bigint := 0;
-    v_aliases bigint;
 BEGIN
-    PERFORM directory_api_v1._graph_lock_after_mentions(ARRAY[p_loser, p_winner], ARRAY[p_winner]);
-    IF directory_api_v1._graph_lock(p_loser) IS NULL OR directory_api_v1._graph_lock(p_winner) IS NULL THEN
-        PERFORM directory_api_v1._fail('not_found');
-    END IF;
-    SELECT * INTO l FROM graph.entity WHERE id = p_loser;
-    SELECT * INTO w FROM graph.entity WHERE id = p_winner;
-    IF l.state <> 'merged' OR l.merged_into IS DISTINCT FROM p_winner
-        OR w.state NOT IN ('active', 'archived') THEN
-        PERFORM directory_api_v1._refuse('unmerge_conflict');
-    END IF;
-    IF COALESCE(p_trail->>'loser_state', '') NOT IN ('active', 'archived', 'deleted') THEN
-        PERFORM directory_api_v1._fail('validation_failed');
-    END IF;
-    UPDATE graph.entity SET state = p_trail->>'loser_state', title = p_trail->>'loser_title',
-        chip_state = p_trail->>'loser_chip_state', merged_into = NULL, updated_at = now()
-    WHERE id = p_loser;
-    DELETE FROM graph.alias WHERE alias = p_trail->>'merged_alias' AND entity_id = p_winner
-        AND reason = 'merged';
-    UPDATE graph.alias SET entity_id = p_loser WHERE entity_id = p_winner
-        AND alias = ANY(directory_api_v1._texts(p_trail->'moved_aliases'));
-    GET DIAGNOSTICS v_aliases = ROW_COUNT;
-    UPDATE graph.entity SET merged_into = p_loser, updated_at = now() WHERE merged_into = p_winner
-        AND id = ANY(directory_api_v1._texts(p_trail->'redirected')::uuid[]);
-
-    -- A link goes back while it is as the merge left it.
-    FOR v_row IN SELECT v FROM jsonb_array_elements(p_trail->'repointed') v LOOP
-        UPDATE graph.link k SET from_id = (v_row->>'from_before')::uuid, to_id = (v_row->>'to_before')::uuid
-        WHERE k.id = (v_row->>'id')::uuid AND k.from_id = (v_row->>'from_after')::uuid
-          AND k.to_id = (v_row->>'to_after')::uuid AND v_row->>'from_before' <> v_row->>'to_before'
-          AND NOT EXISTS (SELECT 1 FROM graph.link x WHERE x.from_id = (v_row->>'from_before')::uuid
-            AND x.to_id = (v_row->>'to_before')::uuid AND x.kind = k.kind AND x.source = k.source
-            AND x.anchor_key = k.anchor_key AND x.id <> k.id);
-        IF FOUND THEN
-            v_links := v_links + 1;
-        ELSE
-            v_kept := v_kept || jsonb_build_object('id', v_row->'id', 'gone',
-                NOT EXISTS (SELECT 1 FROM graph.link WHERE id = (v_row->>'id')::uuid));
-        END IF;
-    END LOOP;
-    -- One the merge removed comes back unless its id or its place is taken.
-    FOR v_row IN SELECT v FROM jsonb_array_elements(p_trail->'removed_links') v LOOP
-        INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor, anchor_key, created_by,
-            created_via, created_at)
-        VALUES ((v_row->>'id')::uuid, (v_row->>'from_id')::uuid, (v_row->>'to_id')::uuid,
-            v_row->>'kind', v_row->>'source', NULLIF(v_row->'anchor', 'null'), v_row->>'anchor_key',
-            (v_row->>'created_by')::uuid, v_row->'created_via', (v_row->>'created_at')::timestamptz)
-        ON CONFLICT DO NOTHING;
-        IF FOUND THEN
-            v_links := v_links + 1;
-            v_created := v_created || v_row;
-        ELSE
-            v_kept := v_kept || jsonb_build_object('id', v_row->'id', 'gone', false);
-        END IF;
-    END LOOP;
-    FOR v_row IN SELECT v FROM jsonb_array_elements(p_trail->'user_mentions') v LOOP
-        IF (v_row->>'copied')::boolean THEN
-            DELETE FROM graph.user_mention WHERE entity_id = p_winner
-                AND user_id = (v_row->>'user_id')::uuid AND field = v_row->>'field';
-        END IF;
-        INSERT INTO graph.user_mention (entity_id, user_id, field, created_at)
-        VALUES (p_loser, (v_row->>'user_id')::uuid, v_row->>'field', (v_row->>'created_at')::timestamptz)
-        ON CONFLICT DO NOTHING;
-    END LOOP;
-    PERFORM directory_api_v1._graph_link_events(p_who, 'graph.link.created', v_created);
-    PERFORM directory_api_v1._graph_pair_event(p_who, 'graph.entity.unmerged', p_loser, p_winner);
-    RETURN jsonb_build_object('kept', v_kept, 'links', v_links, 'aliases', v_aliases);
+    RETURN wrapt_foundation_v1.entity_unmerge('directory', p_loser, p_winner, p_trail, p_until,
+        directory_api_v1._origin(p_who));
+EXCEPTION WHEN SQLSTATE 'WP409' THEN
+    PERFORM directory_api_v1._refuse('unmerge_conflict');
 END
 $$;
 
@@ -1015,17 +962,19 @@ BEGIN
     JOIN directory.relation d ON d.id = (v->>'from')::uuid
     CROSS JOIN LATERAL (VALUES (d.from_id), (d.to_id)) e(id);
     PERFORM directory_api_v1._touch(VARIADIC ARRAY[m.from_id, m.into_id] || COALESCE(v_ends, '{}'));
-    v_graph := directory_api_v1._graph_unmerge(p_who, m.from_id, m.into_id, v_moved->'graph');
-    SELECT v_kept || COALESCE(jsonb_agg(directory_api_v1._kept('graph_link', (v->>'id')::uuid, NULL,
-            CASE WHEN (v->>'gone')::boolean THEN v_deleted ELSE v_changed END) ORDER BY o), '[]')
-        INTO v_kept FROM jsonb_array_elements(v_graph->'kept') WITH ORDINALITY t(v, o);
+    v_graph := directory_api_v1._graph_unmerge(p_who, m.from_id, m.into_id, v_moved->'graph', m.undo_until);
+    SELECT v_kept || COALESCE(jsonb_agg(directory_api_v1._kept('graph_link', v::uuid, NULL,
+            CASE WHEN v_graph->'kept_deleted' ? v THEN v_deleted ELSE v_changed END) ORDER BY o), '[]')
+        INTO v_kept FROM jsonb_array_elements_text(v_graph->'kept_links') WITH ORDINALITY t(v, o);
 
     v_loser := directory_api_v1._about(m.from_id);
     v_survivor := directory_api_v1._about(m.into_id);
     v_done := jsonb_build_object('merge_record', p_record, 'from_ref', v_loser.reference,
         'into_ref', v_survivor.reference, 'kept', v_kept, 'restored', jsonb_build_object(
             'identifiers', v_identifiers, 'assertions', v_assertions, 'relations', v_relations,
-            'graph_links', v_graph->'links', 'aliases', v_graph->'aliases', 'attributes', v_attributes));
+            'graph_links', jsonb_array_length(v_graph->'restored_links')
+                + jsonb_array_length(v_graph->'recreated_links'),
+            'aliases', jsonb_array_length(v_graph->'aliases'), 'attributes', v_attributes));
     UPDATE directory.merge_record SET undone_at = now(), undone_by = p_who.actor_id, undo_result = v_done
     WHERE id = p_record;
     PERFORM directory_api_v1._push(p_who, 'directory.' || m.entity || '.unmerged', v_survivor,
@@ -1053,6 +1002,162 @@ BEGIN
 END
 $$;
 
+-- ---- what only the Directory itself does ---------------------------------------------------
+--
+-- These have no right for a plugin. The Directory's own code decides first: which record an
+-- address or a domain belongs to, what is erased, whether a source is on, who may do it and what
+-- a hold keeps.
+
+-- States the address or the domain of a record, and where a person works. It belongs to another
+-- record when a writer took it since the caller looked: nothing of the call stays.
+CREATE FUNCTION directory_api_v1._state_record(
+    p_who directory_api_v1.writer, p_identifier jsonb, p_relation jsonb
+) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF directory_api_v1._assert_identifier(p_who, p_identifier) ? 'Conflict' THEN
+        PERFORM directory_api_v1._refuse('the address belongs to another person');
+    END IF;
+    IF p_relation IS NOT NULL THEN
+        PERFORM directory_api_v1._assert_relation(p_who, p_relation);
+    END IF;
+END
+$$;
+
+-- Creates a person or an organization: {"entity": `RegisterEntity`, "row": `PersonUpsert` or
+-- `OrganizationUpsert`, "source": the creation source or null, "identifier": `AssertIdentifier`,
+-- "relation": `AssertRelation` or null}. Returns the number of its key.
+CREATE FUNCTION directory_api_v1.create_record(p_cx jsonb, p_record jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_who directory_api_v1.writer;
+    v_id uuid := (p_record->'row'->>'id')::uuid;
+    v_number bigint;
+    v_row jsonb;
+    v_reason text;
+BEGIN
+    v_who := directory_api_v1._begin(p_cx);
+    IF directory_api_v1._fenced() THEN
+        RETURN directory_api_v1._error('fenced');
+    END IF;
+    IF NOT directory_api_v1._values_fit(jsonb_build_array(p_record->'identifier')) THEN
+        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    END IF;
+    BEGIN
+        v_number := directory_api_v1._register(p_record->'entity');
+        IF v_number IS NULL THEN
+            RETURN directory_api_v1._error('invalid', 'the graph refused the entity');
+        END IF;
+        v_row := p_record->'row' || jsonb_build_object('number', v_number);
+        IF p_record->'entity'->>'kind' = 'person' THEN
+            PERFORM directory_api_v1._upsert_person(v_who, v_row);
+            UPDATE directory.person SET creation_source = p_record->>'source'
+            WHERE id = v_id AND p_record->>'source' IS NOT NULL;
+        ELSE
+            PERFORM directory_api_v1._upsert_organization(v_who, v_row);
+            UPDATE directory.organization SET creation_source = p_record->>'source'
+            WHERE id = v_id AND p_record->>'source' IS NOT NULL;
+        END IF;
+        PERFORM directory_api_v1._state_record(v_who, p_record->'identifier',
+            NULLIF(p_record->'relation', 'null'));
+        PERFORM directory_api_v1._settle(v_who);
+    EXCEPTION WHEN SQLSTATE 'WD002' THEN
+        GET STACKED DIAGNOSTICS v_reason = PG_EXCEPTION_DETAIL;
+        RETURN directory_api_v1._error('refused', v_reason);
+    END;
+    RETURN directory_api_v1._ok(to_jsonb(v_number));
+END
+$$;
+
+-- States again what a source or a rule found out about a record that is there already.
+CREATE FUNCTION directory_api_v1.support_record(p_cx jsonb, p_identifier jsonb, p_relation jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_who directory_api_v1.writer;
+    v_reason text;
+BEGIN
+    v_who := directory_api_v1._begin(p_cx);
+    IF directory_api_v1._fenced() THEN
+        RETURN directory_api_v1._error('fenced');
+    END IF;
+    IF NOT directory_api_v1._values_fit(jsonb_build_array(p_identifier)) THEN
+        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    END IF;
+    BEGIN
+        PERFORM directory_api_v1._state_record(v_who, p_identifier, p_relation);
+        PERFORM directory_api_v1._settle(v_who);
+    EXCEPTION WHEN SQLSTATE 'WD002' THEN
+        GET STACKED DIAGNOSTICS v_reason = PG_EXCEPTION_DETAIL;
+        RETURN directory_api_v1._error('refused', v_reason);
+    END;
+    RETURN directory_api_v1._ok(NULL);
+END
+$$;
+
+-- Erases the values of people. The caller holds the lock of the erasures; the graph erases its
+-- own copy.
+CREATE FUNCTION directory_api_v1.erase_people(p_cx jsonb, p_ids uuid[]) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    PERFORM directory_api_v1._begin(p_cx);
+    FOREACH v_id IN ARRAY p_ids LOOP
+        PERFORM directory_api_v1._erase_values(v_id);
+    END LOOP;
+    RETURN directory_api_v1._ok(NULL);
+END
+$$;
+
+-- Deletes a person whose time in the trash is over, with those that were merged into them. An
+-- erased one stays as a marker.
+CREATE FUNCTION directory_api_v1.purge_person(p_cx jsonb, p_id uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_who directory_api_v1.writer;
+    v_merged uuid[];
+    v_id uuid;
+BEGIN
+    v_who := directory_api_v1._begin(p_cx);
+    v_merged := ARRAY(SELECT id FROM directory.person WHERE merged_into = p_id AND status <> 'erased'
+        ORDER BY id FOR UPDATE);
+    IF v_who.graph THEN
+        PERFORM directory_api_v1._graph_set_state(v_who, p_id, '{active,archived}', 'deleted');
+        PERFORM directory_api_v1._graph_set_state(v_who, p_id, '{deleted}', 'purged');
+        FOREACH v_id IN ARRAY v_merged LOOP
+            PERFORM directory_api_v1._graph_set_state(v_who, v_id,
+                '{active,archived,deleted,merged}', 'erased');
+        END LOOP;
+    END IF;
+    PERFORM directory_api_v1._delete_entity_rows(p_id || v_merged);
+    RETURN directory_api_v1._done(v_who);
+END
+$$;
+
+-- Repairs the graph's copy of the openers of the next contacts after `p_after`. Returns the last
+-- of them (null at the end) and how many copies changed.
+CREATE FUNCTION directory_api_v1.align_openers(p_cx jsonb, p_after uuid, p_limit bigint) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_who directory_api_v1.writer;
+    v_ids uuid[];
+    v_differ uuid[];
+BEGIN
+    v_who := directory_api_v1._begin(p_cx);
+    v_ids := ARRAY(SELECT e.id FROM (SELECT id FROM directory.person
+        UNION ALL SELECT id FROM directory.organization) e
+        WHERE e.id > p_after ORDER BY e.id LIMIT p_limit);
+    -- Only the contacts that differ are held: a transaction that changes one of the others brings
+    -- its copy in line itself.
+    v_differ := ARRAY(SELECT c.id FROM directory_api_v1._openers(v_ids) c
+        JOIN wrapt_foundation_v1.source_resolve('directory', v_ids, 'none') e ON e.id = c.id
+        WHERE e.state NOT IN ('merged', 'erased', 'purged') AND e.openers IS DISTINCT FROM c.openers);
+    RETURN directory_api_v1._ok(jsonb_build_object('last', v_ids[cardinality(v_ids)],
+        'changed', (directory_api_v1._align(v_who, v_differ)).p_changed));
+END
+$$;
+
 -- ---- rights --------------------------------------------------------------------------------
 
 -- Lets a role call the functions: those for what a plugin states itself, and with `p_records`
@@ -1066,11 +1171,13 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA directory_api_v1 TO %I', p_role);
     FOR f IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
         WHERE p.pronamespace = 'directory_api_v1'::regnamespace AND p.proname NOT LIKE '\_%'
-          AND p.proname <> 'unmerge'
+          AND p.proname NOT IN ('unmerge', 'create_record', 'support_record', 'erase_people',
+            'purge_person', 'align_openers')
           AND (p_records OR p.proname IN ('assert_identifier', 'retract_identifier',
             'assert_relation', 'retract_relation', 'place_identifiers', 'forget_identifiers',
             'identified_after', 'identifier_values_after', 'write_attributes',
-            'source_statements_after', 'end_source_statements', 'purge_source', 'present_entities'))
+            'source_on_since', 'source_statements_after', 'end_source_statements', 'purge_source',
+            'present_entities'))
     LOOP
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f.signature, p_role);
     END LOOP;

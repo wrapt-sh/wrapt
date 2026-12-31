@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_core::principal::DataClass;
@@ -27,14 +28,15 @@ use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, ProvidesDirecto
 
 use crate::backfill::Met;
 use crate::creation::{self, Records};
+use crate::functions::{call_with, context};
 use crate::legacy;
 use crate::resolver::{
     PersonHit, ResolverConfig, Vis, Who, organization_for_with, person_for_with, who_of,
 };
 use crate::source_statements::{mark_of, marked, of_address};
 use crate::writes::{
-    Done, Fail, Who as Writer, assert_identifier, assert_relation, register, upsert_organization,
-    upsert_person,
+    Done, Fail, Who as Writer, assert_identifier, assert_relation, entity_json, register,
+    upsert_organization, upsert_person,
 };
 
 /// The data class an address carries (the CRM mirror's fallback for an address).
@@ -92,7 +94,12 @@ fn class_of(source: &CreationSource) -> Done<DataClass> {
 }
 
 /// Marks the new record of `table` as made by the source.
-async fn mark(c: &mut PgConnection, table: &str, id: Uuid, source: &CreationSource) -> Done<()> {
+async fn mark_row(
+    c: &mut PgConnection,
+    table: &str,
+    id: Uuid,
+    source: &CreationSource,
+) -> Done<()> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE directory.{table} SET creation_source = $2 WHERE id = $1"
     )))
@@ -474,30 +481,38 @@ pub(crate) async fn run(
         let mark = mark_of(&evidence);
         // The stored address that matched is the one the caller supports (a match by key adds no
         // second address), keeping its primary flag.
-        let outcome = assert_identifier(
-            c,
-            who,
-            &AssertIdentifier {
-                project_id: project,
-                entity_id: hit.person.id,
-                kind: IdentifierKind::Email,
-                value: hit.value.clone(),
-                match_key: hit.match_key.clone(),
-                is_primary: hit.primary,
-                method: req.method,
-                confidence: None,
-                evidence,
-                data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
-            },
-        )
-        .await?;
+        let address = AssertIdentifier {
+            project_id: project,
+            entity_id: hit.person.id,
+            kind: IdentifierKind::Email,
+            value: hit.value.clone(),
+            match_key: hit.match_key.clone(),
+            is_primary: hit.primary,
+            method: req.method,
+            confidence: None,
+            evidence,
+            data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
+        };
+        let employment = org_id.map(|org| works_at(project, hit.person.id, org, req, class, mark));
         // The stored address belongs to the person it matched; another owner can only appear when
         // a concurrent writer moved it, and the caller's transaction rolls back.
-        held_elsewhere(outcome)?;
-        if let Some(org) = org_id {
-            let works_at = works_at(project, hit.person.id, org, req, class, mark);
-            assert_relation(c, who, &works_at).await?;
+        if who.before {
+            held_elsewhere(assert_identifier(scope, who, &address).await?)?;
+            if let Some(works_at) = &employment {
+                assert_relation(scope, who, works_at).await?;
+            }
+        } else {
+            let context = context(scope, who.source, who.emit, true);
+            let () = call_with!(
+                scope,
+                context,
+                "SELECT directory_api_v1.support_record($1, $2, $3)",
+                Json(&address),
+                employment.map(Json)
+            )
+            .map_err(Fail::Dir)?;
         }
+        let c: &mut PgConnection = scope;
         repair_legacy(
             c,
             hit.person.id,
@@ -539,68 +554,66 @@ pub(crate) async fn run(
     }
     let name = free_text(req.display_name.as_deref()).unwrap_or_else(|| name_from_local(&n.email));
     let id = Uuid::now_v7();
-    let key = register(
-        graph,
-        scope,
-        &RegisterEntity {
-            id,
-            kind: EntityKind::Person,
-            title: name.clone(),
-            chip_state: Some(PersonStatus::Active.as_str().to_owned()),
-            project_id: Some(project),
-            visibility: Visibility::Org,
-            acl_principals: Vec::new(),
-            data_class: class,
-        },
-    )
-    .await?
-    .key;
-    let number = i64::try_from(key.number()).map_err(|_| invalid("the key number"))?;
-    let c: &mut PgConnection = scope;
-    let now = now(c).await?;
+    let entity = RegisterEntity {
+        id,
+        kind: EntityKind::Person,
+        title: name.clone(),
+        chip_state: Some(PersonStatus::Active.as_str().to_owned()),
+        project_id: Some(project),
+        visibility: Visibility::Org,
+        acl_principals: Vec::new(),
+        data_class: class,
+    };
+    let now = now(scope).await?;
     let standard = created_now(&actor, now, class)?;
     let (user, via) = (standard.created_by, standard.created_via.clone());
-    upsert_person(
-        c,
-        who,
-        &PersonUpsert {
-            id,
-            number,
-            project_id: project,
-            standard,
-            display_name: Some(name.clone()),
-            status: PersonStatus::Active,
-            merged_into: None,
-        },
-    )
-    .await?;
-    if let Some(arrival) = &arrival {
-        mark(c, "person", id, arrival.source).await?;
-    }
+    let row = PersonUpsert {
+        id,
+        number: 0,
+        project_id: project,
+        standard,
+        display_name: Some(name.clone()),
+        status: PersonStatus::Active,
+        merged_into: None,
+    };
     let mark = mark_of(&evidence);
-    let outcome = assert_identifier(
-        c,
-        who,
-        &AssertIdentifier {
-            project_id: project,
-            entity_id: id,
-            kind: IdentifierKind::Email,
-            value: n.email.clone(),
-            match_key: Some(n.match_key.clone()),
-            is_primary: true,
-            method: req.method,
-            confidence: None,
-            evidence,
-            data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
-        },
-    )
-    .await?;
+    let address = AssertIdentifier {
+        project_id: project,
+        entity_id: id,
+        kind: IdentifierKind::Email,
+        value: n.email.clone(),
+        match_key: Some(n.match_key.clone()),
+        is_primary: true,
+        method: req.method,
+        confidence: None,
+        evidence,
+        data_class: Some(class.map_or(PII, DataClass::as_str).to_owned()),
+    };
+    let employment = org_id.map(|org| works_at(project, id, org, req, class, mark));
     // A person is never committed without its address (a race with a writer that took it since
     // the check above): the error rolls the caller's transaction back.
-    held_elsewhere(outcome)?;
-    if let Some(org) = org_id {
-        assert_relation(c, who, &works_at(project, id, org, req, class, mark)).await?;
-    }
+    let number = if who.before {
+        let number = register(graph, scope, &entity).await?.key.number();
+        let number = i64::try_from(number).map_err(|_| invalid("the key number"))?;
+        upsert_person(scope, who, &PersonUpsert { number, ..row }).await?;
+        if let Some(arrival) = &arrival {
+            mark_row(scope, "person", id, arrival.source).await?;
+        }
+        held_elsewhere(assert_identifier(scope, who, &address).await?)?;
+        if let Some(works_at) = &employment {
+            assert_relation(scope, who, works_at).await?;
+        }
+        number
+    } else {
+        create(
+            scope,
+            who,
+            &json!({"entity": entity_json(&entity), "row": row, "source": arrival.map(|a| &a.source.id),
+                "identifier": address, "relation": employment}),
+        )
+        .await?
+    };
+    let c: &mut PgConnection = scope;
     legacy::write_person(
         c,
         &legacy::LegacyBase {
@@ -635,6 +648,18 @@ pub(crate) async fn run(
         organization,
         rule,
     })
+}
+
+/// Creates `record` (`directory_api_v1.create_record`) and returns the number of its key.
+async fn create(tx: &mut Tx, who: &Writer<'_>, record: &Value) -> Done<i64> {
+    let context = context(tx, who.source, who.emit, true);
+    call_with!(
+        tx,
+        context,
+        "SELECT directory_api_v1.create_record($1, $2)",
+        record
+    )
+    .map_err(Fail::Dir)
 }
 
 /// Whether an organization, whatever its state, already holds the domain in the Directory or in
@@ -707,75 +732,71 @@ pub(crate) async fn organization(
     let name = free_text(Some(&req.name)).unwrap_or_else(|| domain.clone());
     let id = Uuid::now_v7();
     let status = OrganizationStatus::Active;
-    let key = register(
-        graph,
-        scope,
-        &RegisterEntity {
-            id,
-            kind: EntityKind::Organization,
-            title: name.clone(),
-            chip_state: Some(status.as_str().to_owned()),
-            project_id: Some(project),
-            visibility: Visibility::Org,
-            acl_principals: Vec::new(),
-            data_class: Some(class),
-        },
-    )
-    .await?
-    .key;
-    let number = i64::try_from(key.number()).map_err(|_| invalid("the key number"))?;
-    let c: &mut PgConnection = scope;
-    let now = now(c).await?;
+    let entity = RegisterEntity {
+        id,
+        kind: EntityKind::Organization,
+        title: name.clone(),
+        chip_state: Some(status.as_str().to_owned()),
+        project_id: Some(project),
+        visibility: Visibility::Org,
+        acl_principals: Vec::new(),
+        data_class: Some(class),
+    };
+    let now = now(scope).await?;
     let standard = created_now(&actor, now, Some(class))?;
+    let (user, via) = (standard.created_by, standard.created_via.clone());
+    let row = OrganizationUpsert {
+        id,
+        number: 0,
+        project_id: project,
+        standard,
+        name: name.clone(),
+        website: None,
+        status,
+        merged_into: None,
+    };
+    let held = AssertIdentifier {
+        project_id: project,
+        entity_id: id,
+        kind: IdentifierKind::Domain,
+        value: domain.clone(),
+        match_key: None,
+        is_primary: true,
+        method: AssertionMethod::DomainExact,
+        confidence: None,
+        evidence: req.evidence.clone(),
+        data_class: Some(class.as_str().to_owned()),
+    };
+    let number = if who.before {
+        let number = register(graph, scope, &entity).await?.key.number();
+        let number = i64::try_from(number).map_err(|_| invalid("the key number"))?;
+        upsert_organization(scope, who, &OrganizationUpsert { number, ..row }).await?;
+        mark_row(scope, "organization", id, source).await?;
+        held_elsewhere(assert_identifier(scope, who, &held).await?)?;
+        number
+    } else {
+        create(
+            scope,
+            who,
+            &json!({"entity": entity_json(&entity), "row": row, "source": source.id, "identifier": held}),
+        )
+        .await?
+    };
     legacy::write_company(
-        c,
+        scope,
         &legacy::LegacyBase {
             id,
             number,
             project,
             name: &name,
-            actor: standard.created_by,
-            via: &standard.created_via,
+            actor: user,
+            via: &via,
             at: now,
         },
         &domain,
     )
     .await
     .map_err(db)?;
-    upsert_organization(
-        c,
-        who,
-        &OrganizationUpsert {
-            id,
-            number,
-            project_id: project,
-            standard,
-            name: name.clone(),
-            website: None,
-            status,
-            merged_into: None,
-        },
-    )
-    .await?;
-    mark(c, "organization", id, source).await?;
-    let outcome = assert_identifier(
-        c,
-        who,
-        &AssertIdentifier {
-            project_id: project,
-            entity_id: id,
-            kind: IdentifierKind::Domain,
-            value: domain,
-            match_key: None,
-            is_primary: true,
-            method: AssertionMethod::DomainExact,
-            confidence: None,
-            evidence: req.evidence.clone(),
-            data_class: Some(class.as_str().to_owned()),
-        },
-    )
-    .await?;
-    held_elsewhere(outcome)?;
     Ok(answer(
         Some(ResolvedRef { id, number, name }),
         true,

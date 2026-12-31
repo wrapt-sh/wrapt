@@ -123,12 +123,8 @@ impl Api {
             extensions: Arc::new(installed.clone()),
             sections: Vec::new(),
             merges: Arc::new(wrapt_directory::DirectoryMerger::new(
-                db,
-                graph,
-                events.clone(),
-                None,
+                db, graph, events, None,
             )),
-            events,
             graph: None,
             projects: None,
             backfills: Arc::default(),

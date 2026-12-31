@@ -163,12 +163,41 @@ LANGUAGE sql STABLE AS $$
     FROM contact c
 $$;
 
--- Ends a call: the graph's copy of the openers follows the contacts it touched, and its events
--- are written, each with the openers of the contacts it is about.
+-- Brings the graph's copy of the openers in line with what is stated about the contacts. Returns
+-- the openers, and how many copies changed.
 --
 -- The contacts are held first, also those that turn out not to change: two transactions that each
 -- withdraw one of two statements both see the other's and would both leave the copy as it is.
 -- With the lock the second one reads what the first one committed.
+CREATE FUNCTION directory_api_v1._align(
+    p_who directory_api_v1.writer, p_ids uuid[], OUT p_known jsonb, OUT p_changed bigint
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_stored jsonb;
+    o record;
+BEGIN
+    p_known := '{}';
+    p_changed := 0;
+    IF p_ids = '{}' THEN
+        RETURN;
+    END IF;
+    SELECT COALESCE(jsonb_object_agg(e.id, e.openers), '{}') INTO v_stored
+    FROM wrapt_foundation_v1.source_resolve('directory', p_ids, 'no_key_update') e
+    WHERE e.state NOT IN ('merged', 'erased', 'purged');
+    FOR o IN SELECT c.id, c.openers FROM directory_api_v1._openers(p_ids) c ORDER BY c.id LOOP
+        p_known := p_known || jsonb_build_object(o.id, o.openers);
+        IF v_stored ? o.id::text AND v_stored->o.id::text <> to_jsonb(o.openers)
+            AND wrapt_foundation_v1.entity_openers_set('directory', o.id, o.openers,
+                directory_api_v1._origin(p_who)) <> 'same' THEN
+            p_changed := p_changed + 1;
+        END IF;
+    END LOOP;
+END
+$$;
+
+-- Ends a call: the graph's copy of the openers follows the contacts it touched, and its events
+-- are written, each with the openers of the contacts it is about.
 CREATE FUNCTION directory_api_v1._settle(p_who directory_api_v1.writer) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -177,24 +206,15 @@ DECLARE
     v_out text[] := string_to_array(
         NULLIF(current_setting('directory_api.out', true), ''), chr(30));
     v_known jsonb := '{}';
+    v_events jsonb := '[]';
     v_line text;
     v_draft jsonb;
     v_contact uuid;
     v_about directory_api_v1.about;
-    o record;
 BEGIN
     PERFORM set_config('directory_api.touched', '', true), set_config('directory_api.out', '', true);
-    IF p_who.graph AND cardinality(v_touched) > 0 THEN
-        PERFORM 1 FROM graph.entity e WHERE e.id = ANY(v_touched) ORDER BY e.id FOR NO KEY UPDATE;
-        FOR o IN SELECT c.id, c.openers, e.openers AS stored, e.state
-            FROM directory_api_v1._openers(v_touched) c LEFT JOIN graph.entity e ON e.id = c.id
-            ORDER BY c.id
-        LOOP
-            v_known := v_known || jsonb_build_object(o.id, o.openers);
-            IF o.state NOT IN ('merged', 'erased', 'purged') AND o.stored IS DISTINCT FROM o.openers THEN
-                PERFORM directory_api_v1._graph_set_openers(p_who, o.id, o.openers);
-            END IF;
-        END LOOP;
+    IF p_who.graph THEN
+        v_known := (directory_api_v1._align(p_who, v_touched)).p_known;
     END IF;
     IF v_out IS NULL THEN
         RETURN;
@@ -216,9 +236,12 @@ BEGIN
                     directory_api_v1._texts(v_known->v_contact::text), v_contact = v_about.id);
             END IF;
         END LOOP;
-        PERFORM directory_api_v1._event(p_who, 'directory', v_draft->>'type', v_about,
-            v_draft->'payload');
+        v_events := v_events || jsonb_build_array(jsonb_build_object('type', v_draft->'type',
+            'schema_version', 1, 'actor', p_who.actor, 'subject_ref', v_about.reference,
+            'subject_id', v_about.id, 'subject_version', v_about.version,
+            'payload', v_draft->'payload', 'acl', v_about.acl, 'correlation_id', p_who.correlation));
     END LOOP;
+    PERFORM wrapt_foundation_v1.event_publish('directory', v_events);
 END
 $$;
 
@@ -434,7 +457,7 @@ DECLARE
     v_payload jsonb;
 BEGIN
     INSERT INTO directory.account (id, project_id, namespace, external_key, name, sources)
-    VALUES (directory_api_v1._new_id(), v_project, p_account->>'namespace', v_key, v_name,
+    VALUES (wrapt_foundation_v1.next_id(), v_project, p_account->>'namespace', v_key, v_name,
         ARRAY[p_who.source])
     ON CONFLICT (external_key) DO NOTHING;
     v_inserted := FOUND;
@@ -474,7 +497,7 @@ BEGIN
     IF NOT FOUND THEN
         INSERT INTO directory.identifier_assertion (id, identifier_id, project_id, source_plugin,
             method, confidence, evidence, asserted_by, data_class)
-        VALUES (directory_api_v1._new_id(), p_identifier, p_project, p_who.source, p_method,
+        VALUES (wrapt_foundation_v1.next_id(), p_identifier, p_project, p_who.source, p_method,
             p_confidence, p_evidence, p_who.actor_id, p_class);
         RETURN 'new';
     END IF;
@@ -503,7 +526,7 @@ BEGIN
     IF NOT FOUND THEN
         INSERT INTO directory.relation_assertion (id, relation_id, project_id, source_plugin,
             method, confidence, evidence, asserted_by, data_class, valid_from)
-        VALUES (directory_api_v1._new_id(), p_relation, p_project, p_who.source, p_method,
+        VALUES (wrapt_foundation_v1.next_id(), p_relation, p_project, p_who.source, p_method,
             p_confidence, p_evidence, p_who.actor_id, p_class, COALESCE(p_valid_from, now()));
         RETURN 'new';
     END IF;
@@ -549,7 +572,7 @@ BEGIN
     IF v_known AND v_owner <> v_entity THEN
         INSERT INTO directory.decision (id, project_id, subject_kind, subject_key, caller,
             caller_ref, result_ref, rule)
-        VALUES (directory_api_v1._new_id(), v_project, v_kind, v_id::text, p_who.source,
+        VALUES (wrapt_foundation_v1.next_id(), v_project, v_kind, v_id::text, p_who.source,
             v_entity::text, v_owner::text, 'identifier_conflict');
         RETURN jsonb_build_object('Conflict', jsonb_build_object('owner', v_owner));
     END IF;
@@ -557,7 +580,7 @@ BEGIN
         UPDATE directory.identifier SET is_primary = v_primary, match_key = a->>'match_key'
         WHERE id = v_id AND (is_primary, match_key) IS DISTINCT FROM (v_primary, a->>'match_key');
     ELSE
-        v_id := directory_api_v1._new_id();
+        v_id := wrapt_foundation_v1.next_id();
         INSERT INTO directory.identifier (id, project_id, kind, value_norm, match_key, entity_id,
             is_primary)
         VALUES (v_id, v_project, v_kind, a->>'value', a->>'match_key', v_entity, v_primary);
@@ -639,7 +662,7 @@ BEGIN
     WHERE project_id = v_project AND kind = v_kind AND from_id = v_from AND to_id = v_to
       AND valid_to IS NULL FOR UPDATE;
     IF NOT FOUND THEN
-        v_id := directory_api_v1._new_id();
+        v_id := wrapt_foundation_v1.next_id();
         INSERT INTO directory.relation (id, project_id, kind, from_id, to_id, valid_from)
         VALUES (v_id, v_project, v_kind, v_from, v_to, COALESCE(v_since, now()));
     END IF;
@@ -764,7 +787,7 @@ BEGIN
         RETURN;
     END IF;
     IF p_who.graph THEN
-        PERFORM directory_api_v1._graph_set_state(p_id, '{archived,deleted}', 'active');
+        PERFORM directory_api_v1._graph_set_state(p_who, p_id, '{archived,deleted}', 'active');
     END IF;
     PERFORM directory_api_v1._push_updated(p_who, 'organization', p_id);
 END
@@ -895,11 +918,11 @@ BEGIN
         || ARRAY(SELECT (c->>'id')::uuid FROM jsonb_array_elements(v_changed) c));
     IF p_who.graph THEN
         FOREACH v_id IN ARRAY v_handed LOOP
-            PERFORM directory_api_v1._graph_set_state(v_id, '{active,archived}', 'deleted');
+            PERFORM directory_api_v1._graph_set_state(p_who, v_id, '{active,archived}', 'deleted');
         END LOOP;
         FOREACH v_id IN ARRAY v_gone LOOP
-            PERFORM directory_api_v1._graph_set_state(v_id, '{active,archived}', 'deleted');
-            PERFORM directory_api_v1._graph_purge(p_who, v_id);
+            PERFORM directory_api_v1._graph_set_state(p_who, v_id, '{active,archived}', 'deleted');
+            PERFORM directory_api_v1._graph_set_state(p_who, v_id, '{deleted}', 'purged');
         END LOOP;
     END IF;
     -- What stands in the trash although another plugin states it comes back for that plugin.
@@ -938,7 +961,7 @@ BEGIN
             INTO v_has USING p_new, v_source;
         v_opened := NULL;
         IF NOT v_has THEN
-            v_opened := directory_api_v1._new_id();
+            v_opened := wrapt_foundation_v1.next_id();
             EXECUTE format('INSERT INTO directory.%I (id, %I, project_id, source_plugin, method,
                     confidence, evidence, asserted_by, data_class)
                 SELECT $1, $2, project_id, source_plugin, method, confidence, evidence, asserted_by,
@@ -1060,7 +1083,7 @@ BEGIN
         ORDER BY id FOR UPDATE
     LOOP
         UPDATE directory.identifier SET valid_to = now() WHERE id = i.id;
-        v_new := directory_api_v1._new_id();
+        v_new := wrapt_foundation_v1.next_id();
         INSERT INTO directory.identifier (id, project_id, kind, value_norm, match_key, value_hmac,
             entity_id, is_primary)
         VALUES (v_new, i.project_id, i.kind, i.value_norm, i.match_key, i.value_hmac, p_survivor,
@@ -1098,7 +1121,7 @@ BEGIN
             AND kind = r.kind AND from_id = v_from AND to_id = v_to AND valid_to IS NULL;
         v_reused := FOUND;
         IF NOT v_reused THEN
-            v_new := directory_api_v1._new_id();
+            v_new := wrapt_foundation_v1.next_id();
             INSERT INTO directory.relation (id, project_id, kind, from_id, to_id)
             VALUES (v_new, r.project_id, r.kind, v_from, v_to);
         END IF;
@@ -1144,7 +1167,8 @@ BEGIN
     JOIN directory.relation d ON d.id = (m->>'from')::uuid
     CROSS JOIN LATERAL (VALUES (d.from_id), (d.to_id)) e(id);
     PERFORM directory_api_v1._touch(VARIADIC p_survivor || COALESCE(v_ends, '{}'));
-    v_trail := directory_api_v1._graph_merge(p_who, p_loser, p_survivor);
+    v_trail := wrapt_foundation_v1.entity_merge('directory', p_loser, p_survivor,
+        directory_api_v1._origin(p_who)) - 'derived';
 
     EXECUTE format('UPDATE directory.%I SET status = ''merged'', merged_into = $2,
             version = version + 1, updated_at = now(), updated_by = $3, updated_via = $4 %s
@@ -1214,7 +1238,8 @@ BEGIN
         END IF;
     END IF;
     PERFORM directory_api_v1._touch(p_id);
-    PERFORM directory_api_v1._graph_set_acl(p_who, p_id, v_visibility, v_principals);
+    PERFORM directory_api_v1._graph_set(p_who, p_id, jsonb_build_object('acl',
+        jsonb_build_object('visibility', v_visibility, 'principals', to_jsonb(v_principals))));
     PERFORM directory_api_v1._push_updated(p_who, v_kind, p_id);
 END
 $$;
@@ -1255,25 +1280,31 @@ $$;
 
 -- ---- what a plugin calls -------------------------------------------------------------------
 
+-- Registers a `RegisterEntity` with the graph. NULL when its title or its state does not fit.
+CREATE FUNCTION directory_api_v1._register(p_entity jsonb) RETURNS bigint
+LANGUAGE sql AS $$
+    SELECT directory_api_v1._graph_register((p_entity->>'id')::uuid, p_entity->>'kind', t.title,
+        p_entity->>'chip_state', (p_entity->>'project_id')::uuid, p_entity->>'visibility',
+        directory_api_v1._texts(p_entity->'acl_principals')::uuid[], p_entity->>'data_class')
+    FROM (SELECT directory_api_v1._graph_title(p_entity->>'title') AS title) t
+    WHERE t.title IS NOT NULL AND (p_entity->>'chip_state' !~ '^[a-z][a-z0-9_]{0,31}$') IS NOT TRUE
+$$;
+
 -- Registers a person or an organization with the graph and returns the number of its key.
 CREATE FUNCTION directory_api_v1.register_entity(p_cx jsonb, p_entity jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
-    v_title text;
     v_number bigint;
 BEGIN
     v_who := directory_api_v1._begin(p_cx);
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
-    v_title := directory_api_v1._graph_title(p_entity->>'title');
-    IF v_title IS NULL OR p_entity->>'chip_state' !~ '^[a-z][a-z0-9_]{0,31}$' THEN
+    v_number := directory_api_v1._register(p_entity);
+    IF v_number IS NULL THEN
         RETURN directory_api_v1._error('invalid', 'the graph refused the entity');
     END IF;
-    v_number := directory_api_v1._graph_register(v_who, (p_entity->>'id')::uuid, p_entity->>'kind',
-        v_title, p_entity->>'chip_state', (p_entity->>'project_id')::uuid, p_entity->>'visibility',
-        directory_api_v1._texts(p_entity->'acl_principals')::uuid[], p_entity->>'data_class');
     RETURN directory_api_v1._done(v_who, to_jsonb(v_number));
 END
 $$;
@@ -1400,7 +1431,7 @@ CREATE FUNCTION directory_api_v1.record_closed_relation(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
-    v_id uuid := directory_api_v1._new_id();
+    v_id uuid := wrapt_foundation_v1.next_id();
     v_began timestamptz := LEAST((p_relation->>'valid_from')::timestamptz, p_ended);
 BEGIN
     v_who := directory_api_v1._begin(p_cx);
@@ -1417,7 +1448,7 @@ BEGIN
         (p_relation->>'from_id')::uuid, (p_relation->>'to_id')::uuid, v_began, p_ended);
     INSERT INTO directory.relation_assertion (id, relation_id, project_id, source_plugin, method,
         confidence, evidence, asserted_by, data_class, valid_from, valid_to)
-    VALUES (directory_api_v1._new_id(), v_id, (p_relation->>'project_id')::uuid, v_who.source,
+    VALUES (wrapt_foundation_v1.next_id(), v_id, (p_relation->>'project_id')::uuid, v_who.source,
         p_relation->>'method', (p_relation->>'confidence')::real, p_relation->'evidence',
         v_who.actor_id, p_relation->>'data_class', v_began, p_ended);
     PERFORM directory_api_v1._add_source(v_who, (p_relation->>'from_id')::uuid);
@@ -1776,7 +1807,7 @@ BEGIN
     END IF;
     PERFORM directory_api_v1._take_over(v_who, v_id);
     PERFORM directory_api_v1._crm_delete_unadopted(ARRAY[v_id]);
-    PERFORM directory_api_v1._graph_set_title(v_id, v_title);
+    PERFORM directory_api_v1._graph_set(v_who, v_id, jsonb_build_object('title', v_title));
     RETURN directory_api_v1._done(v_who, jsonb_build_object('id', v_id, 'number', v_number));
 END
 $$;

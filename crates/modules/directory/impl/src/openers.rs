@@ -17,7 +17,8 @@ use wrapt_events::Events;
 use wrapt_graph::Graph;
 
 use crate::SCHEMA;
-use crate::writes::{Done, Fail, RULE_SOURCE, Who, finish};
+use crate::functions::{call_with, context};
+use crate::writes::{Done, RULE_SOURCE, Who, finish};
 
 /// The openers of contacts by id, each list sorted.
 pub(crate) type Openers = BTreeMap<Uuid, Vec<Opener>>;
@@ -226,14 +227,13 @@ pub(crate) async fn settle(
 #[derive(Debug, Clone)]
 pub struct OpenersCheck {
     db: Db,
-    graph: Graph,
 }
 
 impl OpenersCheck {
-    /// A check over the platform's handles.
+    /// A check over the database.
     #[must_use]
-    pub const fn new(db: Db, graph: Graph) -> Self {
-        Self { db, graph }
+    pub const fn new(db: Db) -> Self {
+        Self { db }
     }
 
     /// Repairs every copy that differs and returns how many did. A copy that was never written
@@ -242,46 +242,39 @@ impl OpenersCheck {
     /// # Errors
     /// The database refused; what was repaired until then stays.
     pub async fn run(&self, cx: &Ctx) -> Result<u64, DirectoryError> {
+        #[derive(serde::Deserialize)]
+        struct Page {
+            last: Option<Uuid>,
+            changed: u64,
+        }
         let mut changed = 0;
         let mut after = Uuid::nil();
         loop {
             let mut tx = Tx::begin(&self.db, SCHEMA, cx)
                 .await
                 .map_err(|e| finish(e.into()))?;
-            let page = self.page(&mut tx, after).await;
-            let (last, wrote) = match page {
+            let context = context(&tx, wrapt_directory_api::MODULE, false, true);
+            let page: Result<Page, DirectoryError> = call_with!(
+                &mut tx,
+                context,
+                "SELECT directory_api_v1.align_openers($1, $2, $3)",
+                after,
+                PAGE
+            );
+            let page = match page {
                 Ok(page) => page,
-                Err(fail) => {
+                Err(error) => {
                     let _ = tx.rollback().await;
-                    return Err(finish(fail));
+                    return Err(error);
                 }
             };
             tx.commit().await.map_err(|e| finish(e.into()))?;
-            changed += wrote;
-            match last {
+            changed += page.changed;
+            match page.last {
                 Some(last) => after = last,
                 None => return Ok(changed),
             }
         }
-    }
-
-    async fn page(&self, tx: &mut Tx, after: Uuid) -> Done<(Option<Uuid>, u64)> {
-        let ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM (SELECT id FROM directory.person \
-               UNION ALL SELECT id FROM directory.organization) e \
-             WHERE id > $1 ORDER BY id LIMIT $2",
-        )
-        .bind(after)
-        .bind(PAGE)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(Fail::from)?;
-        // The comparison states nothing itself, so it holds only the contacts that differ: a
-        // transaction that changes one of the others brings its copy in line.
-        let openers = of(tx, &ids).await?;
-        let differ = differing(&self.graph, tx, &openers).await?;
-        let (_, changed) = align(&self.graph, tx, &differ).await?;
-        Ok((ids.last().copied(), changed))
     }
 }
 
