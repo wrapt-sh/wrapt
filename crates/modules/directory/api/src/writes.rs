@@ -19,7 +19,9 @@ use crate::{
 /// [`forget_identifiers`](Self::forget_identifiers), [`purge_entity`](Self::purge_entity),
 /// [`purge_source`](Self::purge_source) and [`present_entities`](Self::present_entities) fails
 /// with [`DirectoryError::Fenced`]. Upserts write the full row and change nothing when it is equal.
-#[wrapt_core::contract]
+#[wrapt_core::contract(
+    in_process = "works in the caller's transaction, and its locks last as long as that"
+)]
 #[async_trait::async_trait]
 pub trait DirectoryWrites: Send + Sync {
     /// Registers a person or an organization with the graph (DR5b: the Directory owns the `P` and

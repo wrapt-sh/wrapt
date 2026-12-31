@@ -16,6 +16,7 @@ use crate::subject::{IdentifierKind, SubjectIdentifiers};
 #[async_trait]
 pub trait SubjectResolver: Send + Sync {
     /// Adds what this resolver knows to `s`.
+    #[in_process = "adds to the identifiers of the caller; it would have to return them"]
     async fn resolve(&self, cx: &Ctx, s: &mut SubjectIdentifiers) -> Result<(), PrivacyError>;
 }
 

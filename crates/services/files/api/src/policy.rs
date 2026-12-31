@@ -75,6 +75,7 @@ pub trait AttachmentPolicy: Send + Sync {
     /// concrete type). A module that must not change while a file operation is in flight, such as
     /// one that purges its data, takes a lock in `tx`: it then lasts until the Files transaction
     /// commits, after the file row is written. The default ignores the transaction.
+    #[in_process = "works in the caller's transaction, and its locks last as long as that"]
     async fn authorize_in(
         &self,
         tx: &mut (dyn std::any::Any + Send),

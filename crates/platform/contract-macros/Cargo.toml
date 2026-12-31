@@ -13,7 +13,7 @@ proc-macro = true
 [dependencies]
 proc-macro2.workspace = true
 quote.workspace = true
-syn = { workspace = true, features = ["printing", "proc-macro"] }
+syn = { workspace = true, features = ["clone-impls", "printing", "proc-macro"] }
 
 [lints]
 workspace = true

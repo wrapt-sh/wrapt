@@ -86,6 +86,9 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
             let FnArg::Typed(input) = input else {
                 continue;
             };
+            if is_transaction(&input.ty) {
+                return Err(transaction(&input.ty));
+            }
             let here = take_in_process(&mut input.attrs)?;
             let sent_as = take(&mut input.attrs, "sent_as");
             let samples = take(&mut input.attrs, "samples");
@@ -161,6 +164,15 @@ fn local(tokens: &impl ToTokens) -> Error {
     )
 }
 
+fn transaction(tokens: &impl ToTokens) -> Error {
+    Error::new_spanned(
+        tokens,
+        "this method works in the caller's transaction, and its locks last as long as that: \
+         another program cannot call it. Say `#[in_process = \"why\"]` on the method, or \
+         `#[contract(in_process = \"why\")]` on the trait when all its methods are like that",
+    )
+}
+
 /// The types in a returned value: both of a `Result`, the output of a future.
 fn parts(ty: &Type) -> Result<Vec<Type>> {
     if let Type::Path(path) = ty
@@ -219,12 +231,15 @@ fn generics(args: &PathArguments) -> Vec<Type> {
 }
 
 /// The type that the other program reads for `ty`: `String` for `&str`, `Vec<T>` for `&[T]`.
-/// `None` for what is not sent as a value: the caller (`&Ctx`), its database transaction
-/// (`&mut dyn Any`) and `()`.
+/// `None` for what is not sent as a value: the caller (`&Ctx`) and `()`.
 fn owned(ty: &Type) -> Result<Option<Type>> {
     match ty {
+        _ if is_transaction(ty) => Err(transaction(ty)),
+        Type::Reference(reference) if reference.mutability.is_some() => Err(Error::new_spanned(
+            ty,
+            "another program would change a copy, and the change does not come back: return it",
+        )),
         Type::Reference(reference) => Ok(match reference.elem.as_ref() {
-            inner if reference.mutability.is_some() && is_any(inner) => None,
             Type::Slice(slice) => {
                 let item = owned(&slice.elem)?.ok_or_else(|| local(ty))?;
                 Some(parse_quote!(::std::vec::Vec<#item>))
@@ -278,7 +293,16 @@ fn owned(ty: &Type) -> Result<Option<Type>> {
     }
 }
 
-/// `dyn Any + Send`: what a transaction is called in a contract, which knows no database.
+/// `&mut (dyn Any + Send)`: what a transaction is called in a contract, which knows no database.
+fn is_transaction(ty: &Type) -> bool {
+    match ty {
+        Type::Paren(inner) => is_transaction(&inner.elem),
+        Type::Group(inner) => is_transaction(&inner.elem),
+        Type::Reference(reference) => reference.mutability.is_some() && is_any(&reference.elem),
+        _ => false,
+    }
+}
+
 fn is_any(ty: &Type) -> bool {
     match ty {
         Type::Paren(inner) => is_any(&inner.elem),
@@ -299,4 +323,72 @@ fn snake(name: &str) -> String {
         out.extend(c.to_lowercase());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use proc_macro2::TokenStream;
+    use quote::quote;
+    use syn::{ItemTrait, parse_quote};
+
+    use super::expand;
+
+    fn refused(args: TokenStream, mut item: ItemTrait) -> String {
+        expand(args, &mut item)
+            .map(|test| format!("accepted: {test}"))
+            .unwrap_or_else(|error| error.to_string())
+    }
+
+    #[test]
+    fn a_method_in_the_callers_transaction_has_to_say_that_it_stays_in_the_program() {
+        for method in [
+            quote!(
+                fn put(&self, tx: &mut (dyn std::any::Any + Send), name: &str);
+            ),
+            quote!(
+                async fn put(&self, name: &str, tx: &mut dyn Any) -> Result<(), String>;
+            ),
+            // The mark belongs on the method: without its transaction it is another method.
+            quote!(
+                fn put(&self, #[in_process = "a transaction"] tx: &mut (dyn Any + Send));
+            ),
+        ] {
+            let text = refused(quote!(), parse_quote!(trait Store { #method }));
+            assert!(
+                text.contains("the caller's transaction"),
+                "{method}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_mark_it_is_left_out_of_the_test() {
+        let mut marked: ItemTrait = parse_quote! {
+            trait Store {
+                #[in_process = "works in the caller's transaction"]
+                fn put(&self, tx: &mut (dyn std::any::Any + Send), name: &str);
+                fn count(&self) -> u64;
+            }
+        };
+        let test = expand(quote!(), &mut marked).unwrap().to_string();
+        assert!(test.contains("u64") && !test.contains("String"), "{test}");
+        let mut whole: ItemTrait = parse_quote! {
+            trait Store { fn put(&self, tx: &mut (dyn std::any::Any + Send), name: &str); }
+        };
+        let reason = quote!(in_process = "works in the caller's transaction");
+        assert!(expand(reason, &mut whole).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_change_to_an_argument_does_not_come_back() {
+        let text = refused(
+            quote!(),
+            parse_quote!(
+                trait Sorter {
+                    fn sort(&self, names: &mut Vec<String>);
+                }
+            ),
+        );
+        assert!(text.contains("does not come back"), "{text}");
+    }
 }

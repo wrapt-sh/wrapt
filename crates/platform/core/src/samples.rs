@@ -850,6 +850,7 @@ mod tests {
         fn edit(&self, cx: &Ctx, task: &str, edits: Vec<Edit>) -> Result<Task, TaskError>;
         fn touch(&self, cx: &Ctx);
         fn find(&self, #[sent_as(String)] place: &std::path::Path) -> Option<Place>;
+        #[in_process = "works in the caller's transaction"]
         fn sort(&self, tx: &mut (dyn std::any::Any + Send), tasks: &mut Vec<Task>);
         fn at(&self, range: &Range) -> Range;
         fn each(&self, place: Named<'_>, #[in_process = "a function"] show: &dyn Fn()) -> Status;

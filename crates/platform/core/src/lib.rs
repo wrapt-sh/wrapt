@@ -66,6 +66,26 @@ pub use version::{Version, VersionConflict};
 /// }
 /// ```
 ///
+/// A method that takes the caller's transaction (`&mut dyn Any`) holds locks in it. Another program
+/// cannot do that, so the method, or a trait of such methods, has to carry the mark. This compiles:
+///
+/// ```
+/// #[wrapt_core::contract]
+/// pub trait Records {
+///     #[in_process = "works in the caller's transaction"]
+///     fn put(&self, tx: &mut (dyn std::any::Any + Send), name: &str);
+/// }
+/// ```
+///
+/// Without the mark it does not:
+///
+/// ```compile_fail
+/// #[wrapt_core::contract]
+/// pub trait Records {
+///     fn put(&self, tx: &mut (dyn std::any::Any + Send), name: &str);
+/// }
+/// ```
+///
 /// Two more attributes stand on arguments. `#[sent_as(Type)]` names the owned type that travels in
 /// the place of a borrowed one. `#[samples(value, ...)]` gives the values of a type that the test
 /// cannot make up, such as a flattened enum.
