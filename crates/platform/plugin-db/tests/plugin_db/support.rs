@@ -53,7 +53,7 @@ pub fn rights(id: &str) -> PluginRights {
         shared_link_kinds: ["created_from", "relates_to"].map(str::to_owned).to_vec(),
         events: vec!["comments.comment.created".to_owned()],
         jobs: vec![format!("{id}.sweep")],
-        queues: vec!["default".to_owned()],
+        queues: vec![id.to_owned()],
     }
 }
 

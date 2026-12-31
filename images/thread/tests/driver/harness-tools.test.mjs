@@ -140,7 +140,11 @@ test('the base provisioning creates the managed skill roots before copying skill
   const src = readFileSync(join(thread, 'provision.d', '60-wrapt.sh'), 'utf8');
   const mk = src.indexOf('install -d -m 0755 -o root -g root /etc/codex/skills /etc/claude-code/.claude/skills');
   assert.ok(mk > 0, 'the roots are created');
-  assert.ok(mk < src.indexOf('add_skills "$plugin_src/skills"'), 'before the first add_skills');
+  const first = src.indexOf('add_skills "$market/wrapt/skills"');
+  assert.ok(mk < first, 'before the first add_skills');
+  // Codex gets the skills of the marketplace's copy, which has lost the texts of plugins by then.
+  const drop = src.indexOf('find "$market/wrapt" -mindepth 1 -type d -name plugins -prune -exec rm -rf {} +');
+  assert.ok(src.indexOf('cp -R "$plugin_src/." "$market/wrapt/"') < drop && drop < first, 'the folders `plugins` are removed');
 });
 
 test('a duplicate command is refused, also across manifests', (t) => {

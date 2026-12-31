@@ -23,7 +23,7 @@ export const defaultFilters = (): InboxFilters => ({
   severities: [],
   modules: [],
 });
-const moduleValid = (value: string) => /^[a-z][a-z0-9_]*$/.test(value);
+const moduleValid = (value: string) => /^[a-z][a-z0-9_-]*$/.test(value);
 const unique = (values: string[]) => [...new Set(values)];
 const classes = (values: string[]) =>
   unique(values).filter((v): v is InboxClass => Object.hasOwn(classLabels, v));

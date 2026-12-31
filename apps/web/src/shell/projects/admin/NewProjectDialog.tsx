@@ -17,7 +17,6 @@ import { useShellServices } from '@/shell/services';
 import type { RepoCandidate } from '@/shell/setup/panel-api';
 import { WriteGate } from '@/shell/states/WriteGate';
 import type { WorkspaceProject } from '../api';
-import { moduleLabel } from './labels';
 import { useModuleChoices } from './module-choices';
 import { NewProjectPills } from './NewProjectPills';
 import type { ProjectTab } from './ProjectPage';
@@ -161,7 +160,7 @@ export function NewProjectDialog({
       } catch (failure) {
         tab ??= 'modules';
         notices.push(
-          `Turning off ${moduleLabel(module.id)} failed: ${projectErrorMessage(failure, 'switch it off')} Switch it off on the Modules tab.`,
+          `Turning off ${module.label} failed: ${projectErrorMessage(failure, 'switch it off')} Switch it off on the Modules tab.`,
         );
       }
     }

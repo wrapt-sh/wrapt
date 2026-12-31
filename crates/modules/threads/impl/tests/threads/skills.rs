@@ -195,7 +195,7 @@ async fn the_list_has_the_built_ins_read_only_and_reserves_their_names() {
     let r = list(&api, "tok-ann", "").await;
     assert_eq!(r.status, 200, "{}", r.body);
     let all = names(&r);
-    for built_in in ["wrapt-context", "wrapt-writes", "campaigns-plan"] {
+    for built_in in ["wrapt-context", "wrapt-writes"] {
         assert!(all.iter().any(|n| n == built_in), "{built_in}");
     }
     let ctx = r
@@ -214,7 +214,7 @@ async fn the_list_has_the_built_ins_read_only_and_reserves_their_names() {
     sorted.sort_by_key(|n| n.to_lowercase());
     assert_eq!(all, sorted);
     // A library skill may not take a built-in name, in any case.
-    for name in ["wrapt-context", "Campaigns-Plan"] {
+    for name in ["wrapt-context", "Wrapt-Writes"] {
         let r = create(
             &api,
             "tok-admin",

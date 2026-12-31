@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use sqlx::postgres::PgConnectOptions;
 use wrapt_clickhouse::migrate::SchemaSpec;
 use wrapt_clickhouse::{ClickHouse, ClickHouseConfig, Databases};
+use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_db::migrate::MigrationPlan;
 use wrapt_db::{Db, Schema};
@@ -364,11 +365,20 @@ impl std::fmt::Debug for App {
 impl Platform {
     /// Loads the plugin states into the gate before the process serves. A failure leaves every
     /// plugin gated until a later load succeeds and is logged (the periodic refresh retries): a
-    /// disabled plugin never runs on a missing answer.
+    /// disabled plugin never runs on a missing answer. Finishes the enable of a plugin that a
+    /// stopped process left with its purge fence.
     pub async fn load_plugin_states(&self) {
         self.plugin_gate.deny_until_loaded();
-        if let Err(error) = self.plugin_gate.refresh(&self.plugins).await {
-            tracing::warn!(%error, "the plugin states could not be loaded");
+        let started = SystemClock.now();
+        match self.plugin_gate.refresh(&self.plugins).await {
+            Ok(()) => {
+                let cx = Ctx::system("plugins.start", self.clock.clone());
+                match wrapt_plugin_db::fenced(&self.db, &cx).await {
+                    Ok(fenced) => self.plugin_gate.finish_enables(&fenced, started).await,
+                    Err(error) => tracing::warn!(%error, "the purge fences could not be read"),
+                }
+            }
+            Err(error) => tracing::warn!(%error, "the plugin states could not be loaded"),
         }
         self.sync_content().await;
     }
@@ -1117,7 +1127,7 @@ async fn compose(
         &identity,
         &built.integrations,
         &plugin_gate,
-        settings.clone(),
+        services::plugins::SettingsPolicy::new(settings.clone(), &release.version),
         &content_steps,
     )?;
     plugin_gate.bind(plugins.clone());

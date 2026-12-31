@@ -195,47 +195,6 @@ test('the root index lists every artifact, the vendored material and the fonts',
   }
 });
 
-test('the root index names data an image fetches, with its licence, link and attribution', () => {
-  const data = [
-    {
-      name: 'Atlas by Example',
-      licence: 'CC-BY-4.0',
-      licenceUrl: 'https://licence.example.test/by',
-      source: 'https://atlas.example.test',
-      attribution: 'Places by Example',
-      image: 'server',
-      path: '/app/atlas.db',
-    },
-  ];
-  const out = renderRoot({ ...config(), data }, vendored());
-  for (const needle of [
-    '## Data in our images',
-    'Atlas by Example',
-    '[CC-BY-4.0](https://licence.example.test/by)',
-    'https://atlas.example.test',
-    'Places by Example',
-    '`/app/atlas.db`',
-  ]) {
-    assert.ok(out.includes(needle), needle);
-  }
-  assert.ok(!renderRoot(config(), vendored()).includes('## Data'), 'no empty section');
-});
-
-test('the country table: the image has it where the notices say, and its own notice names it', () => {
-  const cfg = JSON.parse(readFileSync(join(here, 'notices.json'), 'utf8'));
-  const images = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8')).images;
-  const table = cfg.data.find((d) => d.id === 'dbip-country-lite');
-  assert.equal(table.licence, 'CC-BY-4.0');
-  const image = images[table.image];
-  const dockerfile = readFileSync(join(root, image.dockerfile), 'utf8');
-  assert.ok(dockerfile.includes(`COUNTRY_DB=${table.path}`), table.path);
-  const notice = readFileSync(join(root, 'images', table.image, 'SOURCE-NOTICE.txt'), 'utf8');
-  for (const needle of [table.path, table.source, table.licenceUrl, table.attribution]) {
-    assert.ok(notice.includes(needle), `SOURCE-NOTICE.txt: ${needle}`);
-  }
-  assert.match(readFileSync(join(root, 'LICENSES.md'), 'utf8'), /DB-IP.*CC BY 4\.0/);
-});
-
 test('check passes when files are equal and fails naming a stale or missing file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'notices-'));
   const expected = new Map([['out/app.md', 'hello\n']]);
@@ -395,6 +354,10 @@ test('Go reports of several platforms merge, keeping Windows-only modules once',
     entries.map((e) => e.name),
     ['example.test/mod-a', 'example.test/sys'],
   );
+});
+
+test('the notices of the programs follow the build of a release, which has no plugin', () => {
+  assert.match(readFileSync(join(here, 'notices.mjs'), 'utf8'), /'metadata',[^\]]*'--no-default-features'/);
 });
 
 test('the Go reports are gathered for linux, windows and darwin', () => {

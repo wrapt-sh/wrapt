@@ -38,7 +38,18 @@ const SCHEMAS: &[&str] = &[
     "settings",
     "shell",
     "threads",
+    "wrapt_api_v1",
+    "wrapt_foundation_v1",
 ];
+
+/// Who has a right on one of them: the role of each schema, the role that runs the migrations, and
+/// the two groups behind the interface for plugins. Every schema role and every plugin's login is
+/// in `wrapt_api_user`; `wrapt_foundation` gets a member when the Directory is a plugin.
+fn roles_of_the_core() -> BTreeSet<String> {
+    let mut roles: BTreeSet<String> = SCHEMAS.iter().map(|s| format!("harness_{s}")).collect();
+    roles.extend(["harness_migrator", "wrapt_api_user", "wrapt_foundation"].map(str::to_owned));
+    roles
+}
 
 /// The schemas and the roles of `db`: the schemas nobody but us makes, and the roles that hold a
 /// privilege on one of them, whichever server the test runs on.
@@ -77,10 +88,7 @@ async fn a_fresh_database_holds_the_schemas_and_roles_of_the_core_only() {
         .unwrap();
     assert_eq!(schemas(&fresh).await, SCHEMAS);
 
-    let roles = granted_roles(&fresh).await;
-    let mut expected: BTreeSet<String> = SCHEMAS.iter().map(|s| format!("harness_{s}")).collect();
-    expected.insert("harness_migrator".to_owned());
-    assert_eq!(roles, expected);
+    assert_eq!(granted_roles(&fresh).await, roles_of_the_core());
 
     // The database of the other tests of this build is the same one, and the fixture modules.
     let mut of_the_tests = schemas(&t.test).await;
@@ -284,6 +292,55 @@ async fn an_agent_tool_of_a_plugin_that_is_not_there_says_plugin_unavailable() {
         assert_eq!(error["module_code"], "plugin_unavailable", "{tool}: {body}");
         assert_eq!(error["code"], "not_found", "{tool}: {body}");
     }
+}
+
+/// The keys in `text` that belong to one of `prefixes`: `T-205` for `T`, but not `PC-3` for `C`.
+fn keys_of(prefixes: &[String], text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for prefix in prefixes {
+        let start = format!("{prefix}-");
+        for (at, _) in text.match_indices(&start) {
+            let number: String = text[at + start.len()..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            let begins = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '-');
+            if begins && !number.is_empty() {
+                found.push(format!("{start}{number}"));
+            }
+        }
+    }
+    found
+}
+
+/// What a tool of the core says about itself has examples of the core: an agent on this server
+/// would look for a task `T-205` that cannot be there.
+#[tokio::test]
+async fn the_tools_of_the_core_give_no_key_of_a_plugin_as_an_example() {
+    let theirs: Vec<String> = manifests()
+        .into_iter()
+        .filter(|m| !m.plugin.core)
+        .filter_map(|m| m.native)
+        .flat_map(|native| native.key_prefixes)
+        .collect();
+    assert!(theirs.contains(&"T".to_owned()), "{theirs:?}");
+    let sample = keys_of(&theirs, "T-205, PC-3 and TH-14: see (N-7).");
+    assert_eq!(
+        BTreeSet::from_iter(sample),
+        ["N-7", "T-205"].map(String::from).into()
+    );
+
+    let r = wrapt_app::plugin_registrations::static_registrations()
+        .await
+        .unwrap();
+    assert!(r.tool_texts.len() > 20, "{}", r.tool_texts.len());
+    let found: Vec<(String, Vec<String>)> = r
+        .tool_texts
+        .iter()
+        .map(|(name, text)| (name.clone(), keys_of(&theirs, text)))
+        .filter(|(_, keys)| !keys.is_empty())
+        .collect();
+    assert!(found.is_empty(), "{found:#?}");
 }
 
 /// A process over the core has no job, schedule, setting, event, consumer, search provider,

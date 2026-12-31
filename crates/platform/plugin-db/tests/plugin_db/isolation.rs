@@ -60,9 +60,10 @@ async fn nobody_may_call_the_functions_without_a_grant() {
     let w = world().await;
     let open: Vec<String> = sqlx::query_scalar(
         "SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
-         WHERE n.nspname IN ('wrapt_api_v1', 'wrapt_foundation_v1') \
+         WHERE n.nspname = ANY($1) \
          AND (p.proacl IS NULL OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0))",
     )
+    .bind(["wrapt_api_v1", "wrapt_foundation_v1"]) // gitleaks:allow (names of schemas)
     .fetch_all(w.db.admin())
     .await
     .unwrap();

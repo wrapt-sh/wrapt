@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Rehearsal of a release: a stranger installs Wrapt with the documented commands, uses it, and
-# upgrades it. Three upgrades that must fail are tried on the way.
+# Rehearsal of a release: a stranger installs Wrapt with the documented commands, uses it, looks at it
+# in a browser and upgrades it. Three upgrades that must fail are tried on the way.
 #
 # The stranger's computer is a container: Ubuntu 24.04 with a Docker of its own, so the stack inside
 # has the default name and the default ports and touches nothing on this computer. In that container
 # github.com and ghcr.io lead to a local web server (Caddy, with an authority of its own that only the
 # container trusts). It has the files of the release and passes ghcr.io on to a local registry.
-# Nothing is uploaded anywhere. Postgres and ClickHouse come from Docker Hub as they do for everybody.
+# Nothing is uploaded anywhere. Postgres comes from Docker Hub as it does for everybody.
 #
 # Usage: dev/release-rehearsal.sh <releases> <old version> <new version>
 #   <releases>/v<version>/  the files as release.yml attaches them: install.sh, SHA256SUMS and
 #                           wrapt-<version>-<target>.tar.gz for the Linux of this machine
-#   REGISTRY       the name of a running registry:2 container that has wrapt-sh/wrapt,
-#                  wrapt-sh/wrapt-web and wrapt-sh/wrapt-dbt with the two versions as tags
+#   REGISTRY       the name of a running registry:2 container that has wrapt-sh/wrapt and
+#                  wrapt-sh/wrapt-web with the two versions as tags
 #   REGISTRY_PUSH  where this computer reaches that registry, for example localhost:15055
+#   PICTURES       a folder for pictures of the pages (default: none are kept)
 #   KEEP=1         leave the stranger's computer running at the end
-# It needs about 6 GB of memory for Docker and 15 GB of disk. Fictional data only.
+# It needs `pnpm install` (for the browser's driver), about 4 GB of memory for Docker and 15 GB of
+# disk. Fictional data only.
 # shellcheck disable=SC2016 # the single quotes keep $ for the shell on the other computer
 set -euo pipefail
 
@@ -72,9 +74,7 @@ DOCKERFILE
 docker push -q "$REGISTRY_PUSH/wrapt-sh/wrapt:$broken" >/dev/null
 again() { docker buildx imagetools create -t "$REGISTRY_PUSH/wrapt-sh/$1:$2" "$REGISTRY_PUSH/wrapt-sh/$1:$new" >/dev/null 2>&1; }
 again wrapt-web "$broken"
-again wrapt-dbt "$broken"
 again wrapt "$noweb"
-again wrapt-dbt "$noweb"
 ok "$broken and $noweb are in the registry"
 
 say "The internet: github.com with the release $old, and ghcr.io"
@@ -136,34 +136,6 @@ cat > "$work/bin/dc" <<'SH'
 s=$HOME/.workplace/server
 exec docker compose --project-directory "$s" -f "$s/compose.selfhost.yaml" --env-file "$s/.env" "$@"
 SH
-# What was made on the old version, asked for as the same signed-in person.
-cat > "$work/bin/has-everything" <<'SH'
-#!/bin/bash
-set -euo pipefail
-base=http://localhost:8080
-get() { curl -fsS -H "Cookie: wrapt_session=$(cat ~/session)" "$base$1" "${@:2}"; }
-no() { echo "FAIL: $*" >&2; exit 1; }
-[ "$(get /api/v1/bootstrap | jq -r .role)" = admin ] || no "the administrator is signed out"
-[ "$(get /api/v1/tasks | jq '[.items[] | select(.title == "Boot check task")] | length')" = 1 ] || no "the task is gone"
-id="$(dc exec -T postgres psql -U workplace -d workplace -tAc "select id from files.object where filename = 'logo.png' and status = 'ready'")"
-size="$(get "/api/v1/files/$id/content" -L | wc -c)"
-[ "$size" -eq 150 ] || no "the file has $size bytes"
-parts=
-for _ in $(seq 1 30); do
-  parts="$(get /api/v1/analytics/parts)"
-  jq -e '.store == "ready" and .revenue == "ready" and .collector == "ready"' <<< "$parts" >/dev/null && break
-  sleep 2
-done
-jq -e '.store == "ready" and .revenue == "ready" and .collector == "ready"' <<< "$parts" >/dev/null || no "the analytics parts: $parts"
-csrf="$(get /api/v1/bootstrap | jq -r .csrf_token)"
-namespace="$(get /api/v1/analytics/properties | jq -r '[.. | objects | select(.slug? // "" | startswith("shop-")) | .slug][0]')"
-report="$(curl -fsS -H "Cookie: wrapt_session=$(cat ~/session)" -H "X-CSRF-Token: $csrf" -H "Origin: $base" -H 'Content-Type: application/json' \
-  -X POST "$base/api/v1/analytics:query" --data "$(jq -n --arg n "$namespace" \
-    '{kind:"web_stats", namespace:$n, range:{from:(now - 86400 | floor | todate), to:(now + 86400 | floor | todate)}}')")"
-[ "$(jq '[.series[].pageviews] | add' <<< "$report")" = 1 ] || no "the visit is not in the report: $report"
-curl -fsS "$base/" | grep -q '<div id=' || no "the web app is not there"
-echo "ok: the administrator, the task, the file, the analytics parts, the visit and the web app are there"
-SH
 chmod 755 "$work/bin" "$work/bin"/*
 
 docker run -d --privileged --cgroupns private --tmpfs /run --name "$name-stranger" --hostname stranger \
@@ -190,18 +162,35 @@ runs() { # runs <version>: the server is ready, and it says so itself
   on "dc exec -T server grep -rqF '$1' /app/dist/assets" || fail "the web app is not the one of $1"
   ok "the server is ready and says it is $1, and so does the web app"
 }
+has_everything() { on 'bash /checks/selfhost-kept-check.sh ~/session ~/kept'; }
+# The pages in a real browser on the stranger's computer.
+driver="$(cd "$here/../apps/web" && node -e '
+  const { createRequire } = require("module"), from = (p) => createRequire(require("fs").realpathSync(p));
+  const test = from(process.cwd() + "/node_modules/@playwright/test/package.json").resolve("playwright/package.json");
+  console.log(require("path").dirname(from(test).resolve("playwright-core/package.json")))')"
+browser="mcr.microsoft.com/playwright:v$(node -p "require('$driver/package.json').version")-noble"
+pictures="${PICTURES:-$work/pictures}"
+mkdir -p "$pictures"
+pages() { # pages <setup|used> <name of the pictures>
+  on 'if [ -f ~/kept ]; then cat ~/session; echo; cat ~/kept; fi' > "$work/seen"
+  docker run --rm --init --network "container:$name-stranger" \
+    -v "$driver:/pages/node_modules/playwright-core:ro" -v "$here/release-rehearsal-pages.mjs:/pages/pages.mjs:ro" \
+    -v "$work/seen:/pages/seen:ro" -v "$pictures:/pictures" "$browser" node /pages/pages.mjs "$1" "/pictures/$2"
+}
 settings() { on 'sha256sum ~/.workplace/server/.env ~/.workplace/server/*.env ~/.workplace/server/compose.selfhost.yaml'; }
 
 say "Install $old and start it, as docs/self-hosting.md says"
 on "$install"
-on "$path; wrapt --version; time wrapt server up --with-analytics > ~/up.out"
+on "$path; wrapt --version; time wrapt server up > ~/up.out"
 on "grep -v 'setup link\|setup code' ~/up.out; docker images"
 
-say "The first administrator signs in, and makes a task, a file, a site and a visit"
-on 'EXPECT_ANALYTICS=1 SESSION_FILE=~/session bash /checks/selfhost-boot-check.sh ~/up.out local'
-on 'dc exec -T revenue-dbt python - < /checks/selfhost-revenue-check.py'
+pages setup setup
+
+say "The first administrator signs in, and makes a loop, a thread and a file"
+on 'STACK_HOME=~/.workplace/server SESSION_FILE=~/session KEPT_FILE=~/kept bash /checks/selfhost-boot-check.sh ~/up.out local'
 runs "$old"
-on has-everything
+has_everything
+pages used "$old"
 before="$(settings)"
 
 say "An upgrade to a version that does not exist"
@@ -209,7 +198,7 @@ on_fails "$path; wrapt server upgrade --version 99.0.0"
 printed "Nothing has changed: $old keeps running"
 [ "$(settings)" = "$before" ] || fail "a settings file changed"
 runs "$old"
-on has-everything
+has_everything
 
 say "An upgrade to a version without its web image"
 on_fails "$path; wrapt server upgrade --version $noweb"
@@ -243,14 +232,14 @@ as_told "$s run --rm server wrapt-server privacy restore-tombstones"
 printed "Start again: wrapt server up"
 on "$path; wrapt server up" | grep -v 'setup link\|setup code'
 runs "$old"
-on has-everything
+has_everything
 
 say "The upgrade to $new"
 on "$path; time wrapt server upgrade" | tee "$work/out"
 printed "upgraded: $old -> $new"
 runs "$new"
-on has-everything
-on 'dc exec -T revenue-dbt python - < /checks/selfhost-revenue-check.py'
+has_everything
+pages used "$new"
 
 say "Going back with a command is refused, and the same version says so"
 on_fails "$path; wrapt server upgrade --version $old"
@@ -265,13 +254,13 @@ docker restart "$name-stranger" >/dev/null
 docker_answers
 on 'for _ in $(seq 1 90); do curl -fsS -o /dev/null http://localhost:8080/api/health/ready 2>/dev/null && break; sleep 2; done'
 runs "$new"
-on has-everything
+has_everything
 on "$path; wrapt server up" | grep -v 'setup link\|setup code'
 runs "$new"
 
 say "Stop and start"
 on "$path; wrapt server down && wrapt server up" | grep -v 'setup link\|setup code'
 runs "$new"
-on has-everything
+has_everything
 on 'docker images; docker system df'
 say "The rehearsal of $old and $new passed"

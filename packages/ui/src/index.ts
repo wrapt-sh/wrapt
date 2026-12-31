@@ -16,9 +16,9 @@ export { Textarea, type TextareaProps } from './components/textarea';
 export { Calendar, formatCalendarDate, type CalendarProps } from './components/calendar';
 export { Checkbox, type CheckboxProps } from './components/checkbox';
 export { Combobox, type ComboboxOption, type ComboboxProps } from './components/combobox';
+export { CODE_DIFF_COLLAPSE_LINES } from './components/code-diff/collapse-lines';
 export {
   CodeDiff,
-  CODE_DIFF_COLLAPSE_LINES,
   type CodeDiffLayout,
   type CodeDiffProps,
 } from './components/code-diff/code-diff';

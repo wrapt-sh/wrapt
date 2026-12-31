@@ -32,7 +32,7 @@ The image sets `DBT_VERSION_CHECK=false`, `DBT_SEND_ANONYMOUS_USAGE_STATS=false`
 
 ## As a service
 
-An installation (`wrapt server up --with-analytics`) starts the image as a service instead: `python /opt/wrapt-dbt/service/wrapt_dbt_service.py`. The server asks it over HTTP to run dbt, one run at a time, and reads the two result files. It accepts only the commands and variables a revenue build uses, answers only with the right token (except `/health`), and forgets its runs when it restarts (the server then starts the step again).
+The image also runs as a service next to a server: `python /opt/wrapt-dbt/service/wrapt_dbt_service.py`. The server asks it over HTTP to run dbt, one run at a time, and reads the two result files. It accepts only the commands and variables a revenue build uses, answers only with the right token (except `/health`), and forgets its runs when it restarts (the server then starts the step again).
 
 | Variable                   | Meaning                                                              |
 | -------------------------- | -------------------------------------------------------------------- |
@@ -81,7 +81,7 @@ run.sh up | down | image | schema | seed [--reset] | dbt <args> | check | all
 
 ## Licences and notices
 
-A release publishes the target `image` as `ghcr.io/wrapt-sh/wrapt-dbt` (`docs/releasing.md`). `/usr/share/doc/wrapt/` in it holds `LICENSE`, `NOTICE`, `SOURCE-NOTICE.txt`, `image-inventory.tsv` (Debian packages) and `python-packages.tsv`. The corresponding source of the Debian packages is the release's `wrapt-dbt-<version>-<arch>-source.tar`.
+The image belongs to the Revenue plugin and is in no release of Wrapt (`docs/releasing.md`). `/usr/share/doc/wrapt/` in it holds `LICENSE`, `NOTICE`, `SOURCE-NOTICE.txt`, `image-inventory.tsv` (Debian packages) and `python-packages.tsv`. Whoever publishes it has to give the corresponding source of the Debian packages with it (`dev/licences/collect-sources.sh`).
 
 - **Base and distribution:** `python:3.12.16-slim` is Debian-based (the Python images follow the current Debian stable; the digest in the Dockerfile fixes the exact release). Its Debian base utilities (bash, coreutils, glibc and the like) are GPL and LGPL; the Dockerfile installs no apt package of its own, and no ffmpeg or git.
 - **Python packages:** the 64 pins in `requirements.txt`. The `licences` workflow's `python` job checks them against the allow-list (`dev/licences/gate.mjs`). Their licence texts are not collected into a notices file by OS1c (out of scope there); each package's `dist-info` inside the image carries its own `LICENSE`.

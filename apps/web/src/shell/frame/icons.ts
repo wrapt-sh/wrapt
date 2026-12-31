@@ -19,10 +19,12 @@ import {
   Video,
   type LucideIcon,
 } from 'lucide-react';
+import type { ModuleManifest } from '../sdk/manifest';
 
 /**
  * View-bar icons by name: the ten modules' `icon` names (C16) and the shell routes' `staticData.icon`.
- * An unknown name has no icon (the title stands alone).
+ * A plugin may bring its own icon under another name; a name that nobody knows has no icon (the
+ * title stands alone).
  */
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   home: House,
@@ -46,6 +48,18 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   link: Link2,
 };
 
+/** The icons that plugins bring (`ModuleManifest.Icon`), by the name in the manifest. */
+const own = new Map<string, LucideIcon>();
+
+/** Makes the modules' own icons known. A name of the app's list keeps the app's icon. */
+export function setModuleIcons(modules: readonly Pick<ModuleManifest, 'icon' | 'Icon'>[]): void {
+  own.clear();
+  for (const { icon, Icon } of modules) {
+    if (Icon && !own.has(icon)) own.set(icon, Icon as LucideIcon);
+  }
+}
+
 export function iconFor(name: string | undefined): LucideIcon | undefined {
-  return name === undefined ? undefined : ICONS[name];
+  if (name === undefined) return undefined;
+  return Object.hasOwn(ICONS, name) ? ICONS[name] : own.get(name);
 }

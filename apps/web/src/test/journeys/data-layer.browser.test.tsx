@@ -216,8 +216,9 @@ describe('reload with a persisted cache (plan journey 7)', () => {
   it('@ADR-0005 the hello resumes from the saved feed_seq with the restored topics, replays a change committed while closed, and the view shows it', async () => {
     const first = await openWidget();
     await waitFor(async () => {
+      // Both, because the second page is to restore both: a save writes only what is loaded by then.
       const stored = await readPersisted();
-      expect(stored.keys).toContain(ENTITY_KEY);
+      expect(stored.keys).toEqual(expect.arrayContaining([ENTITY_KEY, LIST_KEY]));
       expect(stored.feedSeq).toBe(184_200);
     });
     first.unmount();

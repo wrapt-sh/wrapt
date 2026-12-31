@@ -12,7 +12,7 @@ pub trait PluginsPolicy: Send + Sync {
     /// `plugins.auto_approve_unwidened_upgrades` (default false): an upgrade that adds no
     /// permission needs no approval.
     fn auto_approve_unwidened_upgrades(&self) -> bool;
-    /// The version of the running core, compared with `compat.workplace`.
+    /// The version of the running core, for `Compat::fits_wrapt`.
     fn core_version(&self) -> semver::Version;
 }
 

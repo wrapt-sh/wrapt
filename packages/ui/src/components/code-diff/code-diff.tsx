@@ -5,6 +5,7 @@ import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { Button } from '../button';
 import { SegmentedControl } from '../segmented-control';
+import { CODE_DIFF_COLLAPSE_LINES } from './collapse-lines';
 
 export type CodeDiffLayout = 'stacked' | 'split';
 
@@ -18,8 +19,6 @@ export interface CodeDiffProps {
   className?: string;
 }
 
-/** Diffs with more changed lines than this wait behind a "Load diff" button (ADR-0027). */
-export const CODE_DIFF_COLLAPSE_LINES = 3000;
 const SPLIT_VIEWPORT = '(min-width: 1100px)';
 const THEME = 'wrapt-tokens';
 

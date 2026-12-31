@@ -21,8 +21,9 @@ pub mod plugins;
 use std::sync::LazyLock;
 
 use sqlx::migrate::Migrator;
-use wrapt_db::Schema;
+use wrapt_core::Ctx;
 use wrapt_db::migrate::MigratorSpec;
+use wrapt_db::{Db, DbError, Schema, Tx};
 
 /// The rights of plugins and the functions behind the interface.
 pub const FOUNDATION_SCHEMA: Schema = Schema::new("wrapt_foundation_v1");
@@ -40,6 +41,21 @@ pub static API_MIGRATOR: LazyLock<Migrator> = LazyLock::new(|| {
     migrator.dangerous_set_table_name("wrapt_api_v1._sqlx_migrations");
     migrator
 });
+
+/// The modules that take no new files, because a purge has begun (`fence_set`).
+///
+/// # Errors
+/// A database failure.
+pub async fn fenced(db: &Db, cx: &Ctx) -> Result<Vec<String>, DbError> {
+    let mut tx = Tx::begin(db, FOUNDATION_SCHEMA, cx).await?;
+    let modules =
+        sqlx::query_scalar("SELECT module FROM wrapt_foundation_v1.fence ORDER BY module")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(DbError::from_sqlx)?;
+    tx.commit().await?;
+    Ok(modules)
+}
 
 /// Both migrators as `wrapt-db` registers them: the functions behind the interface first.
 #[must_use]

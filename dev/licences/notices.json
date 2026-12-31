@@ -34,8 +34,5 @@
     { "id": "inter", "name": "Inter", "version": "5.3.0", "package": "@fontsource-variable/inter", "licence": "OFL-1.1", "source": "https://github.com/rsms/inter", "text": "third_party/fonts/inter/OFL.txt" },
     { "id": "jetbrains-mono", "name": "JetBrains Mono", "version": "5.3.0", "package": "@fontsource-variable/jetbrains-mono", "licence": "OFL-1.1", "source": "https://github.com/JetBrains/JetBrainsMono", "text": "third_party/fonts/jetbrains-mono/OFL.txt" }
   ],
-  "data": [
-    { "id": "dbip-country-lite", "name": "IP to Country Lite by DB-IP (the month of the build)", "licence": "CC-BY-4.0", "licenceUrl": "https://creativecommons.org/licenses/by/4.0/", "source": "https://db-ip.com/db/download/ip-to-country-lite", "attribution": "IP Geolocation by DB-IP (https://db-ip.com)", "image": "harness", "path": "/app/geo/country.mmdb" }
-  ],
   "root": "THIRD_PARTY_NOTICES.md"
 }

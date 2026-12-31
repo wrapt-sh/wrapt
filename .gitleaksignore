@@ -1,3 +1,5 @@
 # Accepted findings of the secret scan (.github/workflows/secrets.yml), one fingerprint a line.
 # Prefer a comment `gitleaks:allow` on the line itself: a fingerprint names a commit, and a squash
 # merge gives the change a new one.
+# The names of two database schemas in a test, in a commit of the branch plugin-database.
+3064999033d7cd2fb7b2f99882ef2af5da8afdb3:crates/platform/plugin-db/tests/plugin_db/isolation.rs:generic-api-key:63

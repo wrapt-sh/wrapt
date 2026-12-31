@@ -1,6 +1,8 @@
 name: release
 
-# OS3a (ADR-0116 section 4): release archives, checksums and public images.
+# OS3a (ADR-0116 section 4): release archives, checksums and public images of Wrapt itself. No plugin
+# is in them (ADR-0135): the programs and the web app are the core build, and `cargo xtask
+# dist-check` and `image-check` look into the finished files.
 # PUBLISHING IS OFF. This workflow runs only on a version tag push or by hand, and it uploads and
 # pushes nothing unless the owner turns a switch on (docs/releasing.md):
 #   RELEASE_PUBLISH_ENABLED  repository variable (tag push) or the `publish` input (dispatch):
@@ -100,8 +102,8 @@ jobs:
             --desktop-input "$DESKTOP_INPUT" --desktop-var "$DESKTOP_VAR" \
             | tee -a "$GITHUB_OUTPUT"
 
-  # The web app and the two browser bundles the collector serves, built once (the Dockerfile's
-  # sdk-build and web-build stages). JS output does not depend on the architecture.
+  # The web app of the core, built once (the Dockerfile's web-build stage). JS output does not depend
+  # on the architecture.
   web:
     needs: plan
     runs-on: ubuntu-24.04
@@ -119,19 +121,16 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
-      - name: Build the browser bundles
-        run: pnpm --filter @wrapt/analytics-web --filter @wrapt/flags-web build
       - name: Build the web app
         env:
           HARNESS_RELEASE: ${{ needs.plan.outputs.version }}
-        run: pnpm --filter 'web...' build
+        run: pnpm --filter web build:core
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist
-          path: |
-            apps/web/dist
-            sdks/analytics-web/dist
-            sdks/flags-web/dist
+          path: apps/web/dist-core
+          # The list of parts that `dist-check` reads is in the hidden folder .vite.
+          include-hidden-files: true
           retention-days: 14
           if-no-files-found: error
 
@@ -168,12 +167,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: web-dist
+          path: apps/web/dist-core
       # The `npm ci` of the agent driver, for the tools of the local runner, needs a system Node and npm.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
       # The sandbox, the thread daemon and the console gateway are built for macOS too: the local
       # runner starts them natively (the gateway gives its threads the console, LC1).
+      # --no-default-features leaves the feature `bundled-plugins` out: the server without any plugin.
       # `wrapt` runs the images of its own version, so it has to know the version of the release. The
       # Arm Mac starts the Intel one too, through Rosetta.
       - name: Build the binaries
@@ -182,8 +183,8 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          cargo build --release --locked --target "$TARGET" -p wrapt-server -p wrapt-worker \
-            -p wrapt-collect -p wrapt-cli -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
+          cargo build --release --locked --no-default-features --target "$TARGET" -p wrapt-server \
+            -p wrapt-worker -p wrapt-cli -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
           [ "$("target/$TARGET/release/wrapt" --version)" = "wrapt $WRAPT_RELEASE" ]
       - name: Assemble and check the archives
         env:
@@ -191,11 +192,11 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          kinds=(wrapt-server wrapt-worker wrapt-collect wrapt wrapt-sandbox wrapt-threadd wrapt-gateway)
+          kinds=(wrapt-server wrapt-worker wrapt wrapt-sandbox wrapt-threadd wrapt-gateway)
           mkdir -p release-out
           for kind in "${kinds[@]}"; do
             cargo xtask dist "$kind" --bin-path "target/$TARGET/release/$kind" --target "$TARGET" \
-              --version "$VERSION" --web-dir apps/web/dist --out release-out
+              --version "$VERSION" --web-dir apps/web/dist-core --out release-out
             cargo xtask dist-check "release-out/$kind-$VERSION-$TARGET.tar.gz" --kind "$kind"
           done
           ls -l release-out
@@ -286,7 +287,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --filter web...
-          pnpm --filter web build:app
+          WRAPT_WEB_CORE=1 pnpm --filter web build:app
       # The Tauri CLI at the version of the `tauri` crate in apps/desktop/src-tauri/Cargo.toml.
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
@@ -551,12 +552,6 @@ jobs:
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
           echo "server=ghcr.io/$owner/wrapt" >> "$GITHUB_OUTPUT"
           echo "web=ghcr.io/$owner/wrapt-web" >> "$GITHUB_OUTPUT"
-          echo "dbt=ghcr.io/$owner/wrapt-dbt" >> "$GITHUB_OUTPUT"
-      # The country table of the server image: of this month, or of the month before while the new
-      # one is not out yet. Without either the build fails.
-      - name: The month of the country table
-        id: month
-        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Push the server image by digest
         id: server
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -567,25 +562,12 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             HARNESS_RELEASE=${{ needs.plan.outputs.version }}
-            COUNTRY_TABLE_MONTH=${{ steps.month.outputs.month }}
             RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
           outputs: type=image,name=${{ steps.names.outputs.server }},push-by-digest=true,name-canonical=true,push=true
-      # The service that calculates revenue (`wrapt server up --with-analytics`).
-      - name: Push the revenue image by digest
-        id: dbt
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: images/dbt/Dockerfile
-          target: image
-          platforms: ${{ matrix.platform }}
-          build-args: |
-            GIT_SHA=${{ needs.plan.outputs.sha }}
-            RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
-          outputs: type=image,name=${{ steps.names.outputs.dbt }},push-by-digest=true,name-canonical=true,push=true
       # The web image is only files, the same for both processors, so one machine makes both. Both have
       # to be named: Docker on an Arm machine refuses an image that names only the other one.
-      - name: Push the web image
+      - name: Push the web image by digest
+        id: web
         if: matrix.suffix == 'amd64'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -594,16 +576,19 @@ jobs:
           target: harness-web
           platforms: linux/amd64,linux/arm64
           build-args: HARNESS_RELEASE=${{ needs.plan.outputs.version }}
-          tags: ${{ steps.names.outputs.web }}:${{ needs.plan.outputs.version }}
-          push: true
+          outputs: type=image,name=${{ steps.names.outputs.web }},push-by-digest=true,name-canonical=true,push=true
       # One folder per image, named as the image is on GHCR.
       - name: Keep the digests
         env:
           SERVER: ${{ steps.server.outputs.digest }}
-          DBT: ${{ steps.dbt.outputs.digest }}
+          WEB: ${{ steps.web.outputs.digest }}
         run: |
-          mkdir -p digests/wrapt digests/wrapt-dbt
-          touch "digests/wrapt/${SERVER#sha256:}" "digests/wrapt-dbt/${DBT#sha256:}"
+          mkdir -p digests/wrapt
+          touch "digests/wrapt/${SERVER#sha256:}"
+          if [ -n "$WEB" ]; then
+            mkdir -p digests/wrapt-web
+            touch "digests/wrapt-web/${WEB#sha256:}"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: digests-${{ matrix.suffix }}
@@ -611,7 +596,53 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # Corresponding source of the copyleft packages of the two Debian images (OS1c-3, ADR-0114): per
+  # What is inside the images that were pushed (ADR-0135): they have no version tag yet, and
+  # images-manifest, which gives them one, waits for this job. A container that is never started is
+  # enough to read the files, so one machine checks both processors.
+  images-check:
+    if: >-
+      !cancelled() && !failure()
+      && needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
+      && needs.images.result == 'success'
+    needs: [plan, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: digests
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: No part of a plugin is in an image
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          for image in wrapt wrapt-web; do
+            for digest in "digests/$image"/*; do
+              dev/image-check.sh "$image" "ghcr.io/$owner/$image@sha256:$(basename "$digest")"
+            done
+          done
+
+  # Corresponding source of the copyleft packages of the Debian image (OS1c-3, ADR-0114): per
   # platform, from the exact digest the images job pushed (it has no version tag yet), attached to the
   # GitHub Release. images-manifest, which makes the version tag public, waits for it, so a missing
   # source package or a failed upload stops the tag.
@@ -630,10 +661,8 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { runner: ubuntu-24.04, suffix: amd64, image: harness, repo: wrapt, docs: workplace, file: wrapt-server }
-          - { runner: ubuntu-24.04-arm, suffix: arm64, image: harness, repo: wrapt, docs: workplace, file: wrapt-server }
-          - { runner: ubuntu-24.04, suffix: amd64, image: wrapt-dbt, repo: wrapt-dbt, docs: wrapt, file: wrapt-dbt }
-          - { runner: ubuntu-24.04-arm, suffix: arm64, image: wrapt-dbt, repo: wrapt-dbt, docs: wrapt, file: wrapt-dbt }
+          - { runner: ubuntu-24.04, suffix: amd64 }
+          - { runner: ubuntu-24.04-arm, suffix: arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -655,19 +684,16 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
           ARCH: ${{ matrix.suffix }}
-          ID: ${{ matrix.image }}
-          REPO: ${{ matrix.repo }}
-          DOCS: ${{ matrix.docs }}
         run: |
           set -euo pipefail
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          image="ghcr.io/$owner/$REPO@sha256:$(ls "digests/$REPO")"
+          image="ghcr.io/$owner/wrapt@sha256:$(ls digests/wrapt)"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           docker pull "$image"
           mkdir -p work
-          docker run --rm --user 0 --entrypoint cat "$image" "/usr/share/doc/$DOCS/image-inventory.tsv" > work/inventory.tsv
-          node dev/licences/image-sources.mjs check-inventory --image "$ID" --inventory work/inventory.tsv
-          node dev/licences/image-sources.mjs plan-sources --image "$ID" --inventory "$ARCH=work/inventory.tsv" > work/plan.json
+          docker run --rm --user 0 --entrypoint cat "$image" /usr/share/doc/workplace/image-inventory.tsv > work/inventory.tsv
+          node dev/licences/image-sources.mjs check-inventory --image harness --inventory work/inventory.tsv
+          node dev/licences/image-sources.mjs plan-sources --image harness --inventory "$ARCH=work/inventory.tsv" > work/plan.json
       # The container runs as root with the apt sources switched to list sources; the images are
       # unmodified Debian packages, so `apt-get source <package>=<version>` is their source.
       - name: Collect the source of the flagged packages
@@ -684,10 +710,9 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.plan.outputs.version }}
           ARCH: ${{ matrix.suffix }}
-          FILE: ${{ matrix.file }}
         run: |
           set -euo pipefail
-          name="$FILE-$VERSION-$ARCH-source.tar"
+          name="wrapt-server-$VERSION-$ARCH-source.tar"
           tar -C work/out -cf "$name" .
           sha256sum "$name" > "$name.sha256"
           cat "$name.sha256"
@@ -697,8 +722,9 @@ jobs:
     if: >-
       !cancelled() && !failure()
       && needs.plan.outputs.publish == 'true' && needs.plan.outputs.images == 'true'
-      && needs.images.result == 'success' && needs.sources.result == 'success'
-    needs: [plan, images, sources]
+      && needs.images.result == 'success' && needs.images-check.result == 'success'
+      && needs.sources.result == 'success'
+    needs: [plan, images, images-check, sources]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -723,7 +749,7 @@ jobs:
         run: |
           set -euo pipefail
           owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
-          for repo in wrapt-dbt wrapt; do
+          for repo in wrapt-web wrapt; do
             image="ghcr.io/$owner/$repo"
             refs=()
             for d in "digests/$repo"/*; do refs+=("$image@sha256:$(basename "$d")"); done

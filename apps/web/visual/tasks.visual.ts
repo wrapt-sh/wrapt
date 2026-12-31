@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveDot } from './live-dot.ts';
+import { loaded } from './loaded.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 const demoCard = '[data-task-key="T-306"]';
@@ -11,6 +12,7 @@ async function settled(page: Page) {
   await expect(page.locator('#task-board [data-task-key]')).toHaveCount(34);
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await expect(page.getByText('Loading count…', { exact: true })).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
@@ -62,6 +64,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.getByText('Loading count…', { exact: true })).toHaveCount(0);
       await expect(page.locator('[data-person-avatar]')).toHaveCount(0);
       await liveDot(page);
+      await loaded(page);
       await page.evaluate(async () => {
         await document.fonts.ready;
       });
@@ -82,6 +85,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('#task-board [data-task-key]')).toHaveCount(34);
       await expect(page.locator('[data-person-avatar]')).toHaveCount(0);
       await liveDot(page);
+      await loaded(page);
       await page.evaluate(async () => {
         await document.fonts.ready;
       });

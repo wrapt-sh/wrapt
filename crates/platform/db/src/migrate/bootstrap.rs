@@ -63,8 +63,10 @@ pub(crate) mod sql {
 
     pub const CREATE_MIGRATOR: &str = "CREATE ROLE {role} NOLOGIN CREATEROLE";
     pub const CREATE_ROLE: &str = "CREATE ROLE {role} NOLOGIN";
+    pub const IS_MIGRATOR: &str = "SELECT current_user = 'harness_migrator'";
     /// A group whose members `harness_migrator` decides, whichever login ran the first bootstrap
-    /// of the cluster.
+    /// of the cluster. The migrator itself uses [`CREATE_ROLE`]: it administers what it makes, and
+    /// Postgres refuses to grant that right back to it.
     pub const CREATE_GROUP: &str = "CREATE ROLE {role} NOLOGIN ADMIN harness_migrator";
     pub const CREATE_SCHEMA: &str = "CREATE SCHEMA {schema} AUTHORIZATION harness_migrator";
     pub const GRANT_USAGE: &str = "GRANT USAGE ON SCHEMA {schema} TO {role}";
@@ -81,7 +83,10 @@ pub(crate) mod sql {
     pub const REVOKE_DEFAULT_SEQUENCES_WRITE: &str = "ALTER DEFAULT PRIVILEGES FOR ROLE harness_migrator IN SCHEMA {schema} \
         REVOKE UPDATE ON SEQUENCES FROM {role}";
     pub const GRANT_MEMBERSHIP: &str = "GRANT {role} TO harness_app WITH INHERIT FALSE, SET TRUE";
-    pub const GRANT_API_MEMBERSHIP: &str = "GRANT {group} TO {role} WITH INHERIT TRUE, SET FALSE";
+    /// As the migrator, who administers the group whoever made it. The two statements are one
+    /// implicit transaction, so the connection keeps its role.
+    pub const GRANT_API_MEMBERSHIP: &str =
+        "SET LOCAL ROLE harness_migrator; GRANT {group} TO {role} WITH INHERIT TRUE, SET FALSE";
     /// Grants schema role `{schema_role}` to plugin login role `{role}` (PL1b-2). The plugin role
     /// is created `NOLOGIN` with no password by [`CREATE_ROLE`]; `harness_app` is never a member
     /// of it.
@@ -170,6 +175,7 @@ pub(crate) mod sql {
         CREATE_MIGRATOR,
         CREATE_ROLE,
         CREATE_GROUP,
+        IS_MIGRATOR,
         CREATE_SCHEMA,
         GRANT_USAGE,
         DEFAULT_TABLES,
@@ -652,8 +658,18 @@ async fn ensure_base(conn: &mut PgConnection) -> Result<(), MigrateError> {
         return Err(missing_privilege(conn, "SET ROLE").await?);
     }
     ensure_role(conn, sql::APP_ROLE, sql::CREATE_ROLE).await?;
+    // On a server of one's own the migrator runs the bootstrap itself.
+    let by_migrator: bool = query_scalar(sql::IS_MIGRATOR)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(bootstrap_err("checking who runs the bootstrap"))?;
+    let create_group = if by_migrator {
+        sql::CREATE_ROLE
+    } else {
+        sql::CREATE_GROUP
+    };
     for group in [sql::API_ROLE, sql::FOUNDATION_ROLE] {
-        ensure_role(conn, group, sql::CREATE_GROUP).await?;
+        ensure_role(conn, group, create_group).await?;
     }
     for extension in EXTENSIONS {
         ensure_extension(conn, extension).await?;

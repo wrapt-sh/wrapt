@@ -30,13 +30,17 @@ describe('source import graph', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('the shell file that renders Markdown is reached only through a dynamic import', () => {
+  it('the shell files that render Markdown are reached only through a dynamic import', () => {
     const files = sourceFiles();
     const renderers = files.filter((file) =>
       edgesOf(file).some((edge) => edge.spec === '@wrapt/ui' && edge.names.includes('Markdown')),
     );
     const shellRenderers = renderers.filter((file) => fromSrc(file).startsWith('shell/'));
-    expect(shellRenderers.map(fromSrc)).toEqual(['shell/comments/MarkdownView.tsx']);
+    expect(shellRenderers.map(fromSrc).sort()).toEqual([
+      'shell/comments/MarkdownView.tsx',
+      // The kit's Markdown for plugins (`ui.tsx`).
+      'shell/plugin-host/Markdown.tsx',
+    ]);
     for (const renderer of shellRenderers) {
       const importers = files.flatMap((file) =>
         edgesOf(file)

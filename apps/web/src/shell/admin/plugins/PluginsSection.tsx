@@ -99,7 +99,7 @@ export function PluginsSection() {
 }
 
 function PluginsPanel() {
-  const { api, registry } = useShellServices();
+  const { api, registry, pluginProblems, pluginRefusals } = useShellServices();
   const query = useQuery(pluginsQuery(api));
   const stepUp = useStepUp();
   const write = useWriteState();
@@ -305,7 +305,15 @@ function PluginsPanel() {
                       <span className="text-fg-3"> · {p.tier}</span>
                     </td>
                     <td>
-                      <StateBadge state={p.state} />
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <StateBadge state={p.state} />
+                        {p.state === 'enabled' && pluginProblems?.has(p.id) && (
+                          <Pill variant="draft">Screens not loaded</Pill>
+                        )}
+                        {p.state === 'enabled' && pluginRefusals?.has(p.id) && (
+                          <Pill variant="draft">Partly loaded</Pill>
+                        )}
+                      </span>
                     </td>
                     <td>
                       <span className="flex flex-wrap items-center gap-1.5">

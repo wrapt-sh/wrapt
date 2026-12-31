@@ -1043,4 +1043,63 @@ mod purge {
             "no pending upload survives the purge"
         );
     }
+
+    /// A purge that stopped in the middle, an enable, and a process that ends between the commit of
+    /// "enabled" and the step that takes the fences away: the next start does what is left.
+    #[tokio::test]
+    async fn the_next_start_takes_the_fence_of_an_unfinished_enable_away() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        const FENCES: &str = "SELECT (SELECT count(*) FROM wrapt_foundation_v1.fence WHERE module = 'tasks') \
+             + (SELECT count(*) FROM tasks.purge_fence WHERE purging_since IS NOT NULL)";
+        let api = world().await;
+        let t = &api.t;
+        let platform = &t.app.platform;
+        let title = json!({"title": "Ship the changelog"});
+        ok(&api, "POST", "/api/v1/tasks", Some(title), 201).await;
+        force_state(t, "tasks", PluginState::Maintenance).await;
+        for fence in [
+            "SELECT wrapt_api_v1.fence_set('tasks')",
+            "INSERT INTO tasks.purge_fence (id, purging_since) VALUES (true, clock_timestamp()) \
+             ON CONFLICT (id) DO UPDATE SET purging_since = EXCLUDED.purging_since",
+        ] {
+            sqlx::query(fence).execute(t.test.admin()).await.unwrap();
+        }
+        // A start while the purge can go on leaves them.
+        platform.load_plugin_states().await;
+        assert_eq!(count(t, FENCES).await, 2);
+
+        let (stopped, ran) = (
+            Arc::new(AtomicBool::new(true)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        {
+            let (stopped, ran) = (stopped.clone(), ran.clone());
+            platform.plugin_gate.wrap_enable("tasks", move |inner| {
+                Arc::new(move |started| {
+                    ran.store(true, Ordering::SeqCst);
+                    if stopped.load(Ordering::SeqCst) {
+                        return Box::pin(async { Ok(()) });
+                    }
+                    inner(started)
+                })
+            });
+        }
+        platform.plugins.enable(&admin(t), "tasks").await.unwrap();
+        for _ in 0..100 {
+            if platform.plugin_gate.module_enabled("tasks") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(ran.load(Ordering::SeqCst));
+        assert_eq!(count(t, FENCES).await, 2, "enabled, with both fences");
+
+        stopped.store(false, Ordering::SeqCst);
+        platform.load_plugin_states().await;
+        assert_eq!(count(t, FENCES).await, 0);
+        let upload = json!({"filename": "logo.png", "content_type": "image/png", "size": 150,
+            "purpose": "attachment", "owner_ref": "T-1"});
+        ok(&api, "POST", "/api/v1/files/uploads", Some(upload), 201).await;
+    }
 }

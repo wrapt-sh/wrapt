@@ -75,7 +75,8 @@ pub struct Cli {
     pub command: Command,
 }
 
-/// Every command.
+/// Every command. A release has no plugins (the feature `plugin-commands` is off), so its help leaves
+/// their commands out. They still work with a server that has the plugin.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Sign in, sign out and check the stored token.
@@ -99,6 +100,7 @@ pub enum Command {
     #[command(subcommand)]
     Admin(Admin),
     /// Seed packs: starter metrics, insights and dashboards (requires a PAT with harness:admin).
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Seed(Seed),
     /// Call a REST endpoint under the server.
@@ -126,39 +128,50 @@ pub enum Command {
     #[command(name = "project", visible_alias = "projects")]
     Project(ProjectArgs),
     /// Search, read, suggest and update tasks through MCP.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand, visible_alias = "task")]
     Tasks(Tasks),
     /// Search, read, create, edit and export Notes pages.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand, visible_alias = "note")]
     Notes(Notes),
     /// List, read, create, change, revert and export whiteboards through MCP.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand, visible_alias = "board")]
     Boards(Boards),
     /// Search what was said, list and read meetings, decisions and action items.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand, visible_alias = "meeting")]
     Meetings(Meetings),
     /// Product analytics: query events and metrics, funnels, retention and the metric catalog.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Product(Product),
     /// Revenue: MRR and the other headline figures, customers and MRR movements.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Revenue(Revenue),
     /// Web analytics: a property's visitors, sessions and signups, its events and companies.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Web(Web),
     /// List the acting person's Inbox through MCP.
     #[command(subcommand)]
     Inbox(Inbox),
     /// The CRM: board, companies, deals, next actions and CSV export.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Crm(Crm),
     /// Campaigns: read, plan and change marketing campaigns through MCP.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand, visible_alias = "campaign")]
     Campaigns(Campaigns),
     /// A/B tests: experiments, results, the sample planner, flags and proposals.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Ab(Ab),
     /// Email drafts for review: write one, list yours. Nothing is sent from here.
+    #[cfg_attr(not(feature = "plugin-commands"), command(hide = true))]
     #[command(subcommand)]
     Mail(Mail),
     /// Plugin marketplaces: add (after approving the signing keys), list, refresh, remove.
@@ -896,4 +909,51 @@ pub struct ReindexArgs {
     /// Whether to rebuild completed kinds.
     #[arg(long, value_enum, default_value = "full")]
     pub mode: ReindexMode,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::CommandFactory as _;
+
+    /// What Wrapt itself does. The command of a plugin does not belong here: it gets
+    /// `cfg_attr(not(feature = "plugin-commands"), command(hide = true))`.
+    const OWN: [&str; 19] = [
+        "admin",
+        "api",
+        "auth",
+        "get",
+        "inbox",
+        "links",
+        "login",
+        "loop",
+        "marketplace",
+        "plugin",
+        "pool",
+        "project",
+        "refs",
+        "runner",
+        "search",
+        "server",
+        "threads",
+        "tools",
+        "whoami",
+    ];
+
+    #[test]
+    fn the_help_of_a_release_lists_no_command_of_a_plugin() {
+        let cli = Cli::command();
+        let mut listed: Vec<_> = cli
+            .get_subcommands()
+            .filter(|command| !command.is_hide_set())
+            .map(clap::Command::get_name)
+            .collect();
+        listed.sort_unstable();
+        if cfg!(feature = "plugin-commands") {
+            assert!(OWN.iter().all(|name| listed.contains(name)), "{listed:?}");
+            assert!(listed.contains(&"tasks"), "{listed:?}");
+        } else {
+            assert_eq!(listed, OWN);
+        }
+    }
 }

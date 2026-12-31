@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaded } from './loaded.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /**
@@ -10,6 +11,7 @@ async function settled(page: Page, ready: (page: Page) => Promise<void>) {
   await ready(page);
   await expect(page.getByRole('img', { name: 'Agent threads running' })).toBeVisible();
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

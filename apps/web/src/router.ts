@@ -5,12 +5,15 @@ import { NotFound } from './shell/frame/NotFound';
 import { RouteError } from './shell/frame/RouteError';
 import { commitResolvedLocation } from './shell/projects/guard';
 import { createProjectsRewrite, moduleSegmentsOf } from './shell/projects/rewrite';
+import { withPluginRoutes, type ModuleRoute } from './shell/plugin-host/routes';
 import { routeTree } from '@/routeTree.gen';
 
 export interface AppRouterOptions {
   queryClient: QueryClient;
   shell: ShellServices;
   history?: RouterHistory;
+  /** The pages of the plugins that this page loaded. */
+  pluginRoutes?: readonly ModuleRoute[] | undefined;
   /**
    * Tests only: a code-based tree with the same root and shell route options plus fixture module
    * routes (src/test/route-tree.tsx). The app always uses the generated tree.
@@ -22,11 +25,12 @@ export function createAppRouter({
   queryClient,
   shell,
   history,
+  pluginRoutes = [],
   routeTree: tree = routeTree,
 }: AppRouterOptions) {
   const moduleBasePaths = shell.registry.modules.map((m) => m.basePath);
   const router = createRouter({
-    routeTree: tree,
+    routeTree: withPluginRoutes(tree, pluginRoutes),
     context: { queryClient, shell },
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,

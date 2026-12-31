@@ -8,7 +8,8 @@
 --
 -- `p_origin` says who writes: {"actor", "user_id", "correlation_id", "causation_id",
 -- "traceparent"}. Every change of the graph writes its `graph.*` event in the same transaction.
--- The server's tests may turn the events off with "silent": true.
+-- While the server itself is logged in, "silent": true turns these events off, also when it acts for
+-- a foundation. A plugin cannot turn them off.
 --
 -- Order of locks: a caller locks its own row first, then records in the order of their ids.
 SET lock_timeout = '5s';
@@ -247,12 +248,21 @@ BEGIN
 END
 $$;
 
+-- The lock on the history of one record: who writes a line that names the record takes it shared,
+-- the purge of the record takes it exclusive while it leaves its mark (`wrapt-events`,
+-- `CLOSE_HISTORY_SQL`).
+CREATE FUNCTION wrapt_foundation_v1._history_key(p_id uuid) RETURNS bigint
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT hashtextextended('wrapt.history:' || p_id, 0)
+$$;
+
 -- Writes the history lines of an event, all of them in one call: [{"kind", "summary", "data",
 -- "related_ids", "notable", "coalesce_key", "into"}]. Who did it, when, to which record and who may
 -- read it comes from the event. `into` is a line of `activity_last` that this one replaces, with
 -- what both say. Returns one row per line written: its place in the list (from 0), its id and
 -- whether it is new. No row for an event that has its lines already, and for a line that names a
--- record that is gone for good.
+-- record that is gone for good. A purge of a record it names waits for the transaction, or the
+-- other way round.
 CREATE FUNCTION wrapt_foundation_v1.activity_add(p_owner text, p_event uuid, p_lines jsonb)
 RETURNS TABLE (line integer, id uuid, created boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -261,8 +271,13 @@ DECLARE
     v_line jsonb;
     v_related uuid[];
     v_also uuid[];
+    v_key bigint;
     o record;
 BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        -- It would not see the mark of a purge that it waited for.
+        PERFORM wrapt_foundation_v1._fail('WP422', 'history is written in a READ COMMITTED transaction');
+    END IF;
     SELECT x.type, x.occurred_at, x.subject_id, x.subject_ref, x.actor, x.acl INTO o
     FROM events.outbox x WHERE x.id = p_event;
     IF NOT FOUND OR wrapt_foundation_v1._describes(v_owner, o.type, o.subject_id) IS NOT TRUE THEN
@@ -274,6 +289,16 @@ BEGIN
         RETURN;
     END IF;
     v_also := wrapt_foundation_v1._texts(o.acl->'also_projects')::uuid[];
+    -- Always in the order of the keys. The marks are read after it, each in a statement of its own.
+    FOR v_key IN
+        SELECT DISTINCT wrapt_foundation_v1._history_key(r.id) FROM (
+            SELECT o.subject_id UNION ALL SELECT i.id::uuid
+            FROM jsonb_array_elements(p_lines) l,
+                unnest(wrapt_foundation_v1._texts(NULLIF(l.value->'related_ids', 'null'))) i(id)) r(id)
+        ORDER BY 1
+    LOOP
+        PERFORM pg_advisory_xact_lock_shared(v_key);
+    END LOOP;
     FOR v_line, line IN
         SELECT l.value, l.ordinality - 1 FROM jsonb_array_elements(p_lines) WITH ORDINALITY l
     LOOP
@@ -351,11 +376,13 @@ BEGIN
 END
 $$;
 
--- Whether this call writes events; checks that the origin says who writes.
-CREATE FUNCTION wrapt_foundation_v1._loud(p_owner text, p_origin jsonb) RETURNS boolean
-LANGUAGE plpgsql IMMUTABLE AS $$
+-- Whether this call writes events; checks that the origin says who writes. Who is logged in decides
+-- about silence, not for whom the call acts.
+CREATE FUNCTION wrapt_foundation_v1._loud(p_origin jsonb) RETURNS boolean
+LANGUAGE plpgsql STABLE AS $$
 BEGIN
-    IF p_origin->'silent' = 'true'::jsonb AND wrapt_foundation_v1._trusted(p_owner) THEN
+    IF p_origin->'silent' = 'true'::jsonb
+        AND wrapt_foundation_v1._trusted(wrapt_foundation_v1.session_owner()) THEN
         RETURN false;
     END IF;
     IF COALESCE(jsonb_typeof(p_origin->'actor'), 'null') <> 'object'
@@ -650,7 +677,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     SET plan_cache_mode = force_generic_plan AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_acl jsonb := NULLIF(p_patch->'acl', 'null'::jsonb);
     v_visibility text := v_acl->>'visibility';
     v_principals uuid[] := wrapt_foundation_v1._sorted(
@@ -716,7 +743,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_share_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_state text;
 BEGIN
     PERFORM wrapt_foundation_v1._own_for_update(v_owner, ARRAY[p_id], CASE WHEN p_projects = '{}'
@@ -745,7 +772,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_openers_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_list text[] := ARRAY(SELECT DISTINCT o COLLATE "C" FROM unnest(p_openers) o ORDER BY 1);
     e record;
 BEGIN
@@ -813,7 +840,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_state(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_from text[] := CASE p_state WHEN 'archived' THEN ARRAY['active']
         WHEN 'deleted' THEN ARRAY['active', 'archived'] WHEN 'active' THEN ARRAY['archived', 'deleted']
         WHEN 'purged' THEN ARRAY['deleted'] WHEN 'erased' THEN ARRAY['active', 'archived', 'deleted', 'merged'] END;
@@ -840,6 +867,7 @@ BEGIN
         RETURN NEXT;
     END LOOP;
     DELETE FROM graph.user_mention m WHERE m.entity_id = ANY (p_ids);
+    DELETE FROM wrapt_foundation_v1.merged m WHERE m.loser = ANY (p_ids) OR m.winner = ANY (p_ids);
     IF p_state = 'erased' THEN
         DELETE FROM graph.alias a WHERE a.entity_id = ANY (p_ids);
     END IF;
@@ -932,7 +960,7 @@ CREATE FUNCTION wrapt_foundation_v1.link_add(p_owner text, p_link jsonb, p_origi
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_id uuid := wrapt_foundation_v1.next_id();
     v_swap uuid;
     d record;
@@ -971,7 +999,7 @@ RETURNS TABLE (link_id uuid, from_id uuid, to_id uuid, kind text, source text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
 BEGIN
     SELECT l.id, l.from_id, l.to_id, l.kind, l.source INTO link_id, from_id, to_id, kind, source
     FROM graph.link l WHERE l.id = p_id FOR UPDATE;
@@ -1014,7 +1042,7 @@ CREATE FUNCTION wrapt_foundation_v1.link_fk_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_source text := 'fk:' || p_field;
 BEGIN
     IF p_field !~ '^[a-z][a-z0-9_.:-]{0,99}$' OR p_kind = 'mentions' THEN
@@ -1090,7 +1118,7 @@ CREATE FUNCTION wrapt_foundation_v1.mention_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_source text := 'mention:' || p_field;
     v_targets uuid[] := ARRAY(SELECT DISTINCT (a.value->>'to')::uuid
         FROM jsonb_array_elements(p_add) a);
@@ -1147,7 +1175,7 @@ CREATE FUNCTION wrapt_foundation_v1.user_mention_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
 BEGIN
     IF p_field !~ '^[a-z][a-z0-9_.:-]{0,99}$' THEN
         PERFORM wrapt_foundation_v1._fail('WP422', 'wrong field');
@@ -1200,18 +1228,37 @@ BEGIN
 END
 $$;
 
+-- A digest of everything in the record of a merge that an undo moves or brings back, by name and
+-- type: the way a moment is written, the order of the keys and what else the record tells do not
+-- count. The state, the title and the mentions of people are not in it: they stay on the loser,
+-- where its owner may set them anyway.
+CREATE FUNCTION wrapt_foundation_v1._merge_changes(p_trail jsonb) RETURNS bytea
+LANGUAGE sql STABLE AS $$
+    SELECT sha256(convert_to(jsonb_build_object(
+        'repointed', (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id)
+            FROM jsonb_to_recordset(p_trail->'repointed')
+                AS x(id uuid, from_before uuid, to_before uuid, from_after uuid, to_after uuid)),
+        'removed_links', (SELECT jsonb_agg(to_jsonb(x) || jsonb_build_object(
+                'created_at', wrapt_foundation_v1._instant(x.created_at)) ORDER BY x.id)
+            FROM jsonb_to_recordset(p_trail->'removed_links')
+                AS x(id uuid, from_id uuid, to_id uuid, kind text, source text, anchor jsonb,
+                    anchor_key text, created_by uuid, created_via jsonb, created_at timestamptz)),
+        'moved_aliases', p_trail->'moved_aliases', 'merged_alias', p_trail->'merged_alias',
+        'redirected', p_trail->'redirected')::text, 'UTF8'))
+$$;
+
 -- Merges one own record into another of the same type: links, mentions and aliases move, the loser
 -- stays as a marker that points at the winner. Returns what changed, for `entity_unmerge`:
 -- {"loser_state", "loser_title", "loser_chip_state", "repointed", "removed_links",
 -- "moved_aliases", "merged_alias", "redirected", "user_mentions", "derived"}; "derived" counts the
--- removed links that came from the loser's own columns and texts.
+-- removed links that came from the loser's own columns and texts. The caller keeps it as it is.
 CREATE FUNCTION wrapt_foundation_v1.entity_merge(
     p_owner text, p_loser uuid, p_winner uuid, p_origin jsonb
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     l record;
     w record;
     m record;
@@ -1221,6 +1268,7 @@ DECLARE
     v_mentions jsonb := '[]';
     v_aliases jsonb;
     v_redirected jsonb;
+    v_trail jsonb;
 BEGIN
     IF p_loser = p_winner THEN
         PERFORM wrapt_foundation_v1._fail('WP422', 'a record cannot be merged into itself');
@@ -1294,15 +1342,21 @@ BEGIN
     IF v_loud THEN
         PERFORM wrapt_foundation_v1._pair_event(p_origin, 'graph.entity.merged', p_loser, p_winner);
     END IF;
-    RETURN jsonb_build_object('loser_state', l.state, 'loser_title', l.title,
+    v_trail := jsonb_build_object('loser_state', l.state, 'loser_title', l.title,
         'loser_chip_state', l.chip_state, 'repointed', v_repointed,
         'removed_links', v_derived || v_dropped, 'moved_aliases', v_aliases,
         'merged_alias', l.prefix || '-' || l.number, 'redirected', v_redirected,
         'user_mentions', v_mentions, 'derived', jsonb_array_length(v_derived));
+    INSERT INTO wrapt_foundation_v1.merged AS m (loser, winner, changes)
+    VALUES (p_loser, p_winner, wrapt_foundation_v1._merge_changes(v_trail))
+    ON CONFLICT (loser) DO UPDATE SET winner = EXCLUDED.winner, changes = EXCLUDED.changes;
+    RETURN v_trail;
 END
 $$;
 
--- Undoes a merge from what `entity_merge` returned, until `p_undo_until`. A link that changed since
+-- Undoes a merge from what `entity_merge` returned, until `p_undo_until`. 'WP422' when that is not
+-- what this merge changed; 'WP409' when no such merge is on record: it was undone, or it is from
+-- before Wrapt kept a record, which only the server itself may undo. A link that changed since
 -- stays as it is. Returns {"restored_links", "recreated_links", "kept_links", "kept_deleted",
 -- "aliases", "merged_alias_removed"}.
 CREATE FUNCTION wrapt_foundation_v1.entity_unmerge(
@@ -1311,7 +1365,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_unmerge(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_state text := p_trail->>'loser_state';
     v_restored uuid[] := '{}';
     v_recreated uuid[] := '{}';
@@ -1319,6 +1373,7 @@ DECLARE
     v_deleted uuid[] := '{}';
     v_aliases text[];
     v_alias_removed boolean := false;
+    v_merge record;
     r record;
 BEGIN
     IF p_loser = p_winner OR v_state IS NULL OR v_state NOT IN ('active', 'archived', 'deleted') THEN
@@ -1334,6 +1389,15 @@ BEGIN
     WHERE e.id = p_loser AND e.merged_into = p_winner;
     IF NOT FOUND THEN
         PERFORM wrapt_foundation_v1._fail('WP409', format('%s is not merged into %s', p_loser, p_winner));
+    END IF;
+    DELETE FROM wrapt_foundation_v1.merged x WHERE x.loser = p_loser RETURNING x.* INTO v_merge;
+    IF FOUND THEN
+        IF v_merge.winner <> p_winner
+            OR v_merge.changes <> wrapt_foundation_v1._merge_changes(p_trail) THEN
+            PERFORM wrapt_foundation_v1._fail('WP422', 'this is not the record of this merge');
+        END IF;
+    ELSIF NOT wrapt_foundation_v1._trusted(wrapt_foundation_v1.session_owner()) THEN
+        PERFORM wrapt_foundation_v1._fail('WP409', 'there is no record of this merge');
     END IF;
     IF p_trail->>'merged_alias' IS NOT NULL THEN
         DELETE FROM graph.alias a WHERE a.alias = p_trail->>'merged_alias' AND a.entity_id = p_winner
@@ -1371,9 +1435,6 @@ BEGIN
         AS x(id uuid, from_id uuid, to_id uuid, kind text, source text, anchor jsonb, anchor_key text,
             created_by uuid, created_via jsonb, created_at timestamptz)
     LOOP
-        IF NOT wrapt_foundation_v1._trusted(v_owner) AND NOT p_loser IN (r.from_id, r.to_id) THEN
-            PERFORM wrapt_foundation_v1._refuse('bring back a link that was not its own');
-        END IF;
         INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor, anchor_key, created_by,
             created_via, created_at)
         VALUES (r.id, r.from_id, r.to_id, r.kind, r.source, r.anchor, r.anchor_key, r.created_by,

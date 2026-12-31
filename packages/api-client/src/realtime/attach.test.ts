@@ -577,8 +577,8 @@ describe('notify frames', () => {
       listKey('shell', 'proposals', { state: 'failed' }),
       auxKey('shell', 'proposal', { key: 'PC-89' }),
     ];
+    await advance(1000); // covered; what is cached from here on is newer than that
     for (const key of inactive) qc.setQueryData(key, { items: [] });
-    await advance(1000);
     for (const fetch of fetches) fetch.mockClear();
     server.emit(notifyFrame({ sub: server.subId('user:me') ?? '', kind }));
     await advance(100);
@@ -1060,6 +1060,29 @@ describe('coverage and replay (D12, D26)', () => {
     expect(fn).toHaveBeenCalledTimes(2);
   });
 
+  it('a GET answered in the same millisecond as the coverage is refetched too', async () => {
+    server = createMockRealtimeServer();
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client = new RealtimeClient({
+      url: 'ws://x/',
+      client: 'web/test',
+      WebSocket: server.WebSocket,
+      onlineTarget: new EventTarget(),
+      visibilityTarget: new EventTarget(),
+    });
+    attachment = attachToQueryClient(qc, client, registry);
+    const key = entityKey('tasks', 'T-1');
+    const fn = vi.fn(() => row('T-1', 1));
+    observe(key, fn);
+    await advance(0); // the clock stands still: answered first, covered after
+    expect(qc.getQueryState(key)?.dataUpdatedAt).toBe(Date.now());
+    expect(client.isCovered('entity:T-1')).toBe(false);
+    client.connect();
+    await advance(0);
+    expect(client.isCovered('entity:T-1')).toBe(true);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
   function trackInvalidations(key: QueryKey): () => number {
     let n = 0;
     qc.getQueryCache().subscribe((e) => {
@@ -1117,8 +1140,8 @@ describe('fallback polling', () => {
     observe(auxKey('shell', 'inbox'), inbox);
     observe(auxKey('shell', 'links', 'T-1'), other);
     const inactive = auxKey('shell', 'proposal', { key: 'PC-89' });
+    await advance(1000); // covered; what is cached from here on is newer than that
     qc.setQueryData(inactive, { key: 'PC-89' });
-    await advance(1000);
     server.refuse();
     server.close(1006);
     await advance(TIMING.fallback + 100);

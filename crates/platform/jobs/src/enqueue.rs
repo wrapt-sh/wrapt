@@ -180,7 +180,7 @@ impl Jobs {
             .clone()
             .or_else(|| spec.map(|s| s.queue.to_owned()))
             .ok_or_else(|| JobsError::Invalid("the job names no queue".to_owned()))?;
-        if !self.registry.queues.contains_key(queue.as_str()) {
+        if spec.is_some() && !self.registry.queues.contains_key(queue.as_str()) {
             return Err(JobsError::UnknownQueue(queue));
         }
         let priority = draft.priority.unwrap_or(DEFAULT_PRIORITY);

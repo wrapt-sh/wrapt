@@ -41,9 +41,3 @@ Each artifact we distribute has its own notices file, generated from its real de
 |---|---|---|---|---|
 | Inter | @fontsource-variable/inter 5.3.0 | OFL-1.1 | https://github.com/rsms/inter | [third_party/fonts/inter/OFL.txt](third_party/fonts/inter/OFL.txt) |
 | JetBrains Mono | @fontsource-variable/jetbrains-mono 5.3.0 | OFL-1.1 | https://github.com/JetBrains/JetBrainsMono | [third_party/fonts/jetbrains-mono/OFL.txt](third_party/fonts/jetbrains-mono/OFL.txt) |
-
-## Data in our images
-
-| Data | Licence | Source | Attribution | Image | Path |
-|---|---|---|---|---|---|
-| IP to Country Lite by DB-IP (the month of the build) | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | https://db-ip.com/db/download/ip-to-country-lite | IP Geolocation by DB-IP (https://db-ip.com) | harness | `/app/geo/country.mmdb` |

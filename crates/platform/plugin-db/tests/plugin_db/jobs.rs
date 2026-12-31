@@ -17,14 +17,23 @@ fn at(now: Timestamp, seconds: i64) -> Timestamp {
 }
 
 async fn queues(w: &World) {
-    sqlx::query("INSERT INTO jobs.queue (name, max_concurrency, updated_at) VALUES ('default', 10, now()), ('ai', 10, now()) ON CONFLICT DO NOTHING")
+    sqlx::query("INSERT INTO jobs.queue (name, max_concurrency, updated_at) VALUES ('tasks', 10, now()), ('notes', 10, now()), ('ai', 10, now()) ON CONFLICT DO NOTHING")
         .execute(w.db.admin())
         .await
         .unwrap();
 }
 
+/// The queue of the plugin a kind belongs to.
+fn queue_of(kind: &str) -> &'static str {
+    if kind.starts_with("notes.") {
+        "notes"
+    } else {
+        "tasks"
+    }
+}
+
 fn job(kind: &str, args: &Value) -> Value {
-    json!({"id": Uuid::now_v7(), "queue": "default", "kind": kind, "args": args, "priority": 2,
+    json!({"id": Uuid::now_v7(), "queue": queue_of(kind), "kind": kind, "args": args, "priority": 2,
         "max_attempts": 3, "actor": {"type": "system"}, "correlation_id": Uuid::from_u128(7)})
 }
 
@@ -44,8 +53,9 @@ async fn claim(
 ) -> Result<Vec<(Uuid, String, Value, i64)>, sqlx::Error> {
     let now = now();
     sqlx::query_as(
-        "SELECT id, kind, args, attempt FROM wrapt_api_v1.job_claim('default', $1, 10, $2, $3, $4)",
+        "SELECT id, kind, args, attempt FROM wrapt_api_v1.job_claim($1, $2, 10, $3, $4, $5)",
     )
+    .bind(queue_of(kinds.map_or("", |k| k[0])))
     .bind(kinds.map(|k| k.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>()))
     .bind(worker)
     .bind(at(now, 300))
@@ -75,7 +85,7 @@ async fn a_plugin_queues_and_runs_its_own_jobs() {
     assert_eq!(enqueue(&w.tasks, draft).await.unwrap(), Some((id, false)));
 
     let due: Option<Timestamp> =
-        sqlx::query_scalar("SELECT wrapt_api_v1.job_next_due('default', ARRAY['tasks.sweep'])")
+        sqlx::query_scalar("SELECT wrapt_api_v1.job_next_due('tasks', ARRAY['tasks.sweep'])")
             .fetch_one(&w.tasks)
             .await
             .unwrap();
@@ -143,7 +153,7 @@ async fn a_plugin_cannot_queue_claim_or_read_the_jobs_of_another_one() {
             REFUSED
         );
         let due = sqlx::query_scalar::<_, Option<Timestamp>>(
-            "SELECT wrapt_api_v1.job_next_due('default', ARRAY[$1])",
+            "SELECT wrapt_api_v1.job_next_due('tasks', ARRAY[$1])",
         )
         .bind(kind)
         .fetch_one(&w.tasks)
@@ -242,7 +252,7 @@ async fn the_purge_cancels_the_jobs_of_the_plugin_only_and_counts_the_running_on
         .unwrap();
     let now = now();
     let one: Uuid = sqlx::query_scalar(
-        "SELECT id FROM wrapt_api_v1.job_claim('default', ARRAY['tasks.sweep'], 1, 'w', $1, $2)",
+        "SELECT id FROM wrapt_api_v1.job_claim('tasks', ARRAY['tasks.sweep'], 1, 'w', $1, $2)",
     )
     .bind(at(now, 300))
     .bind(now)

@@ -5,7 +5,7 @@
 //! `harness_migrator`, as the one that runs migrations; the statements belong in the transaction
 //! of the installation.
 
-use sqlx::{AssertSqlSafe, PgConnection, query, query_scalar, raw_sql};
+use sqlx::{AssertSqlSafe, PgConnection, query, query_as, query_scalar, raw_sql};
 use wrapt_core::refs::Prefix;
 use wrapt_core::refs::keyseq::{create_sequence_sql, sequence_name};
 
@@ -56,17 +56,18 @@ pub struct PluginRights {
     pub modules: Vec<String>,
     /// The key prefixes it owns.
     pub prefixes: Vec<KeyPrefix>,
-    /// The namespaces of external keys it owns.
+    /// The namespaces of external keys it owns; nobody else has a record in them.
     pub namespaces: Vec<String>,
     /// The kinds of link it owns.
     pub link_kinds: Vec<LinkKind>,
-    /// The shared kinds of link it may use (`created_from`).
+    /// The kinds of link of Wrapt itself it may use (`created_from`).
     pub shared_link_kinds: Vec<String>,
     /// The event types of others it may read.
     pub events: Vec<String>,
-    /// The kinds of job it owns.
+    /// The kinds of job it owns: `<module>.<verb>`.
     pub jobs: Vec<String>,
-    /// The queues its jobs may wait in.
+    /// The queues it owns: `<module>` or `<module>_<name>`. A queue counts the jobs that run in it,
+    /// so a queue of the server or of another plugin is not for its jobs.
     pub queues: Vec<String>,
 }
 
@@ -85,6 +86,24 @@ pub enum RegisterError {
         /// Who asked for it.
         plugin: String,
     },
+    /// The name is not one of the plugin's own modules, or belongs to a module that is not.
+    #[error("{what} {name:?} does not belong to a module of {plugin:?}")]
+    NotOwn {
+        /// The kind of name.
+        what: &'static str,
+        /// The name.
+        name: String,
+        /// Who asked for it.
+        plugin: String,
+    },
+    /// A link kind to use that is not one of Wrapt's shared ones.
+    #[error("{name:?} is not a kind of link that plugins share, so {plugin:?} cannot use it")]
+    NotShared {
+        /// The kind.
+        name: String,
+        /// Who asked for it.
+        plugin: String,
+    },
     /// A database failure.
     #[error(transparent)]
     Database(#[from] sqlx::Error),
@@ -93,29 +112,37 @@ pub enum RegisterError {
 /// The shared schemas a plugin reaches only through `wrapt_api_v1`.
 const SHARED_SCHEMAS: [&str; 4] = ["graph", "events", "audit", "jobs"];
 
+/// The module of the link kinds that Wrapt itself brings, which plugins may share.
+const SHARED_KINDS_OF: &str = "graph";
+
 /// Writes the plugin and replaces what it may use. Its prefixes, their key sequences and its kinds
 /// of link are created when they are missing. Runs as `harness_migrator` until the transaction of
-/// `conn` ends. `core_modules` are the module names of the server itself: a plugin that asks for
-/// one of them is refused.
+/// `conn` ends. `core_modules` are the module names compiled into the server, its plugins
+/// included: a plugin that has one of them as its id or as a module is refused.
+///
+/// Everything is checked before the first row is written: a name belongs to a module of the
+/// plugin, and nobody has it already.
 ///
 /// # Errors
-/// [`RegisterError::Taken`] when a name belongs to another plugin or to a module of the core, or
-/// a database failure.
+/// [`RegisterError::Taken`] when a name belongs to another plugin or to a module of the core,
+/// [`RegisterError::NotOwn`] when it is for a module that the plugin does not own,
+/// [`RegisterError::NotShared`] for a link kind to use that Wrapt does not share, or a database
+/// failure.
 pub async fn register(
     conn: &mut PgConnection,
     p: &PluginRights,
     core_modules: &[&str],
 ) -> Result<(), RegisterError> {
-    if let Some(name) = p
-        .modules
-        .iter()
-        .find(|m| core_modules.contains(&m.as_str()))
-    {
-        return Err(taken("module", name, "wrapt".to_owned(), &p.id));
-    }
+    check_modules(p, core_modules)?;
     raw_sql("SET LOCAL ROLE harness_migrator")
         .execute(&mut *conn)
         .await?;
+    // One registration at a time: what is checked holds until the rows are there.
+    raw_sql("LOCK TABLE wrapt_foundation_v1.plugin_right IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *conn)
+        .await?;
+    let rights = rights_of(p);
+    check_owners(conn, p, &rights).await?;
     query(
         "INSERT INTO wrapt_foundation_v1.plugin AS p (id, login, foundation) VALUES ($1, $2, $3) \
          ON CONFLICT (id) DO UPDATE SET login = EXCLUDED.login, \
@@ -126,7 +153,21 @@ pub async fn register(
     .bind(p.foundation)
     .execute(&mut *conn)
     .await?;
-    write_rights(conn, p).await?;
+    query("DELETE FROM wrapt_foundation_v1.plugin_right WHERE plugin_id = $1")
+        .bind(&p.id)
+        .execute(&mut *conn)
+        .await?;
+    for (kind, values) in &rights {
+        query(
+            "INSERT INTO wrapt_foundation_v1.plugin_right (plugin_id, kind, value) \
+             SELECT DISTINCT $1, $2, v FROM unnest($3::text[]) v",
+        )
+        .bind(&p.id)
+        .bind(kind)
+        .bind(values)
+        .execute(&mut *conn)
+        .await?;
+    }
     for prefix in &p.prefixes {
         create_prefix(conn, &p.id, prefix).await?;
     }
@@ -136,51 +177,144 @@ pub async fn register(
     Ok(())
 }
 
-async fn write_rights(conn: &mut PgConnection, p: &PluginRights) -> Result<(), RegisterError> {
-    let prefixes: Vec<String> = p.prefixes.iter().map(|x| x.prefix.to_string()).collect();
-    let rights: [(&'static str, &[String]); 7] = [
-        ("module", &p.modules),
-        ("prefix", &prefixes),
-        ("namespace", &p.namespaces),
-        ("link_kind", &p.shared_link_kinds),
-        ("event", &p.events),
-        ("job", &p.jobs),
-        ("queue", &p.queues),
-    ];
-    query("DELETE FROM wrapt_foundation_v1.plugin_right WHERE plugin_id = $1")
-        .bind(&p.id)
-        .execute(&mut *conn)
-        .await?;
+/// The lists of names as `plugin_right` keeps them.
+fn rights_of(p: &PluginRights) -> [(&'static str, Vec<String>); 7] {
+    [
+        ("module", p.modules.clone()),
+        (
+            "prefix",
+            p.prefixes.iter().map(|x| x.prefix.to_string()).collect(),
+        ),
+        ("namespace", p.namespaces.clone()),
+        ("link_kind", p.shared_link_kinds.clone()),
+        ("event", p.events.clone()),
+        ("job", p.jobs.clone()),
+        ("queue", p.queues.clone()),
+    ]
+}
+
+/// That every name is for a module of the plugin, and no module is one of the server's.
+fn check_modules(p: &PluginRights, core_modules: &[&str]) -> Result<(), RegisterError> {
+    if let Some(name) = std::iter::once(&p.id)
+        .chain(&p.modules)
+        .find(|m| core_modules.contains(&m.as_str()))
+    {
+        return Err(taken("module", name, "wrapt".to_owned(), &p.id));
+    }
+    let own = |module: &str| p.modules.iter().any(|m| m == module);
+    let foreign = p
+        .prefixes
+        .iter()
+        .filter(|x| !own(&x.module))
+        .map(|x| ("prefix", x.prefix.to_string()))
+        .chain(
+            p.link_kinds
+                .iter()
+                .filter(|k| !own(&k.module))
+                .map(|k| ("link kind", k.kind.clone())),
+        )
+        .chain(
+            p.jobs
+                .iter()
+                .filter(|j| !j.split_once('.').is_some_and(|(module, _)| own(module)))
+                .map(|j| ("job", j.clone())),
+        )
+        .chain(
+            p.queues
+                .iter()
+                .filter(|q| {
+                    !p.modules.iter().any(|m| {
+                        q.strip_prefix(m.as_str())
+                            .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'))
+                    })
+                })
+                .map(|q| ("queue", q.clone())),
+        )
+        .next();
+    match foreign {
+        Some((what, name)) => Err(RegisterError::NotOwn {
+            what,
+            name,
+            plugin: p.id.clone(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// That nobody else has one of the names: another plugin, or the server by its prefixes, its link
+/// kinds and its records.
+async fn check_owners(
+    conn: &mut PgConnection,
+    p: &PluginRights,
+    rights: &[(&'static str, Vec<String>)],
+) -> Result<(), RegisterError> {
     for (kind, values) in rights {
-        for value in values {
-            let written = query(
-                "INSERT INTO wrapt_foundation_v1.plugin_right (plugin_id, kind, value) \
-                 VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-            )
-            .bind(&p.id)
-            .bind(kind)
-            .bind(value)
-            .execute(&mut *conn)
-            .await?
-            .rows_affected();
-            if written == 0 {
-                let owner: Option<String> = query_scalar(
-                    "SELECT plugin_id FROM wrapt_foundation_v1.plugin_right \
-                     WHERE kind = $1 AND value = $2 AND plugin_id <> $3 \
-                     AND kind IN ('module', 'prefix', 'namespace', 'job')",
-                )
-                .bind(kind)
-                .bind(value)
-                .bind(&p.id)
+        let other: Option<(String, String)> = query_as(
+            "SELECT value, plugin_id FROM wrapt_foundation_v1.plugin_right \
+             WHERE kind = $1 AND value = ANY($2) AND plugin_id <> $3 \
+               AND kind IN ('module', 'prefix', 'namespace', 'job', 'queue') LIMIT 1",
+        )
+        .bind(kind)
+        .bind(values)
+        .bind(&p.id)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some((name, owner)) = other {
+            return Err(taken(kind, &name, owner, &p.id));
+        }
+    }
+    for prefix in &p.prefixes {
+        let owner: Option<String> =
+            query_scalar("SELECT module FROM graph.prefix WHERE prefix = $1")
+                .bind(prefix.prefix.as_str())
                 .fetch_optional(&mut *conn)
                 .await?;
-                if let Some(owner) = owner {
-                    return Err(taken(kind, value, owner, &p.id));
-                }
-            }
+        if let Some(owner) = owner.filter(|o| *o != prefix.module) {
+            return Err(taken("prefix", prefix.prefix.as_str(), owner, &p.id));
+        }
+    }
+    for kind in &p.link_kinds {
+        if let Some(owner) = owner_of_kind(conn, &kind.kind)
+            .await?
+            .filter(|o| *o != kind.module)
+        {
+            return Err(taken("link kind", &kind.kind, owner, &p.id));
+        }
+    }
+    for kind in &p.shared_link_kinds {
+        if owner_of_kind(conn, kind).await?.as_deref() != Some(SHARED_KINDS_OF) {
+            return Err(RegisterError::NotShared {
+                name: kind.clone(),
+                plugin: p.id.clone(),
+            });
+        }
+    }
+    for namespace in &p.namespaces {
+        let owner: Option<String> = query_scalar(
+            "SELECT module FROM graph.entity WHERE split_part(external_key, ':', 1) = $1 \
+             AND module <> ALL ($2) LIMIT 1",
+        )
+        .bind(namespace)
+        .bind(&p.modules)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if let Some(owner) = owner {
+            return Err(taken("namespace", namespace, owner, &p.id));
         }
     }
     Ok(())
+}
+
+async fn owner_of_kind(
+    conn: &mut PgConnection,
+    kind: &str,
+) -> Result<Option<String>, RegisterError> {
+    Ok(
+        query_scalar("SELECT owner_module FROM graph.link_kind WHERE kind = $1")
+            .bind(kind)
+            .fetch_optional(conn)
+            .await?,
+    )
 }
 
 fn taken(what: &'static str, name: &str, owner: String, plugin: &str) -> RegisterError {
