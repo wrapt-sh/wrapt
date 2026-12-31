@@ -348,7 +348,8 @@ async fn crm_purge_clears_directory_mirror() {
 }
 
 /// Web Analytics asserts the person and the company the CRM created, as `ensure_person` and a
-/// company signal would: the Directory rows get a second source.
+/// company signal would: the Directory rows get a second source. Only the CRM may write whole
+/// records, so the test admits Web Analytics to that first.
 async fn web_asserts_everything(t: &TestApp) {
     use wrapt_directory_api::DirectoryReads;
     let reader = wrapt_directory::DirectoryReader::new(t.test.db().clone());
@@ -364,6 +365,10 @@ async fn web_asserts_everything(t: &TestApp) {
     let person = reader.person(&cx, person).await.unwrap().unwrap();
     let company = reader.organization(&cx, company).await.unwrap().unwrap();
     let writer = wrapt_app::modules::directory::writer_for(&t.app.platform, "web-analytics");
+    sqlx::query("SELECT directory_api_v1._admit('harness_web', true)")
+        .execute(t.test.admin())
+        .await
+        .unwrap();
     let mut tx = wrapt_db::Tx::begin(t.test.db(), wrapt_db::Schema::parse("web").unwrap(), &cx)
         .await
         .unwrap();

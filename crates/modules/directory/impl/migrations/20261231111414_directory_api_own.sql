@@ -1181,7 +1181,7 @@ BEGIN
             'assert_relation', 'retract_relation', 'place_identifiers', 'forget_identifiers',
             'identified_after', 'identifier_values_after', 'write_attributes',
             'source_on_since', 'source_statements_after', 'end_source_statements', 'purge_source',
-            'present_entities'))
+            'present_entities', 'source_made'))
     LOOP
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f.signature, p_role);
     END LOOP;

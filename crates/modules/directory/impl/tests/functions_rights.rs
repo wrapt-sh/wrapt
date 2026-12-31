@@ -207,6 +207,14 @@ async fn a_plugin_calls_only_what_it_was_admitted_to() {
         .await
         .unwrap();
     assert_eq!(stated, json!({"ok": "Added"}));
+    // Every plugin asks which records only a creation source made (Revenue, before it creates one).
+    let made: Value = sqlx::query_scalar("SELECT directory_api_v1.source_made($1, $2)")
+        .bind(w.cx(None))
+        .bind(vec![person])
+        .fetch_one(&w.meetings)
+        .await
+        .unwrap();
+    assert_eq!(made, json!({"ok": {}}));
 
     let merge = json!({"kind": "person", "loser": person, "survivor": person,
         "merge_record": Uuid::now_v7(), "choices": {}});
