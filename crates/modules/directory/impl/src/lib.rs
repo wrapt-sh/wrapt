@@ -26,6 +26,7 @@ mod ensure;
 mod exports;
 mod extensions;
 mod fields;
+mod functions;
 mod http;
 mod legacy;
 mod merge;

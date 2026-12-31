@@ -405,35 +405,7 @@ pub(crate) async fn bootstrap(
         let role = spec.schema().role();
         ensure_role(conn, &role, sql::CREATE_ROLE).await?;
 
-        let outcome = retry!(conn, format!("creating schema {schema}"), c => {
-            let owner: Option<String> = query_scalar(sql::SCHEMA_OWNER)
-                .bind(schema)
-                .fetch_optional(&mut *c)
-                .await?;
-            match owner {
-                Some(o) if o == sql::MIGRATOR_ROLE => Ok(Outcome::Done),
-                Some(o) => Ok(Outcome::Foreign(o)),
-                None => {
-                    let allowed: bool = query_scalar(sql::CAN_CREATE_IN_DATABASE)
-                        .fetch_one(&mut *c)
-                        .await?;
-                    if !allowed {
-                        return Ok(Outcome::Missing("CREATE"));
-                    }
-                    exec(c, render(sql::CREATE_SCHEMA, schema, &role, "")).await?;
-                    Ok(Outcome::Done)
-                }
-            }
-        })
-        .map_err(bootstrap_err(format!("creating schema {schema}")))?;
-        if let Outcome::Foreign(owner) = outcome {
-            return Err(MigrateError::ForeignSchema {
-                schema: schema.to_owned(),
-                crate_name: spec.crate_name().to_owned(),
-                owner,
-            });
-        }
-        finish(conn, outcome).await?;
+        ensure_schema(conn, schema, spec.crate_name()).await?;
 
         retry!(conn, format!("granting usage on {schema}"), c => {
             let usage: bool = sqlx::query_scalar(sql::HAS_USAGE)
@@ -517,7 +489,48 @@ pub(crate) async fn bootstrap(
         ensure_membership(conn, schema, &role).await?;
         ensure_plugin_role(conn, plan, spec, schema, &role).await?;
     }
+    // A schema of functions has no role: its migrations grant each function to who may call it.
+    for (schema, crate_name) in plan.api_schemas() {
+        ensure_schema(conn, schema.name(), crate_name).await?;
+    }
     Ok(())
+}
+
+/// Creates `schema`, owned by `harness_migrator`, when it is missing.
+async fn ensure_schema(
+    conn: &mut PgConnection,
+    schema: &str,
+    crate_name: &str,
+) -> Result<(), MigrateError> {
+    let outcome = retry!(conn, format!("creating schema {schema}"), c => {
+        let owner: Option<String> = query_scalar(sql::SCHEMA_OWNER)
+            .bind(schema)
+            .fetch_optional(&mut *c)
+            .await?;
+        match owner {
+            Some(o) if o == sql::MIGRATOR_ROLE => Ok(Outcome::Done),
+            Some(o) => Ok(Outcome::Foreign(o)),
+            None => {
+                let allowed: bool = query_scalar(sql::CAN_CREATE_IN_DATABASE)
+                    .fetch_one(&mut *c)
+                    .await?;
+                if !allowed {
+                    return Ok(Outcome::Missing("CREATE"));
+                }
+                exec(c, sql::CREATE_SCHEMA.replace("{schema}", &ident(schema))).await?;
+                Ok(Outcome::Done)
+            }
+        }
+    })
+    .map_err(bootstrap_err(format!("creating schema {schema}")))?;
+    if let Outcome::Foreign(owner) = outcome {
+        return Err(MigrateError::ForeignSchema {
+            schema: schema.to_owned(),
+            crate_name: crate_name.to_owned(),
+            owner,
+        });
+    }
+    finish(conn, outcome).await
 }
 
 /// The schema role is a member of `harness_app` (as `SET`, no inherit).

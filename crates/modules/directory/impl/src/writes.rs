@@ -10,9 +10,12 @@ use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use serde::Serialize;
+use serde_json::json;
+use sqlx::types::Json;
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
-use wrapt_core::refs::Ref;
+use wrapt_core::principal::DataClass;
+use wrapt_core::refs::{HumanKey, Ref};
 use wrapt_core::{HasErrorCode, Timestamp, Version};
 use wrapt_db::{DbError, Delegation, Tx};
 use wrapt_directory_api::{
@@ -27,17 +30,20 @@ use wrapt_events::{AclSnapshot, EventDraft, Events, EventsError, Subject as Even
 use wrapt_graph::{Acl, Graph, GraphError, NewEntity};
 use wrapt_plugin_sdk::directory::{CreatedRecord, ProvidesDirectory};
 
+use crate::functions::call;
 use crate::openers::settle;
 
 /// Writes into the Directory for one plugin.
 #[derive(Clone)]
 pub struct DirectoryWriter {
-    delegation: Delegation,
-    graph: Option<Graph>,
-    events: Option<Events>,
+    pub(crate) delegation: Delegation,
+    pub(crate) graph: Option<Graph>,
+    pub(crate) events: Option<Events>,
     resolver: Option<std::sync::Arc<crate::resolver::ResolverConfig>>,
     declared: std::sync::Arc<ProvidesDirectory>,
     plugins: Option<std::sync::Arc<dyn crate::extensions::ExtensionCatalog>>,
+    /// Runs the rules as they were before `directory_api_v1`, for the comparison of both.
+    before: bool,
 }
 
 impl std::fmt::Debug for DirectoryWriter {
@@ -61,7 +67,16 @@ impl DirectoryWriter {
             resolver: None,
             declared: std::sync::Arc::default(),
             plugins: None,
+            before: false,
         }
+    }
+
+    /// The rules as the server had them before `directory_api_v1`, for the comparison of both.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn before_functions(mut self) -> Self {
+        self.before = true;
+        self
     }
 
     /// Gives the writer what its plugin's manifest adds to the Directory (`provides.directory`).
@@ -266,6 +281,18 @@ impl<'a> Who<'a> {
     }
 }
 
+/// The key of a new person or organization.
+fn key_of(kind: EntityKind, number: i64) -> Result<HumanKey, DirectoryError> {
+    let prefix = match kind {
+        EntityKind::Person => crate::registration::PERSON_PREFIX,
+        EntityKind::Organization => crate::registration::ORGANIZATION_PREFIX,
+    };
+    u64::try_from(number)
+        .ok()
+        .and_then(|n| HumanKey::new(prefix, n).ok())
+        .ok_or_else(|| DirectoryError::Internal("key".to_owned()))
+}
+
 fn tx_of(any: &mut (dyn Any + Send)) -> Result<&mut Tx, DirectoryError> {
     any.downcast_mut::<Tx>()
         .ok_or(DirectoryError::NotATransaction)
@@ -454,6 +481,27 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         entity: &RegisterEntity,
     ) -> Result<RegisteredEntity, DirectoryError> {
+        if !self.before {
+            if self.graph.is_none() {
+                return Err(DirectoryError::Unavailable);
+            }
+            let number: i64 = call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.register_entity($1, $2)",
+                json!({
+                    "id": entity.id,
+                    "kind": entity.kind,
+                    "title": entity.title,
+                    "chip_state": entity.chip_state,
+                    "project_id": entity.project_id,
+                    "visibility": entity.visibility,
+                    "acl_principals": entity.acl_principals,
+                    "data_class": entity.data_class.map(DataClass::as_str),
+                }),
+            )?;
+            return key_of(entity.kind, number).map(|key| RegisteredEntity { key });
+        }
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         scoped!(self, tx, true, |scope, _c, _who| register(
             graph, scope, entity
@@ -516,6 +564,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         ids: &[Uuid],
     ) -> Result<std::collections::BTreeMap<Uuid, String>, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.source_made($1, $2)",
+                ids
+            );
+        }
         scoped!(self, tx, false, |c, _who| crate::creation::source_made_of(
             c, ids
         )
@@ -547,6 +603,32 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         claim: &wrapt_directory_api::ClaimRecord,
     ) -> Result<Option<wrapt_directory_api::ClaimedRecord>, DirectoryError> {
+        if !self.before {
+            if self.graph.is_none() {
+                return Err(DirectoryError::Unavailable);
+            }
+            #[derive(serde::Deserialize)]
+            struct Claimed {
+                id: Uuid,
+                number: i64,
+            }
+            let claimed: Option<Claimed> = call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.claim_source_made($1, $2)",
+                json!({
+                    "project": claim.project,
+                    "kind": claim.kind,
+                    "title": claim.title,
+                    "values": claim.values,
+                    "match_keys": claim.match_keys,
+                }),
+            )?;
+            return Ok(claimed.map(|c| wrapt_directory_api::ClaimedRecord {
+                id: c.id,
+                number: c.number,
+            }));
+        }
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         scoped!(self, tx, true, |scope, _c, who| crate::creation::claim(
             graph, scope, &who, claim
@@ -555,6 +637,17 @@ impl DirectoryWrites for DirectoryWriter {
     }
 
     async fn take_over(&self, tx: &mut (dyn Any + Send), id: Uuid) -> Result<(), DirectoryError> {
+        if !self.before {
+            if self.graph.is_none() {
+                return Err(DirectoryError::Unavailable);
+            }
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.take_over($1, $2)",
+                id
+            );
+        }
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         scoped!(self, tx, true, |scope, _c, who| crate::creation::take_over(
             graph, scope, &who, id
@@ -567,6 +660,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         person: &PersonUpsert,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.upsert_person($1, $2)",
+                Json(person)
+            );
+        }
         scoped!(self, tx, true, |c, who| upsert_person(c, &who, person)
             .await)
     }
@@ -576,6 +677,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         organization: &OrganizationUpsert,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.upsert_organization($1, $2)",
+                Json(organization)
+            );
+        }
         scoped!(self, tx, true, |c, who| upsert_organization(
             c,
             &who,
@@ -589,6 +698,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         account: &AccountUpsert,
     ) -> Result<Uuid, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.upsert_account($1, $2)",
+                Json(account)
+            );
+        }
         scoped!(self, tx, true, |c, who| upsert_account(c, &who, account)
             .await)
     }
@@ -598,6 +715,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         assertion: &AssertIdentifier,
     ) -> Result<AssertOutcome, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.assert_identifier($1, $2)",
+                Json(assertion)
+            );
+        }
         scoped!(self, tx, true, |c, who| assert_identifier(
             c, &who, assertion
         )
@@ -609,6 +734,16 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         retraction: &RetractIdentifier,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.retract_identifier($1, $2, $3, $4)",
+                retraction.project_id,
+                retraction.kind.as_str(),
+                &retraction.value
+            );
+        }
         scoped!(self, tx, true, |c, who| retract_identifier(
             c, &who, retraction
         )
@@ -620,6 +755,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         assertion: &AssertRelation,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.assert_relation($1, $2)",
+                Json(assertion)
+            );
+        }
         scoped!(self, tx, true, |c, who| assert_relation(c, &who, assertion)
             .await)
     }
@@ -629,6 +772,18 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         retraction: &RetractRelation,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.retract_relation($1, $2, $3, $4, $5, $6)",
+                retraction.project_id,
+                retraction.kind.as_str(),
+                retraction.from_id,
+                retraction.to_id,
+                retraction.valid_to
+            );
+        }
         scoped!(self, tx, true, |c, who| retract_relation(
             c, &who, retraction
         )
@@ -641,6 +796,15 @@ impl DirectoryWrites for DirectoryWriter {
         relation: &AssertRelation,
         ended: Timestamp,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.record_closed_relation($1, $2, $3)",
+                Json(relation),
+                ended
+            );
+        }
         scoped!(self, tx, true, |c, who| record_closed_relation(
             c, &who, relation, ended
         )
@@ -654,6 +818,16 @@ impl DirectoryWrites for DirectoryWriter {
         kind: IdentifierKind,
         values: &[AssertIdentifier],
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.sync_identifiers($1, $2, $3, $4)",
+                entity,
+                kind.as_str(),
+                Json(values)
+            );
+        }
         scoped!(self, tx, true, |c, who| sync_identifiers(
             c, &who, entity, kind, values
         )
@@ -772,6 +946,16 @@ impl DirectoryWrites for DirectoryWriter {
         kind: RelationKind,
         targets: &[AssertRelation],
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.sync_relations($1, $2, $3, $4)",
+                from,
+                kind.as_str(),
+                Json(targets)
+            );
+        }
         scoped!(self, tx, true, |c, who| sync_relations(
             c, &who, from, kind, targets
         )
@@ -783,6 +967,17 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         merge: &wrapt_directory_api::MergeEntities,
     ) -> Result<wrapt_directory_api::MergeDone, DirectoryError> {
+        if !self.before {
+            if self.graph.is_none() {
+                return Err(DirectoryError::Unavailable);
+            }
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.merge($1, $2)",
+                Json(merge)
+            );
+        }
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         scoped!(self, tx, true, |scope, _c, who| crate::merge::run(
             graph, scope, &who, merge
@@ -795,6 +990,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         merge: &MergeMirror,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.mirror_merge($1, $2)",
+                Json(merge)
+            );
+        }
         scoped!(self, tx, true, |c, who| mirror_merge(c, &who, merge).await)
     }
 
@@ -803,6 +1006,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         entity: Uuid,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.mark_erased($1, $2)",
+                entity
+            );
+        }
         scoped!(self, tx, false, |c, who| mark_erased(c, &who, entity).await)
     }
 
@@ -811,6 +1022,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         entity: Uuid,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.purge_entity($1, $2)",
+                entity
+            );
+        }
         scoped!(self, tx, false, |scope, _c, who| purge_entity(
             self.graph.as_ref(),
             scope,
@@ -821,6 +1040,9 @@ impl DirectoryWrites for DirectoryWriter {
     }
 
     async fn purge_source(&self, tx: &mut (dyn Any + Send)) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(self, tx_of(tx)?, "SELECT directory_api_v1.purge_source($1)");
+        }
         erasure_shared(tx).await?;
         scoped!(self, tx, false, |scope, _c, who| purge_source(
             self.graph.as_ref(),
@@ -835,6 +1057,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         ids: &[Uuid],
     ) -> Result<Vec<Uuid>, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.present_entities($1, $2)",
+                ids
+            );
+        }
         scoped!(self, tx, false, |c, _who| present_entities(c, ids).await)
     }
 
@@ -843,6 +1073,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         person: &PersonUpsert,
     ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.trash_person($1, $2)",
+                Json(person)
+            );
+        }
         scoped!(self, tx, true, |c, who| trash_person(c, &who, person).await)
     }
 
@@ -851,6 +1089,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         organization: &OrganizationUpsert,
     ) -> Result<wrapt_directory_api::TrashOutcome, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.trash_organization($1, $2)",
+                Json(organization)
+            );
+        }
         scoped!(self, tx, true, |scope, _c, who| trash_organization(
             self.graph.as_ref(),
             scope,
@@ -864,10 +1110,24 @@ impl DirectoryWrites for DirectoryWriter {
         &self,
         tx: &mut (dyn Any + Send),
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.mark_backfill_complete($1)"
+            );
+        }
         scoped!(self, tx, true, |c, _who| mark_backfill_complete(c).await)
     }
 
     async fn backfill_needed(&self, tx: &mut (dyn Any + Send)) -> Result<bool, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.backfill_needed($1)"
+            );
+        }
         scoped!(self, tx, false, |c, _who| backfill_needed(c).await)
     }
 
@@ -878,6 +1138,16 @@ impl DirectoryWrites for DirectoryWriter {
         after: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<SourceEntity>, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.source_entities_after($1, $2, $3, $4)",
+                kind.as_str(),
+                after,
+                limit
+            );
+        }
         scoped!(self, tx, false, |c, who| source_entities_after(
             c, &who, kind, after, limit
         )
@@ -889,6 +1159,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         rule: &DomainRule,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.upsert_domain_rule($1, $2)",
+                Json(rule)
+            );
+        }
         scoped!(self, tx, true, |c, _who| upsert_domain_rule(c, rule).await)
     }
 
@@ -897,6 +1175,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         pattern: &str,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.delete_domain_rule($1, $2)",
+                pattern
+            );
+        }
         scoped!(self, tx, false, |c, _who| delete_domain_rule(c, pattern)
             .await)
     }
@@ -906,6 +1192,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         row: &MatchOverride,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.upsert_match_override($1, $2)",
+                Json(row)
+            );
+        }
         scoped!(self, tx, true, |c, _who| upsert_match_override(c, row)
             .await)
     }
@@ -915,6 +1209,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         id: Uuid,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.delete_match_override($1, $2)",
+                id
+            );
+        }
         scoped!(self, tx, false, |c, _who| delete_match_override(c, id)
             .await)
     }
@@ -924,10 +1226,25 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         rules: &RuleSet,
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.copy_rules($1, $2)",
+                Json(rules)
+            );
+        }
         scoped!(self, tx, true, |c, _who| copy_rules(c, rules).await)
     }
 
     async fn rules_copy_needed(&self, tx: &mut (dyn Any + Send)) -> Result<bool, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.rules_copy_needed($1)"
+            );
+        }
         scoped!(self, tx, false, |c, _who| rules_copy_needed(c).await)
     }
 }
