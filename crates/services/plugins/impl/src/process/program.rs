@@ -30,6 +30,10 @@ const STOP: Duration = Duration::from_secs(12);
 const PAUSE: Duration = Duration::from_secs(15);
 /// The size at which the log starts again; the one before is kept.
 const LOG_BYTES: u64 = 5 * 1024 * 1024;
+/// The longest line that the log keeps.
+const LINE_BYTES: usize = 16 * 1024;
+/// What stands at the end of a longer one.
+const CUT: &str = " (the rest of this line was too long)";
 
 /// What the server passes on when it starts a program; everything else [`Program::start`] makes
 /// itself.
@@ -362,20 +366,50 @@ fn keep_log(child: &mut Child, folder: Folder, plugin: &str) {
     });
 }
 
+/// Reads lines until the output ends. Of a longer one than [`LINE_BYTES`] only the begin is kept:
+/// a program that never ends its line must not fill the server's memory.
 async fn read_lines(from: impl AsyncRead + Unpin, to: mpsc::Sender<String>) {
     let mut from = BufReader::new(from);
     let mut line = Vec::new();
+    // The line was longer and went out already.
+    let mut cut = false;
     loop {
-        line.clear();
-        match from.read_until(b'\n', &mut line).await {
-            Ok(0) | Err(_) => return,
-            Ok(_) => {}
+        let bytes = match from.fill_buf().await {
+            Ok([]) | Err(_) => break,
+            Ok(bytes) => bytes,
+        };
+        let end = bytes.iter().position(|b| *b == b'\n');
+        let part = &bytes[..end.unwrap_or(bytes.len())];
+        let used = part.len() + usize::from(end.is_some());
+        let mut ready = None;
+        if !cut {
+            let room = LINE_BYTES - line.len();
+            line.extend_from_slice(&part[..part.len().min(room)]);
+            cut = part.len() > room;
+            if cut || end.is_some() {
+                ready = Some(text_of(&line, cut));
+                line.clear();
+            }
         }
-        let text = String::from_utf8_lossy(&line).trim_end().to_owned();
-        if to.send(text).await.is_err() {
+        cut &= end.is_none();
+        from.consume(used);
+        if let Some(text) = ready
+            && to.send(text).await.is_err()
+        {
             return;
         }
     }
+    if !line.is_empty() {
+        let _ = to.send(text_of(&line, false)).await;
+    }
+}
+
+fn text_of(line: &[u8], cut: bool) -> String {
+    let mut text = String::from_utf8_lossy(line).trim_end().to_owned();
+    if cut {
+        text.push_str(CUT);
+    }
+    text
 }
 
 struct Log {
@@ -412,5 +446,39 @@ impl Log {
         file.flush().await?;
         self.size += line.len() as u64;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    /// A program that prints and never ends its line must not fill the server's memory.
+    #[tokio::test]
+    async fn a_line_without_an_end_is_cut_and_the_next_one_is_read() {
+        let (mut program, output) = tokio::io::duplex(1024);
+        let (to, mut lines) = mpsc::channel(8);
+        tokio::spawn(read_lines(output, to));
+        let mut next = async || {
+            tokio::time::timeout(Duration::from_secs(5), lines.recv())
+                .await
+                .expect("a line")
+        };
+        program.write_all(b"before\n").await.unwrap();
+        assert_eq!(next().await.unwrap(), "before");
+        program
+            .write_all(&vec![b'x'; 5 * LINE_BYTES])
+            .await
+            .unwrap();
+        let cut = next().await.unwrap();
+        assert_eq!(cut.len(), LINE_BYTES + CUT.len());
+        assert!(cut.starts_with("xxx") && cut.ends_with(CUT));
+        program.write_all(b"\n\nafter").await.unwrap();
+        drop(program);
+        assert_eq!(next().await.unwrap(), "");
+        assert_eq!(next().await.unwrap(), "after");
+        assert_eq!(next().await, None);
     }
 }
