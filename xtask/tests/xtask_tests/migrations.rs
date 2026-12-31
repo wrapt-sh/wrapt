@@ -1779,7 +1779,8 @@ fn platform_crates_may_use_platform_schema_literals_but_not_module_ones() {
             "src/lib.rs",
             "tasks.task",
             "graph",
-            "platform schemas: identity, graph, events, audit, jobs, settings, api",
+            "platform schemas: identity, graph, events, audit, jobs, settings, api, \
+             wrapt_foundation_v1, wrapt_api_v1",
         ),
     );
 }

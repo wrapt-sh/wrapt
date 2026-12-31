@@ -23,7 +23,7 @@ async fn queues(w: &World) {
         .unwrap();
 }
 
-fn job(kind: &str, args: Value) -> Value {
+fn job(kind: &str, args: &Value) -> Value {
     json!({"id": Uuid::now_v7(), "queue": "default", "kind": kind, "args": args, "priority": 2,
         "max_attempts": 3, "actor": {"type": "system"}, "correlation_id": Uuid::from_u128(7)})
 }
@@ -67,7 +67,7 @@ async fn row(w: &World, id: Uuid) -> Value {
 async fn a_plugin_queues_and_runs_its_own_jobs() {
     let w = world().await;
     queues(&w).await;
-    let mut draft = job("tasks.sweep", json!({"n": 1}));
+    let mut draft = job("tasks.sweep", &json!({"n": 1}));
     draft["unique_key"] = json!("once");
     let (id, created) = enqueue(&w.tasks, draft.clone()).await.unwrap().unwrap();
     assert!(created);
@@ -123,13 +123,13 @@ async fn a_plugin_queues_and_runs_its_own_jobs() {
 async fn a_plugin_cannot_queue_claim_or_read_the_jobs_of_another_one() {
     let w = world().await;
     queues(&w).await;
-    let mut secret = job("notes.sweep", json!({"secret": "of notes"}));
+    let mut secret = job("notes.sweep", &json!({"secret": "of notes"}));
     secret["unique_key"] = json!("same");
     let (theirs, _) = enqueue(&w.notes, secret).await.unwrap().unwrap();
 
     for kind in ["notes.sweep", "threads.run", "jobs.workflow_signal"] {
         assert_eq!(
-            code(enqueue(&w.tasks, job(kind, json!({}))).await),
+            code(enqueue(&w.tasks, job(kind, &json!({}))).await),
             REFUSED,
             "{kind}"
         );
@@ -155,7 +155,7 @@ async fn a_plugin_cannot_queue_claim_or_read_the_jobs_of_another_one() {
         REFUSED,
         "no kinds is all kinds"
     );
-    let mut other_queue = job("tasks.sweep", json!({}));
+    let mut other_queue = job("tasks.sweep", &json!({}));
     other_queue["queue"] = json!("ai");
     assert_eq!(
         code(enqueue(&w.tasks, other_queue).await),
@@ -168,7 +168,7 @@ async fn a_plugin_cannot_queue_claim_or_read_the_jobs_of_another_one() {
     );
 
     // The same unique key: neither in the way of the other plugin's job, nor told its id.
-    let mut mine = job("tasks.sweep", json!({}));
+    let mut mine = job("tasks.sweep", &json!({}));
     mine["unique_key"] = json!("same");
     mine["schedule_name"] = json!("notes.nightly");
     let (id, created) = enqueue(&w.tasks, mine).await.unwrap().unwrap();
@@ -186,7 +186,7 @@ async fn a_plugin_cannot_queue_claim_or_read_the_jobs_of_another_one() {
 async fn a_plugin_cannot_touch_a_running_job_of_another_one_even_knowing_its_worker() {
     let w = world().await;
     queues(&w).await;
-    let (id, _) = enqueue(&w.notes, job("notes.sweep", json!({})))
+    let (id, _) = enqueue(&w.notes, job("notes.sweep", &json!({})))
         .await
         .unwrap()
         .unwrap();
@@ -232,11 +232,11 @@ async fn the_purge_cancels_the_jobs_of_the_plugin_only_and_counts_the_running_on
     let w = world().await;
     queues(&w).await;
     for n in 0..3 {
-        enqueue(&w.tasks, job("tasks.sweep", json!({"n": n})))
+        enqueue(&w.tasks, job("tasks.sweep", &json!({"n": n})))
             .await
             .unwrap();
     }
-    let (theirs, _) = enqueue(&w.notes, job("notes.sweep", json!({})))
+    let (theirs, _) = enqueue(&w.notes, job("notes.sweep", &json!({})))
         .await
         .unwrap()
         .unwrap();
@@ -387,7 +387,7 @@ async fn a_job_of_a_workflow_names_the_plugins_own_run_wherever_it_names_one() {
     let mine = start(&w.tasks, "tasks.sweep").await.unwrap();
     let theirs = start(&w.notes, "notes.sweep").await.unwrap();
     let of = |kind: &str, run: Value, named: Value| {
-        let mut j = job(kind, json!({"run_id": named}));
+        let mut j = job(kind, &json!({"run_id": named}));
         j["run_id"] = run;
         j["step"] = json!("first");
         j
