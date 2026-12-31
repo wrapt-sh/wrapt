@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -17,11 +18,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   check,
   compareFile,
+  coreEntries,
   generate,
+  generateCore,
   main,
   PRESENTATION_ORDER,
   readModuleMounts,
   readPluginLock,
+  readPluginManifest,
+  renderFirstParty,
   renderModuleMounts,
   renderModulesIndex,
   resolveWebModules,
@@ -529,6 +534,81 @@ describe('modules/index.ts from plugins.lock', () => {
       ]);
     });
 
+    describe('with the manifests of the plugins', () => {
+      const manifest = (path: string, plugin: object, rest: object = {}) => {
+        mkdirSync(join(dir, path), { recursive: true });
+        writeFileSync(join(dir, path, 'wrapt-plugin.json'), JSON.stringify({ plugin, ...rest }));
+      };
+      const lockFile = () => join(dir, 'plugins.lock');
+
+      beforeEach(() => {
+        manifest('crates/modules/shell', { id: 'shell', name: 'Shell', core: true });
+        manifest('crates/modules/notes', { id: 'notes', name: 'Notes', core: true });
+        manifest(
+          'crates/modules/tasks',
+          { id: 'tasks', name: 'Tasks', core: false },
+          { native: { key_prefixes: ['T'] }, permissions: { data_classes: ['crm.pii'] } },
+        );
+        manifest('plugins/zed', { id: 'zed', name: "Zed's", core: false });
+        manifest('plugins/ghost', { id: 'ghost', name: 'Ghost', core: false });
+        manifest('plugins/acme', { id: 'acme', name: 'Acme', core: false });
+      });
+
+      it('takes the core from the manifests, also for an id the web app does not know', () => {
+        expect(coreEntries(lockFile()).map((entry) => entry.id)).toEqual(['shell', 'notes']);
+      });
+
+      it('--core writes the list and the tree of the core and leaves the committed files', async () => {
+        await generate(dir, options());
+        const before = hashTree(join(dir, 'src'));
+        expect(await main(['--core'], dir, options())).toBe(0);
+        const core = (name: string) => readFileSync(join(dir, '.core', name), 'utf8');
+        expect(core('modules.gen.ts')).toContain('export const modules = [notes]');
+        expect(core('modules.gen.ts')).toContain(
+          "import notes from '../src/modules/notes/manifest';",
+        );
+        expect(core('routeTree.gen.ts')).toContain("'/notes/'");
+        expect(core('routeTree.gen.ts')).not.toMatch(/tasks|acme|zed/);
+        expect(hashTree(join(dir, 'src'))).toEqual(before);
+      });
+
+      it('--core touches nothing when nothing changed', async () => {
+        await generate(dir, options());
+        await generateCore(dir, options());
+        const file = join(dir, '.core/modules.gen.ts');
+        const before = statSync(file).mtimeMs;
+        await generateCore(dir, options());
+        expect(statSync(file).mtimeMs).toBe(before);
+      });
+
+      it('names the other plugins with their page, refs and data classes', () => {
+        const text = renderFirstParty(dir, lockFile(), join(dir, 'plugins'));
+        expect(text).not.toMatch(/shell|notes/i);
+        expect(text).toContain(
+          [
+            "    id: 'tasks',",
+            "    name: 'Tasks',",
+            "    path: '/tasks',",
+            "    prefixes: ['T'],",
+            "    dataClasses: ['crm.pii'],",
+          ].join('\n'),
+        );
+        expect(text).toContain("name: 'Zed\\'s'");
+        // Nothing leads to a plugin without a page, a ref or a data class.
+        expect(text).not.toContain('ghost');
+      });
+
+      it('rejects a manifest that is missing or says another id', () => {
+        const entry = { id: 'tasks', path: 'crates/modules/tasks' };
+        manifest(entry.path, { id: 'other', name: 'Other', core: false });
+        expect(() => readPluginManifest(lockFile(), entry)).toThrow(/differs from "tasks"/);
+        manifest(entry.path, { id: 'tasks', name: 'Tasks' });
+        expect(() => readPluginManifest(lockFile(), entry)).toThrow(/plugin.core are needed/);
+        rmSync(join(dir, entry.path, 'wrapt-plugin.json'));
+        expect(() => readPluginManifest(lockFile(), entry)).toThrow(/File not found/);
+      });
+    });
+
     it('rejects a plugin whose manifest id differs from its folder', () => {
       const manifest = join(dir, 'plugins/acme/web/manifest.ts');
       writeFileSync(manifest, readFileSync(manifest, 'utf8').replace("id: 'acme'", "id: 'other'"));
@@ -553,6 +633,11 @@ describe('real tree', () => {
     expect(readFileSync(join(webRoot, 'src/modules/index.ts'), 'utf8')).toBe(
       renderModulesIndex(webRoot, web),
     );
+  });
+
+  it('the core is the shell, Threads and Loops', () => {
+    const core = coreEntries(join(webRoot, '../../plugins.lock')).map((entry) => entry.id);
+    expect(core.sort()).toEqual(['loops', 'shell', 'threads']);
   });
 
   it('mounts contain tasks', () => {

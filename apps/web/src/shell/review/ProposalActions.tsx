@@ -115,13 +115,13 @@ export function ProposalActions({
   }
   const eligible = !inaccessible;
   const decideOffered = eligible && canDecide(p, user);
-  const outreach = eligible && isOutreach(p);
+  const outreach = !__WRAPT_CORE__ && eligible && isOutreach(p);
   // An email draft is edited only by the person it is on behalf of (ADR-0110 section 11 M3).
   const mayEditEmail = outreach && user.id === onBehalfOf(p);
   const editOffered =
     decideOffered &&
     (p.class === 'entity_patch' || p.class === 'long_text' || (outreach && mayEditEmail));
-  const mailOff = !invalidIssue && issue?.problem.kind === 'mail_not_enabled';
+  const mailOff = !__WRAPT_CORE__ && !invalidIssue && issue?.problem.kind === 'mail_not_enabled';
   const retryOffered = eligible && canRetry(p, user);
   const revertOffered = eligible && canRevert(p, user);
 

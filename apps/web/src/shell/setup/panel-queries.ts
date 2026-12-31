@@ -23,6 +23,10 @@ export const setupDemoQuery = (api: PlatformApi) => ({
   staleTime: 0,
 });
 
+/** Whether there is sample data to add. The sample loop writes into Notes, so Loops alone has none. */
+export const hasSamples = ({ modules }: DemoStatus): boolean =>
+  modules.some(({ module }) => module !== 'loops');
+
 /** The key prefix of every repository list of the step (any search text), for invalidation. */
 export const SETUP_REPOS_KEY = ['shell', 'list', 'setup-repos'] as const;
 

@@ -1431,7 +1431,8 @@ export const loopHandlers: HttpHandler[] = [
     const auth = await read();
     if (auth instanceof Response) return auth;
     if (roleOf(auth) === 'guest') return forbidden();
-    return HttpResponse.json(FIXTURE_PLUGIN_TOOLS, { headers: noStore });
+    const tools = __WRAPT_CORE__ ? { ...FIXTURE_PLUGIN_TOOLS, groups: [] } : FIXTURE_PLUGIN_TOOLS;
+    return HttpResponse.json(tools, { headers: noStore });
   }),
 
   http.get('/api/v1/loop-templates', async () => {

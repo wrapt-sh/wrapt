@@ -1,4 +1,4 @@
-import { EntityChip } from '@/shell/sdk';
+import { EntityChip, usePluginEnabled } from '@/shell/sdk';
 import { errorClassText, fmtStamp, formatDuration, formatTokens } from '../format';
 import { skipReasonText, tokenParts } from '../run-model';
 import type { Run } from '../types';
@@ -22,6 +22,7 @@ export function RunFacts({ run }: { run: Run }) {
     run.started_at && run.finished_at
       ? formatDuration(Date.parse(run.finished_at) - Date.parse(run.started_at))
       : '–';
+  const tasksOn = usePluginEnabled('tasks');
   const tokens = tokenParts(run.usage);
   const failed = run.status === 'failed' || run.status === 'timed_out';
   return (
@@ -38,7 +39,9 @@ export function RunFacts({ run }: { run: Run }) {
         <Fact label="Tool calls">{String(run.tool_calls)}</Fact>
         <Fact label="Writes">{String(run.writes)}</Fact>
         <Fact label="Proposals">{String(run.proposals)}</Fact>
-        <Fact label="Task suggestions">{String(run.task_creates)}</Fact>
+        {tasksOn || run.task_creates > 0 ? (
+          <Fact label="Task suggestions">{String(run.task_creates)}</Fact>
+        ) : null}
         <Fact label="Turns">{String(run.turns)}</Fact>
         <Fact label="Tokens">
           {tokens.total > 0 ? (

@@ -8,7 +8,7 @@ import { ErrorState, LoadingState } from '@/shell/states/States';
 import { useWriteState } from '@/data/write-guard';
 import type { WorkspaceProject } from '../api';
 import { useProjects } from '../selectors';
-import { MODULE_COUNT, PROJECT_MODULES, moduleLabel } from './labels';
+import { moduleLabel, projectModules } from './labels';
 import { modulesQuery, refreshProjectData } from './queries';
 import { setModuleEnabled } from './requests';
 import { ErrorLine, Panel } from './ui';
@@ -45,9 +45,10 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
     );
   const state = new Map(modules.data.items.map((m) => [m.module, m.enabled]));
   const setups = new Map(modules.data.items.map((m) => [m.module, m.setup]));
-  const known = new Set(PROJECT_MODULES.map((m) => m.id));
+  const here = projectModules(registry);
+  const known = new Set(here.map((m) => m.id));
   const rows = [
-    ...PROJECT_MODULES,
+    ...here,
     ...modules.data.items
       .filter((m) => !known.has(m.module))
       .map((m) => ({ id: m.module, label: moduleLabel(m.module), description: '' })),
@@ -56,7 +57,7 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
   return (
     <Panel
       title="Modules"
-      aside={`${String(on)} of ${String(MODULE_COUNT)} on. A module that is off leaves the nav and its API; its data is kept.`}
+      aside={`${String(on)} of ${String(here.length)} on. A module that is off leaves the nav and its API; its data is kept.`}
     >
       <div className="px-3.5 pb-2">
         {rows.map((row) => {
