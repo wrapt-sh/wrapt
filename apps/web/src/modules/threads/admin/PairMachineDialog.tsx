@@ -309,11 +309,7 @@ function AddStep({
               and a fingerprint:
             </p>
             <InstallerCommand />
-            <Field
-              label="Address"
-              htmlFor={`${ids}-addr`}
-              hint="If it is the machine Wrapt itself runs on in Docker, type host.docker.internal."
-            >
+            <Field label="Address" htmlFor={`${ids}-addr`}>
               <Input
                 id={`${ids}-addr`}
                 className="font-mono"

@@ -220,8 +220,6 @@ describe('Add a machine: it shows a code', () => {
       'true',
     );
     expect(dialog.getByLabelText('Address')).toBeVisible();
-    // A runner beside Wrapt: the server runs in a container, where 127.0.0.1 is not the machine.
-    expect(dialog.getByText(/host\.docker\.internal/)).toBeVisible();
     expect(dialog.getByLabelText('Pairing code')).toBeVisible();
     expect(
       dialog.getByText('Taken from the machine’s hostname. Change it if you like.'),
