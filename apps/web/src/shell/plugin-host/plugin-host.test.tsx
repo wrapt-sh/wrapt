@@ -38,7 +38,13 @@ async function start(
   const { loader } = memoryLoader(entries);
   const location = createFakeLocation(url);
   const { api } = pluginAvailabilityApi(answer);
-  const bootstrap = { ...mockBootstrap, role, modules: [], plugins } as Bootstrap;
+  const bootstrap: Bootstrap = {
+    ...mockBootstrap,
+    role,
+    modules: [],
+    // Some tests send a damaged description, which the type of the API does not allow.
+    plugins: plugins as NonNullable<Bootstrap['plugins']>,
+  };
   api.getBootstrap = () => Promise.resolve(bootstrap);
   await act(async () => {
     handle = await boot({
