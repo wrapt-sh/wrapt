@@ -173,6 +173,33 @@ describe('the plugins of the start data', () => {
     }
   });
 
+  it('leave out one whose description is damaged, and the others still load', async () => {
+    const good = installed('counters');
+    const { web } = installed('bad');
+    const without = (key: keyof typeof web) =>
+      Object.fromEntries(Object.entries(web).filter(([name]) => name !== key));
+    const damaged = [
+      without('sdk'),
+      without('preload'),
+      { ...web, preload: [null] },
+      { ...web, styles: [7] },
+      { ...web, modules: [null] },
+      { ...web, modules: [{ id: 'bad' }] },
+      // Only files of this plugin.
+      { ...web, entry: '/plugins/counters/1.0.0/entry.js' },
+      { ...web, entry: 'https://other.example/entry.js' },
+      { ...web, preload: ['/plugins/bad/../counters/part.js'] },
+    ];
+    for (const value of damaged) {
+      const plugins = [{ id: 'bad', name: 'Bad', version: '1.0.0', web: value }, good];
+      const { loader } = memoryLoader({ counters: entryOf('counters') });
+      const found = pluginsWithScreens({ plugins });
+      expect(found, JSON.stringify(value)).toEqual([good]);
+      const screens = await loadPluginScreens(found, [core], loader);
+      expect(screens.modules).toHaveLength(1);
+    }
+  });
+
   it('have a key that changes with the version', () => {
     const plugin = installed('counters');
     expect(pluginsKey({ plugins: [plugin, installed('a')] })).toBe('a@1.0.0 counters@1.0.0');

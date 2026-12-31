@@ -35,19 +35,35 @@ export interface PluginScreens {
 /** An installed plugin that has screens. */
 export type PluginWithScreens = InstalledPluginWeb & { web: PluginWebFile };
 
+const isText = (value: unknown): value is string => typeof value === 'string';
+
+const isModule = (value: Partial<PluginWebModule> | null): boolean =>
+  [value?.id, value?.label, value?.icon, value?.basePath].every(isText) &&
+  typeof value?.nav === 'object';
+
+/** Whether a description is whole, and all its files are ones of this plugin. */
+function isWhole(id: string, web: Partial<PluginWebFile> | null | undefined): boolean {
+  const { sdk, entry, preload, styles, modules } = web ?? {};
+  if (![preload, styles, modules].every(Array.isArray)) return false;
+  const files: unknown[] = [entry, ...(preload ?? []), ...(styles ?? [])];
+  return (
+    isText(sdk) &&
+    files.every((file) => isText(file) && file.startsWith(`/plugins/${id}/`)) &&
+    !files.some((file) => String(file).split('/').includes('..')) &&
+    (modules ?? []).every(isModule)
+  );
+}
+
 /**
  * The plugins with screens that the start data names. `plugins` is not in the API description of
- * every server, and a page must start with any answer, so an entry of another shape is left out.
+ * every server, and the description comes from the plugin's package. A page must start with any
+ * answer, so an entry of another shape is left out.
  */
 export function pluginsWithScreens(bootstrap: object): readonly PluginWithScreens[] {
   const { plugins } = bootstrap as { plugins?: unknown };
   if (!Array.isArray(plugins)) return [];
   return (plugins as (Partial<InstalledPluginWeb> | null)[]).filter(
-    (p): p is PluginWithScreens =>
-      typeof p?.id === 'string' &&
-      typeof p.web?.entry === 'string' &&
-      Array.isArray(p.web.modules) &&
-      Array.isArray(p.web.styles),
+    (p): p is PluginWithScreens => isText(p?.id) && isWhole(p.id, p.web),
   );
 }
 
