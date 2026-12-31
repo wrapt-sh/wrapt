@@ -405,7 +405,7 @@ impl Plugins {
         let catalog = self.catalog(&mut tx).await?;
         let plugin = Self::view(&catalog, &row);
         tx.commit().await.map_err(|e| db(&e))?;
-        self.changed(&row);
+        self.changed(&row).await;
         self.notify_content(cx, id).await;
         Ok(InstallOutcome::Installed { plugin })
     }
@@ -1087,7 +1087,7 @@ impl Plugins {
             return Err(db(&e));
         }
         if r.installed.is_none() {
-            self.changed(&row);
+            self.changed(&row).await;
         }
         if Self::is_http_service(r) {
             // The first health check, best effort: an unreachable service shows as unhealthy and

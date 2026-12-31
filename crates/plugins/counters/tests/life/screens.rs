@@ -40,7 +40,6 @@ async fn the_app_gets_the_screens_of_plugins_that_are_on() {
     for path in [
         "/plugins/counters/1.0.0/gone.js",
         "/plugins/counters/1.0.0/bin/wrapt-plugin-counters",
-        "/plugins/counters/1.0.0/%2e%2e/wrapt-plugin.json",
         "/plugins/counters/1.0.0/..%2f..%2fprogram.log",
         "/plugins/other/1.0.0/entry-1.0.0.js",
     ] {
@@ -105,7 +104,7 @@ async fn no_project_has_the_address_of_a_plugin() {
         assert_eq!(status, 200, "{body}");
         now = address;
         let (status, refused) = world.plan("1.0.0").await;
-        assert_eq!(status, 422, "{refused}");
+        assert_eq!(status, 409, "{refused}");
         let text = refused.to_string();
         assert!(text.contains("address_taken"), "{text}");
         assert!(

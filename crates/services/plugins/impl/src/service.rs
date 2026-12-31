@@ -278,14 +278,15 @@ impl Plugins {
         Ok(())
     }
 
-    pub(crate) fn changed(&self, row: &PluginRow) {
+    /// Tells the server that a plugin's row has another state. When this ends, requests see it.
+    pub(crate) async fn changed(&self, row: &PluginRow) {
         if let (Some(hook), Some(state)) = (&self.deps.on_change, PluginState::parse(&row.state)) {
             hook(&row.id, state);
         }
         if row.tier == "process"
             && let Some(programs) = self.programs.get()
         {
-            programs.changed(&row.id);
+            programs.changed(&row.id).await;
         }
     }
 
@@ -745,7 +746,7 @@ impl Plugins {
             return Err(db(&e));
         }
         for changed in &moved {
-            self.changed(changed);
+            self.changed(changed).await;
         }
         if action == Action::Remove
             && target.tier == "process"
@@ -970,7 +971,7 @@ impl PluginsService for Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))?;
-        self.changed(&updated);
+        self.changed(&updated).await;
         if updated.tier == "content" {
             self.notify_content(cx, id).await;
         }

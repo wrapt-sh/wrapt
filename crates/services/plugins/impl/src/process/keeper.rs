@@ -222,15 +222,11 @@ impl Programs {
     }
 
     /// The plugin was switched on or off, removed or purged.
-    pub(crate) fn changed(&self, id: &str) {
-        let programs = self.clone();
-        let id = id.to_owned();
-        tokio::spawn(async move {
-            if let Err(problem) = programs.load_offers().await {
-                tracing::error!(problem, "the installed plugins cannot be read");
-            }
-            programs.wake(&id);
-        });
+    pub(crate) async fn changed(&self, id: &str) {
+        if let Err(problem) = self.load_offers().await {
+            tracing::error!(problem, "the installed plugins cannot be read");
+        }
+        self.wake(id);
     }
 
     /// Tells the keeper to look at the plugin's state again.
