@@ -242,7 +242,9 @@ impl PrivacyHandler for SearchPrivacy {
                 Ok(IndexOutcome::Unchanged | IndexOutcome::Stale) => {
                     tracing::warn!(%entity, "search privacy: the source still matches; the documents stay");
                 }
-                Err(IndexError::Retryable(m)) => return Err(PrivacyError::Unavailable(m)),
+                Err(IndexError::Retryable(m) | IndexError::Away(m)) => {
+                    return Err(PrivacyError::Unavailable(m));
+                }
                 // A source that cannot be read for good must not keep the identifier alive.
                 Err(IndexError::Permanent(m)) => {
                     tracing::warn!(%entity, error = %m, "search privacy: re-indexing failed for good; deleting the documents");

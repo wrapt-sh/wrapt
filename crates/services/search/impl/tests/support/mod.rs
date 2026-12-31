@@ -102,6 +102,8 @@ pub struct FixtureProvider {
     holds: Mutex<Option<Arc<HoldStats>>>,
     /// Fails the `n`th (1-based) `documents` call, counted over all calls, once.
     fail_documents_at: Mutex<Option<(usize, ProviderError)>>,
+    /// The documents are in another program: `Some(true)` while it is away.
+    elsewhere: Mutex<Option<bool>>,
 }
 
 /// How many holds a provider has handed out are alive, and the most that were alive at once.
@@ -158,6 +160,7 @@ impl FixtureProvider {
             also: Mutex::new(Vec::new()),
             holds: Mutex::new(None),
             fail_documents_at: Mutex::new(None),
+            elsewhere: Mutex::new(None),
         })
     }
 
@@ -214,6 +217,22 @@ impl FixtureProvider {
         self.hidden.lock().unwrap().push(id);
     }
 
+    /// From now on the documents are in another program, which is there or `away`.
+    pub fn elsewhere(&self, away: bool) {
+        *self.elsewhere.lock().unwrap() = Some(away);
+    }
+
+    fn there(&self) -> Result<(), ProviderError> {
+        match *self.elsewhere.lock().unwrap() {
+            Some(true) => Err(ProviderError::Away("the plugin is off".into())),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn calls(&self) -> usize {
+        self.documents_calls.load(Ordering::SeqCst)
+    }
+
     pub fn fail_documents_at_call(&self, n: usize, error: ProviderError) {
         *self.fail_documents_at.lock().unwrap() = Some((n, error));
     }
@@ -248,11 +267,16 @@ impl SearchProvider for FixtureProvider {
         self.triggers
     }
 
+    fn remote(&self) -> bool {
+        self.elsewhere.lock().unwrap().is_some()
+    }
+
     async fn documents(
         &self,
         _cx: &Ctx,
         entity_id: Uuid,
     ) -> Result<Option<EntityDocs>, ProviderError> {
+        self.there()?;
         let call = self.documents_calls.fetch_add(1, Ordering::SeqCst) + 1;
         {
             let mut at = self.fail_documents_at.lock().unwrap();
@@ -295,6 +319,7 @@ impl SearchProvider for FixtureProvider {
         _event_type: &str,
         _entity_id: Uuid,
     ) -> Result<Vec<Uuid>, ProviderError> {
+        self.there()?;
         Ok(self.also.lock().unwrap().clone())
     }
 
@@ -305,6 +330,7 @@ impl SearchProvider for FixtureProvider {
         after: Option<Uuid>,
         limit: u32,
     ) -> Result<Vec<Uuid>, ProviderError> {
+        self.there()?;
         let call = self.list_calls.fetch_add(1, Ordering::SeqCst) + 1;
         {
             let mut fail = self.fail_list_at.lock().unwrap();

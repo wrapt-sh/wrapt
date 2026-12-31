@@ -313,3 +313,38 @@ async fn a_plugin_cannot_touch_the_consumer_of_another_module() {
         .unwrap();
     assert_eq!(after, before);
 }
+
+/// People mentioned: who may be told is up to the owner of the record.
+#[tokio::test]
+async fn a_plugin_reads_the_mentions_that_start_in_its_own_records() {
+    const MENTIONED: &str = "graph.user.mentioned";
+    let w = world().await;
+    sqlx::query("INSERT INTO wrapt_foundation_v1.plugin_right VALUES ('tasks', 'event', $1)")
+        .bind(MENTIONED)
+        .execute(w.db.admin())
+        .await
+        .unwrap();
+    let s = feed(&w, &[MENTIONED, MENTIONED]).await;
+    let task = record(&w.tasks, "T", "Plan the launch").await;
+    let note = record(&w.notes, "N", "Secret").await;
+    for (seq, subject) in [(s[0], note), (s[1], task)] {
+        sqlx::query("UPDATE events.outbox SET subject_id = $2 WHERE feed_seq = $1")
+            .bind(seq)
+            .bind(subject)
+            .execute(w.db.admin())
+            .await
+            .unwrap();
+    }
+    open(&w.tasks, MINE, false).await.unwrap();
+    let (.., seqs, _) = batch(&w.tasks, MINE, Some(&[MENTIONED]), None)
+        .await
+        .unwrap();
+    assert_eq!(seqs, [s[1]]);
+    let read: Vec<Uuid> =
+        sqlx::query_scalar("SELECT subject_id FROM wrapt_api_v1.consumer_events($1)")
+            .bind(&s)
+            .fetch_all(&w.tasks)
+            .await
+            .unwrap();
+    assert_eq!(read, [task]);
+}

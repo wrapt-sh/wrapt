@@ -11,6 +11,10 @@ pub enum ProviderError {
     /// A failure a retry cannot fix.
     #[error("permanent: {0}")]
     Permanent(String),
+    /// The program that has the documents is not running now (a plugin that is off or starting):
+    /// the records wait until it is back, and no attempt is counted.
+    #[error("away: {0}")]
+    Away(String),
 }
 
 /// Why a query failed. Messages name parameters and rules, never content.

@@ -10923,6 +10923,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures-core",
+ "futures-util",
  "http-body-util",
  "rstest",
  "schemars 1.2.3",

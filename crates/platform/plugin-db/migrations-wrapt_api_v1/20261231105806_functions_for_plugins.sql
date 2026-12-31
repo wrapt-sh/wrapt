@@ -20,13 +20,9 @@ $$;
 
 -- ---- Guards of files -----------------------------------------------------------------------
 
-CREATE FUNCTION wrapt_api_v1.guard_shared(p_module text, p_record uuid) RETURNS boolean
+CREATE FUNCTION wrapt_api_v1.guard_shared(p_module text) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT wrapt_foundation_v1.guard_shared(NULL, $1, $2) $$;
-
-CREATE FUNCTION wrapt_api_v1.guard_exclusive(p_module text, p_record uuid) RETURNS void
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT wrapt_foundation_v1.guard_exclusive(NULL, $1, $2) $$;
+AS $$ SELECT wrapt_foundation_v1.guard_shared(NULL, $1) $$;
 
 CREATE FUNCTION wrapt_api_v1.fence_set(p_module text) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -36,7 +32,7 @@ CREATE FUNCTION wrapt_api_v1.fence_clear(p_module text, p_before timestamptz) RE
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.fence_clear(NULL, $1, $2) $$;
 
--- ---- Events, audit, records and links ------------------------------------------------------
+-- ---- Events, audit, history, records and links ---------------------------------------------
 
 CREATE FUNCTION wrapt_api_v1.event_publish(p_events jsonb) RETURNS uuid[]
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -49,6 +45,14 @@ AS $$ SELECT wrapt_foundation_v1.event_drop_unpublished(NULL, $1) $$;
 CREATE FUNCTION wrapt_api_v1.audit_append(p_entry jsonb) RETURNS uuid
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.audit_append(NULL, $1) $$;
+
+CREATE FUNCTION wrapt_api_v1.activity_last(p_event uuid, p_key text) RETURNS TABLE (id uuid, event_id uuid, occurred_at timestamptz, subject_id uuid, subject_ref text, related_ids uuid[], actor jsonb, actor_user_id uuid, kind text, data jsonb, summary text, notable boolean, coalesce_key text, visibility text, acl_principals uuid[], data_class text, data_classes text[])
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.activity_last(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.activity_add(p_event uuid, p_lines jsonb) RETURNS TABLE (line integer, id uuid, created boolean)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.activity_add(NULL, $1, $2) $$;
 
 CREATE FUNCTION wrapt_api_v1.source_find(p_refs text[]) RETURNS TABLE (reference text, id uuid, via_alias boolean, survivor uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -126,7 +130,7 @@ CREATE FUNCTION wrapt_api_v1.entity_unmerge(p_loser uuid, p_winner uuid, p_trail
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.entity_unmerge(NULL, $1, $2, $3, $4, $5) $$;
 
--- ---- Consumers, jobs and workflows ---------------------------------------------------------
+-- ---- Consumers, search, jobs and workflows -------------------------------------------------
 
 CREATE FUNCTION wrapt_api_v1.consumer_open(p_consumer text, p_from_now boolean) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -167,6 +171,10 @@ AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2, $3) $$;
 CREATE FUNCTION wrapt_api_v1.consumer_retried(p_id uuid, p_reason text, p_error text, p_attempts bigint) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.consumer_retried(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.search_queue(p_module text, p_records uuid[], p_event text DEFAULT NULL, p_itself boolean DEFAULT true) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.search_queue(NULL, $1, $2, $3, $4) $$;
 
 CREATE FUNCTION wrapt_api_v1.job_enqueue(p_job jsonb, p_run_at timestamptz, p_now timestamptz) RETURNS TABLE (id uuid, created boolean)
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -292,7 +300,7 @@ FROM jobs.job j
 WHERE (SELECT wrapt_api_v1.my_rights('job')) IS NULL
     OR j.kind = ANY ((SELECT wrapt_api_v1.my_rights('job'))::text[]);
 
--- What happened to its records. The server writes these lines.
+-- What happened to its records, also the lines the server wrote.
 CREATE VIEW wrapt_api_v1.my_activity WITH (security_barrier) AS
 SELECT a.id, a.event_id, a.occurred_at, a.subject_id, a.subject_ref, a.actor, a.actor_user_id,
     a.kind, a.data, a.summary, a.notable, a.visibility, a.acl_principals, a.data_class
@@ -312,24 +320,25 @@ GRANT SELECT ON wrapt_api_v1.my_entity, wrapt_api_v1.my_link, wrapt_api_v1.my_jo
 GRANT USAGE ON SCHEMA wrapt_foundation_v1 TO wrapt_foundation;
 GRANT EXECUTE ON FUNCTION
     wrapt_foundation_v1.session_owner, wrapt_foundation_v1.next_id,
-    wrapt_foundation_v1.guard_shared, wrapt_foundation_v1.guard_exclusive,
-    wrapt_foundation_v1.fence_set, wrapt_foundation_v1.fence_clear,
-    wrapt_foundation_v1.event_publish, wrapt_foundation_v1.event_drop_unpublished,
-    wrapt_foundation_v1.audit_append, wrapt_foundation_v1.source_find,
-    wrapt_foundation_v1.source_resolve, wrapt_foundation_v1.key_next,
-    wrapt_foundation_v1.entity_add, wrapt_foundation_v1.entity_set,
-    wrapt_foundation_v1.entity_project_set, wrapt_foundation_v1.entity_share_set,
-    wrapt_foundation_v1.entity_openers_set, wrapt_foundation_v1.entity_hold,
-    wrapt_foundation_v1.entity_state, wrapt_foundation_v1.alias_add,
-    wrapt_foundation_v1.link_add, wrapt_foundation_v1.link_remove,
-    wrapt_foundation_v1.link_remove_between, wrapt_foundation_v1.link_fk_set,
-    wrapt_foundation_v1.mention_set, wrapt_foundation_v1.user_mention_set,
-    wrapt_foundation_v1.entity_merge, wrapt_foundation_v1.entity_unmerge,
-    wrapt_foundation_v1.consumer_open, wrapt_foundation_v1.consumer_batch,
-    wrapt_foundation_v1.consumer_events, wrapt_foundation_v1.consumer_done,
-    wrapt_foundation_v1.consumer_park, wrapt_foundation_v1.consumer_block,
-    wrapt_foundation_v1.consumer_resume, wrapt_foundation_v1.consumer_gap,
-    wrapt_foundation_v1.consumer_parked, wrapt_foundation_v1.consumer_retried,
+    wrapt_foundation_v1.guard_shared, wrapt_foundation_v1.fence_set,
+    wrapt_foundation_v1.fence_clear, wrapt_foundation_v1.event_publish,
+    wrapt_foundation_v1.event_drop_unpublished, wrapt_foundation_v1.audit_append,
+    wrapt_foundation_v1.activity_last, wrapt_foundation_v1.activity_add,
+    wrapt_foundation_v1.source_find, wrapt_foundation_v1.source_resolve,
+    wrapt_foundation_v1.key_next, wrapt_foundation_v1.entity_add,
+    wrapt_foundation_v1.entity_set, wrapt_foundation_v1.entity_project_set,
+    wrapt_foundation_v1.entity_share_set, wrapt_foundation_v1.entity_openers_set,
+    wrapt_foundation_v1.entity_hold, wrapt_foundation_v1.entity_state,
+    wrapt_foundation_v1.alias_add, wrapt_foundation_v1.link_add,
+    wrapt_foundation_v1.link_remove, wrapt_foundation_v1.link_remove_between,
+    wrapt_foundation_v1.link_fk_set, wrapt_foundation_v1.mention_set,
+    wrapt_foundation_v1.user_mention_set, wrapt_foundation_v1.entity_merge,
+    wrapt_foundation_v1.entity_unmerge, wrapt_foundation_v1.consumer_open,
+    wrapt_foundation_v1.consumer_batch, wrapt_foundation_v1.consumer_events,
+    wrapt_foundation_v1.consumer_done, wrapt_foundation_v1.consumer_park,
+    wrapt_foundation_v1.consumer_block, wrapt_foundation_v1.consumer_resume,
+    wrapt_foundation_v1.consumer_gap, wrapt_foundation_v1.consumer_parked,
+    wrapt_foundation_v1.consumer_retried, wrapt_foundation_v1.search_queue,
     wrapt_foundation_v1.job_enqueue, wrapt_foundation_v1.job_next_due,
     wrapt_foundation_v1.job_claim, wrapt_foundation_v1.job_heartbeat,
     wrapt_foundation_v1.job_progress, wrapt_foundation_v1.job_finish,

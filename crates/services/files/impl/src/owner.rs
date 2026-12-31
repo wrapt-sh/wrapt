@@ -127,13 +127,12 @@ impl OwnerAuth {
         Self { graph, policies }
     }
 
-    /// Holds off a purge of the owner's module, and the removal of the owner, until this
-    /// transaction ends: a file saved here is there when the purge looks for files. Once a purge
-    /// has begun no file is taken any more. The module takes no lock while it is asked.
+    /// Holds off a purge of the owner's module until this transaction ends: a file saved here is
+    /// there when the purge looks for files. Once a purge has begun no file is taken any more.
+    /// The module takes no lock while it is asked.
     async fn guard(tx: &mut Tx, owner: &Owner) -> Result<(), FilesError> {
-        let open: bool = sqlx::query_scalar("SELECT wrapt_api_v1.guard_shared($1, $2)")
+        let open: bool = sqlx::query_scalar("SELECT wrapt_api_v1.guard_shared($1)")
             .bind(&owner.module)
-            .bind(owner.id)
             .fetch_one(&mut **tx)
             .await
             .map_err(|e| error::internal(&wrapt_db::DbError::from_sqlx(e)))?;
