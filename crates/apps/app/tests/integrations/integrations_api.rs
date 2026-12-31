@@ -113,6 +113,7 @@ async fn the_catalog_lists_the_providers() {
     assert_eq!(status, 401);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn status_api_route_matrix() {
     let (api, _github, granola) = with_granola().await;

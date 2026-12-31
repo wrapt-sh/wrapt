@@ -149,7 +149,7 @@ async fn the_bundle_holds_every_entry_in_order_and_nothing_in_clear() {
     // The manifest: versions, no relocation schema, namespaces with counts, keys by check value.
     assert_eq!(manifest["format"], "wrapt-move-bundle.v1");
     assert!(manifest["migrations"].get("relocation").is_none());
-    assert!(manifest["migrations"].get("tasks").is_some());
+    assert!(manifest["migrations"].get("loops").is_some());
     let buckets = manifest["buckets"].as_array().unwrap();
     assert!(
         !buckets

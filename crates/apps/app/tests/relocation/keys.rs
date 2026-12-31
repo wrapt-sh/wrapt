@@ -11,6 +11,7 @@ use wrapt_threads::seats::{AesSeatSecrets, SeatSecrets};
 use wrapt_threads_api::CredentialType;
 
 use crate::fx::World;
+use crate::support::build::{in_this_build, of_this_build};
 
 fn store<'a>(report: &'a KeysReport, name: &str) -> &'a wrapt_app::relocation::keys::StoreReport {
     report
@@ -39,7 +40,7 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
     let names: Vec<&str> = REGISTRY.iter().map(|k| k.name).collect();
     assert_eq!(
         names,
-        [
+        of_this_build(&[
             "privacy_pepper",
             "provider_secret_key",
             "revenue_archive_key",
@@ -49,7 +50,7 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
             "ticket_signing_key",
             "console_ssh_ca_key",
             "analytics_email_pepper",
-        ]
+        ])
     );
     let stores = |name: &str| -> Vec<&str> {
         REGISTRY
@@ -66,7 +67,9 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
         stores("provider_secret_key"),
         ["identity.auth_provider_secret"]
     );
-    assert_eq!(stores("revenue_archive_key"), ["revenue.pii_key"]);
+    if cfg!(feature = "bundled-plugins") {
+        assert_eq!(stores("revenue_archive_key"), ["revenue.pii_key"]);
+    }
     assert_eq!(
         stores("integrations_master_key"),
         [
@@ -82,7 +85,10 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
         "ticket_signing_key",
         "console_ssh_ca_key",
         "analytics_email_pepper",
-    ] {
+    ]
+    .into_iter()
+    .filter(|name| in_this_build(name))
+    {
         assert!(stores(none).is_empty(), "{none}");
     }
     // Every key has its setting named for the docs and a setter for the overlay.
@@ -91,7 +97,14 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
 
 #[tokio::test]
 async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys() {
-    let w = World::new().await;
+    let w = World::with(&[
+        ("WRAPT__THREADS__SEAT_KEY", &crate::mv::seat_key(7)),
+        (
+            "WRAPT__IDENTITY__PROVIDER_SECRET_KEY",
+            &crate::mv::seat_key(8),
+        ),
+    ])
+    .await;
     let report = w.t.app.platform.key_report().await.unwrap();
     assert!(report.passes(), "{:?}", report.failures());
     assert!(
@@ -105,7 +118,7 @@ async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys(
     let [one, other] = if cfg!(feature = "bundled-plugins") {
         ["analytics_email_pepper", "revenue_archive_key"]
     } else {
-        ["privacy_pepper", "integrations_master_key"]
+        ["threads_seat_key", "provider_secret_key"]
     }
     .map(|name| report.keys.iter().find(|k| k.name == name).unwrap());
     assert!(one.configured && other.configured);

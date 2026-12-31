@@ -171,6 +171,10 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
         let mut found = Vec::new();
         names(&body, &mut |text| {
             let first = text.split([':', '.', '-', '_', '/']).next().unwrap_or(text);
+            // "mail" is also the platform's own service, which sends the notifications.
+            if text == "mail" {
+                return;
+            }
             if absent.iter().any(|a| a == first || a == text)
                 || (known.contains(text) && !["shell", "threads", "loops"].contains(&text))
             {
