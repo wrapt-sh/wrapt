@@ -906,6 +906,9 @@ pub struct Permissions {
     /// Events consumed.
     #[serde(default)]
     pub events_consume: Vec<String>,
+    /// The shared kinds of link the plugin uses, such as `created_from` (process tier).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub link_kinds: Vec<String>,
     /// Job kinds.
     #[serde(default)]
     pub jobs: Vec<String>,
@@ -1402,6 +1405,7 @@ fn validate_service(m: &Manifest) -> Result<(), ManifestError> {
     for (name, list) in [
         ("review_handlers", &perms.review_handlers),
         ("jobs", &perms.jobs),
+        ("link_kinds", &perms.link_kinds),
         ("search_providers", &perms.search_providers),
         ("toolsets", &perms.toolsets),
     ] {

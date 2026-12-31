@@ -496,6 +496,9 @@
         "events_consume": {
           "$ref": "#/$defs/stringList"
         },
+        "link_kinds": {
+          "$ref": "#/$defs/stringList"
+        },
         "jobs": {
           "$ref": "#/$defs/stringList"
         },

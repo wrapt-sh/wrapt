@@ -123,6 +123,13 @@ impl Scheduler {
             .iter()
             .filter(|k| self.jobs.kind_runs(k.kind))
             .map(|k| k.kind.to_owned())
+            .chain(
+                self.jobs
+                    .plugin_kinds()
+                    .into_values()
+                    .filter(|k| k.fires && self.jobs.kind_runs(&k.kind))
+                    .map(|k| k.kind),
+            )
             .collect();
         let batch = i64::from(self.config.batch);
         let grace = jiff::SignedDuration::try_from(self.config.misfire_grace)
@@ -138,6 +145,7 @@ impl Scheduler {
             .kinds()
             .iter()
             .map(|k| k.kind.to_owned())
+            .chain(self.jobs.plugin_kinds().into_keys())
             .collect();
         self.warn_unknown_kinds(&registered).await;
         Ok(report)

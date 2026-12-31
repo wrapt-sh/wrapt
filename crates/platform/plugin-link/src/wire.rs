@@ -36,6 +36,10 @@ pub struct Describe {
     pub consumers: Vec<Consumer>,
     /// The event types it publishes.
     pub events: Vec<EventType>,
+    /// The kinds of record it keeps in the graph, one for each key prefix.
+    pub records: Vec<Record>,
+    /// The kinds of link it brings.
+    pub link_kinds: Vec<LinkKind>,
     /// What it holds about people.
     pub privacy: Option<Privacy>,
 }
@@ -128,6 +132,36 @@ pub struct EventType {
     pub versions: Vec<Value>,
     /// Whether it becomes a line of history.
     pub activity: bool,
+}
+
+/// A kind of record with keys such as `T-12`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record {
+    /// The key prefix.
+    pub prefix: String,
+    /// The type of the record.
+    pub entity_type: String,
+    /// The kinds of parts it may have.
+    pub children: Vec<String>,
+    /// Whether a bare key in a text becomes a reference.
+    pub autodetect: bool,
+}
+
+/// A kind of link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkKind {
+    /// Its name.
+    pub kind: String,
+    /// How the source reads it, such as `blocks`.
+    pub label: String,
+    /// How the target reads it, such as `blocked by`.
+    pub inverse_label: String,
+    /// Whether it has no direction.
+    pub symmetric: bool,
+    /// The prefixes allowed at the source; `None` allows every record.
+    pub allowed_from: Option<Vec<String>>,
+    /// The prefixes allowed at the target; `None` allows every record.
+    pub allowed_to: Option<Vec<String>>,
 }
 
 /// What a plugin holds about people, in the words of the privacy register.

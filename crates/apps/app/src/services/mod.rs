@@ -14,6 +14,7 @@ mod files;
 pub(crate) mod integrations;
 pub(crate) mod plugin_delegations;
 #[cfg(feature = "bundled-plugins")]
+pub(crate) mod plugin_programs;
 pub(crate) mod plugin_providers;
 pub(crate) mod plugins;
 pub(crate) mod privacy;

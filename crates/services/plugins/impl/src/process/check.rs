@@ -89,6 +89,22 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
             format!("{what} {name} does not start with {own}"),
         );
     }
+    let prefixes: BTreeSet<&String> = manifest.key_prefixes().iter().collect();
+    let described: BTreeSet<&String> = d.records.iter().map(|r| &r.prefix).collect();
+    check(
+        prefixes == described,
+        "its key prefixes are not those in database.key_prefixes".to_owned(),
+    );
+    for link in &d.link_kinds {
+        check(
+            link.kind.starts_with(&format!("{}_", manifest.namespace())),
+            format!(
+                "the kind of link {} does not start with {}_",
+                link.kind,
+                manifest.namespace()
+            ),
+        );
+    }
     let queues: BTreeSet<&String> = d.queues.iter().map(|q| &q.name).collect();
     for queue in &queues {
         check(

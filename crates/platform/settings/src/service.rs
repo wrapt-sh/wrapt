@@ -114,6 +114,21 @@ impl SettingView {
 }
 
 impl Settings {
+    /// Deletes the stored values of a purged plugin. `module` is the first part of its keys.
+    /// Idempotent.
+    ///
+    /// # Errors
+    /// Database failures.
+    pub async fn purge_module(&self, cx: &Ctx, module: &str) -> Result<(), SettingsError> {
+        let mut tx = Tx::begin(&self.inner.db, SCHEMA, cx).await?;
+        sqlx::query("DELETE FROM settings.value WHERE starts_with(key, $1)")
+            .bind(format!("{module}."))
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Lists every registered key sorted by name, reading current database state.
     ///
     /// # Errors

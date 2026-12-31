@@ -630,6 +630,12 @@ pub(crate) fn refresher_task(gate: PluginGate, plugins: Plugins) -> Task {
             if let Err(error) = gate.refresh(&plugins).await {
                 tracing::warn!(%error, "the plugin gate could not refresh");
             }
+            // What the plugins that are programs offer: another process may have changed it.
+            if let Some(programs) = plugins.process_plugins()
+                && let Err(problem) = programs.load_offers().await
+            {
+                tracing::warn!(problem, "the programs of plugins could not be read");
+            }
             tokio::select! {
                 () = token.cancelled() => return Ok::<(), String>(()),
                 () = tokio::time::sleep(REFRESH_EVERY) => {}

@@ -100,9 +100,22 @@ pub fn settings() -> Vec<SettingSpec> {
 
 /// [`PluginsPolicy`] over the runtime settings: every call reads the cached value, so an admin's
 /// change applies to the next request.
-struct SettingsPolicy {
+pub(crate) struct SettingsPolicy {
     settings: Settings,
     core_version: semver::Version,
+}
+
+impl SettingsPolicy {
+    /// `release` is the version this server was released as. A build that no release stamped
+    /// (`dev`) counts as the version in its source.
+    pub(crate) fn new(settings: Settings, release: &str) -> Self {
+        Self {
+            settings,
+            core_version: semver::Version::parse(release)
+                .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
+                .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
+        }
+    }
 }
 
 impl wrapt_plugins::PluginsPolicy for SettingsPolicy {
@@ -291,6 +304,8 @@ fn list_tool(gate: crate::plugin_gate::PluginGate) -> wrapt_mcp_api::ToolSpec {
 /// keep the plugin in `maintenance`. A privacy failure refuses the purge: it never proceeds blind.
 struct PrivacySafeguards {
     privacy: wrapt_privacy::Privacy,
+    /// Holds the plugins service once it is built.
+    gate: crate::plugin_gate::PluginGate,
     /// The Directory's read side: people and organizations that a plugin asserts there count as
     /// the plugin's data (ADR-0126 section 10).
     #[cfg(feature = "bundled-plugins")]
@@ -305,6 +320,13 @@ impl PurgeSafeguards for PrivacySafeguards {
             .filter(|(_, owner)| owner == plugin)
             .map(|(module, _)| module)
             .collect();
+        // A plugin that is a program of its own is one module.
+        modules.extend(
+            self.gate
+                .service()
+                .and_then(Plugins::process_plugins)
+                .and_then(|programs| programs.module_of(plugin)),
+        );
         // A plugin that owns no module of its own (a service or a content plugin) keeps its data
         // with the shared `plugins` C15 handler: that handler's pending tasks block its purge
         // like a native module's do.
@@ -635,7 +657,7 @@ pub(crate) fn build(
     identity: &wrapt_identity::Identity,
     integrations: &wrapt_integrations::Integrations,
     gate: &crate::plugin_gate::PluginGate,
-    settings: Settings,
+    policy: SettingsPolicy,
     content_steps: &Arc<ContentSteps>,
 ) -> Result<(Plugins, PluginPurges), BuildError> {
     let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
@@ -649,6 +671,7 @@ pub(crate) fn build(
         catalog,
         safeguards: Arc::new(PrivacySafeguards {
             privacy: privacy.clone(),
+            gate: gate.clone(),
             #[cfg(feature = "bundled-plugins")]
             directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
         }),
@@ -656,11 +679,7 @@ pub(crate) fn build(
         prefs: Arc::new(IdentityPrefs {
             identity: identity.clone(),
         }),
-        policy: Arc::new(SettingsPolicy {
-            settings,
-            core_version: semver::Version::parse(env!("CARGO_PKG_VERSION"))
-                .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
-        }),
+        policy: Arc::new(policy),
         on_change: Some(gate.on_change()),
         service: Some(ServiceTierDeps {
             identity: Arc::new(IdentityServiceTier {

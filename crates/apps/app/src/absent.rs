@@ -7,7 +7,7 @@
 //! here does anything.
 
 use axum::Router;
-use axum::extract::OriginalUri;
+use axum::extract::Request;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use wrapt_core::ErrorCode;
@@ -72,6 +72,11 @@ pub(crate) fn ids() -> impl Iterator<Item = String> {
     ABSENT.iter().map(|plugin| plugin.id.to_owned())
 }
 
+/// The REST paths of the absent plugins.
+pub(crate) fn paths() -> impl Iterator<Item = &'static str> {
+    ABSENT.iter().flat_map(|plugin| plugin.rest.iter().copied())
+}
+
 /// Why the agent tool `name` (`tasks.create`, or its wire form `tasks_create`) cannot be called:
 /// the plugin it belongs to is not in this build. `None` for every other name.
 pub(crate) fn tool(name: &str) -> Option<String> {
@@ -81,13 +86,19 @@ pub(crate) fn tool(name: &str) -> Option<String> {
         .map(Absent::message)
 }
 
-/// The routes of the absent plugins' paths: 404 `plugin_unavailable`, with the plugin's name,
+/// The routes of the absent plugins' paths. A plugin that is installed as a program answers
+/// itself; for the others: 404 `plugin_unavailable`, with the plugin's name,
 /// instead of the 404 of a path nobody knows. They are not in the OpenAPI document.
-pub(crate) fn router() -> Router {
+pub(crate) fn router(plugins: &wrapt_plugins::Plugins) -> Router {
     ABSENT.iter().fold(Router::new(), |router, plugin| {
         plugin.rest.iter().fold(router, |router, path| {
-            let answer = any(move |OriginalUri(uri): OriginalUri| async move {
-                unavailable(plugin, uri.path())
+            let plugins = plugins.clone();
+            let answer = any(move |request: Request| async move {
+                let path = request.uri().path().to_owned();
+                match crate::http::plugins::forward(&plugins, request).await {
+                    Some(response) => response,
+                    None => unavailable(plugin, &path),
+                }
             });
             router
                 .route(path, answer.clone())

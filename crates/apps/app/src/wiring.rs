@@ -1117,7 +1117,7 @@ async fn compose(
         &identity,
         &built.integrations,
         &plugin_gate,
-        settings.clone(),
+        services::plugins::SettingsPolicy::new(settings.clone(), &release.version),
         &content_steps,
     )?;
     plugin_gate.bind(plugins.clone());
@@ -1271,6 +1271,7 @@ async fn compose(
     // The privacy registry: every entry, built once the platform exists; the service gets it and
     // the identifier resolvers before any request runs.
     platform.privacy.bind_lookup_db(lookup_db.clone());
+    let mut own_privacy = Vec::new();
     {
         let mut registry = wrapt_privacy_api::PrivacyRegistry::builder();
         for (_, factory) in privacy_entries {
@@ -1283,6 +1284,7 @@ async fn compose(
                     plugin_gate.keep_running(kind);
                 }
             }
+            own_privacy.push(entry.clone());
             registry = registry.entry(entry);
         }
         match registry.build() {
@@ -1374,6 +1376,14 @@ async fn compose(
         .integrations
         .bind_resource_router(Arc::new(platform.projects.clone()));
     platform.privacy.bind_jobs(&jobs);
+    let own_modules = modules.iter().chain(&services).map(|m| m.id.clone());
+    services::plugin_programs::build(
+        &platform,
+        &jobs,
+        &migrator_url,
+        own_privacy,
+        own_modules.collect(),
+    );
 
     let plan = MigrationPlan::declared(migrations)?;
     let _ = platform

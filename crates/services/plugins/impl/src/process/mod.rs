@@ -78,6 +78,18 @@ pub trait SharedData: Send + Sync {
     /// What went wrong, in plain words.
     async fn forget(&self, conn: &mut PgConnection, plugin: &str) -> Result<(), String>;
 
+    /// Whether a job of one of these kinds waits or runs.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn work_waits(&self, kinds: &[String]) -> Result<bool, String>;
+
+    /// The plugin is installed again: what a purge closed for its `module` opens.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn reopen(&self, module: &str) -> Result<(), String>;
+
     /// Removes what the plugin has there, by the rules of a purge. Safe to repeat.
     ///
     /// # Errors
@@ -92,8 +104,9 @@ pub trait CoreSide: Send + Sync {
     fn router(&self, plugin: &str, sealer: &Sealer) -> axum::Router;
 }
 
-/// Told when what the installed programs offer has changed.
-pub type OffersHook = Arc<dyn Fn() + Send + Sync>;
+/// Told when what the installed programs offer has changed: after a new `describe`, after a plugin
+/// was switched on or off, after a purge.
+pub type OffersHook = Arc<dyn Fn(&Programs, &[Offer]) + Send + Sync>;
 
 /// What the programs need from the server.
 pub struct ProgramsDeps {
@@ -115,8 +128,6 @@ pub struct ProgramsDeps {
     pub wrapt: String,
     /// The pause before the first new start of a program that stopped; it doubles each time.
     pub first_pause: Duration,
-    /// Called after a program answered `describe` with something new, and after a purge.
-    pub on_offers: Option<OffersHook>,
 }
 
 impl std::fmt::Debug for ProgramsDeps {
@@ -152,6 +163,7 @@ pub(crate) struct Inner {
     policy: Arc<dyn PluginsPolicy>,
     slots: RwLock<BTreeMap<String, Arc<Slot>>>,
     offers: RwLock<Arc<Vec<Offer>>>,
+    on_offers: std::sync::OnceLock<OffersHook>,
     /// Runs until the server stops; every keeper hangs on it.
     keepers: tokio_util::task::TaskTracker,
     stop: tokio_util::sync::CancellationToken,
@@ -188,10 +200,25 @@ impl Programs {
             policy,
             slots: RwLock::default(),
             offers: RwLock::default(),
+            on_offers: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
             running: std::sync::atomic::AtomicBool::new(false),
         }))
+    }
+
+    /// Sets who is told when the offers change. The first call wins.
+    pub fn on_offers(&self, hook: OffersHook) {
+        let _ = self.0.on_offers.set(hook);
+    }
+
+    /// The module of the installed process plugin `id`, the first part of all its names.
+    #[must_use]
+    pub fn module_of(&self, id: &str) -> Option<String> {
+        self.offers()
+            .iter()
+            .find(|o| o.id == id)
+            .map(|o| o.manifest.namespace())
     }
 
     fn cx(&self) -> Ctx {
@@ -262,8 +289,8 @@ impl Programs {
             *now = Arc::new(offers);
             changed
         };
-        if changed && let Some(hook) = &self.0.deps.on_offers {
-            hook();
+        if changed && let Some(hook) = self.0.on_offers.get() {
+            hook(self, &self.offers());
         }
         Ok(())
     }

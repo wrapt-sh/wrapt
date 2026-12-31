@@ -54,6 +54,7 @@ impl Programs {
         self.unpack(new).await?;
         area.create(&mut conn).await?;
         drop(conn);
+        self.0.deps.shared.reopen(&new.manifest.namespace()).await?;
         self.migrate_and_start(state, new).await
     }
 

@@ -519,6 +519,7 @@ fn lists(p: &Permissions) -> Vec<(&'static str, Vec<String>)> {
         ("data_classes", p.data_classes.clone()),
         ("events_publish", p.events_publish.clone()),
         ("events_consume", p.events_consume.clone()),
+        ("link_kinds", p.link_kinds.clone()),
         ("jobs", p.jobs.clone()),
         (
             "mcp_tools",

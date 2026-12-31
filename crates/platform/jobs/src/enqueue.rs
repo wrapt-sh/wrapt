@@ -169,21 +169,25 @@ impl Jobs {
         actor: Value,
         correlation_id: wrapt_core::id::CorrelationId,
     ) -> Result<Enqueued, JobsError> {
-        let spec = self
-            .registry
-            .kinds
-            .get(draft.kind.as_str())
-            .map(|k| k.spec)
-            .ok_or_else(|| JobsError::UnknownKind(draft.kind.clone()))?;
-        let queue = draft.queue.clone().unwrap_or_else(|| spec.queue.to_owned());
-        if !self.registry.queues.contains_key(queue.as_str()) {
+        let registered = self.registry.kinds.get(draft.kind.as_str()).map(|k| k.spec);
+        let (own_queue, own_attempts, known) = match registered {
+            Some(spec) => (spec.queue.to_owned(), spec.max_attempts, false),
+            // A schedule of a plugin that runs its own workers.
+            None => match self.plugin_kind(&draft.kind) {
+                Some(kind) => (kind.queue, kind.max_attempts, true),
+                None => return Err(JobsError::UnknownKind(draft.kind.clone())),
+            },
+        };
+        let queue = draft.queue.clone().unwrap_or(own_queue);
+        let known = known && self.plugin_kinds().values().any(|k| k.queue == queue);
+        if !known && !self.registry.queues.contains_key(queue.as_str()) {
             return Err(JobsError::UnknownQueue(queue));
         }
         let priority = draft.priority.unwrap_or(DEFAULT_PRIORITY);
         if priority > LOWEST_PRIORITY {
             return Err(JobsError::Invalid("priority must be 0 to 4".to_owned()));
         }
-        let max_attempts = draft.max_attempts.unwrap_or(spec.max_attempts);
+        let max_attempts = draft.max_attempts.unwrap_or(own_attempts);
         if max_attempts == 0 {
             return Err(JobsError::Invalid(
                 "max_attempts must be at least 1".to_owned(),

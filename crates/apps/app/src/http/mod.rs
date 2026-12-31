@@ -57,6 +57,7 @@ mod invites;
 mod maintenance;
 mod move_gate;
 mod platform;
+pub(crate) mod plugins;
 pub(crate) mod purge;
 mod refs;
 mod replay;
@@ -295,6 +296,21 @@ pub fn app(app: &App, options: HttpOptions) -> Result<HttpApp, BuildError> {
     app_with_extensions(app, options, Vec::new())
 }
 
+/// The first part of every path of the API (`/api/v1/threads`), which no plugin may own.
+fn core_paths(doc: &OpenApi) -> Vec<String> {
+    let own = doc.paths.paths.keys().map(String::as_str);
+    let absent: Vec<&str> = crate::absent::paths().collect();
+    let mut paths: Vec<String> = own
+        .chain(absent)
+        .filter_map(|path| path.strip_prefix("/api/v1/"))
+        .filter_map(|rest| rest.split(['/', ':']).next())
+        .map(|name| format!("/api/v1/{name}"))
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 /// [`app`] with the routers of the server extensions
 /// ([`ServerExtension::router`](crate::ServerExtension)) merged before the standard stack, like
 /// the realtime socket.
@@ -319,6 +335,7 @@ pub fn app_with_extensions(
     install_auth_hooks(app, site.as_ref());
     let parts = api_router(app, &readiness).split()?;
     let doc = openapi::finish(parts.openapi);
+    platform.plugins.bind_core_paths(core_paths(&doc));
 
     let router = parts
         .router
@@ -347,7 +364,9 @@ pub fn app_with_extensions(
         // template and the Helm chart. Public and secret-free, outside the OpenAPI document.
         .merge(wrapt_relocation::servers::assets_router())
         // The paths of our own plugins that are not in this build say so.
-        .merge(crate::absent::router())
+        .merge(crate::absent::router(&platform.plugins))
+        // The paths of plugins that are programs of their own.
+        .merge(plugins::router(platform.plugins.clone()))
         .merge(problems::router());
     // The media origin is authorized by its grant token, not by a session: a plain router
     // outside the OpenAPI document. With the local backend it lives on the blob origin (OS3c D8).

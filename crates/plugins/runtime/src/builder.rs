@@ -5,6 +5,7 @@ use std::sync::Arc;
 use wrapt_core::time::Clock;
 use wrapt_db::{Db, Schema};
 use wrapt_events::{ConsumerSpec, Events, ModuleEvents};
+use wrapt_graph::{Graph, ModuleGraph};
 use wrapt_http::ApiRouter;
 use wrapt_jobs::{JobHandler, JobSpec, QueueSpec, StaticSchedule};
 use wrapt_mcp_api::ToolSpec;
@@ -23,6 +24,8 @@ pub struct Host {
     pub clock: Arc<dyn Clock>,
     /// The plugin's event types: publish with [`Events::emit`] in the transaction of the change.
     pub events: Events,
+    /// The records and links all of Wrapt shares: a record gets its key here.
+    pub graph: Graph,
     /// What Wrapt answers.
     pub core: Core,
     /// The address people open, such as `https://wrapt.example`.
@@ -56,6 +59,7 @@ pub struct PluginBuilder {
     pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
     pub(crate) schedules: Vec<StaticSchedule>,
     pub(crate) events: Vec<ModuleEvents>,
+    pub(crate) graph: Vec<ModuleGraph>,
     pub(crate) consumers: Vec<Factory<ConsumerSpec>>,
     pub(crate) privacy: Option<Factory<PrivacyEntry>>,
     pub(crate) purge: Option<Factory<PurgeHandler>>,
@@ -114,6 +118,13 @@ impl PluginBuilder {
     /// Registers the event types the plugin publishes.
     pub fn events(&mut self, events: ModuleEvents) -> &mut Self {
         self.events.push(events);
+        self
+    }
+
+    /// Registers the plugin's key prefixes (they are in the manifest too, `database.key_prefixes`)
+    /// and its own kinds of link.
+    pub fn graph(&mut self, graph: ModuleGraph) -> &mut Self {
+        self.graph.push(graph);
         self
     }
 

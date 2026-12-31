@@ -315,6 +315,18 @@ impl Plugins {
         self.previews.set(previews).is_ok()
     }
 
+    /// The settings this service reads.
+    #[must_use]
+    pub fn policy(&self) -> Arc<dyn PluginsPolicy> {
+        self.deps.policy.clone()
+    }
+
+    /// The programs of process plugins, once they are bound.
+    #[must_use]
+    pub fn process_plugins(&self) -> Option<&crate::process::Programs> {
+        self.programs.get()
+    }
+
     /// Binds the programs of process plugins (the first binding wins); returns whether this call
     /// bound them.
     pub fn bind_programs(&self, programs: crate::process::Programs) -> bool {

@@ -11,6 +11,7 @@ wrapt-config = { path = "../../platform/config" }
 wrapt-core = { path = "../../platform/core" }
 wrapt-db = { path = "../../platform/db" }
 wrapt-events = { path = "../../platform/events" }
+wrapt-graph = { path = "../../platform/graph" }
 wrapt-http = { path = "../../platform/http" }
 wrapt-jobs = { path = "../../platform/jobs" }
 wrapt-mcp-api = { path = "../../services/mcp/api" }

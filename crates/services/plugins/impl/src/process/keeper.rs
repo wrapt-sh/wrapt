@@ -443,7 +443,10 @@ impl Programs {
                 Mode::Normal
             }
             "disabled" | "maintenance" => {
-                if slot.care.load(Ordering::SeqCst) > 0 {
+                let lingers = state.linger.is_some_and(|t| t > Instant::now());
+                if slot.care.load(Ordering::SeqCst) > 0
+                    || (!lingers && self.own_work_waits(&slot.id).await)
+                {
                     state.linger = Some(Instant::now() + LINGER);
                 }
                 if state.linger.is_none_or(|t| t <= Instant::now()) {
@@ -457,6 +460,28 @@ impl Programs {
         let manifest = serde_json::from_value(manifest)
             .map_err(|e| format!("the stored manifest cannot be read: {e}"))?;
         Ok(Some(Wanted { manifest, mode }))
+    }
+
+    /// Whether a job waits that the plugin also does while it is off, such as its retention.
+    async fn own_work_waits(&self, id: &str) -> bool {
+        let kinds: Vec<String> = self
+            .offers()
+            .iter()
+            .filter(|o| o.id == id)
+            .flat_map(|o| &o.describe.jobs)
+            .filter(|j| j.maintenance)
+            .map(|j| j.kind.clone())
+            .collect();
+        if kinds.is_empty() {
+            return false;
+        }
+        match self.0.deps.shared.work_waits(&kinds).await {
+            Ok(waits) => waits,
+            Err(problem) => {
+                tracing::error!(plugin = id, problem, "the plugin's jobs cannot be read");
+                false
+            }
+        }
     }
 
     /// Starts the program of a version, paused, checks what it offers and writes down its rights.

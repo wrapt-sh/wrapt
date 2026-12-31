@@ -12,9 +12,10 @@ use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
 use wrapt_events::Events;
+use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
-use wrapt_plugin_link::wire::{Period, Queue, Retention, Route, Schedule, Tool};
+use wrapt_plugin_link::wire::{LinkKind, Period, Queue, Record, Retention, Route, Schedule, Tool};
 use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_privacy_api::PrivacyEntry;
@@ -107,6 +108,14 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         }));
         events = events.module(module);
     }
+    let mut graph = GraphRegistry::builder();
+    let mut records = Vec::new();
+    let mut link_kinds = Vec::new();
+    for module in plugin.graph.drain(..) {
+        records.extend(module.prefixes.iter().map(described_record));
+        link_kinds.extend(module.link_kinds.iter().map(described_link));
+        graph = graph.module(module);
+    }
     let link = Link::new(
         start.core_socket.clone(),
         start.key.clone(),
@@ -118,6 +127,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         schema: schema.clone(),
         clock: clock.clone(),
         events: events.build()?,
+        graph: Graph::new(graph.build()?),
         core: Core::new(link, start.plugin.clone()),
         origin: start.origin.clone(),
     };
@@ -215,6 +225,8 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             })
             .collect(),
         events: described_events,
+        records,
+        link_kinds,
         privacy: privacy.as_ref().map(described_privacy),
     };
 
@@ -291,6 +303,27 @@ fn routes(paths: &serde_json::Value) -> Vec<Route> {
         .collect();
     routes.sort();
     routes
+}
+
+fn described_record(prefix: &PrefixSpec) -> Record {
+    Record {
+        prefix: prefix.prefix.to_string(),
+        entity_type: prefix.entity_type.to_owned(),
+        children: prefix.children.iter().map(|c| c.kind.to_owned()).collect(),
+        autodetect: prefix.autodetect,
+    }
+}
+
+fn described_link(link: &LinkKindSpec) -> LinkKind {
+    let all = |names: Option<&[&str]>| names.map(|n| n.iter().map(|p| (*p).to_owned()).collect());
+    LinkKind {
+        kind: link.kind.to_owned(),
+        label: link.label.to_owned(),
+        inverse_label: link.inverse_label.to_owned(),
+        symmetric: link.symmetric,
+        allowed_from: all(link.allowed_from),
+        allowed_to: all(link.allowed_to),
+    }
 }
 
 fn described_privacy(entry: &PrivacyEntry) -> Privacy {
