@@ -992,7 +992,7 @@ async fn the_id_of_a_first_party_plugin_that_is_not_in_the_build_is_refused() {
     w.plugins = w.rebuilt();
     let fx = Fixture::new();
     let theme = fx.release(Release::content("acme-theme", "1.0.0"));
-    let notes = fx.release(Release::content("notes", "1.0.0"));
+    let notes = fx.release(Release::content("notes", "1.1.0"));
     signed_market(&w, &[&[&theme], &[&notes]], &fx).await;
     // `notes` has a row in every database, `acme-theme` has none.
     for id in ["acme-theme", "notes"] {
