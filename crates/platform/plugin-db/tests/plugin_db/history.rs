@@ -73,8 +73,9 @@ async fn a_plugin_writes_the_lines_of_its_own_events_once() {
     // Told again: nothing happens.
     assert_eq!(add(&w.tasks, e, lines).await.unwrap(), []);
     // Who did it, when, and who may read it are those of the event.
-    let rows: Vec<(String, Uuid, String, Vec<Uuid>, Option<String>, Vec<String>)> = sqlx::query_as(
-        "SELECT kind, actor_user_id, visibility, acl_principals, data_class, data_classes \
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_array(kind, actor_user_id, visibility, acl_principals, data_class, \
+           data_classes) \
          FROM events.activity a WHERE event_id = $1 \
            AND occurred_at = (SELECT occurred_at FROM events.outbox WHERE id = $1) \
            AND subject_id = $2 AND subject_ref = 'T-1' ORDER BY id",
@@ -85,14 +86,14 @@ async fn a_plugin_writes_the_lines_of_its_own_events_once() {
     .await
     .unwrap();
     let expected = |kind: &str| {
-        (
-            kind.to_owned(),
+        json!([
+            kind,
             ALICE,
-            "restricted".to_owned(),
-            vec![ALICE],
-            Some("crm.pii".to_owned()),
-            vec!["revenue".to_owned(), "crm.pii".to_owned()],
-        )
+            "restricted",
+            [ALICE],
+            "crm.pii",
+            ["revenue", "crm.pii"]
+        ])
     };
     assert_eq!(rows, [expected("field_changed"), expected("linked")]);
     let projects: Vec<(Uuid, Vec<Uuid>)> =

@@ -1,4 +1,4 @@
--- The interface through which a plugin reaches Wrapt's shared tables (ADR-0136).
+-- The interface through which a plugin reaches Wrapt's shared tables.
 --
 -- Every function does what the function of the same name in `wrapt_foundation_v1` does, for the
 -- plugin that is logged in: its comment there says what it takes and gives. The views `my_*` show

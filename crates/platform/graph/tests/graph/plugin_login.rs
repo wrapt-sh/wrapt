@@ -1,5 +1,7 @@
 //! A plugin with a database login of its own runs the graph's code with no right on a shared
-//! table (ADR-0136 section 3). Needs `WRAPT_TEST_DATABASE_URL`.
+//! table. Needs `WRAPT_TEST_DATABASE_URL`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::time::Duration;
 
