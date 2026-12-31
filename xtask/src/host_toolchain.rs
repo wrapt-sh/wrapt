@@ -10,7 +10,7 @@
 //! | `hooks/` | `images/thread/files/usr/local/lib/wrapt/git-hooks/` |
 //! | `skills/claude/` | the company skills, `images/thread/skills/<name>/SKILL.md` |
 //! | `skills/codex/` | the Wrapt skills of `sdks/agent-plugin/skills` plus the company skills |
-//! | `plugins/` | `images/thread/plugins/` (the marketplace) with `sdks/agent-plugin` as `wrapt/` |
+//! | `plugins/` | `images/thread/plugins/` (the marketplace) with `sdks/agent-plugin` as `wrapt/`, without its folders `plugins`: a plugin of Wrapt brings its own skill |
 //! | `bin/wrapt` | a small wrapper that runs the `wrapt` binary found on `PATH` (see [`WP_WRAPPER`]) |
 //! | `agent-driver/` | `images/thread/agent-driver/` without `node_modules` and tests |
 //! | `node/` | the Node.js runtime of the target, only with `--with-deps` (see [`install_node_tarball`]); version and SHA-256 pinned in `xtask/node-pins.toml` |
@@ -61,6 +61,14 @@ done
 echo "wrapt: the wrapt binary was not found; put it on PATH or set WRAPT_WP_BIN" >&2
 exit 127
 "#;
+
+/// Where the texts for agents are: the Claude Code plugin with the Wrapt skills.
+pub(crate) const AGENT_PLUGIN: &str = "sdks/agent-plugin";
+/// The folders inside [`AGENT_PLUGIN`] with what the plugins of Wrapt tell an agent. They stay in
+/// the repository: a plugin brings its own skill.
+pub(crate) const PLUGIN_TEXTS: &str = "plugins";
+/// The company skills.
+pub(crate) const COMPANY_SKILLS: &str = "images/thread/skills";
 
 /// The Node.js pin table (`xtask/node-pins.toml`).
 const NODE_PINS: &str = include_str!("../node-pins.toml");
@@ -384,6 +392,28 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Copies `sdks/agent-plugin` without what the plugins of Wrapt tell an agent: that comes with the
+/// plugin.
+fn copy_agent_plugin(src: &Path, dst: &Path) -> Result<()> {
+    copy_tree(src, dst)?;
+    drop_plugin_texts(dst)
+}
+
+fn drop_plugin_texts(dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+        let path = entry?.path();
+        if !path.is_dir() || path.is_symlink() {
+            continue;
+        }
+        if path.file_name().is_some_and(|name| name == PLUGIN_TEXTS) {
+            fs::remove_dir_all(&path).with_context(|| format!("remove {}", path.display()))?;
+        } else {
+            drop_plugin_texts(&path)?;
+        }
+    }
+    Ok(())
+}
+
 /// Copies every `<name>/SKILL.md` directory of `src` (when it exists) into `dst`.
 fn copy_skills(src: &Path, dst: &Path) -> Result<()> {
     fs::create_dir_all(dst)?;
@@ -427,7 +457,7 @@ pub fn assemble(repo_root: &Path, out: &Path) -> Result<Assembled> {
         &hooks_src,
         &driver_src,
         &sdk_src,
-        &repo_root.join("sdks/agent-plugin"),
+        &repo_root.join(AGENT_PLUGIN),
     ] {
         require_dir(dir)?;
     }
@@ -468,21 +498,18 @@ pub fn assemble(repo_root: &Path, out: &Path) -> Result<Assembled> {
     fs::write(agents.join("package.json"), agents_package_json(repo_root)?)?;
     copy_tree(&hooks_src, &out.join("hooks"))?;
 
-    let company = image.join("skills");
-    copy_skills(&company, &out.join("skills/claude"))?;
-    copy_skills(
-        &repo_root.join("sdks/agent-plugin/skills"),
-        &out.join("skills/codex"),
-    )?;
-    copy_skills(&company, &out.join("skills/codex"))?;
-
     let plugins = out.join("plugins");
     if image.join("plugins").is_dir() {
         copy_tree(&image.join("plugins"), &plugins)?;
     } else {
         fs::create_dir_all(&plugins)?;
     }
-    copy_tree(&repo_root.join("sdks/agent-plugin"), &plugins.join("wrapt"))?;
+    copy_agent_plugin(&repo_root.join(AGENT_PLUGIN), &plugins.join("wrapt"))?;
+
+    let company = repo_root.join(COMPANY_SKILLS);
+    copy_skills(&company, &out.join("skills/claude"))?;
+    copy_skills(&plugins.join("wrapt/skills"), &out.join("skills/codex"))?;
+    copy_skills(&company, &out.join("skills/codex"))?;
 
     let bin = out.join("bin");
     fs::create_dir_all(&bin)?;
@@ -675,6 +702,72 @@ mod tests {
                 .unwrap()
                 .next()
                 .is_none()
+        );
+    }
+
+    /// Every file below `dir`, relative to it.
+    fn files_below(dir: &Path) -> Vec<String> {
+        fn walk(dir: &Path, at: &str, out: &mut Vec<String>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let rel = format!("{at}{}", entry.file_name().to_string_lossy());
+                if entry.path().is_dir() {
+                    walk(&entry.path(), &format!("{rel}/"), out);
+                } else {
+                    out.push(rel);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(dir, "", &mut out);
+        out.sort();
+        out
+    }
+
+    /// The agents get the skills of the core. What a plugin says is in folders called `plugins` of
+    /// `sdks/agent-plugin`, which stay in the repository.
+    #[test]
+    fn the_bundle_has_the_skills_of_the_core_and_no_text_of_a_plugin() {
+        let source = files_below(&repo_root().join("sdks/agent-plugin"));
+        for of_a_plugin in [
+            "plugins/campaigns/campaigns-plan/SKILL.md",
+            "skills/wrapt-writes/plugins/tasks.md",
+        ] {
+            assert!(source.iter().any(|f| f == of_a_plugin), "{source:?}");
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let out = tmp.path().join("bundle");
+        assemble(&repo_root(), &out).unwrap();
+        let core = ["wrapt-context/SKILL.md", "wrapt-writes/SKILL.md"];
+        assert_eq!(files_below(&out.join("skills/codex")), core);
+        assert_eq!(files_below(&out.join("plugins/wrapt/skills")), core);
+        let plugin = files_below(&out.join("plugins/wrapt"));
+        assert!(
+            !plugin.iter().any(|f| f.split('/').any(|c| c == "plugins")),
+            "{plugin:?}"
+        );
+        assert!(plugin.contains(&".mcp.json".to_owned()), "{plugin:?}");
+
+        // The check of a release agrees, and sees a text of a plugin that got in after all.
+        let check = || {
+            let mut report = crate::release_contents::Report::default();
+            crate::release_contents::check_agent_texts(&out, &repo_root(), &mut report).unwrap();
+            report
+        };
+        let report = check();
+        assert_eq!(report.problems, Vec::<String>::new());
+        assert_eq!(report.contents, ["the skills wrapt-context, wrapt-writes"]);
+        let late = "plugins/wrapt/plugins/campaigns/campaigns-plan";
+        copy_tree(
+            &repo_root().join("sdks/agent-plugin/plugins/campaigns/campaigns-plan"),
+            &out.join(late),
+        )
+        .unwrap();
+        assert_eq!(
+            check().problems,
+            [format!(
+                "toolchain/{late}/SKILL.md is not a text of the core"
+            )]
         );
     }
 

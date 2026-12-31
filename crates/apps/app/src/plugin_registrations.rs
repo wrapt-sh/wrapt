@@ -20,6 +20,8 @@ pub struct AppRegistrations {
     pub tool_scopes: Vec<(String, Vec<String>)>,
     /// Data classes each MCP tool may return or requires through a `dc:` scope: `(name, classes)`.
     pub tool_data_classes: Vec<(String, Vec<String>)>,
+    /// What each MCP tool tells an agent about itself: `(name, its description and schemas)`.
+    pub tool_texts: Vec<(String, String)>,
     /// Event types: `(type, module)`.
     pub events: Vec<(String, String)>,
     /// Consumers: `(name, event types received)`; a module filter is expanded to the module's
@@ -79,6 +81,18 @@ impl App {
                     .filter_map(|s| s.strip_prefix("dc:").map(str::to_owned)),
             )
         });
+        let tool_texts = self
+            .tool_lists(|t| {
+                [
+                    t.spec().description.to_owned(),
+                    serde_json::Value::Object(t.input_schema().clone()).to_string(),
+                    serde_json::Value::Object(t.output_schema().clone()).to_string(),
+                ]
+                .into_iter()
+            })
+            .into_iter()
+            .map(|(name, texts)| (name, texts.join("\n")))
+            .collect();
         let consumers = self
             .consumer_filters
             .iter()
@@ -99,6 +113,7 @@ impl App {
             tools,
             tool_scopes,
             tool_data_classes,
+            tool_texts,
             events: catalog
                 .iter()
                 .map(|i| (i.event_type.to_string(), i.module.to_owned()))

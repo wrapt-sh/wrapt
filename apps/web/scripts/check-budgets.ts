@@ -182,7 +182,12 @@ export function computeFontsRow(rawBytes: number[], fonts: FontBudget): Row {
 }
 
 /** Initial JS, CSS, vendor and per-route-chunk rows (plan 4.6). */
-export function computeRows(manifest: Manifest, budgets: Budgets, sizes: Sizes): Row[] {
+export function computeRows(
+  manifest: Manifest,
+  budgets: Budgets,
+  sizes: Sizes,
+  { core = false }: { core?: boolean } = {},
+): Row[] {
   const keys = Object.keys(manifest);
 
   // Initial: the index.html entry plus the Home route chunks (and their ?tsr-split keys).
@@ -222,7 +227,12 @@ export function computeRows(manifest: Manifest, budgets: Budgets, sizes: Sizes):
 
   // mustBeLazy: each listed source file's chunk stays out of the initial closure; a chunk with a
   // budget is measured as its own static closure minus the initial closure.
-  const lazyRows = (budgets.mustBeLazy ?? []).map((entry): Row => {
+  // The build without plugins has no chunk for a file that only a plugin uses.
+  const inBuild = (entry: LazyEntry) => {
+    const file = typeof entry === 'string' ? entry : entry.file;
+    return !core || keys.some((k) => baseKey(manifest[k]?.src ?? k) === file);
+  };
+  const lazyRows = (budgets.mustBeLazy ?? []).filter(inBuild).map((entry): Row => {
     const file = typeof entry === 'string' ? entry : entry.file;
     const cap = typeof entry === 'string' ? undefined : entry.budget;
     const name = `Lazy ${file}`;
@@ -424,21 +434,26 @@ export function measure(manifest: Manifest, distDir: string): Sizes {
   return sizes;
 }
 
-/** CLI body. `root` holds budgets.json and dist/. Returns the exit code. */
+/**
+ * CLI body. `root` holds budgets.json and the built app: `dist/`, or with `--core` the app without
+ * plugins, `dist-core/`. Returns the exit code.
+ */
 export function main(
-  _args: string[],
+  args: string[],
   root: string,
   env: Record<string, string | undefined> = process.env,
   log: (line: string) => void = console.log,
 ): number {
-  const manifestFile = join(root, 'dist', '.vite', 'manifest.json');
+  const core = args.includes('--core');
+  const distDir = join(root, core ? 'dist-core' : 'dist');
+  const manifestFile = join(distDir, '.vite', 'manifest.json');
   if (!existsSync(manifestFile)) {
     log(`budgets: ${manifestFile} not found; run the build first (build.manifest must be on)`);
     return 1;
   }
   const manifest = readJson(manifestFile) as Manifest;
   const budgets = parseBudgets(readJson(join(root, 'budgets.json')));
-  const indexFile = join(root, 'dist', 'index.html');
+  const indexFile = join(distDir, 'index.html');
   if (!existsSync(indexFile)) {
     log(`budgets: ${indexFile} not found; run the build first`);
     return 1;
@@ -447,7 +462,7 @@ export function main(
   const base = detectBase(readFileSync(indexFile, 'utf8'), manifest);
   const missingFonts: string[] = [];
   const fontBytes = hrefs.map((href) => {
-    const file = join(root, 'dist', distPathOf(href, base));
+    const file = join(distDir, distPathOf(href, base));
     if (!existsSync(file)) {
       missingFonts.push(href);
       return 0;
@@ -455,12 +470,11 @@ export function main(
     return readFileSync(file).length;
   });
   const fontsRow = computeFontsRow(fontBytes, budgets.fonts);
-  const baseRows = computeRows(manifest, budgets, measure(manifest, join(root, 'dist')));
+  const baseRows = computeRows(manifest, budgets, measure(manifest, distDir), { core });
   // Fonts go after CSS, before vendor and module rows.
   const cssAt = baseRows.findIndex((r) => r.name === 'CSS');
   const rows = [...baseRows.slice(0, cssAt + 1), fontsRow, ...baseRows.slice(cssAt + 1)];
   if (budgets.mustNotShip !== undefined) {
-    const distDir = join(root, 'dist');
     const shipped = findShippedMocks(manifest, budgets.mustNotShip, {
       readChunk: (file) => {
         const path = join(distDir, file);
@@ -512,7 +526,8 @@ export function main(
   }
   const summaryFile = env.GITHUB_STEP_SUMMARY;
   if (summaryFile) {
-    appendFileSync(summaryFile, `## Bundle budgets (KB gzip)\n\n${renderMarkdown(rows)}\n`);
+    const title = core ? 'Bundle budgets without plugins' : 'Bundle budgets';
+    appendFileSync(summaryFile, `## ${title} (KB gzip)\n\n${renderMarkdown(rows)}\n`);
   }
   return exitCode;
 }

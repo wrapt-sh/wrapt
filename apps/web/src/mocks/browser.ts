@@ -24,8 +24,10 @@ import {
   setMockPluginState,
 } from './plugins';
 import { seedCoreWorld } from './core-world';
+import { installMockPlugins } from './installed';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
+import { countMockReads } from './reads';
 import {
   seedMockCrmProposals,
   seedMockLoopProposals,
@@ -62,6 +64,14 @@ export const worker = setupWorker(
  * (the Vite dev server), so only the API and the sign-in calls are mocked.
  */
 export function startMockWorker(): Promise<void> {
+  // The pictures of plugins that the page loads (`visual/plugins`).
+  if (__WRAPT_CORE__) {
+    try {
+      installMockPlugins(localStorage.getItem('wrapt.mock.installed'));
+    } catch {
+      // No storage: no plugins.
+    }
+  }
   // The Notes agent-edit proposals (PC-12, PC-13) that the Notes mock's fixtures name.
   seedMockNoteProposals();
   // The mail draft PC-48 and the unknown-outcome PC-49 (ML2).
@@ -183,6 +193,7 @@ export function seedLoopsDevMock(): void {
 let started: Promise<void> | undefined;
 
 async function start(): Promise<void> {
+  countMockReads();
   // Before the worker's first notice: without the replies Chromium stops the worker after
   // 5 minutes and the mocks go silent (worker-notices.ts). An insecure context has no Service Worker
   // API; msw then falls back to patching fetch in the page, with no worker to answer.

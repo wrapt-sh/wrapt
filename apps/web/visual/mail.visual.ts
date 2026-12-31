@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveDotIfShown } from './live-dot.ts';
+import { loaded } from './loaded.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /**
@@ -11,6 +12,7 @@ import { signInAs } from './mock-sign-in.ts';
 async function settled(page: Page) {
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

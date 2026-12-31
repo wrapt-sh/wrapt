@@ -63,7 +63,7 @@ Run `helm lint` and `helm template` on a copy with the version replaced.
 
 ## Compose file additions (`compose.selfhost.yaml`)
 
-`setup.env` and `pairing.env` are optional `env_file`s of `server` and `migrate` (after
-`clickhouse.env` in `server`, after `clickhouse.env` in `migrate`). `WRAPT_CADDY_TLS` (from `.env`)
+`setup.env` and `pairing.env` are optional `env_file`s of `server` and `migrate`, the last ones of
+both. `WRAPT_CADDY_TLS` (from `.env`)
 renders `tls <value>` in both site blocks; unset, those lines render as a whitespace-only line
 (Caddy ignores it), so compare the Caddyfile ignoring blank lines.

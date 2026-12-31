@@ -63,12 +63,10 @@ fn sample_env() -> BTreeMap<String, String> {
 }
 
 /// The feature keys `wrapt server up` generates, in the table's order.
-const KEYS: [&str; 6] = [
-    "WRAPT__REVENUE__ARCHIVE__MASTER_KEY",
+const KEYS: [&str; 4] = [
     "WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY",
     "WRAPT__THREADS__SEAT_KEY",
     "WRAPT__FILES__MEDIA__GRANT_KEY",
-    "WRAPT__ANALYTICS__EMAIL_PEPPER",
     "WRAPT__RELOCATION__SEAL_KEY",
 ];
 /// The last: an Ed25519 key in PKCS#8 PEM, stored in `.env` as a quoted one-line value.
@@ -241,9 +239,6 @@ fn documented_optional_settings_are_accepted_and_mail_is_off_without_them() {
             "WRAPT__IDENTITY__GOOGLE__CLIENT_SECRET",
             "client-secret-example",
         ),
-        ("WRAPT__CLICKHOUSE__URL", "http://clickhouse:8123"),
-        ("WRAPT__CLICKHOUSE__USER", "wrapt"),
-        ("WRAPT__CLICKHOUSE__PASSWORD", "ch-password-example"),
     ] {
         vars.insert(k.into(), v.into());
     }
@@ -328,11 +323,7 @@ fn the_server_passes_every_feature_key_and_each_one_passes_its_validator() {
     let config = load(vars).unwrap();
     let json = serde_json::to_value(&config).unwrap();
     // Secrets serialize redacted; "set" is what the app saw.
-    assert_eq!(
-        json["revenue"]["archive"]["master_key"], "[redacted]",
-        "{json}"
-    );
-    assert_eq!(json["analytics"]["email_pepper"], "[redacted]", "{json}");
+    assert_eq!(json["threads"]["seat_key"], "[redacted]", "{json}");
     // Threads: validated at load, and the bytes decode.
     assert!(config.threads.seat_key_bytes().unwrap().is_some());
     // Integrations: the master key decodes to exactly 32 bytes, and the report has no field.
@@ -456,7 +447,7 @@ fn the_example_lists_each_feature_key_empty_with_a_comment_above() {
             assert!(above.contains("quoted") && above.contains("pem"), "{above}");
         }
         // Where losing the key makes stored data unreadable, the comment says so.
-        if KEYS[..3].contains(&key) {
+        if KEYS[..2].contains(&key) {
             assert!(above.contains("unreadable"), "{key}: {above}");
         }
     }
@@ -799,18 +790,12 @@ fn the_server_waits_for_postgres_and_the_volume_init_and_reads_an_optional_extra
     assert!(server.contains("path: extra.env"));
     assert!(server.contains("required: false"));
     assert!(server.contains("restart: unless-stopped"));
-    for profile in ["migrate", "caddy", "clickhouse", "analytics"] {
+    for profile in ["migrate", "caddy", "garage"] {
         assert!(
             compose().contains(&format!("profiles: [\"{profile}\"]")),
             "{profile}"
         );
     }
-    let clickhouse = service("clickhouse").join("\n");
-    assert!(clickhouse.contains("WRAPT_CH_PASSWORD"));
-    assert!(
-        clickhouse.contains("exit 1"),
-        "the entrypoint refuses an empty password"
-    );
 }
 
 // -------------------------------------------------------------------------------------------
@@ -951,9 +936,9 @@ fn the_server_waits_for_garage_only_when_it_is_there_and_reads_garage_env_after_
     }
     assert_eq!(
         server.matches("required: false").count(),
-        9,
-        "the garage and clickhouse depends_on, caddy.env, extra.env, garage.env, clickhouse.env, \
-         analytics.env, setup.env and pairing.env are all optional"
+        6,
+        "the garage depends_on, caddy.env, extra.env, garage.env, setup.env and pairing.env are \
+         all optional"
     );
 }
 
@@ -1058,155 +1043,26 @@ fn a_garage_env_with_the_s3_backend_loads_through_the_selfhost_loader() {
     assert_eq!(default["files"]["create_buckets"], false, "{default}");
 }
 
-// -------------------------------------------------------------------------------------------
-// `wrapt server up --with-clickhouse`
-// -------------------------------------------------------------------------------------------
-
-/// The three settings `wrapt server up --with-clickhouse` writes into `clickhouse.env`, as `wrapt`
-/// writes them (`clickhouse_env_text` in `crates/apps/cli/src/server.rs`; the crates cannot share
-/// the function, so the lines are repeated here and the CLI tests assert the same three).
-fn clickhouse_env_sample() -> BTreeMap<String, String> {
-    parse_env(
-        "WRAPT__CLICKHOUSE__URL=http://clickhouse:8123\n\
-         WRAPT__CLICKHOUSE__USER=workplace\n\
-         WRAPT__CLICKHOUSE__PASSWORD=0123456789abcdef0123456789abcdef0123456789abcdef\n", // gitleaks:allow
-    )
-}
-
+/// The analytics parts (ClickHouse, the collector of visits, the service that calculates revenue)
+/// belong to plugins: an installation of Wrapt has none of them and knows no setting of theirs.
 #[test]
-fn the_server_waits_for_clickhouse_only_when_it_is_there_and_reads_clickhouse_env_last() {
-    let server = service("server").join("\n");
-    assert!(
-        server.contains(
-            "      clickhouse:\n        condition: service_healthy\n        required: false"
-        ),
-        "{server}"
-    );
-    let extra = server.find("path: extra.env").unwrap();
-    let garage = server.find("path: garage.env").unwrap();
-    let clickhouse = server.find("path: clickhouse.env").unwrap();
-    assert!(
-        extra < garage && garage < clickhouse,
-        "extra.env, garage.env, clickhouse.env: later files win"
-    );
-    assert!(
-        server.contains("path: clickhouse.env\n        required: false"),
-        "{server}"
-    );
-}
-
-#[test]
-fn a_clickhouse_env_loads_through_the_selfhost_loader_and_without_it_clickhouse_is_off() {
-    let mut vars = server_env(&sample_env());
-    vars.extend(clickhouse_env_sample());
-    let config = load(vars).unwrap();
-    let ch = config
-        .clickhouse
-        .expect("configured")
-        .into_configured()
-        .unwrap();
-    assert_eq!(ch.url, "http://clickhouse:8123");
-    assert_eq!(ch.user, "workplace");
-    assert_eq!(
-        ch.password.expose(),
-        "0123456789abcdef0123456789abcdef0123456789abcdef"
-    );
-    let none = load(server_env(&sample_env())).unwrap();
-    assert!(
-        none.clickhouse
-            .and_then(wrapt_clickhouse::ClickHouseConfig::into_configured)
-            .is_none()
-    );
-}
-
-#[test]
-fn the_clickhouse_service_creates_the_user_the_server_connects_as() {
-    let service = service("clickhouse").join("\n");
-    assert!(
-        service.contains("CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}"),
-        "{service}"
-    );
-    // The user clickhouse.env names is the one the service creates: the default is `workplace`.
-    assert_eq!(
-        clickhouse_env_sample()["WRAPT__CLICKHOUSE__USER"],
-        "workplace"
-    );
-    assert_eq!(
-        parse_env(&example())
-            .get("WRAPT_CH_USER")
-            .map(String::as_str),
-        Some("workplace")
-    );
-}
-
-#[test]
-fn when_extra_env_and_clickhouse_env_set_the_same_name_clickhouse_env_wins() {
-    // Compose loads `env_file` entries in order and a later file replaces an earlier one, so the
-    // server sees the clickhouse.env value (server_env + extra.env, then garage.env, then
-    // clickhouse.env).
-    let mut vars = server_env(&sample_env());
-    vars.insert(
-        "WRAPT__CLICKHOUSE__URL".into(),
-        "http://elsewhere.example:8123".into(),
-    );
-    vars.insert("WRAPT__CLICKHOUSE__USER".into(), "by-hand".into());
-    vars.extend(clickhouse_env_sample());
-    let config = load(vars).unwrap();
-    let ch = config.clickhouse.unwrap();
-    assert_eq!(ch.url, "http://clickhouse:8123");
-    assert_eq!(ch.user, "workplace");
-}
-
-#[test]
-fn the_example_documents_the_one_step_clickhouse_path_and_keeps_the_password_empty() {
-    let text = example();
-    let example = parse_env(&text);
-    assert_eq!(
-        example.get("WRAPT_CH_PASSWORD").map(String::as_str),
-        Some("")
-    );
-    assert!(
-        text.contains("--with-clickhouse"),
-        "the one-step path is named"
-    );
-    assert!(!example.contains_key("COMPOSE_PROFILES"));
-}
-
-#[test]
-fn migrate_gets_the_clickhouse_connection_and_waits_for_the_store_when_it_is_there() {
-    let migrate = service("migrate").join("\n");
-    assert!(
-        migrate.contains(
-            "      clickhouse:\n        condition: service_healthy\n        required: false"
-        ),
-        "{migrate}"
-    );
-    let extra = migrate.find("path: extra.env").unwrap();
-    let clickhouse = migrate.find("path: clickhouse.env").unwrap();
-    assert!(extra < clickhouse, "clickhouse.env after extra.env");
-    assert!(
-        migrate.contains("path: clickhouse.env\n        required: false"),
-        "{migrate}"
-    );
-}
-
-// -------------------------------------------------------------------------------------------
-// `wrapt server up --with-analytics` (ADR-0133)
-// -------------------------------------------------------------------------------------------
-
-/// The revenue settings that `wrapt server up --with-analytics` writes into `analytics.env`
-/// (`analytics_env_text` in `crates/apps/cli/src/server.rs`; the CLI tests assert the same lines).
-fn analytics_env_sample() -> BTreeMap<String, String> {
-    parse_env(
-        &[
-            "WRAPT__REVENUE__DBT__RUNNER=service",
-            "WRAPT__REVENUE__DBT__URL=http://revenue-dbt:8700",
-            "WRAPT__REVENUE__DBT__TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", // gitleaks:allow
-            "WRAPT__ANALYTICS__COLLECTOR__ENABLED=true",
-            "WRAPT__ANALYTICS__COLLECTOR__POLICY_SIGNING_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", // gitleaks:allow
-        ]
-        .join("\n"),
-    )
+fn an_installation_has_no_part_of_the_analytics_plugins() {
+    for (name, text) in [
+        ("compose.selfhost.yaml", compose()),
+        (".env.selfhost.example", example()),
+    ] {
+        let text = text.to_lowercase();
+        for word in [
+            "clickhouse",
+            "analytics",
+            "revenue",
+            "dbt",
+            "_hx",
+            "wrapt_ch_",
+        ] {
+            assert!(!text.contains(word), "{name} names `{word}`");
+        }
+    }
 }
 
 #[test]
@@ -1222,12 +1078,20 @@ fn a_stopped_server_gets_the_time_it_needs_to_finish() {
     assert!(seconds > wrapt_app::worker::DEFAULT_DRAIN_TIMEOUT.as_secs());
 }
 
+/// The settings of the analytics plugins, as an operator of a build with them writes them.
 #[cfg(feature = "bundled-plugins")]
 #[test]
-fn an_analytics_env_makes_the_server_ask_the_revenue_service_and_without_it_nothing_runs() {
+fn the_settings_of_the_revenue_service_and_the_collector_load_and_print_no_secret() {
     use wrapt_app::config::DbtRunnerKind;
     let mut vars = server_env(&sample_env());
-    vars.extend(analytics_env_sample());
+    let token = "0123456789abcdef".repeat(4); // gitleaks:allow
+    vars.insert("WRAPT__REVENUE__DBT__TOKEN".to_owned(), token);
+    vars.extend(parse_env(
+        "WRAPT__REVENUE__DBT__RUNNER=service\n\
+         WRAPT__REVENUE__DBT__URL=http://revenue-dbt:8700\n\
+         WRAPT__ANALYTICS__COLLECTOR__ENABLED=true\n\
+         WRAPT__ANALYTICS__COLLECTOR__POLICY_SIGNING_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n", // gitleaks:allow
+    ));
     let config = load(vars).unwrap();
     let collector = &config.analytics.collector;
     assert!(collector.enabled && collector.policy_signing_key.is_some());
@@ -1243,90 +1107,19 @@ fn an_analytics_env_makes_the_server_ask_the_revenue_service_and_without_it_noth
     let without = load(server_env(&sample_env())).unwrap();
     assert!(!without.analytics.collector.enabled);
     assert_eq!(without.revenue.dbt.runner, DbtRunnerKind::None);
-
-    let server = service("server").join("\n");
-    let clickhouse = server.find("path: clickhouse.env").unwrap();
-    let analytics = server.find("path: analytics.env").unwrap();
-    assert!(clickhouse < analytics);
-    assert!(server.contains("path: analytics.env\n        required: false"));
 }
 
-/// The service can do one thing and has what that needs: two secrets of its own, no port on the
-/// host, no volume, no Docker socket, nothing it could write to but a temporary directory.
+/// Caddy tells the server which address a request came from, and nobody can say so in its place:
+/// it trusts no sender. `dev/selfhost-caddy-check.sh` proves it with a real Caddy.
 #[test]
-fn the_revenue_service_is_internal_and_has_only_what_it_needs() {
-    let service = service("revenue-dbt").join("\n");
-    for line in [
-        "image: ${WRAPT_DBT_IMAGE:-ghcr.io/wrapt-sh/wrapt-dbt}:${WRAPT_VERSION:-${WORKPLACE_VERSION:-}}",
-        "profiles: [\"analytics\"]",
-        "restart: unless-stopped",
-        "read_only: true",
-        "cap_drop: [\"ALL\"]",
-        "no-new-privileges:true",
-        "WRAPT_DBT_SERVICE_TOKEN: ${WRAPT_DBT_TOKEN:-}",
-        "DBT_CLICKHOUSE_HOST: clickhouse",
-        "DBT_CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}",
-        "DBT_CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-}}",
-        "/opt/wrapt-dbt/service/wrapt_dbt_service.py",
-    ] {
-        assert!(service.contains(line), "{line} is missing in\n{service}");
-    }
-    for never in [
-        "ports:",
-        "volumes:",
-        "docker.sock",
-        "env_file:",
-        "WRAPT_PG_",
-    ] {
-        assert!(!service.contains(never), "{never} in\n{service}");
-    }
-    let example = parse_env(&example());
-    assert_eq!(example.get("WRAPT_DBT_TOKEN").map(String::as_str), Some(""));
-}
-
-/// The key that signs the consent policy is in `.env` (empty in the example) and reaches the
-/// server in `analytics.env` only: a line for the collector in the `environment:` block would win
-/// over that file and turn it off, or on, for everybody.
-#[test]
-fn the_collector_is_configured_by_analytics_env_only() {
-    let documented = example();
-    let lines: Vec<&str> = documented.lines().collect();
-    let at = lines
-        .iter()
-        .position(|l| *l == "WRAPT_COLLECT_POLICY_KEY=")
-        .expect("the example documents WRAPT_COLLECT_POLICY_KEY, empty");
-    assert!(lines[at - 1].starts_with('#'), "no comment above the key");
-    assert!(
-        compose()
-            .lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
-            .all(|l| !l.contains("COLLECT")),
-        "the collector's settings do not belong in the Compose file"
-    );
-}
-
-/// On `/_hx/*`, and only there, Caddy keeps the headers with which a site's host names the site
-/// and its visitor. `dev/selfhost-caddy-check.sh` proves what the server gets, with a real Caddy.
-#[test]
-fn caddy_trusts_the_headers_of_a_sender_on_the_paths_of_visits_only() {
+fn caddy_trusts_the_headers_of_no_sender() {
     let compose = compose();
-    let lines: Vec<&str> = compose.lines().map(str::trim).collect();
-    let at = lines
-        .iter()
-        .position(|l| *l == "reverse_proxy /_hx/* server:8080 {")
-        .expect("the rule for visits");
-    assert_eq!(lines[at + 1], "trusted_proxies 0.0.0.0/0 ::/0");
-    assert_eq!(lines[at + 2], "}");
-    assert_eq!(
-        lines[at + 3],
-        "reverse_proxy server:8080",
-        "every other path keeps the plain rule"
+    assert_eq!(compose.matches("trusted_proxies").count(), 0);
+    assert!(
+        compose
+            .lines()
+            .any(|l| l.trim() == "reverse_proxy server:8080")
     );
-    // The scheme is not one of the three headers: Caddy says what it saw.
-    assert_eq!(lines[at - 1], "request_header /_hx/* -X-Forwarded-Proto");
-    // A site passes these answers on as its own; HTTP/3 is this server's, not the site's.
-    assert_eq!(lines[at - 2], "header /_hx/* -Alt-Svc");
-    assert_eq!(compose.matches("trusted_proxies").count(), 1);
 }
 
 #[test]

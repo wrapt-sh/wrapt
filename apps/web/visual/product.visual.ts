@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveDot } from './live-dot.ts';
+import { loaded } from './loaded.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /** Waits for the screen's own content, no loading indicator, and the fonts; then parks the pointer. */
@@ -11,6 +12,7 @@ async function settled(page: Page, ready: (page: Page) => Promise<void>) {
   await liveDot(page);
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: /^Loading$/ })).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

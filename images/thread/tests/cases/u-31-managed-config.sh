@@ -100,7 +100,9 @@ for s in wrapt-context wrapt-writes; do check_skill "/etc/codex/skills/$s/SKILL.
 t_eq "the Wrapt skills are in the Codex image list" "wrapt-context,wrapt-writes" \
   "$(img '.skills.codex | map(select(startswith("wrapt-"))) | sort | join(",")')"
 t_eq "...and not duplicated as managed Claude skills (the plugin ships them)" "0" "$(img '.skills.claude_code | map(select(startswith("wrapt-"))) | length')"
-t_eq "the Wrapt skills are in the plugin too" "campaigns-plan,wrapt-context,wrapt-writes" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd,)"
+t_eq "the Wrapt skills are in the plugin too" "wrapt-context,wrapt-writes" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd,)"
+t_eq "no text of a plugin of the marketplace is in the image" "" \
+  "$(docker exec "$c" find $mk/wrapt /etc/codex/skills /usr/local/lib/wrapt/sdks -name plugins | head -3)"
 t_eq "Codex has the plugin's skills and no other" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd,)" "$(docker exec "$c" ls /etc/codex/skills | paste -sd,)"
 t_eq "Claude Code has no managed skill (it gets the Wrapt skills from the plugin)" "" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | paste -sd,)"
 t_eq "every skill in the image lists matches the directories (Claude)" "$(img '.skills.claude_code | sort | join(",")')" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | sort | paste -sd,)"

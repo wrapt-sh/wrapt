@@ -582,7 +582,7 @@ export function attachToQueryClient(
     const at = now();
     const mapped = new Set(queriesForTopics(topics));
     invalidate(
-      (q) => mapped.has(q) && (q.state.dataUpdatedAt < at || q.state.fetchStatus === 'fetching'),
+      (q) => mapped.has(q) && (q.state.dataUpdatedAt <= at || q.state.fetchStatus === 'fetching'),
     );
   };
 

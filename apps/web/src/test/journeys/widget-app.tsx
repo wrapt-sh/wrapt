@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 import { boot, type BootHandle } from '@/boot/boot';
 import { createFakeLocation } from '@/boot/location';
+import { getDataLayer } from '@/data/current';
 import { createIdbStore, PERSIST_KEY } from '@/data/persistence';
 import { createPersistenceStep } from '@/data/persistence-step';
 import { createRealtimeStep } from '@/data/realtime';
@@ -57,6 +58,13 @@ export const ENTITY_KEY = JSON.stringify(['product', 'entity', 'WG-1']);
 export const LIST_KEY = JSON.stringify(['product', 'list', 'widgets']);
 export const COUNTERS_KEY = JSON.stringify(['product', 'aux', 'counters']);
 
+/**
+ * The writes to IndexedDB that stopped apps still had under way. A closed page takes its unfinished
+ * writes with it; an app stopped inside this page does not, and one of them could put the record of
+ * the last journey back after the store was emptied for the next.
+ */
+const lastWrites: Promise<unknown>[] = [];
+
 /** Mock mode on, a clean mock server, an empty IndexedDB, signed in as `userId` . */
 export async function resetWorld(userId: string = MAYA): Promise<void> {
   vi.stubEnv('MODE', 'mock');
@@ -66,6 +74,7 @@ export async function resetWorld(userId: string = MAYA): Promise<void> {
   resetMockWidgets();
   resetMockRealtime();
   mockState.feedSeq = 184_200;
+  await Promise.all(lastWrites.splice(0));
   await idb.del(PERSIST_KEY);
   startMockSession(userId);
 }
@@ -97,6 +106,7 @@ export async function startApp(url = '/'): Promise<WidgetApp> {
   });
   const app = handle.app;
   if (!app) throw new Error('the app did not boot (is the mock session signed in?)');
+  const { persistence } = getDataLayer();
   const mounted: { unmount: () => void }[] = [];
   const widgetApp: WidgetApp = {
     handle,
@@ -111,6 +121,8 @@ export async function startApp(url = '/'): Promise<WidgetApp> {
     unmount: () => {
       for (const view of mounted.splice(0)) view.unmount();
       handle.unmount();
+      // The persister does one thing at a time: this read ends after every write before it.
+      if (persistence) lastWrites.push(persistence.persister.readRecord());
       container.remove();
       live.splice(live.indexOf(widgetApp), 1);
     },

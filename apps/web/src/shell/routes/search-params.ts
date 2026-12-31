@@ -37,14 +37,11 @@ export const booleanParam = z.preprocess(
   z.boolean().optional().catch(undefined),
 );
 
-export function commaListParam(values: readonly string[]) {
+export function commaListParam(values: readonly string[] | ((value: string) => boolean)) {
+  const isValue = typeof values === 'function' ? values : (value: string) => values.includes(value);
   return z
     .string()
-    .transform(
-      (text) =>
-        [...new Set(text.split(',').filter((part) => values.includes(part)))].join(',') ||
-        undefined,
-    )
+    .transform((text) => [...new Set(text.split(',').filter(isValue))].join(',') || undefined)
     .optional()
     .catch(undefined);
 }
@@ -52,7 +49,8 @@ export function commaListParam(values: readonly string[]) {
 export const INBOX_TABS = ['all', 'needs_action', 'mentions', 'review', 'done', 'snoozed'] as const;
 export type InboxTab = (typeof INBOX_TABS)[number];
 
-/** Item UUID/ref, stable group identity, URL filters and the selected saved view. */
+const MODULE_ID = /^[a-z][a-z0-9_-]*$/;
+/** The modules the filter offers first; the modules of other plugins follow (`inboxModules`). */
 export const INBOX_MODULES = [
   'shell',
   'comments',
@@ -71,13 +69,15 @@ export const INBOX_MODULES = [
   'crm',
   'campaigns',
 ] as const;
+/** Item UUID/ref, stable group identity, URL filters and the selected saved view. */
 export const inboxSearchSchema = z.object({
   item: inboxItemParam,
   group: z.string().min(1).optional().catch(undefined),
   unread: booleanParam.transform((value) => value || undefined),
   class: commaListParam(Object.keys(classLabels)),
   severity: commaListParam(Object.keys(severityLabels)),
-  module: commaListParam(INBOX_MODULES),
+  // Any module id: which ones there are depends on the installed plugins.
+  module: commaListParam((id) => MODULE_ID.test(id)),
   view: z.uuid().optional().catch(undefined),
   loop: refParam,
   scope: z.enum(['all']).optional().catch(undefined),

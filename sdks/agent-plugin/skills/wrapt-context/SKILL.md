@@ -25,9 +25,8 @@ scopes and toolsets.
 
 Chips and snippets give titles and short excerpts; do not claim to have read more than that.
 
-A plugin adds tools and refs of its own. The directory `plugins/` next to this file has one short
-file for each plugin that comes with this image. When your tool list has tools of a plugin
-(`<plugin>_...`), read its file first.
+A plugin of Wrapt adds tools (`<plugin>_...`) and refs of its own, and may bring a skill that explains
+them. When it has none, read the description and the schema of a tool before you call it.
 
 ## How to work
 

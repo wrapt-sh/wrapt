@@ -22,10 +22,10 @@ import { persistQueryClientRestore } from '@tanstack/react-query-persist-client'
 import { createElement } from 'react';
 import type { BootStep } from '@/boot/boot';
 import { release as appRelease } from '@/release';
-import { modules as appModules } from '@/modules';
 import { createModuleRegistry } from '@/shell/registry';
 import type { ModuleManifest } from '@/shell/sdk/manifest';
-import { enabledManifests } from '@/shell/services';
+import { pluginsKey } from '@/shell/plugin-host/installed';
+import { pageManifests } from '@/shell/services';
 import type { Viewer } from '@/shell/gating';
 import { setDataLayer } from './current';
 import { createDataLayer } from './layer';
@@ -74,7 +74,9 @@ function bestEffort(store: KeyValueStore): KeyValueStore {
 
 /**
  * The authorization context a snapshot is saved under: user id, role, sorted data classes, sorted
- * features and sorted enabled modules. A restore under a different context discards the snapshot.
+ * features, sorted enabled modules, and the loaded plugins with their versions, because another
+ * version may read what the server answers in another way. A restore under a different context
+ * discards the snapshot.
  */
 export function authorizationContext(
   bootstrap: Pick<Bootstrap, 'user' | 'role' | 'data_classes' | 'features' | 'modules'>,
@@ -86,12 +88,13 @@ export function authorizationContext(
     sorted(bootstrap.data_classes),
     sorted(bootstrap.features),
     sorted(bootstrap.modules),
+    pluginsKey(bootstrap),
   ]);
 }
 
 export function createPersistenceStep(options: PersistenceStepOptions = {}): BootStep {
-  return async ({ bootstrap, queryClient }) => {
-    const manifests = options.modules ?? enabledManifests(appModules, bootstrap.modules);
+  return async ({ bootstrap, queryClient, plugins }) => {
+    const manifests = options.modules ?? pageManifests(bootstrap, plugins);
     const registry = createModuleRegistry(manifests);
     const viewer = (): Viewer => ({ role: bootstrap.role, features: bootstrap.features });
     const layer = createDataLayer(queryClient, {

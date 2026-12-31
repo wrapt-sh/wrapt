@@ -41,8 +41,13 @@ const SKIPPED_DIRS = new Set([
   'playwright-report',
   'playwright-report-setup',
   'test-results',
-  // The visual suite's git-ignored mock build (apps/web `visual:build`).
+  // Other git-ignored builds of apps/web: the visual suite's (`visual:build`), the build without
+  // plugins (`build:core`), and those of the plugins (`visual:build:plugins`).
   'dist-visual',
+  'dist-core',
+  'dist-visual-core',
+  'dist-visual-plugins',
+  'dist-plugins',
 ]);
 /**
  * Git-ignored build output in places whose last name is also a source folder's: the desktop app's

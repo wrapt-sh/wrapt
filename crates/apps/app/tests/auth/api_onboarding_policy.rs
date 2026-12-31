@@ -479,7 +479,15 @@ async fn a_failed_backfill_surfaces_an_error_and_writes_nothing() {
 #[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn two_concurrent_first_writes_leave_the_audit_consistent_with_the_stored_policy() {
-    let api = keyed().await;
+    let key = support::integrations::master_key();
+    // 120 writes in one session: a fast computer reaches the rate limit (50 a second, 100 at once).
+    let api = Api::new(&[
+        ("WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY", key.as_str()),
+        ("WRAPT__HTTP__RATE_LIMITS__SESSION__REQUESTS", "1000"),
+        ("WRAPT__HTTP__RATE_LIMITS__SESSION__PER_SECONDS", "1"),
+        ("WRAPT__HTTP__RATE_LIMITS__SESSION__BURST", "1000"),
+    ])
+    .await;
     for _ in 0..60 {
         // Back to an absent row and an empty trail, so each round is a first write.
         sqlx::query("DELETE FROM shell.onboarding_step_policy")

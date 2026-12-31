@@ -37,7 +37,7 @@ enum Direction {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Input {
-    /// The entity whose links to list, such as `T-41`.
+    /// The entity whose links to list, such as `TH-14`.
     #[serde(rename = "ref")]
     reference: String,
     /// `in` (links that point at it), `out` (links from it) or `both` (default).
@@ -257,7 +257,7 @@ pub(super) fn spec(deps: &PlatformDeps) -> ToolSpec {
         name: "links.list",
         title: "List links",
         description: "links, backlinks, references, mentions, related, connected, neighbors, \
-            graph. Lists what is linked to or from one ref (T-41, N-7, C-2), newest first, each \
+            graph. Lists what is linked to or from one ref (TH-14, L-3), newest first, each \
             with the other end as a chip (ref, module, type, title, state) and the link kind, \
             direction, source and anchor. Filter by direction (in, out, both) and kind. Ends you \
             may not read are left out. Pages hold 20 items by default, at most 100, and stop early \

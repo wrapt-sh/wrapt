@@ -33958,7 +33958,7 @@ export interface components {
     };
     /** @description One entity in the results. */
     SearchHit: {
-      /** @description The best matching part as a reference with an anchor, e.g. `M-41@00:02:10`. */
+      /** @description The best matching part as a reference with an anchor, e.g. `TH-14#b7f3`. */
       anchor?: string | null;
       /** @description The anchor's fields, e.g. `{"t_ms": 130000}`. */
       anchor_detail?: Record<string, never> | null;
@@ -33966,11 +33966,11 @@ export interface components {
       chip: components['schemas']['Chip'];
       /** @description Marked ranges. */
       highlights: components['schemas']['Highlights'];
-      /** @description The entity type, e.g. `meeting`. */
+      /** @description The entity type, e.g. `thread`. */
       kind: string;
       /** @description Up to two more anchors from the entity's other parts. */
       more_anchors?: string[];
-      /** @description The entity's reference, e.g. `M-41`. */
+      /** @description The entity's reference, e.g. `TH-14`. */
       ref: string;
       /**
        * Format: double

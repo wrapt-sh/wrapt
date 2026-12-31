@@ -26,6 +26,7 @@ pub mod plugin_check;
 pub mod plugin_wiring;
 pub mod project_tables;
 pub mod refs_grammar;
+pub mod release_contents;
 pub mod scaffold;
 pub mod sql_lint;
 pub mod ws_schema;
@@ -290,8 +291,8 @@ pub enum Command {
     },
     /// Assemble one release archive and its `.sha256` (OS3a).
     Dist {
-        /// The binary kind: wrapt-server, wrapt-worker, wrapt-collect, wrapt,
-        /// wrapt-sandbox, wrapt-threadd, wrapt-gateway or toolchain.
+        /// The binary kind: wrapt-server, wrapt-worker, wrapt, wrapt-sandbox, wrapt-threadd,
+        /// wrapt-gateway or toolchain.
         binary: String,
         /// The built binary file (for `toolchain`: the `host-toolchain --with-deps` directory).
         #[arg(long)]
@@ -305,20 +306,33 @@ pub enum Command {
         /// The output directory.
         #[arg(long)]
         out: PathBuf,
-        /// The built web app (required for server, worker and collect).
+        /// The built web app (required for server and worker): the output of
+        /// `pnpm --filter web build:core`.
         #[arg(long)]
         web_dir: Option<PathBuf>,
         /// The repository root (default: the current directory).
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// Verify a release archive's layout, notices and checksum (OS3a).
+    /// Verify a release archive's layout, notices and checksum (OS3a), list what is inside, and
+    /// refuse a part of a plugin (ADR-0135).
     DistCheck {
         /// The `.tar.gz` archive.
         archive: PathBuf,
         /// The binary kind (default: read from the archive name).
         #[arg(long)]
         kind: Option<String>,
+        /// The repository root (default: the current directory).
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// List what is inside an image of a release, and refuse a part of a plugin (ADR-0135).
+    ImageCheck {
+        /// The image: wrapt or wrapt-web.
+        #[arg(long)]
+        image: String,
+        /// Its files as a flat tar (`docker export` of a container of the image).
+        tar: PathBuf,
         /// The repository root (default: the current directory).
         #[arg(long)]
         root: Option<PathBuf>,
@@ -567,6 +581,11 @@ pub fn run(cli: &Cli) -> anyhow::Result<i32> {
         } => dist::run_check(
             archive,
             kind.as_deref(),
+            &root.clone().unwrap_or_else(|| PathBuf::from(".")),
+        ),
+        Command::ImageCheck { image, tar, root } => release_contents::run_image_check(
+            image,
+            tar,
             &root.clone().unwrap_or_else(|| PathBuf::from(".")),
         ),
         Command::ReleaseGate {

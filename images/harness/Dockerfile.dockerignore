@@ -17,6 +17,7 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !tsconfig.json
+!plugins.lock
 !apps/
 !packages/
 !sdks/
@@ -26,10 +27,10 @@
 !LICENSES/
 !dev/licences/image-inventory.sh
 !images/harness/SOURCE-NOTICE.txt
-!images/harness/country-table.sh
 **/target/
 **/node_modules/
 **/dist/
+**/dist-core/
 # The integrations key a development server creates in its configuration directory, and its
 # temporary files (crates/services/integrations): never in an image.
 **/integrations-master.key

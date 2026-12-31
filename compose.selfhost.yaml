@@ -7,17 +7,13 @@
 # Needs Docker Engine 28 or newer with the containerd image store (the web app is an image
 # volume) and Docker Compose 2.35 or newer.
 #
-# Optional settings (Google, OIDC, SMTP, ClickHouse, S3) go into `extra.env` next to this file as
+# Optional settings (Google, OIDC, SMTP, S3) go into `extra.env` next to this file as
 # WRAPT__SECTION__KEY=value lines; the file is optional.
 #
 # Profiles: `migrate` (run the migrations apart, with WRAPT__SERVER__AUTO_MIGRATE=false in
-# extra.env), `caddy` (HTTPS for two host names), `clickhouse` (the analytics store), `garage`
-# (a single-node Garage as the S3 file store; `wrapt server up --with-garage` on a new stack
-# generates its four keys, writes `garage.env` for the server and turns the profile on in `.env`).
-# `wrapt server up --with-clickhouse` does the same for `clickhouse` (the password, `clickhouse.env`).
-# `wrapt server up --with-analytics` turns on `clickhouse` and `analytics`: the service that
-# calculates revenue, and a server that receives the visits of your sites (their keys,
-# `analytics.env`).
+# extra.env), `caddy` (HTTPS for two host names), `garage` (a single-node Garage as the S3 file
+# store; `wrapt server up --with-garage` on a new stack generates its four keys, writes
+# `garage.env` for the server and turns the profile on in `.env`).
 # Two database logins exist besides the Postgres superuser: `harness_app` (the server and the worker
 # connect as it) and `harness_migrator` (the migrations connect as it). The superuser is only for
 # creating them (the script `wrapt-pg-roles`, run on first init and again by `wrapt server up` and
@@ -92,7 +88,7 @@ services:
     init: true
     restart: unless-stopped
     command: ["wrapt-server", "serve", "--with-worker"]
-    # The server finishes its running jobs and writes out the last visits first, for up to 30 s.
+    # The server finishes its running jobs first, for up to 30 s.
     stop_grace_period: 40s
     depends_on:
       postgres:
@@ -100,9 +96,6 @@ services:
       volumes-init:
         condition: service_completed_successfully
       garage:
-        condition: service_healthy
-        required: false
-      clickhouse:
         condition: service_healthy
         required: false
     env_file:
@@ -114,14 +107,6 @@ services:
         required: false
       # Written by `wrapt server up --with-garage` (the S3 settings of the garage profile).
       - path: garage.env
-        required: false
-      # Written by `wrapt server up --with-clickhouse` (the connection to the clickhouse profile).
-      # It is read after extra.env: it wins over the same name there.
-      - path: clickhouse.env
-        required: false
-      # Written by `wrapt server up --with-analytics`: the server receives visits, and where revenue
-      # is calculated.
-      - path: analytics.env
         required: false
       # Written by `wrapt server up` for a server Wrapt created (OV4g): `setup.env` holds the hash of
       # the setup code (0600, removed once an admin exists), `pairing.env` this server's own stable
@@ -143,13 +128,9 @@ services:
       # `.env` from before a key existed still starts: an empty value reads as an unset key (the
       # feature that needs it stays off or refuses to store data) until `wrapt server up` or
       # `wrapt server upgrade` adds it.
-      WRAPT__REVENUE__ARCHIVE__MASTER_KEY: ${WRAPT__REVENUE__ARCHIVE__MASTER_KEY:-${WORKPLACE__REVENUE__ARCHIVE__MASTER_KEY:-}}
-      # An installation is the real thing, so it takes live Stripe keys; development does not.
-      WRAPT__INTEGRATIONS__STRIPE__ALLOW_LIVE: "true"
       WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY: ${WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY:-${WORKPLACE__INTEGRATIONS__LOCAL_MASTER_KEY:-}}
       WRAPT__THREADS__SEAT_KEY: ${WRAPT__THREADS__SEAT_KEY:-${WORKPLACE__THREADS__SEAT_KEY:-}}
       WRAPT__FILES__MEDIA__GRANT_KEY: ${WRAPT__FILES__MEDIA__GRANT_KEY:-${WORKPLACE__FILES__MEDIA__GRANT_KEY:-}}
-      WRAPT__ANALYTICS__EMAIL_PEPPER: ${WRAPT__ANALYTICS__EMAIL_PEPPER:-${WORKPLACE__ANALYTICS__EMAIL_PEPPER:-}}
       WRAPT__IDENTITY__TICKETS__SIGNING_KEY: ${WRAPT__IDENTITY__TICKETS__SIGNING_KEY:-${WORKPLACE__IDENTITY__TICKETS__SIGNING_KEY:-}}
       WRAPT__RELOCATION__SEAL_KEY: ${WRAPT__RELOCATION__SEAL_KEY:-${WORKPLACE__RELOCATION__SEAL_KEY:-}}
       WRAPT__IDENTITY__PUBLIC_ORIGIN: ${WRAPT_PUBLIC_URL:-${WORKPLACE_PUBLIC_URL:-http://localhost:8080}}
@@ -185,14 +166,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      clickhouse:
-        condition: service_healthy
-        required: false
     env_file:
       - path: extra.env
-        required: false
-      # Written by `wrapt server up --with-clickhouse`: the migration also applies the ClickHouse schemas.
-      - path: clickhouse.env
         required: false
       # The same two files as the server (same order), so the migration sees the same settings.
       - path: setup.env
@@ -261,71 +236,6 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
-
-  # ClickHouse for the analytics store. The entrypoint refuses an empty password, as in the
-  # development file. `wrapt server up --with-clickhouse` generates the password and writes the
-  # server's WRAPT__CLICKHOUSE__* settings to `clickhouse.env`; a setup done by hand keeps those
-  # lines in extra.env (clickhouse.env, when it exists, is read after it and wins).
-  clickhouse:
-    image: clickhouse/clickhouse-server:26.8.36.3-alpine
-    profiles: ["clickhouse"]
-    init: true
-    restart: unless-stopped
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        if [ -z "$$CLICKHOUSE_PASSWORD" ]; then
-          echo "set WRAPT_CH_PASSWORD in .env" >&2
-          exit 1
-        fi
-        exec /entrypoint.sh
-    environment:
-      CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}
-      CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-}}
-      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
-    volumes:
-      - clickhouse-data:/var/lib/clickhouse
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
-  # Calculates revenue from the Stripe data in ClickHouse: it runs dbt when the server asks for it
-  # with the token (images/dbt/service). Reachable from the other services only. It gets the
-  # ClickHouse login and nothing else of the installation, and the server needs no Docker access.
-  revenue-dbt:
-    image: ${WRAPT_DBT_IMAGE:-ghcr.io/wrapt-sh/wrapt-dbt}:${WRAPT_VERSION:-${WORKPLACE_VERSION:-}}
-    profiles: ["analytics"]
-    init: true
-    restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: ["ALL"]
-    security_opt:
-      - no-new-privileges:true
-    entrypoint: ["python", "/opt/wrapt-dbt/service/wrapt_dbt_service.py"]
-    environment:
-      WRAPT_DBT_SERVICE_TOKEN: ${WRAPT_DBT_TOKEN:-}
-      DBT_CLICKHOUSE_HOST: clickhouse
-      DBT_CLICKHOUSE_PORT: "8123"
-      DBT_CLICKHOUSE_USER: ${WRAPT_CH_USER:-${WORKPLACE_CH_USER:-workplace}}
-      DBT_CLICKHOUSE_PASSWORD: ${WRAPT_CH_PASSWORD:-${WORKPLACE_CH_PASSWORD:-}}
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - import urllib.request as r; r.urlopen("http://127.0.0.1:8700/health", timeout=3)
-      interval: 10s
-      timeout: 5s
-      retries: 6
 
 configs:
   pg-roles:
@@ -402,12 +312,6 @@ configs:
     content: |
       #!/bin/sh
       exec /usr/local/bin/wrapt-pg-roles provision
-  # `/_hx/*` are the visits of your sites. A site forwards them here, and X-Forwarded-Host and
-  # X-Forwarded-For then name the site and its visitor, so Caddy keeps them on these paths
-  # (X-Real-IP it never touches). It still adds the address it sees as the last entry of
-  # X-Forwarded-For, the one the server trusts (WRAPT__HTTP__TRUSTED_PROXY_HOPS=1). On every other
-  # path it replaces both by its own view, so nobody can send them along.
-  # A site passes the answers on as its own, so they do not say that HTTP/3 is spoken here.
   caddyfile:
     content: |
       {$$WRAPT_APP_DOMAIN} {
@@ -416,11 +320,6 @@ configs:
         ${WRAPT_RUNNER_LINK_UPSTREAM:+request_header @wrapt_runner Connection Upgrade}
         ${WRAPT_RUNNER_LINK_UPSTREAM:+${WRAPT_RUNNER_PROXY_KEY:+request_header @wrapt_runner X-Wrapt-Proxy-Key ${WRAPT_RUNNER_PROXY_KEY}}}
         ${WRAPT_RUNNER_LINK_UPSTREAM:+reverse_proxy @wrapt_runner ${WRAPT_RUNNER_LINK_UPSTREAM}}
-        header /_hx/* -Alt-Svc
-        request_header /_hx/* -X-Forwarded-Proto
-        reverse_proxy /_hx/* server:8080 {
-          trusted_proxies 0.0.0.0/0 ::/0
-        }
         reverse_proxy server:8080
       }
       {$$WRAPT_FILES_DOMAIN} {
@@ -454,6 +353,5 @@ volumes:
   plugins-data:
   web-data:
   caddy-data:
-  clickhouse-data:
   garage-meta:
   garage-data:

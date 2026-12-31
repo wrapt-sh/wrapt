@@ -43,6 +43,7 @@ mod composition;
 #[cfg(not(feature = "bundled-plugins"))]
 mod core_build;
 mod core_only_start;
+mod core_version;
 #[cfg(feature = "bundled-plugins")]
 mod crm_plugin_states;
 #[cfg(feature = "bundled-plugins")]

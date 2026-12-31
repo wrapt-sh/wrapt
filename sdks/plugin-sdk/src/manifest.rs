@@ -331,6 +331,28 @@ pub struct Compat {
     pub plugin_api: String,
 }
 
+impl Compat {
+    /// Whether the plugin works with Wrapt `version`.
+    ///
+    /// A test version such as `0.7.0-rc.1` counts as the `0.7.0` it is made for. By the rules of
+    /// SemVer a range such as `>=0.7, <0.8` would leave it out, and no plugin could be tried on it.
+    /// A range that names a test version itself, such as `>=0.7.0-rc.2`, is taken at its word.
+    #[must_use]
+    pub fn fits_wrapt(&self, version: &Version) -> bool {
+        let release = Version::new(version.major, version.minor, version.patch);
+        let names_a_test_version = self.wrapt.comparators.iter().any(|c| {
+            !c.pre.is_empty()
+                && (c.major, c.minor, c.patch)
+                    == (release.major, Some(release.minor), Some(release.patch))
+        });
+        self.wrapt.matches(if names_a_test_version {
+            version
+        } else {
+            &release
+        })
+    }
+}
+
 /// The `dependencies` table: plugin id to a semver range of its `-api` contract.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

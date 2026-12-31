@@ -1,8 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { hashOf } from './scripts/csp-hash.ts';
+import { importMapText } from './vite-plugin-host.ts';
 
 const SOURCE = fileURLToPath(new URL('./security-headers.json', import.meta.url));
+
+interface SecurityHeaders {
+  content_security_policy: Record<string, string[]>;
+}
+
+/**
+ * The policy of `security-headers.json`, with the hash of one more inline block: the page's import
+ * map, whose text changes with the build. Nothing else is added.
+ */
+export function headersWithImportMap(source: string): string {
+  const headers = JSON.parse(source) as SecurityHeaders;
+  headers.content_security_policy['script-src']?.push(hashOf(importMapText()));
+  return `${JSON.stringify(headers, null, 2)}\n`;
+}
 
 /**
  * Build-only plugin: emits `security-headers.json` into `dist/`, where `wrapt-server` reads the
@@ -16,7 +32,7 @@ export function securityHeaders(): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'security-headers.json',
-        source: readFileSync(SOURCE, 'utf8'),
+        source: headersWithImportMap(readFileSync(SOURCE, 'utf8')),
       });
     },
   };

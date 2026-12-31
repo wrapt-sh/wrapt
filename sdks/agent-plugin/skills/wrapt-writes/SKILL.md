@@ -63,8 +63,8 @@ Use the tool's actual input schema; documentation uses dots and the wire uses un
 same request, never for a different request. The module writes report `applied`, `proposed`
 (a `PC-n` a person reviews) or `recorded`; always read the returned outcome. `review.propose`
 also returns the proposal's actual state, including an already applied proposal on replay.
-The write tools of a plugin are described in the directory `plugins/` next to this file, one file
-for each plugin that comes with this image: read it before you call one.
+For the write tools of a plugin, read the plugin's skill when there is one, and the description and
+the schema of the tool in any case.
 
 | Tool              | What to send                                                                                                                                                           |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

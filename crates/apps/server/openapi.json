@@ -104095,7 +104095,7 @@
               "string",
               "null"
             ],
-            "description": "The best matching part as a reference with an anchor, e.g. `M-41@00:02:10`."
+            "description": "The best matching part as a reference with an anchor, e.g. `TH-14#b7f3`."
           },
           "anchor_detail": {
             "type": [
@@ -104114,7 +104114,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "The entity type, e.g. `meeting`."
+            "description": "The entity type, e.g. `thread`."
           },
           "more_anchors": {
             "type": "array",
@@ -104125,7 +104125,7 @@
           },
           "ref": {
             "type": "string",
-            "description": "The entity's reference, e.g. `M-41`."
+            "description": "The entity's reference, e.g. `TH-14`."
           },
           "score": {
             "type": "number",
