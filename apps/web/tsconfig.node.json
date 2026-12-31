@@ -26,6 +26,9 @@
     ".storybook/vite-plugins.ts",
     "scripts/**/*.ts",
     "visual/serve.ts",
+    "visual/plugins/build.ts",
+    "visual/plugins/measure.ts",
+    "visual/plugins/mock-wrapt.ts",
     "playwright.visual.config.ts"
   ],
   "exclude": ["scripts/fixtures/**"],

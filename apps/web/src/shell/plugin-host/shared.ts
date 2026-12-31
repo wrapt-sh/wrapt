@@ -9,12 +9,12 @@ import * as query from '@tanstack/react-query';
 import * as router from '@tanstack/react-router';
 import * as editor from '@wrapt/editor';
 import { SHARED_KEY } from '@wrapt/plugin-web-sdk/host';
-import * as ui from '@wrapt/ui';
 import * as react from 'react';
 import * as reactDom from 'react-dom';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as api from './api';
 import * as sdk from './sdk';
+import * as ui from './ui';
 
 export const SHARED: Readonly<Record<string, object>> = {
   react,

@@ -3,11 +3,17 @@
  * it loads later, the style sheet, and \`plugin-web.json\`, which tells Wrapt about them.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build as viteBuild, parseSync, type InlineConfig, type Rolldown } from 'vite';
-import { SDK_VERSION, type PluginWebFile, type PluginWebModule } from '../host.ts';
+import {
+  SDK_VERSION,
+  type InstalledPluginWeb,
+  type PluginWebFile,
+  type PluginWebModule,
+} from '../host.ts';
 import { missingNames, PluginBuildError } from './check.ts';
 import { markOf } from './mark.ts';
 import { ENTRY, JSX_SOURCE, pluginFiles, type PluginFilesOptions } from './plugin-files.ts';
@@ -22,25 +28,75 @@ export interface PluginBuildOptions {
   /** The plugin's id; by default the one in \`wrapt-plugin.json\` next to or above the web folder. */
   plugin?: string | undefined;
   inApp?: PluginFilesOptions['inApp'];
-  /** For development: builds again after each change and calls this. */
-  onRebuild?: ((error?: unknown) => void) | undefined;
 }
 
 export const WEB_FILE = 'plugin-web.json';
 
-export function pluginIdAt(root: string): string {
-  for (let folder = root; ; folder = dirname(folder)) {
+export interface PluginDescription {
+  id: string;
+  name: string;
+  version: string;
+}
+
+/** What `wrapt-plugin.json` in or above a web folder says about the plugin. */
+export function describedAt(root: string): PluginDescription {
+  for (let folder = resolve(root); ; folder = dirname(folder)) {
     const file = join(folder, 'wrapt-plugin.json');
     if (existsSync(file)) {
-      const { plugin } = JSON.parse(readFileSync(file, 'utf8')) as { plugin?: { id?: unknown } };
-      if (typeof plugin?.id === 'string') return plugin.id;
+      const { plugin } = JSON.parse(readFileSync(file, 'utf8')) as {
+        plugin?: Partial<PluginDescription>;
+      };
+      if (typeof plugin?.id === 'string') {
+        return {
+          id: plugin.id,
+          name: plugin.name ?? plugin.id,
+          version: plugin.version ?? '0.0.0',
+        };
+      }
     }
     if (folder === dirname(folder)) {
-      throw new PluginBuildError(
-        `No wrapt-plugin.json in or above ${root}. Name the plugin with --plugin.`,
-      );
+      throw new PluginBuildError(`There is no wrapt-plugin.json in ${root} or above it.`);
     }
   }
+}
+
+/** What the start data says of a plugin whose files are at `/plugins/<id>/<version>/`. */
+export function servedAs(plugin: PluginDescription, web: PluginWebFile): InstalledPluginWeb {
+  const at = (file: string) => `/plugins/${plugin.id}/${plugin.version}/${file}`;
+  return {
+    ...plugin,
+    web: { ...web, entry: at(web.entry), preload: web.preload.map(at), styles: web.styles.map(at) },
+  };
+}
+
+/** Runs a script of this package or of a library in a process of its own. */
+function run(
+  args: readonly string[],
+  cwd?: string,
+): Promise<{ code: number; out: string; errors: string }> {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let errors = '';
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (out += text));
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (errors += text));
+    child.on('error', fail);
+    child.on('close', (code) => {
+      done({ code: code ?? 1, out, errors });
+    });
+  });
+}
+
+/** Checks the types of a plugin's web folder with its own `tsconfig.json`. */
+export async function checkTypes(root: string): Promise<void> {
+  if (!existsSync(join(root, 'tsconfig.json'))) {
+    throw new PluginBuildError(
+      `${root} has no tsconfig.json. Its first line is: "extends": "@wrapt/plugin-web-sdk/tsconfig.plugin.json"`,
+    );
+  }
+  const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+  const { code, out } = await run([tsc, '--noEmit', '--pretty', 'false', '-p', root], root);
+  if (code !== 0) throw new PluginBuildError(out.trimEnd());
 }
 
 function config({ outDir, inApp }: PluginBuildOptions, root: string, plugin: string): InlineConfig {
@@ -63,6 +119,10 @@ function config({ outDir, inApp }: PluginBuildOptions, root: string, plugin: str
       rolldownOptions: {
         input: ENTRY,
         preserveEntrySignatures: 'exports-only',
+        // "use client" in a library says nothing about a page.
+        onLog: (level, log, handle) => {
+          if (log.code !== 'MODULE_LEVEL_DIRECTIVE') handle(level, log);
+        },
         output: {
           entryFileNames: 'entry-[hash].js',
           chunkFileNames: '[name]-[hash].js',
@@ -76,28 +136,14 @@ function config({ outDir, inApp }: PluginBuildOptions, root: string, plugin: str
 type Output = (Rolldown.OutputChunk | Rolldown.OutputAsset)[];
 
 /** The modules in the entry file, read by running it in a process of its own. */
-function readModules(entry: string): Promise<PluginWebModule[]> {
+async function readModules(entry: string): Promise<PluginWebModule[]> {
   const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
   const script = fileURLToPath(new URL(`./read-modules.${extension}`, import.meta.url));
-  return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [script, entry], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '';
-    let errors = '';
-    child.stdout.setEncoding('utf8').on('data', (text: string) => (out += text));
-    child.stderr.setEncoding('utf8').on('data', (text: string) => (errors += text));
-    child.on('error', fail);
-    child.on('close', (code) => {
-      if (code === 0) {
-        done(JSON.parse(out) as PluginWebModule[]);
-        return;
-      }
-      fail(
-        new PluginBuildError(
-          `The manifest cannot be read without a page: it must not use the page while it loads.\n${errors}`,
-        ),
-      );
-    });
-  });
+  const { code, out, errors } = await run([script, entry]);
+  if (code === 0) return JSON.parse(out) as PluginWebModule[];
+  throw new PluginBuildError(
+    `The manifest cannot be read without a page: it must not use the page while it loads.\n${errors}`,
+  );
 }
 
 async function describe(output: Output, outDir: string): Promise<PluginWebFile> {
@@ -131,9 +177,10 @@ async function describe(output: Output, outDir: string): Promise<PluginWebFile> 
 }
 
 export async function buildPluginWeb(options: PluginBuildOptions): Promise<PluginWebFile> {
-  const root = resolve(options.root);
+  // The bundler names files by their real place, and the checks compare with it.
+  const root = realpathSync(options.root);
   const outDir = resolve(options.outDir);
-  const plugin = options.plugin ?? pluginIdAt(root);
+  const plugin = options.plugin ?? describedAt(root).id;
   const result = await viteBuild(config({ ...options, outDir }, root, plugin));
   const { output } = (Array.isArray(result) ? result[0] : result) as { output: Output };
   const web = await describe(output, outDir);

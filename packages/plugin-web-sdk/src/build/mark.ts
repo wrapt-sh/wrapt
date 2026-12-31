@@ -38,15 +38,36 @@ export function markUtilities(css: string, mark: string): string {
   return sheet.toString();
 }
 
-/** The rules of a plugin's own style files that would reach elements of the app; one line each. */
-export function strayRules(css: string, file: string): string[] {
+/** The name of the class that a selector starts with, as it is in the class list. */
+const firstClass = (selector: string): string | undefined =>
+  CLASS.exec(selector)?.[0].slice(1).replace(/\\(.)/gs, '$1');
+
+/** The classes that the selectors of a style file start with. */
+export function classesOf(css: string): string[] {
+  const names = new Set<string>();
+  postcss.parse(css).walkRules((rule) => {
+    for (const name of rule.selectors.map(firstClass)) if (name !== undefined) names.add(name);
+  });
+  return [...names];
+}
+
+/**
+ * The rules of a plugin's own style files that would reach elements of the app; one line each. Such
+ * a rule has no class or id, or starts with a class that means something in Wrapt (`isTaken`).
+ */
+export function strayRules(
+  css: string,
+  file: string,
+  isTaken: (name: string) => boolean = () => false,
+): string[] {
   const found: string[] = [];
   postcss.parse(css, { from: file }).walkRules((rule: Rule) => {
     const parent = rule.parent;
     if (isNested(rule)) return;
     if (parent?.type === 'atrule' && /keyframes$/.test((parent as AtRule).name)) return;
     for (const selector of rule.selectors) {
-      if (/[.#][\w-]/.test(selector)) continue;
+      const name = firstClass(selector);
+      if (name === undefined ? /#[\w-]/.test(selector) : !isTaken(name)) continue;
       found.push(`${file}:${String(rule.source?.start?.line ?? 1)}: "${selector}"`);
     }
   });

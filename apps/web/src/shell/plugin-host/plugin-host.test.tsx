@@ -69,7 +69,8 @@ afterEach(() => {
 });
 
 const AVAILABILITY = ['shell', 'aux', 'plugin_availability'];
-const rail = () => screen.findByRole('navigation', { name: 'Modules' });
+/** The first page of a file also waits for the app's own code. */
+const rail = () => screen.findByRole('navigation', { name: 'Modules' }, { timeout: 5000 });
 
 describe('the app with plugins that are loaded while it runs', () => {
   it('loads nothing when no plugin is installed', async () => {

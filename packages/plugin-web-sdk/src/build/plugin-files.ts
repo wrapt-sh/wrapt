@@ -4,8 +4,8 @@ import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 import { SHARED_LIBRARIES } from '../shared.ts';
 import { PluginBuildError, refusal } from './check.ts';
-import { jsxModule, markModule, reactModule, strayRules } from './mark.ts';
-import { pluginSheet } from './styles.ts';
+import { classesOf, jsxModule, markModule, reactModule, strayRules } from './mark.ts';
+import { pluginSheet, utilitiesAmong } from './styles.ts';
 
 export const ENTRY = 'wrapt-plugin:entry';
 export const JSX_SOURCE = 'wrapt-plugin:react';
@@ -82,12 +82,13 @@ export function pluginFiles({ root, mark, inApp }: PluginFilesOptions): Plugin {
     transform: {
       order: 'pre',
       filter: { id: /\.css$/ },
-      handler(code, id) {
+      async handler(code, id) {
         if (!isOwn(id)) return;
-        const stray = strayRules(code, id);
+        const taken = await utilitiesAmong(classesOf(code));
+        const stray = strayRules(code, id, (name) => taken.has(name));
         if (stray.length === 0) return;
         throw new PluginBuildError(
-          `These rules would change the screens of Wrapt. Start each selector with a class of the plugin:\n  ${stray.join('\n  ')}`,
+          `These rules would change the screens of Wrapt. Start each selector with a class that only the plugin has:\n  ${stray.join('\n  ')}`,
         );
       },
     },

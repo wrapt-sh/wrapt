@@ -6,33 +6,38 @@ import {
 } from '@wrapt/plugin-web-sdk';
 import { unwrap } from '@wrapt/plugin-web-sdk/api';
 
-export const MODULE = 'acme_counters' satisfies ModuleId;
+export const MODULE = 'counters' satisfies ModuleId;
 
 export interface Counter {
   key: string;
-  version: number;
-  title: string;
+  name: string;
   value: number;
-  /** The task that the counter belongs to. */
-  task: string | null;
+  project_id: string | null;
+}
+export interface CounterList {
+  items: Counter[];
 }
 
+const list = (signal: AbortSignal) =>
+  moduleRequest<CounterList>('GET', '/api/v1/counters', { signal });
+
+export const countersQuery = () =>
+  listQueryOptions<CounterList>({ module: MODULE, collection: 'counters', fetch: list });
+
+/** For chips and links to a counter. The plugin's API has no call for one of them. */
 export const counterQuery = (key: string) =>
-  entityQueryOptions<typeof MODULE, Counter>({
+  entityQueryOptions<typeof MODULE, Counter & { version: number }>({
     module: MODULE,
     ref: key,
-    fetch: (signal) => moduleRequest<Counter>('GET', `/api/v1/counters/${key}`, { signal }),
+    fetch: async (signal) => {
+      const { items } = unwrap(await list(signal));
+      const found = items.find((counter) => counter.key === key);
+      if (!found) throw new Error(`There is no counter ${key}`);
+      return { ...found, version: 1 };
+    },
   });
 
-export const countersQuery = (task?: string) =>
-  listQueryOptions<{ items: Counter[] }>({
-    module: MODULE,
-    collection: 'counters',
-    params: { task },
-    fetch: (signal) =>
-      moduleRequest<{ items: Counter[] }>('GET', '/api/v1/counters', { query: { task }, signal }),
-  });
-
-export async function raise(key: string): Promise<Counter> {
-  return unwrap(await moduleRequest<Counter>('POST', `/api/v1/counters/${key}:raise`));
+/** The server adds a moment later. */
+export async function addTo(key: string, amount: number): Promise<void> {
+  unwrap(await moduleRequest('POST', `/api/v1/counters/${key}:add`, { body: { amount } }));
 }

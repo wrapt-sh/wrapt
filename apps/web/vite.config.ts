@@ -4,7 +4,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { coreRouterGeneratorOptions, routerGeneratorOptions } from './router-generator.config.ts';
-import { coreOnly } from './vite-core-only.ts';
+import { coreOnly, coreStyles } from './vite-core-only.ts';
 import { fontPreload } from './vite-font-preload.ts';
 import { pluginHost, sdkIndexOnlyNames } from './vite-plugin-host.ts';
 import { devFrameSources, securityHeaders } from './vite-security-headers.ts';
@@ -39,6 +39,8 @@ export default defineConfig(({ mode }) => {
         ? []
         : [tanstackRouter(core ? coreRouterGeneratorOptions : routerGeneratorOptions)]),
       react(),
+      // Build only: no class names of plugins in the core's sheet.
+      ...(core ? [coreStyles(at('.'))] : []),
       tailwindcss(),
       // apply: 'build' keeps it out of dev and Vitest's merged config.
       fontPreload(),

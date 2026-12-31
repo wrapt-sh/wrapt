@@ -57,6 +57,21 @@ const input = () => `
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 `;
 
+/** Which of `names` are utility classes of Wrapt's theme (`hidden`, `container`). */
+export async function utilitiesAmong(names: readonly string[]): Promise<ReadonlySet<string>> {
+  const compiler = await compile(input(), { base: here('.'), onDependency: () => undefined });
+  // One after another: a build has the rules of all those before it.
+  let before = compiler.build([]);
+  return new Set(
+    names.filter((name) => {
+      const now = compiler.build([name]);
+      const isNew = now !== before;
+      before = now;
+      return isNew;
+    }),
+  );
+}
+
 /** The marked utility rules for the classes in `folders`, not minified. */
 export async function pluginSheet(folders: readonly string[], mark: string): Promise<string> {
   const compiler = await compile(input(), { base: here('.'), onDependency: () => undefined });

@@ -13,7 +13,7 @@ export default defineModule({
   nav: { placement: 'top', order: 200 },
   refs: [
     {
-      prefix: 'CT',
+      prefix: 'CNT',
       kind: 'counter',
       collection: 'counters',
       route: (ref) => ({ to: '/counters/$key', params: { key: ref } }),

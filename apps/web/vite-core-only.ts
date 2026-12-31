@@ -49,6 +49,27 @@ export function filesInBundle(
   return [...new Set(found)].sort();
 }
 
+/**
+ * Keeps the class names of plugins out of the core's style sheet: Tailwind reads every file of the
+ * app, also those that are in no chunk. A plugin brings its own sheet. Before Tailwind in the list.
+ */
+export function coreStyles(root: string): Plugin {
+  return {
+    name: 'wrapt:core-styles',
+    apply: 'build',
+    enforce: 'pre',
+    transform: {
+      order: 'pre',
+      filter: { id: /\/packages\/ui\/src\/styles\.css$/ },
+      async handler(code) {
+        const paths = [...(await pluginPaths(root)), join(root, 'src/test/')];
+        const rules = paths.map((path) => (path.endsWith(sep) ? `${path}**/*` : `${path}*`));
+        return `${code}\n${rules.map((rule) => `@source not ${JSON.stringify(rule)};`).join('\n')}\n`;
+      },
+    },
+  };
+}
+
 /** Fails the core build when code of a plugin is in it. */
 export function coreOnly(root: string): Plugin {
   return {

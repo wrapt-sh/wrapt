@@ -337,6 +337,18 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
       expect(script).not.toMatch(/--update-snapshots|pnpm install|vite build|playwright install/);
     });
 
+    it('compares the plugins that a page loads in one shard, with the same browser', () => {
+      const steps = job('visual').steps.filter((step) => step.if === 'matrix.shard == 1');
+      expect(steps.map((step) => step.run?.split('\n')[0])).toEqual([
+        'pnpm --filter web visual:build:plugins',
+        'docker run --rm --platform linux/amd64 --ipc=host \\',
+      ]);
+      expect(steps[1]?.run).toContain('mcr.microsoft.com/playwright:v1.64.1-noble');
+      expect(steps[1]?.run).toContain(
+        'npx playwright test -c /workspace/apps/web/playwright.plugins.config.ts',
+      );
+    });
+
     it('uploads the HTML report and screenshot diffs after a failed comparison', () => {
       const steps = job('visual').steps;
       const comparison = steps.findIndex((step) => step.run?.includes('docker run'));
