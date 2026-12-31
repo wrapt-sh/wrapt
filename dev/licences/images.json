@@ -1,5 +1,5 @@
 {
-  "_comment": "OS1c-3 (ADR-0114): per-image notice, inventory and source-bundle configuration. Read by image-sources.mjs. An allowlist entry is {source, class, note}: the reviewed copyleft source package (Debian/Ubuntu source package name, not the binary package). `vendor` names the repository of a package that is not from the distribution. A deny-token package needs denyOverride true and a reason.",
+  "_comment": "OS1c-3 (ADR-0114): per-image notice, inventory and source-bundle configuration. Read by image-sources.mjs. An allowlist entry is {source, class, note}: the reviewed copyleft source package (Debian/Ubuntu source package name, not the binary package). `vendor` names the repository of a package that is not from the distribution. `component` and `versionKey` point at the entry of images/thread/components.json that names the parts inside such a package. A deny-token package needs denyOverride true and a reason.",
   "denyTokens": ["AGPL", "SSPL", "Proprietary", "non-free", "CC-BY-NC", "BUSL"],
   "copyleftPattern": ["GPL", "LGPL", "MPL", "EPL", "CDDL", "EUPL", "OSL", "CPL", "CeCILL"],
   "permissive": [
@@ -262,7 +262,8 @@
       "generatedOutputs": [
         "/usr/share/doc/wrapt/image-inventory.tsv",
         "/usr/share/doc/wrapt/SOURCE-NOTICE.txt",
-        "/usr/share/doc/wrapt/COMPONENTS.md"
+        "/usr/share/doc/wrapt/COMPONENTS.md",
+        "/usr/share/doc/wrapt/licences/MPL-2.0.txt"
       ],
       "allowlist": [
         {"source": "acl", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
@@ -286,6 +287,7 @@
         {"source": "cdebconf", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "chrony", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "cmake", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
+        {"source": "containerd.io", "class": "copyleft", "vendor": "download.docker.com", "component": "docker", "versionKey": "docker.containerd", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0, with parts under other licences: the component docker in images/thread/components.json names them."},
         {"source": "coreutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "cryptsetup", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "cups", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
@@ -296,9 +298,9 @@
         {"source": "dbus", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "debianutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "diffutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
-        {"source": "docker-buildx-plugin", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
-        {"source": "docker-ce", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
-        {"source": "docker-compose-plugin", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
+        {"source": "docker-buildx-plugin", "class": "copyleft", "vendor": "download.docker.com", "component": "docker", "versionKey": "docker.buildx", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0, with parts under other licences: the component docker in images/thread/components.json names them."},
+        {"source": "docker-ce", "class": "copyleft", "vendor": "download.docker.com", "component": "docker", "versionKey": "docker.engine", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0, with parts under other licences: the component docker in images/thread/components.json names them."},
+        {"source": "docker-compose-plugin", "class": "copyleft", "vendor": "download.docker.com", "component": "docker", "versionKey": "docker.compose", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0, with parts under other licences: the component docker in images/thread/components.json names them."},
         {"source": "dpkg", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "e2fsprogs", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "elfutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},

@@ -63,11 +63,15 @@ Source code notice
 
 This image contains unmodified packages of Ubuntu and of Docker's own repository.
 image-inventory.tsv in this directory lists each with its source package, source
-version and licences. COMPONENTS.md lists what does not come from a package
-(tools, toolchains, agents) with its licence and where its source is.
+version and licences. COMPONENTS.md lists Docker and what does not come from a
+package (tools, toolchains, agents) with its licence and where its source is.
+Some of these programs contain parts under the MPL, the LGPL or a similar
+licence. COMPONENTS.md names each part, its version, its licence and the
+address of its source; the licence texts are in licences/ and components/.
 
-The corresponding source of the GPL, LGPL and other copyleft packages is
-published next to the image, under the same version with the ending -source:
+The corresponding source of the GPL, LGPL and other copyleft packages, and of
+these parts (in the directory parts/), is published next to the image, under
+the same version with the ending -source:
 
   ghcr.io/wrapt-sh/wrapt-thread:<version>-source
 
@@ -82,7 +86,9 @@ Each package keeps its own copyright and licence notice in
 TXT
 chmod 0644 "$doc/SOURCE-NOTICE.txt"
 
-# Licence texts of the components: components/<id>/ next to COMPONENTS.md.
+# Licence texts of the components: components/<id>/ next to COMPONENTS.md. Those that many parts share: licences/.
+install -d -m 0755 "$doc/licences"
+install -m 0644 "$src"/third-party/licences/* "$doc/licences/"
 while IFS= read -r id; do
   if [ -d "$src/third-party/$id" ]; then
     install -d -m 0755 "$doc/components/$id"
@@ -108,7 +114,7 @@ done < <(jq -r '.components[] | select((.copyleft // "") != "proprietary") | .id
     jq -r '.alsoKeys // [] | .[]' <<<"$c" | while IFS= read -r k; do
       printf -- '- Version (%s): %s\n' "$k" "$(version "$k" | paste -sd, -)"
     done
-    printf -- '- Licence: %s\n- Copyleft: %s\n' "$(jq -r '.licence' <<<"$c")" "$(jq -r '.copyleft' <<<"$c")"
+    printf -- '- Licence: %s\n- Copyleft: %s\n' "$(jq -r '.licence' <<<"$c")" "$(jq -r 'if .copyleft == "none" and (.parts // []) != [] then "only in the parts below" else .copyleft end' <<<"$c")"
     jq -r '"- Upstream: " + (.upstream // "n/a")' <<<"$c"
     if [ "$(jq -r '.excludedFromPublication // false' <<<"$c")" = true ]; then
       printf -- '- Excluded from publication: yes (proprietary; no licence text is shipped)\n'
@@ -119,6 +125,14 @@ done < <(jq -r '.components[] | select((.copyleft // "") != "proprietary") | .id
     if [ "$(jq -r '(.licenceFiles // []) | length' <<<"$c")" -gt 0 ]; then
       printf -- '- Licence texts: components/%s/\n' "$(jq -r '.id' <<<"$c")"
     fi
+    jq -r 'def path: if startswith("licences/") then . else "components/" + . end;
+      if (.parts // []) == [] then empty else
+        "- Contains these parts with terms of their own, each with its source and licence text:",
+        (.parts[] | "  - \(.name) \(.version), \(.licence), in \(.in | join(", ")): "
+          + (if .apt then "Ubuntu source package \(.apt)" else .url end)
+          + " (\([.text] + (.alsoText // []) | map(path) | join(", ")))"
+          + (if .note then ". " + .note else "" end))
+      end' <<<"$c"
   done
 } >"$doc/COMPONENTS.md"
 chmod 0644 "$doc/COMPONENTS.md"

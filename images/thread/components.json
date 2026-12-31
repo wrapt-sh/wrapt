@@ -4,6 +4,60 @@
     "grype",
     "syft"
   ],
+  "partsCleared": [
+    {
+      "match": "github.com/spdx/tools-golang",
+      "in": [
+        "dockerd"
+      ],
+      "reason": "The code is Apache-2.0 or GPL-2.0-or-later, at our choice; CC-BY-4.0 is for its documentation."
+    },
+    {
+      "match": "cyphar.com/go-pathrs",
+      "in": [
+        "dockerd",
+        "containerd",
+        "runc"
+      ],
+      "reason": "Only in builds with libpathrs, which Docker's are not: `go version -m` does not list it."
+    },
+    {
+      "match": "pgregory.net/rapid",
+      "in": [
+        "dockerd"
+      ],
+      "reason": "Only in the tests."
+    },
+    {
+      "match": "github.com/hinshun/vt10x",
+      "in": [
+        "gh"
+      ],
+      "reason": "Only in the tests."
+    },
+    {
+      "match": "github.com/microsoft/mxc",
+      "in": [
+        "codex"
+      ],
+      "reason": "MIT. It comes from Git, so the lookup does not know it."
+    },
+    {
+      "match": "colored",
+      "in": [
+        "mise",
+        "clippy"
+      ],
+      "reason": "Only in their tests."
+    },
+    {
+      "match": "fortanix-sgx-abi",
+      "in": [
+        "rust-std"
+      ],
+      "reason": "Only in the standard library for SGX, which is not installed."
+    }
+  ],
   "components": [
     {
       "id": "gh",
@@ -15,6 +69,30 @@
       "source": "https://github.com/cli/cli/tree/v{version}",
       "licenceFiles": [
         "gh/LICENSE"
+      ],
+      "partsReviewed": {
+        "tools.gh.version": "2.103.2"
+      },
+      "partsFrom": [
+        {
+          "in": "gh",
+          "kind": "go",
+          "versionKey": "tools.gh.version",
+          "url": "https://raw.githubusercontent.com/cli/cli/v{version}/go.mod"
+        }
+      ],
+      "parts": [
+        {
+          "name": "github.com/hashicorp/go-version",
+          "version": "v1.9.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "gh"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-version/@v/v1.9.0.zip",
+          "sha256": "b6c05489bf11a28c81cf38119782284c859d6c2d193b811d3f0117592eb31fcb",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -28,7 +106,31 @@
       "licenceFiles": [
         "git-lfs/LICENSE"
       ],
-      "note": "Upstream release binary (not the Ubuntu package). The LICENSE also carries the BSD-3-Clause notice for code copied from Go."
+      "note": "Upstream release binary (not the Ubuntu package). The LICENSE also carries the BSD-3-Clause notice for code copied from Go.",
+      "partsReviewed": {
+        "tools.git-lfs.version": "3.8.1"
+      },
+      "partsFrom": [
+        {
+          "in": "git-lfs",
+          "kind": "go",
+          "versionKey": "tools.git-lfs.version",
+          "url": "https://raw.githubusercontent.com/git-lfs/git-lfs/v{version}/go.mod"
+        }
+      ],
+      "parts": [
+        {
+          "name": "github.com/hashicorp/go-uuid",
+          "version": "v1.0.2",
+          "licence": "MPL-2.0",
+          "in": [
+            "git-lfs"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-uuid/@v/v1.0.2.zip",
+          "sha256": "30e419ebb4658e789be8ef1f5629faccc15d6571c6914a51afdcbaf74a5862b8",
+          "text": "licences/MPL-2.0.txt"
+        }
+      ]
     },
     {
       "id": "yq",
@@ -40,6 +142,30 @@
       "source": "https://github.com/mikefarah/yq/tree/v{version}",
       "licenceFiles": [
         "yq/LICENSE"
+      ],
+      "partsReviewed": {
+        "tools.yq.version": "4.54.1"
+      },
+      "partsFrom": [
+        {
+          "in": "yq",
+          "kind": "go",
+          "versionKey": "tools.yq.version",
+          "url": "https://raw.githubusercontent.com/mikefarah/yq/v{version}/go.mod"
+        }
+      ],
+      "parts": [
+        {
+          "name": "github.com/hashicorp/hcl/v2",
+          "version": "v2.25.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "yq"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/hcl/v2/@v/v2.25.0.zip",
+          "sha256": "983c3197df7ce636127e4300c285782eaa0f70b55ae421c6885684c2321b85c2",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -52,6 +178,33 @@
       "source": "https://github.com/casey/just/tree/{version}",
       "licenceFiles": [
         "just/LICENSE"
+      ],
+      "partsReviewed": {
+        "tools.just.version": "1.59.0"
+      },
+      "partsFrom": [
+        {
+          "in": "just",
+          "kind": "cargo",
+          "versionKey": "tools.just.version",
+          "url": "https://raw.githubusercontent.com/casey/just/{version}/Cargo.lock",
+          "roots": [
+            "just"
+          ]
+        }
+      ],
+      "parts": [
+        {
+          "name": "option-ext",
+          "version": "0.2.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "just"
+          ],
+          "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+          "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -64,6 +217,77 @@
       "source": "https://github.com/jdx/mise/tree/v{version}",
       "licenceFiles": [
         "mise/LICENSE"
+      ],
+      "partsReviewed": {
+        "tools.mise.version": "2026.10.19"
+      },
+      "partsFrom": [
+        {
+          "in": "mise",
+          "kind": "cargo",
+          "versionKey": "tools.mise.version",
+          "url": "https://raw.githubusercontent.com/jdx/mise/v{version}/Cargo.lock",
+          "roots": [
+            "mise"
+          ]
+        }
+      ],
+      "parts": [
+        {
+          "name": "contracts",
+          "version": "0.6.11",
+          "licence": "MPL-2.0",
+          "in": [
+            "mise"
+          ],
+          "url": "https://static.crates.io/crates/contracts/contracts-0.6.11.crate",
+          "sha256": "5e0d8b18fa2c4dfe29a97ef84c5f8117f4feffbc735da9885497e46a0f85bf32",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "nucleo-matcher",
+          "version": "0.3.1",
+          "licence": "MPL-2.0",
+          "in": [
+            "mise"
+          ],
+          "url": "https://static.crates.io/crates/nucleo-matcher/nucleo-matcher-0.3.1.crate",
+          "sha256": "bf33f538733d1a5a3494b836ba913207f14d9d4a1d3cd67030c5061bdd2cac85",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "option-ext",
+          "version": "0.2.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "mise"
+          ],
+          "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+          "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "rops",
+          "version": "0.1.7",
+          "licence": "MPL-2.0",
+          "in": [
+            "mise"
+          ],
+          "url": "https://static.crates.io/crates/rops/rops-0.1.7.crate",
+          "sha256": "b4beb52a5d008a707436d388c05e9fee9ae81039cce62813ee750918a13c0aaf",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "uluru",
+          "version": "3.1.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "mise"
+          ],
+          "url": "https://static.crates.io/crates/uluru/uluru-3.1.0.crate",
+          "sha256": "7c8a2469e56e6e5095c82ccd3afb98dad95f7af7929aab6d8ba8d6e0f73657da",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -77,6 +301,20 @@
       "licenceFiles": [
         "rustup-init/LICENSE-MIT",
         "rustup-init/LICENSE-APACHE"
+      ],
+      "partsReviewed": {
+        "tools.rustup-init.version": "1.29.2"
+      },
+      "partsFrom": [
+        {
+          "in": "rustup",
+          "kind": "cargo",
+          "versionKey": "tools.rustup-init.version",
+          "url": "https://raw.githubusercontent.com/rust-lang/rustup/{version}/Cargo.lock",
+          "roots": [
+            "rustup"
+          ]
+        }
       ]
     },
     {
@@ -90,7 +328,11 @@
       "licenceFiles": [
         "composer/LICENSE"
       ],
-      "note": "One architecture-independent phar; it bundles Composer's own dependencies (MIT and similar), listed in the phar's vendor/composer/installed.json."
+      "note": "One architecture-independent phar; it bundles Composer's own dependencies (MIT and similar), listed in the phar's vendor/composer/installed.json.",
+      "partsReviewed": {
+        "tools.composer.version": "2.10.3"
+      },
+      "partsNote": "vendor/composer/installed.json inside composer.phar lists them: 29 packages under the MIT licence and one under BSD-3-Clause."
     },
     {
       "id": "docker",
@@ -107,9 +349,238 @@
       "source": "https://github.com/moby/moby/tree/docker-v{version}",
       "licenceFiles": [
         "docker/LICENSE",
-        "docker/NOTICE"
+        "docker/NOTICE",
+        "docker/LICENSE.tini"
       ],
-      "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE and NOTICE are moby's."
+      "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0, with the parts below under other licences: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE and NOTICE are moby's.",
+      "partsReviewed": {
+        "docker.engine": "29.9.2",
+        "docker.containerd": "2.4.2",
+        "docker.compose": "5.6.1",
+        "docker.buildx": "0.38.1"
+      },
+      "partsFrom": [
+        {
+          "in": "dockerd",
+          "kind": "go",
+          "versionKey": "docker.engine",
+          "url": "https://raw.githubusercontent.com/moby/moby/docker-v{version}/go.mod"
+        },
+        {
+          "in": "docker",
+          "kind": "go",
+          "versionKey": "docker.engine",
+          "url": "https://raw.githubusercontent.com/docker/cli/v{version}/vendor.mod"
+        },
+        {
+          "in": "containerd",
+          "kind": "go",
+          "versionKey": "docker.containerd",
+          "url": "https://raw.githubusercontent.com/containerd/containerd/v{version}/go.mod"
+        },
+        {
+          "in": "runc",
+          "kind": "go",
+          "versionKey": "docker.containerd",
+          "versionUrl": "https://raw.githubusercontent.com/containerd/containerd/v{version}/script/setup/runc-version",
+          "url": "https://raw.githubusercontent.com/opencontainers/runc/v{version}/go.mod"
+        },
+        {
+          "in": "docker-compose",
+          "kind": "go",
+          "versionKey": "docker.compose",
+          "url": "https://raw.githubusercontent.com/docker/compose/v{version}/go.mod"
+        },
+        {
+          "in": "docker-buildx",
+          "kind": "go",
+          "versionKey": "docker.buildx",
+          "url": "https://raw.githubusercontent.com/docker/buildx/v{version}/go.mod"
+        }
+      ],
+      "parts": [
+        {
+          "name": "github.com/cyphar/filepath-securejoin",
+          "version": "v0.7.0",
+          "licence": "BSD-3-Clause AND MPL-2.0",
+          "in": [
+            "dockerd",
+            "containerd",
+            "runc"
+          ],
+          "url": "https://proxy.golang.org/github.com/cyphar/filepath-securejoin/@v/v0.7.0.zip",
+          "sha256": "601684f1d3cfc8391cbaf7e5973b0485db6a5037426d9cccf47935ca0a4d65dd",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/errwrap",
+          "version": "v1.1.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/errwrap/@v/v1.1.0.zip",
+          "sha256": "209ae99bc039443e28e4d6bb66517d1756d9468b7578d31f1b63a28103d8e18c",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-cleanhttp",
+          "version": "v0.5.2",
+          "licence": "MPL-2.0",
+          "in": [
+            "docker-buildx"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-cleanhttp/@v/v0.5.2.zip",
+          "sha256": "e9f3dcfcb33172ba499b4f8e888169252d7f1e072082182124a6e2053523f7df",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-cty-funcs",
+          "version": "v0.0.0-20250818135842-6aab67130928",
+          "licence": "MPL-2.0",
+          "in": [
+            "docker-buildx"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-cty-funcs/@v/v0.0.0-20250818135842-6aab67130928.zip",
+          "sha256": "2327c2ddc72ca6a0c8d88b7fd360f27dbc0e168d8a9f21d95a4d36a2890666f3",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-immutable-radix",
+          "version": "v1.3.1",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-immutable-radix/@v/v1.3.1.zip",
+          "sha256": "47f3d79b57082d5db3f966547ad4de2a00544dfb362790fbf2cef1a161b4de3f",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-immutable-radix/v2",
+          "version": "v2.1.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-immutable-radix/v2/@v/v2.1.0.zip",
+          "sha256": "60e7f581c8055e474b1ff5a9d88a68a9f755d0b3dc6d8e05fc0556b6e86de995",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-memdb",
+          "version": "v1.3.5",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-memdb/@v/v1.3.5.zip",
+          "sha256": "650d4b48f84a028141ec34a6408a9771ac57ab12afd89b40a2bdaef17bfdfe77",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-multierror",
+          "version": "v1.1.1",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-multierror/@v/v1.1.1.zip",
+          "sha256": "972cd841ee51fdeac69c5a301e57f8ea27aebf15fddd7f621d5c240f28c3000c",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-sockaddr",
+          "version": "v1.0.7",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-sockaddr/@v/v1.0.7.zip",
+          "sha256": "53ea8d77b68056fe7f40a53338aa73ed6ddca9558fe1156804070a060f1a930f",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/go-version",
+          "version": "v1.9.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "docker-compose"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/go-version/@v/v1.9.0.zip",
+          "sha256": "b6c05489bf11a28c81cf38119782284c859d6c2d193b811d3f0117592eb31fcb",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/golang-lru",
+          "version": "v1.0.2",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/golang-lru/@v/v1.0.2.zip",
+          "sha256": "175d78ffe7391f3f6369cf58ddb87fc51016ba61f2de25bf4ea3962a0b4a0fac",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/golang-lru/v2",
+          "version": "v2.0.7",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/golang-lru/v2/@v/v2.0.7.zip",
+          "sha256": "2eb92ff13970bccd460efae14255bfc03bb51474da0137e477a60f95561acc30",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/hcl/v2",
+          "version": "v2.24.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "docker-buildx"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/hcl/v2/@v/v2.24.0.zip",
+          "sha256": "53fd4e96ac9c190e192759daf49b63397865214d337ab5f6dbf6e68c1b0f4810",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "github.com/hashicorp/memberlist",
+          "version": "v0.7.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "dockerd"
+          ],
+          "url": "https://proxy.golang.org/github.com/hashicorp/memberlist/@v/v0.7.0.zip",
+          "sha256": "a77ea0b0c1bc0120cdcaf5ba34b1e95971b566d05f9eba7ac36191aedd83ff4d",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "glibc",
+          "version": "2.39-0ubuntu8.9",
+          "licence": "LGPL-2.1-or-later",
+          "in": [
+            "docker-init"
+          ],
+          "apt": "glibc=2.39-0ubuntu8.9",
+          "text": "licences/LGPL-2.1.txt",
+          "byHand": true,
+          "note": "The version is an inference: docker-init does not name it. Its compiler was that of Ubuntu 24.04 (GCC 13.3.0-6ubuntu2~24.04.1, in the file) and it is dated 2026-10-20. Ubuntu 24.04 had glibc 2.39-0ubuntu8.9 from 2026-09-03 and still on 2026-10-24."
+        },
+        {
+          "name": "tini",
+          "version": "0.19.0",
+          "licence": "MIT",
+          "in": [
+            "docker-init"
+          ],
+          "url": "https://codeload.github.com/krallin/tini/tar.gz/de40ad007797e0dcd8b7126f27bb87401d224240",
+          "sha256": "79daf78f1107b26c0252e979038215d86a937c2dee98232d28a88c61e3e4ff2a",
+          "text": "docker/LICENSE.tini",
+          "byHand": true,
+          "note": "docker-init is tini linked statically with glibc. With the source of both a person can build it again with another glibc."
+        }
+      ]
     },
     {
       "id": "codex",
@@ -122,6 +593,154 @@
       "licenceFiles": [
         "codex/LICENSE",
         "codex/NOTICE"
+      ],
+      "partsReviewed": {
+        "tools.codex.version": "0.163.0"
+      },
+      "partsFrom": [
+        {
+          "in": "codex",
+          "kind": "cargo",
+          "versionKey": "tools.codex.version",
+          "url": "https://raw.githubusercontent.com/openai/codex/rust-v{version}/codex-rs/Cargo.lock",
+          "roots": [
+            "codex-cli"
+          ]
+        }
+      ],
+      "parts": [
+        {
+          "name": "nucleo",
+          "version": "0.5.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://codeload.github.com/helix-editor/nucleo/tar.gz/4253de9faabb4e5c6d81d946a5e35a90f87347ee",
+          "sha256": "d1676ac33a82c5903ffede68ce73c9d924666aa8a102bb649a8fb926a7a61ce1",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "nucleo-matcher",
+          "version": "0.3.1",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://codeload.github.com/helix-editor/nucleo/tar.gz/4253de9faabb4e5c6d81d946a5e35a90f87347ee",
+          "sha256": "d1676ac33a82c5903ffede68ce73c9d924666aa8a102bb649a8fb926a7a61ce1",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "option-ext",
+          "version": "0.2.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+          "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia/symphonia-0.6.0.crate",
+          "sha256": "1758d6c853020a7244de03cc3e0185eaea3f58715122422dd3cc7452e6d4c16a",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-bundle-mp3",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-bundle-mp3/symphonia-bundle-mp3-0.6.0.crate",
+          "sha256": "350f1f2f2e19ad4dd315db94304d1eb361b29af070681f94e51b8fdaad769546",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-common",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-common/symphonia-common-0.6.0.crate",
+          "sha256": "8257891ffa7f05e02b58f4761e2abf7e5278c8744fd59e981559e050f86eef55",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-core",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-core/symphonia-core-0.6.0.crate",
+          "sha256": "95ec293b5f288383b72a7bffcade6b2860b642cf66f28b3bd5967349a49938b1",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-format-isomp4",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-format-isomp4/symphonia-format-isomp4-0.6.0.crate",
+          "sha256": "2d179a01305b3505940135a9f0180d6ef4b487912748fe97554756f120fbd05e",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-format-mkv",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-format-mkv/symphonia-format-mkv-0.6.0.crate",
+          "sha256": "fb17713e134f5ad316c2690fa3104590ccc85842cdbcf82c3cd1a845cb08aa74",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-format-ogg",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-format-ogg/symphonia-format-ogg-0.6.0.crate",
+          "sha256": "b05a67e02b1e4fca1a261ba4fe06910a9357489ad8c36aafdd2960e9c6559433",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-format-riff",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-format-riff/symphonia-format-riff-0.6.0.crate",
+          "sha256": "17424452a777666d3eaf09a5c651029b15b6a333812fcc5b5474f2a3f0cff3f0",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "symphonia-metadata",
+          "version": "0.6.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "codex"
+          ],
+          "url": "https://static.crates.io/crates/symphonia-metadata/symphonia-metadata-0.6.0.crate",
+          "sha256": "a31acf5cd623398a6208e2225d18f4b20f761c55098a796a5247ad516a4a8681",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -139,7 +758,13 @@
       "licenceFiles": [
         "node/LICENSE"
       ],
-      "note": "Installed by mise. LICENSE is the default version's and has the licences of what Node bundles; every installed version keeps its own next to it. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package."
+      "note": "Installed by mise. LICENSE is the default version's and has the licences of what Node bundles; every installed version keeps its own next to it. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package.",
+      "partsReviewed": {
+        "mise.node_default": "24.22.1",
+        "mise.node_alt": "22.23.4",
+        "tools.npm.version": "11.21.3"
+      },
+      "partsNote": "LICENSE of each version lists what Node contains, all permissive (the GPL in it is on build scripts of ICU, with an exception for programs that are built with them). For npm, the licence field of each package in it."
     },
     {
       "id": "python",
@@ -153,9 +778,56 @@
       "upstream": "https://github.com/python/cpython",
       "source": "https://github.com/python/cpython/tree/v{version}",
       "licenceFiles": [
-        "python/LICENSE"
+        "python/LICENSE",
+        "python/LICENSE.bdb"
       ],
-      "note": "Installed by mise (python-build-standalone). LICENSE is the default version's."
+      "note": "Installed by mise (python-build-standalone). LICENSE is the default version's.",
+      "partsReviewed": {
+        "mise.python_default": "3.13.18",
+        "mise.python_alt": "3.12.16"
+      },
+      "partsNote": "python-build-standalone lists what it builds in, with the licences, in pythonbuild/downloads.json.",
+      "parts": [
+        {
+          "name": "Berkeley DB",
+          "version": "6.0.19",
+          "licence": "Sleepycat",
+          "in": [
+            "the module _dbm of both versions"
+          ],
+          "url": "https://ftp.osuosl.org/pub/blfs/conglomeration/db/db-6.0.19.tar.gz",
+          "sha256": "2917c28f60903908c2ca4587ded1363b812c4e830a5326aaa77c9879d13ae18e",
+          "text": "python/LICENSE.bdb",
+          "byHand": true,
+          "note": "Its licence asks for its source and for that of the program that uses it, which is CPython."
+        },
+        {
+          "name": "CPython",
+          "version": "3.12.16",
+          "licence": "PSF-2.0",
+          "in": [
+            "python"
+          ],
+          "url": "https://www.python.org/ftp/python/3.12.16/Python-3.12.16.tar.xz",
+          "sha256": "b5796915dc45ff745cfb4e990a7e7c93d6f546328a102ce31448d69ebc37575c",
+          "text": "python/LICENSE",
+          "byHand": true,
+          "note": "Uses Berkeley DB."
+        },
+        {
+          "name": "CPython",
+          "version": "3.13.18",
+          "licence": "PSF-2.0",
+          "in": [
+            "python"
+          ],
+          "url": "https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tar.xz",
+          "sha256": "abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68",
+          "text": "python/LICENSE",
+          "byHand": true,
+          "note": "Uses Berkeley DB."
+        }
+      ]
     },
     {
       "id": "go",
@@ -167,6 +839,23 @@
       "source": "https://github.com/golang/go/tree/go{version}",
       "licenceFiles": [
         "go/LICENSE"
+      ],
+      "partsReviewed": {
+        "mise.go": "1.26.10"
+      },
+      "partsFrom": [
+        {
+          "in": "go",
+          "kind": "go",
+          "versionKey": "mise.go",
+          "url": "https://raw.githubusercontent.com/golang/go/go{version}/src/cmd/go.mod"
+        },
+        {
+          "in": "go",
+          "kind": "go",
+          "versionKey": "mise.go",
+          "url": "https://raw.githubusercontent.com/golang/go/go{version}/src/go.mod"
+        }
       ]
     },
     {
@@ -180,6 +869,66 @@
       "licenceFiles": [
         "uv/LICENSE-MIT",
         "uv/LICENSE-APACHE"
+      ],
+      "partsReviewed": {
+        "mise.uv": "0.13.5"
+      },
+      "partsFrom": [
+        {
+          "in": "uv",
+          "kind": "cargo",
+          "versionKey": "mise.uv",
+          "url": "https://raw.githubusercontent.com/astral-sh/uv/{version}/Cargo.lock",
+          "roots": [
+            "uv"
+          ]
+        }
+      ],
+      "parts": [
+        {
+          "name": "astral-pubgrub",
+          "version": "0.7.1",
+          "licence": "MPL-2.0",
+          "in": [
+            "uv"
+          ],
+          "url": "https://static.crates.io/crates/astral-pubgrub/astral-pubgrub-0.7.1.crate",
+          "sha256": "73b349cbc6c24307c261a3cedb2ac126b247cc04e122090981e04daadd2d9295",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "astral-version-ranges",
+          "version": "0.2.3",
+          "licence": "MPL-2.0",
+          "in": [
+            "uv"
+          ],
+          "url": "https://static.crates.io/crates/astral-version-ranges/astral-version-ranges-0.2.3.crate",
+          "sha256": "b315acc4dc7f0d3ccdd557a01b6a89fa2d896e99a450b98e829fc8152f0b2f98",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "option-ext",
+          "version": "0.2.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "uv"
+          ],
+          "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+          "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "priority-queue",
+          "version": "2.7.0",
+          "licence": "LGPL-3.0-or-later OR MPL-2.0",
+          "in": [
+            "uv"
+          ],
+          "url": "https://static.crates.io/crates/priority-queue/priority-queue-2.7.0.crate",
+          "sha256": "93980406f12d9f8140ed5abe7155acb10bb1e69ea55c88960b9c2f117445ef96",
+          "text": "licences/MPL-2.0.txt"
+        }
       ]
     },
     {
@@ -195,7 +944,113 @@
         "rust/LICENSE-MIT",
         "rust/COPYRIGHT"
       ],
-      "note": "The toolchain also bundles LLVM (Apache-2.0 WITH LLVM-exception) and other components listed in COPYRIGHT.html inside the toolchain."
+      "note": "The toolchain also bundles LLVM (Apache-2.0 WITH LLVM-exception) and other components listed in COPYRIGHT.html inside the toolchain.",
+      "partsReviewed": {
+        "rust.toolchain": "1.99.1"
+      },
+      "partsFrom": [
+        {
+          "in": "cargo",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/cargo/{cargo}/Cargo.lock",
+          "roots": [
+            "cargo"
+          ]
+        },
+        {
+          "in": "rustfmt",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/{version}/Cargo.lock",
+          "roots": [
+            "rustfmt-nightly"
+          ]
+        },
+        {
+          "in": "clippy",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/{version}/Cargo.lock",
+          "roots": [
+            "clippy"
+          ]
+        },
+        {
+          "in": "rustc",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/{version}/Cargo.lock",
+          "roots": [
+            "rustc-main",
+            "rustdoc-tool"
+          ]
+        },
+        {
+          "in": "rust-std",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/{version}/library/Cargo.lock",
+          "roots": [
+            "sysroot"
+          ]
+        },
+        {
+          "in": "rust-analyzer-proc-macro-srv",
+          "kind": "cargo",
+          "versionKey": "rust.toolchain",
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/{version}/src/tools/rust-analyzer/Cargo.lock",
+          "roots": [
+            "proc-macro-srv-cli"
+          ]
+        }
+      ],
+      "parts": [
+        {
+          "name": "bitmaps",
+          "version": "2.1.0",
+          "licence": "MPL-2.0+",
+          "in": [
+            "cargo"
+          ],
+          "url": "https://static.crates.io/crates/bitmaps/bitmaps-2.1.0.crate",
+          "sha256": "031043d04099746d8db04daf1fa424b2bc8bd69d92b25962dcde24da39ab64a2",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "im-rc",
+          "version": "15.1.0",
+          "licence": "MPL-2.0+",
+          "in": [
+            "cargo"
+          ],
+          "url": "https://static.crates.io/crates/im-rc/im-rc-15.1.0.crate",
+          "sha256": "af1955a75fa080c677d3972822ec4bad316169ab1cfc6c257a942c2265dbe5fe",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "option-ext",
+          "version": "0.2.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "rustfmt"
+          ],
+          "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+          "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+          "text": "licences/MPL-2.0.txt"
+        },
+        {
+          "name": "sized-chunks",
+          "version": "0.6.5",
+          "licence": "MPL-2.0+",
+          "in": [
+            "cargo"
+          ],
+          "url": "https://static.crates.io/crates/sized-chunks/sized-chunks-0.6.5.crate",
+          "sha256": "16d69225bde7a69b235da73377861095455d298f2b970996eec25ddbb42b3d1e",
+          "text": "licences/MPL-2.0.txt"
+        }
+      ]
     },
     {
       "id": "sqlx-cli",
@@ -209,7 +1064,11 @@
         "sqlx-cli/LICENSE-MIT",
         "sqlx-cli/LICENSE-APACHE"
       ],
-      "note": "Built from crates.io with --locked; the crate's own LICENSE files (sqlx 0.9.0). Its Rust dependencies keep their own licences."
+      "note": "Built from crates.io with --locked; the crate's own LICENSE files (sqlx 0.9.0). Its Rust dependencies keep their own licences.",
+      "partsReviewed": {
+        "rust.sqlx_cli": "0.9.0"
+      },
+      "partsNote": "Built from the crate sqlx-cli, whose own Cargo.lock lists them: none has a copyleft licence."
     },
     {
       "id": "pnpm",
@@ -221,6 +1080,40 @@
       "source": "https://github.com/pnpm/pnpm/tree/v{version}",
       "licenceFiles": [
         "pnpm/LICENSE"
+      ],
+      "partsReviewed": {
+        "corepack.pnpm": "11.29.0"
+      },
+      "partsNote": "A comment in dist/pnpm.mjs names the package that each piece of the file comes from (.../links/<name>/<version>/...), 416 of them. Look up their licences.",
+      "parts": [
+        {
+          "name": "next-path",
+          "version": "1.0.0",
+          "licence": "MPL-2.0",
+          "in": [
+            "pnpm"
+          ],
+          "url": "https://registry.npmjs.org/next-path/-/next-path-1.0.0.tgz",
+          "sha256": "dcf6d53e424085961b3e21249832655e13031af750dfc924eeef4034ebceb9ef",
+          "text": "licences/MPL-2.0.txt",
+          "byHand": true
+        },
+        {
+          "name": "openpgp",
+          "version": "6.3.3",
+          "licence": "LGPL-3.0-or-later",
+          "in": [
+            "pnpm"
+          ],
+          "url": "https://codeload.github.com/openpgpjs/openpgpjs/tar.gz/refs/tags/v6.3.3",
+          "sha256": "6a1e9a0f96a40e6d95f2aa7cc194db64088dfa67e7c5e275bc37ee85674c86d1",
+          "text": "licences/LGPL-3.0.txt",
+          "alsoText": [
+            "licences/GPL-3.0.txt"
+          ],
+          "byHand": true,
+          "note": "pnpm uses this library. It is readable JavaScript in dist/pnpm.mjs, so a person can change it or put another version in its place."
+        }
       ]
     },
     {
@@ -233,7 +1126,11 @@
       "source": "https://github.com/yarnpkg/berry/tree/@yarnpkg/cli/{version}",
       "licenceFiles": [
         "yarn/LICENSE"
-      ]
+      ],
+      "partsReviewed": {
+        "corepack.yarn": "4.18.1"
+      },
+      "partsNote": "yarn.lock of the release lists them: none has a copyleft licence without a permissive choice."
     },
     {
       "id": "playwright",
@@ -246,7 +1143,11 @@
       "licenceFiles": [
         "playwright/LICENSE",
         "playwright/NOTICE"
-      ]
+      ],
+      "partsReviewed": {
+        "playwright.version": "1.64.1"
+      },
+      "partsNote": "ThirdPartyNotices.txt in both packages lists them, all permissive."
     },
     {
       "id": "codex-sdk",
@@ -260,7 +1161,11 @@
         "codex-sdk/LICENSE",
         "codex-sdk/NOTICE"
       ],
-      "note": "Lives in the openai/codex repository (sdk/typescript); same LICENSE and NOTICE as codex."
+      "note": "Lives in the openai/codex repository (sdk/typescript); same LICENSE and NOTICE as codex.",
+      "partsReviewed": {
+        "agents.codex_sdk": "0.163.0"
+      },
+      "partsNote": "No packages but @openai/codex (images/thread/agent-driver/package-lock.json, which the licences gate reads)."
     }
   ]
 }
