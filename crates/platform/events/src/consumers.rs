@@ -10,11 +10,10 @@ use wrapt_db::{Db, DbError, Tx};
 use crate::SCHEMA;
 use crate::consumer::ConsumerSpec;
 use crate::error::EventsError;
-use crate::feed::{self, Payloads};
 use crate::registry::Events;
 use wrapt_jobs::LeaderToken;
 
-use crate::runner::{Delivery, Reason, deliver};
+use crate::runner::{Delivery, Reason, deliver, read_events};
 
 /// What [`replay_parked`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -96,19 +95,11 @@ pub(crate) async fn replay<S: Future<Output = ()>>(
     leader: Option<&LeaderToken>,
 ) -> Result<(ReplayOutcome, bool), EventsError> {
     let mut tx = Tx::begin(db, SCHEMA, cx).await?;
-    let rows = sqlx::query!(
-        "SELECT id, feed_seq FROM events.dead_letter \
-         WHERE consumer = $1 AND resolved_at IS NULL AND ($2::text IS NULL OR reason = $2) \
-         ORDER BY feed_seq",
-        spec.name,
-        reason.map(Reason::as_str)
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+    let letters = parked(&mut tx, spec.name, reason, None).await?;
     tx.commit().await?;
 
     let mut outcome = ReplayOutcome::default();
-    for row in rows {
+    for (letter, _, _) in letters {
         // A graceful stop (or a shutdown) ends the replay between events: the current event was
         // finished and resolved; start no other.
         if leader.is_some_and(|l| l.stopping().is_cancelled()) {
@@ -124,7 +115,7 @@ pub(crate) async fn replay<S: Future<Output = ()>>(
             spec,
             db,
             cx,
-            row.id,
+            letter,
             shutdown.as_mut(),
             leader,
             false,
@@ -136,7 +127,7 @@ pub(crate) async fn replay<S: Future<Output = ()>>(
             // one bad letter does not restart the whole replay forever; it stays parked. A transient (availability) error is returned instead, so the
             // runner retries the whole replay rather than marking it done.
             Err(error) if reason.is_some() && !is_transient(&error) => {
-                tracing::error!(consumer = spec.name, dead_letter = %row.id, %error, "replaying a parked event failed; skipping it");
+                tracing::error!(consumer = spec.name, dead_letter = %letter, %error, "replaying a parked event failed; skipping it");
                 outcome.still_parked += 1;
                 continue;
             }
@@ -173,61 +164,44 @@ pub(crate) async fn retry_one<S: Future<Output = ()>>(
     // Read without a lock and commit: the handler runs outside any transaction, so no row lock
     // or open transaction is held across it. The result is written under `resolved_at IS NULL`.
     let mut read_tx = Tx::begin(db, SCHEMA, cx).await?;
-    let row = sqlx::query!(
-        "SELECT event_id,feed_seq,resolved_at FROM events.dead_letter WHERE id=$1",
-        id
-    )
-    .fetch_optional(&mut *read_tx)
-    .await?;
+    let letter = parked(&mut read_tx, spec.name, None, Some(id)).await?;
     read_tx.commit().await?;
-    let Some(row) = row.filter(|r| r.resolved_at.is_none()) else {
+    let Some((_, event_id, feed_seq)) = letter.into_iter().next() else {
         return Ok(None);
     };
-    let found = feed::read_after(db, cx, row.feed_seq - 1, 1, Payloads::With).await?;
-    let Some(event) = found
-        .into_iter()
-        .next()
-        .filter(|e| e.feed_seq == row.feed_seq && e.id.as_uuid() == row.event_id)
-    else {
+    let found = read_events(db, cx, &[feed_seq]).await?;
+    let Some(event) = found.into_iter().find(|e| e.id.as_uuid() == event_id) else {
         return Ok(None);
     };
     let delivery = deliver(events, spec, db, cx, event, shutdown.as_mut(), leader).await;
     let mut tx = Tx::begin(db, SCHEMA, cx).await?;
-    let (written, resolved) = match delivery {
+    let failure = match delivery {
         Delivery::Interrupted | Delivery::Lost | Delivery::Deferred(_) => return Ok(None),
-        Delivery::Done => {
-            let done = sqlx::query!(
-                "UPDATE events.dead_letter SET resolved_at=now() WHERE id=$1 AND resolved_at IS NULL",
-                id
-            )
-            .execute(&mut *tx)
-            .await?;
-            (done.rows_affected(), true)
-        }
+        Delivery::Done => None,
         Delivery::Failed {
             reason,
             error,
             attempts,
-        } => {
-            let failed = sqlx::query!(
-                "UPDATE events.dead_letter SET reason=$2,error=$3,attempts=$4 WHERE id=$1 AND resolved_at IS NULL",
-                id,
-                reason.as_str(),
-                error,
-                i64::from(attempts)
-            )
-            .execute(&mut *tx)
-            .await?;
-            (failed.rows_affected(), false)
-        }
+        } => Some((reason, error, attempts)),
     };
-    if written == 0 {
+    let resolved = failure.is_none();
+    let (reason, error, attempts) = failure.map_or((None, None, 0), |(reason, error, attempts)| {
+        (Some(reason.as_str()), Some(error), i64::from(attempts))
+    });
+    let written: bool = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_retried($1, $2, $3, $4)")
+        .bind(id)
+        .bind(reason)
+        .bind(error)
+        .bind(attempts)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !written {
         // Another caller resolved it while the handler ran; that result stands.
         return Ok(None);
     }
     if audited {
         let mut draft=crate::AuditDraft::new(crate::AuditCategory::Security,"events.dead_letter.retried",crate::AuditOutcome::Success)
-            .details(serde_json::json!({"consumer":spec.name,"dead_letter_id":id,"event_id":row.event_id,"resolved":resolved}));
+            .details(serde_json::json!({"consumer":spec.name,"dead_letter_id":id,"event_id":event_id,"resolved":resolved}));
         draft.request_id = Some(cx.request_id());
         crate::audit::record(&mut tx, draft).await?;
     }
@@ -238,6 +212,23 @@ pub(crate) async fn retry_one<S: Future<Output = ()>>(
 /// Whether a failed retry may heal by itself: the database was unavailable, or the lease failed.
 /// The startup replay returns such an error (so the runner retries the replay) and skips only a
 /// letter that fails deterministically.
+/// The unresolved dead letters of a consumer, oldest first: id, event and position in the feed.
+async fn parked(
+    tx: &mut Tx,
+    consumer: &str,
+    reason: Option<Reason>,
+    id: Option<uuid::Uuid>,
+) -> Result<Vec<(uuid::Uuid, uuid::Uuid, i64)>, EventsError> {
+    Ok(sqlx::query_as(
+        "SELECT id, event_id, feed_seq FROM wrapt_api_v1.consumer_parked($1, $2, $3)",
+    )
+    .bind(consumer)
+    .bind(reason.map(Reason::as_str))
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await?)
+}
+
 fn is_transient(error: &EventsError) -> bool {
     matches!(
         error,

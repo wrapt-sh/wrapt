@@ -149,7 +149,7 @@ fn work(statements: &[String]) -> Vec<&String> {
 fn cursor_updates(statements: &[String]) -> usize {
     statements
         .iter()
-        .filter(|s| s.contains("UPDATE events.consumer"))
+        .filter(|s| s.contains("consumer_done("))
         .count()
 }
 
@@ -251,7 +251,8 @@ async fn consumers_with_no_matching_events_do_not_read_payload_columns() {
     let statements = cap.finish();
     assert!(!statements.is_empty());
     for s in &statements {
-        assert!(!s.to_lowercase().contains("payload"), "{s}");
+        // Only this function reads whole events; `consumer_batch` returns their positions.
+        assert!(!s.contains("consumer_events("), "{s}");
     }
     test.close().await.unwrap();
 }

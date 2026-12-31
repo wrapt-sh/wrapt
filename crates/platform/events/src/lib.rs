@@ -121,14 +121,13 @@ impl Events {
         module: &str,
     ) -> Result<u64, EventsError> {
         let mut tx = wrapt_db::Tx::begin(db, SCHEMA, cx).await?;
-        let n = sqlx::query("DELETE FROM events.outbox WHERE module = $1 AND feed_seq IS NULL")
+        let gone: i64 = sqlx::query_scalar("SELECT wrapt_api_v1.event_drop_unpublished($1)")
             .bind(module)
-            .execute(&mut *tx)
+            .fetch_one(&mut *tx)
             .await
-            .map_err(wrapt_db::DbError::from)?
-            .rows_affected();
+            .map_err(wrapt_db::DbError::from)?;
         tx.commit().await?;
-        Ok(n)
+        Ok(u64::try_from(gone).unwrap_or(0))
     }
 
     /// Removes what a purged plugin left here: the content of its published events and of its

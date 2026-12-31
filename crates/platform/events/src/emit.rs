@@ -104,10 +104,10 @@ impl EventDraft {
     }
 }
 
-/// A validated draft with the columns `emit` fills in.
-#[derive(Debug)]
+/// A validated draft with what `emit` fills in, as `wrapt_api_v1.event_publish` takes it.
+#[derive(Debug, Serialize)]
 pub(crate) struct Prepared {
-    pub(crate) id: EventId,
+    #[serde(rename = "type")]
     pub(crate) event_type: String,
     pub(crate) schema_version: i16,
     pub(crate) module: &'static str,
@@ -183,55 +183,7 @@ impl Events {
         for draft in drafts {
             rows.push(self.prepare(tx.schema(), tx.actor(), tx.correlation_id(), draft, via)?);
         }
-        let ids: Vec<EventId> = rows.iter().map(|p| p.id).collect();
-        let col = |f: fn(&Prepared) -> Uuid| rows.iter().map(f).collect::<Vec<_>>();
-        sqlx::query(
-            "INSERT INTO events.outbox (id, type, schema_version, module, actor, subject_ref, \
-             subject_id, subject_version, payload, acl, causation_id, facets, client_key, \
-             traceparent, correlation_id) \
-             SELECT t.id, t.type, t.schema_version, t.module, t.actor, t.subject_ref, \
-             t.subject_id, t.subject_version, t.payload, t.acl, t.causation_id, t.facets, \
-             t.client_key, t.traceparent, t.correlation_id FROM UNNEST($1::uuid[], $2::text[], $3::int2[], $4::text[], $5::jsonb[], \
-             $6::text[], $7::uuid[], $8::int8[], $9::jsonb[], $10::jsonb[], $11::uuid[], \
-             $12::jsonb[], $13::text[], $14::text[], $15::uuid[]) \
-             WITH ORDINALITY AS t(id, type, schema_version, module, actor, subject_ref, \
-             subject_id, subject_version, payload, acl, causation_id, facets, client_key, \
-             traceparent, correlation_id, ord) ORDER BY ord",
-        )
-        .bind(rows.iter().map(|p| p.id.as_uuid()).collect::<Vec<_>>())
-        .bind(
-            rows.iter()
-                .map(|p| p.event_type.clone())
-                .collect::<Vec<_>>(),
-        )
-        .bind(rows.iter().map(|p| p.schema_version).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.module.to_owned()).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.actor.clone()).collect::<Vec<_>>())
-        .bind(
-            rows.iter()
-                .map(|p| p.subject_ref.clone())
-                .collect::<Vec<_>>(),
-        )
-        .bind(col(|p| p.subject_id))
-        .bind(rows.iter().map(|p| p.subject_version).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.payload.clone()).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.acl.clone()).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.causation_id).collect::<Vec<_>>())
-        .bind(rows.iter().map(|p| p.facets.clone()).collect::<Vec<_>>())
-        .bind(
-            rows.iter()
-                .map(|p| p.client_key.clone())
-                .collect::<Vec<_>>(),
-        )
-        .bind(
-            rows.iter()
-                .map(|p| p.traceparent.clone())
-                .collect::<Vec<_>>(),
-        )
-        .bind(col(|p| p.correlation_id))
-        .execute(&mut **tx)
-        .await?;
-        Ok(ids)
+        publish(tx, &rows).await
     }
 
     /// As [`emit`](Self::emit) for types registered with [`Emitter::Platform`] (graph, identity):
@@ -281,30 +233,10 @@ impl Events {
             draft,
             via,
         )?;
-        sqlx::query!(
-            "INSERT INTO events.outbox (id, type, schema_version, module, actor, subject_ref, \
-             subject_id, subject_version, payload, acl, causation_id, facets, client_key, \
-             traceparent, correlation_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
-            p.id.as_uuid(),
-            p.event_type,
-            p.schema_version,
-            p.module,
-            p.actor,
-            p.subject_ref,
-            p.subject_id,
-            p.subject_version,
-            p.payload,
-            p.acl,
-            p.causation_id,
-            p.facets,
-            p.client_key,
-            p.traceparent,
-            p.correlation_id,
-        )
-        .execute(&mut **tx)
-        .await?;
-        Ok(p.id)
+        let ids = publish(tx, &[p]).await?;
+        ids.into_iter()
+            .next()
+            .ok_or_else(|| sqlx::Error::RowNotFound.into())
     }
 
     /// Every check of plan D5, without the database.
@@ -354,7 +286,6 @@ impl Events {
         let actor = to_value("actor", serde_json::to_value(actor))?;
         let acl = to_value("acl", serde_json::to_value(&draft.acl))?;
         Ok(Prepared {
-            id: EventId::new(),
             schema_version: i16::try_from(entry.newest()).unwrap_or(i16::MAX),
             module: entry.module,
             actor,
@@ -371,6 +302,21 @@ impl Events {
             event_type: draft.event_type,
         })
     }
+}
+
+/// Writes prepared events with one statement, in order; the database gives them ascending ids.
+async fn publish(tx: &mut Tx, rows: &[Prepared]) -> Result<Vec<EventId>, EventsError> {
+    let rows = serde_json::to_value(rows).map_err(|e| EventsError::Serialize {
+        event_type: rows
+            .first()
+            .map_or_else(String::new, |p| p.event_type.clone()),
+        message: e.to_string(),
+    })?;
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT wrapt_api_v1.event_publish($1)")
+        .bind(rows)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(ids.into_iter().map(EventId::from_uuid).collect())
 }
 
 fn check_payload(event_type: &str, payload: &Value) -> Result<(), EventsError> {

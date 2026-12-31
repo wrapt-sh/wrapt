@@ -279,7 +279,7 @@ async fn request_audit_failure_runs_no_handler_and_result_audit_failure_rolls_ba
     let cx = support::ctx();
     support::ok(
         t.admin(),
-        "REVOKE INSERT ON audit.entry FROM harness_events",
+        "ALTER TABLE audit.entry ADD CONSTRAINT fail_first CHECK (action <> 'events.consumer.replay_requested')",
     )
     .await;
     assert!(
@@ -288,7 +288,11 @@ async fn request_audit_failure_runs_no_handler_and_result_audit_failure_rolls_ba
             .is_err()
     );
     assert_eq!(h.calls.load(Ordering::SeqCst), 0);
-    support::ok(t.admin(), "GRANT INSERT ON audit.entry TO harness_events").await;
+    support::ok(
+        t.admin(),
+        "ALTER TABLE audit.entry DROP CONSTRAINT fail_first",
+    )
+    .await;
     support::ok(t.admin(),"ALTER TABLE audit.entry ADD CONSTRAINT fail_second CHECK (action <> 'events.dead_letter.retried' OR details->>'dead_letter_id' <> '00000000-0000-0000-0000-000000000002')").await;
     assert!(
         admin::replay_parked(&events, t.db(), &cx, "fx.retry")

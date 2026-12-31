@@ -43,12 +43,12 @@ $$;
 -- What a consumer has before it, in one statement: its cursor and state, the head of the feed, the
 -- positions of the next `p_limit` events it wants, how many events there are up to the last of
 -- them, and the range that expired before it could read it. `p_types` or `p_modules` say what it
--- wants; both NULL is everything, which only the server may ask for. A blocked consumer gets the
--- position of the event it stopped at. No row: it has no cursor yet.
+-- wants; both NULL is everything, which only the server may ask for. `blocking` is the position of
+-- the event a blocked consumer stopped at. No row: it has no cursor yet.
 CREATE FUNCTION wrapt_foundation_v1.consumer_batch(
     p_owner text, p_consumer text, p_types text[], p_modules text[], p_limit bigint
 ) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[],
-    scanned bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
+    scanned bigint, blocking bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter_program(p_owner);
@@ -69,20 +69,18 @@ BEGIN
         ), m AS (
             SELECT COALESCE(array_agg(q.feed_seq ORDER BY q.feed_seq), '{}') AS list FROM (
                 SELECT o.feed_seq FROM events.outbox o, c
-                WHERE o.feed_seq > c.pos AND c.st <> 'blocked'
+                WHERE o.feed_seq > c.pos
                     AND (p_types IS NULL OR o.type = ANY (p_types))
                     AND (p_modules IS NULL OR split_part(o.type, '.', 1) = ANY (p_modules))
                 ORDER BY o.feed_seq LIMIT p_limit) q
-        ), b AS (
-            SELECT array_agg(q.feed_seq) AS list FROM (
-                SELECT o.feed_seq FROM events.outbox o, c WHERE o.feed_seq > c.pos AND c.st = 'blocked'
-                ORDER BY o.feed_seq LIMIT 1) q
         )
-        SELECT c.pos, c.st, c.why, h.top, COALESCE(b.list, m.list),
+        SELECT c.pos, c.st, c.why, h.top, m.list,
             (SELECT count(*) FROM events.outbox o WHERE o.feed_seq > c.pos AND o.feed_seq <=
                 CASE WHEN cardinality(m.list) >= p_limit THEN m.list[cardinality(m.list)] ELSE h.top END),
+            CASE WHEN c.st = 'blocked' THEN
+                (SELECT min(o.feed_seq) FROM events.outbox o WHERE o.feed_seq > c.pos) END,
             g.from_feed_seq, g.through_feed_seq, g.reported_at IS NOT NULL
-        FROM c CROSS JOIN h CROSS JOIN m CROSS JOIN b
+        FROM c CROSS JOIN h CROSS JOIN m
             LEFT JOIN events.consumer_gap g ON g.consumer = p_consumer;
 END
 $$;
@@ -193,14 +191,15 @@ BEGIN
 END
 $$;
 
--- The events a consumer has set aside, oldest first; `p_reason` NULL is any.
-CREATE FUNCTION wrapt_foundation_v1.consumer_parked(p_owner text, p_consumer text, p_reason text)
+-- The events a consumer has set aside, oldest first; `p_reason` NULL is any, and `p_id` picks one.
+CREATE FUNCTION wrapt_foundation_v1.consumer_parked(p_owner text, p_consumer text, p_reason text, p_id uuid)
 RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
     PERFORM wrapt_foundation_v1._own_name(wrapt_foundation_v1._enter_program(p_owner), p_consumer);
     RETURN QUERY SELECT d.id, d.event_id, d.feed_seq FROM events.dead_letter d
         WHERE d.consumer = p_consumer AND d.resolved_at IS NULL AND (p_reason IS NULL OR d.reason = p_reason)
+            AND (p_id IS NULL OR d.id = p_id)
         ORDER BY d.feed_seq;
 END
 $$;
