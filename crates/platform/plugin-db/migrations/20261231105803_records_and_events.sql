@@ -521,8 +521,9 @@ END
 $$;
 
 -- Changes own records. The patch has only what changes: "title", "chip_state" (null clears it)
--- and "acl": {"visibility", "principals", "data_class"}. Returns the records whose access changed;
--- each gets the event `graph.entity.acl_changed`.
+-- and "acl": {"visibility", "principals", "data_class", "data_classes"}; without "data_classes" the
+-- record keeps the ones it has while they still hold the main one. Returns the records whose access
+-- changed; each gets the event `graph.entity.acl_changed`.
 CREATE FUNCTION wrapt_foundation_v1.entity_set(
     p_owner text, p_ids uuid[], p_patch jsonb, p_origin jsonb
 ) RETURNS uuid[]
@@ -535,6 +536,8 @@ DECLARE
     v_principals uuid[] := wrapt_foundation_v1._sorted(
         wrapt_foundation_v1._texts(v_acl->'principals')::uuid[]);
     v_class text := v_acl->>'data_class';
+    v_classes text[] := CASE WHEN jsonb_typeof(v_acl->'data_classes') = 'array'
+        THEN wrapt_foundation_v1._texts(v_acl->'data_classes') END;
     v_changed uuid[] := '{}';
     v_id uuid;
 BEGIN
@@ -544,6 +547,7 @@ BEGIN
     IF v_acl IS NOT NULL THEN
         v_changed := ARRAY(SELECT e.id FROM graph.entity e WHERE e.id = ANY (p_ids)
             AND (e.visibility <> v_visibility OR e.data_class IS DISTINCT FROM v_class
+                OR e.data_classes <> v_classes
                 OR wrapt_foundation_v1._sorted(e.acl_principals) <> v_principals) ORDER BY e.id);
     END IF;
     UPDATE graph.entity e SET
@@ -553,6 +557,7 @@ BEGIN
         acl_principals = CASE WHEN v_acl IS NULL THEN e.acl_principals ELSE v_principals END,
         data_class = CASE WHEN v_acl IS NULL THEN e.data_class ELSE v_class END,
         data_classes = CASE WHEN v_acl IS NULL THEN e.data_classes
+            WHEN v_classes IS NOT NULL THEN v_classes
             WHEN v_class IS NULL THEN '{}'
             WHEN v_class = ANY (e.data_classes) THEN e.data_classes
             ELSE ARRAY[v_class] END,

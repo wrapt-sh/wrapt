@@ -10,14 +10,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use sqlx::{FromRow, Postgres, QueryBuilder, query, query_scalar};
+use serde_json::{Value, json};
+use sqlx::{FromRow, Postgres, QueryBuilder, query_as};
 use uuid::Uuid;
 use wrapt_core::id::UserId;
 use wrapt_core::refs::{Ref, extract};
 use wrapt_db::Tx;
 
-use crate::entity::{Lock, actor_columns, lock_entity};
-use crate::lookup::{find_entities, follow_merges};
+use crate::entity::{IN_USE, Lock, read_entity};
+use crate::links::LinkChange;
+use crate::lookup::find_entities;
 use crate::model::{anchor_columns, validate_field};
 use crate::sql::push_visible;
 use crate::{Access, EntityState, Graph, GraphError, GraphEvent};
@@ -78,12 +80,11 @@ async fn read_targets(
             qb.push("true");
         }
     }
-    qb.push(" AS readable FROM graph.entity e WHERE e.id = ANY(");
+    qb.push(" AS readable FROM wrapt_api_v1.source_resolve(");
     qb.push_bind(ids.to_vec());
-    qb.push(") ORDER BY e.id");
-    if lock {
-        qb.push(" FOR SHARE OF e");
-    }
+    qb.push(", ");
+    qb.push_bind(if lock { Lock::Share } else { Lock::None }.as_str());
+    qb.push(") e");
     let rows = qb
         .build_query_as::<TargetRow>()
         .fetch_all(&mut **tx)
@@ -111,9 +112,9 @@ async fn visible_ids(
     let Access::Viewer(v) = access else {
         return Ok(ids.iter().copied().collect());
     };
-    let mut qb = QueryBuilder::<Postgres>::new("SELECT e.id FROM graph.entity e WHERE e.id = ANY(");
+    let mut qb = QueryBuilder::<Postgres>::new("SELECT e.id FROM wrapt_api_v1.source_resolve(");
     qb.push_bind(ids.to_vec());
-    qb.push(") AND ");
+    qb.push(", 'none') e WHERE ");
     push_visible(&mut qb, v, "e", level)?;
     let rows: Vec<Uuid> = qb.build_query_scalar().fetch_all(&mut **tx).await?;
     Ok(rows.into_iter().collect())
@@ -126,10 +127,19 @@ async fn content_readable(tx: &mut Tx, access: &Access<'_>, id: Uuid) -> Result<
     };
     let mut qb = QueryBuilder::<Postgres>::new("SELECT ");
     push_visible(&mut qb, v, "e", Visible::Content)?;
-    qb.push(" FROM graph.entity e WHERE e.id = ");
-    qb.push_bind(id);
+    qb.push(" FROM wrapt_api_v1.source_resolve(");
+    qb.push_bind(vec![id]);
+    qb.push(", 'none') e");
     let readable: Option<bool> = qb.build_query_scalar().fetch_optional(&mut **tx).await?;
     Ok(readable == Some(true))
+}
+
+/// A mention link as it is stored.
+#[derive(FromRow)]
+struct Mention {
+    id: Uuid,
+    to_id: Uuid,
+    anchor_key: String,
 }
 
 type Key = (Uuid, String);
@@ -174,26 +184,24 @@ impl Graph {
         refs: &[Ref],
     ) -> Result<MentionDiff, GraphError> {
         validate_field(field)?;
-        let (created_by, created_via) = actor_columns(tx.actor())?;
+        let origin = self.origin(tx)?;
         let source = format!("mention:{field}");
         // a viewer who cannot read `from` learns nothing and never waits for its lock
         if !content_readable(tx, &access, from).await? {
             return Err(GraphError::NotFound);
         }
-        let row = lock_entity(tx, from, Lock::Update)
+        let row = read_entity(tx, from, Lock::Update)
             .await?
             .ok_or(GraphError::NotFound)?;
         // re-check under the lock: the ACL may have changed while waiting
         if !content_readable(tx, &access, from).await? {
             return Err(GraphError::NotFound);
         }
-        if matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
+        let state = row.state()?;
+        if !IN_USE.contains(&state) {
             return Err(GraphError::InvalidState(format!(
                 "entity {from} is {}",
-                row.state.as_str()
+                state.as_str()
             )));
         }
 
@@ -202,14 +210,12 @@ impl Graph {
         let mut round = 0;
         let (wanted, locked) = loop {
             let found = find_entities(tx, refs).await?;
-            let direct: Vec<Uuid> = found.iter().flatten().map(|f| f.id).collect();
-            let survivors = follow_merges(tx, &direct).await?;
             // a ref reached through a merged loser is open only when the viewer can see the
             // loser exist, as `resolve` requires; otherwise it is treated as unreadable
             let losers: Vec<Uuid> = found
                 .iter()
                 .flatten()
-                .filter(|f| survivors.get(&f.id).is_some_and(|s| *s != f.id))
+                .filter(|f| f.survivor.is_some_and(|s| s != f.id))
                 .map(|f| f.id)
                 .collect::<HashSet<_>>()
                 .into_iter()
@@ -217,7 +223,7 @@ impl Graph {
             let visible_losers = visible_ids(tx, &access, Visible::Existence, &losers).await?;
             let mut wanted: HashMap<Key, Option<serde_json::Value>> = HashMap::new();
             for (r, f) in refs.iter().zip(&found) {
-                let Some(id) = f.and_then(|f| survivors.get(&f.id).copied()) else {
+                let Some(id) = f.and_then(|f| f.survivor) else {
                     continue;
                 };
                 if id == from {
@@ -293,12 +299,12 @@ impl Graph {
             }
         }
 
-        let existing = query!(
-            "SELECT id, to_id, anchor_key FROM graph.link \
+        let existing: Vec<Mention> = query_as(
+            "SELECT id, to_id, anchor_key FROM wrapt_api_v1.my_link \
              WHERE from_id = $1 AND kind = 'mentions' AND source = $2",
-            from,
-            source
         )
+        .bind(from)
+        .bind(&source)
         .fetch_all(&mut **tx)
         .await?;
         let have: HashSet<Key> = existing
@@ -306,80 +312,54 @@ impl Graph {
             .map(|l| (l.to_id, l.anchor_key.clone()))
             .collect();
 
-        let mut diff = MentionDiff::default();
         let mut to_add: Vec<&Key> = linkable.difference(&have).collect();
         to_add.sort();
-        for key in to_add {
-            let (to, anchor_key) = key;
-            let anchor = wanted.get(key).cloned().flatten();
-            let created = query_scalar!(
-                "INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor, anchor_key, \
-                 created_by, created_via) VALUES ($1, $2, $3, 'mentions', $4, $5, $6, $7, $8) \
-                 ON CONFLICT DO NOTHING RETURNING id",
-                Uuid::now_v7(),
-                from,
-                to,
-                source,
-                anchor,
-                anchor_key,
-                created_by,
-                created_via,
-            )
-            .fetch_optional(&mut **tx)
-            .await?;
-            if let Some(link_id) = created {
-                diff.added += 1;
-                self.emit(
-                    tx,
-                    GraphEvent::LinkCreated {
-                        link_id,
-                        from,
-                        to: *to,
-                        kind: "mentions".to_owned(),
-                        source: source.clone(),
-                    },
-                )
-                .await?;
-            }
-        }
+        let add: Vec<Value> = to_add
+            .into_iter()
+            .map(|key| {
+                json!({
+                    "to": key.0,
+                    "anchor": wanted.get(key).cloned().flatten(),
+                    "anchor_key": key.1,
+                })
+            })
+            .collect();
         // a viewer never deletes a link to a target they cannot read (content level), so the link
         // set after their save does not depend on refs they cannot see; `Access::System` reads
         // everything and so cleans such links up
         let existing_targets: Vec<Uuid> = existing.iter().map(|l| l.to_id).collect();
         let readable = visible_ids(tx, &access, Visible::Content, &existing_targets).await?;
-        let stale: Vec<&_> = existing
+        // a link is deleted only while it still points where the decision was taken for; one that a
+        // concurrent writer re-pointed or already deleted is left alone and not announced
+        let remove: Vec<Value> = existing
             .iter()
             .filter(|l| {
                 let key = (l.to_id, l.anchor_key.clone());
                 readable.contains(&l.to_id) && !linkable.contains(&key) && !kept.contains(&l.to_id)
             })
+            .map(|l| json!({"id": l.id, "to": l.to_id}))
             .collect();
-        for l in stale {
-            // delete only while the link still points where the decision was taken for; a
-            // link a concurrent writer re-pointed or already deleted is left alone and not
-            // announced
-            let deleted = query_scalar!(
-                "DELETE FROM graph.link WHERE id = $1 AND to_id = $2 RETURNING id",
-                l.id,
-                l.to_id
-            )
-            .fetch_optional(&mut **tx)
-            .await?;
-            if deleted.is_none() {
-                continue;
+        let mut diff = MentionDiff::default();
+        if add.is_empty() && remove.is_empty() {
+            return Ok(diff);
+        }
+        let changes: Vec<LinkChange> =
+            query_as("SELECT op, link_id, to_id FROM wrapt_api_v1.mention_set($1, $2, $3, $4, $5)")
+                .bind(from)
+                .bind(field)
+                .bind(Value::Array(add))
+                .bind(Value::Array(remove))
+                .bind(origin)
+                .fetch_all(&mut **tx)
+                .await?;
+        for change in changes {
+            if change.created() {
+                diff.added += 1;
+            } else {
+                diff.removed += 1;
             }
-            diff.removed += 1;
-            self.emit(
-                tx,
-                GraphEvent::LinkDeleted {
-                    link_id: l.id,
-                    from,
-                    to: l.to_id,
-                    kind: "mentions".to_owned(),
-                    source: source.clone(),
-                },
-            )
-            .await?;
+            self.emit(tx, change.event(from, "mentions", &source))
+                .await?;
         }
         Ok(diff)
     }
@@ -422,68 +402,42 @@ impl Graph {
         users: &[UserId],
     ) -> Result<UserMentionDiff, GraphError> {
         validate_field(field)?;
-        let row = lock_entity(tx, entity, Lock::Update)
+        let row = read_entity(tx, entity, Lock::Update)
             .await?
             .ok_or(GraphError::NotFound)?;
-        if matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
+        let state = row.state()?;
+        if !IN_USE.contains(&state) {
             return Err(GraphError::InvalidState(format!(
                 "entity {entity} is {}",
-                row.state.as_str()
+                state.as_str()
             )));
         }
-        let want: HashSet<Uuid> = users.iter().map(UserId::as_uuid).collect();
-        let have: HashSet<Uuid> = query_scalar!(
-            "SELECT user_id FROM graph.user_mention WHERE entity_id = $1 AND field = $2",
-            entity,
-            field
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .collect();
-        let mut added: Vec<Uuid> = want.difference(&have).copied().collect();
-        let mut removed: Vec<Uuid> = have.difference(&want).copied().collect();
-        added.sort_unstable();
-        removed.sort_unstable();
-        if !added.is_empty() {
-            query!(
-                "INSERT INTO graph.user_mention (entity_id, user_id, field) \
-                 SELECT $1, u, $2 FROM unnest($3::uuid[]) AS u ON CONFLICT DO NOTHING",
-                entity,
-                field,
-                &added
-            )
-            .execute(&mut **tx)
-            .await?;
-        }
-        if !removed.is_empty() {
-            query!(
-                "DELETE FROM graph.user_mention \
-                 WHERE entity_id = $1 AND field = $2 AND user_id = ANY($3)",
-                entity,
-                field,
-                &removed
-            )
-            .execute(&mut **tx)
-            .await?;
-        }
-        for user in &added {
+        let users: Vec<Uuid> = users.iter().map(UserId::as_uuid).collect();
+        let changes: Vec<(String, Uuid)> =
+            query_as("SELECT op, user_id FROM wrapt_api_v1.user_mention_set($1, $2, $3, $4)")
+                .bind(entity)
+                .bind(field)
+                .bind(&users)
+                .bind(self.origin_if_told(tx)?)
+                .fetch_all(&mut **tx)
+                .await?;
+        let mut diff = UserMentionDiff::default();
+        for (op, user_id) in changes {
+            if op != "added" {
+                diff.removed.push(UserId::from_uuid(user_id));
+                continue;
+            }
+            diff.added.push(UserId::from_uuid(user_id));
             self.emit(
                 tx,
                 GraphEvent::UserMentioned {
                     entity_id: entity,
-                    user_id: *user,
+                    user_id,
                     field: field.to_owned(),
                 },
             )
             .await?;
         }
-        Ok(UserMentionDiff {
-            added: added.into_iter().map(UserId::from_uuid).collect(),
-            removed: removed.into_iter().map(UserId::from_uuid).collect(),
-        })
+        Ok(diff)
     }
 }
