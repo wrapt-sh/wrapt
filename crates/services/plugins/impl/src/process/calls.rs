@@ -33,6 +33,8 @@ use crate::service_tier::tools::required_of;
 
 /// How long a call waits for a program that is starting or being updated.
 const PATIENCE: Duration = Duration::from_secs(3);
+/// How long a second try of an event may take, with the pauses between its attempts.
+const RETRY: Duration = Duration::from_secs(60);
 /// How long one privacy operation may take.
 const PRIVACY: Duration = Duration::from_secs(120);
 
@@ -102,6 +104,44 @@ impl Programs {
                     .is_some_and(|p| p.paths.iter().any(|owned| owns(owned, path)))
             })
             .cloned()
+    }
+
+    /// The enabled plugin whose program has the event consumer `name`.
+    #[must_use]
+    pub fn consumer_owner(&self, name: &str) -> Option<String> {
+        self.offers()
+            .iter()
+            .find(|offer| offer.enabled && offer.describe.consumers.iter().any(|c| c.name == name))
+            .map(|offer| offer.id.clone())
+    }
+
+    /// Lets `consumer` of plugin `id` try an event again that it has set aside. `None` when it
+    /// was settled meanwhile.
+    ///
+    /// # Errors
+    /// When the program gives no answer.
+    pub async fn retry_event(
+        &self,
+        cx: &Ctx,
+        id: &str,
+        consumer: &str,
+        event: uuid::Uuid,
+    ) -> Result<Option<bool>, CallError> {
+        let live = self.running(id).await?;
+        let caller = self.seal(&live, &Caller::of(cx));
+        let input = wire::RetryEvent {
+            consumer: consumer.to_owned(),
+            id: event,
+        };
+        let answer: wire::Retried = live
+            .link
+            .json(
+                Call::post(&format!("{PLUGIN}/consumers/retry"), &input)
+                    .caller(Some(&caller))
+                    .timeout(RETRY),
+            )
+            .await?;
+        Ok(answer.resolved)
     }
 
     async fn running(&self, id: &str) -> Result<Arc<Live>, CallError> {

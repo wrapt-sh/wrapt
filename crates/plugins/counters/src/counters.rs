@@ -81,7 +81,7 @@ pub(crate) struct Counter {
 pub(crate) enum CountersError {
     #[error("you may not do this")]
     Forbidden,
-    #[error("there is no such counter")]
+    #[error("there is no such counter or project")]
     NotFound,
     #[error(transparent)]
     Db(#[from] DbError),
@@ -95,7 +95,12 @@ pub(crate) enum CountersError {
 
 impl From<sqlx::Error> for CountersError {
     fn from(error: sqlx::Error) -> Self {
-        Self::Db(DbError::from_sqlx(error))
+        let error = DbError::from_sqlx(error);
+        // A foreign key that points at nothing.
+        if error.sqlstate() == Some("23503") {
+            return Self::NotFound;
+        }
+        Self::Db(error)
     }
 }
 

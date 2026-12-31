@@ -654,6 +654,30 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 **Testing against a fake plugin.** Do not use a real service in tests. Run a small loopback HTTP server that serves `health`, `mcp` and `webhooks`, verifies signatures with `verify_signature`, records every request and can fail on demand; `crates/services/plugins/impl/tests/support/fake_service.rs` is the reference (it can return a chosen status, delay, redirect or oversized body). Loopback is allowed in tests for the approved endpoint only. Test that a bad signature is rejected, that a duplicate `Workplace-Delivery-Id` is idempotent, that a 500 is retried and a 400 is not, and that your tools refuse input outside their schema.
 
+## 26. Writing a plugin that is a program of its own (tier `process`)
+
+`crates/plugins/counters` is the example: one table, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, and its privacy work. Copy it.
+
+**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
+
+**The package** is a folder:
+
+| Path | What |
+|---|---|
+| `wrapt-plugin.json` | The manifest. An administrator approves its `permissions`; a program that offers more than they say is not started |
+| `bin/<process.program>` | The program |
+| `web/` | The built screens, if there are any |
+| `migrations/<14 digits>_<name>.sql` | Your schema. Its name is the plugin's id with `-` as `_` |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | Required |
+
+`wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform.
+
+**The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there.
+
+**Going back.** `database.oldest_program` is the oldest version of your program that works on this version's tables. When an update fails and the old version is not older than that, it starts again on the new tables. Otherwise Wrapt first restores the data from before the update. Raise it only when you must: what people wrote is safe in both cases, but a restore takes time.
+
+**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
+
 ## Checklist (keyed to the conformance gate)
 
 The gate covers a subset of this list (see the "As built" note in ADR-0010); the rest is checked in review.

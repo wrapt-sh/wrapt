@@ -32,7 +32,8 @@ path = "src/lib.rs"
 wrapt-core = { path = "../../platform/core" }
 wrapt-console-api = { path = "../../services/console/api" }
 wrapt-relocation-api = { path = "../../services/relocation/api" }
-wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+# `sql`: `wrapt plugin pack` reads the migrations of a package.
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk", features = ["sql"] }
 wrapt-runner-sdk = { path = "../../../sdks/runner-sdk" }
 wrapt-lima = { path = "../../sandbox/lima" }
 clap.workspace = true

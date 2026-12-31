@@ -249,15 +249,16 @@ pub enum ToolAnswer {
 pub struct RetryEvent {
     /// The consumer that set the event aside.
     pub consumer: String,
-    /// The position of the event.
-    pub feed_seq: i64,
+    /// Which one of the events it set aside.
+    pub id: uuid::Uuid,
 }
 
 /// The answer of `consumers/retry`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Retried {
-    /// Whether the handler accepted the event now.
-    pub resolved: bool,
+    /// Whether the handler accepted the event now; `None` when somebody else settled it
+    /// meanwhile or the plugin is stopping.
+    pub resolved: Option<bool>,
 }
 
 /// The input of `actor/resolve`: who a piece of work without a request acts for.

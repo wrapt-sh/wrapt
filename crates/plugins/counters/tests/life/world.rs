@@ -1,0 +1,631 @@
+//! A server with an empty plugin store, a marketplace on disk, an administrator (Maya) and a
+//! member (Tom).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use reqwest::Method;
+use serde_json::{Value, json};
+use sqlx::{AssertSqlSafe, Connection as _, PgConnection};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+use wrapt_app::config::AppConfig;
+use wrapt_app::{App, Overrides, ProcessRole, build_with};
+use wrapt_config::Loader;
+use wrapt_identity::{FIXTURE_PEOPLE, SignInMethod, StartSession};
+use wrapt_plugin_sdk::manifest::Options;
+use wrapt_plugin_sdk::package;
+use wrapt_testkit::TestDb;
+
+use crate::market::{Fixture, IndexOpts};
+
+pub(crate) const MARKET: &str = "example-market";
+pub(crate) const ID: &str = "counters";
+const ORIGIN: &str = "http://localhost:5173";
+/// The roles of a plugin belong to the whole database server, so these tests take turns.
+const TURN: i64 = 0x0043_4f55_4e54;
+
+/// How long something that happens a moment later may take on a busy computer.
+const PATIENCE: Duration = Duration::from_secs(90);
+
+pub(crate) struct World {
+    pub market: Fixture,
+    pub store: TempDir,
+    pub test: TestDb,
+    packages: TempDir,
+    entries: Vec<Value>,
+    files: Arc<wrapt_files::store::memory::MemoryStore>,
+    server: Option<Server>,
+    _turn: PgConnection,
+}
+
+pub(crate) struct Server {
+    pub app: Arc<App>,
+    stop: CancellationToken,
+    done: tokio::task::JoinHandle<Result<(), String>>,
+    base: String,
+    people: [SignedIn; 2],
+}
+
+/// A person's session in the browser.
+#[derive(Default)]
+struct SignedIn {
+    cookie: String,
+    csrf: String,
+}
+
+/// Who makes a request.
+#[derive(Clone, Copy)]
+pub(crate) enum Who {
+    /// The administrator.
+    Maya,
+    /// A member.
+    Tom,
+}
+
+impl Server {
+    /// `None` when nobody answers.
+    async fn request(
+        &self,
+        who: Who,
+        method: Method,
+        path: &str,
+        body: &Value,
+        key: &str,
+    ) -> Option<(u16, Value)> {
+        assert!(!self.done.is_finished(), "the server stopped");
+        let person = &self.people[who as usize];
+        let mut request = reqwest::Client::new()
+            .request(method.clone(), format!("{}{path}", self.base))
+            .header("cookie", &person.cookie);
+        if method != Method::GET {
+            request = request
+                .header("origin", ORIGIN)
+                .header("x-csrf-token", &person.csrf)
+                .header("idempotency-key", key)
+                .json(body);
+        }
+        let answer = request.send().await.ok()?;
+        let status = answer.status().as_u16();
+        Some((status, answer.json().await.unwrap_or(Value::Null)))
+    }
+
+    pub(crate) async fn stop(self) {
+        self.stop.cancel();
+        self.done.await.unwrap().unwrap();
+        // The last holder of the pools.
+        assert!(Arc::into_inner(self.app).is_some());
+    }
+}
+
+/// What a version of the example looks like. The package in the repository is the first one.
+pub(crate) struct Version<'a> {
+    pub number: &'a str,
+    /// The oldest version that runs on this version's tables.
+    pub oldest: &'a str,
+    /// One more migration.
+    pub migration: Option<&'a str>,
+    /// A program of its own instead of the real one, as a shell script.
+    pub script: Option<&'a str>,
+    /// Changes the manifest.
+    pub manifest: fn(&mut Value),
+}
+
+impl Default for Version<'_> {
+    fn default() -> Self {
+        Self {
+            number: "1.0.0",
+            oldest: "1.0.0",
+            migration: None,
+            script: None,
+            manifest: |_| {},
+        }
+    }
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
+impl World {
+    /// A server with the marketplace, which has nothing in it yet.
+    pub(crate) async fn new() -> Self {
+        let test = TestDb::new().await.expect("a test database");
+        let mut turn = PgConnection::connect_with(&test.connect_options().database("postgres"))
+            .await
+            .unwrap();
+        sqlx::query("SELECT pg_advisory_lock($1)")
+            .bind(TURN)
+            .execute(&mut turn)
+            .await
+            .unwrap();
+        for statement in wrapt_app::migrate::platform_grant_statements() {
+            sqlx::raw_sql(AssertSqlSafe(statement))
+                .execute(test.admin())
+                .await
+                .unwrap();
+        }
+        let mut world = Self {
+            market: Fixture::new(),
+            store: tempfile::tempdir().unwrap(),
+            test,
+            packages: tempfile::tempdir().unwrap(),
+            entries: Vec::new(),
+            files: Arc::new(wrapt_files::store::memory::MemoryStore::new()),
+            server: None,
+            _turn: turn,
+        };
+        let store = world.store.path().to_str().unwrap().to_owned();
+        for (key, value) in [
+            ("plugins.allow_local_sources", json!(true)),
+            ("plugins.store_dir", json!(store)),
+        ] {
+            sqlx::query(
+                "INSERT INTO settings.value (key, value, version, updated_by, updated_at) \
+                 VALUES ($1, $2, 1, $3, now())",
+            )
+            .bind(key)
+            .bind(value)
+            .bind(json!({"type": "user", "user_id": FIXTURE_PEOPLE[0].id}))
+            .execute(world.test.admin())
+            .await
+            .unwrap();
+        }
+        world.server = Some(world.serve(true).await);
+        world
+    }
+
+    async fn build(&self, listen: &str) -> App {
+        let mut env = HashMap::from([
+            ("WRAPT__DB__URL".to_owned(), self.test.url_with_password()),
+            ("WRAPT__SERVER__LISTEN".to_owned(), listen.to_owned()),
+        ]);
+        if let Ok(tools) = std::env::var("WRAPT_TEST_PG_BIN") {
+            env.insert("WRAPT__RELOCATION__PG_BIN_DIR".to_owned(), tools);
+        }
+        let config = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../config");
+        let config = AppConfig::load(&Loader::new().dir(config).environment(env)).unwrap();
+        // The rights of a real server: its role, not the owner of the database.
+        let pool = wrapt_db::Db::pool_options(20, Duration::from_secs(20))
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::raw_sql("SET SESSION AUTHORIZATION harness_app")
+                        .execute(conn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .connect_lazy_with(self.test.connect_options());
+        let db = wrapt_db::Db::from_pool(pool, self.test.db().statement_timeout());
+        Box::pin(build_with(
+            config,
+            ProcessRole::Server,
+            Overrides {
+                db: Some(db),
+                files: Some((
+                    self.files.clone(),
+                    wrapt_files::FilesConfig::new("wrapt-test"),
+                )),
+                ..Overrides::default()
+            },
+        ))
+        .await
+        .unwrap()
+    }
+
+    /// Starts a server, as `wrapt-server serve --with-worker` does.
+    pub(crate) async fn serve(&self, first: bool) -> Server {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = free.local_addr().unwrap().to_string();
+        drop(free);
+        let app = Arc::new(self.build(&address).await);
+        if first {
+            let cx = wrapt_core::Ctx::system("test", app.platform.clock.clone());
+            let db = self.test.db();
+            app.jobs
+                .sync(db, &cx, wrapt_jobs::Generation(1))
+                .await
+                .unwrap();
+            app.platform.graph.sync_registry(db, &cx).await.unwrap();
+            app.platform
+                .identity
+                .load_fixture_people(&FIXTURE_PEOPLE)
+                .await
+                .unwrap();
+        }
+        let stop = CancellationToken::new();
+        let done = tokio::spawn({
+            let (app, stop) = (app.clone(), stop.clone());
+            async move { Box::pin(wrapt_app::cli::serve(&app, true, stop)).await }
+        });
+        let mut server = Server {
+            app,
+            stop,
+            done,
+            base: format!("http://{address}/api/v1"),
+            people: Default::default(),
+        };
+        for who in [Who::Maya, Who::Tom] {
+            let session = server
+                .app
+                .platform
+                .identity
+                .start_session(StartSession::new(
+                    FIXTURE_PEOPLE[who as usize].id,
+                    SignInMethod::Password,
+                ))
+                .await
+                .unwrap();
+            server.people[who as usize].cookie =
+                session.set_cookie.split(';').next().unwrap().to_owned();
+            let me = self
+                .until("the server answers", async || {
+                    let (status, body) = server
+                        .request(who, Method::GET, "/bootstrap", &Value::Null, "")
+                        .await?;
+                    (status == 200).then_some(body)
+                })
+                .await;
+            server.people[who as usize].csrf =
+                me["csrf_token"].as_str().expect("a CSRF token").to_owned();
+        }
+        server
+    }
+
+    /// Stops the server and starts it again on the same database and store.
+    pub(crate) async fn restart(&mut self) {
+        self.server.take().unwrap().stop().await;
+        self.server = Some(self.serve(false).await);
+    }
+
+    /// Stops the server and lets `next` take its place.
+    pub(crate) async fn hand_over_to(&mut self, next: Server) {
+        self.server.take().unwrap().stop().await;
+        self.server = Some(next);
+    }
+
+    /// The address of `path` outside the REST routes.
+    pub(crate) fn url(&self, path: &str) -> String {
+        let base = &self.server.as_ref().unwrap().base;
+        format!("{}{path}", base.trim_end_matches("/api/v1"))
+    }
+
+    pub(crate) fn app(&self) -> &App {
+        &self.server.as_ref().unwrap().app
+    }
+
+    /// A request as the administrator.
+    pub(crate) async fn call(&self, method: Method, path: &str, body: Value) -> (u16, Value) {
+        self.call_as(Who::Maya, method, path, body).await
+    }
+
+    pub(crate) async fn call_as(
+        &self,
+        who: Who,
+        method: Method,
+        path: &str,
+        body: Value,
+    ) -> (u16, Value) {
+        let key = uuid::Uuid::now_v7().to_string();
+        self.call_with_key(who, method, path, body, &key).await
+    }
+
+    pub(crate) async fn call_with_key(
+        &self,
+        who: Who,
+        method: Method,
+        path: &str,
+        body: Value,
+        key: &str,
+    ) -> (u16, Value) {
+        let server = self.server.as_ref().unwrap();
+        server
+            .request(who, method, path, &body, key)
+            .await
+            .expect("the server answers")
+    }
+
+    pub(crate) async fn get(&self, path: &str) -> Value {
+        let (status, body) = self.call(Method::GET, path, Value::Null).await;
+        assert_eq!(status, 200, "GET {path}: {body}");
+        body
+    }
+
+    pub(crate) async fn post(&self, path: &str, body: Value) -> Value {
+        let (status, answer) = self.call(Method::POST, path, body).await;
+        assert!(
+            (200..300).contains(&status),
+            "POST {path}: {status} {answer}\n{}",
+            self.log()
+        );
+        answer
+    }
+
+    /// Waits for something that happens a moment later.
+    pub(crate) async fn until<T>(&self, what: &str, look: impl AsyncFn() -> Option<T>) -> T {
+        let started = std::time::Instant::now();
+        loop {
+            if let Some(found) = look().await {
+                return found;
+            }
+            if started.elapsed() > PATIENCE {
+                panic!("not in time: {what}. The plugin's log:\n{}", self.log());
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    // ------------------------------------------------------------ the marketplace
+
+    /// The folder of a version, before it is packed.
+    pub(crate) fn folder(&self, version: &Version<'_>) -> PathBuf {
+        let dir = self
+            .packages
+            .path()
+            .join(format!("source-{}", version.number));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy_folder(&Path::new(env!("CARGO_MANIFEST_DIR")).join("package"), &dir);
+        let path = dir.join("wrapt-plugin.json");
+        let mut manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        manifest["plugin"]["version"] = json!(version.number);
+        manifest["database"]["oldest_program"] = json!(version.oldest);
+        (version.manifest)(&mut manifest);
+        std::fs::write(&path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+        if let Some(sql) = version.migration {
+            std::fs::write(dir.join("migrations/20261231130000_more.sql"), sql).unwrap();
+        }
+        // The program itself is large. The packages of the tests hold a script that becomes it.
+        let real = format!("exec '{}'", env!("CARGO_BIN_EXE_wrapt-plugin-counters"));
+        let script = version.script.unwrap_or(&real);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(
+            dir.join("bin/wrapt-plugin-counters"),
+            format!("#!/bin/sh\n{script}\n"),
+        )
+        .unwrap();
+        dir
+    }
+
+    /// Packs a version and gives its entry for the index.
+    pub(crate) fn pack(&self, version: &Version<'_>) -> Value {
+        let platform = wrapt_plugin_sdk::process::platform().expect("a platform with packages");
+        let packed = package::pack(
+            &self.folder(version),
+            platform,
+            self.packages.path(),
+            &Options { first_party: false },
+        )
+        .unwrap();
+        let manifest =
+            package::read_manifest(&packed.path, &Options { first_party: false }).unwrap();
+        json!({
+            "version": version.number,
+            "commit": "0123456789abcdef0123456789abcdef01234567",
+            "compat": {
+                "wrapt": manifest.compat.wrapt.to_string(),
+                "plugin_api": "1",
+            },
+            "archives": [{
+                "platform": platform,
+                "url": format!("file://{}", packed.path.display()),
+                "sha256": packed.sha256,
+            }],
+        })
+    }
+
+    /// Adds entries to the index, signs it and lets the server read it again.
+    pub(crate) async fn publish(&mut self, versions: &[Version<'_>]) {
+        for version in versions {
+            self.entries.push(self.pack(version));
+        }
+        self.publish_index(&IndexOpts::signed(MARKET, &self.market.key));
+        self.read_index().await;
+    }
+
+    /// Replaces what the index says.
+    pub(crate) async fn publish_entries(&mut self, entries: Vec<Value>) {
+        self.entries = entries;
+        self.publish_index(&IndexOpts::signed(MARKET, &self.market.key));
+        self.read_index().await;
+    }
+
+    pub(crate) fn publish_index(&self, options: &IndexOpts) {
+        let plugin = json!({
+            "id": ID,
+            "repository": self.market.plugin_url(),
+            "kind": "module",
+            "tier": "process",
+            "license": "Apache-2.0",
+            "prefixes": ["CNT"],
+            "versions": self.entries,
+        });
+        self.market.publish(options, vec![plugin]);
+    }
+
+    async fn read_index(&self) {
+        let known = self.get("/marketplaces").await;
+        let known = known.to_string().contains(MARKET);
+        if known {
+            self.post(&format!("/marketplaces/{MARKET}:refresh"), json!({}))
+                .await;
+        } else {
+            self.post(
+                "/marketplaces",
+                json!({
+                    "url": self.market.market_url(),
+                    "approved_fingerprints": [self.market.key.fingerprint],
+                }),
+            )
+            .await;
+        }
+    }
+
+    // ------------------------------------------------------------ the plugin
+
+    pub(crate) async fn plan(&self, version: &str) -> (u16, Value) {
+        self.call(
+            Method::POST,
+            "/plugins:plan",
+            json!({"marketplace": MARKET, "id": ID, "version": version}),
+        )
+        .await
+    }
+
+    /// Installs a version with what its plan asks for approved.
+    pub(crate) async fn install(&self, version: &str) -> (u16, Value) {
+        let (status, plan) = self.plan(version).await;
+        assert_eq!(status, 200, "{plan}");
+        self.call(
+            Method::POST,
+            "/plugins:install",
+            json!({
+                "marketplace": MARKET, "id": ID, "version": version,
+                "approve": plan["plan_digest"],
+            }),
+        )
+        .await
+    }
+
+    /// Installs the example as it is in the repository.
+    pub(crate) async fn with_counters() -> Self {
+        let mut world = Self::new().await;
+        world.publish(&[Version::default()]).await;
+        let (status, body) = world.install("1.0.0").await;
+        assert_eq!(status, 200, "{body}\n{}", world.log());
+        world
+    }
+
+    pub(crate) async fn update(&self, version: &str) -> (u16, Value) {
+        let (status, plan) = self.plan(version).await;
+        assert_eq!(status, 200, "{plan}");
+        self.call(
+            Method::POST,
+            &format!("/plugins/{ID}:upgrade"),
+            json!({"version": version, "approve": plan["plan_digest"]}),
+        )
+        .await
+    }
+
+    pub(crate) async fn plugin(&self) -> Value {
+        self.get(&format!("/plugins/{ID}")).await
+    }
+
+    /// Waits until the program runs again and gives its process id.
+    pub(crate) async fn running(&self) -> u32 {
+        self.until("the program runs", async || {
+            let plugin = self.plugin().await;
+            (plugin["program"]["state"] == "running").then_some(())
+        })
+        .await;
+        self.pid().expect("a process")
+    }
+
+    /// The process id of the plugin's program.
+    pub(crate) fn pid(&self) -> Option<u32> {
+        let pids = self.pids();
+        assert!(pids.len() < 2, "more than one program: {pids:?}");
+        pids.first().copied()
+    }
+
+    /// Every program of the plugin that this test's servers started.
+    pub(crate) fn pids(&self) -> Vec<u32> {
+        let mine = std::process::id().to_string();
+        let out = std::process::Command::new("pgrep")
+            .args(["-P", &mine, "-f", "wrapt-plugin-counters"])
+            .output()
+            .unwrap();
+        let out = String::from_utf8(out.stdout).unwrap();
+        out.lines().map(|line| line.parse().unwrap()).collect()
+    }
+
+    /// Ends the program without a word, as a crash does.
+    pub(crate) fn kill(&self) -> u32 {
+        let pid = self.pid().expect("a running program");
+        let done = std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(done.success());
+        pid
+    }
+
+    /// Lets the lease of what the ended program was working on run out. A real one takes two
+    /// minutes.
+    pub(crate) async fn leases_run_out(&self) {
+        sqlx::query(
+            "UPDATE jobs.job SET lease_until = now() - interval '1 second' \
+             WHERE state = 'running' AND kind LIKE 'counters.%'",
+        )
+        .execute(self.test.admin())
+        .await
+        .unwrap();
+    }
+
+    /// Whether `sql` gives true.
+    pub(crate) async fn is(&self, sql: &str) -> bool {
+        self.one(sql).await
+    }
+
+    pub(crate) fn log(&self) -> String {
+        std::fs::read_to_string(
+            self.store
+                .path()
+                .join("programs")
+                .join(ID)
+                .join("program.log"),
+        )
+        .unwrap_or_default()
+    }
+
+    pub(crate) async fn create(&self, name: &str) -> String {
+        let counter = self
+            .post("/counters", json!({"name": name, "project_id": null}))
+            .await;
+        counter["key"].as_str().unwrap().to_owned()
+    }
+
+    pub(crate) async fn add(&self, key: &str, amount: i64) {
+        self.post(&format!("/counters/{key}:add"), json!({"amount": amount}))
+            .await;
+    }
+
+    /// The number of a counter, `None` while it is not there.
+    pub(crate) async fn value(&self, key: &str) -> Option<i64> {
+        let (status, body) = self.call(Method::GET, "/counters", Value::Null).await;
+        if status != 200 {
+            return None;
+        }
+        body["items"].as_array()?.iter().find(|c| c["key"] == key)?["value"].as_i64()
+    }
+
+    pub(crate) async fn reaches(&self, key: &str, value: i64) {
+        self.until(&format!("{key} is {value}"), async || {
+            (self.value(key).await == Some(value)).then_some(())
+        })
+        .await;
+    }
+
+    /// One value from the database, as its owner.
+    pub(crate) async fn one<T>(&self, sql: &str) -> T
+    where
+        T: Send + Unpin + 'static,
+        (T,): for<'r> sqlx::FromRow<'r, sqlx::postgres::PgRow>,
+    {
+        sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+            .fetch_one(self.test.admin())
+            .await
+            .unwrap()
+    }
+}

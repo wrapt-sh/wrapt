@@ -15,11 +15,11 @@ use serde::{Deserialize, Serialize};
 use tower::ServiceExt as _;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
-use wrapt_events::Events;
+use wrapt_events::{Events, EventsError};
 use wrapt_http::{Authentication, HttpApp};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
-use wrapt_plugin_link::wire::{self, Describe, Health, ToolAnswer};
+use wrapt_plugin_link::wire::{self, Describe, Health, Retried, RetryEvent, ToolAnswer};
 use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler};
@@ -59,7 +59,8 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .route("/privacy/export", post(privacy))
         .route("/privacy/erase", post(privacy))
         .route("/privacy/expire", post(privacy))
-        .route("/purge/run", post(purge));
+        .route("/purge/run", post(purge))
+        .route("/consumers/retry", post(retry));
     Router::new()
         .nest(wire::PLUGIN, own)
         .fallback(public)
@@ -322,6 +323,39 @@ async fn purge(State(plugin): Plugin, who: CallerOf) -> Result<Response, Refused
             Err(why) => refuse(StatusCode::SERVICE_UNAVAILABLE, "purge_failed", &why),
         },
     })
+}
+
+/// An administrator tries an event again that a consumer has set aside.
+async fn retry(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Response, Refused> {
+    let cx = context(&who, &plugin.host.clock)?;
+    let input: RetryEvent = input(&body)?;
+    let _busy = match plugin.gate.enter(Work::Write) {
+        Ok(busy) => busy,
+        Err(mode) => return Ok(unavailable(mode)),
+    };
+    let tried = wrapt_events::consumers::retry_parked(
+        &plugin.consuming,
+        &plugin.host.db,
+        &cx,
+        &input.consumer,
+        input.id,
+    );
+    match tried.await {
+        Ok(resolved) => Ok(Json(Retried { resolved }).into_response()),
+        Err(EventsError::UnknownConsumer(_)) => Err(Refused(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "There is no such consumer.".to_owned(),
+        )),
+        Err(error) => {
+            tracing::error!(%error, consumer = input.consumer, "a second try did not run");
+            Err(Refused(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "service_unavailable",
+                "The event could not be tried again now.".to_owned(),
+            ))
+        }
+    }
 }
 
 /// A public route, forwarded by Wrapt after its own checks.

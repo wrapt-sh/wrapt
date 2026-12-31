@@ -1,8 +1,11 @@
-//! `wrapt plugin list|plan|install|upgrade|remove|content|service`: installed plugins and marketplace
-//! installs over REST (ADR-0115 sections 4 and 5), the registered content of a content plugin
-//! (PL6), and the service tier of a plugin that runs as its own service (PL8): credentials,
-//! health, webhook deliveries, retries and a tool refresh. Nothing installs without the digest
-//! of the plan you read.
+//! `wrapt plugin list|plan|install|update|remove|purge|log|content|service|pack`: installed plugins
+//! and marketplace installs over REST (ADR-0115 sections 4 and 5), the registered content of a
+//! content plugin (PL6), and the service tier of a plugin that runs as its own service (PL8):
+//! credentials, health, webhook deliveries, retries and a tool refresh. Nothing installs without
+//! the digest of the plan you read.
+//!
+//! `pack` is for the author of a plugin and needs no server. It is here and not in a tool of this
+//! repository, because an author has the `wrapt` command and not our source code.
 
 use clap::{Args, Subcommand};
 use reqwest::Method;
@@ -21,15 +24,22 @@ pub enum Plugin {
     Plan(PlanArgs),
     /// Install a plugin from a marketplace; without `--approve` it only shows the plan.
     Install(InstallArgs),
-    /// Upgrade an installed plugin; without a valid `--approve` it shows the plan.
+    /// Update an installed plugin; without a valid `--approve` it shows the plan.
+    #[command(name = "update", alias = "upgrade")]
     Upgrade(UpgradeArgs),
     /// Remove a plugin (its data is kept).
     Remove(RemoveArgs),
+    /// Delete the data of a removed plugin for good; without `--confirm` it shows what goes.
+    Purge(PurgeArgs),
+    /// Show the last lines a plugin's program wrote (administrators).
+    Log(LogArgs),
     /// Show the registered content of a content plugin: pieces, shadowed, dropped, unmet.
     Content(RemoveArgs),
     /// A service plugin: credentials, health, webhook deliveries and tools (administrators).
     #[command(subcommand)]
     Service(ServiceCommand),
+    /// For authors: check a plugin's folder and write its package for one platform.
+    Pack(PackArgs),
 }
 
 /// `wrapt plugin service ...`: the service tier of one plugin (PL8).
@@ -121,11 +131,74 @@ pub struct RemoveArgs {
     pub id: String,
 }
 
+/// `purge`.
+#[derive(Debug, Args)]
+pub struct PurgeArgs {
+    /// The plugin id.
+    pub id: String,
+    /// The plugin id again. What is deleted cannot be brought back.
+    #[arg(long, value_name = "ID")]
+    pub confirm: Option<String>,
+}
+
+/// `log`.
+#[derive(Debug, Args)]
+pub struct LogArgs {
+    /// The plugin id.
+    pub id: String,
+    /// How many lines.
+    #[arg(long, value_name = "N", default_value_t = 200)]
+    pub lines: u32,
+}
+
+/// `pack`.
+#[derive(Debug, Args)]
+pub struct PackArgs {
+    /// The folder with `wrapt-plugin.json`, `bin/`, `web/`, `migrations/`, `LICENSE` and
+    /// `THIRD_PARTY_NOTICES.md`.
+    #[arg(value_name = "FOLDER")]
+    pub folder: std::path::PathBuf,
+    /// The platform `bin/` was built for, such as `x86_64-unknown-linux-gnu`; this computer's by default.
+    #[arg(long, value_name = "PLATFORM")]
+    pub platform: Option<String>,
+    /// Where the package goes.
+    #[arg(long, value_name = "FOLDER", default_value = ".")]
+    pub out: std::path::PathBuf,
+}
+
+/// Checks and packs. The answer has what the marketplace index says about the archive.
+pub(crate) fn pack(args: &PackArgs) -> Result<Value, CliError> {
+    use wrapt_plugin_sdk::{manifest::Options, package, process};
+    let platform = args
+        .platform
+        .as_deref()
+        .or(process::platform())
+        .ok_or_else(|| {
+            CliError::usage(format!(
+                "name the platform with --platform: {}",
+                process::PLATFORMS.join(", ")
+            ))
+        })?;
+    let packed = package::pack(
+        &args.folder,
+        platform,
+        &args.out,
+        &Options { first_party: false },
+    )
+    .map_err(|problems| CliError::usage(format!("nothing was packed:\n{}", problems.join("\n"))))?;
+    Ok(json!({
+        "platform": packed.platform,
+        "path": packed.path,
+        "sha256": packed.sha256,
+    }))
+}
+
 const LIST: Shape = Shape::Columns(&[
     ("ID", "id"),
     ("NAME", "name"),
     ("VERSION", "version"),
     ("STATE", "state"),
+    ("PROGRAM", "program.state"),
     ("TIER", "tier"),
     ("MARKETPLACE", "marketplace"),
 ]);
@@ -302,7 +375,7 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
                         && let Some(digest) = e.body["details"]["plan_digest"].as_str()
                     {
                         e.body["hint"] = Value::from(format!(
-                            "Review the plan, then run: wrapt plugin upgrade {} --approve {digest}",
+                            "Review the plan, then run: wrapt plugin update {} --approve {digest}",
                             a.plugin
                         ));
                     }
@@ -318,6 +391,43 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
                 .await?;
             Ok((Shape::Plain, value))
         }
+        Plugin::Purge(a) => {
+            let id = enc(&a.id);
+            let Some(confirm) = &a.confirm else {
+                let path = format!("/api/v1/plugins/{id}/purge-preview");
+                let preview = client.api(&Method::GET, &path, &[], None).await?;
+                let mut error = CliError::with_exit(
+                    6,
+                    "conflict",
+                    "read what goes first: nothing was deleted",
+                    Some(&format!(
+                        "Then run: wrapt plugin purge {0} --confirm {0}",
+                        a.id
+                    )),
+                );
+                error.body["preview"] = preview;
+                return Err(error);
+            };
+            let path = format!("/api/v1/plugins/{id}:purge");
+            let body = json!({ "confirm": confirm });
+            let value = client
+                .api(&Method::POST, &path, &post_headers()?, Some(&body))
+                .await?;
+            Ok((Shape::Plain, value))
+        }
+        Plugin::Log(a) => {
+            let path = format!("/api/v1/plugins/{}/log?lines={}", enc(&a.id), a.lines);
+            let mut value = client.api(&Method::GET, &path, &[], None).await?;
+            let text: Vec<&str> = value["lines"]
+                .as_array()
+                .map(|lines| lines.iter().filter_map(Value::as_str).collect())
+                .unwrap_or_default();
+            let text = text.join("\n");
+            value["text"] = Value::from(text);
+            Ok((Shape::Text("text"), value))
+        }
+        // It runs before a server is looked for.
+        Plugin::Pack(_) => Err(CliError::failure("not a remote command")),
         Plugin::Content(a) => {
             let path = format!("/api/v1/plugins/{}/content", a.id);
             Ok((

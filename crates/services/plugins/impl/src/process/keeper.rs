@@ -16,7 +16,7 @@ use wrapt_db::lease::{AdvisoryKey, CompatLock};
 use wrapt_plugin_link::{Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
-use super::area::{self, Area, Problem};
+use super::area::{self, Problem};
 use super::program::{Launch, Program};
 use super::repo::{self as rows, Step};
 use super::store::Folder;
@@ -491,7 +491,7 @@ impl Programs {
         let folder = self.folder(id);
         let database = {
             let mut conn = area::admin(&deps.migrator_url).await?;
-            Area::of(&manifest.plugin.id)
+            self.area(&manifest.plugin.id)
                 .open(&mut conn, &deps.migrator_url)
                 .await?
         };
@@ -556,7 +556,7 @@ impl Programs {
     async fn write_rights(&self, manifest: &Manifest, program: &Program) -> Result<(), Problem> {
         use sqlx::Connection as _;
         let doing = |e: sqlx::Error| format!("writing the plugin's rights failed: {e}");
-        let area = Area::of(&manifest.plugin.id);
+        let area = self.area(&manifest.plugin.id);
         let mut conn = area::admin(&self.0.deps.migrator_url).await?;
         let mut tx = conn.begin().await.map_err(doing)?;
         self.0

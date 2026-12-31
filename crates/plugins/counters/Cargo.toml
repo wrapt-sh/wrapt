@@ -32,5 +32,21 @@ utoipa-axum.workspace = true
 uuid.workspace = true
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
+[dev-dependencies]
+# The tests install the example in a real server.
+wrapt-app = { path = "../../apps/app", default-features = false }
+wrapt-config = { path = "../../platform/config" }
+wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
+wrapt-identity = { path = "../../platform/identity" }
+wrapt-plugin-link = { path = "../../platform/plugin-link" }
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+wrapt-testkit = { path = "../../platform/testkit" }
+jiff.workspace = true
+reqwest.workspace = true
+semver.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio-util.workspace = true
+
 [lints]
 workspace = true

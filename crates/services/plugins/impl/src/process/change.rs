@@ -13,7 +13,7 @@ use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
 
 use super::Programs;
-use super::area::{self, Area, Problem};
+use super::area::{self, Problem};
 use super::keeper::{Slot, State, Status, publish};
 use super::repo::{self as rows, Step};
 use crate::audit;
@@ -49,7 +49,7 @@ impl Programs {
     /// The part of an installation before the plugin is installed: package, place in the
     /// database, migrations, and the program, paused, with its rights.
     async fn set_up(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
-        let area = Area::of(&new.manifest.plugin.id);
+        let area = self.area(&new.manifest.plugin.id);
         let mut conn = area::admin(&self.0.deps.migrator_url).await?;
         self.unpack(new).await?;
         area.create(&mut conn).await?;
@@ -66,7 +66,7 @@ impl Programs {
         new: &Fetched,
     ) -> Result<(), Problem> {
         let id = &new.manifest.plugin.id;
-        let area = Area::of(&new.manifest.plugin.id);
+        let area = self.area(&new.manifest.plugin.id);
         self.unpack(new).await?;
         if let Some(program) = state.program.as_mut() {
             program.pause().await?;
@@ -102,7 +102,7 @@ impl Programs {
 
     async fn migrate_and_start(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
         let manifest = &new.manifest;
-        let area = Area::of(&manifest.plugin.id);
+        let area = self.area(&manifest.plugin.id);
         let url = &self.0.deps.migrator_url;
         let login = {
             let mut conn = area::admin(url).await?;
@@ -195,7 +195,7 @@ impl Programs {
         next: &str,
         state: &mut State,
     ) -> Result<String, Problem> {
-        let area = Area::of(&old.plugin.id);
+        let area = self.area(&old.plugin.id);
         let mut conn = area::admin(&self.0.deps.migrator_url).await?;
         let before = row.schema_before.clone().unwrap_or_default();
         let folder = self.folder(&row.plugin_id);
@@ -235,7 +235,7 @@ impl Programs {
     /// Removes the plugin's place in the database and what the shared tables say it may use.
     async fn drop_area(&self, id: &str) -> Result<(), Problem> {
         let mut conn = area::admin(&self.0.deps.migrator_url).await?;
-        Area::of(id).drop(&mut conn).await?;
+        self.area(id).drop(&mut conn).await?;
         self.0.deps.shared.forget(&mut conn, id).await
     }
 
@@ -336,7 +336,7 @@ impl Plugins {
             let mut conn = area::admin(&programs.0.deps.migrator_url)
                 .await
                 .map_err(failed)?;
-            Area::of(id).applied(&mut conn).await.map_err(failed)?
+            programs.area(id).applied(&mut conn).await.map_err(failed)?
         } else {
             Vec::new()
         };
@@ -426,7 +426,7 @@ impl Plugins {
         let mut conn = area::admin(&programs.0.deps.migrator_url)
             .await
             .map_err(failed)?;
-        let there = Area::of(id).exists(&mut conn).await.map_err(failed)?;
+        let there = programs.area(id).exists(&mut conn).await.map_err(failed)?;
         drop(conn);
         if there && let Err(problem) = programs.purge_by_program(&manifest, &mut state).await {
             state.stop().await;

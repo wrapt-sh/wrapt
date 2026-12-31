@@ -212,6 +212,11 @@ impl Programs {
         let _ = self.0.on_offers.set(hook);
     }
 
+    /// The plugin's place in the database.
+    fn area(&self, id: &str) -> area::Area {
+        area::Area::of(id, &self.0.deps.migrator_url)
+    }
+
     /// The module of the installed process plugin `id`, the first part of all its names.
     #[must_use]
     pub fn module_of(&self, id: &str) -> Option<String> {

@@ -13,8 +13,8 @@ pub(crate) mod console;
 mod files;
 pub(crate) mod integrations;
 pub(crate) mod plugin_delegations;
-#[cfg(feature = "bundled-plugins")]
 pub(crate) mod plugin_programs;
+#[cfg(feature = "bundled-plugins")]
 pub(crate) mod plugin_providers;
 pub(crate) mod plugins;
 pub(crate) mod privacy;

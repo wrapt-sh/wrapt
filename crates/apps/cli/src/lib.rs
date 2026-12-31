@@ -244,6 +244,12 @@ async fn execute(
         return Err(projects::moved());
     }
     let format = config::resolve_format(cli.format, env)?;
+    // An author packs a plugin on a computer that may know no server.
+    if let Command::Plugin(plugin::Plugin::Pack(args)) = &cli.command {
+        let packed = plugin::pack(args)?;
+        print(io, format, Shape::Plain, &packed);
+        return Ok(());
+    }
     let server = config::resolve_server(cli.server.as_deref(), env)?;
     match &cli.command {
         Command::Auth(Auth::Login(args)) | Command::Login(args) => {

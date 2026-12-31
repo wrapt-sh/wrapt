@@ -498,7 +498,7 @@ pub(crate) fn build(
     programs.on_offers(Arc::new(move |programs, offers| {
         for offer in offers {
             // The scopes of its own module (`counters:read`) exist while the server knows it.
-            let _ = wrapt_core::principal::register_plugin_module(&offer.id);
+            let _ = wrapt_core::principal::register_plugin_module(&offer.manifest.namespace());
         }
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());

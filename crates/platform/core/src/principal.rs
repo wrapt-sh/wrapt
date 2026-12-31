@@ -596,7 +596,7 @@ pub struct BadModuleId;
 impl fmt::Display for BadModuleId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(
-            "a plugin module id is lowercase letters, digits and `-`, and not a built-in module",
+            "a plugin module id is lowercase letters, digits, `-` and `_`, and not a built-in module",
         )
     }
 }
@@ -610,9 +610,9 @@ fn plugin_modules() -> &'static std::sync::Mutex<BTreeSet<&'static str>> {
 /// Registers a plugin module id at startup and returns its interned form. Idempotent.
 ///
 /// # Errors
-/// [`BadModuleId`] when `id` is not `[a-z0-9-]+` or names a built-in module.
+/// [`BadModuleId`] when `id` is not `[a-z0-9_-]+` or names a built-in module.
 pub fn register_plugin_module(id: &str) -> Result<&'static str, BadModuleId> {
-    if !is_id_segment(id, b"") || MODULES.contains(&id) {
+    if !is_id_segment(id, b"_") || MODULES.contains(&id) {
         return Err(BadModuleId);
     }
     let mut set = plugin_modules()
@@ -1445,9 +1445,10 @@ mod tests {
     fn plugin_modules_register_and_scope() {
         assert!("unit-mod".parse::<ModuleName>().is_err());
         assert!("unit-mod:read".parse::<Scope>().is_err());
-        for bad in ["", "Unit", "a_b", "a.b", "a:b", "tasks"] {
+        for bad in ["", "Unit", "a.b", "a:b", "tasks"] {
             assert!(register_plugin_module(bad).is_err(), "{bad}");
         }
+        assert_eq!(register_plugin_module("unit_mod"), Ok("unit_mod"));
         let m = register_plugin_module("unit-mod").unwrap();
         assert!(std::ptr::eq(m, register_plugin_module("unit-mod").unwrap()));
         let name: ModuleName = "unit-mod".parse().unwrap();

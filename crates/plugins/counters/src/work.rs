@@ -33,8 +33,13 @@ pub(crate) struct AddArgs {
     pub amount: i64,
 }
 
+/// Whether another attempt can work: what is wrong with the request itself stays wrong.
+fn heals(error: &CountersError) -> bool {
+    error.error_code().status() >= 500
+}
+
 fn failed(error: &CountersError) -> JobError {
-    if error.error_code().status() >= 500 {
+    if heals(error) {
         JobError::retryable(error.to_string())
     } else {
         JobError::permanent("refused", error.to_string())
@@ -90,7 +95,13 @@ impl EventHandler for NewProjects {
                     &format!("Count of {}", created.slug),
                 )
                 .await
-                .map_err(|e| HandlerError::retryable(e.to_string()))
+                .map_err(|e| {
+                    if heals(&e) {
+                        HandlerError::retryable(e.to_string())
+                    } else {
+                        HandlerError::permanent(e.to_string())
+                    }
+                })
         })
     }
 }

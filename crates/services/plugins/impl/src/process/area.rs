@@ -2,10 +2,12 @@
 //!
 //! * The owner role (`harness_<namespace>`) owns the schema and nothing else. It may point at the
 //!   ids of people and projects, and may not read them.
-//! * The login (`workplace_plugin_<id>`) may act as the owner. Its password is new for each start
-//!   and is never saved.
+//! * The login may act as the owner. Its password is new for each start and is never saved. Roles
+//!   belong to the whole database server, so the login's name depends on the database: two
+//!   installations on one server do not change each other's passwords.
 //! * A migration runs in a session of that login, so it cannot get back to a stronger role.
 
+use sha2::Digest as _;
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions as _, Connection as _, PgConnection};
 use wrapt_config::Secret;
@@ -35,9 +37,16 @@ pub(crate) async fn admin(url: &Secret) -> Result<PgConnection, Problem> {
         .connect()
         .await
         .map_err(failed("connecting as the migrator"))?;
+    // Where another login runs the migrations, it made the schemas so far. A plugin's schema is
+    // made by the migrator itself.
     run(
         &mut conn,
-        "SET ROLE harness_migrator; SET lock_timeout = '10s'",
+        "DO $$ BEGIN \
+           IF NOT has_database_privilege('harness_migrator', current_database(), 'CREATE') THEN \
+             EXECUTE format('GRANT CREATE ON DATABASE %I TO harness_migrator', current_database()); \
+           END IF; \
+         END $$; \
+         SET ROLE harness_migrator; SET lock_timeout = '10s'",
     )
     .await
     .map_err(failed("acting as the migrator"))?;
@@ -52,13 +61,26 @@ async fn run(conn: &mut PgConnection, sql: impl Into<String>) -> Result<(), sqlx
 }
 
 impl Area {
-    /// The area of a plugin. Every name comes from the id, whose form the manifest's check
-    /// guarantees (`[a-z][a-z0-9-]*`), so the double quotes below are enough.
-    pub(crate) fn of(id: &str) -> Self {
+    /// The area of a plugin in the database that `migrator` names. Every name comes from the id,
+    /// whose form the manifest's check guarantees (`[a-z][a-z0-9-]*`), so the double quotes below
+    /// are enough.
+    pub(crate) fn of(id: &str, migrator: &Secret) -> Self {
         let schema = id.replace('-', "_");
+        let database = migrator
+            .expose()
+            .parse::<PgConnectOptions>()
+            .ok()
+            .and_then(|o| o.get_database().map(str::to_owned))
+            .unwrap_or_default();
+        let mark = sha2::Sha256::digest(format!("{database}:{id}"));
+        // At most 63 characters: 8, 8, 1 and the longest id with 46.
+        let login = format!(
+            "wrapt_p_{:02x}{:02x}{:02x}{:02x}_{schema}",
+            mark[0], mark[1], mark[2], mark[3]
+        );
         Self {
             owner: format!("harness_{schema}"),
-            login: wrapt_db::plugin_role(id),
+            login,
             schema,
         }
     }
@@ -108,7 +130,11 @@ impl Area {
         run(
             &mut tx,
             format!(
-                "CREATE ROLE \"{owner}\" NOLOGIN; \
+                "DO $$ BEGIN \
+                   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{owner}') THEN \
+                     CREATE ROLE \"{owner}\" NOLOGIN; \
+                   END IF; \
+                 END $$; \
                  CREATE ROLE \"{login}\" NOLOGIN; \
                  GRANT \"{owner}\", \"{login}\" TO harness_migrator WITH INHERIT FALSE, SET TRUE; \
                  GRANT \"{owner}\" TO \"{login}\" WITH INHERIT FALSE, SET TRUE; \
@@ -123,7 +149,7 @@ impl Area {
     }
 
     /// Removes the schema, both roles and every right they have. Nothing happens when they are
-    /// not there.
+    /// not there. The owner role stays while another database of the server uses it.
     ///
     /// # Errors
     /// Also when the schema belongs to somebody else: then nothing is touched.
@@ -142,6 +168,15 @@ impl Area {
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
         let doing = "removing the plugin's place in the database";
         for role in [&self.login, &self.owner] {
+            // What the owner role was given outside the schema, by the role that gave it.
+            let given = if role == &self.owner {
+                format!(
+                    "REVOKE REFERENCES (id) ON identity.\"user\", projects.project FROM \"{role}\"; \
+                     REVOKE USAGE ON SCHEMA identity, projects FROM \"{role}\"; "
+                )
+            } else {
+                String::new()
+            };
             let exists: bool =
                 sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)")
                     .bind(role)
@@ -149,13 +184,14 @@ impl Area {
                     .await
                     .map_err(failed(doing))?;
             if exists {
-                // `DROP OWNED` as the role itself: it drops the schema with everything in it and
-                // gives back the rights others granted.
+                // `DROP OWNED` as the role itself: it drops the schema with everything in it.
                 run(
                     &mut tx,
                     format!(
-                        "SET LOCAL ROLE \"{role}\"; DROP OWNED BY \"{role}\" CASCADE; \
-                         SET LOCAL ROLE harness_migrator; DROP ROLE \"{role}\""
+                        "{given}SET LOCAL ROLE \"{role}\"; DROP OWNED BY \"{role}\" CASCADE; \
+                         SET LOCAL ROLE harness_migrator; \
+                         DO $$ BEGIN DROP ROLE \"{role}\"; \
+                         EXCEPTION WHEN dependent_objects_still_exist THEN NULL; END $$"
                     ),
                 )
                 .await
