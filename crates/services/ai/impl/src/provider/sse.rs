@@ -76,9 +76,11 @@ where
         ready(match chunk {
             Ok(bytes) if !started => {
                 start.extend_from_slice(&bytes);
-                while start.starts_with(MARK) {
-                    start.drain(..MARK.len());
-                }
+                let marks = start
+                    .chunks(MARK.len())
+                    .take_while(|part| *part == MARK)
+                    .count();
+                start.drain(..marks * MARK.len());
                 // Nothing yet, or the beginning of a mark: wait for the next chunk.
                 if MARK.starts_with(&start) {
                     None
