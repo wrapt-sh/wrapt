@@ -25,7 +25,7 @@ use crate::market::{Fixture, IndexOpts};
 
 pub(crate) const MARKET: &str = "example-market";
 pub(crate) const ID: &str = "counters";
-const ORIGIN: &str = "http://localhost:5173";
+pub(crate) const ORIGIN: &str = "http://localhost:5173";
 /// The page of the web app.
 pub(crate) const PAGE: &str = "<!doctype html><title>Wrapt</title>";
 /// The roles of a plugin belong to the whole database server, so these tests take turns.
@@ -71,7 +71,7 @@ pub(crate) struct Server {
     pub app: Arc<App>,
     stop: CancellationToken,
     done: tokio::task::JoinHandle<Result<(), String>>,
-    base: String,
+    pub base: String,
     people: [SignedIn; 2],
 }
 
@@ -93,7 +93,7 @@ pub(crate) enum Who {
 
 impl Server {
     /// `None` when nobody answers.
-    async fn request(
+    pub(crate) async fn request(
         &self,
         who: Who,
         method: Method,
@@ -117,6 +117,11 @@ impl Server {
         let answer = request.send().await.ok()?;
         let status = answer.status().as_u16();
         Some((status, answer.json().await.unwrap_or(Value::Null)))
+    }
+
+    /// The person's session, as the browser sends it.
+    pub(crate) fn cookie(&self, who: Who) -> &str {
+        &self.people[who as usize].cookie
     }
 
     pub(crate) async fn stop(self) {
@@ -415,6 +420,10 @@ impl World {
     pub(crate) fn url(&self, path: &str) -> String {
         let base = &self.server.as_ref().unwrap().base;
         format!("{}{path}", base.trim_end_matches("/api/v1"))
+    }
+
+    pub(crate) fn server(&self) -> &Server {
+        self.server.as_ref().unwrap()
     }
 
     pub(crate) fn app(&self) -> &App {

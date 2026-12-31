@@ -33,7 +33,7 @@ use wrapt_plugin_link::{Link, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::web::{self, WebFile};
 
-pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes};
+pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes, lasting};
 pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
 use keeper::Slot;
@@ -152,7 +152,8 @@ pub async fn kept_programs(db: &Db, cx: &Ctx) -> Result<Vec<KeptProgram>, wrapt_
 }
 
 /// Told when what the installed programs offer has changed: after a new `describe`, after a plugin
-/// was switched on or off, after a purge.
+/// was switched on or off, after a purge. Every process of the server hears it, also when another
+/// one made the change.
 pub type OffersHook = Arc<dyn Fn(&Programs, &[Offer]) + Send + Sync>;
 
 /// What the programs need from the server.
@@ -233,7 +234,8 @@ pub(crate) struct Inner {
     policy: Arc<dyn PluginsPolicy>,
     slots: RwLock<BTreeMap<String, Arc<Slot>>>,
     offers: RwLock<Arc<Vec<Offer>>>,
-    on_offers: std::sync::OnceLock<OffersHook>,
+    /// Told in this order, one change at a time.
+    on_offers: std::sync::Mutex<Vec<OffersHook>>,
     /// Told when a purge is over.
     on_change: std::sync::OnceLock<crate::service::ChangeHook>,
     /// Runs until the server stops; every keeper hangs on it.
@@ -284,7 +286,7 @@ impl Programs {
             policy,
             slots: RwLock::default(),
             offers: RwLock::default(),
-            on_offers: std::sync::OnceLock::new(),
+            on_offers: std::sync::Mutex::default(),
             on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
@@ -298,9 +300,20 @@ impl Programs {
         WeakPrograms(Arc::downgrade(&self.0))
     }
 
-    /// Sets who is told when the offers change. The first call wins.
+    /// Adds somebody who is told when the offers change, after those added before. It hears of the
+    /// present ones at once.
     pub fn on_offers(&self, hook: OffersHook) {
-        let _ = self.0.on_offers.set(hook);
+        let mut hooks = self.hooks();
+        let offers = self.offers();
+        if !offers.is_empty() {
+            hook(self, &offers);
+        }
+        hooks.push(hook);
+    }
+
+    fn hooks(&self) -> std::sync::MutexGuard<'_, Vec<OffersHook>> {
+        let hooks = self.0.on_offers.lock();
+        hooks.unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn on_change(&self, hook: crate::service::ChangeHook) {
@@ -436,8 +449,13 @@ impl Programs {
             *now = Arc::new(offers);
             changed
         };
-        if changed && let Some(hook) = self.0.on_offers.get() {
-            hook(self, &self.offers());
+        if changed {
+            // The offers are read inside: of two changes at once, the older is never told last.
+            let hooks = self.hooks();
+            let offers = self.offers();
+            for hook in &*hooks {
+                hook(self, &offers);
+            }
         }
         Ok(())
     }

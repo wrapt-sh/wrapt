@@ -16,8 +16,8 @@ use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
-use wrapt_plugin_link::wire::{LinkKind, Live, Period, Queue, Record, Retention, Route, Schedule};
-use wrapt_plugin_link::wire::{Setting, Tool};
+use wrapt_plugin_link::wire::{LinkKind, Live, Part, Period, Queue, Record, Retention, Route};
+use wrapt_plugin_link::wire::{Schedule, Setting, Tool};
 use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_privacy_api::PrivacyEntry;
@@ -434,8 +434,16 @@ fn described_record(prefix: &PrefixSpec) -> Record {
     Record {
         prefix: prefix.prefix.to_string(),
         entity_type: prefix.entity_type.to_owned(),
-        children: prefix.children.iter().map(|c| c.kind.to_owned()).collect(),
+        children: prefix
+            .children
+            .iter()
+            .map(|c| Part {
+                kind: c.kind.to_owned(),
+                route: c.route.to_owned(),
+            })
+            .collect(),
         autodetect: prefix.autodetect,
+        route: prefix.route.to_owned(),
     }
 }
 

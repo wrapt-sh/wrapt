@@ -64,6 +64,7 @@ const PARSER_ONLY: &[&str] = &[
     "directory-source-class-not-requested",
     // They compare a name or a version with the plugin's own.
     "process-oldest-program-newer",
+    "process-foreign-link-kind",
     "process-foreign-event",
     "process-foreign-job",
     "process-foreign-tool",

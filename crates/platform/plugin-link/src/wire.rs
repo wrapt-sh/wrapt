@@ -212,9 +212,21 @@ pub struct Record {
     /// The type of the record.
     pub entity_type: String,
     /// The kinds of parts it may have.
-    pub children: Vec<String>,
+    pub children: Vec<Part>,
     /// Whether a bare key in a text becomes a reference.
     pub autodetect: bool,
+    /// Its page in the app, one of the plugin's own, with `{key}` in it: `/counters/{key}`.
+    #[serde(default)]
+    pub route: String,
+}
+
+/// A kind of part of a record, such as the `run` in `L-3/run-12`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    /// The kind.
+    pub kind: String,
+    /// Its page in the app, with `{key}` and `{number}` in it.
+    pub route: String,
 }
 
 /// A kind of link.

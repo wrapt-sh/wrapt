@@ -637,7 +637,8 @@ impl PrivacyHandler for ProcessPrivacy {
 
 /// The text as a value that lives as long as the server, which the register asks for. Every text
 /// is kept once, so an update that changes nothing adds nothing.
-fn lasting(text: &str) -> &'static str {
+#[must_use]
+pub fn lasting(text: &str) -> &'static str {
     static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = kept.get(text) {

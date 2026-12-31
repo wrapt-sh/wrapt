@@ -299,6 +299,14 @@ impl ServerRealtime {
         // A failed build must not leave the broadcaster running.
         let guard = stop.clone().drop_guard();
         let realtime = realtime?;
+        // After the hook that sets their records, so the collections find them. It holds nothing
+        // that holds the programs.
+        if let Some(programs) = platform.plugins.process_plugins() {
+            let (registry, graph) = (realtime.registry(), platform.graph.clone());
+            programs.on_offers(Arc::new(move |_, offers| {
+                crate::services::plugin_registers::set_collections(&registry, &graph, offers);
+            }));
+        }
         platform.streams.set(realtime.streams());
         Ok(Self {
             realtime,

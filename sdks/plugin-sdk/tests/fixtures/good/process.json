@@ -38,6 +38,9 @@
     "key_prefixes": [
       "CT"
     ],
+    "link_kinds": [
+      "acme_counters_next"
+    ],
     "extensions": [
       "pg_trgm"
     ]

@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::{Kind, Manifest, ManifestError, Tier, valid_key_prefix};
+use crate::manifest::{Kind, Manifest, ManifestError, RESERVED_IDS, Tier, valid_key_prefix};
 
 /// The major version of the contract this SDK describes.
 pub const PROTOCOL: u32 = 0;
@@ -66,6 +66,11 @@ pub struct Database {
     /// The prefixes of the plugin's record keys, `[A-Z]{1,4}`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub key_prefixes: Vec<String>,
+    /// The kinds of link between records that the plugin brings, such as `counters_next`. A kind
+    /// is one name for the whole of Wrapt, so it starts with the plugin's namespace; only our own
+    /// plugins have short ones, such as `blocks`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub link_kinds: Vec<String>,
     /// The Postgres extensions the schema needs, from [`EXTENSIONS`]. Wrapt creates them; the
     /// plugin's own role cannot.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -102,6 +107,9 @@ pub enum ProcessRule {
     /// A key prefix that is not `[A-Z]{1,4}` or is listed twice.
     #[error("use one to four capital letters, each prefix once")]
     KeyPrefix,
+    /// A kind of link that is not a name of the plugin, or is listed twice.
+    #[error("use the plugin's namespace, `_` and a lower-case name, each once")]
+    LinkKind,
     /// A Postgres extension that Wrapt does not offer, or one that is listed twice.
     #[error("use pg_trgm or unaccent, each once")]
     Extension,
@@ -161,6 +169,15 @@ pub(crate) fn plain_file_name(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// `[a-z][a-z0-9_]*`, the form of a kind of link.
+fn link_kind(name: &str) -> bool {
+    name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 fn public_path(path: &str) -> bool {
@@ -224,6 +241,21 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
             return Err(bad(
                 format!("/database/key_prefixes/{i}"),
                 ProcessRule::KeyPrefix,
+            ));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for (i, kind) in database.link_kinds.iter().enumerate() {
+        // The reserved ids are ours: only a marketplace of ours has packages with them.
+        let ours = RESERVED_IDS.contains(&id.as_str()) && link_kind(kind);
+        let own = kind
+            .strip_prefix(&m.namespace())
+            .and_then(|rest| rest.strip_prefix('_'))
+            .is_some_and(link_kind);
+        if !(own || ours) || !seen.insert(kind) {
+            return Err(bad(
+                format!("/database/link_kinds/{i}"),
+                ProcessRule::LinkKind,
             ));
         }
     }

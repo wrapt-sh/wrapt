@@ -2377,8 +2377,8 @@ async fn run_refs_of_a_loop_belong_to_the_loop_runs_collection() {
     let registry = realtime.handle().hub().registry();
     let run: Ref = "L-3/run-42".parse().unwrap();
     let the_loop: Ref = "L-3".parse().unwrap();
-    assert_eq!(registry.collection_of(&run), Some("loop_runs"));
-    assert_eq!(registry.collection_of(&the_loop), Some("loops"));
+    assert_eq!(registry.collection_of(&run).as_deref(), Some("loop_runs"));
+    assert_eq!(registry.collection_of(&the_loop).as_deref(), Some("loops"));
 
     // A `loops.run.*` event reduces to a feed item on the run collection.
     let event = Event {
@@ -2404,6 +2404,6 @@ async fn run_refs_of_a_loop_belong_to_the_loop_runs_collection() {
         feed_seq: 1,
         known: true,
     };
-    let item = FeedItem::from_event(&event, registry);
+    let item = FeedItem::from_event(&event, &registry);
     assert_eq!(item.collection.as_deref(), Some("loop_runs"));
 }

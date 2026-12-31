@@ -31,7 +31,7 @@ pub use privacy::{PluginsPrivacy, privacy_entry};
 pub use process::{
     CallError, CoreSide, KeptProgram, Offer, OffersHook, PluginCall, ProcessPrivacy, ProcessTools,
     Programs, ProgramsDeps, SchemaDumps, SharedData, WeakPrograms, described_settings,
-    forward_routes, kept_programs,
+    forward_routes, kept_programs, lasting,
 };
 pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{

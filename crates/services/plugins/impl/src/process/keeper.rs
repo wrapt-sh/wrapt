@@ -574,7 +574,9 @@ impl Programs {
         })
         .await?;
         let differences = if new {
-            check::differences(manifest, &program.describe)
+            let web = self.web(manifest).await;
+            let addresses = super::addresses(id, web.as_ref());
+            check::differences(manifest, &program.describe, &addresses)
         } else {
             Vec::new()
         };

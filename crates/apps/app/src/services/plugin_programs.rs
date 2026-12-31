@@ -160,7 +160,7 @@ fn rights_of(manifest: &Manifest, describe: &Describe, login: &str) -> PluginRig
                 prefix: Prefix::new(&r.prefix),
                 module: module.clone(),
                 entity_type: r.entity_type.clone(),
-                children: r.children.clone(),
+                children: r.children.iter().map(|c| c.kind.clone()).collect(),
                 autodetect: r.autodetect,
             })
             .collect(),
@@ -518,6 +518,7 @@ pub(crate) fn build(
     let (weak, privacy_service) = (jobs.downgrade(), platform.privacy.clone());
     let settings = platform.settings.clone();
     let projects = platform.projects.clone();
+    let graph = platform.graph.clone();
     let identity = platform.identity.clone();
     let readers = programs.downgrade();
     settings.on_change(Arc::new(move |_, changed| {
@@ -530,6 +531,7 @@ pub(crate) fn build(
             // The scopes of its own module (`counters:read`) exist while the server knows it.
             let _ = wrapt_core::principal::register_plugin_module(&offer.manifest.namespace());
         }
+        super::plugin_registers::set_records(graph.registry(), offers);
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());
         }
