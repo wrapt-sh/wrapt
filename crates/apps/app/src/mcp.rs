@@ -71,6 +71,11 @@ pub(crate) fn registry(
         let gate = gate.clone();
         move |name| gate.name_enabled(name)
     }));
+    // A tool of one of our plugins that is not in this build: the caller learns that, not that
+    // nobody knows the tool.
+    if crate::absent::owners().next().is_some() {
+        registry.set_not_installed(Arc::new(crate::absent::tool));
+    }
     // The tools of service plugins (PL8 D6): offered while the plugin is enabled, checked against
     // the approved manifest on every listing, held for review when they write.
     registry.add_proxy_source(Arc::new(PluginTools(gate)));

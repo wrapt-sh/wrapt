@@ -391,8 +391,14 @@ impl Service {
         if let Some(reference) = &r.template {
             let t = templates::find(reference)?;
             let missing = t.missing(caps, &|m| self.deps.module_enabled(m));
+            let absent = t.not_installed(caps);
+            let absent = if absent.is_empty() {
+                String::new()
+            } else {
+                format!(" (not installed on this server: {})", absent.join(", "))
+            };
             return (!missing.is_empty())
-                .then(|| format!("template {} needs: {}", t.id(), missing.join(", ")));
+                .then(|| format!("template {} needs: {}{absent}", t.id(), missing.join(", ")));
         }
         match r.class {
             wrapt_loops_api::LoopClass::Agent if !caps.ai_configured => {
@@ -1451,9 +1457,11 @@ impl Service {
     fn template_list(&self, cx: &Ctx) -> Result<Vec<TemplateInfo>, LoopsError> {
         self.enabled(cx)?;
         require_module(cx.principal(), Action::Read, None)?;
+        let caps = self.deps.capabilities();
         Ok(templates::listed()
             .iter()
-            .map(|t| t.info(&self.deps.capabilities(), &|m| self.deps.module_enabled(m)))
+            .filter(|t| t.is_offered(&caps))
+            .map(|t| t.info(&caps, &|m| self.deps.module_enabled(m)))
             .collect())
     }
 

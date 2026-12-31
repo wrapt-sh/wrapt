@@ -3,6 +3,8 @@
 //! per-process acknowledgements, the realtime frame and the bootstrap field, and Cancel undoing
 //! exactly what the freeze did. Needs `WRAPT_TEST_DATABASE_URL`.
 
+// Without the plugins some helpers have no caller: their tests are not compiled.
+#![cfg_attr(not(feature = "bundled-plugins"), allow(unused_imports))]
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
 #[path = "../support/mod.rs"]

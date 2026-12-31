@@ -37,6 +37,22 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     build(app, &late.tasks);
 }
 
+/// What Tasks adds to the shell: its proposal kinds, its Inbox types, and the proposal gate an
+/// agent's held changes go through (Tasks' own job factory fills the rest of the cell).
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let tasks = late.tasks.clone();
+    parts.proposals(wrapt_tasks::apply_handlers(tasks.clone()));
+    parts.inbox(
+        wrapt_tasks_api::MODULE,
+        wrapt_tasks::inbox_types(),
+        wrapt_tasks::inbox_describers(),
+    );
+    parts.conditions(wrapt_tasks::condition_checks(tasks.clone()));
+    parts.bind(move |_, shell| {
+        tasks.gate().set(shell.proposals());
+    });
+}
+
 /// The Tasks service over the platform handles (for tests and tools).
 #[doc(hidden)]
 #[must_use]

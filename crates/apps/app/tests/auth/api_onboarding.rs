@@ -123,6 +123,7 @@ fn step<'a>(view: &'a Value, id: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no step {id} in {view}"))
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_steps_and_their_statuses_follow_the_connections() {
     let (api, _fake) = with_google().await;
@@ -179,6 +180,7 @@ async fn the_steps_and_their_statuses_follow_the_connections() {
     assert_eq!(step(&maya, "granola")["status"], "todo");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn complete_refuses_then_lifts_the_gate_and_is_idempotent() {
     let (api, _fake) = with_google().await;
@@ -231,6 +233,7 @@ async fn complete_refuses_then_lifts_the_gate_and_is_idempotent() {
     assert_eq!(onboarded, 1, "one event, not one per call");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_provider_the_server_has_not_configured_is_unavailable_and_not_required() {
     let api = key_only().await;
@@ -249,6 +252,7 @@ async fn a_provider_the_server_has_not_configured_is_unavailable_and_not_require
     assert_eq!(done["state"], "done");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn with_no_encryption_key_nothing_is_required() {
     let api = Api::new(&[]).await;
@@ -262,6 +266,7 @@ async fn with_no_encryption_key_nothing_is_required() {
     assert_eq!(done["state"], "done");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_granola_step_is_a_self_report_that_never_blocks() {
     let api = key_only().await;
@@ -336,6 +341,7 @@ async fn a_guest_has_no_checklist() {
     assert_eq!(done["state"], "not_required");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_pending_admin_sees_only_their_own_connections() {
     let (api, _fake) = with_google().await;
@@ -371,6 +377,7 @@ async fn steps_done(api: &Api) -> Value {
     tom.unwrap()["onboarding"]["steps_done"].clone()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_users_list_counts_a_required_self_report_step_before_and_after_its_tick() {
     let api = key_only().await;
@@ -380,6 +387,7 @@ async fn the_users_list_counts_a_required_self_report_step_before_and_after_its_
     assert_eq!(steps_done(&api).await, 1);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_users_list_counts_no_optional_step() {
     let (api, _fake) = with_google().await;

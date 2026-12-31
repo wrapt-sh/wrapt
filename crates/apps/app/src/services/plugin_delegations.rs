@@ -78,6 +78,7 @@ impl PluginDelegations {
     }
 
     /// Notes that an adapter asked for a write handle its plugin has no delegation for.
+    #[cfg(feature = "bundled-plugins")]
     pub(crate) fn refuse(&self, dependent: &str, foundation: &str) {
         self.refused
             .lock()

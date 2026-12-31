@@ -146,7 +146,12 @@ impl ToolInvoker for InProcess {
             );
             match settled {
                 // Hidden and unknown are one answer, so the listing is no oracle.
-                None => Err(ToolError::new(ErrorCode::NotFound, "unknown tool")),
+                None => Err(ToolError::new(
+                    ErrorCode::NotFound,
+                    self.registry
+                        .not_installed(wire_name)
+                        .unwrap_or_else(|| "unknown tool".to_owned()),
+                )),
                 Some(Ok(success)) => Ok(ToolOutput::with_outcome(success.value, success.outcome)),
                 Some(Err(failure)) => Err(tool_error(failure)),
             }

@@ -49,6 +49,23 @@ async fn with_granola() -> (Api, Github, FakeGranola) {
     (api, github, granola)
 }
 
+/// The providers in the order of the catalog. The core has those it uses itself; the others come
+/// with the plugins that read them.
+#[cfg(feature = "bundled-plugins")]
+const PROVIDERS: &[&str] = &[
+    "github",
+    "github_user",
+    "google",
+    "granola",
+    "meta_ads",
+    "linkedin_ads",
+    "zoom",
+    "stripe",
+    "digitalocean",
+];
+#[cfg(not(feature = "bundled-plugins"))]
+const PROVIDERS: &[&str] = &["github", "github_user", "digitalocean"];
+
 #[tokio::test]
 async fn the_catalog_lists_the_providers() {
     let (api, _github) = configured().await;
@@ -58,20 +75,7 @@ async fn the_catalog_lists_the_providers() {
             .await;
         let entries = catalog.as_array().unwrap();
         let ids: Vec<&str> = entries.iter().map(|e| e["id"].as_str().unwrap()).collect();
-        assert_eq!(
-            ids,
-            [
-                "github",
-                "github_user",
-                "google",
-                "granola",
-                "meta_ads",
-                "linkedin_ads",
-                "zoom",
-                "stripe",
-                "digitalocean"
-            ]
-        );
+        assert_eq!(ids, PROVIDERS);
         let github = &entries[0];
         assert_eq!(github["name"], "GitHub");
         assert_eq!(github["auth_mode"], "app_installation");
@@ -89,24 +93,27 @@ async fn the_catalog_lists_the_providers() {
             github_user["configured"], false,
             "no OAuth client in this configuration"
         );
-        let google = &entries[2];
-        assert_eq!(google["name"], "Google Calendar");
-        assert_eq!(google["auth_mode"], "oauth2");
-        assert_eq!(
-            google["configured"], false,
-            "no client in this configuration"
-        );
-        let granola = &entries[3];
-        assert_eq!(granola["name"], "Granola");
-        assert_eq!(granola["auth_mode"], "api_key");
-        assert_eq!(granola["required_secrets"], json!(["api_key"]));
-        assert_eq!(granola["configured"], true);
+        if cfg!(feature = "bundled-plugins") {
+            let google = &entries[2];
+            assert_eq!(google["name"], "Google Calendar");
+            assert_eq!(google["auth_mode"], "oauth2");
+            assert_eq!(
+                google["configured"], false,
+                "no client in this configuration"
+            );
+            let granola = &entries[3];
+            assert_eq!(granola["name"], "Granola");
+            assert_eq!(granola["auth_mode"], "api_key");
+            assert_eq!(granola["required_secrets"], json!(["api_key"]));
+            assert_eq!(granola["configured"], true);
+        }
     }
     // Nothing leaks secrets: the catalog names secrets, never values.
     let (status, _, _) = api.call(None, "GET", CATALOG, None).await;
     assert_eq!(status, 401);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn status_api_route_matrix() {
     let (api, _github, granola) = with_granola().await;
@@ -294,7 +301,7 @@ async fn unconfigured_integrations_start_fine() {
         .check(Some(&api.maya), "GET", CATALOG, CATALOG, None, 200)
         .await;
     let entries = catalog.as_array().unwrap();
-    assert_eq!(entries.len(), 9, "{catalog}");
+    assert_eq!(entries.len(), PROVIDERS.len(), "{catalog}");
     assert!(
         entries.iter().all(|e| e["configured"] == false),
         "{catalog}"
@@ -302,12 +309,14 @@ async fn unconfigured_integrations_start_fine() {
     api.check(Some(&api.maya), "GET", LIST, LIST, None, 200)
         .await;
 
-    // Connecting answers 409 with the stable reason.
-    let body = granola_body("grn_example");
-    let refused = api
-        .check(Some(&api.maya), "POST", CONNECT, CONNECT, Some(&body), 409)
-        .await;
-    assert_eq!(refused["reason"], "integrations_key_missing");
+    // Connecting answers 409 with the stable reason. Granola is of Meetings, not of the core.
+    if cfg!(feature = "bundled-plugins") {
+        let body = granola_body("grn_example");
+        let refused = api
+            .check(Some(&api.maya), "POST", CONNECT, CONNECT, Some(&body), 409)
+            .await;
+        assert_eq!(refused["reason"], "integrations_key_missing");
+    }
 
     // Configured connections are not ensured, and that is a warning, not an error.
     let platform = &api.t.app.platform;
@@ -379,13 +388,15 @@ async fn unloadable_github_key_is_unconfigured() {
             .unwrap();
         assert_eq!(github_entry["configured"], false, "{label}: {catalog}");
         // Granola does not need the App.
-        let granola_entry = catalog
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|e| e["id"] == "granola")
-            .unwrap();
-        assert_eq!(granola_entry["configured"], true, "{label}");
+        if cfg!(feature = "bundled-plugins") {
+            let granola_entry = catalog
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["id"] == "granola")
+                .unwrap();
+            assert_eq!(granola_entry["configured"], true, "{label}");
+        }
         let cx = Ctx::system("test", api.t.clock.clone());
         let report = platform.integrations.ensure_configured(&cx).await.unwrap();
         assert!(report.connected.is_empty(), "{label}: {report:?}");

@@ -9,6 +9,7 @@ use wrapt_jobs::SchedulerConfig;
 use wrapt_mail_api::EmailStatus;
 
 use crate::fx::World;
+use crate::mv::{ROWS, row_body};
 
 async fn paused_queues(w: &World) -> Vec<String> {
     sqlx::query_scalar("SELECT name FROM jobs.queue WHERE paused ORDER BY name")
@@ -209,11 +210,7 @@ async fn event_consumers_are_held_while_moving_and_catch_up_after_cancel() {
     let events = &w.t.app.platform.events;
     let db = w.t.test.db();
     let res = w
-        .send(w.maya.req(
-            "POST",
-            "/api/v1/tasks",
-            Some(json!({"title": "Before the move"})),
-        ))
+        .send(w.maya.req("POST", ROWS, Some(row_body("Before the move"))))
         .await;
     assert_eq!(res.status(), StatusCode::CREATED);
 

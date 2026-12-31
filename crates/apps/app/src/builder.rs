@@ -486,8 +486,10 @@ impl AppBuilder {
     }
 
     /// Registers an event consumer.
-    pub fn consumer(&mut self, consumer: ConsumerSpec) -> &mut Self {
-        self.consumers.push(consumer);
+    pub fn consumer(&mut self, mut consumer: ConsumerSpec) -> &mut Self {
+        if crate::absent::without_their_events(&mut consumer.filter) {
+            self.consumers.push(consumer);
+        }
         self
     }
 

@@ -1186,6 +1186,24 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.ab.set(build(app));
 }
 
+/// What the A/B tests add to the shell: the proposal kind `ab.change` (agent extend, re-plan,
+/// stop, decision and flag changes; always held for review), the Inbox types (the review request
+/// reaches the reviewers and resolves when decided), and the proposal gate (the other
+/// dependencies are filled by the module's own job factory).
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let ab = late.ab.get();
+    parts.proposals(wrapt_ab::apply_handlers(&ab));
+    parts.inbox(
+        wrapt_ab_api::MODULE,
+        wrapt_ab::inbox_types(),
+        wrapt_ab::inbox_describers(),
+    );
+    parts.conditions(wrapt_ab::condition_checks(ab.clone()));
+    parts.bind(move |_, shell| {
+        ab.gate().set(shell.proposals());
+    });
+}
+
 /// Feeds the A/B tests registration items to the composition root: the schema, the graph
 /// prefixes `AB` and `FF`, the events, the settings, the registry source, the search provider,
 /// the routes, the lifecycle jobs, the stale-flag check and the consumers `ab.tasks` and `ab.meetings`. The returned

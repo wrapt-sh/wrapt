@@ -131,7 +131,7 @@ impl PluginServiceTier for Plugins {
             std::sync::Arc::new(wrapt_core::time::SystemClock),
         );
         let mut tx = self.begin(&cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let mut origins = std::collections::BTreeSet::new();
         for row in rows
             .iter()
@@ -152,7 +152,7 @@ impl PluginServiceTier for Plugins {
     async fn service_health(&self, cx: &Ctx, id: &str) -> Result<ServiceHealthView, PluginsError> {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)

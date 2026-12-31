@@ -303,6 +303,24 @@ impl Template {
             .collect()
     }
 
+    /// The modules the template requires that are not on this server.
+    pub(crate) fn not_installed(&self, caps: &Capabilities) -> Vec<&str> {
+        self.file
+            .requires
+            .modules
+            .iter()
+            .filter(|m| caps.not_installed.contains(*m))
+            .map(String::as_str)
+            .collect()
+    }
+
+    /// Whether people are shown the template. A shipped one that needs a plugin this server does
+    /// not contain is left out; the template of a plugin that somebody installed is always shown,
+    /// with what it lacks.
+    pub(crate) fn is_offered(&self, caps: &Capabilities) -> bool {
+        self.file.id.starts_with("plugin:") || self.not_installed(caps).is_empty()
+    }
+
     /// What this deployment lacks to run the template; empty when it is available.
     pub(crate) fn missing(
         &self,

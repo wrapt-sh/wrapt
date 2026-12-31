@@ -36,7 +36,6 @@ use super::events::{
 use super::repo::{Attempt, CredentialRow, DeliveryRow, DeliveryWrite};
 use crate::audit;
 use crate::error::{db, internal, sqlx_err};
-use crate::repo;
 use crate::service::{Plugins, gate};
 use crate::service_tier::credentials::account_spec;
 use crate::service_tier::repo as tier_repo;
@@ -328,7 +327,7 @@ impl Plugins {
         tx: &mut wrapt_db::Tx,
         row: &DeliveryRow,
     ) -> Result<Verdict, PluginsError> {
-        let rows = repo::all(tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(tx, false).await.map_err(sqlx_err)?;
         let Some(plugin) = rows.iter().find(|r| r.id == row.plugin_id) else {
             return Ok(Verdict::Settle("cancelled"));
         };
@@ -707,7 +706,7 @@ impl Plugins {
         };
         let limit = i64::from(limit.clamp(1, 100));
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         if !rows.iter().any(|r| r.id == id) {
             return Err(PluginsError::NotFound);
         }
@@ -740,7 +739,7 @@ impl Plugins {
         gate(cx, true)?;
         let now = cx.now();
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let plugin = rows
             .iter()
             .find(|r| r.id == id)

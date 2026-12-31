@@ -4,6 +4,7 @@
 
 use crate::support;
 
+use support::build::of_this_build;
 use support::{
     TestApp, app_with, build_on, config, create_fixture_sequences, grant_platform_roles, widgets,
 };
@@ -60,6 +61,9 @@ async fn a_database_migrated_by_the_deploy_step_passes_with_the_tasks_module() {
     let t = build_on(test, cfg, ProcessRole::Server, vec![]).await;
     wrapt_app::migrate::run(&t.app, Some(1)).await.unwrap();
     t.app.startup_checks(None).await.unwrap();
+    if cfg!(not(feature = "bundled-plugins")) {
+        return;
+    }
 
     let sequence = wrapt_core::refs::keyseq::sequence_name(wrapt_tasks_api::PREFIX);
     let (schema, name) = sequence.split_once('.').unwrap();
@@ -121,7 +125,7 @@ async fn an_unmigrated_database_is_not_migrated_for_every_platform_schema() {
     missing.sort_unstable();
     assert_eq!(
         missing,
-        [
+        of_this_build(&[
             "ai",
             "analytics",
             "api",
@@ -155,7 +159,7 @@ async fn an_unmigrated_database_is_not_migrated_for_every_platform_schema() {
             "tasks",
             "threads",
             "web"
-        ]
+        ])
     );
     assert!(
         error.to_string().contains("wrapt-server migrate"),

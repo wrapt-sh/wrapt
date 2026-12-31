@@ -13,6 +13,9 @@ use crate::TestKitError;
 pub const URL_VAR: &str = "WRAPT_TEST_DATABASE_URL";
 /// The setting that keeps a test's database even when the test passes.
 pub const KEEP_VAR: &str = "WRAPT_TEST_KEEP_DB";
+/// The setting that gives tests the database of a server without our plugins (`1`): the schemas
+/// of the plugins that are not core are not in it. The tests of that build set it.
+pub const CORE_ONLY_VAR: &str = "WRAPT_TEST_CORE_ONLY";
 const USER_VAR: &str = "WRAPT_PG_USER";
 const PASSWORD_VAR: &str = "WRAPT_PG_PASSWORD";
 const PORT_VAR: &str = "WRAPT_PG_PORT";
@@ -46,10 +49,17 @@ impl TestEnv {
     /// The process environment (only the keys the kit reads) and `<workspace>/.env` when present.
     #[must_use]
     pub fn from_process() -> Self {
-        let vars = [URL_VAR, KEEP_VAR, USER_VAR, PASSWORD_VAR, PORT_VAR]
-            .into_iter()
-            .filter_map(|k| wrapt_core::legacy_env::var(k).map(|v| (k.to_owned(), v)))
-            .collect();
+        let vars = [
+            URL_VAR,
+            KEEP_VAR,
+            CORE_ONLY_VAR,
+            USER_VAR,
+            PASSWORD_VAR,
+            PORT_VAR,
+        ]
+        .into_iter()
+        .filter_map(|k| wrapt_core::legacy_env::var(k).map(|v| (k.to_owned(), v)))
+        .collect();
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3);
         let dotenv = root.and_then(|r| std::fs::read_to_string(r.join(".env")).ok());
         Self { vars, dotenv }
@@ -84,6 +94,11 @@ impl TestEnv {
         };
         // The pre-rename `HARNESS_` spelling is the fallback (ADR-0113, removed in RN2).
         wrapt_core::legacy_env::lookup(key, from_map)
+    }
+
+    /// Whether a test's database is the core's alone (`WRAPT_TEST_CORE_ONLY=1`).
+    pub(crate) fn core_only(&self) -> bool {
+        self.var(CORE_ONLY_VAR) == Some("1")
     }
 
     /// Whether keep-mode is on (`WRAPT_TEST_KEEP_DB=1`).

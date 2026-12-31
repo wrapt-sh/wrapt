@@ -37,7 +37,7 @@ use crate::repo::{self, MarketRow, PluginRow, VersionWrite};
 use crate::service::{Plugins, gate};
 use crate::service_tier::repo as tier_repo;
 
-const FIRST_PARTY: &str = "first-party";
+pub(crate) const FIRST_PARTY: &str = "first-party";
 
 /// Which entry point asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -359,7 +359,7 @@ impl Plugins {
             .map_err(sqlx_err)?
             .filter(|m| m.removed_at.is_none())
             .ok_or(PluginsError::NotFound)?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         if rows.iter().any(|r| r.id == id) {
             return Err(refusal(&Refusal::PluginIdTaken(id.to_owned())));
         }
@@ -406,7 +406,7 @@ impl Plugins {
             .map_err(sqlx_err)?
             .filter(|r| r.removed_at.is_none())
             .ok_or(PluginsError::NotFound)?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         let existing = rows.iter().find(|r| r.id == id).cloned();
         let old_manifest = match &existing {
@@ -426,7 +426,10 @@ impl Plugins {
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
+        // An id of ours stays ours in a build without the plugin too: its row holds the state for
+        // a build that has it.
         if market.trust == FIRST_PARTY
+            || self.deps.catalog.is_absent(id)
             || existing
                 .as_ref()
                 .is_some_and(|r| r.marketplace_id == FIRST_PARTY)
@@ -718,7 +721,7 @@ impl Plugins {
     ) -> Result<(Tx, Vec<PluginRow>, PluginCatalog), PluginsError> {
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         let id = &r.plan.plugin_id;
         let market = repo::market(&mut tx, &r.market)
             .await
@@ -1071,7 +1074,7 @@ impl PluginInstallService for Plugins {
         gate(cx, true)?;
         let result = async {
             let mut tx = self.begin(cx).await?;
-            let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+            let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
             tx.rollback().await.map_err(|e| db(&e))?;
             let market = rows
                 .iter()

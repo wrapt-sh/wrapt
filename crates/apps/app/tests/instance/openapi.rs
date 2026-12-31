@@ -17,6 +17,7 @@ async fn generated() -> Value {
     serde_json::to_value(&doc).unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn tasks_request_bodies_have_unique_names() {
     let doc = generated().await;
@@ -61,6 +62,7 @@ async fn tasks_request_bodies_have_unique_names() {
 }
 
 /// OV4e: `GET /threads/runners?project=` takes `project` as an optional query parameter.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_response_checker_follows_references_into_nested_schemas() {
     let spec = support::spec::Spec::new(&wrapt_app::http::static_document().await.unwrap());
@@ -87,6 +89,7 @@ async fn the_runner_choices_take_project_as_an_optional_query_parameter() {
 /// Two Rust enums named `Mode` (Tasks' creation mode and the console's input mode) must not
 /// share one component: utoipa keeps one schema per name, which silently changed
 /// `CreateTask.mode` to the console's values (AG4 G9 finding).
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_signals_list_and_count_take_optional_query_parameters() {
     // CC5a review M6: the filters are query parameters, not path parameters.
@@ -119,6 +122,7 @@ async fn the_signals_list_and_count_take_optional_query_parameters() {
 
 /// DT5b review M3: the web report and list parameters are query parameters (the only path
 /// parameters are the template's own), and `filter` is a repeatable array.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_web_report_parameters_are_query_parameters() {
     let doc = generated().await;
@@ -154,6 +158,7 @@ async fn the_web_report_parameters_are_query_parameters() {
     assert_eq!(filter["explode"], true, "{filter}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn tasks_mode_and_console_mode_are_distinct_components() {
     let doc = generated().await;
@@ -209,6 +214,7 @@ async fn console_preview_list_has_a_named_response_and_thread_key_parameter() {
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn tasks_description_412_documents_problem_with_description_conflict_extensions() {
     let doc = generated().await;
@@ -236,6 +242,7 @@ async fn tasks_description_412_documents_problem_with_description_conflict_exten
     assert!(description.contains("precondition"), "{description}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn task_summary_schema_includes_visibility() {
     let doc = generated().await;
@@ -252,6 +259,7 @@ async fn task_summary_schema_includes_visibility() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn task_attachment_schema_has_d14_members_and_task_always_serializes_the_listing() {
     let doc = generated().await;
@@ -299,6 +307,7 @@ fn operations(doc: &Value) -> BTreeSet<(String, String)> {
     out
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_document_lists_every_platform_path_and_no_fixture_path() {
     let doc = generated().await;
@@ -1096,6 +1105,7 @@ async fn the_document_is_what_a_built_app_mounts() {
     assert_eq!(operations(&mounted), operations(&generated().await));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_committed_document_is_current() {
     let doc = wrapt_app::http::static_document().await.unwrap();
@@ -1159,6 +1169,7 @@ async fn every_reference_in_the_document_resolves() {
 /// Every component the analytics API declares through `ToSchema` (with the ones it pulls in) is
 /// in the composed document with its own shape: a name another module or the platform also
 /// declares would silently replace it.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn analytics_components_keep_their_own_shape_in_the_composed_document() {
     let doc = generated().await;
@@ -1289,6 +1300,7 @@ async fn analytics_components_keep_their_own_shape_in_the_composed_document() {
 }
 
 /// The analytics filter is its own component, and a metric query's `filters` use it.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_metric_query_filters_use_the_analytics_filter() {
     let doc = generated().await;
@@ -1309,6 +1321,7 @@ async fn the_metric_query_filters_use_the_analytics_filter() {
 
 /// The shell's review reject body and the A/B reject body share a Rust-side name pattern; each
 /// keeps its own component, so the merged document does not overwrite one with the other.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_and_ab_reject_bodies_keep_their_own_schemas() {
     let doc = generated().await;
@@ -1327,6 +1340,7 @@ async fn review_and_ab_reject_bodies_keep_their_own_schemas() {
     assert!(ab.get("reason").is_some(), "{ab}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn revenue_schemas_are_revenue_owned_and_limits_are_query_parameters() {
     let doc = generated().await;
@@ -1374,6 +1388,7 @@ async fn revenue_schemas_are_revenue_owned_and_limits_are_query_parameters() {
 
 /// ADR-0004 has no `PUT`: Boards stars and unstars with the custom methods `:star` and
 /// `:unstar`, so the idempotency layer (`POST`) covers them.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_boards_module_declares_no_put_operation() {
     let doc = generated().await;
@@ -1397,6 +1412,7 @@ async fn the_boards_module_declares_no_put_operation() {
 
 /// ADR-0004 has no `PUT`: the A/B module's three former `PUT` routes are `PATCH`, so the
 /// idempotency layer (`POST` and `PATCH`) covers them.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_ab_module_declares_no_put_operation() {
     let doc = generated().await;
@@ -1433,6 +1449,7 @@ async fn no_two_types_register_the_same_schema_name() {
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_stop_bodies_of_ab_and_campaigns_are_their_own_commands() {
     let doc = generated().await;

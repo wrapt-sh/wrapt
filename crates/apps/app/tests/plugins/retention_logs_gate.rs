@@ -6,6 +6,7 @@
 
 use crate::support;
 
+use support::build::of_this_build;
 use support::{TestApp, app_with};
 use wrapt_plugins_api::PluginState;
 
@@ -60,6 +61,9 @@ async fn retention_jobs_run_while_their_plugin_is_disabled_or_in_maintenance() {
         PluginState::Maintenance,
     ] {
         for (plugin, kind) in PLUGIN_KINDS {
+            if of_this_build(&[kind]).is_empty() {
+                continue;
+            }
             force_state(&t, plugin, state).await;
             assert!(gate.job_runs(kind), "{state:?}: {kind} must run");
         }

@@ -350,6 +350,29 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.crm.set(build(app));
 }
 
+/// What the CRM adds to the shell: its proposal kinds (`crm.field`, `crm.deal_close` and
+/// `crm.create`), its Inbox types (deal assignment, the missing next action and the company
+/// suggestion), its comment rules (companies and deals while the module is on, never persons),
+/// and its dependencies with the proposal gate and the Inbox.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let crm = late.crm.get();
+    parts.proposals(wrapt_crm::apply_handlers(&crm));
+    parts.inbox(
+        wrapt_crm_api::MODULE,
+        wrapt_crm::inbox_types(),
+        wrapt_crm::inbox_describers(),
+    );
+    parts.conditions(wrapt_crm::condition_checks(crm.clone()));
+    for (prefix, policy) in wrapt_crm::comment_policies(crm.clone()) {
+        parts.comments(wrapt_crm_api::MODULE, prefix, policy);
+    }
+    parts.bind(move |p, shell| {
+        crm.set(deps(p, &crm));
+        crm.gate().set(shell.proposals());
+        crm.inbox().set(shell.inbox());
+    });
+}
+
 /// Feeds the CRM's registration items to the composition root before shell composition. The
 /// returned handle is filled by the shell adapter's first job factory, which also binds the
 /// proposal gate and the Inbox service.

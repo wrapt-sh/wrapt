@@ -200,6 +200,50 @@ fn the_generated_sequence_follows_registration_order_with_the_post_hook() {
     );
 }
 
+/// One file serves both builds: what is not core is behind the feature `bundled-plugins`, and
+/// without it the plugin is in the `ABSENT` table with the paths it owns.
+#[test]
+fn a_plugin_that_is_not_core_is_generated_for_the_build_with_and_without_it() {
+    let repo = Repo::clean();
+    let wiring = repo.path("crates/apps/app/wiring.toml");
+    let mut text = fs::read_to_string(&wiring).unwrap();
+    text.push_str("rest = [\"/api/v1/notes\"]\nshell = true\n");
+    fs::write(&wiring, text).unwrap();
+    let text = plugin_wiring::render(repo.root()).expect("render");
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let gated = |line: &str| {
+        let at = lines.iter().position(|l| *l == line).expect(line);
+        lines[at - 1] == "#[cfg(feature = \"bundled-plugins\")]"
+    };
+    assert!(gated("crate::modules::notes::register(app, &lates);"));
+    assert!(gated("crate::modules::notes::shell(parts, lates);"));
+    assert!(!gated("crate::modules::loops::register(app, &lates);"));
+
+    let absent = text.split("const ABSENT").nth(1).expect("the table");
+    let absent = absent.split("];").next().unwrap();
+    assert!(absent.contains("id: \"notes\""), "{absent}");
+    assert!(absent.contains("rest: &[\"/api/v1/notes\"]"), "{absent}");
+    assert!(!absent.contains("id: \"loops\""), "{absent}");
+}
+
+#[test]
+fn a_path_or_a_shell_key_of_the_wrong_kind_fails() {
+    for bad in ["rest = [\"api/v1/notes\"]\n", "rest = 1\n", "shell = 1\n"] {
+        let repo = Repo::clean();
+        let wiring = repo.path("crates/apps/app/wiring.toml");
+        let mut text = fs::read_to_string(&wiring).unwrap();
+        text.push_str(bad);
+        fs::write(&wiring, text).unwrap();
+        let found = repo.wiring(true);
+        assert!(!found.is_empty(), "{bad}");
+        assert!(
+            found[0].detail.contains("rest") || found[0].detail.contains("shell"),
+            "{bad}: {}",
+            found[0].detail
+        );
+    }
+}
+
 #[test]
 fn a_changed_registration_order_changes_the_sequence() {
     let repo = Repo::clean();

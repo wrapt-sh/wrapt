@@ -8,6 +8,7 @@
 use crate::support;
 
 use serde_json::{Value, json};
+use support::build::of_this_build;
 use support::privacy::{self, PrivacyApi};
 use support::{body_json, send};
 use uuid::Uuid;
@@ -32,24 +33,24 @@ async fn the_sweep_gives_each_handler_its_cutoffs_the_override_and_the_active_ho
     let p = PrivacyApi::new().await;
     let maya = &p.api.maya;
 
-    // A held task, and a 7-day override of the fixture's 30-day rule.
-    let task = send(
+    // A held loop, and a 7-day override of the fixture's 30-day rule.
+    let held = send(
         &p.api.app,
         maya.request(
             "POST",
-            "/api/v1/tasks",
-            Some(json!({"title": "A held task"})),
+            "/api/v1/loops",
+            Some(json!({"name": "A held loop", "definition": {"instructions": "Collect the numbers."}})),
         ),
         None,
     )
     .await;
-    assert_eq!(task.status().as_u16(), 201);
+    assert_eq!(held.status().as_u16(), 201);
     let hold = send(
         &p.api.app,
         maya.request(
             "POST",
             HOLDS,
-            Some(json!({"ref": "T-1", "reason": "Dispute pending"})),
+            Some(json!({"ref": "L-1", "reason": "Dispute pending"})),
         ),
         None,
     )
@@ -78,7 +79,7 @@ async fn the_sweep_gives_each_handler_its_cutoffs_the_override_and_the_active_ho
     let modules: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
     assert_eq!(
         modules,
-        [
+        of_this_build(&[
             "ab",
             "ai",
             "analytics",
@@ -108,7 +109,7 @@ async fn the_sweep_gives_each_handler_its_cutoffs_the_override_and_the_active_ho
             "shell",
             "tasks",
             "threads"
-        ]
+        ])
     );
     assert!(rows.iter().all(|r| r.1 == "done"), "{rows:?}");
     let of = |module: &str| rows.iter().find(|r| r.0 == module).unwrap();
@@ -129,7 +130,7 @@ async fn the_sweep_gives_each_handler_its_cutoffs_the_override_and_the_active_ho
     let own: Cutoffs = serde_json::from_value(of("privacy").2.clone()).unwrap();
     assert!(own.before.is_empty());
 
-    // The handler's expire received the fresh holds snapshot, with the held task.
+    // The handler's expire received the fresh holds snapshot, with the held loop.
     let seen = p.fixture.cutoffs();
     assert_eq!(seen.len(), 1);
     assert!(seen[0].holds.is_held(held_entity), "{:?}", seen[0].holds);
@@ -140,7 +141,7 @@ async fn the_sweep_gives_each_handler_its_cutoffs_the_override_and_the_active_ho
     assert_eq!(listed.status().as_u16(), 200);
     let listed = body_json(listed).await;
     let items = listed["items"].as_array().unwrap();
-    assert_eq!(items.len(), 29);
+    assert_eq!(items.len(), modules.len());
     assert!(
         items
             .iter()

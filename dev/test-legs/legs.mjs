@@ -1,6 +1,8 @@
 // Test legs for the CI build. Node built-ins only.
 //   cargo metadata --no-deps --format-version 1 --locked | node dev/test-legs/legs.mjs args <leg>
 //       one line of cargo selection arguments for `cargo nextest archive`
+//   cargo metadata ... | node dev/test-legs/legs.mjs core
+//       the same for the build without our plugins: wrapt-app and the programs made of it
 //   node dev/test-legs/legs.mjs names           the leg names, one per line
 // Any validation error goes to stderr with exit 1, so a stale configuration fails loudly.
 import { readFileSync } from 'node:fs';
@@ -165,11 +167,31 @@ export function legArgs(metadata, name) {
   return args.join(' ');
 }
 
+const PLUGINS = 'bundled-plugins';
+
+/**
+ * One line of `cargo nextest archive` selection arguments for the core build: the packages that
+ * have the feature `bundled-plugins`, without it. The core build is what a release ships, and it is the
+ * same code as the build with every plugin in all other packages.
+ */
+export function coreArgs(metadata) {
+  const packages = metadata.packages.filter((p) => PLUGINS in (p.features ?? {})).map((p) => p.name).sort(byName);
+  for (const p of metadata.packages) {
+    const app = (p.dependencies ?? []).find((d) => d.name === APP && (d.kind ?? null) === null);
+    if (app && (!packages.includes(p.name) || app.uses_default_features)) {
+      fail(`${p.name} depends on ${APP}: it needs a feature "${PLUGINS}" and default-features = false`);
+    }
+  }
+  if (!packages.includes(APP)) fail(`${APP} has no feature "${PLUGINS}"`);
+  return [...packages.flatMap((p) => ['-p', p]), '--no-default-features', '--lib', '--bins', '--tests'].join(' ');
+}
+
 function main(argv) {
   const [cmd, leg] = argv;
+  if (cmd === 'core') return `${coreArgs(JSON.parse(readFileSync(0, 'utf8')))}\n`;
   if (cmd === 'names') return `${legNames().join('\n')}\n`;
   if (cmd === 'args' && leg) return `${legArgs(JSON.parse(readFileSync(0, 'utf8')), leg)}\n`;
-  return fail('usage: legs.mjs names | legs.mjs args <leg>  (cargo metadata JSON on stdin)');
+  return fail('usage: legs.mjs names | legs.mjs args <leg> | legs.mjs core  (cargo metadata JSON on stdin)');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

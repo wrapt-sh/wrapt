@@ -10,6 +10,7 @@
 use crate::support;
 
 use serde_json::{Value, json};
+use support::build::of_this_build;
 use support::integrations::{Api, session};
 use support::spec::Spec;
 use support::{
@@ -61,7 +62,7 @@ async fn restart(old: TestApp) -> TestApp {
     build_on(test, cfg, ProcessRole::Server, vec![]).await
 }
 
-async fn api(t: TestApp) -> Api {
+pub(crate) async fn api(t: TestApp) -> Api {
     let app = http_app(&t);
     let spec = Spec::new(&wrapt_app::http::document(&t.app).unwrap());
     let maya = session(&t, &app, MAYA).await;
@@ -127,17 +128,23 @@ async fn core_alone_seeds_serves_and_restarts_in_disabled_then_maintenance() {
     let t = app_with(vec![]).await;
     load_fixture_people(&t).await;
     let ids = non_core(&t).await;
-    assert!(
-        ids.len() >= 8 && ids.contains(&"tasks".to_owned()) && !ids.contains(&"loops".to_owned()),
-        "{ids:?}"
-    );
+    if cfg!(feature = "bundled-plugins") {
+        assert!(
+            ids.len() >= 8
+                && ids.contains(&"tasks".to_owned())
+                && !ids.contains(&"loops".to_owned()),
+            "{ids:?}"
+        );
+    } else {
+        assert!(ids.is_empty(), "the core is alone: {ids:?}");
+    }
     persist(&t, &ids, "disabled").await;
 
     // A new process over the persisted states: no refresh by the test.
     let t = restart(t).await;
     sync_jobs(&t).await;
     seed::run(&t.app, Dataset::Sample).await.unwrap();
-    for table in [
+    for table in of_this_build(&[
         "tasks.task",
         "notes.note",
         "boards.board",
@@ -147,7 +154,7 @@ async fn core_alone_seeds_serves_and_restarts_in_disabled_then_maintenance() {
         "product.dashboard",
         // Loops is core, but its only seeded loop writes into Notes.
         "loops.loop",
-    ] {
+    ]) {
         assert_eq!(count(&t, table).await, 0, "{table} was seeded");
     }
     let a = api(t).await;
@@ -162,6 +169,7 @@ async fn core_alone_seeds_serves_and_restarts_in_disabled_then_maintenance() {
     serves_core(&a).await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_comment_on_a_retained_note_is_unavailable_and_notes_policy_is_not_asked() {
     let t = app_with(vec![]).await;

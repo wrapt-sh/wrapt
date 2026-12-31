@@ -25,7 +25,13 @@ pub(crate) fn registry(
     environment: Arc<dyn EnvironmentProbe>,
     name: impl Fn() -> String + Send + Sync + 'static,
 ) -> SetupRegistry {
+    let presets: &'static [Preset] = if crate::absent::is_module("tasks") {
+        &wrapt_shell::CORE_PRESETS
+    } else {
+        &wrapt_shell::PRESETS
+    };
     SetupRegistry::new()
+        .presets(presets)
         .source(
             "runner",
             Arc::new(RunnerSource {

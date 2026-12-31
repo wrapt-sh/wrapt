@@ -8,12 +8,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[cfg(feature = "bundled-plugins")]
 use crate::meetings_world;
 use crate::support;
 
 use std::collections::BTreeSet;
 
 use axum::http::StatusCode;
+#[cfg(feature = "bundled-plugins")]
 use meetings_world::{World, drain_events, settle, world};
 use serde_json::{Value, json};
 use support::integrations::Api;
@@ -75,6 +77,7 @@ async fn force_state(t: &TestApp, id: &str, state: PluginState) {
         .unwrap();
 }
 
+#[cfg(feature = "bundled-plugins")]
 async fn find(w: &World, q: &str) -> Vec<String> {
     let uri = format!("/api/v1/search?q={}&kinds=meeting", q.replace(' ', "%20"));
     let (status, _, body) = w.api.call(Some(&w.ben), "GET", &uri, None).await;
@@ -95,6 +98,7 @@ async fn count(t: &TestApp, sql: &str) -> i64 {
         .unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 async fn tools_of(w: &World) -> Vec<String> {
     let token = pat(&w.api.t, MAYA).await;
     let res = send(&w.api.app, list(HOST, Some(&token)), None).await;
@@ -102,6 +106,7 @@ async fn tools_of(w: &World) -> Vec<String> {
     tool_names(&support::body_json(res).await)
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_routes_tools_and_search_hits_are_gated_and_enabling_restores_them() {
     let w = world().await;
@@ -173,6 +178,7 @@ async fn a_disabled_plugins_routes_tools_and_search_hits_are_gated_and_enabling_
     assert!(tools_of(&w).await.contains(&"meetings_list".to_owned()));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_consumers_are_not_delivered_to_until_it_is_enabled_again() {
     let w = world().await;
@@ -246,6 +252,7 @@ async fn a_disabled_plugins_consumers_are_not_delivered_to_until_it_is_enabled_a
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 async fn enqueue(t: &TestApp, kind: &str) {
     let jobs = t.app.platform.late_jobs.get().unwrap();
     let cx = Ctx::system("test", t.clock.clone());
@@ -269,6 +276,7 @@ async fn attempts(t: &TestApp, kind: &str) -> Vec<(String, i64)> {
         .collect()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_jobs_do_not_run_but_its_retention_job_does() {
     let api = Api::new(&[]).await;
@@ -315,6 +323,7 @@ async fn a_disabled_plugins_jobs_do_not_run_but_its_retention_job_does() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_schedules_do_not_enqueue_but_its_retention_schedule_does() {
     let api = Api::new(&[]).await;
@@ -364,6 +373,7 @@ async fn a_disabled_plugins_schedules_do_not_enqueue_but_its_retention_schedule_
     assert!(jobs_of(SERIES_HORIZON).await >= 1, "enqueued once enabled");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_collaboration_socket_is_refused() {
     let t = app_with(vec![]).await;
@@ -385,6 +395,7 @@ async fn a_disabled_plugins_collaboration_socket_is_refused() {
     assert_eq!(res.status(), enabled);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_plugins_review_kinds_are_not_creatable() {
     let t = app_with(vec![]).await;
@@ -432,6 +443,7 @@ fn strings(v: &Value) -> BTreeSet<String> {
         .collect()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn with_every_plugin_enabled_the_routes_and_tools_equal_the_baseline_plus_the_plugins_additions()
  {
@@ -538,6 +550,7 @@ async fn a_sandboxed_agent_gets_no_implicit_plugins_read() {
     assert!(tools.call(&agent, "plugins_list", json!({})).await.is_err());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn plugins_list_gives_people_the_summary_and_an_explicit_agent_grant_cannot_administer() {
     let t = app_with(vec![]).await;
@@ -622,6 +635,7 @@ async fn plugins_list_gives_people_the_summary_and_an_explicit_agent_grant_canno
     ));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_analytics_still_enqueues_its_erasure_jobs_but_not_its_other_schedules() {
     let api = Api::new(&[]).await;
@@ -692,6 +706,7 @@ async fn a_disabled_analytics_still_enqueues_its_erasure_jobs_but_not_its_other_
     assert!(!t.app.platform.plugin_gate.job_runs("analytics.optimize"));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_failed_initial_state_load_denies_plugin_activity_until_a_load_succeeds() {
     let api = Api::new(&[]).await;
@@ -720,6 +735,7 @@ async fn a_failed_initial_state_load_denies_plugin_activity_until_a_load_succeed
     assert!(!gate.module_enabled("meetings"), "matches the states");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_refresh_that_read_before_a_change_cannot_undo_it() {
     let api = Api::new(&[]).await;

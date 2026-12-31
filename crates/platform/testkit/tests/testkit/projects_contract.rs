@@ -653,6 +653,13 @@ async fn run(
     out
 }
 
+/// A database with the tables of every plugin, also when the tests run on the core's database.
+async fn full_db() -> TestDb {
+    TestDb::with_plan(&workspace_plan().await.unwrap())
+        .await
+        .unwrap()
+}
+
 async fn upgraded_db() -> (TestDb, MigrationPlan, MigrationPlan) {
     assert!(
         wave_files().await > 0,
@@ -837,7 +844,7 @@ async fn sqlstate(conn: &mut PgConnection, sql: &str) -> Option<String> {
 
 #[tokio::test]
 async fn a_null_project_is_refused_after_the_contract() {
-    let db = TestDb::new().await.unwrap();
+    let db = full_db().await;
     let mut conn = db.connect_admin().await.unwrap();
     for r in null_inserts() {
         let state = sqlstate(&mut conn, &r.insert).await;
@@ -849,7 +856,7 @@ async fn a_null_project_is_refused_after_the_contract() {
 
 #[tokio::test]
 async fn with_one_project_the_per_project_uniques_equal_the_global_ones() {
-    let db = TestDb::new().await.unwrap();
+    let db = full_db().await;
     let mut conn = db.connect_admin().await.unwrap();
     query(USERS).execute(&mut conn).await.unwrap();
     query(sqlx::AssertSqlSafe(format!(
@@ -982,7 +989,7 @@ async fn a_null_row_that_cannot_be_backfilled_refuses_the_contract() {
 /// accepted, in the same project refused; the deployed N-1 seed arbiter `(project_id, key)` works.
 #[tokio::test]
 async fn the_revenue_source_key_is_unique_per_project() {
-    let db = TestDb::new().await.unwrap();
+    let db = full_db().await;
     let mut conn = db.connect_admin().await.unwrap();
     query(USERS).execute(&mut conn).await.unwrap();
     query(sqlx::AssertSqlSafe(format!(

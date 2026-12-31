@@ -216,6 +216,9 @@ pub struct Capabilities {
     pub integrations: BTreeSet<String>,
     /// The ids of the templates whose `workflow` body is registered.
     pub workflow_bodies: BTreeSet<String>,
+    /// The modules of our plugins that this server does not contain. A shipped template that
+    /// needs one is not listed, and a loop or run that was made from it says what is missing.
+    pub not_installed: BTreeSet<String>,
 }
 
 /// Platform handles needed by Loops; contains no composition-root dependency.
@@ -340,8 +343,21 @@ impl LoopsDeps {
             "tasks" => self.tasks.is_available(),
             "notes" => self.notes.is_available(),
             "outreach" => self.mail_probe.enabled("outreach"),
-            _ => true,
+            _ => !self.capabilities.not_installed.contains(module),
         }
+    }
+
+    /// Why a run ends when it needs `module`, which people know as `name`, and cannot use it.
+    pub(crate) fn module_unavailable(&self, module: &str, name: &str) -> RunError {
+        RunError::module_unavailable(
+            module,
+            name,
+            if self.capabilities.not_installed.contains(module) {
+                "not installed on this server"
+            } else {
+                "not enabled"
+            },
+        )
     }
 }
 

@@ -346,6 +346,8 @@ pub fn app_with_extensions(
         // The files that create a server which runs Wrapt (OV4g D3): the installer, the AWS
         // template and the Helm chart. Public and secret-free, outside the OpenAPI document.
         .merge(wrapt_relocation::servers::assets_router())
+        // The paths of our own plugins that are not in this build say so.
+        .merge(crate::absent::router())
         .merge(problems::router());
     // The media origin is authorized by its grant token, not by a session: a plain router
     // outside the OpenAPI document. With the local backend it lives on the blob origin (OS3c D8).
@@ -455,7 +457,7 @@ fn internal_router(app: &App) -> Router {
         .iter()
         .fold(base, |all, (origin, factory)| {
             let routes = factory(&app.platform);
-            all.merge(if origin == wrapt_analytics_api::MODULE {
+            all.merge(if origin == "analytics" {
                 routes
             } else {
                 app.platform.plugin_gate.guard_router(routes, origin)

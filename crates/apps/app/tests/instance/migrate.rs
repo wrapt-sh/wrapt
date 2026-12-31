@@ -4,6 +4,7 @@
 
 use crate::support;
 
+use support::build::of_this_build;
 use support::{TestApp, build_on, config};
 use wrapt_app::ProcessRole;
 use wrapt_app::migrate::{self, MigrateError};
@@ -53,7 +54,7 @@ async fn migrate_builds_the_schemas_grants_identity_and_syncs_jobs() {
         .collect();
     assert_eq!(
         applied,
-        [
+        of_this_build(&[
             "identity",
             "projects",
             "graph",
@@ -87,7 +88,7 @@ async fn migrate_builds_the_schemas_grants_identity_and_syncs_jobs() {
             "boards",
             "campaigns",
             "outreach"
-        ]
+        ])
     );
     assert!(
         report
@@ -108,7 +109,7 @@ async fn migrate_builds_the_schemas_grants_identity_and_syncs_jobs() {
     .unwrap();
     assert_eq!(
         schemas,
-        [
+        of_this_build(&[
             "ai",
             "api",
             "audit",
@@ -122,7 +123,7 @@ async fn migrate_builds_the_schemas_grants_identity_and_syncs_jobs() {
             "settings",
             "shell",
             "tasks"
-        ]
+        ])
     );
 
     // Exactly the privileges derived from wrapt-events' grants.toml.

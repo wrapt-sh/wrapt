@@ -426,6 +426,9 @@ impl World {
 
     /// The tasks in the Tasks module.
     async fn task_count(&self) -> i64 {
+        if cfg!(not(feature = "bundled-plugins")) {
+            return 0;
+        }
         sqlx::query_scalar("SELECT count(*) FROM tasks.task")
             .fetch_one(self.t.test.admin())
             .await
@@ -863,7 +866,7 @@ fn failed(answer: &Value) -> bool {
 /// Every installed module's read tools (threads-ux-v2 D9: a run reads everything its owner
 /// can), the declared write and `report_run`.
 fn admitted() -> Vec<String> {
-    [
+    crate::support::build::of_this_build(&[
         "ab_get_experiment",
         "ab_get_flags",
         "ab_get_results",
@@ -916,9 +919,10 @@ fn admitted() -> Vec<String> {
         "web_visitor_journey",
         "wrapt_get",
         "wrapt_whoami",
-    ]
+    ])
+    .into_iter()
     .map(str::to_owned)
-    .to_vec()
+    .collect()
 }
 
 #[tokio::test]
@@ -1046,6 +1050,7 @@ async fn a_sandbox_run_goes_from_the_run_to_the_released_slot() {
     assert_eq!(w.live_leases().await, 1);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_allowed_write_is_listed_in_the_outputs_and_the_run_succeeds() {
     let w = World::new().await;
@@ -1081,6 +1086,7 @@ async fn an_allowed_write_is_listed_in_the_outputs_and_the_run_succeeds() {
     assert_eq!(w.run_col(&key, 1, "writes").await, 1);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_write_that_produced_a_proposal_ends_the_run_needs_review() {
     let w = World::new().await;
@@ -1121,6 +1127,7 @@ async fn a_write_that_produced_a_proposal_ends_the_run_needs_review() {
     assert_eq!(w.run_status(&key, 1).await, "needs_review");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn in_a_test_run_the_same_write_is_recorded_and_changes_nothing() {
     let w = World::new().await;

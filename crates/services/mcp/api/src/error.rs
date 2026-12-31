@@ -4,6 +4,9 @@ use std::fmt;
 
 use wrapt_core::{ErrorCode, HasErrorCode};
 
+/// The `module_code` of an answer about a plugin that is not there: not enabled or not installed.
+pub const PLUGIN_UNAVAILABLE: &str = "plugin_unavailable";
+
 /// A failed call: a problem code, a message the model can read, and an optional hint.
 ///
 /// `retryable` is derived from the code. Errors that map to a 5xx status never carry the text of

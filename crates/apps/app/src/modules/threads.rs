@@ -30,6 +30,20 @@ use wrapt_threads_api::{
 use crate::realtime::LateStreams;
 use crate::{App, AppBuilder, Platform};
 
+/// The company modules that are installed (Tasks, Notes, Boards, Campaigns and Outreach today);
+/// every thread grant carries the scopes of each of them (plan threads-ux-v2 D4).
+pub(crate) fn company_modules() -> Vec<DataSource> {
+    let mut modules = vec![
+        DataSource::Tasks,
+        DataSource::Notes,
+        DataSource::Boards,
+        DataSource::Campaigns,
+        DataSource::Outreach,
+    ];
+    modules.retain(|m| !crate::absent::is_module(m.as_str()));
+    modules
+}
+
 /// What the module takes from the platform handles.
 pub(crate) fn deps(p: &Platform) -> ThreadsDeps {
     // The config loader refuses a malformed key, so a decode error here cannot happen; treat it
@@ -51,15 +65,7 @@ pub(crate) fn deps(p: &Platform) -> ThreadsDeps {
         repos: p.threads.repos.clone(),
         host_runner_enabled: p.threads.runners.host.enabled,
         host_agent_user: p.threads.runners.host.agent_user.clone(),
-        // The company modules that are installed (Tasks, Notes, Boards, Campaigns and Outreach today); every thread grant
-        // carries the scopes of each of them (plan threads-ux-v2 D4).
-        company_modules: vec![
-            DataSource::Tasks,
-            DataSource::Notes,
-            DataSource::Boards,
-            DataSource::Campaigns,
-            DataSource::Outreach,
-        ],
+        company_modules: company_modules(),
         // A disabled company module (Tasks today) is not granted (ADR-0115, PL7).
         module_probe: Arc::new(p.plugin_gate.clone()),
         sink: Arc::new(RealtimeSink {

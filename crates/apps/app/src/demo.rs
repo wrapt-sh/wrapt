@@ -23,12 +23,15 @@ use wrapt_projects_api::DEFAULT_PROJECT_ID;
 use crate::Platform;
 
 /// The module ids the demo runs, in apply order (Tasks first; Meetings last).
-pub const ORDER: [&str; 6] = [
+pub const ORDER: &[&str] = &[
     wrapt_tasks_api::MODULE,
     wrapt_notes_api::MODULE,
+    #[cfg(feature = "bundled-plugins")]
     wrapt_crm_api::MODULE,
+    #[cfg(feature = "bundled-plugins")]
     wrapt_boards_api::MODULE,
     wrapt_loops_api::MODULE,
+    #[cfg(feature = "bundled-plugins")]
     wrapt_meetings_api::MODULE,
 ];
 

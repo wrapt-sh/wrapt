@@ -8,7 +8,7 @@ use wrapt_relocation::target::mark_interrupted;
 use wrapt_relocation_api::protocol::{DiscardRequestV1, DiscardThen};
 
 use crate::freeze::published_loop;
-use crate::mv::{Dst, PFX, Upload, pg_bin, source, task, upload};
+use crate::mv::{Dst, PFX, Upload, pg_bin, row, source, upload};
 use crate::support::MAYA;
 
 async fn n(dst: &Dst, sql: &'static str) -> i64 {
@@ -53,7 +53,7 @@ async fn the_copy_is_cut_off_from_the_old_computer_and_resumes_exactly_what_the_
             .await
             .unwrap();
     assert!(sessions > 0, "the source has a signed-in browser");
-    task(&w, "A task that moves").await;
+    row(&w, "A task that moves").await;
 
     w.freeze(attempt).await;
     let bundle = w.t.app.export_move_bundle(attempt).await.unwrap();
@@ -114,7 +114,7 @@ async fn a_restore_that_fails_midway_through_the_plugin_files_leaves_none_behind
     let Some(bin) = pg_bin() else { return };
     let (w, attempt) = source(&bin, &[]).await;
     let dst = Dst::new(&bin, &[]).await;
-    task(&w, "A task that moves").await;
+    row(&w, "A task that moves").await;
     // Two plugin files on the source, in this order: the first restores, the second cannot.
     let plugins = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(plugins.path().join("by-hash/aa")).unwrap();
@@ -192,7 +192,7 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
     let Some(bin) = pg_bin() else { return };
     let (w, attempt) = source(&bin, &[]).await;
     let dst = Dst::new(&bin, &[]).await;
-    task(&w, "A task that moves").await;
+    row(&w, "A task that moves").await;
     let store = w.t.app.platform.files.store.clone();
     store
         .put_object(
@@ -243,7 +243,7 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
             .is_ok()
     );
     assert_eq!(dst.settle().await.0, "ready");
-    assert_eq!(n(&dst, "SELECT count(*) FROM tasks.task").await, 1);
+    assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 1);
     assert!(
         own.path().join("by-hash/p.bin").exists(),
         "the plugin file went into the target's own directory"
@@ -277,7 +277,7 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
         }
     };
     assert!(discard(DiscardThen::Retry).await.is_ok());
-    assert_eq!(n(&dst, "SELECT count(*) FROM tasks.task").await, 0);
+    assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 0);
     assert_eq!(n(&dst, "SELECT count(*) FROM relocation.key").await, 0);
     assert!(
         !own.path().join("by-hash/p.bin").exists(),
@@ -299,13 +299,13 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
             .is_ok()
     );
     assert_eq!(dst.settle().await.0, "ready");
-    assert_eq!(n(&dst, "SELECT count(*) FROM tasks.task").await, 1);
+    assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 1);
 
     // Release: a fresh instance again, migrated and empty.
     assert!(discard(DiscardThen::Release).await.is_ok());
     assert_eq!(dst.receive().await.0, "released");
     assert_eq!(dst.mode().await, "normal");
-    assert_eq!(n(&dst, "SELECT count(*) FROM tasks.task").await, 0);
+    assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 0);
     assert!(n(&dst, "SELECT count(*) FROM settings._sqlx_migrations").await > 0);
 }
 

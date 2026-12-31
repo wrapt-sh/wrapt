@@ -310,7 +310,12 @@ jobs:
           # call for a compilation only when that argument is the plain word, so with the full path
           # it never cached our own crates.
           RUSTC: rustc
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          # The build a release ships: the app and its programs without our plugins.
+          core=$(cargo metadata --no-deps --format-version 1 --locked | node dev/test-legs/legs.mjs core)
+          # shellcheck disable=SC2086 # the arguments are split on purpose
+          cargo clippy $core --locked -- -D warnings
       - name: sccache statistics
         if: always() && steps.start_sccache_1.outputs.enabled != 'false'
         run: sccache --show-stats || echo "::warning::sccache statistics are not available"

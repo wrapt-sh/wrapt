@@ -111,7 +111,7 @@ async fn world_at(mcp_path: &str) -> World {
     world_with(
         mcp_path,
         json!({
-            "scopes": ["tasks:read"],
+            "scopes": ["threads:read"],
             "data_classes": [],
             "mcp_tools": [{"name": "acme-sync.look", "access": "read"}, "acme_sync.run"],
         }),
@@ -286,13 +286,13 @@ async fn approved_tools_are_listed_for_a_caller_with_the_scope_and_not_otherwise
     // a write tool also needs `plugins:write` and `review:write` (its call is filed in the review
     // queue); the `cli` preset holds no `plugins` scope
     assert!(!names.contains(&"acme-sync_run".to_owned()), "{names:?}");
-    let writer = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let writer = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     let names = mcp_list(&w, &writer).await;
     assert!(names.contains(&"acme-sync_look".to_owned()), "{names:?}");
     assert!(names.contains(&"acme-sync_run".to_owned()), "{names:?}");
     // the tool the plugin returned and the admin did not approve is not offered
     assert!(!names.contains(&"acme-sync_secret".to_owned()), "{names:?}");
-    // a caller without the plugin's approved scope (tasks:read) does not see them
+    // a caller without the plugin's approved scope (threads:read) does not see them
     let narrow = limited_pat(&w, &["notes:read"]).await;
     let names = mcp_list(&w, &narrow).await;
     assert!(
@@ -384,7 +384,7 @@ async fn a_disabled_or_unhealthy_plugin_hides_or_refuses_its_tools() {
 #[tokio::test]
 async fn a_write_waits_for_approval_which_forwards_it_once() {
     let w = world().await;
-    let admin = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let admin = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     w.svc.clear();
     let out = mcp(&w, &admin, "acme-sync_run", json!({"q": "go"})).await;
     let c = ok_content(&out);
@@ -446,7 +446,7 @@ async fn a_write_waits_for_approval_which_forwards_it_once() {
 #[tokio::test]
 async fn the_declared_mcp_path_serves_discovery_reads_and_approved_writes() {
     let w = world_at("/rpc").await;
-    let writer = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let writer = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     // Discovery: the tools came from `/rpc`.
     let names = mcp_list(&w, &writer).await;
     assert!(names.contains(&"acme-sync_look".to_owned()), "{names:?}");
@@ -531,7 +531,7 @@ fn run_payload(args: &Value) -> Value {
 #[tokio::test]
 async fn a_pat_cannot_file_a_tool_call_it_could_not_make_through_the_gateway() {
     let w = world().await;
-    // No `tasks:read` (the plugin's approved scope): the gateway would not even list the tool.
+    // No `threads:read` (the plugin's approved scope): the gateway would not even list the tool.
     let weak = limited_pat(&w, &["plugins:write", "review:write"]).await;
     let (status, body) = submit_direct(
         &w,
@@ -543,7 +543,7 @@ async fn a_pat_cannot_file_a_tool_call_it_could_not_make_through_the_gateway() {
     .await;
     assert!(matches!(status, 403 | 404), "{status} {body}");
     // Arguments that do not match the tool's input schema are refused.
-    let strong = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let strong = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     let (status, body) = submit_direct(
         &w,
         &strong,
@@ -592,7 +592,7 @@ async fn a_pat_without_the_tools_data_class_cannot_file_its_call() {
     let w = world_with(
         "/mcp",
         json!({
-            "scopes": ["tasks:read"],
+            "scopes": ["threads:read"],
             "data_classes": ["crm.pii"],
             "mcp_tools": ["acme_sync.run"],
         }),
@@ -600,7 +600,7 @@ async fn a_pat_without_the_tools_data_class_cannot_file_its_call() {
     .await;
     // Maya holds the class herself; a token holds it only with the `dc:` scope.
     grant_class(&w, MAYA, wrapt_core::principal::DataClass::CrmPii).await;
-    let no_class = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let no_class = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     let (status, body) = submit_direct(
         &w,
         &no_class,
@@ -612,7 +612,12 @@ async fn a_pat_without_the_tools_data_class_cannot_file_its_call() {
     assert_eq!(status, 403, "{status} {body}");
     let with_class = limited_pat(
         &w,
-        &["tasks:read", "plugins:write", "review:write", "dc:crm.pii"],
+        &[
+            "threads:read",
+            "plugins:write",
+            "review:write",
+            "dc:crm.pii",
+        ],
     )
     .await;
     let (status, body) = submit_direct(
@@ -629,7 +634,7 @@ async fn a_pat_without_the_tools_data_class_cannot_file_its_call() {
 #[tokio::test]
 async fn a_pat_without_the_tools_scopes_cannot_approve_the_call() {
     let w = world().await;
-    let strong = limited_pat(&w, &["tasks:read", "plugins:write", "review:write"]).await;
+    let strong = limited_pat(&w, &["threads:read", "plugins:write", "review:write"]).await;
     let (status, filed) = submit_direct(
         &w,
         &strong,
@@ -664,7 +669,7 @@ async fn a_calls_arguments_are_hidden_from_a_reader_without_the_tools_data_class
     let w = world_with(
         "/mcp",
         json!({
-            "scopes": ["tasks:read"],
+            "scopes": ["threads:read"],
             "data_classes": ["crm.pii"],
             "mcp_tools": ["acme_sync.run"],
         }),
@@ -674,7 +679,12 @@ async fn a_calls_arguments_are_hidden_from_a_reader_without_the_tools_data_class
     grant_class(&w, MAYA, DataClass::CrmPii).await;
     let filer = limited_pat(
         &w,
-        &["tasks:read", "plugins:write", "review:write", "dc:crm.pii"],
+        &[
+            "threads:read",
+            "plugins:write",
+            "review:write",
+            "dc:crm.pii",
+        ],
     )
     .await;
     let secret = "Fictional Sam Example";
@@ -772,7 +782,7 @@ async fn tom_pat(w: &World, scopes: &[&str]) -> String {
 async fn a_payload_project_the_caller_cannot_reach_or_that_differs_from_the_proposals_is_refused() {
     let w = world().await;
     let (alpha, beta) = two_projects(&w).await;
-    let scopes = ["tasks:read", "plugins:write", "review:write"];
+    let scopes = ["threads:read", "plugins:write", "review:write"];
     let tom = tom_pat(&w, &scopes).await;
     // Tom reaches alpha only: beta is refused (it does not exist for him), alpha is filed.
     let mut payload = run_payload(&json!({"q": "go"}));

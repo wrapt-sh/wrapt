@@ -69,6 +69,8 @@ impl CatalogEntry {
 #[derive(Debug, Clone, Default)]
 pub struct PluginCatalog {
     entries: BTreeMap<String, CatalogEntry>,
+    /// First-party plugins this build does not contain.
+    absent: BTreeSet<String>,
 }
 
 impl PluginCatalog {
@@ -77,7 +79,25 @@ impl PluginCatalog {
     pub fn new(entries: impl IntoIterator<Item = CatalogEntry>) -> Self {
         Self {
             entries: entries.into_iter().map(|e| (e.id.clone(), e)).collect(),
+            absent: BTreeSet::new(),
         }
+    }
+
+    /// This catalog, knowing that the first-party plugins `ids` are not in this build. Every
+    /// database starts with a row for each of our plugins (the first migration records them), so
+    /// a row alone does not mean that the plugin is here: the service leaves out the rows of
+    /// these ids and keeps them in the database, where they hold the state for a build that has
+    /// the plugin.
+    #[must_use]
+    pub fn with_absent(mut self, ids: impl IntoIterator<Item = String>) -> Self {
+        self.absent.extend(ids);
+        self
+    }
+
+    /// Whether `id` is a first-party plugin that this build does not contain.
+    #[must_use]
+    pub fn is_absent(&self, id: &str) -> bool {
+        self.absent.contains(id)
     }
 
     /// A catalog of parsed manifests.
@@ -126,7 +146,10 @@ impl PluginCatalog {
                 _ => tracing::warn!(plugin = %id, "a stored plugin manifest does not parse"),
             }
         }
-        Self { entries }
+        Self {
+            entries,
+            absent: self.absent.clone(),
+        }
     }
 
     /// The ids of every known plugin, sorted.

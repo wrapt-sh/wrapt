@@ -549,12 +549,14 @@ async fn a_moved_server_lists_what_holds_the_old_address_and_the_post_move_test_
         assert!(!manifest.contains(secret), "the manifest holds {secret}");
     }
     let manifest: Value = serde_json::from_str(&manifest).unwrap();
+    // Google, with its app and its push address, comes with the plugins that read it.
+    let google = cfg!(feature = "bundled-plugins");
     assert_eq!(
         manifest["origin_inventory"]["integrations"]
             .as_array()
             .unwrap()
             .len(),
-        5,
+        if google { 5 } else { 3 },
         "{manifest}"
     );
 
@@ -628,6 +630,9 @@ async fn a_moved_server_lists_what_holds_the_old_address_and_the_post_move_test_
         .unwrap_or_else(|| panic!("no Google sign-in in {list}"));
     assert_eq!(google_sign_in["state"], "not_configured_here");
     for provider in ["google", "digitalocean"] {
+        if provider == "google" && !google {
+            continue;
+        }
         let app = item(&format!("oauth:{provider}"));
         assert_eq!(app["kind"], "oauth_app");
         assert_eq!(app["state"], "not_configured_here", "{app}");
@@ -650,11 +655,13 @@ async fn a_moved_server_lists_what_holds_the_old_address_and_the_post_move_test_
         item(&format!("webhook:{stripe}"))["webhook_path"],
         format!("/v1/stripe/{WEBHOOK_TOKEN_STRIPE}")
     );
-    assert_eq!(
-        item("push:google")["state"],
-        "needs_fix",
-        "no push address on the new server"
-    );
+    if google {
+        assert_eq!(
+            item("push:google")["state"],
+            "needs_fix",
+            "no push address on the new server"
+        );
+    }
 
     // Runners with their mapped state.
     let runner = |name: &str| {

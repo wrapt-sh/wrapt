@@ -101,6 +101,7 @@ fn available(items: &[Value], id: &str) -> bool {
         .unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn templates_follow_the_real_gate_for_notes_and_tasks() {
     let t = app().await;

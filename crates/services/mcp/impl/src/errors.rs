@@ -71,6 +71,15 @@ pub fn error_result(error: &ToolError, fields: &[FieldProblem]) -> CallToolResul
     CallToolResult::structured_error(value)
 }
 
+/// The tool result of a call of a tool whose plugin is not installed: `not_found` with the
+/// `module_code` the REST API uses for a plugin that is not there.
+#[must_use]
+pub fn not_installed_result(message: &str) -> CallToolResult {
+    let mut value = error_json(&ToolError::new(ErrorCode::NotFound, message), &[]);
+    value["module_code"] = json!(wrapt_mcp_api::PLUGIN_UNAVAILABLE);
+    CallToolResult::structured_error(value)
+}
+
 /// Whether the failure is a refusal (audit outcome `denied`) rather than a fault.
 #[must_use]
 pub const fn is_denial(code: ErrorCode) -> bool {

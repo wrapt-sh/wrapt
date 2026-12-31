@@ -1181,13 +1181,20 @@ async fn the_checks_of_a_move_to_a_computer_list_the_plugins_and_runners_that_ne
         .iter()
         .map(|p| p["plugin"].as_str().unwrap())
         .collect();
-    for expected in [
+    let ours = [
         "revenue",
         "web-analytics",
         "product-analytics",
         "ab-tests",
         "tasks",
-    ] {
+    ];
+    if cfg!(not(feature = "bundled-plugins")) {
+        assert!(plugins.is_empty(), "{plugins:?}");
+    }
+    for expected in ours
+        .into_iter()
+        .filter(|_| cfg!(feature = "bundled-plugins"))
+    {
         assert!(plugins.contains(&expected), "{expected} in {plugins:?}");
     }
     let runners = checks["to_computer"]["runners_cannot_follow"]
