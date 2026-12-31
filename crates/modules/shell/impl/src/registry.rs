@@ -2,7 +2,7 @@
 //! apply handlers (SV8b D3).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use wrapt_core::principal::MODULES;
 use wrapt_core::refs::Prefix;
@@ -78,10 +78,20 @@ type OwnedDescriber = (&'static str, Arc<dyn InboxDescriber>);
 /// A describer as registered: an explicit owner, or `None` for the event type's namespace.
 type PendingDescriber = (Option<&'static str>, &'static str, Arc<dyn InboxDescriber>);
 
+/// What the installed plugins add while the server runs.
+#[derive(Default)]
+struct Installed {
+    types: BTreeMap<&'static str, InboxTypeSpec>,
+    conditions: BTreeMap<&'static str, Arc<dyn ConditionCheck>>,
+    apply_handlers: BTreeMap<&'static str, Arc<dyn ApplyHandler>>,
+}
+
 /// Registered Inbox types, describers, condition checks and proposal handlers. Built once,
-/// read by the consumers, services, jobs and HTTP layer.
+/// read by the consumers, services, jobs and HTTP layer. Only what installed plugins add changes
+/// ([`set_plugins`](Self::set_plugins)).
 #[derive(Clone)]
 pub struct ShellRegistry {
+    plugins: Arc<RwLock<Arc<Installed>>>,
     review_db: Arc<OnceLock<wrapt_db::Db>>,
     types: BTreeMap<&'static str, InboxTypeSpec>,
     describers: BTreeMap<&'static str, Vec<OwnedDescriber>>,
@@ -140,6 +150,61 @@ impl ShellRegistry {
     pub(crate) fn bind_review_db(&self, db: &wrapt_db::Db) {
         let _ = self.review_db.set(db.clone());
     }
+
+    fn installed(&self) -> Arc<Installed> {
+        self.plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Replaces what the installed plugins add: for each its module and its Inbox types, condition
+    /// checks and proposal handlers. The checks are those of [`ShellRegistryBuilder::build`], and
+    /// all names must be the module's own. A plugin that breaks a rule is left out as a whole, and
+    /// the answer says why. Describers and comment policies of a plugin run in its own program;
+    /// here they count for nothing.
+    pub fn set_plugins(
+        &self,
+        plugins: impl IntoIterator<Item = (&'static str, ShellRegistryBuilder)>,
+    ) -> Vec<RegistryError> {
+        let mut all = Installed::default();
+        let mut problems = Vec::new();
+        for (module, builder) in plugins {
+            let parts = match builder.check(&|name| name == module) {
+                Ok(parts) => parts,
+                Err(problem) => {
+                    problems.push(problem);
+                    continue;
+                }
+            };
+            // The names begin with the module, so only one that this server contains, or a second
+            // plugin with the same module, can have them already.
+            let taken = parts
+                .types
+                .keys()
+                .find(|id| self.types.contains_key(*id) || all.types.contains_key(*id))
+                .map(|id| RegistryError::DuplicateType((*id).to_owned()))
+                .or_else(|| {
+                    let mut kinds = parts.apply_handlers.keys();
+                    kinds
+                        .find(|kind| {
+                            self.apply_handlers.contains_key(*kind)
+                                || all.apply_handlers.contains_key(*kind)
+                        })
+                        .map(|kind| RegistryError::DuplicateProposalKind((*kind).to_owned()))
+                });
+            if let Some(problem) = taken {
+                problems.push(problem);
+                continue;
+            }
+            all.types.extend(parts.types);
+            all.conditions.extend(parts.conditions);
+            all.apply_handlers.extend(parts.apply_handlers);
+        }
+        *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(all);
+        problems
+    }
+
     /// The comment policy registered for subjects with `prefix`, if any.
     #[must_use]
     pub fn comment_policy(&self, prefix: Prefix) -> Option<&Arc<dyn CommentPolicy>> {
@@ -165,7 +230,8 @@ impl ShellRegistry {
     /// check must not run.
     #[must_use]
     pub fn condition_gated(&self, type_id: &str) -> bool {
-        self.conditions.contains_key(type_id) && !self.name_available(type_id)
+        (self.conditions.contains_key(type_id) || self.installed().conditions.contains_key(type_id))
+            && !self.name_available(type_id)
     }
 
     /// A builder with nothing registered.
@@ -176,13 +242,24 @@ impl ShellRegistry {
 
     /// The spec of a registered type.
     #[must_use]
-    pub fn spec(&self, type_id: &str) -> Option<&InboxTypeSpec> {
-        self.types.get(type_id)
+    pub fn spec(&self, type_id: &str) -> Option<InboxTypeSpec> {
+        let own = self.types.get(type_id).copied();
+        own.or_else(|| self.installed().types.get(type_id).copied())
     }
 
-    /// Every registered type, by id.
-    pub fn specs(&self) -> impl Iterator<Item = &InboxTypeSpec> {
-        self.types.values()
+    /// The spec of a type that belongs to `module`. A plugin that is a program of its own may raise
+    /// items of these types and of no other.
+    #[must_use]
+    pub fn spec_of(&self, module: &str, type_id: &str) -> Option<InboxTypeSpec> {
+        self.spec(type_id)
+            .filter(|_| type_id.split('.').next() == Some(module))
+    }
+
+    /// Every registered type: the server's own by id, then those of installed plugins.
+    pub fn specs(&self) -> impl Iterator<Item = InboxTypeSpec> {
+        let mut all: Vec<InboxTypeSpec> = self.types.values().copied().collect();
+        all.extend(self.installed().types.values());
+        all.into_iter()
     }
 
     /// The describers registered for `event_type`, in registration order.
@@ -202,24 +279,26 @@ impl ShellRegistry {
 
     /// The condition check of a condition type.
     #[must_use]
-    pub fn condition(&self, type_id: &str) -> Option<&Arc<dyn ConditionCheck>> {
+    pub fn condition(&self, type_id: &str) -> Option<Arc<dyn ConditionCheck>> {
         if !self.name_available(type_id) {
             return None;
         }
-        self.conditions.get(type_id)
+        let own = self.conditions.get(type_id).cloned();
+        own.or_else(|| self.installed().conditions.get(type_id).cloned())
     }
 
     /// The handler of a registered proposal kind.
     #[must_use]
-    pub fn apply_handler(&self, kind: &str) -> Option<&Arc<dyn ApplyHandler>> {
+    pub fn apply_handler(&self, kind: &str) -> Option<Arc<dyn ApplyHandler>> {
         // A kind of a plugin that is not enabled has no handler: it cannot be proposed or applied.
         if self.kind_gate.get().is_some_and(|gate| !gate(kind)) {
             return None;
         }
-        self.apply_handlers.get(kind)
+        let own = self.apply_handlers.get(kind).cloned();
+        own.or_else(|| self.installed().apply_handlers.get(kind).cloned())
     }
 
-    /// The kinds of the registered proposal handlers, sorted.
+    /// The kinds of the server's own proposal handlers, sorted.
     #[must_use]
     pub fn apply_handler_kinds(&self) -> Vec<&'static str> {
         self.apply_handlers.keys().copied().collect()
@@ -235,7 +314,8 @@ impl ShellRegistry {
         all.into_iter().collect()
     }
 
-    /// The types whose `resolve_on` names `event_type`.
+    /// The server's own types whose `resolve_on` names `event_type`. The program of a plugin reads
+    /// the events for its types itself.
     pub fn resolved_by<'a>(
         &'a self,
         event_type: &'a str,
@@ -244,6 +324,15 @@ impl ShellRegistry {
             .values()
             .filter(move |s| s.resolve_on.contains(&event_type))
     }
+}
+
+/// Registrations that passed the checks.
+struct Checked {
+    types: BTreeMap<&'static str, InboxTypeSpec>,
+    describers: BTreeMap<&'static str, Vec<OwnedDescriber>>,
+    conditions: BTreeMap<&'static str, Arc<dyn ConditionCheck>>,
+    apply_handlers: BTreeMap<&'static str, Arc<dyn ApplyHandler>>,
+    comment_policies: BTreeMap<Prefix, Arc<dyn CommentPolicy>>,
 }
 
 /// Collects registrations; [`build`](Self::build) checks them.
@@ -320,20 +409,41 @@ impl ShellRegistryBuilder {
     /// or an event type that is not `module.entity.verb`. Proposal handlers must have unique
     /// kinds matching `^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$`, in a known module (built-in or a registered plugin module) other than `review`.
     pub fn build(self) -> Result<ShellRegistry, RegistryError> {
+        let review_db = self.review_db.clone();
+        let parts = self.check(&|module| {
+            // A registered plugin module (`plugins` owns the forward of a service plugin's write
+            // tool call, PL8 A2) is as good as a built-in one.
+            MODULES.contains(&module)
+                || wrapt_core::principal::registered_plugin_modules().contains(&module)
+        })?;
+        Ok(ShellRegistry {
+            plugins: Arc::default(),
+            review_db,
+            kind_gate: Arc::new(OnceLock::new()),
+            prefix_gate: Arc::new(OnceLock::new()),
+            unavailable_policy: Arc::new(UnavailablePolicy),
+            comment_policies: parts.comment_policies,
+            types: parts.types,
+            describers: parts.describers,
+            conditions: parts.conditions,
+            apply_handlers: parts.apply_handlers,
+        })
+    }
+
+    /// Checks the registrations. `known` says which modules their names may begin with.
+    fn check(self, known: &dyn Fn(&str) -> bool) -> Result<Checked, RegistryError> {
         let mut apply_handlers = BTreeMap::new();
         for handler in self.apply_handlers {
             let kind = handler.kind();
             let Some((module, name)) = kind.split_once('.') else {
                 return Err(RegistryError::BadProposalKind(kind.to_owned()));
             };
-            if !snake(module) || module.contains('_') || !snake(name) {
+            // Only the module of a plugin can have a `_`.
+            let fits = !module.contains('_') || known(module);
+            if !snake(module) || !fits || !snake(name) {
                 return Err(RegistryError::BadProposalKind(kind.to_owned()));
             }
-            // A registered plugin module (`plugins` owns the forward of a service plugin's write
-            // tool call, PL8 A2) is as good as a built-in one.
-            if !MODULES.contains(&module)
-                && !wrapt_core::principal::registered_plugin_modules().contains(&module)
-            {
+            if !known(module) {
                 return Err(RegistryError::UnknownProposalModule {
                     kind: kind.to_owned(),
                     module: module.to_owned(),
@@ -354,7 +464,7 @@ impl ShellRegistryBuilder {
             if !snake(module) || !snake(name) {
                 return Err(RegistryError::BadTypeId(spec.id.to_owned()));
             }
-            if !MODULES.contains(&module) {
+            if !known(module) {
                 return Err(RegistryError::UnknownModule {
                     id: spec.id.to_owned(),
                     module: module.to_owned(),
@@ -406,16 +516,12 @@ impl ShellRegistryBuilder {
                 ));
             }
         }
-        Ok(ShellRegistry {
-            review_db: self.review_db,
-            kind_gate: Arc::new(OnceLock::new()),
-            prefix_gate: Arc::new(OnceLock::new()),
-            unavailable_policy: Arc::new(UnavailablePolicy),
-            comment_policies,
+        Ok(Checked {
             types,
             describers,
             conditions,
             apply_handlers,
+            comment_policies,
         })
     }
 }

@@ -127,6 +127,12 @@ pub trait ConditionCheck: Send + Sync {
     /// `true` keeps the item (it reopens); `false` resolves it (`condition_cleared`). `cx` acts as
     /// the recipient.
     async fn still_true(&self, cx: &Ctx, item: &ConditionItem) -> bool;
+
+    /// The same with a third answer: `None` when nobody can say now, because the module is another
+    /// program that does not run at this moment. The item then stays snoozed.
+    async fn holds(&self, cx: &Ctx, item: &ConditionItem) -> Option<bool> {
+        Some(self.still_true(cx, item).await)
+    }
 }
 
 /// What happened to one recipient's item in [`InboxService::raise`].

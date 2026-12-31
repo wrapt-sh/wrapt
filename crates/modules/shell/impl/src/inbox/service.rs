@@ -43,7 +43,6 @@ pub(crate) fn validate(deps: &ShellDeps, draft: &InboxDraft) -> Result<InboxType
     let spec = deps
         .registry
         .spec(&draft.type_id)
-        .copied()
         .ok_or_else(|| ShellError::UnknownType(draft.type_id.clone()))?;
     if draft.test {
         return Err(ShellError::Invalid(

@@ -1,10 +1,12 @@
 //! The job `inbox.unsnooze` (plan D8): brings snoozed items back when their time has come. An
 //! event item reopens. A condition item first asks its [`ConditionCheck`], under the
-//! recipient's own `Ctx`: still true reopens it, false resolves it (`condition_cleared`). Each
-//! item is changed in a transaction of its own by an update guarded on the row as the job
-//! observed it (state, deadline and `updated_at`), so a user's change or a newer snooze in
-//! between wins, and an `inbox.item.reopened` or `.resolved` event is emitted with it.
+//! recipient's own `Ctx`: still true reopens it, false resolves it (`condition_cleared`), and it
+//! stays snoozed while nobody can say. Each item is changed in a transaction of its own by an
+//! update guarded on the row as the job observed it (state, deadline and `updated_at`), so a
+//! user's change or a newer snooze in between wins, and an `inbox.item.reopened` or `.resolved`
+//! event is emitted with it.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -85,6 +87,7 @@ async fn run(deps: &ShellDeps, cx: &JobCtx) -> Result<(), ShellError> {
     let now = cx.cx().now();
     // The last row of the previous batch: items kept snoozed stay behind it.
     let mut after: Option<(Timestamp, uuid::Uuid)> = None;
+    let mut away = BTreeSet::new();
     for _ in 0..MAX_BATCHES {
         if cx.cancelled().is_cancelled() {
             return Err(ShellError::Unavailable("cancelled".to_owned()));
@@ -102,7 +105,7 @@ async fn run(deps: &ShellDeps, cx: &JobCtx) -> Result<(), ShellError> {
             after = Some((until, last.id));
         }
         for item in &due {
-            bring_back(deps, cx, item, now).await?;
+            bring_back(deps, cx, item, now, &mut away).await?;
         }
         if i64::try_from(due.len()).unwrap_or(i64::MAX) < BATCH {
             break;
@@ -115,11 +118,18 @@ async fn run(deps: &ShellDeps, cx: &JobCtx) -> Result<(), ShellError> {
 enum Verdict {
     Reopen,
     Resolve(&'static str),
-    /// The item's module is not enabled: the check is not run and the item stays snoozed.
+    /// The item stays snoozed: its module is not enabled and the check is not run, or the check
+    /// cannot say now.
     Keep,
 }
 
-async fn verdict(deps: &ShellDeps, item: &ItemRow) -> Result<Verdict, ShellError> {
+/// The modules in `away` could not answer in this run: nobody asks them again, so they do not
+/// hold up the items of others.
+async fn verdict(
+    deps: &ShellDeps,
+    item: &ItemRow,
+    away: &mut BTreeSet<String>,
+) -> Result<Verdict, ShellError> {
     if item.lifecycle()? != Lifecycle::Condition || item.overflow {
         return Ok(Verdict::Reopen);
     }
@@ -129,6 +139,10 @@ async fn verdict(deps: &ShellDeps, item: &ItemRow) -> Result<Verdict, ShellError
     let Some(check) = deps.registry.condition(&item.type_id) else {
         return Ok(Verdict::Reopen);
     };
+    let module = item.type_id.split('.').next().unwrap_or(&item.type_id);
+    if away.contains(module) {
+        return Ok(Verdict::Keep);
+    }
     let user = UserId::from_uuid(item.recipient_id);
     let principal = deps
         .identity
@@ -154,10 +168,13 @@ async fn verdict(deps: &ShellDeps, item: &ItemRow) -> Result<Verdict, ShellError
         source_ref: item.source_ref.clone(),
         dedupe_key: item.dedupe_key.clone(),
     };
-    Ok(if check.still_true(&cx, &condition).await {
-        Verdict::Reopen
-    } else {
-        Verdict::Resolve("condition_cleared")
+    Ok(match check.holds(&cx, &condition).await {
+        Some(true) => Verdict::Reopen,
+        Some(false) => Verdict::Resolve("condition_cleared"),
+        None => {
+            away.insert(module.to_owned());
+            Verdict::Keep
+        }
     })
 }
 
@@ -166,8 +183,9 @@ async fn bring_back(
     cx: &JobCtx,
     item: &ItemRow,
     now: Timestamp,
+    away: &mut BTreeSet<String>,
 ) -> Result<(), ShellError> {
-    let verdict = verdict(deps, item).await?;
+    let verdict = verdict(deps, item, away).await?;
     if matches!(verdict, Verdict::Keep) {
         return Ok(());
     }

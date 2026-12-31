@@ -11,6 +11,7 @@ mod inbox;
 mod names;
 pub mod proposals;
 mod views;
+pub mod wire;
 mod zones;
 
 pub use comments::{
