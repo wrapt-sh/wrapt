@@ -54,6 +54,14 @@ async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
         .await;
     assert_eq!(status, 202);
     world.reaches(&key, 5).await;
+    world
+        .until("the history", async || {
+            world
+                .is("SELECT EXISTS (SELECT 1 FROM events.activity WHERE kind = 'added')")
+                .await
+                .then_some(())
+        })
+        .await;
 
     world
         .post(&format!("/plugins/{ID}:remove"), json!({}))
@@ -212,6 +220,10 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         .await
         .unwrap();
     }
+    let lines: i64 = world
+        .one("SELECT count(*) FROM events.activity WHERE kind = 'added' AND summary <> ''")
+        .await;
+    assert!(lines > 0, "no history to clean up");
     let audit = "SELECT count(*) FROM audit.entry WHERE action LIKE 'plugins.%'";
     let audit_before: i64 = world.one(audit).await;
     let (status, purged) = world
@@ -279,7 +291,7 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         (
             "what the history says",
             "SELECT count(*) FROM events.activity \
-             WHERE kind LIKE 'counters.%' AND (data <> '{}'::jsonb OR summary LIKE '%Cups%')",
+             WHERE kind = 'added' AND (data <> '{}'::jsonb OR summary <> '')",
         ),
         (
             "links",

@@ -1,6 +1,8 @@
 //! The counters and what can be done with them. Every change is one transaction: the plugin's own
 //! row, the record all of Wrapt knows, and the event.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -10,7 +12,8 @@ use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::{DbError, Schema, Tx};
 use wrapt_events::{
-    AclSnapshot, Emitter, EventDraft, EventId, EventSpec, EventsError, ModuleEvents, Subject,
+    AclSnapshot, ActivityDescriber, ActivityDraft, Emitter, Event, EventDraft, EventId, EventSpec,
+    EventsError, ModuleEvents, Subject,
 };
 use wrapt_graph::{Acl, GraphError, ModuleGraph, NewEntity, PrefixSpec};
 use wrapt_jobs::{JobDraft, JobsError};
@@ -49,7 +52,7 @@ pub(crate) fn records() -> ModuleGraph {
 }
 
 /// The payload of `counters.counter.changed`.
-#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
 struct ChangedV1 {
     /// How much was added.
     amount: i64,
@@ -63,8 +66,24 @@ pub(crate) fn events() -> ModuleEvents {
         schema: SCHEMA,
         module: MODULE,
         emitter: Emitter::Module,
-        events: vec![EventSpec::new(CHANGED).version::<ChangedV1>(1)],
-        describer: None,
+        events: vec![EventSpec::new(CHANGED).version::<ChangedV1>(1).activity()],
+        describer: Some(Arc::new(History)),
+    }
+}
+
+/// The line in the history of a counter.
+struct History;
+
+impl ActivityDescriber for History {
+    fn describe(&self, event: &Event) -> Vec<ActivityDraft> {
+        let Ok(changed) = ChangedV1::deserialize(&event.payload) else {
+            return Vec::new();
+        };
+        let text = format!(
+            "Added {} to [[{}]], which is now {}",
+            changed.amount, event.subject.reference, changed.value
+        );
+        vec![ActivityDraft::new("added", text, event.payload.clone())]
     }
 }
 

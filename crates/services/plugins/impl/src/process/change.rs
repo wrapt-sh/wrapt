@@ -33,6 +33,9 @@ const PURGE_PART: std::time::Duration = std::time::Duration::from_secs(30);
 const PURGE_PAUSE: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long the request that asks for a purge waits for its end.
 const PURGE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+/// How long the request that asks for an installation or update waits for its end. The server cuts
+/// off a request for plugins after 65 seconds, and the download comes before this wait.
+const CHANGE_WAIT: std::time::Duration = std::time::Duration::from_secs(40);
 /// The state between `maintenance` and `purged`, as the audit trail and the program's state name
 /// it.
 pub(crate) const PURGING: &str = "purging";
@@ -546,9 +549,44 @@ impl Plugins {
     }
 }
 
-/// Runs a change to its end, also when the request that asked for it is given up.
+/// Runs a change to its end, also when the request that asked for it is given up or it takes
+/// longer than a request may.
 pub(crate) async fn to_the_end<T: Send + 'static>(
     change: impl Future<Output = Result<T, PluginsError>> + Send + 'static,
 ) -> Result<T, PluginsError> {
-    tokio::spawn(change).await.map_err(|e| internal(&e))?
+    match tokio::time::timeout(CHANGE_WAIT, tokio::spawn(change)).await {
+        Ok(ended) => ended.map_err(|e| internal(&e))?,
+        Err(_) => Err(PluginsError::Refused {
+            code: "still_changing",
+            message: "this takes longer and goes on; the list of plugins shows when it is done"
+                .to_owned(),
+            details: None,
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_change_that_takes_long_goes_on_after_the_answer() {
+        let done = Arc::new(AtomicBool::new(false));
+        let mark = done.clone();
+        let answer = to_the_end(async move {
+            tokio::time::sleep(Duration::from_secs(300)).await;
+            mark.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+        .await;
+        let error = answer.expect_err("it is not done yet");
+        assert_eq!(error.module_code(), Some("still_changing"));
+        assert!(!done.load(Ordering::SeqCst));
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        assert!(done.load(Ordering::SeqCst));
+    }
 }

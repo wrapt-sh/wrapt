@@ -11,7 +11,7 @@ use wrapt_config::Secret;
 use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
-use wrapt_events::{BatchHold, EventFilter, Events};
+use wrapt_events::{BatchHold, EventFilter, Events, history_consumer};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
 use wrapt_jobs::{Jobs, LateJobs};
@@ -116,7 +116,13 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         .without_platform_consumers()
         .with_types_of_others();
     let mut described_events = Vec::new();
+    // The owner of an event writes its lines in the history, with a cursor of its own.
+    let mut history = Vec::new();
     for module in plugin.events.drain(..) {
+        if module.describer.is_some() {
+            let name = format!("{}.activity", module.module).leak();
+            history.push(history_consumer(name, vec![module.module]));
+        }
         consuming = consuming.module(module.clone());
         described_events.extend(module.events.iter().map(|e| EventType {
             event_type: e.event_type.to_owned(),
@@ -198,6 +204,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             consumer.envelope_only = true;
         }
     }
+    consumers.extend(history);
     let privacy = plugin.privacy.take().map(|p| p(&host));
     let maintenance = privacy
         .as_ref()
@@ -259,6 +266,13 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
                 name: c.name.to_owned(),
                 types: match &c.filter {
                     EventFilter::Types(types) => types.iter().map(|t| (*t).to_owned()).collect(),
+                    // The plugin's own events.
+                    EventFilter::Modules(modules) if modules[..] == [schema.name()] => {
+                        described_events
+                            .iter()
+                            .map(|e| e.event_type.clone())
+                            .collect()
+                    }
                     // Everything or whole modules: not something a manifest can approve.
                     _ => vec!["*".to_owned()],
                 },

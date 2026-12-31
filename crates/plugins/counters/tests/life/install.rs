@@ -97,6 +97,23 @@ async fn it_is_installed_after_approval_and_everything_it_brings_works() {
         .one("SELECT count(*) FROM events.outbox WHERE type = 'counters.counter.changed'")
         .await;
     assert_eq!(events, 2);
+    // The plugin writes the lines in the counter's history itself.
+    let lines = format!(
+        "SELECT string_agg(summary, '; ' ORDER BY occurred_at) FROM events.activity \
+         WHERE subject_ref = '{key}' AND kind = 'added' HAVING count(*) = 2"
+    );
+    let lines = world
+        .until("the history", async || {
+            sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(lines.clone()))
+                .fetch_optional(world.test.admin())
+                .await
+                .unwrap()
+        })
+        .await;
+    assert_eq!(
+        lines,
+        format!("Added 3 to [[{key}]], which is now 3; Added 4 to [[{key}]], which is now 7")
+    );
 
     // The event it reads: a new project gets a counter.
     let project = new_project(&world, 1).await;
@@ -179,7 +196,11 @@ async fn agent_tool(world: &World, key: &str) {
         json!({"name": "counters_list", "arguments": {}}),
     )
     .await;
-    let items = &answer["result"]["structuredContent"]["items"];
+    // What a plugin says is marked as somebody else's words.
+    let said = &answer["result"]["structuredContent"];
+    assert_eq!(said["trust"], "untrusted", "{answer}");
+    let said: Value = serde_json::from_str(said["text"].as_str().unwrap()).unwrap();
+    let items = &said["items"];
     assert_eq!(items[0]["key"], *key, "{answer}");
     assert_eq!(items[0]["value"], 7, "{answer}");
 }

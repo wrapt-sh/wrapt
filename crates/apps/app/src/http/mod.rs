@@ -91,6 +91,9 @@ const MOVE_TIMEOUT: Duration = Duration::from_secs(55);
 /// home-network server's handshake, `hello` and `claim`, which the client allows 60 s each, so the
 /// answer outlives both. The other server routes only gain headroom.
 const MOVE_SERVERS_TIMEOUT: Duration = Duration::from_secs(130);
+/// The handler timeout of `/api/v1/plugins`: an installation or update fetches a package, saves
+/// and changes the plugin's data and starts its program. The command line waits 70 s.
+const PLUGINS_TIMEOUT: Duration = Duration::from_secs(65);
 
 /// What [`app`] is given besides the [`App`].
 #[derive(Debug, Clone, Default)]
@@ -533,6 +536,9 @@ fn context(app: &App, config: wrapt_http::HttpConfig) -> HttpContext {
     .with_route_timeout("/api/v1/analytics", ANALYTICS_TIMEOUT)
     .with_route_timeout("/api/move/v1", MOVE_TIMEOUT)
     .with_route_timeout("/api/v1/admin/move/servers", MOVE_SERVERS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins", PLUGINS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins:plan", PLUGINS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins:install", PLUGINS_TIMEOUT)
 }
 
 /// Serves `app` on `listener` until `token` is cancelled, then stops accepting and lets requests

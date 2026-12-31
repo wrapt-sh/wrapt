@@ -150,7 +150,8 @@ impl PluginBuilder {
         self
     }
 
-    /// Registers the event types the plugin publishes.
+    /// Registers the event types the plugin publishes. With a `describer`, the types marked
+    /// `activity` get their lines in the history of the record.
     pub fn events(&mut self, events: ModuleEvents) -> &mut Self {
         self.events.push(events);
         self

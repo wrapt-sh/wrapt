@@ -2,7 +2,7 @@
 //!
 //! A counter has a key, such as `CNT-3`, and a number. The plugin shows one of everything a
 //! plugin can bring: tables, routes, an agent tool, a job, a schedule, an event it publishes, an
-//! event it reads, a setting, a list that browsers can watch, and the care for what it holds about
+//! event it reads, lines in the history, a setting, a list that browsers can watch, and the care for what it holds about
 //! people.
 //!
 //! `package/` is what gets installed: `wrapt-plugin.json` says what the plugin may do, and an

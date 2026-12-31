@@ -150,8 +150,9 @@ impl Events {
         for statement in [
             "UPDATE events.outbox SET payload = '{}', facets = NULL, client_key = NULL \
              WHERE starts_with(type, $1) AND (payload <> '{}' OR facets IS NOT NULL)",
-            "UPDATE events.activity SET summary = '', data = '{}' \
-             WHERE starts_with(kind, $1) AND (summary <> '' OR data <> '{}')",
+            "UPDATE events.activity a SET summary = '', data = '{}' FROM events.outbox o \
+             WHERE o.id = a.event_id AND starts_with(o.type, $1) \
+               AND (a.summary <> '' OR a.data <> '{}')",
             "DELETE FROM events.dead_letter WHERE starts_with(consumer, $1)",
             "DELETE FROM events.consumer_gap WHERE starts_with(consumer, $1)",
             "DELETE FROM events.consumer WHERE starts_with(name, $1)",
