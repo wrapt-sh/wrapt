@@ -305,8 +305,8 @@ impl Graph {
             return Ok(std::collections::HashMap::new());
         }
         let rows: Vec<(Uuid, Option<Vec<String>>)> = sqlx::query_as(
-            "SELECT id, openers FROM graph.entity \
-             WHERE id = ANY($1) AND state NOT IN ('merged', 'erased', 'purged')",
+            "SELECT id, openers FROM wrapt_api_v1.source_resolve($1, 'none') \
+             WHERE state NOT IN ('merged', 'erased', 'purged')",
         )
         .bind(ids)
         .fetch_all(&mut **tx)
