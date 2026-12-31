@@ -569,6 +569,8 @@ docker compose exec postgres createdb -U "$WRAPT_PG_USER" wrapt_e2e      # once;
 WRAPT__DB__URL="postgres://$WRAPT_PG_USER:$WRAPT_PG_PASSWORD@127.0.0.1:${WRAPT_PG_PORT:-5432}/wrapt_e2e" dev/e2e.sh
 ```
 
+With `WRAPT_E2E_CORE=1` the web app has no plugins, and `WRAPT_SERVER_BIN` names a server without plugins: the setup journey and the journeys that need no plugin run (`apps/web/e2e/core.spec.ts` and a few others, see `apps/web/playwright.config.ts`).
+
 That server has no analytics. The setups of Web and Product analytics, and the journey of a contact that only Web Analytics knows, need them, so before the main run `dev/e2e-analytics.sh` starts a server of its own with the collector (ports 18083, 18084 and 15175, database `<name>_analytics`, dropped afterwards) and runs `apps/web/e2e-analytics/`. It needs a ClickHouse for tests: `WRAPT_TEST_CLICKHOUSE_URL`, `WRAPT_TEST_CLICKHOUSE_USER` and `WRAPT_TEST_CLICKHOUSE_PASSWORD`, as for the store tests below. Without the address these journeys are left out, except under `CI`, where that fails. The ClickHouse databases keep their fixed names (`analytics`, ...) and stay, so do not name one whose data matters.
 
 Logs, traces and the HTML report land in `apps/web/test-results/` and `apps/web/playwright-report/`. The CLI login journey writes to the OS keychain, so it runs only with `WRAPT_E2E_CLI=1` (CI sets it).

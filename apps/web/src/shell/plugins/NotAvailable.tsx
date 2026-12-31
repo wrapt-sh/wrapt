@@ -24,7 +24,8 @@ export function notInstalledText(pluginName: string, admin: boolean): string {
 /**
  * What a module's route shows while its plugin is not enabled (PL2, ADR-0115). The module is
  * already gone from the rail, the palette and the shortcuts; this is where a bookmark or a typed
- * address lands. A page of a plugin that is not installed says that instead. Markup follows the project states (`mockup` `.prj-state`).
+ * address lands. A page of a plugin that is not installed says that instead. Markup follows the
+ * project states (`mockup` `.prj-state`).
  */
 export function NotAvailable({
   moduleLabel,
