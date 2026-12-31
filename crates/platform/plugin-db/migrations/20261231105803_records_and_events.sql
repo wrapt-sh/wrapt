@@ -469,13 +469,15 @@ $$;
 
 -- What decides about access to these records, in the order of their ids: kind, state and access
 -- columns. Never a title. `p_lock` is 'none', 'share', 'no_key_update' or 'update' and holds
--- until the transaction ends. A plugin locks records of others only with 'share'.
+-- until the transaction ends. A plugin locks records of others only with 'share'. Its statements
+-- always read by id, so they keep one plan: planning them again took longer than running them.
 CREATE FUNCTION wrapt_foundation_v1.source_resolve(p_owner text, p_ids uuid[], p_lock text)
 RETURNS TABLE (id uuid, prefix text, number bigint, external_key text, parent_id uuid,
     child_kind text, child_number bigint, parent_number bigint, module text, entity_type text,
     state text, merged_into uuid, visibility text, acl_principals uuid[], data_class text,
     data_classes text[], project_id uuid, shared_project_ids uuid[], openers text[])
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    SET plan_cache_mode = force_generic_plan AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
 BEGIN
@@ -644,7 +646,8 @@ $$;
 CREATE FUNCTION wrapt_foundation_v1.entity_set(
     p_owner text, p_ids uuid[], p_patch jsonb, p_origin jsonb
 ) RETURNS uuid[]
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    SET plan_cache_mode = force_generic_plan AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
     v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
