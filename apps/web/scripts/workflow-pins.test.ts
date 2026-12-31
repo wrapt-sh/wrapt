@@ -285,8 +285,12 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
       expect(steps[build]?.env?.HARNESS_RELEASE).toBe('${{ github.sha }}');
       const core = at(steps, 'pnpm --filter web build:core');
       const tree = treeCheck(steps);
-      const csp = at(steps, 'pnpm --filter web csp:check --dist');
-      const budgets = at(steps, 'pnpm --filter web budgets');
+      // Both web apps: the one with our plugins and the one of a release.
+      const csp = at(
+        steps,
+        'pnpm --filter web csp:check --dist\npnpm --filter web csp:check --dist dist-core',
+      );
+      const budgets = at(steps, 'pnpm --filter web budgets\npnpm --filter web budgets --core');
       expect(build).toBeLessThan(core);
       expect(core).toBeLessThan(tree);
       expect(tree).toBeLessThan(csp);
@@ -335,6 +339,19 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
       );
       expect(script).toContain('--shard=${{ matrix.shard }}/4');
       expect(script).not.toMatch(/--update-snapshots|pnpm install|vite build|playwright install/);
+    });
+
+    it('compares the plugins that a page loads in one shard, with the same browser', () => {
+      const steps = job('visual').steps.filter((step) => step.if === 'matrix.shard == 1');
+      expect(steps.map((step) => step.run?.split('\n')[0])).toEqual([
+        'pnpm --filter web visual:build:plugins',
+        'pnpm --filter @wrapt/plugin-web-sdk pack:try',
+        'docker run --rm --platform linux/amd64 --ipc=host \\',
+      ]);
+      expect(steps[2]?.run).toContain('mcr.microsoft.com/playwright:v1.64.1-noble');
+      expect(steps[2]?.run).toContain(
+        'npx playwright test -c /workspace/apps/web/playwright.plugins.config.ts',
+      );
     });
 
     it('uploads the HTML report and screenshot diffs after a failed comparison', () => {

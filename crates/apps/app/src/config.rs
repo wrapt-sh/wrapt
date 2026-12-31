@@ -290,7 +290,7 @@ pub struct AnalyticsConfig {
 }
 
 /// `[analytics.collector]`: the collector inside the server, which receives the visits and events
-/// of this installation's sites (ADR-0133). `wrapt server up --with-analytics` switches it on.
+/// of this installation's sites (ADR-0133).
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct CollectorConfig {
@@ -435,7 +435,7 @@ pub struct RevenueDbtConfig {
     /// `service`: the address of the service, `http://revenue-dbt:8700`.
     #[serde(default)]
     pub url: Option<String>,
-    /// `service`: the token it asks for. `wrapt server up --with-analytics` makes it.
+    /// `service`: the token it asks for.
     #[serde(default)]
     pub token: Option<Secret>,
 }

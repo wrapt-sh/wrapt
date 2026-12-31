@@ -8,6 +8,8 @@ use std::process::Command as Process;
 use anyhow::{Context, Result, anyhow, bail};
 use sha2::{Digest, Sha256};
 
+use crate::release_contents;
+
 /// Inputs of `dist`.
 #[derive(Debug, Clone)]
 pub struct DistArgs {
@@ -88,10 +90,8 @@ const TARGETS: &[&str] = &[
 struct Kind {
     /// The archive and notices id.
     id: &'static str,
-    /// Carries `config/` and the web `dist/`.
+    /// Carries `config/` and the web `dist/`, and contains the modules of the core.
     server_side: bool,
-    /// Carries the browser SDK bundles.
-    collector: bool,
     /// Gets the `[web]` table.
     serves_web: bool,
     /// The input is a directory (the output of `host-toolchain --with-deps`), packed as
@@ -103,42 +103,30 @@ const KINDS: &[Kind] = &[
     Kind {
         id: "wrapt-server",
         server_side: true,
-        collector: false,
         serves_web: true,
         bundle_dir: false,
     },
     Kind {
         id: "wrapt-worker",
         server_side: true,
-        collector: false,
-        serves_web: false,
-        bundle_dir: false,
-    },
-    Kind {
-        id: "wrapt-collect",
-        server_side: true,
-        collector: true,
         serves_web: false,
         bundle_dir: false,
     },
     Kind {
         id: "wrapt",
         server_side: false,
-        collector: false,
         serves_web: false,
         bundle_dir: false,
     },
     Kind {
         id: "wrapt-sandbox",
         server_side: false,
-        collector: false,
         serves_web: false,
         bundle_dir: false,
     },
     Kind {
         id: "wrapt-threadd",
         server_side: false,
-        collector: false,
         serves_web: false,
         bundle_dir: false,
     },
@@ -146,14 +134,12 @@ const KINDS: &[Kind] = &[
     Kind {
         id: "wrapt-gateway",
         server_side: false,
-        collector: false,
         serves_web: false,
         bundle_dir: false,
     },
     Kind {
         id: "toolchain",
         server_side: false,
-        collector: false,
         serves_web: false,
         bundle_dir: true,
     },
@@ -169,9 +155,6 @@ pub(crate) const TOOLCHAIN_FILES: &[(&str, bool)] = &[
     ("agents/package.json", false),
     ("agents/package-lock.json", false),
 ];
-
-/// The SDK bundles the collector serves: (directory under `sdks/`).
-const SDKS: &[&str] = &["analytics-web", "flags-web"];
 
 fn kind_of(id: &str) -> Result<Kind> {
     KINDS.iter().find(|k| k.id == id).copied().ok_or_else(|| {
@@ -209,33 +192,29 @@ pub(crate) fn notices_path(root: &Path, id: &str) -> Result<PathBuf> {
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<()> {
-    copy_tree_except(from, to, |_| false)
-}
-
-/// The integrations key a development server creates in its configuration directory, and the
-/// temporary files it writes beside it: a release built
-/// from a checkout where that server ran never carries them.
-fn is_local_key_file(name: &std::ffi::OsStr) -> bool {
-    let name = name.to_string_lossy();
-    name == "integrations-master.key"
-        || (name.starts_with(".integrations-master.key.") && name.ends_with(".tmp"))
-}
-
-/// [`copy_tree`] without the entries whose name `skip` matches, at any depth.
-fn copy_tree_except(from: &Path, to: &Path, skip: fn(&std::ffi::OsStr) -> bool) -> Result<()> {
     fs::create_dir_all(to).with_context(|| format!("create {}", to.display()))?;
     for entry in fs::read_dir(from).with_context(|| format!("read {}", from.display()))? {
         let entry = entry?;
-        if skip(&entry.file_name()) {
-            continue;
-        }
         let src = entry.path();
         let dst = to.join(entry.file_name());
         if src.is_dir() {
-            copy_tree_except(&src, &dst, skip)?;
+            copy_tree(&src, &dst)?;
         } else {
             fs::copy(&src, &dst)
                 .with_context(|| format!("copy {} to {}", src.display(), dst.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The settings of the server: the `.toml` files of `config/`. Its folders belong to other programs
+/// (`config/collect`), which are not part of a release.
+fn copy_settings(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to).with_context(|| format!("create {}", to.display()))?;
+    for entry in fs::read_dir(from).with_context(|| format!("read {}", from.display()))? {
+        let entry = entry?;
+        if release_contents::is_settings_file(&entry.file_name().to_string_lossy()) {
+            copy_file(&entry.path(), &to.join(entry.file_name()))?;
         }
     }
     Ok(())
@@ -327,16 +306,10 @@ fn has_table(text: &str, name: &str) -> bool {
 
 fn stamp_config(config_dir: &Path, kind: Kind, version: &str) -> Result<()> {
     let main = config_dir.join("default.toml");
-    for file in [main.clone(), config_dir.join("collect/default.toml")] {
-        let text = fs::read_to_string(&file).with_context(|| format!("read {}", file.display()))?;
-        let stamped = stamp_release(&text, version);
-        match stamped {
-            Some(s) => fs::write(&file, s)?,
-            None if file == main && kind.serves_web => {
-                bail!("{} has no [release] table to stamp", file.display())
-            }
-            None => {}
-        }
+    let text = fs::read_to_string(&main).with_context(|| format!("read {}", main.display()))?;
+    match stamp_release(&text, version) {
+        Some(stamped) => fs::write(&main, stamped)?,
+        None => bail!("{} has no [release] table to stamp", main.display()),
     }
     if kind.serves_web {
         let mut text = fs::read_to_string(&main)?;
@@ -459,7 +432,7 @@ fn stage_and_pack(
     if kind.server_side {
         let config = root.join("config");
         require_dir(&config)?;
-        copy_tree_except(&config, &top.join("config"), is_local_key_file)?;
+        copy_settings(&config, &top.join("config"))?;
         stamp_config(&top.join("config"), kind, &args.version)?;
         if let Some(web) = &args.web_dir {
             copy_tree(web, &top.join("dist"))?;
@@ -469,18 +442,6 @@ fn stage_and_pack(
             copy_file(&compose, &top.join("compose.selfhost.yaml"))?;
         }
     }
-    if kind.collector {
-        for sdk in SDKS {
-            let dist = root.join("sdks").join(sdk).join("dist");
-            require_dir(&dist)?;
-            copy_tree(&dist, &top.join("sdks").join(sdk).join("dist"))?;
-            copy_file(
-                &root.join("sdks").join(sdk).join("THIRD_PARTY_NOTICES.md"),
-                &top.join("sdks").join(sdk).join("THIRD_PARTY_NOTICES.md"),
-            )?;
-        }
-    }
-
     let archive = args.out.join(format!("{name}.tar.gz"));
     run_tar(&[
         "-czf".as_ref(),
@@ -519,7 +480,7 @@ fn parse_name(stem: &str, kind: Option<&str>) -> Result<(Kind, String)> {
     Ok((k, version.to_string()))
 }
 
-fn scratch_dir() -> Result<PathBuf> {
+pub(crate) fn scratch_dir() -> Result<PathBuf> {
     static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let d = std::env::temp_dir().join(format!("xtask-dist-{}-{n}", std::process::id()));
@@ -605,12 +566,6 @@ pub fn check(archive: &Path, kind: Option<&str>, root: &Path) -> Result<()> {
         required_dirs.push("config".into());
         required_files.push("config/default.toml".into());
     }
-    if kind.collector {
-        for sdk in SDKS {
-            required_dirs.push(format!("sdks/{sdk}/dist"));
-            required_files.push(format!("sdks/{sdk}/THIRD_PARTY_NOTICES.md"));
-        }
-    }
     for f in &required_files {
         if !has(f) {
             bail!("archive is missing {tops}{f}");
@@ -622,11 +577,37 @@ pub fn check(archive: &Path, kind: Option<&str>, root: &Path) -> Result<()> {
         }
     }
 
+    let mut report = release_contents::Report::default();
+    for e in &entries {
+        let rel = e.strip_prefix(&tops).unwrap_or_default();
+        if !belongs(kind, rel) {
+            report
+                .problems
+                .push(format!("{rel} is not a file of the archive"));
+        }
+    }
+
     // Contents.
     let scratch = scratch_dir()?;
-    let result = check_contents(archive, kind, &version, stem, root, &scratch);
+    let result = check_contents(archive, kind, &version, stem, root, &scratch, &mut report);
     let _ = fs::remove_dir_all(&scratch);
-    result
+    result?;
+    report.conclude(&file_name)
+}
+
+/// Whether an archive of `kind` may hold `rel`, a file or a folder.
+fn belongs(kind: Kind, rel: &str) -> bool {
+    let (top, rest) = rel.split_once('/').unwrap_or((rel, ""));
+    match top {
+        "" | "LICENSE" | "NOTICE" | "THIRD_PARTY_NOTICES.md" => rest.is_empty(),
+        "toolchain" => kind.bundle_dir,
+        "dist" => kind.server_side,
+        "compose.selfhost.yaml" => kind.server_side && rest.is_empty(),
+        "config" => {
+            kind.server_side && (rest.is_empty() || release_contents::is_settings_file(rest))
+        }
+        program => !kind.bundle_dir && program == kind.id && rest.is_empty(),
+    }
 }
 
 fn check_contents(
@@ -636,6 +617,7 @@ fn check_contents(
     stem: &str,
     root: &Path,
     scratch: &Path,
+    report: &mut release_contents::Report,
 ) -> Result<()> {
     run_tar(&[
         "-xzf".as_ref(),
@@ -655,17 +637,6 @@ fn check_contents(
             expected_path.display()
         );
     }
-    if kind.collector {
-        for sdk in SDKS {
-            let rel = format!("sdks/{sdk}/THIRD_PARTY_NOTICES.md");
-            let want = fs::read(root.join(&rel))
-                .with_context(|| format!("read {}", root.join(&rel).display()))?;
-            if fs::read(top.join(&rel))? != want {
-                bail!("{rel} differs from the repository file");
-            }
-        }
-    }
-
     if kind.bundle_dir {
         for (rel, exe) in TOOLCHAIN_FILES {
             if *exe
@@ -678,45 +649,46 @@ fn check_contents(
                 bail!("toolchain/{rel} in the archive is not executable");
             }
         }
+        release_contents::check_agent_texts(&top.join("toolchain"), root, report)?;
     } else {
         let mode = fs::metadata(top.join(kind.id))?.permissions().mode();
         if mode & 0o111 == 0 {
             bail!("binary {} in the archive is not executable", kind.id);
         }
+        let plugins = release_contents::optional_plugins(root)?;
+        let bytes = fs::read(top.join(kind.id))?;
+        release_contents::check_program(kind.id, &bytes, &plugins, report)?;
+        if kind.server_side {
+            let dist = top.join("dist");
+            let files = release_contents::files_below(&dist, "")?;
+            release_contents::check_web(&dist, &files, &plugins, report)?;
+        }
     }
 
     if kind.server_side {
-        for file in ["config/default.toml", "config/collect/default.toml"] {
-            let p = top.join(file);
-            let Ok(text) = fs::read_to_string(&p) else {
-                continue;
-            };
-            let doc: toml::Table = text
-                .parse()
-                .with_context(|| format!("parse {file} in the archive"))?;
-            let has_release = doc.get("release").is_some();
-            let got = doc
-                .get("release")
-                .and_then(|r| r.get("version"))
-                .and_then(|v| v.as_str());
-            if (file == "config/default.toml" || has_release) && got != Some(version) {
-                bail!(
-                    "{file}: [release] version is {}, expected {version} (the archive name)",
-                    got.unwrap_or("missing")
-                );
-            }
-            if file == "config/default.toml" && kind.serves_web {
-                let dir = doc
-                    .get("web")
-                    .and_then(|w| w.get("dir"))
-                    .and_then(|v| v.as_str());
-                if dir != Some("dist") {
-                    bail!(
-                        "{file}: [web] dir must be \"dist\", found {}",
-                        dir.unwrap_or("none")
-                    );
-                }
-            }
+        let file = "config/default.toml";
+        let text = fs::read_to_string(top.join(file))?;
+        let doc: toml::Table = text
+            .parse()
+            .with_context(|| format!("parse {file} in the archive"))?;
+        let text_at = |table: &str, key: &str| {
+            doc.get(table)
+                .and_then(|t| t.get(key))
+                .and_then(|v| v.as_str())
+        };
+        let got = text_at("release", "version");
+        if got != Some(version) {
+            bail!(
+                "{file}: [release] version is {}, expected {version} (the archive name)",
+                got.unwrap_or("missing")
+            );
+        }
+        let dir = text_at("web", "dir");
+        if kind.serves_web && dir != Some("dist") {
+            bail!(
+                "{file}: [web] dir must be \"dist\", found {}",
+                dir.unwrap_or("none")
+            );
         }
     }
     Ok(())

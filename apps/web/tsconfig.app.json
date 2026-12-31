@@ -16,6 +16,7 @@
     { "path": "../../packages/ui/tsconfig.lib.json" },
     { "path": "../../packages/editor/tsconfig.lib.json" },
     { "path": "../../packages/board-engine/tsconfig.lib.json" },
-    { "path": "../../packages/plugin-panel-sdk/tsconfig.lib.json" }
+    { "path": "../../packages/plugin-panel-sdk/tsconfig.lib.json" },
+    { "path": "../../packages/plugin-web-sdk/tsconfig.lib.json" }
   ]
 }

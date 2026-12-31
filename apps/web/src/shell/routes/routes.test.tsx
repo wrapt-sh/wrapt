@@ -140,7 +140,7 @@ describe('/inbox tabs and search params', () => {
         unread: true,
         class: 'mention,nope',
         severity: 'bad,nope',
-        module: 'comments,nope',
+        module: 'comments,Nope!',
         view: id,
       }),
     ).toMatchObject({

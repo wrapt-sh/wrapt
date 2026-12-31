@@ -99,8 +99,11 @@ module.exports = {
       name: 'no-tailwind-in-source',
       severity: 'error',
       comment:
-        'apps/web/src and packages/*/src (except packages/ui) never reach tailwindcss or @tailwindcss/*. Config files outside src (vite.config.ts) are fine.',
-      from: { path: '(?:^|/)src/|^plugins/', pathNot: '(?:^|/)packages/ui/' },
+        'apps/web/src and packages/*/src (except packages/ui and the plugin build) never reach tailwindcss or @tailwindcss/*. Config files outside src (vite.config.ts) are fine.',
+      from: {
+        path: '(?:^|/)src/|^plugins/',
+        pathNot: '(?:^|/)packages/(?:ui|plugin-web-sdk/src/build)/',
+      },
       to: { path: '(?:^|/)@?tailwindcss(?:[/+@]|$)' },
     },
     {
@@ -140,6 +143,8 @@ module.exports = {
     exclude: {
       path: [
         '(?:^|/)scripts/fixtures/',
+        // An outside plugin: its imports resolve in a packed SDK, not here.
+        '(?:^|/)packages/plugin-web-sdk/examples/',
         '^(?!.*node_modules/).*(?:^|/)(dist|coverage|reports|storybook-static)/',
       ],
     },

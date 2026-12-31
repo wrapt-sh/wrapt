@@ -50,14 +50,14 @@ fn input() -> schemars::Schema {
                 "minLength": 1,
                 "maxLength": 200,
                 "pattern": "\\S",
-                "description": "The search text: words, a key such as T-41, or a name. Typos are tolerated."
+                "description": "The search text: words, a key such as TH-14, or a name. Typos are tolerated."
             },
             "kinds": {
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 20,
                 "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
-                "description": "Only these kinds, such as [\"task\", \"note\"]. Omit for every kind."
+                "description": "Only these kinds, such as [\"thread\", \"loop\"]. Omit for every kind."
             },
             "facets": {
                 "type": "object",
@@ -250,10 +250,10 @@ pub fn mcp_tools_with(search: Search) -> Vec<ToolSpec> {
         name: "search.query",
         title: "Search",
         description: "search, find, look up, query, full-text, lookup by key or name. Searches \
-            everything you may read across modules (tasks, notes, meetings, people, companies) \
+            everything you may read (threads, loops and what the plugins add) \
             and returns the best hits first, each with ref, kind, title, subtitle, a snippet \
             with highlights, the best matching anchor and a score. Typos and partial words are \
-            tolerated; a key such as T-41 returns that entity first. Narrow with kinds and \
+            tolerated; a key such as TH-14 returns that entity first. Narrow with kinds and \
             facets (for example status). group none (default) is one flat list of up to 100 \
             hits per page; group kind returns up to 20 per kind, each group with its own \
             next_cursor. A page stops early near the 24,000-character limit: then truncated is \

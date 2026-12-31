@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaded } from './loaded.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -19,6 +20,7 @@ async function settled(page: Page) {
   await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-person-avatar="loading"]')).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

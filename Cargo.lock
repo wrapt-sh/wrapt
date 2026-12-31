@@ -11473,6 +11473,7 @@ dependencies = [
  "jsonschema",
  "pg_query",
  "proc-macro2",
+ "regex",
  "rstest",
  "semver",
  "serde",

@@ -74,7 +74,8 @@ jobs:
         run: images/dbt/build.sh
       - name: Smoke-test the image
         run: images/dbt/tests/smoke.sh
-      # An installation runs this image as a service next to the server and the release publishes it.
+      # The Revenue plugin runs this image as a service next to the server. No release of Wrapt contains
+      # it (ADR-0135).
       - name: Test the service of the image
         run: python3 -B images/dbt/tests/service_test.py
       - name: Check the notices and the packages of the image

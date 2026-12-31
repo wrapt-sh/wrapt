@@ -13,6 +13,8 @@
 !workspace-hack/
 !fixtures/people.json
 !sdks/agent-plugin/
+# What a plugin tells an agent comes with that plugin, never with the image.
+sdks/agent-plugin/**/plugins/
 !sdks/plugin-sdk/
 !sdks/runner-api/
 !sdks/runner-sdk/

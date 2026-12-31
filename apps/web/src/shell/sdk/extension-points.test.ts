@@ -1,17 +1,13 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { contributionsTo } from './extension-points';
 import {
-  createExtensionRegistry,
+  contribute,
   defineExtensionPoint,
-  ExtensionPointError,
   notesSkinPoint,
+  taskExtrasPoint,
   type ExtensionPoint,
   type NotesSkin,
 } from './index';
-
-const ORDER = ['shell', 'notes', 'notes-docs-look', 'acme', 'zed'];
-
-const registryWith = (enabled: ReadonlySet<string> = new Set(ORDER)) =>
-  createExtensionRegistry({ order: ORDER, isEnabled: (id) => enabled.has(id) });
 
 const widget = defineExtensionPoint<{ name: string }>('acme.widget', '1');
 const skin = defineExtensionPoint<{ label: string }>('acme.skin', '1', { slot: 'single' });
@@ -24,114 +20,71 @@ describe('defineExtensionPoint', () => {
 
   it('carries the contract type', () => {
     expectTypeOf(widget).toEqualTypeOf<ExtensionPoint<{ name: string }>>();
+    // @ts-expect-error -- not what the point takes
+    contribute(widget, { title: 'x' });
   });
 });
 
-describe('contribute and resolve', () => {
-  it('refuses to resolve a point as another version than its contributions were made for', () => {
-    const registry = registryWith();
-    registry.contribute(widget, 'acme', { name: 'v1 impl' });
-    const v2 = defineExtensionPoint<{ title: string }>('acme.widget', '2');
-    expect(() => registry.resolve(v2)).toThrow(ExtensionPointError);
-    expect(registry.resolve(widget)).toHaveLength(1);
-  });
-
-  it('returns nothing for a point nobody contributed to', () => {
-    expect(registryWith().resolve(widget)).toEqual([]);
-  });
-
-  it('returns every contribution of a multi-slot point in lock order, not in contribution order', () => {
-    const registry = registryWith();
-    registry.contribute(widget, 'zed', { name: 'from zed' });
-    registry.contribute(widget, 'notes', { name: 'from notes' });
-    registry.contribute(widget, 'acme', { name: 'from acme' });
-    expect(registry.resolve(widget).map((c) => [c.pluginId, c.impl.name])).toEqual([
-      ['notes', 'from notes'],
-      ['acme', 'from acme'],
-      ['zed', 'from zed'],
+describe('contributionsTo', () => {
+  it('returns what every module adds, in module order', () => {
+    const found = contributionsTo(
+      [
+        {
+          id: 'zed',
+          contributes: [contribute(widget, { name: 'z1' }), contribute(widget, { name: 'z2' })],
+        },
+        { id: 'plain' },
+        {
+          id: 'acme',
+          contributes: [contribute(skin, { label: 's' }), contribute(widget, { name: 'a' })],
+        },
+      ],
+      widget,
+    );
+    expect(found).toEqual([
+      { module: 'zed', impl: { name: 'z1' } },
+      { module: 'zed', impl: { name: 'z2' } },
+      { module: 'acme', impl: { name: 'a' } },
     ]);
   });
 
-  it('keeps the order of several contributions of one plugin', () => {
-    const registry = registryWith();
-    registry.contribute(widget, 'acme', { name: 'first' });
-    registry.contribute(widget, 'notes', { name: 'other' });
-    registry.contribute(widget, 'acme', { name: 'second' });
-    expect(registry.resolve(widget).map((c) => c.impl.name)).toEqual(['other', 'first', 'second']);
-  });
-
-  it('keeps points apart', () => {
-    const registry = registryWith();
-    registry.contribute(widget, 'acme', { name: 'w' });
-    registry.contribute(skin, 'zed', { label: 's' });
-    expect(registry.resolve(widget).map((c) => c.pluginId)).toEqual(['acme']);
-    expect(registry.resolve(skin).map((c) => c.pluginId)).toEqual(['zed']);
-  });
-});
-
-describe('single-slot points', () => {
-  it('take one contributor', () => {
-    const registry = registryWith();
-    registry.contribute(skin, 'acme', { label: 'a' });
-    expect(registry.resolve(skin).map((c) => c.impl.label)).toEqual(['a']);
-  });
-
-  it('refuse a second contributor, another plugin or the same one', () => {
-    const registry = registryWith();
-    registry.contribute(skin, 'acme', { label: 'a' });
-    expect(() => {
-      registry.contribute(skin, 'zed', { label: 'z' });
-    }).toThrow(/takes one contributor.*"acme".*"zed" is refused/);
-    expect(() => {
-      registry.contribute(skin, 'acme', { label: 'again' });
-    }).toThrow(ExtensionPointError);
-    // The first contribution is untouched.
-    expect(registry.resolve(skin).map((c) => c.impl.label)).toEqual(['a']);
-  });
-});
-
-describe('plugins that are not enabled', () => {
-  it('have their contributions ignored, and counted again when enabled', () => {
-    const enabled = new Set(ORDER);
-    const registry = registryWith(enabled);
-    registry.contribute(widget, 'notes', { name: 'n' });
-    registry.contribute(widget, 'acme', { name: 'a' });
-    enabled.delete('notes');
-    expect(registry.resolve(widget).map((c) => c.pluginId)).toEqual(['acme']);
-    enabled.add('notes');
-    expect(registry.resolve(widget).map((c) => c.pluginId)).toEqual(['notes', 'acme']);
-  });
-
-  it('free nothing for a single-slot point: the disabled contributor still holds the slot', () => {
-    const enabled = new Set(ORDER);
-    const registry = registryWith(enabled);
-    registry.contribute(skin, 'acme', { label: 'a' });
-    enabled.delete('acme');
-    expect(registry.resolve(skin)).toEqual([]);
-    expect(() => {
-      registry.contribute(skin, 'zed', { label: 'z' });
-    }).toThrow(ExtensionPointError);
-  });
-});
-
-describe('rules', () => {
-  it('refuses a plugin that is not in the lock', () => {
-    expect(() => {
-      registryWith().contribute(widget, 'stranger', { name: 's' });
-    }).toThrow(/"stranger".*"acme.widget".*not in the lock/);
-  });
-
-  it('refuses the same point id under another version or slot kind', () => {
-    const registry = registryWith();
-    registry.contribute(widget, 'acme', { name: 'a' });
+  it('leaves out what was made for another version of the point', () => {
     const v2 = defineExtensionPoint<{ name: string }>('acme.widget', '2');
-    expect(() => {
-      registry.contribute(v2, 'zed', { name: 'z' });
-    }).toThrow(/declared as multi v1 and again as multi v2/);
-    const single = defineExtensionPoint<{ name: string }>('acme.widget', '1', { slot: 'single' });
-    expect(() => {
-      registry.contribute(single, 'zed', { name: 'z' });
-    }).toThrow(/declared as multi v1 and again as single v1/);
+    const modules = [
+      { id: 'old', contributes: [contribute(widget, { name: 'v1' })] },
+      { id: 'new', contributes: [contribute(v2, { name: 'v2' })] },
+    ];
+    expect(contributionsTo(modules, widget).map((c) => c.module)).toEqual(['old']);
+    expect(contributionsTo(modules, v2).map((c) => c.module)).toEqual(['new']);
+  });
+
+  it('gives a single-slot point to the first module only, and says so once', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Its author left out that the point is for one, so the loader could not know.
+    const forgot = defineExtensionPoint<{ label: string }>('acme.skin', '1');
+    const modules = [
+      { id: 'a', contributes: [contribute(skin, { label: 'a' })] },
+      { id: 'b', contributes: [contribute(forgot, { label: 'b' })] },
+    ];
+    expect(contributionsTo(modules, skin).map((c) => c.module)).toEqual(['a']);
+    expect(contributionsTo(modules, skin)).toHaveLength(1);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      'The extension point "acme.skin" takes one contributor and "a" already provides it; what "b" adds to it is refused.',
+    );
+    said.mockRestore();
+  });
+
+  it('reads taskExtras as a contribution to the tasks.extras point', () => {
+    const Section = () => null;
+    const Chip = () => null;
+    const modules = [
+      { id: 'ab', taskExtras: { Section } },
+      { id: 'counters', contributes: [contribute(taskExtrasPoint, { Chip })] },
+    ];
+    expect(contributionsTo(modules, taskExtrasPoint)).toEqual([
+      { module: 'ab', impl: { Section } },
+      { module: 'counters', impl: { Chip } },
+    ]);
   });
 });
 
@@ -144,18 +97,5 @@ describe('notes.skin', () => {
     expectTypeOf<NotesSkin>().toHaveProperty('label').toEqualTypeOf<string>();
     expectTypeOf<NotesSkin>().toHaveProperty('ListChrome');
     expectTypeOf<NotesSkin>().toHaveProperty('EditorChrome');
-  });
-
-  it('has no contributor in a fresh registry', () => {
-    expect(registryWith().resolve(notesSkinPoint)).toEqual([]);
-  });
-
-  it('still resolves a skin of another plugin while Notes is not enabled (PL7 Notes)', () => {
-    const registry = registryWith(new Set(ORDER.filter((id) => id !== 'notes')));
-    const chrome = { label: 'Docs look' } as NotesSkin;
-    registry.contribute(notesSkinPoint, 'notes-docs-look', chrome);
-    expect(registry.resolve(notesSkinPoint).map((c) => [c.pluginId, c.impl])).toEqual([
-      ['notes-docs-look', chrome],
-    ]);
   });
 });

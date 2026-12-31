@@ -9,6 +9,9 @@ export default wraptEslint({
     'dist-core',
     'dist-visual',
     'dist-visual-core',
+    // Built plugins (`visual:build:plugins`).
+    'dist-plugins',
+    'dist-visual-plugins',
     'coverage',
     'reports',
     // Playwright output (the HTML report bundles minified scripts).

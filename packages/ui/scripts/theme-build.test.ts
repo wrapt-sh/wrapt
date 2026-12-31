@@ -19,6 +19,7 @@ const STYLE_FILES = [
   'tokens.css',
   'theme.gen.css',
   'base.css',
+  'variants.css',
   'fonts.css',
 ];
 

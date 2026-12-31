@@ -398,6 +398,11 @@ describe('navigation validation (tab parents and tabs)', () => {
     expectRejected([loopsTab], 'loops', 'parent', 'threads');
   });
 
+  it('rejects a tab whose parent is hidden', () => {
+    const hiddenThreads = { ...threads, nav: { placement: 'hidden', order: 1 } } as const;
+    expectRejected([hiddenThreads, loopsTab], 'loops', 'parent', 'hidden');
+  });
+
   it('rejects a tab whose parent is itself a tab', () => {
     const notesTab = manifest({
       id: 'notes',

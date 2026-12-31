@@ -1,3 +1,5 @@
+// Only re-exports: `vite-plugin-host.ts` tells the bundler so, and then the first page holds what it
+// uses of this list and not all of it. What loads on demand is in `on-demand.ts`.
 export {
   formatRef,
   parseRef,
@@ -11,15 +13,14 @@ export {
   type RefParseErrorKind,
 } from '@wrapt/api-client/refs';
 export {
-  createExtensionRegistry,
+  contribute,
   defineExtensionPoint,
-  ExtensionPointError,
   notesSkinPoint,
+  taskExtrasPoint,
   type Contribution,
   type ExtensionPoint,
-  type ExtensionRegistry,
-  type ExtensionRegistryDeps,
   type ExtensionSlot,
+  type ModuleContribution,
   type NotesSkin,
   type NotesSkinChromeProps,
 } from './extension-points';
@@ -59,29 +60,20 @@ export {
 } from './composer/use-dictation';
 export { DictationButton, DictationGhost } from './composer/DictationButton';
 export { useRefPicker, type RefPick } from './composer/use-ref-picker';
-import { lazy } from 'react';
-// Unused SDK slots must be tree-shaken, including their preload import closures.
-export const ActivityStream = /* @__PURE__ */ lazy(() =>
-  import('../comments/ActivityStream').then((m) => ({ default: m.ActivityStream })),
-);
+export {
+  ActivityStream,
+  Backlinks,
+  EditorWarmup,
+  PeoplePicker,
+  SavedViewMenu,
+  searchPeople,
+} from './on-demand';
 // Comment threads for hosts that draw their own markers (Boards' pins) and close and reopen them.
 export { useCommentThreads, useResolveThread } from '../comments/anchored';
 export type { CommentAnchor, CommentDto, CommentThread } from '../comments/anchored';
 export { parseCommentAnchor } from '../comments/api';
-export const EditorWarmup = /* @__PURE__ */ lazy(() =>
-  import('../editor/EditorWarmup').then((module) => ({ default: module.EditorWarmup })),
-);
 export type { BacklinksProps } from '../links/Backlinks';
-export const Backlinks = /* @__PURE__ */ lazy(() =>
-  import('../links/Backlinks').then((m) => ({ default: m.Backlinks })),
-);
 export type { SavedViewMenuProps } from '../views/SavedViewMenu';
-export const SavedViewMenu = /* @__PURE__ */ lazy(() =>
-  import('../views/SavedViewMenu').then((module) => ({ default: module.SavedViewMenu })),
-);
-export const PeoplePicker = /* @__PURE__ */ lazy(() =>
-  import('../people/PeoplePicker').then((module) => ({ default: module.PeoplePicker })),
-);
 export type { PeoplePickerProps } from '../people/PeoplePicker';
 export {
   PersonAvatar,
@@ -93,10 +85,6 @@ export {
 } from '../people/sdk';
 export type { PersonAvatarProps } from '../people/sdk';
 export type { Person } from '../people/api';
-export async function searchPeople(q: string, signal: AbortSignal) {
-  const { searchPeople } = await import('../people/search');
-  return searchPeople(q, signal);
-}
 // Mail (ADR-0110): the compose dialog, the Sent panel and the email state, for CRM and Campaigns.
 export { ComposeEmailDialog, type ComposeEmailDialogProps } from '../mail/ComposeEmailDialog';
 export { SentPanel } from '../mail/SentPanel';
@@ -160,6 +148,7 @@ export { useModuleEnabled } from '../module-hook';
 export { usePhoneLayout } from '../frame/use-phone-layout';
 /** Sizes a screen's frame to the rest of the window, so its panes scroll and the page does not. */
 export { useFillViewport, type FillViewportOptions } from '../frame/use-fill-viewport';
+export { useContributions } from '../contributions';
 export { useTaskExtras, type TaskExtra } from '../task-extras';
 export type { CurrentUser } from '../user';
 export { defineModule } from './manifest';
@@ -206,6 +195,7 @@ export type {
   LiveSourceProps,
   ManifestQueryOptions,
   ModuleGate,
+  ModuleIconProps,
   ModuleId,
   ModuleManifest,
   ModuleSetupOutcome,

@@ -15,12 +15,16 @@ coverage/
 apps/web/.core/
 apps/web/dist-core/
 apps/web/dist-visual-core/
+# Tasks and Counters loaded by a running app, against Tasks in the build (visual/plugins)
+apps/web/dist-plugins/
+apps/web/dist-visual-plugins/
 apps/web/reports/
 packages/api-client/reports/
 packages/ui/reports/
 packages/charts/reports/
 packages/editor/reports/
 packages/plugin-panel-sdk/reports/
+packages/plugin-web-sdk/reports/
 apps/web/storybook-static/
 apps/web/.vitest-attachments/
 packages/ui/storybook-static/

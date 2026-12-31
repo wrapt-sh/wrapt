@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { liveDot } from './live-dot.ts';
+import { loaded } from './loaded.ts';
 import { signInAs, signInButton } from './mock-sign-in.ts';
 
 /*
@@ -39,6 +40,7 @@ async function settled(page: Page, { guest = false } = {}) {
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0);
   await expect(page.locator('[data-person-avatar="loading"]')).toHaveCount(0);
   await expect(page.locator('[data-home-box] [role="status"]')).toHaveCount(0);
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
