@@ -72,15 +72,11 @@ $$;
 -- One line of the audit trail: {"category", "action", "actor", "actor_user_id", "agent_ref",
 -- "subject_ref", "subject_id", "outcome", "ip", "user_agent", "request_id", "correlation_id",
 -- "event_id", "details"}. The action of a plugin starts with a module of its own.
-CREATE FUNCTION wrapt_foundation_v1.audit_append(p_owner text, p_entry jsonb) RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+CREATE FUNCTION wrapt_foundation_v1._audit(p_entry jsonb) RETURNS uuid
+LANGUAGE plpgsql AS $$
 DECLARE
     v_id uuid := wrapt_foundation_v1.next_id();
 BEGIN
-    IF wrapt_foundation_v1._may(wrapt_foundation_v1._enter(p_owner), 'module',
-        split_part(p_entry->>'action', '.', 1)) IS NOT TRUE THEN
-        PERFORM wrapt_foundation_v1._refuse('write an audit entry of another module');
-    END IF;
     INSERT INTO audit.entry (id, category, action, actor, actor_user_id, agent_ref, subject_ref,
         subject_id, outcome, ip, user_agent, request_id, correlation_id, event_id, details)
     SELECT v_id, d.category, d.action, d.actor, d.actor_user_id, d.agent_ref, d.subject_ref,
@@ -90,6 +86,17 @@ BEGIN
         agent_ref text, subject_ref text, subject_id uuid, outcome text, ip inet, user_agent text,
         request_id text, correlation_id uuid, event_id uuid, details jsonb);
     RETURN v_id;
+END
+$$;
+
+CREATE FUNCTION wrapt_foundation_v1.audit_append(p_owner text, p_entry jsonb) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF wrapt_foundation_v1._may(wrapt_foundation_v1._enter(p_owner), 'module',
+        split_part(p_entry->>'action', '.', 1)) IS NOT TRUE THEN
+        PERFORM wrapt_foundation_v1._refuse('write an audit entry of another module');
+    END IF;
+    RETURN wrapt_foundation_v1._audit(p_entry);
 END
 $$;
 

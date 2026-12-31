@@ -5,7 +5,6 @@
 //! schedules, returns the jobs of a program that died to the queue, and removes everything when
 //! the plugin is purged.
 
-use std::collections::BTreeMap;
 use std::sync::PoisonError;
 
 use wrapt_core::Ctx;
@@ -56,15 +55,6 @@ impl Jobs {
             .unwrap_or_else(PoisonError::into_inner)
             .get(kind)
             .cloned()
-    }
-
-    /// The kinds of plugins, with whether their schedules fire now.
-    pub(crate) fn plugin_kinds(&self) -> BTreeMap<String, PluginKind> {
-        self.registry
-            .plugin_kinds
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
     }
 
     /// Writes the queues and schedules of a plugin and removes the schedules it no longer has.

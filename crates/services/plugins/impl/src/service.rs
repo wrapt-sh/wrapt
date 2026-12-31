@@ -14,9 +14,9 @@ use wrapt_db::{Db, Tx};
 use wrapt_plugin_sdk::content::Validated;
 use wrapt_plugins_api::{
     CascadeRequest, ContentBundle, ContentSink, CoreInputs, PluginAvailability,
-    PluginChangeRequest, PluginEnableRequest, PluginPref, PluginPrefsStore, PluginPurges,
-    PluginState, PluginView, PluginsError, PluginsService, PurgeCtx, PurgePreview, PurgeSafeguards,
-    TemplateValidator,
+    PluginChangeRequest, PluginEnableRequest, PluginPref, PluginPrefsStore, PluginProgram,
+    PluginPurges, PluginState, PluginView, PluginsError, PluginsService, PurgeCtx, PurgePreview,
+    PurgeSafeguards, TemplateValidator,
 };
 
 use crate::SCHEMA;
@@ -413,6 +413,18 @@ impl Plugins {
             .collect())
     }
 
+    fn program_view(&self, row: &crate::process::repo::ProgramRow, admin: bool) -> PluginProgram {
+        let (state, version) = self.programs.get().map_or(("stopped", None), |programs| {
+            programs.status(&row.plugin_id)
+        });
+        PluginProgram {
+            state: state.to_owned(),
+            version,
+            changing_to: row.next_version.clone(),
+            problem: row.problem.clone().filter(|_| admin),
+        }
+    }
+
     pub(crate) fn view(catalog: &PluginCatalog, row: &PluginRow) -> PluginView {
         let entry = catalog.entry(&row.id);
         PluginView {
@@ -431,6 +443,7 @@ impl Plugins {
             marketplace: row.marketplace_id.clone(),
             updated_at: row.updated_at,
             credentials: None,
+            program: None,
         }
     }
 
@@ -769,8 +782,21 @@ impl PluginsService for Plugins {
         let mut tx = self.begin(cx).await?;
         let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
+        let programs = crate::process::repo::all(&mut tx).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        Ok(rows.iter().map(|r| Self::view(&catalog, r)).collect())
+        // The reason of a failure can quote the program's log.
+        let admin = gate_admin_read(cx).is_ok();
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let mut view = Self::view(&catalog, r);
+                view.program = programs
+                    .iter()
+                    .find(|p| p.plugin_id == r.id && r.state != PluginState::Purged.as_str())
+                    .map(|p| Box::new(self.program_view(p, admin)));
+                view
+            })
+            .collect())
     }
 
     async fn get(&self, cx: &Ctx, id: &str) -> Result<PluginView, PluginsError> {
@@ -968,6 +994,25 @@ impl PluginsService for Plugins {
 
     async fn content(&self, cx: &Ctx, id: &str) -> Result<ContentBundle, PluginsError> {
         self.content_view(cx, id).await
+    }
+
+    async fn program_log(
+        &self,
+        cx: &Ctx,
+        id: &str,
+        lines: usize,
+    ) -> Result<Vec<String>, PluginsError> {
+        gate_admin_read(cx)?;
+        let mut tx = self.begin(cx).await?;
+        let row = crate::process::repo::one(&mut tx, id)
+            .await
+            .map_err(sqlx_err)?;
+        tx.rollback().await.map_err(|e| db(&e))?;
+        let (Some(_), Some(programs)) = (row, self.programs.get()) else {
+            return Err(PluginsError::NotFound);
+        };
+        let log = programs.log(id, lines).await;
+        Ok(log.lines().map(str::to_owned).collect())
     }
 
     async fn availability(&self, cx: &Ctx) -> Result<Vec<PluginAvailability>, PluginsError> {

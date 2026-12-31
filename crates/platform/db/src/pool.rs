@@ -28,6 +28,8 @@ pub struct Db {
     listener_pool: PgPool,
     statement_timeout: Duration,
     plugin_pools: Arc<PluginPools>,
+    /// The role of every transaction, whatever schema it names (see [`Db::only_as`]).
+    only_role: Option<Schema>,
 }
 
 /// The pools of plugins that have an entry in `[db.plugin_pools]`. Empty by default.
@@ -232,6 +234,7 @@ impl Db {
             pool,
             statement_timeout,
             plugin_pools: Arc::new(PluginPools::default()),
+            only_role: None,
         }
     }
 
@@ -300,6 +303,22 @@ impl Db {
             listener_pool: self.listener_pool.clone(),
             statement_timeout,
             plugin_pools: Arc::clone(&self.plugin_pools),
+            only_role: self.only_role.clone(),
         }
+    }
+
+    /// A copy whose transactions all run as the role of `schema`, also those that name another
+    /// schema. For the program of a plugin: its login has one role, and it reaches the tables of
+    /// the platform through database functions that look at the login.
+    #[must_use]
+    pub fn only_as(&self, schema: Schema) -> Db {
+        Db {
+            only_role: Some(schema),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn role_for<'a>(&'a self, schema: &'a Schema) -> &'a Schema {
+        self.only_role.as_ref().unwrap_or(schema)
     }
 }

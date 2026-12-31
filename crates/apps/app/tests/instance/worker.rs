@@ -564,7 +564,7 @@ async fn an_idle_worker_does_not_probe_and_an_enqueue_wakes_it() {
     let probes = |statements: &[String]| {
         statements
             .iter()
-            .filter(|s| s.contains("jobs.queue q"))
+            .filter(|s| s.contains("job_next_due("))
             .count()
     };
     let (result, _) = run_with(&t, options(), |_| async {

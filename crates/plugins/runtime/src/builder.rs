@@ -7,7 +7,7 @@ use wrapt_db::{Db, Schema};
 use wrapt_events::{ConsumerSpec, Events, ModuleEvents};
 use wrapt_graph::{Graph, ModuleGraph};
 use wrapt_http::ApiRouter;
-use wrapt_jobs::{JobHandler, JobSpec, QueueSpec, StaticSchedule};
+use wrapt_jobs::{JobHandler, JobSpec, LateJobs, QueueSpec, StaticSchedule};
 use wrapt_mcp_api::ToolSpec;
 use wrapt_privacy_api::PrivacyEntry;
 
@@ -26,6 +26,9 @@ pub struct Host {
     pub events: Events,
     /// The records and links all of Wrapt shares: a record gets its key here.
     pub graph: Graph,
+    /// The job queue: enqueue in the transaction of the change. Bound once every kind is
+    /// registered, so keep the handle and call `get` when the work happens.
+    pub jobs: LateJobs,
     /// What Wrapt answers.
     pub core: Core,
     /// The address people open, such as `https://wrapt.example`.
@@ -129,7 +132,8 @@ impl PluginBuilder {
     }
 
     /// Registers an event consumer. Types of others must be in the manifest
-    /// (`permissions.events_consume`).
+    /// (`permissions.events_consume`); a consumer that names one gets every event as it was
+    /// stored, with its `schema_version`.
     pub fn consumer(&mut self, consumer: ConsumerSpec) -> &mut Self {
         self.consumer_with(move |_| consumer)
     }

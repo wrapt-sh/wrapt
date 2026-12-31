@@ -6,14 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
+use tokio_util::sync::CancellationToken;
 use wrapt_config::Secret;
 use wrapt_core::Ctx;
 use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
-use wrapt_events::Events;
+use wrapt_events::{BatchHold, EventFilter, Events};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
+use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
 use wrapt_plugin_link::wire::{LinkKind, Period, Queue, Record, Retention, Route, Schedule, Tool};
 use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
@@ -22,13 +24,17 @@ use wrapt_privacy_api::PrivacyEntry;
 
 use crate::builder::{Host, PluginBuilder};
 use crate::core::Core;
-use crate::gate::Gate;
+use crate::gate::{Gate, Work};
 use crate::replies::Replies;
 use crate::serve::{self, Served};
+use crate::work::{self, Gated};
 
 /// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
 /// server, so the number is small.
 const MAX_CONNECTIONS: u32 = 8;
+
+/// How long what runs may take to finish when the plugin stops.
+const STOP_PATIENCE: Duration = Duration::from_secs(4);
 
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -95,12 +101,19 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let mut database = DbConfig::new(Secret::new(start.database_url.clone()));
     database.max_connections = Some(MAX_CONNECTIONS);
-    let db = Db::connect(&database, ProcessKind::Worker).await?;
     let schema = Schema::parse(&manifest.namespace())?;
+    let db = Db::connect(&database, ProcessKind::Worker)
+        .await?
+        .only_as(schema.clone());
 
+    // Twice: what the plugin's code gets, and the one below with the consumers it registers.
     let mut events = Events::builder().without_platform_consumers();
+    let mut consuming = Events::builder()
+        .without_platform_consumers()
+        .with_types_of_others();
     let mut described_events = Vec::new();
     for module in plugin.events.drain(..) {
+        consuming = consuming.module(module.clone());
         described_events.extend(module.events.iter().map(|e| EventType {
             event_type: e.event_type.to_owned(),
             versions: e.versions.iter().map(|v| v.schema.clone().into()).collect(),
@@ -128,6 +141,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         clock: clock.clone(),
         events: events.build()?,
         graph: Graph::new(graph.build()?),
+        jobs: LateJobs::new(),
         core: Core::new(link, start.plugin.clone()),
         origin: start.origin.clone(),
     };
@@ -155,7 +169,13 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         .map(|t| (t.name.to_owned(), t))
         .collect();
     let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
-    let consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
+    let mut consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
+    for consumer in &mut consumers {
+        let own = |t: &&str| described_events.iter().any(|e| e.event_type == **t);
+        if matches!(&consumer.filter, EventFilter::Types(types) if !types.iter().all(own)) {
+            consumer.envelope_only = true;
+        }
+    }
     let privacy = plugin.privacy.take().map(|p| p(&host));
     let maintenance = privacy
         .as_ref()
@@ -216,9 +236,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             .map(|c| Consumer {
                 name: c.name.to_owned(),
                 types: match &c.filter {
-                    wrapt_events::EventFilter::Types(types) => {
-                        types.iter().map(|t| (*t).to_owned()).collect()
-                    }
+                    EventFilter::Types(types) => types.iter().map(|t| (*t).to_owned()).collect(),
                     // Everything or whole modules: not something a manifest can approve.
                     _ => vec!["*".to_owned()],
                 },
@@ -231,6 +249,39 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     };
 
     let gate = Gate::new(start.mode);
+    let kinds = gate.clone();
+    let care = maintenance.clone();
+    let mut queue =
+        Jobs::builder(clock.clone()).kind_gate(Arc::new(move |kind| match kinds.mode() {
+            Mode::Normal => true,
+            Mode::Maintenance => care.contains(&kind),
+            Mode::Paused => false,
+        }));
+    for own in plugin.queues.drain(..) {
+        queue = queue.queue(own);
+    }
+    for (spec, inner) in jobs {
+        let work = if maintenance.contains(&spec.kind) {
+            Work::Care
+        } else {
+            Work::Write
+        };
+        let gate = gate.clone();
+        queue = queue.job_kind(spec, Arc::new(Gated { gate, work, inner }));
+    }
+    let queue = queue.build()?;
+    host.jobs.bind(&queue);
+    let (delivers, batches) = (gate.clone(), gate.clone());
+    consuming = consuming
+        .consumer_gate(Arc::new(move |_| delivers.mode() == Mode::Normal))
+        .batch_gate(Arc::new(move |_| {
+            let busy = batches.enter(Work::Write).ok()?;
+            Some(Box::new(busy) as BatchHold)
+        }));
+    for consumer in consumers {
+        consuming = consuming.consumer(consumer);
+    }
+    let consuming = consuming.build()?;
     let replies = Replies::new(db.clone(), schema);
     replies
         .prepare(&Ctx::system("plugin.start", clock.clone()))
@@ -245,17 +296,25 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         purge,
         public,
         replies,
+        consuming: consuming.clone(),
     });
     let guard = Guard::of_plugin(start.key.clone(), &start.plugin, clock);
     // Only now is there something to answer: Wrapt waits for the socket.
     let listener = socket::listen(&start.plugin_socket)?;
     tracing::info!(version = %manifest.plugin.version, mode = start.mode.as_str(), "started");
+    let stop = CancellationToken::new();
+    let working = tokio::spawn({
+        let (served, gate, stop) = (served.clone(), gate.clone(), stop.clone());
+        async move { work::run(&served.host, queue, consuming, gate, stop).await }
+    });
     let router = serve::router(served, guard);
     tokio::select! {
         ended = async { axum::serve(listener, router).await } => ended?,
         () = stopped(stdin) => {
             // What runs may finish; nothing new begins.
-            gate.set(Mode::Paused, Duration::from_secs(8)).await;
+            gate.set(Mode::Paused, STOP_PATIENCE).await;
+            stop.cancel();
+            let _ = tokio::time::timeout(STOP_PATIENCE, working).await;
             tracing::info!("stopped");
         }
     }

@@ -621,10 +621,32 @@ impl Programs {
         }
     }
 
-    /// What administrators see about the program.
-    pub(crate) fn status(&self, id: &str) -> Status {
-        self.known(id)
-            .map_or(Status::Stopped, |slot| slot.status.borrow().clone())
+    /// What administrators see about the program: the state, and the version that runs.
+    pub(crate) fn status(&self, id: &str) -> (&'static str, Option<String>) {
+        let status = self
+            .known(id)
+            .map_or(Status::Stopped, |slot| slot.status.borrow().clone());
+        match status {
+            Status::Stopped => ("stopped", None),
+            Status::Starting => ("starting", None),
+            Status::Failed(..) => ("failed", None),
+            Status::Running(live) => (
+                match live.mode {
+                    Mode::Normal => "running",
+                    Mode::Maintenance => "maintenance",
+                    Mode::Paused => "paused",
+                },
+                Some(live.version.clone()),
+            ),
+        }
+    }
+
+    /// The last lines the program of `id` wrote.
+    pub(crate) async fn log(&self, id: &str, lines: usize) -> String {
+        let folder = self.folder(id);
+        tokio::task::spawn_blocking(move || folder.last_lines(lines))
+            .await
+            .unwrap_or_default()
     }
 }
 

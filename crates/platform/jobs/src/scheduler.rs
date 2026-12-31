@@ -117,38 +117,43 @@ impl Scheduler {
     /// # Errors
     /// A database error; the tick's transaction is rolled back and nothing moved.
     pub async fn tick(&self) -> Result<TickReport, JobsError> {
-        let kinds: Vec<String> = self
+        let mut kinds: Vec<String> = self
             .jobs
             .kinds()
             .iter()
-            .filter(|k| self.jobs.kind_runs(k.kind))
             .map(|k| k.kind.to_owned())
-            .chain(
-                self.jobs
-                    .plugin_kinds()
-                    .into_values()
-                    .filter(|k| k.fires && self.jobs.kind_runs(&k.kind))
-                    .map(|k| k.kind),
-            )
+            .collect();
+        kinds.extend(self.plugin_kinds().await?);
+        let running: Vec<String> = kinds
+            .iter()
+            // The kinds of a plugin that is off do not fire, except those that also run then.
+            .filter(|kind| match self.jobs.plugin_kind(kind) {
+                Some(of_plugin) => of_plugin.fires,
+                None => self.jobs.kind_runs(kind),
+            })
+            .cloned()
             .collect();
         let batch = i64::from(self.config.batch);
         let grace = jiff::SignedDuration::try_from(self.config.misfire_grace)
             .unwrap_or(jiff::SignedDuration::MAX);
         let jobs = self.jobs.clone();
         let report = retry_tx(&self.db, SCHEMA, &self.cx, &RetryPolicy::default(), |tx| {
-            let (jobs, kinds) = (jobs.clone(), kinds.clone());
-            Box::pin(async move { jobs.tick_in(tx, &kinds, batch, grace).await })
+            let (jobs, running) = (jobs.clone(), running.clone());
+            Box::pin(async move { jobs.tick_in(tx, &running, batch, grace).await })
         })
         .await?;
-        let registered: Vec<String> = self
-            .jobs
-            .kinds()
-            .iter()
-            .map(|k| k.kind.to_owned())
-            .chain(self.jobs.plugin_kinds().into_keys())
-            .collect();
-        self.warn_unknown_kinds(&registered).await;
+        self.warn_unknown_kinds(&kinds).await;
         Ok(report)
+    }
+
+    /// The job kinds of the installed plugins, whose own programs run the jobs.
+    async fn plugin_kinds(&self) -> Result<Vec<String>, JobsError> {
+        let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
+        let kinds = sqlx::query_scalar("SELECT wrapt_api_v1.plugin_job_kinds()")
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(kinds)
     }
 
     /// Logs, at most once a minute, how many due schedules are of kinds this binary does not
@@ -413,6 +418,7 @@ impl Jobs {
             format_local(*c)
         ));
         draft.schedule_name = Some(s.name.clone());
+        draft.of_plugin = self.kind(&s.kind).is_none();
         if let Some(queue) = &s.queue {
             draft = draft.queue(queue);
         }

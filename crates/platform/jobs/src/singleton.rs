@@ -247,28 +247,16 @@ impl Inner {
             Box::pin(async move {
                 let now = clock.now();
                 let until = backoff::after(now, ttl);
-                let rows = sqlx::query!(
-                    "INSERT INTO jobs.singleton \
-                           (name, holder, epoch, lease_until, acquired_at, heartbeat_at) \
-                         SELECT w.n, $2::text, 1::bigint, $3::timestamptz, $4::timestamptz, \
-                           $4::timestamptz \
-                         FROM unnest($1::text[]) AS w(n) \
-                         WHERE NOT EXISTS (SELECT 1 FROM jobs.singleton s \
-                           WHERE s.name = w.n AND s.lease_until >= $4::timestamptz) \
-                         ORDER BY w.n \
-                         ON CONFLICT (name) DO UPDATE SET holder = $2, \
-                           epoch = jobs.singleton.epoch + 1, lease_until = $3, \
-                           acquired_at = $4, heartbeat_at = $4 \
-                         WHERE jobs.singleton.lease_until < $4 \
-                         RETURNING name, epoch",
-                    &names,
-                    holder,
-                    until,
-                    now,
+                let taken: Vec<(String, i64)> = sqlx::query_as(
+                    "SELECT name, epoch FROM wrapt_api_v1.singleton_acquire($1, $2, $3, $4)",
                 )
+                .bind(&names)
+                .bind(&holder)
+                .bind(until)
+                .bind(now)
                 .fetch_all(&mut **tx)
                 .await?;
-                Ok::<_, JobsError>((rows.into_iter().map(|r| (r.name, r.epoch)).collect(), until))
+                Ok::<_, JobsError>((taken, until))
             })
         })
         .await
@@ -316,16 +304,13 @@ impl Inner {
             );
             let clock = Arc::clone(&self.clock);
             Box::pin(async move {
-                sqlx::query!(
-                    "UPDATE jobs.singleton SET lease_until = $4 \
-                     WHERE name = $1 AND holder = $2 AND epoch = $3",
-                    name,
-                    holder,
-                    epoch,
-                    clock.now(),
-                )
-                .execute(&mut **tx)
-                .await?;
+                sqlx::query("SELECT wrapt_api_v1.singleton_release($1, $2, $3, $4)")
+                    .bind(&name)
+                    .bind(&holder)
+                    .bind(epoch)
+                    .bind(clock.now())
+                    .execute(&mut **tx)
+                    .await?;
                 Ok::<_, JobsError>(())
             })
         })
@@ -697,23 +682,20 @@ async fn heartbeat_once(inner: Arc<Inner>) -> Result<Option<Beat>, JobsError> {
     let now = inner.clock.now();
     let until = backoff::after(now, inner.config.ttl);
     let mut tx = Tx::begin(&inner.db, SCHEMA, &inner.cx).await?;
-    let rows = sqlx::query!(
-        "UPDATE jobs.singleton s SET lease_until = $4, heartbeat_at = $5 \
-         FROM unnest($2::text[], $3::bigint[]) AS h(name, epoch) \
-         WHERE s.name = h.name AND s.epoch = h.epoch AND s.holder = $1 \
-         RETURNING s.name, s.epoch",
-        inner.config.holder,
-        &names,
-        &epochs,
-        until,
-        now,
+    let alive: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT name, epoch FROM wrapt_api_v1.singleton_heartbeat($1, $2, $3, $4, $5)",
     )
+    .bind(&inner.config.holder)
+    .bind(&names)
+    .bind(&epochs)
+    .bind(until)
+    .bind(now)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(Some(Beat {
         keys,
         until,
-        alive: rows.into_iter().map(|r| (r.name, r.epoch)).collect(),
+        alive: alive.into_iter().collect(),
     }))
 }

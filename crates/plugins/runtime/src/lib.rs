@@ -22,6 +22,7 @@ mod gate;
 mod replies;
 mod serve;
 mod start;
+mod work;
 
 pub use builder::{Host, PluginBuilder};
 pub use core::Core;

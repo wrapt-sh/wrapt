@@ -265,28 +265,25 @@ impl JobCtx {
             let mut tx = wrapt_db::Tx::begin(&self.db, SCHEMA, &self.cx).await?;
             let now = self.cx.now();
             let attempt = i64::from(self.attempt);
-            let updated = sqlx::query!(
-                "UPDATE jobs.job SET progress = $1, updated_at = $2 \
-                 WHERE id = $3 AND worker_id = $4 AND attempt = $5 AND state = 'running'",
-                progress,
-                now,
-                self.job_id.as_uuid(),
-                self.worker_id,
-                attempt,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(wrapt_db::DbError::from_sqlx)?
-            .rows_affected();
+            let stored: bool =
+                sqlx::query_scalar("SELECT wrapt_api_v1.job_progress($1, $2, $3, $4, $5)")
+                    .bind(self.job_id.as_uuid())
+                    .bind(&self.worker_id)
+                    .bind(attempt)
+                    .bind(progress)
+                    .bind(now)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(wrapt_db::DbError::from_sqlx)?;
             tx.commit().await?;
-            Ok::<u64, wrapt_db::DbError>(updated)
+            Ok::<bool, wrapt_db::DbError>(stored)
         };
         match write.await {
-            Ok(0) => {
+            Ok(false) => {
                 tracing::debug!(job_id = %self.job_id, "progress not stored: the lease is gone");
                 Ok(())
             }
-            Ok(_) => Ok(()),
+            Ok(true) => Ok(()),
             Err(_) => Err(JobError::retryable("could not store progress")),
         }
     }

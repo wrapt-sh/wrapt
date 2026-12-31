@@ -153,4 +153,16 @@ pub trait PluginsService: Send + Sync {
     /// `Forbidden`, `NotFound` (not installed, purged or not a content plugin), a typed refusal
     /// (`content_invalid`) when the stored files no longer validate.
     async fn content(&self, cx: &Ctx, id: &str) -> Result<ContentBundle, PluginsError>;
+
+    /// The last `lines` lines that the program of a process plugin wrote. A person who is an
+    /// admin (never an agent).
+    ///
+    /// # Errors
+    /// `Forbidden`; `NotFound` when the plugin has no program.
+    async fn program_log(
+        &self,
+        cx: &Ctx,
+        id: &str,
+        lines: usize,
+    ) -> Result<Vec<String>, PluginsError>;
 }

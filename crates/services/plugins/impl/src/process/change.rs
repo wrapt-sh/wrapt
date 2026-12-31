@@ -14,7 +14,7 @@ use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
 
 use super::Programs;
 use super::area::{self, Area, Problem};
-use super::keeper::{Slot, State, publish};
+use super::keeper::{Slot, State, Status, publish};
 use super::repo::{self as rows, Step};
 use crate::audit;
 use crate::error::{db, internal, refusal, sqlx_err};
@@ -59,7 +59,12 @@ impl Programs {
     }
 
     /// The part of an update before the new version is installed.
-    async fn change_over(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
+    async fn change_over(
+        &self,
+        slot: &Slot,
+        state: &mut State,
+        new: &Fetched,
+    ) -> Result<(), Problem> {
         let id = &new.manifest.plugin.id;
         let area = Area::of(&new.manifest.plugin.id);
         self.unpack(new).await?;
@@ -79,6 +84,8 @@ impl Programs {
         tokio::fs::rename(&part, &dump)
             .await
             .map_err(|e| format!("the plugin's data cannot be saved before the update: {e}"))?;
+        // Who reads now waits a moment for the new version.
+        slot.status.send_replace(Status::Starting);
         state.stop().await;
         self.migrate_and_start(state, new).await
     }
@@ -335,7 +342,7 @@ impl Plugins {
         };
         self.begin_program(cx, r, &before).await?;
         let prepared = if update {
-            programs.change_over(&mut state, new).await
+            programs.change_over(&slot, &mut state, new).await
         } else {
             programs.set_up(&mut state, new).await
         };

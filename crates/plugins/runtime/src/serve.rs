@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use tower::ServiceExt as _;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
+use wrapt_events::Events;
 use wrapt_http::{Authentication, HttpApp};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
@@ -40,6 +41,8 @@ pub(crate) struct Served {
     pub(crate) purge: Option<PurgeHandler>,
     pub(crate) public: HttpApp,
     pub(crate) replies: Replies,
+    /// The registry with the plugin's consumers.
+    pub(crate) consuming: Events,
 }
 
 type Plugin = State<Arc<Served>>;
