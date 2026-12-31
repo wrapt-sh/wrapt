@@ -77,7 +77,7 @@ impl ShellParts {
         self.add(|builder| {
             types
                 .into_iter()
-                .fold(builder, |b, spec| b.inbox_type(spec))
+                .fold(builder, wrapt_shell::ShellRegistryBuilder::inbox_type)
         });
         self.add(|builder| {
             describers

@@ -151,6 +151,8 @@ pub(crate) fn build(
         g.client_id = None;
         g.client_secret = None;
     }
+    #[cfg(not(feature = "bundled-plugins"))]
+    without_plugin_providers(&mut config);
     let google = config.google.as_ref().and_then(google_connector);
     if google.is_none() {
         config.google = None;
@@ -169,12 +171,9 @@ pub(crate) fn build(
     // Granola, Zoom, Stripe and the ad networks: only plugins read them.
     #[cfg(feature = "bundled-plugins")]
     let plugins = super::plugin_providers::PluginProviders::build(&mut config, &clock);
+    // No provider and no stream belongs to a plugin: nothing asks the gate.
     #[cfg(not(feature = "bundled-plugins"))]
-    {
-        without_plugin_providers(&mut config);
-        // No provider and no stream belongs to a plugin: nothing asks the gate.
-        let _ = plugin_gate;
-    }
+    let _ = plugin_gate;
 
     let mut connectors: Vec<Arc<dyn Connector>> = vec![
         github
@@ -186,6 +185,9 @@ pub(crate) fn build(
             .as_ref()
             .map_or_else(user_unconfigured, |g| g.connector()),
     );
+    // Google's calendar and recordings are read by Meetings and its mail by Mail: without them a
+    // person has nothing to connect it for.
+    #[cfg(feature = "bundled-plugins")]
     connectors.push(
         google
             .as_ref()
@@ -240,9 +242,10 @@ pub(crate) fn build(
 }
 
 /// Clears the sections of the providers that only our plugins read: a build without the plugins
-/// has no connector for them, so the catalog does not list them and no connection is declared.
+/// offers none of them, so the catalog does not list them and no connection is declared.
 #[cfg(not(feature = "bundled-plugins"))]
 fn without_plugin_providers(config: &mut IntegrationsConfig) {
+    config.google = None;
     config.granola = None;
     config.meta_ads = None;
     config.google_ads = None;
