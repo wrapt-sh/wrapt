@@ -93,7 +93,9 @@ Without Claude: put `--without-claude` at the end of the command. Threads with C
 
 **The port.** The command opens port 8097 in `ufw`, if `ufw` is active. A firewall of your provider is yours to open. Open the port only for the server that Wrapt runs on.
 
-**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Nothing is lost: threads stay, and messages wait. Wrapt shows the runner as online in that time.
+**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay.
+
+After a restart of the machine, a message that you sent in that time may get no answer. Send it again.
 
 **Updates.** `wrapt server upgrade` does not touch the runner. When the release notes say that there is a new runner or a new thread image, copy the command from _Add a machine_ again and run it on the runner's machine; you do not pair it again. New threads get the new image, running ones keep theirs. For a new runner, also run `sudo systemctl restart wrapt-runner`.
 
