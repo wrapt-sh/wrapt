@@ -627,8 +627,8 @@ pub fn plan_digest(
 }
 
 /// [`plan_digest`] that also covers the normalized service endpoint (PL8 amendment A6). With no
-/// endpoint the digest equals [`plan_digest`]'s, and `data_collections` enter the digest only
-/// when present, so digests of plugins that use neither do not change.
+/// endpoint the digest equals [`plan_digest`]'s, and `data_collections` and `link_kinds` enter the
+/// digest only when present, so digests of plugins that use none of them do not change.
 #[must_use]
 pub fn plan_digest_with_endpoint(
     id: &str,
@@ -640,7 +640,7 @@ pub fn plan_digest_with_endpoint(
 ) -> String {
     let mut perms = serde_json::Map::new();
     for (name, list) in lists(permissions) {
-        if name == "data_collections" && list.is_empty() {
+        if matches!(name, "data_collections" | "link_kinds") && list.is_empty() {
             continue;
         }
         let set: BTreeSet<&String> = list.iter().collect();
