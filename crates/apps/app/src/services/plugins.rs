@@ -705,7 +705,10 @@ fn core_inputs() -> wrapt_plugins_api::CoreInputs {
             .iter()
             .map(|s| s.id.to_owned())
             .collect(),
-        skill_names: wrapt_threads::builtin_skill_names().into_iter().collect(),
+        skill_names:
+            wrapt_threads::builtin_skill_names(&crate::modules::threads::company_modules())
+                .into_iter()
+                .collect(),
         satisfied_providers: connector_providers(),
     }
 }
@@ -821,6 +824,11 @@ impl StepSource for ContentSteps {
             .flatten()
             .cloned()
             .collect()
+    }
+
+    /// Meetings reads the calendar and the Granola notes; nothing of the core does.
+    fn leaves_out(&self, id: &str) -> bool {
+        ["google", "granola"].contains(&id) && crate::absent::is_module("meetings")
     }
 }
 

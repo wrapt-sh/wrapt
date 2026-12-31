@@ -40,6 +40,11 @@ pub fn absent_modules() -> Vec<String> {
         .collect()
 }
 
+/// Whether `name` (`module` or `module.rest`) is not of a plugin that this build lacks.
+pub fn in_this_build(name: &str) -> bool {
+    !of_this_build(&[name]).is_empty()
+}
+
 /// `names` (`module` or `module.rest`) without those of the plugins that are not in this build.
 pub fn of_this_build<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let absent = absent_modules();

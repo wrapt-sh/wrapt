@@ -8,7 +8,7 @@ use crate::support;
 use std::sync::Arc;
 
 use futures_core::future::BoxFuture;
-use support::build::of_this_build;
+use support::build::{in_this_build, of_this_build};
 use support::{
     Adapter, GADGETS, MAYA, TestApp, WG, WIDGETS, app_pool, app_with, build_on, config, gadgets,
     load_fixture_people, session_cx, widgets,
@@ -148,6 +148,9 @@ fn assert_platform_registrations(t: &TestApp) {
                 ["revenue_raw", "revenue_dict", "revenue_api"].as_slice()
             )
         ]
+        .into_iter()
+        .filter(|(owner, _)| in_this_build(owner))
+        .collect::<Vec<_>>()
     );
 
     let types: Vec<&str> = t
@@ -570,25 +573,6 @@ fn assert_platform_registrations(t: &TestApp) {
             "web.tracking_health"
         ])
     );
-    // Durable completion after a CRM decision: retried for a long while.
-    let complete = t.app.jobs.kind("crm.complete_task").unwrap();
-    assert_eq!(complete.queue, "default");
-    assert_eq!(complete.max_attempts, 8);
-    assert!(!complete.critical);
-    // The signal notices are durable too (CC5 D7).
-    for kind in ["crm.signal_deliver", "crm.signal_resolve"] {
-        let job = t.app.jobs.kind(kind).unwrap();
-        assert_eq!(
-            (job.queue, job.max_attempts, job.critical),
-            ("default", 8, false)
-        );
-    }
-    // The back-fill reads a provider for 90 days, so it runs on the bulk queue (CC5 D12).
-    let backfill = t.app.jobs.kind("crm.backfill_company").unwrap();
-    assert_eq!(
-        (backfill.queue, backfill.max_attempts, backfill.critical),
-        ("bulk", 5, false)
-    );
     let deliver = t.app.jobs.kind("shell.deliver").unwrap();
     assert_eq!(deliver.queue, "mail");
     assert_eq!(deliver.max_attempts, 12);
@@ -615,7 +599,7 @@ fn assert_platform_registrations(t: &TestApp) {
     let schedules: Vec<_> = t.app.jobs.schedules().iter().map(|s| s.name).collect();
     assert_eq!(
         schedules,
-        [
+        of_this_build(&[
             "events.partitions",
             "events.processed_event.purge",
             "events.activity_project_backfill",
@@ -773,7 +757,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "revenue.map_customers",
             "revenue.build_tick",
             "revenue.unmapped_digest",
-        ]
+        ])
     );
     // The privacy service plans its sweep daily and checks deadlines hourly, on the privacy queue.
     for (name, cron, queue) in [
@@ -827,7 +811,10 @@ fn assert_platform_registrations(t: &TestApp) {
         ("campaigns.project_backfill", "47 3 * * *"),
         ("outreach.project_backfill", "57 3 * * *"),
         ("projects.auto_activate", "17 * * * *"),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(name, _)| in_this_build(name))
+    {
         assert_eq!(t.app.jobs.kind(name).unwrap().queue, "maintenance");
         let schedule = t
             .app
@@ -842,6 +829,93 @@ fn assert_platform_registrations(t: &TestApp) {
         assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
         assert_eq!(schedule.misfire, wrapt_jobs::Misfire::RunOnce);
     }
+    #[cfg(feature = "bundled-plugins")]
+    the_jobs_of_the_plugins_run_as_planned(&t);
+    // The Threads pool and queue jobs run every minute (the probe every five), skipping a missed
+    // fire: each run reads the current state, so catching up adds nothing.
+    for (name, cron) in [
+        ("threads.dispatch", "* * * * *"),
+        ("threads.pool.uncool", "* * * * *"),
+        ("threads.pool.release_watchdog", "* * * * *"),
+        ("threads.pool.health", "*/5 * * * *"),
+        ("threads.grants.reconcile", "* * * * *"),
+        ("threads.grants.renew", "*/10 * * * *"),
+        ("threads.acl.sweep", "* * * * *"),
+        ("threads.approval_timeout", "* * * * *"),
+        ("threads.idle_suspend", "* * * * *"),
+        ("threads.waiting", "* * * * *"),
+        ("threads.agent_catalog.refresh", "0 */6 * * *"),
+        ("threads.first_input.release", "* * * * *"),
+        ("threads.ttl", "0 * * * *"),
+        ("threads.tiering", "30 * * * *"),
+        ("threads.event_partitions", "10 3 * * *"),
+        ("threads.loop_run.expire", "* * * * *"),
+        ("threads.github_tokens", "* * * * *"),
+        ("threads.cloud_servers", "* * * * *"),
+        ("threads.projects_merge", "* * * * *"),
+        ("loops.projects_backfill", "* * * * *"),
+        ("boards.projects_backfill", "* * * * *"),
+    ]
+    .into_iter()
+    .filter(|(name, _)| in_this_build(name))
+    {
+        let job = t.app.jobs.kind(name).unwrap();
+        assert_eq!(
+            (job.queue, job.max_attempts, job.critical),
+            ("maintenance", 3, false)
+        );
+        let schedule = t
+            .app
+            .jobs
+            .schedules()
+            .into_iter()
+            .find(|s| s.name == name)
+            .unwrap();
+        assert_eq!(
+            (schedule.kind, schedule.cron, schedule.timezone),
+            (name, cron, "UTC")
+        );
+        assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
+        assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
+    }
+    // The durable report of a loop-run ending (AG6d D8) is enqueued on demand: critical, retried
+    // with backoff, and has no schedule.
+    let report = t.app.jobs.kind("threads.loop_run.report").unwrap();
+    assert_eq!(
+        (report.queue, report.max_attempts, report.critical),
+        ("default", 20, true)
+    );
+    assert!(
+        t.app
+            .jobs
+            .schedules()
+            .iter()
+            .all(|s| s.name != "threads.loop_run.report")
+    );
+}
+
+/// The queues and times of the plugins' own jobs.
+#[cfg(feature = "bundled-plugins")]
+fn the_jobs_of_the_plugins_run_as_planned(t: &support::TestApp) {
+    // Durable completion after a CRM decision: retried for a long while.
+    let complete = t.app.jobs.kind("crm.complete_task").unwrap();
+    assert_eq!(complete.queue, "default");
+    assert_eq!(complete.max_attempts, 8);
+    assert!(!complete.critical);
+    // The signal notices are durable too (CC5 D7).
+    for kind in ["crm.signal_deliver", "crm.signal_resolve"] {
+        let job = t.app.jobs.kind(kind).unwrap();
+        assert_eq!(
+            (job.queue, job.max_attempts, job.critical),
+            ("default", 8, false)
+        );
+    }
+    // The back-fill reads a provider for 90 days, so it runs on the bulk queue (CC5 D12).
+    let backfill = t.app.jobs.kind("crm.backfill_company").unwrap();
+    assert_eq!(
+        (backfill.queue, backfill.max_attempts, backfill.critical),
+        ("bulk", 5, false)
+    );
     // The A/B tests health refresh (DT10 D15): every six hours on the default queue, one sweep
     // over the running experiments; a sweep still running makes the next one skip.
     assert_eq!(t.app.jobs.kind("ab.refresh").unwrap().queue, "default");
@@ -941,64 +1015,6 @@ fn assert_platform_registrations(t: &TestApp) {
     assert_eq!(schedule.args, serde_json::json!({"full": true}));
     assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
     assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
-    // The Threads pool and queue jobs run every minute (the probe every five), skipping a missed
-    // fire: each run reads the current state, so catching up adds nothing.
-    for (name, cron) in [
-        ("threads.dispatch", "* * * * *"),
-        ("threads.pool.uncool", "* * * * *"),
-        ("threads.pool.release_watchdog", "* * * * *"),
-        ("threads.pool.health", "*/5 * * * *"),
-        ("threads.grants.reconcile", "* * * * *"),
-        ("threads.grants.renew", "*/10 * * * *"),
-        ("threads.acl.sweep", "* * * * *"),
-        ("threads.approval_timeout", "* * * * *"),
-        ("threads.idle_suspend", "* * * * *"),
-        ("threads.waiting", "* * * * *"),
-        ("threads.agent_catalog.refresh", "0 */6 * * *"),
-        ("threads.first_input.release", "* * * * *"),
-        ("threads.ttl", "0 * * * *"),
-        ("threads.tiering", "30 * * * *"),
-        ("threads.event_partitions", "10 3 * * *"),
-        ("threads.loop_run.expire", "* * * * *"),
-        ("threads.github_tokens", "* * * * *"),
-        ("threads.cloud_servers", "* * * * *"),
-        ("threads.projects_merge", "* * * * *"),
-        ("loops.projects_backfill", "* * * * *"),
-        ("boards.projects_backfill", "* * * * *"),
-    ] {
-        let job = t.app.jobs.kind(name).unwrap();
-        assert_eq!(
-            (job.queue, job.max_attempts, job.critical),
-            ("maintenance", 3, false)
-        );
-        let schedule = t
-            .app
-            .jobs
-            .schedules()
-            .into_iter()
-            .find(|s| s.name == name)
-            .unwrap();
-        assert_eq!(
-            (schedule.kind, schedule.cron, schedule.timezone),
-            (name, cron, "UTC")
-        );
-        assert_eq!(schedule.overlap, wrapt_jobs::Overlap::Skip);
-        assert_eq!(schedule.misfire, wrapt_jobs::Misfire::Skip);
-    }
-    // The durable report of a loop-run ending (AG6d D8) is enqueued on demand: critical, retried
-    // with backoff, and has no schedule.
-    let report = t.app.jobs.kind("threads.loop_run.report").unwrap();
-    assert_eq!(
-        (report.queue, report.max_attempts, report.critical),
-        ("default", 20, true)
-    );
-    assert!(
-        t.app
-            .jobs
-            .schedules()
-            .iter()
-            .all(|s| s.name != "threads.loop_run.report")
-    );
 }
 
 #[tokio::test]
@@ -1101,7 +1117,7 @@ async fn fixture_modules_register_through_adapters() {
     let t = app_with(vec![widgets(), gadgets()]).await;
     assert_eq!(
         schemas(&t),
-        [
+        of_this_build(&[
             "identity",
             "projects",
             "graph",
@@ -1137,7 +1153,7 @@ async fn fixture_modules_register_through_adapters() {
             "outreach",
             "fx_widgets",
             "fx_gadgets"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_ids(),
@@ -1221,6 +1237,7 @@ async fn fixture_modules_register_through_adapters() {
     assert_eq!(widget.emitter, Emitter::Module);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_tasks_skeleton_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
@@ -1659,12 +1676,12 @@ async fn two_search_providers_claiming_one_prefix_or_kind_name_both_modules() {
         "{text}"
     );
 
-    // `tasks` registers a provider too: a second `task` kind collides with it.
-    let error = failure(vec![claim("widgets", &["task"], &["WG"])]).await;
+    // `threads` registers a provider too: a second `thread` kind collides with it.
+    let error = failure(vec![claim("widgets", &["thread"], &["WG"])]).await;
     let text = error.to_string();
-    assert!(text.contains("kind `task`"), "{text}");
+    assert!(text.contains("kind `thread`"), "{text}");
     assert!(
-        text.contains("`tasks`") && text.contains("`widgets`"),
+        text.contains("`threads`") && text.contains("`widgets`"),
         "{text}"
     );
 }

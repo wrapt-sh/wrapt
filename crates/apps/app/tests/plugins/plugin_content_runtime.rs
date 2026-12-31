@@ -150,7 +150,11 @@ async fn an_installed_template_pack_lists_its_loop_template_until_it_is_disabled
 
     let before = ids(&templates().await, "id");
     assert!(!before.iter().any(|i| i == want));
-    assert!(before.iter().any(|i| i == "weekly_digest"));
+    // Every shipped template needs a plugin of ours.
+    assert_eq!(
+        before.iter().any(|i| i == "weekly_digest"),
+        cfg!(feature = "bundled-plugins")
+    );
 
     install(&t, store.path(), pack("acme-pack"), "acme-pack").await;
     let listed = templates().await;
@@ -215,8 +219,10 @@ async fn a_harness_onboarding_item_is_a_checklist_step_until_the_plugin_is_disab
     let steps = get(&t, &cookie, "/api/v1/onboarding").await;
     let found = ids(&steps["steps"], "id");
     assert!(found.contains(&"acme-harness.intro".to_owned()), "{steps}");
-    // `google` is a step of the core, so the harness's item of that id is dropped.
-    assert_eq!(found.iter().filter(|i| *i == "google").count(), 1);
+    // `google` is a step of the core, so the harness's item of that id is dropped. The step is
+    // for meetings, so it is offered only where there is Meetings.
+    let google = found.iter().filter(|i| *i == "google").count();
+    assert_eq!(google, usize::from(cfg!(feature = "bundled-plugins")));
     assert!(!found.contains(&"acme-harness.google".to_owned()));
     let intro = steps["steps"]
         .as_array()
