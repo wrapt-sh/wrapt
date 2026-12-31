@@ -6,6 +6,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use wrapt_core::id::UserId;
 use wrapt_core::page::Cursor;
+use wrapt_core::wire::Code;
 use wrapt_core::{Date, Timestamp, Version};
 
 use crate::{
@@ -196,7 +197,7 @@ pub struct SeriesDetail {
 }
 
 /// `GET /meetings/series` paging.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListSeries {
     /// The continuation.
     pub cursor: Option<Cursor>,
@@ -637,12 +638,13 @@ pub struct SourceRemoved {
 }
 
 /// A transcript rendered as a file (CC3 D14): what `GET /meetings/{key}/transcript/download` sends.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranscriptFile {
     /// The file name, `M-41-transcript.txt`.
     pub filename: String,
     /// The media type.
-    pub content_type: &'static str,
+    #[serde(deserialize_with = "wrapt_core::wire::code")]
+    pub content_type: Code,
     /// The text.
     pub body: String,
 }
@@ -699,7 +701,7 @@ pub struct TranscriptView {
 }
 
 /// What `GET /meetings` accepts.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListMeetings {
     /// Only this kind.
     pub kind: Option<MeetingKind>,
@@ -737,7 +739,7 @@ pub struct ListMeetings {
 }
 
 /// What `GET /meetings/{key}/transcript` accepts.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TranscriptQuery {
     /// An alternative capture (default: the primary).
     pub capture: Option<crate::CaptureId>,
@@ -752,7 +754,7 @@ pub struct TranscriptQuery {
 }
 
 /// What `GET /meetings/action-items` accepts.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionItemsQuery {
     /// Only this state.
     pub state: Option<ActionItemState>,

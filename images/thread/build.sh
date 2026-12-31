@@ -5,10 +5,10 @@
 # contract-tested natively in CI. Run from anywhere. Tags: wrapt-thread:<YYYY.MM.DD>[.n] and wrapt-thread:canary.
 #
 # WRAPT_THREAD_HARNESS_MANIFESTS is the space-separated list of fragment manifests under images/thread/layers/ that
-# the image is built with (the Docker build argument WRAPT_HARNESS_MANIFESTS, OS7d-3b). Unset, it defaults to
-# anthropic/harness.json browsers/harness.json: the image keeps Claude Code, the Claude Agent SDK and Playwright's Chromium
-# (OS1c-4: the browsers layer downloads them from Playwright's servers), as before the move out of the base.
-# Set to the empty string it builds the plain base image (no proprietary component, no browsers: the publishable base);
+# the image is built with (the Docker build argument WRAPT_HARNESS_MANIFESTS, OS7d-3b). Unset, it is all three layers:
+# anthropic (Claude Code and the Claude Agent SDK), browsers (Playwright's Chromium, from Playwright's servers) and
+# upstream (OpenCode, Bun and cargo-binstall, from their makers).
+# Set to the empty string it builds the plain base image (nothing proprietary, no browsers, no Bun: the publishable base);
 # CI builds the base and the default image this way. To turn browser testing on for a base build: WRAPT_THREAD_HARNESS_MANIFESTS=browsers/harness.json.
 #
 # Refuses to start unless Docker's VM has at least WRAPT_THREAD_MIN_FREE_GB free (plan D5).
@@ -21,8 +21,8 @@ MIN_FREE_GB="${WRAPT_THREAD_MIN_FREE_GB:-13}"
 GUARD_IMAGE="${WRAPT_THREAD_GUARD_IMAGE:-alpine}"
 CHANNEL="${WRAPT_THREAD_CHANNEL:-canary}"
 PLATFORM="${WRAPT_THREAD_PLATFORM:-linux/arm64}"
-# `-` (not `:-`): an empty value is a request for the plain base, an unset one for the default fragment.
-MANIFESTS="${WRAPT_THREAD_HARNESS_MANIFESTS-anthropic/harness.json browsers/harness.json}"
+# `-` (not `:-`): an empty value is a request for the plain base, an unset one for the default layers.
+MANIFESTS="${WRAPT_THREAD_HARNESS_MANIFESTS-anthropic/harness.json browsers/harness.json upstream/harness.json}"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"

@@ -1,9 +1,11 @@
 //! The errors of the contract.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, HasErrorCode};
 
 /// Why a [`SearchProvider`](crate::SearchProvider) could not answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProviderError {
     /// A transient failure (database timeout, restart): the caller may try again.
     #[error("retryable: {0}")]
@@ -11,10 +13,15 @@ pub enum ProviderError {
     /// A failure a retry cannot fix.
     #[error("permanent: {0}")]
     Permanent(String),
+    /// The program that has the documents is not running now (a plugin that is off or starting):
+    /// the records wait until it is back, and no attempt is counted.
+    #[error("away: {0}")]
+    Away(String),
 }
 
 /// Why a query failed. Messages name parameters and rules, never content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SearchError {
     /// The request is invalid; `pointer` is the JSON pointer of the offending parameter.
     #[error("invalid query at {pointer}: {reason}")]

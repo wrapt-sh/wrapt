@@ -8,6 +8,7 @@
 # shellcheck source=../lib.sh
 source "$(dirname "$0")/../lib.sh"
 
+require_opencode
 c="$(u_start console54)" || { t_fail "start container"; t_done; }
 docker exec "$c" mkdir -p /tmp/driver
 for script in opencode-console model-stub; do

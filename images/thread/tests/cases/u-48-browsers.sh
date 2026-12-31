@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # u-48-browsers: Playwright's Chromium, headless shell and ffmpeg are the optional browsers layer (layers/browsers,
 # OS1c-4, ADR-0114), not part of the base image. The expected mode comes from the caller, never from the image:
-#   WRAPT_EXPECT_BROWSERS=absent   the plain base (CI canary-base): no browser, no browser metadata, no browser notice;
-#                                  the playwright package is there; no Claude Code and no Claude SDK
-#                                  (the OS1c-2 check on the same image)
+#   WRAPT_EXPECT_BROWSERS=absent   an image without the layer (CI canary-base, and the base with the agents added on
+#                                  somebody's machine): no browser, no browser metadata, no browser notice; the
+#                                  playwright package is there; no Claude Code and no Claude SDK unless its layer is
+#                                  there (the OS1c-2 check; u-47 with WRAPT_EXPECT_LAYERS=none says there is none)
 #   WRAPT_EXPECT_BROWSERS=present  an image built with the layer (the default; unset means this): the browsers, their
 #                                  metadata and their notices are in place, dev-owned
 # shellcheck source=../lib.sh
@@ -31,8 +32,10 @@ if [ "$mode" = absent ]; then
   t_check "COMPONENTS.md has no Chromium or ffmpeg entry" docker exec "$c" sh -c "! grep -q -i -E '^- Id: playwright-(chromium|ffmpeg)$|^## Playwright (Chromium|ffmpeg)' $doc/COMPONENTS.md"
   t_check "no Chromium or ffmpeg licence text in the notices" docker exec "$c" sh -c "! test -e $doc/components/playwright-chromium && ! test -e $doc/components/playwright-ffmpeg"
   # OS1c-2: nothing proprietary in the base either.
-  t_check "no claude binary" docker exec "$c" sh -c '! command -v claude >/dev/null'
-  t_check "no Claude Agent SDK" docker exec "$c" sh -c '! test -e /opt/wrapt/agent-sdk && ! find /opt/wrapt -path "*/@anthropic-ai/claude-agent-sdk*" -maxdepth 8 2>/dev/null | grep -q .'
+  if ! image_has_tool claude; then
+    t_check "no claude binary" docker exec "$c" sh -c '! command -v claude >/dev/null'
+    t_check "no Claude Agent SDK" docker exec "$c" sh -c '! test -e /opt/wrapt/agent-sdk && ! find /opt/wrapt -path "*/@anthropic-ai/claude-agent-sdk*" -maxdepth 8 2>/dev/null | grep -q .'
+  fi
 else
   t_check "Chromium is installed under $pw" docker exec "$c" sh -c "ls -d $pw/chromium-* >/dev/null"
   t_check "the ffmpeg build is installed under $pw" docker exec "$c" sh -c "ls -d $pw/ffmpeg-* >/dev/null"

@@ -30,7 +30,7 @@ rc=$?
 t_eq "claude -p exits 0" "0" "$rc"
 [ "$rc" = 0 ] || { echo "stderr:"; head -40 "$err"; echo "stdout tail:"; tail -5 "$out" | cut -c1-600; }
 t_eq "the file the Bash call wrote exists, written by dev" "wrapt-g4-claude|dev" \
-  "$(docker exec "$c" sh -c 'cat /data/workspace/claude-basic.txt; stat -c "%U" /data/workspace/claude-basic.txt' | paste -sd'|')"
+  "$(docker exec "$c" sh -c 'cat /data/workspace/claude-basic.txt; stat -c "%U" /data/workspace/claude-basic.txt' | paste -sd'|' -)"
 
 # --- the stream ----------------------------------------------------------------------------------------------
 t_eq "the stream is JSON lines" "true" "$(jq -s 'length > 5' "$out" 2>/dev/null || echo false)"

@@ -80,6 +80,20 @@ pub const LITERAL_SQL_EXCEPTIONS: &[LiteralSqlException] = &[LiteralSqlException
 /// names in both statements.
 pub const STATEMENT_EXCEPTIONS: &[StatementException] = &[
     StatementException {
+        krate: PLUGIN_DB,
+        kind: "CREATE FUNCTION/PROCEDURE",
+        object: None,
+        reason: "the database interface of plugins is made of functions: a plugin's login has no right on the shared tables, and a check in the plugin's own program could be left out",
+        adr: "ADR-0136",
+    },
+    StatementException {
+        krate: PLUGIN_DB,
+        kind: "GRANT/REVOKE",
+        object: None,
+        reason: "the functions are for the group of plugins and the server, and for nobody else",
+        adr: "ADR-0136",
+    },
+    StatementException {
         krate: "wrapt-search",
         kind: "CREATE TEXT SEARCH CONFIGURATION",
         object: None,
@@ -137,6 +151,19 @@ pub const STATEMENT_EXCEPTIONS: &[StatementException] = &[
     },
 ];
 
+/// The crate of the database interface through which plugins reach the shared tables. Its views and
+/// functions are the one place outside the owning crates that names them.
+pub const PLUGIN_DB: &str = "wrapt-plugin-db";
+
+/// The schemas the views of [`PLUGIN_DB`] read.
+const PLUGIN_DB_SCHEMAS: &[&str] = &[
+    "graph",
+    "events",
+    "jobs",
+    "wrapt_foundation_v1",
+    "wrapt_api_v1",
+];
+
 /// The name of the one function and the one trigger of `revenue.source` that default
 /// `warehouse_id` for an N-1 insert (ADR-0112 "PJ8h notes").
 pub const WAREHOUSE_ID_TRIGGER: &str = "source_warehouse_id_default";
@@ -172,6 +199,31 @@ pub const PURGE_FENCE_MIGRATIONS: &[(&str, &str)] = &[
     // The table of page shares does as well (NTS-FR-91).
     ("wrapt-notes", "20261220140000_page_share.sql"),
 ];
+
+/// The only migration files that may fill a schema of functions that other plugins call (the `api`
+/// key of `migrators.toml`), with that schema: `CREATE FUNCTION`, the `REVOKE` that takes every
+/// function from `PUBLIC`, and the `DO` block that grants them to the plugins in the database. The
+/// lint cannot see the bodies; the crate's tests run them.
+pub const API_MIGRATIONS: &[(&str, &str, &str)] = &[
+    (
+        "wrapt-directory",
+        "20261231104756_directory_api_platform.sql",
+        "directory_api_v1",
+    ),
+    (
+        "wrapt-directory",
+        "20261231104758_directory_api_writes.sql",
+        "directory_api_v1",
+    ),
+    (
+        "wrapt-directory",
+        "20261231111414_directory_api_own.sql",
+        "directory_api_v1",
+    ),
+];
+
+/// The [`StatementException`] kind that lets a file name the schema of functions it fills.
+const API_SCHEMA: &str = "schema of functions";
 
 /// The only migration files that may `DROP TRIGGER` and `DROP FUNCTION`, and the exact objects each
 /// may drop: the contract step (PJ8e, ADR-0112) that removes the N-1 compatibility triggers above
@@ -260,6 +312,25 @@ pub fn exceptions_for_file(krate: &str, file: &str) -> Vec<StatementException> {
                 object: None,
                 reason: "plugin purge fence: statement-level write guard on every table of the module",
                 adr: "ADR-0115",
+            });
+        }
+    }
+    if let Some(&(krate, _, schema)) = API_MIGRATIONS
+        .iter()
+        .find(|&&(k, f, _)| k == krate && f == file)
+    {
+        for (kind, object) in [
+            (API_SCHEMA, Some(schema)),
+            ("CREATE FUNCTION/PROCEDURE", None),
+            ("GRANT/REVOKE", None),
+            ("DO", None),
+        ] {
+            out.push(StatementException {
+                krate,
+                kind,
+                object,
+                reason: "versioned write functions that a plugin calls in its own transaction",
+                adr: "ADR-0136",
             });
         }
     }
@@ -421,10 +492,17 @@ pub fn lint_migration_with(
         }
     };
 
-    let policy = Policy {
-        allowed: vec![own.to_string()],
+    let api = exceptions
+        .iter()
+        .filter(|e| e.krate == krate && e.kind == API_SCHEMA)
+        .filter_map(|e| e.object);
+    let mut policy = Policy {
+        allowed: std::iter::once(own).chain(api).map(str::to_owned).collect(),
         fk_exception: true,
     };
+    if krate == PLUGIN_DB {
+        policy.allowed = PLUGIN_DB_SCHEMAS.iter().map(|s| (*s).to_string()).collect();
+    }
     if no_tx {
         no_transaction_header(sql, &stmts, &mut out);
     } else if let Some(problem) = transactional_header(&stmts) {
@@ -2024,6 +2102,27 @@ mod tests {
         let ex = exceptions_for_file("wrapt-tasks", named);
         let sql = format!("{HEADER}DO $$ BEGIN END $$;");
         assert!(!lint_migration(&sql, "wrapt-tasks", "tasks", &ex).is_empty());
+    }
+
+    #[test]
+    fn functions_for_other_plugins_are_allowed_only_in_the_named_migrations() {
+        const FUNC: &str =
+            "CREATE FUNCTION directory_api_v1.touch() RETURNS void LANGUAGE sql AS $$ SELECT $$;";
+        let named = "20261231104758_directory_api_writes.sql";
+        let ex = exceptions_for_file("wrapt-directory", named);
+        let lint = |stmt: &str, ex: &[StatementException]| {
+            lint_migration(
+                &format!("{HEADER}{stmt}"),
+                "wrapt-directory",
+                "directory",
+                ex,
+            )
+        };
+        assert_eq!(lint(FUNC, &ex), Vec::<String>::new());
+        let other = exceptions_for_file("wrapt-directory", "20261231104759_other.sql");
+        assert!(!lint(FUNC, &other).is_empty());
+        // The file still changes no table of another plugin.
+        assert!(!lint("ALTER TABLE crm.person ADD COLUMN x int;", &ex).is_empty());
     }
 
     #[test]

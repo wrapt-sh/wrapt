@@ -19,6 +19,9 @@ use crate::{
 /// [`forget_identifiers`](Self::forget_identifiers), [`purge_entity`](Self::purge_entity),
 /// [`purge_source`](Self::purge_source) and [`present_entities`](Self::present_entities) fails
 /// with [`DirectoryError::Fenced`]. Upserts write the full row and change nothing when it is equal.
+#[wrapt_core::contract(
+    in_process = "works in the caller's transaction, and its locks last as long as that"
+)]
 #[async_trait::async_trait]
 pub trait DirectoryWrites: Send + Sync {
     /// Registers a person or an organization with the graph (DR5b: the Directory owns the `P` and
@@ -71,7 +74,8 @@ pub trait DirectoryWrites: Send + Sync {
     ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError>;
 
     /// Which of `ids` exist only because a creation source made them, with the source: no rule
-    /// that always applies would have created them, and no plugin has taken them over.
+    /// that always applies would have created them, and no plugin has taken them over. A plugin
+    /// that runs as a program of its own gets an empty name for the source of another plugin.
     async fn source_made(
         &self,
         tx: &mut (dyn std::any::Any + Send),

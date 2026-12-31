@@ -17,6 +17,7 @@ use crate::{
 /// The space, member and page methods are built (Groups C and D). The content and edit methods
 /// are declared so the contract is fixed; until their groups land they answer
 /// [`NotesError::Unavailable`].
+#[wrapt_core::contract]
 #[async_trait]
 pub trait NotesService: Send + Sync {
     /// Lists the spaces the caller can see; creates the caller's private space on first call.

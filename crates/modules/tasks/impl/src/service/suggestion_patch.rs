@@ -1,6 +1,6 @@
 //! The producer's narrow patch never assigns work or changes its workflow or source ref.
 use super::*;
-use wrapt_graph::{Access, LinkKey, LinkSource};
+use wrapt_graph::{LinkKey, LinkSource};
 
 pub(super) fn from_people(patch: TaskPatch) -> Result<SuggestionPatch, TasksError> {
     for (present, pointer) in [
@@ -217,14 +217,8 @@ impl Service {
                     ActorKind::Agent => LinkSource::Agent,
                     ActorKind::User => LinkSource::User,
                 };
-                let access = if matches!(
-                    cx.actor().kind(),
-                    ActorKind::System | ActorKind::Integration
-                ) {
-                    Access::System
-                } else {
-                    Access::Viewer(cx.principal())
-                };
+                let viewer = self.source_viewer(cx, Some(reference));
+                let access = Self::source_access(viewer.as_deref());
                 self.deps
                     .graph
                     .unlink(

@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, HasErrorCode};
 
 /// The `module_code` of an answer about a plugin that is not there: not enabled or not installed.
@@ -11,7 +12,7 @@ pub const PLUGIN_UNAVAILABLE: &str = "plugin_unavailable";
 ///
 /// `retryable` is derived from the code. Errors that map to a 5xx status never carry the text of
 /// the error they come from (ADR-0004: no internal detail).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolError {
     /// The stable code (ADR-0004).
     pub code: ErrorCode,

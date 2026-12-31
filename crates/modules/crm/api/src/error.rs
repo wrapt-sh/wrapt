@@ -1,9 +1,12 @@
 //! Stable service errors and their ADR-0004 codes.
 
+use serde::{Deserialize, Serialize};
+use wrapt_core::wire::Code;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 /// Failures of the CRM service. Messages name rules and keys, never personal data.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CrmError {
     /// Missing or unreadable entity.
     #[error("not found")]
@@ -45,7 +48,8 @@ pub enum CrmError {
     #[error("the merge is refused: {code}")]
     MergeRefused {
         /// The stable reason code.
-        code: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        code: Code,
     },
     /// A project rule refused the request: `project.required`, `project.module_disabled` or
     /// `project.archived` (ADR-0112 "Creating and listing"); carries the platform code.

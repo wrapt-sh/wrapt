@@ -11,6 +11,7 @@ use wrapt_core::Ctx;
 use crate::AnalyticsError;
 
 /// Removes everything `analytics.crm_sync` derived from the CRM.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CrmDimensionsPurge: Send + Sync {
     /// Physically deletes the CRM-derived `dim` rows (the company, domain, redirect, account,

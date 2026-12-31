@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+async-trait.workspace = true
 tracing.workspace = true
 futures-core.workspace = true
 garde.workspace = true
@@ -47,6 +48,7 @@ ed25519-dalek.workspace = true
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
+wrapt-core = { path = "../core", features = ["samples"] }
 wrapt-testkit = { path = "../testkit", features = ["jobs"] }
 wrapt-fixture-widgets = { path = "../../fixtures/widgets" }
 rstest.workspace = true

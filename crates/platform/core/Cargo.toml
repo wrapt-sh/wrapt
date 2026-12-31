@@ -14,12 +14,15 @@ jiff.workspace = true
 thiserror.workspace = true
 sqlx = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
+wrapt-contract-macros = { path = "../contract-macros" }
 
 [features]
 # Postgres (sqlx) impls for the core types. Off by default: core stays free of IO crates.
 sqlx = ["dep:sqlx"]
 # OpenAPI (utoipa) schemas for the core types and every `id!` type. Off by default.
 utoipa = ["dep:utoipa"]
+# The check of the test that `contract` writes for a trait. For dev-dependencies only.
+samples = []
 
 [dev-dependencies]
 rstest.workspace = true

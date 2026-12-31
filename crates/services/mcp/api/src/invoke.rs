@@ -7,6 +7,7 @@
 //! caller's own limits take its place.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wrapt_core::Ctx;
 use wrapt_core::principal::DataClass;
@@ -17,7 +18,7 @@ use crate::spec::Access;
 use crate::toolset::Toolset;
 
 /// One tool as `tools/list` shows it to a principal.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolInfo {
     /// The doc name, `tasks.search`.
     pub name: String,
@@ -47,6 +48,7 @@ pub struct ToolInfo {
 }
 
 /// Lists and calls gateway tools for an authenticated principal, in process.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ToolInvoker: Send + Sync {
     /// What `tools/list` would show `cx`'s principal: the static tools in registry order, then

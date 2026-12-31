@@ -2,8 +2,10 @@
 //! on, for the plugins that assert a record (ADR-0126 section 13, "an off plugin is labelled as
 //! off"). A narrow port, so the Directory does not depend on the plugins implementation.
 
+use serde::{Deserialize, Serialize};
+
 /// What the peek shows of a plugin.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginLabel {
     /// The plugin id (`crm`, `web-analytics`).
     pub id: String,
@@ -14,6 +16,7 @@ pub struct PluginLabel {
 }
 
 /// The plugins' names and states.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait PluginLabels: Send + Sync {
     /// The labels of the plugins in `ids`. A plugin that is not installed has no label; the

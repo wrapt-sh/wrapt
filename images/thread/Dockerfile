@@ -107,8 +107,8 @@ RUN /usr/local/lib/wrapt/provision.d/40-agents.sh
 
 # Harness tools (OS7d-3a): the tools of the manifests named by WRAPT_HARNESS_MANIFESTS (space-separated
 # paths under images/thread/layers/, for example `<layer>/harness.json`). The default is none: the base image holds
-# no company tool and no proprietary agent component. A layer with a post-install.sh hook runs it here, before
-# 60-wrapt.sh adds its skills. layers/anthropic/harness.json is the Claude Code binary and, through its hook, the
+# no company tool, no proprietary agent component and nothing of layers/upstream (OpenCode, Bun, cargo-binstall).
+# A layer with a post-install.sh hook runs it here, before 60-wrapt.sh adds its skills. layers/anthropic/harness.json is the Claude Code binary and, through its hook, the
 # Claude Agent SDK in /opt/wrapt/agent-sdk (OS7d-3b); without it, Claude threads fail with agent_unavailable.
 ARG WRAPT_HARNESS_MANIFESTS=""
 COPY images/thread/layers/ /usr/local/lib/wrapt/layers/

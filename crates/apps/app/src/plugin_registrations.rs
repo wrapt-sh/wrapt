@@ -103,7 +103,7 @@ impl App {
                     EventFilter::Modules(modules) => catalog
                         .iter()
                         .filter(|i| modules.contains(&i.module))
-                        .map(|i| i.event_type.to_owned())
+                        .map(|i| i.event_type.to_string())
                         .collect(),
                 };
                 ((*name).to_owned(), types)
@@ -116,7 +116,7 @@ impl App {
             tool_texts,
             events: catalog
                 .iter()
-                .map(|i| (i.event_type.to_owned(), i.module.to_owned()))
+                .map(|i| (i.event_type.to_string(), i.module.to_owned()))
                 .collect(),
             consumers,
             settings: self

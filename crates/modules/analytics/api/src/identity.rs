@@ -49,6 +49,7 @@ pub struct ExpandedSubject {
 }
 
 /// The identity graph as other crates use it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait IdentityService: Send + Sync {
     /// Everything the identity graph holds for one data subject. Expansion follows links both

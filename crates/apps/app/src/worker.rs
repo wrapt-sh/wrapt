@@ -6,6 +6,7 @@
 //! * `events.consumer.<name>` for every consumer in `Events::consumer_names()`, woken by type
 //!   through one `ConsumerWakes` and one `FeedListener` (one `LISTEN` connection for
 //!   `events_feed`, `events_wake` and the job queues' `jobs_wake`), with a 30 s fallback poll;
+//! * `search.queue`: the records that wait for the search index;
 //! * `jobs.reaper` and `jobs.scheduler`.
 //!
 //! The job worker itself is not a singleton: it serves the configured queues (all by default),
@@ -254,6 +255,28 @@ pub fn tasks(app: &App, options: &WorkerOptions) -> Result<Vec<Task>, WorkerErro
             },
         ));
     }
+
+    let mode = platform.mode.clone();
+    let search_queue = wrapt_search::QueueRunner::new(
+        platform.search_providers.clone(),
+        db.clone(),
+        cx("search.queue"),
+        job_wakes.clone(),
+    )
+    .with_gate(Arc::new(move |_name| {
+        mode.admit()
+            .ok()
+            .map(|guard| Box::new(guard) as wrapt_events::BatchHold)
+    }));
+    let s = singletons.clone();
+    tasks.push(Task::new(
+        "search.queue",
+        move |token: CancellationToken| async move {
+            search_queue
+                .run_as_singleton(&s, token.cancelled_owned())
+                .await
+        },
+    ));
 
     let job_worker = app
         .jobs

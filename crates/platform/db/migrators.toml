@@ -51,6 +51,17 @@ crate = "wrapt-http"
 path = "crates/platform/http"
 
 [[migrator]]
+schema = "wrapt_foundation_v1"
+crate = "wrapt-plugin-db"
+path = "crates/platform/plugin-db"
+
+[[migrator]]
+schema = "wrapt_api_v1"
+crate = "wrapt-plugin-db"
+path = "crates/platform/plugin-db"
+migrations = "migrations-wrapt_api_v1"
+
+[[migrator]]
 schema = "files"
 crate = "wrapt-files"
 path = "crates/services/files/impl"
@@ -101,6 +112,7 @@ crate = "wrapt-directory"
 path = "crates/modules/directory/impl"
 plugin = "directory"
 delegates = ["analytics", "campaigns", "crm", "mail", "meetings", "product-analytics", "revenue", "web-analytics"]
+api = ["directory_api_v1"]
 
 [[migrator]]
 schema = "shell"

@@ -173,5 +173,5 @@ async fn five_hundred_ids_are_one_statement() {
         .filter(|s| !s.trim().eq_ignore_ascii_case("rollback"))
         .collect();
     assert_eq!(selects.len(), 1, "{statements:#?}");
-    assert!(selects[0].contains("graph.entity"), "{}", selects[0]);
+    assert!(selects[0].contains("source_resolve"), "{}", selects[0]);
 }

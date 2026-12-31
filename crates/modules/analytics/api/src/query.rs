@@ -25,6 +25,7 @@ pub struct DataThrough {
 }
 
 /// The analytics read service.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait QueryService: Send + Sync {
     /// The property's watermark: the minimum of `now - 2 min`, the last error-free reconcile run

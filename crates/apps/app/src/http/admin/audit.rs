@@ -735,7 +735,7 @@ enum EventEmitter {
 #[derive(Debug, Serialize, ToSchema)]
 struct EventType {
     #[serde(rename = "type")]
-    event_type: &'static str,
+    event_type: String,
     module: &'static str,
     emitter: EventEmitter,
     newest_version: u16,
@@ -759,12 +759,12 @@ async fn admin_event_types_list(
 ) -> Result<Json<EventTypes>, ApiError> {
     require_admin(cx.principal())?;
     let mut types = state.events.catalog();
-    types.sort_unstable_by_key(|item| item.event_type);
+    types.sort_unstable_by(|a, b| a.event_type.cmp(&b.event_type));
     Ok(Json(EventTypes {
         items: types
             .into_iter()
             .map(|item| EventType {
-                event_type: item.event_type,
+                event_type: item.event_type.into_owned(),
                 module: item.module,
                 emitter: match item.emitter {
                     Emitter::Module => EventEmitter::Module,

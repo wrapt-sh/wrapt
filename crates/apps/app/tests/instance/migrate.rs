@@ -63,6 +63,8 @@ async fn migrate_builds_the_schemas_grants_identity_and_syncs_jobs() {
             "jobs",
             "settings",
             "api",
+            "wrapt_foundation_v1",
+            "wrapt_api_v1",
             "files",
             "mail",
             "search",

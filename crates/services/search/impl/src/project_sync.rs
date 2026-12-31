@@ -254,7 +254,7 @@ impl JobHandler for ProjectSyncHandler {
                     Ok(())
                 }
                 Ok((_, Some(_))) => Err(JobError::Cancelled),
-                Err(IndexError::Retryable(m)) => Err(JobError::retryable(m)),
+                Err(IndexError::Retryable(m) | IndexError::Away(m)) => Err(JobError::retryable(m)),
                 Err(IndexError::Permanent(m)) => Err(JobError::permanent("search_project_sync", m)),
             }
         })

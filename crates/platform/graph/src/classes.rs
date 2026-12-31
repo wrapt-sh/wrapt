@@ -2,13 +2,13 @@
 //! reader must hold several data classes, such as a thread. Both calls are additive; single-class
 //! publishers keep using `register_entity` and `update_entity`.
 
+use serde_json::Map;
 use uuid::Uuid;
 use wrapt_core::principal::{DataClass, DataClassSet};
 use wrapt_db::Tx;
 
-use crate::entity::{Lock, lock_entity};
-use crate::model::{EntityState, acl_columns};
-use crate::{Acl, Graph, GraphError, GraphEvent, NewEntity};
+use crate::entity::{IN_USE, Lock, acl_json};
+use crate::{Acl, Graph, GraphError, NewEntity};
 use wrapt_core::refs::HumanKey;
 
 /// The class names of `classes` in canonical order: the value of the `data_classes` column.
@@ -88,44 +88,11 @@ impl Graph {
         classes: DataClassSet,
     ) -> Result<bool, GraphError> {
         check_primary(acl, classes)?;
-        let new = acl_columns(acl);
-        let names = class_names(classes);
-        let row = lock_entity(tx, id, Lock::Update)
-            .await?
-            .ok_or(GraphError::NotFound)?;
-        self.require_row_owner(tx, &row)?;
-        if matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
-            return Err(GraphError::InvalidState(format!(
-                "entity {id} is {} and cannot be updated",
-                row.state.as_str()
-            )));
-        }
-        let mut old_principals = row.acl.principals.clone();
-        old_principals.sort_unstable();
-        old_principals.dedup();
-        let changed = new.visibility != row.acl.visibility.as_str()
-            || new.principals != old_principals
-            || new.data_class != row.acl.data_class
-            || names != row.data_classes;
-        if !changed {
-            return Ok(false);
-        }
-        sqlx::query!(
-            "UPDATE graph.entity SET visibility = $2, acl_principals = $3, data_class = $4, \
-             data_classes = $5, updated_at = now() WHERE id = $1",
-            id,
-            new.visibility,
-            &new.principals,
-            new.data_class.map(DataClass::as_str),
-            &names,
-        )
-        .execute(&mut **tx)
-        .await?;
-        self.emit(tx, GraphEvent::EntityAclChanged { entity_id: id })
+        self.lock_own(tx, &[id], Lock::Update, &IN_USE, " and cannot be updated")
             .await?;
-        Ok(true)
+        let mut columns = acl_json(acl);
+        columns["data_classes"] = class_names(classes).into();
+        let change = Map::from_iter([("acl".to_owned(), columns)]);
+        Ok(!self.set_entities(tx, &[id], change).await?.is_empty())
     }
 }

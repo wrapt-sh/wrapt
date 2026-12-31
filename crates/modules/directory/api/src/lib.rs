@@ -43,7 +43,7 @@ pub use reads::{Changed, DirectoryReads, Lineage, PurgeCounts, PurgeKeeper, Read
 pub use resolver::{
     DirectoryResolver, EntityLookup, ErasedLedger, ErasedProbe, KeyedOrganization, KeyedPerson,
     MAX_BRIEFS, MeetingOverride, OrganizationBrief, OrganizationResolution, PersonResolution,
-    ProjectFilter, ResolvedRef,
+    ProjectFilter, ResolvedRef, SentErasedProbe,
 };
 pub use rules::{DomainRule, MatchOverride, RuleSet};
 pub use search::{OrganizationSearchFacets, PersonSearchFacets, SearchFacets};

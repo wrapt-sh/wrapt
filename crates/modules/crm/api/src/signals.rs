@@ -496,6 +496,7 @@ impl CompanyFact {
 
 /// The CRM side of the signals feed (C5). Runs as the system actor and still records items while
 /// the module is off.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SignalFeed: Send + Sync {
     /// Applies one fact in a CRM transaction.
@@ -507,7 +508,7 @@ pub trait SignalFeed: Send + Sync {
 }
 
 /// A company and the days to re-read, for [`SignalSource::web_days`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompanyRange {
     /// The company, by key.
     pub company: CompanyKey,
@@ -518,7 +519,7 @@ pub struct CompanyRange {
 }
 
 /// An account and the days to re-read, for [`SignalSource::product_usage`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountRange {
     /// The account.
     pub account: AccountRef,
@@ -530,6 +531,7 @@ pub struct AccountRange {
 
 /// What the nightly restatement and the 90-day back-fill read from a provider (D12). DT5 and DT6
 /// implement it; each method returns an empty list where it has nothing.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SignalSource: Send + Sync {
     /// The source name, for logs.
@@ -643,7 +645,7 @@ pub struct SignalPage {
 }
 
 /// Filters and paging of the Signals list (`GET /crm/signals`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignalQuery {
     /// Only companies owned by this user: a user id or `@me` (the caller).
     pub owner: Option<String>,

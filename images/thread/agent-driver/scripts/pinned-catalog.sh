@@ -9,11 +9,11 @@
 #   default       a throwaway node:24-bookworm container downloads them at the pinned versions and checks them with
 #                 the image's own helpers (images/thread/lib/common.sh `fetch`: curl, then sha256sum -c):
 #                   Codex     GitHub release rust-v<tools.codex.version>, codex-<triple>.tar.gz, sha256 = versions.toml
-#                   OpenCode  GitHub release v<tools.opencode.version>, opencode-linux-<arch>.tar.gz, sha256 = versions.toml
 #                   Claude    the url of layers/anthropic/harness.json for the architecture, sha256 = the same entry
+#                   OpenCode  the same with layers/upstream/harness.json
 #                 and the Claude Agent SDK is `npm ci --ignore-scripts --omit=optional` of layers/anthropic/sdk, whose
 #                 package-lock.json pins every tarball's integrity. The driver is this tree's agent-driver/src.
-#   --image TAG   a built thread image with the anthropic fragment (images/thread/build.sh): its own agents and driver.
+#   --image TAG   a built thread image with the anthropic and upstream layers (images/thread/build.sh): its own agents and driver.
 # Every listing runs with no network (the container is disconnected from every network first, or started with
 # --network none), no login and no real key: the catalog mode gives each agent a fresh private home, a minimal
 # environment and, for OpenCode, placeholder keys. Catalogs do not depend on the architecture; the Docker host's is used.
@@ -23,7 +23,7 @@
 # oldest dropped first. Only a file this script wrote (its `generated_by`) is merged; --fresh ignores the previous file.
 # Any agent that fails to list leaves the file unchanged (exit 1).
 #
-# Run it after a pin bump (versions.toml, layers/anthropic) and commit the result: the image test u-53-agent-catalog
+# Run it after a pin bump (versions.toml, layers/anthropic, layers/upstream) and commit the result: the image test u-53-agent-catalog
 # fails when a built image lists other models than the committed file. Needs docker and bash only.
 set -euo pipefail
 
@@ -77,26 +77,32 @@ cx="$(version tools.codex.version)"
 case "$a" in arm64) triple=aarch64-unknown-linux-musl ;; amd64) triple=x86_64-unknown-linux-musl ;; esac
 fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-${triple}.tar.gz" "$(tool_sha256 codex)" /w/dl/codex.tgz
 tar -xzf /w/dl/codex.tgz -C /w/dl && install -m 0755 "/w/dl/codex-${triple}" /w/bin/codex
-oc="$(version tools.opencode.version)"
-case "$a" in arm64) oc_asset=opencode-linux-arm64.tar.gz ;; amd64) oc_asset=opencode-linux-x64.tar.gz ;; esac
-fetch "https://github.com/anomalyco/opencode/releases/download/v${oc}/${oc_asset}" "$(tool_sha256 opencode)" /w/dl/opencode.tgz
+layer_tool() { # layer_tool <layer> <tool id> <file>: download the tool's file for this architecture
+  local url sha
+  read -r url sha < <(node -e '
+    const [layer, id, arch] = process.argv.slice(1);
+    const tool = require(`/w/thread/layers/${layer}/harness.json`).harness.tools.find(t => t.id === id && t.arch === arch);
+    if (!tool) process.exit(1);
+    console.log(tool.url, tool.sha256);' "$1" "$2" "$a")
+  fetch "$url" "$sha" "$3"
+  log "$2 from $url"
+}
+layer_tool upstream opencode /w/dl/opencode.tgz
 tar -xzf /w/dl/opencode.tgz -C /w/dl && install -m 0755 /w/dl/opencode /w/bin/opencode
-read -r url sha < <(node -e '
-  const tool = require("/w/thread/layers/anthropic/harness.json").harness.tools.find(t => t.id === "claude" && t.arch === process.argv[1]);
-  if (!tool) process.exit(1);
-  console.log(tool.url, tool.sha256);' "$a")
-fetch "$url" "$sha" /w/dl/claude && install -m 0755 /w/dl/claude /w/bin/claude
+layer_tool anthropic claude /w/dl/claude && install -m 0755 /w/dl/claude /w/bin/claude
 (cd /w/sdk && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --loglevel=error >/dev/null)
 rm -rf /w/dl /root/.npm
-log "codex $cx, opencode $oc, claude $url ($a): checked against their pins"
+log "codex $cx and the tools above ($a): checked against their pins"
 SETUP
   say "starting a throwaway $NODE_IMAGE container"
   container="wrapt-pinned-catalog-$$-$RANDOM"
   docker run -d --name "$container" --entrypoint sleep "$NODE_IMAGE" infinity >/dev/null
-  docker exec "$container" install -d -m 0755 /w/thread/lib /w/thread/layers/anthropic /w/sdk /w/driver
+  docker exec "$container" install -d -m 0755 /w/thread/lib /w/thread/layers/anthropic /w/thread/layers/upstream /w/sdk /w/driver
   docker cp "$thread/versions.toml" "$container:/w/thread/versions.toml"
   docker cp "$thread/lib/common.sh" "$container:/w/thread/lib/common.sh"
-  docker cp "$thread/layers/anthropic/harness.json" "$container:/w/thread/layers/anthropic/harness.json"
+  for layer in anthropic upstream; do
+    docker cp "$thread/layers/$layer/harness.json" "$container:/w/thread/layers/$layer/harness.json"
+  done
   docker cp "$thread/layers/anthropic/sdk/package.json" "$container:/w/sdk/package.json"
   docker cp "$thread/layers/anthropic/sdk/package-lock.json" "$container:/w/sdk/package-lock.json"
   docker cp "$thread/agent-driver/package.json" "$container:/w/driver/package.json"

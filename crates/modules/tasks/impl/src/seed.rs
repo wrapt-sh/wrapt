@@ -47,8 +47,8 @@ pub async fn seed(deps: &TasksDeps, cx: &Ctx) -> Result<(), TasksError> {
     let service = crate::service(deps.clone());
     let maya = cx.principal().user_id;
     let tom = deps
-        .identity
-        .users_by_handle(&["tom"])
+        .people
+        .by_handle(&["tom"])
         .await
         .map_err(unavailable)?
         .get("tom")

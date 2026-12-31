@@ -1,9 +1,11 @@
 //! Stable service errors and their ADR-0004 codes.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 /// Failures of the A/B tests service. Messages name rules and keys, never personal data.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AbError {
     /// Missing or unreadable entity.
     #[error("not found")]

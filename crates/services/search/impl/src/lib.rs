@@ -13,6 +13,7 @@ pub mod privacy;
 mod project_sync;
 mod providers;
 mod query;
+mod queue;
 
 use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
@@ -35,6 +36,7 @@ pub use providers::{Providers, ProvidersError};
 pub use query::{
     Cursor, HiddenModules, ItemKey, Page, QueryHook, QueryHooks, Search, SearchDeps, request_hash,
 };
+pub use queue::{QUEUE_WAKE, QueueRunner};
 
 /// The schema this crate owns.
 pub const SCHEMA: Schema = Schema::new("search");

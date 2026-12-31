@@ -586,16 +586,11 @@ async fn deleting_a_folder_rolls_back_whole_when_an_event_cannot_be_written() {
         .await
         .unwrap();
     let (one, _two) = two_boards_in(&fx, &cx, folder.id).await;
-    sqlx::query("REVOKE INSERT ON events.outbox FROM harness_boards")
-        .execute(fx.test.admin())
+    wrapt_testkit::faults::raise_once(fx.test.admin(), "events.outbox", "42501")
         .await
         .unwrap();
     let failed = fx.service.delete_folder(&cx, folder.id, None).await;
     assert_eq!(failed, Err(BoardsError::Unavailable));
-    sqlx::query("GRANT INSERT ON events.outbox TO harness_boards")
-        .execute(fx.test.admin())
-        .await
-        .unwrap();
     assert_eq!(
         fx.service.folders(&cx, None).await.unwrap()[0].board_count,
         2

@@ -399,11 +399,11 @@ fn the_catalog_marks_the_history_events_as_activity() {
         .module(wrapt_notes::module_events())
         .build()
         .unwrap();
-    let marked: Vec<&str> = events
-        .catalog()
+    let catalog = events.catalog();
+    let marked: Vec<&str> = catalog
         .iter()
         .filter(|e| e.activity)
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     let mut want = vec![
         "notes.note.created",

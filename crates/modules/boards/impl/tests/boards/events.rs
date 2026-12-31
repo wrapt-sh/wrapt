@@ -11,12 +11,11 @@ const MAYA: u128 = 2;
 #[tokio::test]
 async fn the_event_catalog_lists_the_adr_events() {
     let fx = Fx::new().await;
-    let types: Vec<&str> = fx
-        .events
-        .catalog()
-        .into_iter()
+    let catalog = fx.events.catalog();
+    let types: Vec<&str> = catalog
+        .iter()
         .filter(|e| e.event_type.starts_with("boards."))
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     for expected in [
         "boards.board.created",

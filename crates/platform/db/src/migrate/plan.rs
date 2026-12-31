@@ -90,6 +90,8 @@ pub struct MigrationPlan {
     plugins: Vec<Option<String>>,
     /// The plugins allowed to delegate into each spec's schema, aligned with `specs` (ADR-0126).
     delegates: Vec<Vec<String>>,
+    /// The schemas of functions each spec's crate fills beside its own, aligned with `specs`.
+    api: Vec<Vec<Schema>>,
     /// The order's retired schemas (ADR-0003, "Retiring a schema").
     retired: Vec<RetiredSchema>,
 }
@@ -162,11 +164,16 @@ impl MigrationPlan {
             .iter()
             .map(|(pos, _)| order.entries()[*pos].delegates.clone())
             .collect();
+        let api = keyed
+            .iter()
+            .map(|(pos, _)| order.entries()[*pos].api.clone())
+            .collect();
         Ok(Self {
             specs: keyed.into_iter().map(|(_, s)| s).collect(),
             privileges,
             plugins,
             delegates,
+            api,
             retired: order.retired().to_vec(),
         })
     }
@@ -221,6 +228,14 @@ impl MigrationPlan {
             .map_or(&[], |i| self.delegates[i].as_slice())
     }
 
+    /// Every schema of functions in the plan with the crate that fills it, in run order.
+    pub(crate) fn api_schemas(&self) -> impl Iterator<Item = (&Schema, &str)> {
+        self.specs
+            .iter()
+            .zip(&self.api)
+            .flat_map(|(spec, api)| api.iter().map(|schema| (schema, spec.crate_name())))
+    }
+
     /// The plan's schemas of each plugin, by plugin id, in run order.
     #[must_use]
     pub fn plugin_schemas(&self) -> BTreeMap<&str, Vec<&Schema>> {
@@ -235,8 +250,8 @@ impl MigrationPlan {
 
     /// A stable 16-hex-character digest of everything that makes two plans produce the same
     /// database (including the retired schemas): [`TEMPLATE_FORMAT`], the bootstrap SQL ([`bootstrap_sql_fingerprint`]), and for each spec in order its
-    /// schema, crate, privilege mode, plugin, delegates, and every migration's version and checksum. `wrapt-testkit` names its
-    /// template database after it.
+    /// schema, crate, privilege mode, plugin, delegates, schemas of functions, and every migration's
+    /// version and checksum. `wrapt-testkit` names its template database after it.
     #[must_use]
     pub fn hash(&self) -> String {
         self.hash_with(TEMPLATE_FORMAT)
@@ -276,6 +291,12 @@ impl MigrationPlan {
         h.update([0xfe]);
         for r in &self.retired {
             feed(&mut h, r.schema.name().as_bytes());
+        }
+        // A plan without schemas of functions keeps its hash.
+        for (schema, crate_name) in self.api_schemas() {
+            h.update([0xfb]);
+            feed(&mut h, schema.name().as_bytes());
+            feed(&mut h, crate_name.as_bytes());
         }
         let digest = h.finalize();
         digest

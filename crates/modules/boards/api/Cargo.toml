@@ -28,4 +28,5 @@ fake = []
 workspace = true
 
 [dev-dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["samples"] }
 proptest.workspace = true

@@ -142,6 +142,7 @@ pub struct WorkspaceDetail {
 
 /// Workspaces. Every method answers [`ProductError::Disabled`] while `product.enabled` is off for
 /// the caller.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ProductWorkspaces: Send + Sync {
     /// Workspaces (product accounts) with their CRM company, weekly active users, account metrics

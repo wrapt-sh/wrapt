@@ -107,6 +107,7 @@ impl NotesProjectBackfill {
             .graph
             .backfill_project(
                 &self.db,
+                SCHEMA,
                 cx,
                 DEFAULT_PROJECT_ID,
                 &[wrapt_notes_api::MODULE.to_owned()],
@@ -135,7 +136,7 @@ impl NotesProjectBackfill {
         tx.rollback().await.map_err(storage)?;
         total += self
             .graph
-            .count_unscoped_in(&self.db, cx, wrapt_notes_api::MODULE)
+            .count_unscoped_in(&self.db, SCHEMA, cx, wrapt_notes_api::MODULE)
             .await
             .map_err(storage)?;
         Ok(total)

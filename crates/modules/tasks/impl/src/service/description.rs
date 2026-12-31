@@ -14,8 +14,8 @@ impl Service {
         let handles: Vec<&str> = handles.iter().map(String::as_str).collect();
         let users = self
             .deps
-            .identity
-            .users_by_handle(&handles)
+            .people
+            .by_handle(&handles)
             .await
             .map_err(unavailable)?;
         let mut users: Vec<_> = users.into_values().collect();

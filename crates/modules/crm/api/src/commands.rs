@@ -567,3 +567,36 @@ pub struct MergePerson {
     #[serde(default)]
     pub fields: Option<BTreeMap<String, MergeSide>>,
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{AddContact, PersonRef};
+
+    #[test]
+    fn a_newer_program_may_add_a_field_to_a_new_person_and_rest_may_not() {
+        let sent = json!({
+            "person": {
+                "full_name": "Maya Chen", "pronouns": "she",
+                "emails": [{"email": "maya@wrapt.example", "checked": true}]
+            },
+            "title": "Engineer", "since": "2026-12-31"
+        });
+        assert!(serde_json::from_value::<AddContact>(sent.clone()).is_err());
+        let person = sent["person"].clone();
+        assert!(serde_json::from_value::<PersonRef>(person.clone()).is_err());
+
+        let read: AddContact = wrapt_core::wire::from_value(sent).unwrap();
+        assert_eq!(read.title.as_deref(), Some("Engineer"));
+        let PersonRef::New(new) = &read.person else {
+            panic!("{read:?}");
+        };
+        assert_eq!(new.full_name, "Maya Chen");
+        assert_eq!(new.emails[0].email, "maya@wrapt.example");
+        assert_eq!(
+            wrapt_core::wire::from_value::<PersonRef>(person).unwrap(),
+            read.person
+        );
+    }
+}

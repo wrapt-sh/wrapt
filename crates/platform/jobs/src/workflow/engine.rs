@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use futures_core::future::BoxFuture;
 use serde::Deserialize;
+use serde_json::{Value, json};
 use tracing::Instrument;
 use wrapt_core::time::Timestamp;
 use wrapt_db::{DbError, RetryPolicy, Transient, retry_tx};
@@ -113,12 +114,12 @@ impl<W: Workflow> StepHandler<W> {
                 let Some(mut run) = transition::lock_run(tx, args.run_id).await? else {
                     return Ok(Begin::UnknownRun);
                 };
-                let step =
-                    sqlx::query_scalar!("SELECT step FROM jobs.job WHERE id=$1", job_id.as_uuid())
+                let step: Option<Option<String>> =
+                    sqlx::query_scalar("SELECT step FROM wrapt_api_v1.my_job WHERE id = $1")
+                        .bind(job_id.as_uuid())
                         .fetch_optional(&mut **tx)
-                        .await?
-                        .flatten()
-                        .unwrap_or_default();
+                        .await?;
+                let step = step.flatten().unwrap_or_default();
                 tracing::Span::current().record("workflow.step", &step);
                 let now = clock.now();
                 if let Some(record) = transition::record(tx, args.run_id, args.seq).await? {
@@ -146,27 +147,22 @@ impl<W: Workflow> StepHandler<W> {
                     return Ok(Begin::Done);
                 }
                 if run.state == "waiting" {
-                    sqlx::query!(
-                        "UPDATE jobs.workflow_run SET state='running', step=$2, waiting_for=NULL, \
-                         timeout_step=NULL, wake_at=NULL, resume=NULL, updated_at=$3 WHERE id=$1",
-                        run.id,
-                        step,
-                        now,
-                    )
-                    .execute(&mut **tx)
-                    .await?;
+                    let on = json!({"state": "running", "step": step});
+                    transition::change(tx, run.id, on, now).await?;
                     run.state = "running".into();
                     run.step.clone_from(&step);
                 }
-                let signal = sqlx::query_as!(
-                    Signal,
-                    "SELECT name,payload,received_at FROM jobs.workflow_signal \
-                     WHERE run_id=$1 AND consumed_seq=$2 ORDER BY received_at,id LIMIT 1",
-                    run.id,
-                    args.seq,
-                )
-                .fetch_optional(&mut **tx)
-                .await?;
+                let signal: Option<(String, Value, Timestamp)> =
+                    sqlx::query_as("SELECT * FROM wrapt_api_v1.workflow_signal($1, $2)")
+                        .bind(run.id)
+                        .bind(args.seq)
+                        .fetch_optional(&mut **tx)
+                        .await?;
+                let signal = signal.map(|(name, payload, received_at)| Signal {
+                    name,
+                    payload,
+                    received_at,
+                });
                 Ok::<_, BeginError>(Begin::Ready(Box::new(Attempt { run, step, signal })))
             })
         })
@@ -281,44 +277,33 @@ impl<W: Workflow> StepHandler<W> {
     ) -> Result<(), JobError> {
         let tx = step_cx.tx().await?;
         // This MUST be the final statement before committing the module-role transaction.
-        let record = sqlx::query!(
-            "INSERT INTO jobs.workflow_step \
-             (run_id,seq,step,attempt,state,outcome,job_id,started_at,finished_at) \
-             VALUES ($1,$2,$3,$4,'committed',$5,$6,$7,$8)",
-            args.run_id.as_uuid(),
-            args.seq,
-            step,
-            i64::from(cx.attempt()),
-            outcome,
-            cx.job_id().as_uuid(),
-            started_at,
-            cx.cx().now(),
-        )
-        .execute(&mut **tx)
-        .await;
+        let ended = json!({"step": step, "attempt": cx.attempt(), "state": "committed",
+            "outcome": outcome, "job_id": cx.job_id(), "started_at": started_at});
+        let recorded: Result<bool, sqlx::Error> =
+            sqlx::query_scalar("SELECT wrapt_api_v1.workflow_step_add($1, $2, $3, $4)")
+                .bind(args.run_id.as_uuid())
+                .bind(args.seq)
+                .bind(ended)
+                .bind(cx.cx().now())
+                .fetch_one(&mut **tx)
+                .await;
         let tx = step_cx
             .transaction
             .take()
             .ok_or_else(|| JobError::retryable("workflow step transaction is missing"))?;
-        match record {
-            Ok(_) => tx
+        if matches!(recorded, Ok(true)) {
+            return tx
                 .commit()
                 .await
-                .map_err(|_| JobError::retryable("could not commit workflow step")),
-            Err(error) => {
-                let conflict = error.as_database_error().is_some_and(|error| {
-                    error.is_unique_violation() && error.constraint() == Some("workflow_step_pkey")
-                });
-                tx.rollback()
-                    .await
-                    .map_err(|_| JobError::retryable("could not roll back workflow step"))?;
-                if conflict {
-                    Ok(())
-                } else {
-                    Err(JobError::retryable("could not record workflow step"))
-                }
-            }
+                .map_err(|_| JobError::retryable("could not commit workflow step"));
         }
+        tx.rollback()
+            .await
+            .map_err(|_| JobError::retryable("could not roll back workflow step"))?;
+        // `false`: the step ended already (a fence, or another worker).
+        recorded
+            .map(|_| ())
+            .map_err(|_| JobError::retryable("could not record workflow step"))
     }
 }
 

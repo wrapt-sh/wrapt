@@ -68,7 +68,7 @@ pub(super) fn deps(p: &Platform, gate: &wrapt_notes::LateGate) -> NotesDeps {
         db: p.db.clone(),
         graph: p.graph.clone(),
         events: p.events.clone(),
-        identity: p.identity.clone(),
+        people: Arc::new(p.identity.clone()),
         settings: p.settings.clone(),
         clock: p.clock.clone(),
         authenticator: Arc::new(p.identity.clone()),

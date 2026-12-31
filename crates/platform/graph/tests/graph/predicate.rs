@@ -433,11 +433,7 @@ async fn an_unknown_stored_data_class_is_an_internal_error() {
         .await
         .unwrap();
     let mut tx = support::widgets_tx(&g, "alice").await;
-    let err = g
-        .graph
-        .update_entity(&mut tx, id, wrapt_graph::EntityMetaPatch::default())
-        .await
-        .unwrap_err();
+    let err = g.graph.entity_acl_any(&mut tx, &[id]).await.unwrap_err();
     assert!(matches!(err, wrapt_graph::GraphError::Registry(_)), "{err}");
     assert_eq!(err.error_code(), ErrorCode::Internal);
 }

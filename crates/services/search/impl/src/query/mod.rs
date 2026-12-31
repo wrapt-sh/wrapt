@@ -613,6 +613,11 @@ impl SearchService for Search {
         .execute(&mut *tx)
         .await
         .map_err(|e| internal(&e))?;
+        sqlx::query("DELETE FROM search.queue WHERE module = $1")
+            .bind(module)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| internal(&e))?;
         // What the module's provider still has (a contact another plugin knows) comes back with
         // the next `search.backfill.missing` run; a module that is gone lists nothing.
         sqlx::query(

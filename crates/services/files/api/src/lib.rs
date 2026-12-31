@@ -49,6 +49,7 @@ pub const MODULE: &str = "files";
 
 /// The files service. Every method authorizes the caller itself: the platform's base check on
 /// the owner entity, then the owner module's [`AttachmentPolicy`] (plan D3).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait FilesService: Send + Sync {
     /// Registers an upload for the entity `req.owner_ref` and returns presigned URLs.
@@ -108,7 +109,7 @@ pub trait FilesService: Send + Sync {
         &self,
         _cx: &Ctx,
         _draft: IngestDraft,
-        _body: IngestBody,
+        #[in_process = "a stream of bytes"] _body: IngestBody,
     ) -> Result<FileMeta, FilesError> {
         Err(FilesError::Unavailable)
     }
@@ -118,6 +119,7 @@ pub trait FilesService: Send + Sync {
     /// answers `Forbidden`; a file that is not ready, was deleted or does not exist answers
     /// `NotFound`. No owner policy is applied: the calling module has authorized the read.
     /// The default answers `Unavailable`.
+    #[in_process = "a stream of bytes"]
     async fn content(&self, _cx: &Ctx, _file_id: Uuid) -> Result<FileContent, FilesError> {
         Err(FilesError::Unavailable)
     }

@@ -149,7 +149,7 @@ pub struct SourceEntity {
 }
 
 /// What a creation source of the asking plugin says about the address of a person.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceStatement {
     /// The statement.
     pub id: Uuid,
@@ -312,8 +312,8 @@ pub enum AssertOutcome {
     Supported,
     /// The value belongs to another entity; nothing was added and a decision was recorded.
     Conflict {
-        /// The current owner.
-        owner: Uuid,
+        /// The current owner; not told to a plugin that runs as a program of its own.
+        owner: Option<Uuid>,
     },
 }
 
@@ -694,7 +694,7 @@ text_enum! {
 /// Directory owns the `P` and `C` prefixes, so it draws the number and writes the graph row with
 /// module `directory`. The fields mirror the graph's own entity input plus the project; the
 /// caller writes the Directory row afterwards (`upsert_person`, `upsert_organization`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RegisterEntity {
     /// The id the caller uses for its own row too.
     pub id: Uuid,
@@ -715,7 +715,7 @@ pub struct RegisterEntity {
 }
 
 /// What registering an entity returns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RegisteredEntity {
     /// The key the graph drew (`P-12`, `C-7`).
     pub key: HumanKey,
@@ -853,7 +853,7 @@ pub struct EnsuredOrganization {
 }
 
 /// The person or organization a plugin is about to create by its own rules.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaimRecord {
     /// The project.
     pub project: Uuid,
@@ -868,7 +868,7 @@ pub struct ClaimRecord {
 }
 
 /// The record a plugin [claimed](crate::DirectoryWrites::claim_source_made).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaimedRecord {
     /// The id (the graph entity id).
     pub id: Uuid,

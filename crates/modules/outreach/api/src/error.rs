@@ -2,6 +2,7 @@
 //! a domain failure travels as `ErrorCode` plus a `reason` (plan 3.2), a field failure as a
 //! `FieldError` whose code is one of [`codes::ALL`].
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 /// The closed field-level codes of `422 validation_failed` (plan 3.2).
@@ -30,7 +31,8 @@ pub mod codes {
 }
 
 /// Failures of the Outreach service. Messages name rules, never content or addresses.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OutreachError {
     /// Missing, or not readable by the caller (a draft, a message, a source or a subject).
     #[error("not found")]

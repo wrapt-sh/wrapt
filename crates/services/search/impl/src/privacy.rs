@@ -45,7 +45,7 @@ pub fn privacy_entry(handler: Arc<SearchPrivacy>) -> PrivacyEntry {
             LegalBasis::LegitimateInterest,
             &[DOCUMENT],
         ))
-        .not_personal(&["search.entity_state", "search.backfill"])
+        .not_personal(&["search.entity_state", "search.backfill", "search.queue"])
         .handler(handler)
 }
 
@@ -242,7 +242,9 @@ impl PrivacyHandler for SearchPrivacy {
                 Ok(IndexOutcome::Unchanged | IndexOutcome::Stale) => {
                     tracing::warn!(%entity, "search privacy: the source still matches; the documents stay");
                 }
-                Err(IndexError::Retryable(m)) => return Err(PrivacyError::Unavailable(m)),
+                Err(IndexError::Retryable(m) | IndexError::Away(m)) => {
+                    return Err(PrivacyError::Unavailable(m));
+                }
                 // A source that cannot be read for good must not keep the identifier alive.
                 Err(IndexError::Permanent(m)) => {
                     tracing::warn!(%entity, error = %m, "search privacy: re-indexing failed for good; deleting the documents");

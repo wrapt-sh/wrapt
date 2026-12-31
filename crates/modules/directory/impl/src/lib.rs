@@ -26,6 +26,7 @@ mod ensure;
 mod exports;
 mod extensions;
 mod fields;
+mod functions;
 mod http;
 mod legacy;
 mod merge;
@@ -39,7 +40,6 @@ mod resolver;
 mod search;
 mod source;
 mod source_statements;
-mod unmerge;
 mod writes;
 
 pub use backfill::{BackfillSource, BackfillSources, SOURCE_BACKFILL_KIND, source_backfill_job};
