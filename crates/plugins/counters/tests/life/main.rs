@@ -17,6 +17,7 @@ mod world;
 
 mod crash;
 mod install;
+mod own;
 mod purge;
 mod refused;
 mod remove;

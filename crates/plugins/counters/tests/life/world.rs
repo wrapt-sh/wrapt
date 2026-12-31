@@ -15,7 +15,8 @@ use uuid::Uuid;
 use wrapt_app::config::AppConfig;
 use wrapt_app::{App, Overrides, ProcessRole, build_with};
 use wrapt_config::Loader;
-use wrapt_identity::{FIXTURE_PEOPLE, SignInMethod, StartSession};
+use wrapt_core::principal::{Principal, PrincipalKind, Role};
+use wrapt_identity::{CreatePat, CreatedPat, FIXTURE_PEOPLE, SignInMethod, StartSession};
 use wrapt_plugin_sdk::manifest::Options;
 use wrapt_plugin_sdk::package;
 use wrapt_testkit::TestDb;
@@ -39,6 +40,8 @@ pub(crate) struct World {
     pub test: TestDb,
     pub packages: TempDir,
     entries: Vec<Value>,
+    /// The plugin's id in the marketplace.
+    pub(crate) id: &'static str,
     /// The prefixes that the index gives the plugin.
     pub(crate) prefixes: Vec<&'static str>,
     files: Arc<wrapt_files::store::memory::MemoryStore>,
@@ -168,6 +171,7 @@ impl World {
             test,
             packages: tempfile::tempdir().unwrap(),
             entries: Vec::new(),
+            id: ID,
             prefixes: vec!["CNT"],
             files: Arc::new(wrapt_files::store::memory::MemoryStore::new()),
             server: None,
@@ -387,6 +391,52 @@ impl World {
         }
     }
 
+    // ------------------------------------------------------------ agents
+
+    /// A new token of the administrator, with the usual scopes unless `scopes` names others.
+    pub(crate) async fn token(&self, scopes: Option<&[&str]>) -> CreatedPat {
+        let platform = &self.app().platform;
+        let maya = FIXTURE_PEOPLE[0].id;
+        let principal = Principal::new(maya, Role::Admin, PrincipalKind::Session)
+            .with_auth_time(platform.clock.now());
+        let actor = wrapt_core::Actor::User { user_id: maya };
+        let cx = wrapt_core::Ctx::builder(actor, principal, platform.clock.clone())
+            .build()
+            .unwrap();
+        let new = CreatePat {
+            name: "agent".to_owned(),
+            scopes: scopes.map(|names| names.iter().map(|s| s.parse().unwrap()).collect()),
+            expires_in_days: None,
+        };
+        platform.identity.tokens().create(&cx, new).await.unwrap()
+    }
+
+    /// Calls the agent tool `name` without arguments, as a person's agent does.
+    pub(crate) async fn tool(&self, token: &CreatedPat, name: &str) -> Value {
+        let params = json!({
+            "name": name,
+            "arguments": {},
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {}
+            },
+        });
+        reqwest::Client::new()
+            .post(self.url("/mcp"))
+            .bearer_auth(&token.token)
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2026-07-28")
+            .header("mcp-method", "tools/call")
+            .header("mcp-name", name)
+            .json(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    }
+
     // ------------------------------------------------------------ the marketplace
 
     /// The folder of a version, before it is packed.
@@ -404,6 +454,13 @@ impl World {
         manifest["database"]["oldest_program"] = json!(version.oldest);
         (version.manifest)(&mut manifest);
         std::fs::write(&path, serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+        // Another plugin has its tables in a place of its own.
+        let id = manifest["plugin"]["id"].as_str().unwrap();
+        if id != ID {
+            let baseline = dir.join("migrations/20261231120000_baseline.sql");
+            let sql = std::fs::read_to_string(&baseline).unwrap();
+            std::fs::write(baseline, sql.replace("counters.", &format!("{id}."))).unwrap();
+        }
         if let Some(sql) = version.migration {
             std::fs::write(dir.join("migrations/20261231130000_more.sql"), sql).unwrap();
         }
@@ -483,7 +540,7 @@ impl World {
 
     pub(crate) fn publish_index(&self, options: &IndexOpts) {
         let plugin = json!({
-            "id": ID,
+            "id": self.id,
             "repository": self.market.plugin_url(),
             "kind": "module",
             "tier": "process",
@@ -518,7 +575,7 @@ impl World {
         self.call(
             Method::POST,
             "/plugins:plan",
-            json!({"marketplace": MARKET, "id": ID, "version": version}),
+            json!({"marketplace": MARKET, "id": self.id, "version": version}),
         )
         .await
     }
@@ -531,7 +588,7 @@ impl World {
             Method::POST,
             "/plugins:install",
             json!({
-                "marketplace": MARKET, "id": ID, "version": version,
+                "marketplace": MARKET, "id": self.id, "version": version,
                 "approve": plan["plan_digest"],
             }),
         )
@@ -552,14 +609,14 @@ impl World {
         assert_eq!(status, 200, "{plan}");
         self.call(
             Method::POST,
-            &format!("/plugins/{ID}:upgrade"),
+            &format!("/plugins/{}:upgrade", self.id),
             json!({"version": version, "approve": plan["plan_digest"]}),
         )
         .await
     }
 
     pub(crate) async fn plugin(&self) -> Value {
-        self.get(&format!("/plugins/{ID}")).await
+        self.get(&format!("/plugins/{}", self.id)).await
     }
 
     /// Waits until the program runs again and gives its process id. Just after a crash the server
@@ -623,7 +680,7 @@ impl World {
             self.store
                 .path()
                 .join("programs")
-                .join(ID)
+                .join(self.id)
                 .join("program.log"),
         )
         .unwrap_or_default()

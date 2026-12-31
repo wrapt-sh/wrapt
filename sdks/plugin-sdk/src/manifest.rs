@@ -23,7 +23,9 @@ pub const LEGACY_FILE_NAME: &str = "workplace-plugin.json"; // legacy (ADR-0124)
 pub const LOOKUP_FILE_NAMES: [&str; 2] = [FILE_NAME, LEGACY_FILE_NAME];
 
 /// Ids reserved for the platform and the first-party plugins (ADR-0115 section 1). Only a
-/// validator started with [`Options::first_party`] accepts them.
+/// validator started with [`Options::first_party`] accepts them, except in a package of tier
+/// `process`: one of our plugins may come as a package of its own ([`CORE_IDS`] may not), and the
+/// server that is asked to install it knows whether it contains the plugin already.
 pub const RESERVED_IDS: &[&str] = &[
     "wrapt",
     // legacy (ADR-0124): the id before the Wrapt rename stays reserved; removed in WR3
@@ -45,6 +47,9 @@ pub const RESERVED_IDS: &[&str] = &[
     "loops",
     "notes-docs-look",
 ];
+
+/// The reserved ids that are Wrapt itself: no package has one of them.
+pub const CORE_IDS: &[&str] = &["wrapt", "workplace", "shell", "threads", "loops"];
 
 /// Why a manifest was refused.
 #[derive(Debug, thiserror::Error)]
@@ -1056,7 +1061,8 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
     if !valid_id(&p.id) {
         return Err(ManifestError::InvalidId(p.id.clone()));
     }
-    if !options.first_party && RESERVED_IDS.contains(&p.id.as_str()) {
+    let own_package = p.tier == Tier::Process && !CORE_IDS.contains(&p.id.as_str());
+    if !options.first_party && RESERVED_IDS.contains(&p.id.as_str()) && !own_package {
         return Err(ManifestError::ReservedId(p.id.clone()));
     }
     if !options.first_party && p.core {

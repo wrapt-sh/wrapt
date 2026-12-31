@@ -447,10 +447,14 @@ impl Plugins {
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
-        // An id of ours stays ours in a build without the plugin too: its row holds the state for
-        // a build that has it.
+        // An id of ours stays ours. Only in a build without the plugin may a package of the plugin
+        // itself have it.
+        let entry = stored_entry(&market, id);
+        let absent = self.deps.catalog.is_absent(id);
+        let process = entry.as_ref().is_some_and(|e| e.tier == Tier::Process);
+        let ours = absent || manifest::RESERVED_IDS.contains(&id);
         if market.trust == FIRST_PARTY
-            || self.deps.catalog.is_absent(id)
+            || (ours && !(absent && process))
             || existing
                 .as_ref()
                 .is_some_and(|r| r.marketplace_id == FIRST_PARTY)
@@ -478,7 +482,7 @@ impl Plugins {
                 _ => {}
             }
         }
-        let entry = stored_entry(&market, id).ok_or(PluginsError::NotFound)?;
+        let entry = entry.ok_or(PluginsError::NotFound)?;
         // A runner (kind `runner`, tier `service`) stays as built (PL8 amendment A4): refused
         // here as before. An HTTP service plugin needs identity and the vault.
         if entry.tier == Tier::Service
@@ -936,11 +940,13 @@ impl Plugins {
             .get()
             .map(crate::process::Programs::offers)
             .unwrap_or_default();
+        let id = &m.plugin.id;
         let taken = process.paths.iter().find(|path| {
-            core.contains(path)
+            core.iter()
+                .any(|own| own.path == **path && own.kept_for.as_ref() != Some(id))
                 || others
                     .iter()
-                    .filter(|o| o.id != m.plugin.id)
+                    .filter(|o| o.id != *id)
                     .filter_map(|o| o.manifest.process.as_ref())
                     .any(|p| p.paths.contains(path))
         });
@@ -1024,6 +1030,9 @@ impl Plugins {
             audit::record(&mut tx, cx, "upgrade", id, from, &r.plan.version).await?;
             row
         } else {
+            if self.deps.catalog.is_absent(id) {
+                repo::give_up_row(&mut tx, id).await.map_err(sqlx_err)?;
+            }
             let row = repo::insert_plugin(&mut tx, &r.market, &w, &r.plan.tier, &r.plan.kind, by)
                 .await
                 .map_err(sqlx_err)?;

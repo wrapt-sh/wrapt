@@ -2,7 +2,7 @@
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use wrapt_identity::{CreatePat, FIXTURE_PEOPLE};
+use wrapt_identity::FIXTURE_PEOPLE;
 
 use crate::world::{ID, MARKET, Version, Who, World, new_project};
 
@@ -142,60 +142,9 @@ async fn it_is_installed_after_approval_and_everything_it_brings_works() {
 
 /// `counters.list`, as a person's agent calls it.
 async fn agent_tool(world: &World, key: &str) {
-    let app = world.app();
-    let maya = FIXTURE_PEOPLE[0].id;
-    let principal = wrapt_core::principal::Principal::new(
-        maya,
-        wrapt_core::principal::Role::Admin,
-        wrapt_core::principal::PrincipalKind::Session,
-    )
-    .with_auth_time(app.platform.clock.now());
-    let cx = wrapt_core::Ctx::builder(
-        wrapt_core::Actor::User { user_id: maya },
-        principal,
-        app.platform.clock.clone(),
-    )
-    .build()
-    .unwrap();
-    let token = app
-        .platform
-        .identity
-        .tokens()
-        .create(
-            &cx,
-            CreatePat {
-                name: "agent".to_owned(),
-                // A token names the plugins it is for.
-                scopes: Some(vec!["counters:read".parse().unwrap()]),
-                expires_in_days: None,
-            },
-        )
-        .await
-        .unwrap()
-        .token;
-    let ask = async |method: &str, name: Option<&str>, mut params: Value| {
-        params["_meta"] = json!({
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientCapabilities": {}
-        });
-        let mut request = reqwest::Client::new()
-            .post(world.url("/mcp"))
-            .bearer_auth(&token)
-            .header("accept", "application/json, text/event-stream")
-            .header("mcp-protocol-version", "2026-07-28")
-            .header("mcp-method", method)
-            .json(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}));
-        if let Some(name) = name {
-            request = request.header("mcp-name", name);
-        }
-        request.send().await.unwrap().json::<Value>().await.unwrap()
-    };
-    let answer = ask(
-        "tools/call",
-        Some("counters_list"),
-        json!({"name": "counters_list", "arguments": {}}),
-    )
-    .await;
+    // A token names the plugins it is for.
+    let token = world.token(Some(&["counters:read"])).await;
+    let answer = world.tool(&token, "counters_list").await;
     // What a plugin says is marked as somebody else's words.
     let said = &answer["result"]["structuredContent"];
     assert_eq!(said["trust"], "untrusted", "{answer}");

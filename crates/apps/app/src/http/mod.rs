@@ -40,6 +40,7 @@ use wrapt_http::{
     problems,
 };
 use wrapt_mcp::{McpAuditSink, McpConfig, TracingAudit};
+use wrapt_plugins::CorePath;
 
 use crate::{App, BuildError};
 
@@ -311,15 +312,19 @@ pub fn app(app: &App, options: HttpOptions) -> Result<HttpApp, BuildError> {
     app_with_extensions(app, options, Vec::new())
 }
 
-/// The first part of every path of the API (`/api/v1/threads`), which no plugin may own.
-fn core_paths(doc: &OpenApi) -> Vec<String> {
-    let own = doc.paths.paths.keys().map(String::as_str);
-    let absent: Vec<&str> = crate::absent::paths().collect();
-    let mut paths: Vec<String> = own
-        .chain(absent)
-        .filter_map(|path| path.strip_prefix("/api/v1/"))
-        .filter_map(|rest| rest.split(['/', ':']).next())
-        .map(|name| format!("/api/v1/{name}"))
+/// The first part of every path of the API (`/api/v1/threads`), which no plugin may own. The paths
+/// of our plugins that are not in this build are kept for them.
+fn core_paths(doc: &OpenApi) -> Vec<CorePath> {
+    let own = doc.paths.paths.keys().map(|path| (path.as_str(), None));
+    let mut paths: Vec<CorePath> = own
+        .chain(crate::absent::paths().map(|(id, path)| (path, Some(id))))
+        .filter_map(|(path, plugin)| {
+            let name = path.strip_prefix("/api/v1/")?.split(['/', ':']).next()?;
+            Some(CorePath {
+                path: format!("/api/v1/{name}"),
+                kept_for: plugin.map(str::to_owned),
+            })
+        })
         .collect();
     paths.sort();
     paths.dedup();

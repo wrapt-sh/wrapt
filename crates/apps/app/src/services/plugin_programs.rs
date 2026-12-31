@@ -518,6 +518,7 @@ pub(crate) fn build(
     let (weak, privacy_service) = (jobs.downgrade(), platform.privacy.clone());
     let settings = platform.settings.clone();
     let projects = platform.projects.clone();
+    let identity = platform.identity.clone();
     let readers = programs.downgrade();
     settings.on_change(Arc::new(move |_, changed| {
         if let Some(programs) = readers.upgrade() {
@@ -532,6 +533,8 @@ pub(crate) fn build(
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());
         }
+        let installed: Vec<&str> = offers.iter().map(|o| o.id.as_str()).collect();
+        identity.set_absent_modules(crate::absent::modules_without(&installed));
         settings.set_plugins(settings_of(offers));
         projects.set_plugin_addresses(offers.iter().flat_map(Offer::addresses).collect());
         let mut registry = PrivacyRegistry::builder();

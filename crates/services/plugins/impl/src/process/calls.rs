@@ -251,6 +251,20 @@ fn unreachable(id: &str, error: &CallError) -> ApiError {
     answer
 }
 
+/// The toolset of a plugin's tools: the one its module has had (`tasks`, `tasks-write`) for a plugin
+/// of ours, because grants name it, and `<plugin>.read` or `<plugin>.write` for every other.
+fn toolset_of(plugin: &str, module: &str, read: bool) -> Option<Toolset> {
+    use wrapt_core::agent::{TOOLSET_IDS, register_plugin_toolset};
+    if TOOLSET_IDS.contains(&module) {
+        let write = format!("{module}-write");
+        let known = !read && TOOLSET_IDS.contains(&write.as_str());
+        return Toolset::parse(if known { &write } else { module });
+    }
+    let name = format!("{plugin}.{}", if read { "read" } else { "write" });
+    register_plugin_toolset(&name).ok()?;
+    Toolset::parse(&name)
+}
+
 /// The agent tools of the running plugins.
 #[derive(Debug, Clone)]
 pub struct ProcessTools(pub Programs);
@@ -290,16 +304,13 @@ impl ProcessTools {
                         .to_string()
                     })
                     .collect();
-                let toolset = format!("{}.{}", offer.id, if read { "read" } else { "write" });
                 out.push(ProxyTool {
                     name: tool.name.clone(),
                     plugin: offer.id.clone(),
                     title: tool.title.clone(),
                     description: tool.description.clone(),
                     input_schema: tool.input_schema.clone(),
-                    toolset: wrapt_core::agent::register_plugin_toolset(&toolset)
-                        .ok()
-                        .and_then(|_| Toolset::parse(&toolset)),
+                    toolset: toolset_of(&offer.id, &own, read),
                     access: if read { Access::Read } else { Access::Write },
                     scopes,
                     data_classes: data_classes.clone(),

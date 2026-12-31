@@ -32,7 +32,7 @@ pub use process::{
     CallError, CoreSide, Offer, OffersHook, PluginCall, ProcessPrivacy, ProcessTools, Programs,
     ProgramsDeps, SchemaDumps, SharedData, WeakPrograms, described_settings, forward_routes,
 };
-pub use service::{ChangeHook, InstalledPlugin, Plugins, PluginsDeps};
+pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{
     ApprovedEndpoint, DeliveryGate, DeliveryHold, HealthReport, LatePlugins, Method,
     PLUGIN_EVENT_PUBLISHED, PluginEventPublishedV1, SERVICE_TOOL_CALL_KIND, ServiceCallError,

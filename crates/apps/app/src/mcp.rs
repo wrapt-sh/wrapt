@@ -74,7 +74,8 @@ pub(crate) fn registry(
     // A tool of one of our plugins that is not in this build: the caller learns that, not that
     // nobody knows the tool.
     if crate::absent::owners().next().is_some() {
-        registry.set_not_installed(Arc::new(crate::absent::tool));
+        let gate = gate.clone();
+        registry.set_not_installed(Arc::new(move |name| crate::absent::tool(name, &gate)));
     }
     // The tools of service plugins (PL8 D6): offered while the plugin is enabled, checked against
     // the approved manifest on every listing, held for review when they write.

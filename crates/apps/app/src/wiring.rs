@@ -886,7 +886,7 @@ async fn compose(
 
     identity.set_lookup_db(lookup_db.clone());
     // A token and its consent page name what this server has.
-    identity.set_absent_modules(crate::absent::owners().map(|(module, _)| module).collect());
+    identity.set_absent_modules(crate::absent::modules_without(&[]));
 
     // The agent alarm reaches identity (token replay) and the MCP gateway (write rate limit).
     if let Some(alarm) = &agent_alarm {

@@ -182,6 +182,7 @@ impl Area {
                 self.schema
             ));
         }
+        self.adopt_owner(conn).await?;
         self.end_sessions(conn).await?;
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
         let doing = "removing the plugin's place in the database";
@@ -217,6 +218,28 @@ impl Area {
             }
         }
         tx.commit().await.map_err(failed("a transaction"))
+    }
+
+    /// The owner role of one of our plugins may be there from a build that contained the plugin, in
+    /// this database or in another of the same server. Where another login ran that build's
+    /// migrations it made the role, and lets the migrator decide about it from here on.
+    async fn adopt_owner(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let owner = &self.owner;
+        run(
+            conn,
+            format!(
+                "RESET ROLE; \
+                 DO $$ BEGIN \
+                   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{owner}') AND NOT \
+                     pg_has_role('harness_migrator', '{owner}', 'MEMBER WITH ADMIN OPTION') THEN \
+                     GRANT \"{owner}\" TO harness_migrator WITH ADMIN OPTION; \
+                   END IF; \
+                 END $$; \
+                 SET ROLE harness_migrator"
+            ),
+        )
+        .await
+        .map_err(failed("taking over the role that owns the plugin's schema"))
     }
 
     /// Ends what is still connected as the plugin, and closes the login until the next start.

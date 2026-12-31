@@ -887,11 +887,11 @@ The `app` profile's startup order is checked the same way: `docker compose --env
 
 The last three are not part of `cargo xtask check`: run them yourself when you change `compose.yaml` or before pushing. The `jq` check keeps every published port on `127.0.0.1` and every service on a bridge network, which keeps the development stack private (section 6).
 
-**Two builds.** The feature `bundled-plugins` of `wrapt-app`, `wrapt-server` and `wrapt-worker` compiles our plugins into the server. It is on by default. A build with `--no-default-features` is the core alone: the platform, the services, the shell, Threads, Loops and projects. It has no plugin's crate, schema, role, job, tool or setting, and it answers a plugin's REST paths, agent tools and CLI commands with `plugin_unavailable`. A change to the app has to compile and pass its tests in both:
+**Two builds.** The feature `bundled-plugins` of `wrapt-app`, `wrapt-server` and `wrapt-worker` compiles our plugins into the server. It is on by default. A build with `--no-default-features` is the core alone: the platform, the services, the shell, Threads, Loops and projects. It has no plugin's crate, schema, role, job, tool or setting, and it answers a plugin's REST paths, agent tools and CLI commands with `plugin_unavailable`. A package of the plugin from a marketplace (tier `process`) can be installed there: it takes over the row, the paths, the scopes and the toolsets that are kept for it. A build that contains the plugin refuses the package. A change to the app has to compile and pass its tests in both:
 
 ```sh
 cargo run -p wrapt-server --no-default-features -- serve
-WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker --no-default-features
+WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker -p wrapt-plugin-counters --no-default-features
 ```
 
 `WRAPT_TEST_CORE_ONLY=1` makes `wrapt_testkit::TestDb` build databases with the core's schemas only; tests of the core build need it. A test that needs a plugin has `#[cfg(feature = "bundled-plugins")]`. A test that compares a list of the whole app keeps one list and takes the absent plugins' names out with `crates/apps/app/tests/support/build.rs`. `xtask`'s test `core_build` fails when a crate of a plugin gets into the core build, and `crates/apps/app/tests/plugins/core_build.rs` holds the lists of the core's schemas and roles.

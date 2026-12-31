@@ -113,6 +113,27 @@ fn reserved_ids_are_refused_for_third_parties() {
     assert_eq!(m.plugin.id, "notes");
 }
 
+/// One of our plugins may come as a package of its own; Wrapt itself never does.
+#[test]
+fn a_package_may_have_the_id_of_one_of_our_plugins() {
+    let named = |id: &str| {
+        let mut m: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../crates/plugins/counters/package/wrapt-plugin.json"
+        ))
+        .unwrap();
+        m["plugin"]["id"] = id.into();
+        m["permissions"] = serde_json::json!({});
+        manifest::parse(&m.to_string())
+    };
+    assert_eq!(named("tasks").unwrap().plugin.id, "tasks");
+    for id in manifest::CORE_IDS {
+        assert!(
+            matches!(named(id), Err(ManifestError::ReservedId(_))),
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn bad_ids_are_named() {
     assert!(bad_text("missing-id").contains("missing field `id`"));

@@ -23,6 +23,8 @@ test-group = 'plugin-life'
 [[profile.ci.overrides]]
 filter = 'binary_id(wrapt-plugin-counters::life)'
 test-group = 'plugin-life'
+# One of them installs, updates and restarts several times.
+slow-timeout = { period = "60s", terminate-after = 5 }
 
 [profile.ci]
 retries = 2

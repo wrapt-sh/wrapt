@@ -64,6 +64,15 @@ pub struct PluginsDeps {
     pub core: CoreInputs,
 }
 
+/// The first part of a path of the API, which no plugin may own.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CorePath {
+    /// `/api/v1/<name>`.
+    pub path: String,
+    /// The plugin of ours that it is kept for, when this build does not contain it.
+    pub kept_for: Option<String>,
+}
+
 /// The service handle: cheap to clone.
 #[derive(Clone)]
 pub struct Plugins {
@@ -83,7 +92,7 @@ pub struct Plugins {
     /// plugin cannot be installed.
     pub(crate) programs: Arc<std::sync::OnceLock<crate::process::Programs>>,
     /// The first parts of the server's own paths (`/api/v1/threads`): no plugin may own one.
-    pub(crate) core_paths: Arc<std::sync::OnceLock<Vec<String>>>,
+    pub(crate) core_paths: Arc<std::sync::OnceLock<Vec<CorePath>>>,
     /// Parsed content by hash. The files are immutable by hash, so this is only a speed-up: state
     /// (enabled, removed, purged) is read from the database on every call.
     pub(crate) cache: Arc<Mutex<HashMap<String, Arc<Validated>>>>,
@@ -337,8 +346,8 @@ impl Plugins {
         self.programs.set(programs).is_ok()
     }
 
-    /// Tells the service which paths the server answers itself, each as `/api/v1/<name>`.
-    pub fn bind_core_paths(&self, paths: Vec<String>) -> bool {
+    /// Tells the service which paths the server answers itself.
+    pub fn bind_core_paths(&self, paths: Vec<CorePath>) -> bool {
         self.core_paths.set(paths).is_ok()
     }
 
