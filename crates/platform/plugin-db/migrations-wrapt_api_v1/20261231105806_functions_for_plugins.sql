@@ -132,7 +132,7 @@ CREATE FUNCTION wrapt_api_v1.consumer_open(p_consumer text, p_from_now boolean) 
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.consumer_open(NULL, $1, $2) $$;
 
-CREATE FUNCTION wrapt_api_v1.consumer_batch(p_consumer text, p_types text[], p_modules text[], p_limit bigint) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[], scanned bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
+CREATE FUNCTION wrapt_api_v1.consumer_batch(p_consumer text, p_types text[], p_modules text[], p_limit bigint) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[], scanned bigint, blocking bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT * FROM wrapt_foundation_v1.consumer_batch(NULL, $1, $2, $3, $4) $$;
 
@@ -160,9 +160,9 @@ CREATE FUNCTION wrapt_api_v1.consumer_gap(p_consumer text, p_from bigint, p_thro
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.consumer_gap(NULL, $1, $2, $3, $4) $$;
 
-CREATE FUNCTION wrapt_api_v1.consumer_parked(p_consumer text, p_reason text) RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
+CREATE FUNCTION wrapt_api_v1.consumer_parked(p_consumer text, p_reason text, p_id uuid) RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2) $$;
+AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2, $3) $$;
 
 CREATE FUNCTION wrapt_api_v1.consumer_retried(p_id uuid, p_reason text, p_error text, p_attempts bigint) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp

@@ -162,7 +162,7 @@ async fn the_cursor_moves_once_and_a_failed_event_is_set_aside() {
     }
     let waiting = || {
         sqlx::query_as::<_, (Uuid, Uuid, i64)>(
-            "SELECT * FROM wrapt_api_v1.consumer_parked($1, 'unsupported')",
+            "SELECT * FROM wrapt_api_v1.consumer_parked($1, 'unsupported', NULL)",
         )
         .bind(MINE)
         .fetch_all(&w.tasks)
@@ -196,12 +196,17 @@ async fn a_blocked_consumer_goes_on_when_its_program_knows_the_event() {
             .await
             .unwrap();
     assert!(blocked);
-    let (cursor, state, _, seqs, _) = batch(&w.tasks, MINE, Some(&["tasks.task.created"]), None)
-        .await
-        .unwrap();
+    let (cursor, state, blocking): (i64, String, Option<i64>) = sqlx::query_as(
+        "SELECT last_feed_seq, state, blocking \
+         FROM wrapt_api_v1.consumer_batch($1, ARRAY['tasks.task.created'], NULL, 100)",
+    )
+    .bind(MINE)
+    .fetch_one(&w.tasks)
+    .await
+    .unwrap();
     assert_eq!(
-        (cursor, state.as_str(), seqs),
-        (s[0], "blocked", vec![s[1]])
+        (cursor, state.as_str(), blocking),
+        (s[0], "blocked", Some(s[1]))
     );
     for resumed in [true, false] {
         let on: bool = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_resume($1, $2, $3)")
@@ -288,7 +293,7 @@ async fn a_plugin_cannot_touch_the_consumer_of_another_module() {
             "consumer_block($1, 1, 1, 'failed', 'x')",
             "consumer_resume($1, 1, 2)",
             "consumer_gap($1, 1, 2, '{}')",
-            "consumer_parked($1, NULL)",
+            "consumer_parked($1, NULL, NULL)",
         ] {
             let tried = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT wrapt_api_v1.{call}")))
                 .bind(consumer)

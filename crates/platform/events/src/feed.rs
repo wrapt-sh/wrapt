@@ -137,6 +137,7 @@ pub async fn read_after(
 
 /// One `events.outbox` row as the database returns it. The feed reader and the consumer runtime
 /// both build it and convert it with [`RawEvent::into_event`].
+#[derive(sqlx::FromRow)]
 pub(crate) struct RawEvent {
     pub(crate) id: Uuid,
     pub(crate) occurred_at: Timestamp,
