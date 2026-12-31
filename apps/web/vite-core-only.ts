@@ -26,8 +26,14 @@ export async function pluginPaths(root: string): Promise<string[]> {
 /** A chunk of the bundle, as far as the check reads it. */
 interface Chunk {
   type: string;
-  modules?: Record<string, { renderedLength: number }>;
+  modules?: Record<string, { renderedLength: number; code?: string | null }>;
 }
+
+/** What the bundler may leave of a file whose code is gone: a comment, and names for its imports. */
+const LEFTOVER = /^(?:\/\/.*|var \w+ = \/\* @__PURE__ \*\/ __toESM\(require_\w+\(\), 1\);)?$/;
+
+const hasCode = ({ renderedLength, code }: { renderedLength: number; code?: string | null }) =>
+  renderedLength > 0 && (code?.split('\n').some((line) => !LEFTOVER.test(line)) ?? true);
 
 /** The files under `paths` that have code in the bundle. An import that is dropped whole is none. */
 export function filesInBundle(
@@ -36,7 +42,7 @@ export function filesInBundle(
 ): string[] {
   const found = Object.values(bundle).flatMap((chunk) =>
     Object.entries(chunk.modules ?? {})
-      .filter(([, module]) => module.renderedLength > 0)
+      .filter(([, module]) => hasCode(module))
       .map(([id]) => resolve(id.split('?')[0] ?? id))
       .filter((file) => paths.some((path) => file.startsWith(path))),
   );

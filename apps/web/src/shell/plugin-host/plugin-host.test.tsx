@@ -1,0 +1,214 @@
+import type { Bootstrap } from '@wrapt/api-client/platform';
+import { createMemoryHistory } from '@tanstack/react-router';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boot, type BootHandle } from '@/boot/boot';
+import { createFakeLocation } from '@/boot/location';
+import { getDataLayer } from '@/data/current';
+import { sessionStore } from '@/data/session';
+import { mockBootstrap } from '@/shell/mocks/user';
+import {
+  contribute,
+  defineExtensionPoint,
+  taskExtrasPoint,
+  useContributions,
+  useTaskExtras,
+} from '@/shell/sdk';
+import { createStatusStore } from '@/shell/system/status-store';
+import { createVersionStore } from '@/shell/system/version-store';
+import { ok, pluginAvailabilityApi, type Answer } from '@/test/plugin-availability';
+import { entryOf, installed, memoryLoader } from '@/test/fixtures/run-time-plugins';
+import { pluginRoute } from './plugin-route';
+
+/** Boots the app at `url` with the installed `plugins`, whose entry files are `entries`. */
+let handle: BootHandle | undefined;
+let container: HTMLElement;
+
+async function start(
+  url: string,
+  plugins: readonly object[],
+  entries: Record<string, unknown>,
+  {
+    role = 'admin',
+    answer = { current: ok({}) },
+  }: { role?: Bootstrap['role']; answer?: { current: Answer } } = {},
+) {
+  const { loader } = memoryLoader(entries);
+  const location = createFakeLocation(url);
+  const { api } = pluginAvailabilityApi(answer);
+  const bootstrap = { ...mockBootstrap, role, modules: [], plugins } as Bootstrap;
+  api.getBootstrap = () => Promise.resolve(bootstrap);
+  await act(async () => {
+    handle = await boot({
+      container,
+      location,
+      api,
+      history: createMemoryHistory({ initialEntries: [url] }),
+      version: createVersionStore('dev'),
+      status: createStatusStore(),
+      modules: [],
+      pluginLoader: loader,
+    });
+  });
+  return { loader, location };
+}
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.append(container);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  handle?.unmount();
+  handle = undefined;
+  container.remove();
+  sessionStore.getState().reset();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const AVAILABILITY = ['shell', 'aux', 'plugin_availability'];
+const rail = () => screen.findByRole('navigation', { name: 'Modules' });
+
+describe('the app with plugins that are loaded while it runs', () => {
+  it('loads nothing when no plugin is installed', async () => {
+    const { loader } = await start('/', [], {});
+    await rail();
+    expect(loader.provideShared).not.toHaveBeenCalled();
+    expect(loader.preload).not.toHaveBeenCalled();
+  });
+
+  it('shows the module in the menu and its pages under its address', async () => {
+    const user = userEvent.setup();
+    await start('/counters/CT-7', [installed('counters')], { counters: entryOf('counters') });
+    expect(await screen.findByRole('heading', { name: 'Item CT-7' })).toBeVisible();
+    await user.click(within(await rail()).getByRole('link', { name: 'Counters' }));
+    expect(await screen.findByRole('heading', { name: 'All counters' })).toBeVisible();
+  });
+
+  it('hides it as soon as an admin switches the plugin off', async () => {
+    const answer = { current: ok({ counters: 'enabled' }) };
+    await start(
+      '/counters',
+      [installed('counters')],
+      { counters: entryOf('counters') },
+      { answer },
+    );
+    expect(await screen.findByRole('heading', { name: 'All counters' })).toBeVisible();
+    answer.current = ok({ counters: 'disabled' });
+    await act(async () => {
+      await getDataLayer().queryClient.refetchQueries({ queryKey: AVAILABILITY });
+    });
+    expect(await screen.findByRole('heading', { name: 'Counters is not available' })).toBeVisible();
+    expect(within(await rail()).queryByRole('link', { name: 'Counters' })).toBeNull();
+  });
+});
+
+describe('a plugin that does not load', () => {
+  it('keeps its place, says so, and tries again on demand', async () => {
+    const user = userEvent.setup();
+    const { location } = await start('/counters', [installed('counters'), installed('other')], {
+      other: entryOf('other'),
+    });
+    expect(await screen.findByRole('heading', { name: 'Counters did not load' })).toBeVisible();
+    const links = within(await rail());
+    expect(links.getByRole('link', { name: 'Counters' })).toBeVisible();
+    expect(links.getByRole('link', { name: 'Other' })).toBeVisible();
+
+    const ask = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })));
+    vi.stubGlobal('fetch', ask);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Counters still cannot be reached.')).toBeVisible();
+    expect(location.navigations).toEqual([]);
+
+    ask.mockResolvedValue(new Response('', { status: 200 }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => {
+      expect(location.navigations).toMatchObject([{ kind: 'reload' }]);
+    });
+    expect(ask).toHaveBeenLastCalledWith('/plugins/counters/1.0.0/entry.js', { cache: 'no-store' });
+  });
+
+  it.each([
+    ['0.0.4', 'Counters needs an update', /was made for an older Wrapt/],
+    ['2.0.0', 'Counters needs a newer Wrapt', /was made for a newer Wrapt/],
+  ])('of SDK %s is refused with words, and nothing to try', async (sdk, heading, line) => {
+    const plugin = installed('counters', { sdk });
+    const { loader } = await start('/counters/CT-1', [plugin], { counters: entryOf('counters') });
+    expect(await screen.findByRole('heading', { name: heading })).toBeVisible();
+    expect(screen.getByText(line)).toHaveTextContent('Admin → Plugins says more.');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Plugins' })).toBeVisible();
+    expect(loader.importEntry).not.toHaveBeenCalled();
+  });
+
+  it('sends a member to an admin', async () => {
+    const plugin = installed('counters', { sdk: '2.0.0' });
+    await start('/counters', [plugin], {}, { role: 'member' });
+    expect(await screen.findByText(/Ask a workspace admin\./)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Plugins' })).toBeNull();
+  });
+});
+
+describe('two plugins that add to each other', () => {
+  const badge = defineExtensionPoint<{ text: string }>('host.badge', '1');
+  const badgeV2 = defineExtensionPoint<{ label: string }>('host.badge', '2');
+
+  const CountersOfTask = ({ taskKey }: { taskKey: string }) => <p>{`Counters of ${taskKey}`}</p>;
+
+  function HostPage() {
+    const extras = useTaskExtras();
+    const badges = useContributions(badge);
+    return (
+      <>
+        <h2>Host page</h2>
+        {badges.map(({ module, impl }) => (
+          <p key={module}>{`${module}: ${impl.text}`}</p>
+        ))}
+        {extras.map(({ module, Section }) =>
+          Section ? <Section key={module} taskKey="T-9" taskType="dev" taskTitle="Ship" /> : null,
+        )}
+      </>
+    );
+  }
+  const host = () => ({
+    ...entryOf('host'),
+    routes: [pluginRoute('/host/')({ component: HostPage })],
+  });
+
+  it('match by point and version, whichever loads first', async () => {
+    const answer = { current: ok({ guest: 'enabled', newer: 'enabled' }) };
+    await start(
+      '/host',
+      [installed('guest'), installed('newer'), installed('host')],
+      {
+        host: host(),
+        guest: entryOf('guest', {
+          contributes: [
+            contribute(badge, { text: 'hello' }),
+            contribute(taskExtrasPoint, {
+              Section: CountersOfTask,
+            }),
+          ],
+        }),
+        newer: entryOf('newer', { contributes: [contribute(badgeV2, { label: 'x' })] }),
+      },
+      { answer },
+    );
+    expect(await screen.findByText('guest: hello')).toBeVisible();
+    expect(screen.getByText('Counters of T-9')).toBeVisible();
+    expect(screen.queryByText(/^newer/)).toBeNull();
+
+    // The guest is switched off: what it added goes, the host stays.
+    answer.current = ok({ guest: 'disabled' });
+    await act(async () => {
+      await getDataLayer().queryClient.refetchQueries({ queryKey: AVAILABILITY });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('guest: hello')).toBeNull();
+    });
+    expect(screen.queryByText('Counters of T-9')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Host page' })).toBeVisible();
+  });
+});

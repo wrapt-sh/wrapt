@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 import { coreRouterGeneratorOptions, routerGeneratorOptions } from './router-generator.config.ts';
 import { coreOnly } from './vite-core-only.ts';
 import { fontPreload } from './vite-font-preload.ts';
+import { pluginHost, sdkIndexOnlyNames } from './vite-plugin-host.ts';
 import { devFrameSources, securityHeaders } from './vite-security-headers.ts';
 import { favicons, pwa } from './vite-pwa.ts';
 import { wsProxyRecorder } from './vite-proxy-errors.ts';
@@ -41,6 +42,9 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       // apply: 'build' keeps it out of dev and Vitest's merged config.
       fontPreload(),
+      // The import map that gives plugins the app's copy of the shared libraries.
+      pluginHost(),
+      sdkIndexOnlyNames(),
       securityHeaders(),
       // apply: 'serve': a dev-only frame-src from WRAPT_DEV_FRAME_SRC, nothing when unset.
       devFrameSources(),

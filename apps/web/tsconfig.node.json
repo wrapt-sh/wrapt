@@ -17,6 +17,7 @@
     "router-generator.config.ts",
     "vite-core-only.ts",
     "vite-font-preload.ts",
+    "vite-plugin-host.ts",
     "vite-security-headers.ts",
     "vite-pwa.ts",
     "vite-proxy-errors.ts",
@@ -27,5 +28,6 @@
     "visual/serve.ts",
     "playwright.visual.config.ts"
   ],
-  "exclude": ["scripts/fixtures/**"]
+  "exclude": ["scripts/fixtures/**"],
+  "references": [{ "path": "../../packages/plugin-web-sdk/tsconfig.lib.json" }]
 }

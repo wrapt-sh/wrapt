@@ -8,11 +8,13 @@ import { mockBootstrap, mockUser } from './mocks/user';
 import { NAV, type NavConfig } from './nav.config';
 import { validateNavConfig } from './nav/model';
 import { modules as appModules } from '@/modules';
+import { setModuleIcons } from './frame/icons';
 import { registry as appRegistry } from './modules';
 import type { BootstrapProject } from './projects/store';
 import { createOnboardingGate, onboardingStateOf, type OnboardingGate } from './onboarding/state';
 import { createLocalPrefs, type LocalPrefs } from './prefs';
 import { createSetupGate, setupPendingOf, type SetupGate } from './setup/state';
+import type { PluginProblem, PluginScreens } from './plugin-host/installed';
 import { pluginAvailabilityQuery, type PluginAvailabilityList } from './plugins/queries';
 import { availabilityClient, pluginIsOn, pluginStateIn } from './plugins/use-plugin-enabled';
 import { createHttpRefResolver } from './refs/http-resolver';
@@ -68,6 +70,8 @@ export interface ShellServices {
    * means never pending (fixture services); the app's services always carry it.
    */
   setup?: SetupGate;
+  /** The installed plugins whose screens did not load, by id. Absent means none. */
+  pluginProblems?: ReadonlyMap<string, PluginProblem>;
 }
 
 export function detectPlatform(): ShellServices['platform'] {
@@ -86,6 +90,8 @@ export interface ShellServicesDeps {
   release?: string;
   /** Defaults to `src/modules/index.ts`; tests pass fixture manifests. */
   modules?: readonly ModuleManifest[];
+  /** The screens of the plugins that this page loaded (`plugin-host/load.ts`). */
+  plugins?: PluginScreens | undefined;
   platform?: ShellServices['platform'];
 }
 
@@ -114,13 +120,28 @@ export function enabledManifests(
   }
 }
 
+/**
+ * The manifests of a page: the enabled modules of the build and those of the loaded plugins. A
+ * plugin that the start data names is on, whatever the module list says.
+ */
+export function pageManifests(
+  bootstrap: Pick<Bootstrap, 'modules'>,
+  plugins: Pick<PluginScreens, 'modules'> | undefined,
+  modules: readonly ModuleManifest[] = appModules,
+): ModuleManifest[] {
+  if (!plugins) return enabledManifests(modules, bootstrap.modules);
+  const enabled = [...bootstrap.modules, ...plugins.modules.map((m) => m.id)];
+  return enabledManifests([...modules, ...plugins.modules], enabled);
+}
+
 /** The services of the running app: everything about the user comes from bootstrap. */
 export function createShellServices(
   bootstrap: Bootstrap,
-  { api, release = appRelease, modules = appModules, platform }: ShellServicesDeps,
+  { api, release = appRelease, modules = appModules, plugins, platform }: ShellServicesDeps,
 ): ShellServices {
   const user = userFromBootstrap(bootstrap);
-  const registry = createModuleRegistry(enabledManifests(modules, bootstrap.modules));
+  const registry = createModuleRegistry(pageManifests(bootstrap, plugins, modules));
+  setModuleIcons(registry.modules);
   validateNavConfig(registry, NAV);
   return {
     registry,
@@ -152,6 +173,7 @@ export function createShellServices(
     projects: bootstrap.projects,
     onboarding: createOnboardingGate(onboardingStateOf(bootstrap)),
     setup: createSetupGate(setupPendingOf(bootstrap)),
+    ...(plugins ? { pluginProblems: plugins.problems } : {}),
   };
 }
 

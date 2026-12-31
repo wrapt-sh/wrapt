@@ -1,4 +1,5 @@
 import { Button, Pill, type PillVariant } from '@wrapt/ui';
+import { problemText } from '@/shell/plugin-host/PluginNotLoaded';
 import { useShellServices } from '@/shell/services';
 import { formatDate } from '@/shell/settings/format';
 import { Facts, SystemDrawer } from '../system/shared';
@@ -114,7 +115,8 @@ export function PluginDrawer({
   onAction,
   onClose,
 }: PluginDrawerProps) {
-  const { registry } = useShellServices();
+  const { registry, pluginProblems } = useShellServices();
+  const problem = pluginProblems?.get(plugin.id);
   const actions = actionsFor(plugin, all);
   const requires: LinkItem[] = plugin.requires.map((id) => {
     const found = all.find((p) => p.id === id);
@@ -174,6 +176,13 @@ export function PluginDrawer({
           ['Updated', formatDate(plugin.updated_at)],
         ]}
       />
+      {problem && plugin.state === 'enabled' && (
+        <div className="flex flex-col gap-1 rounded-md border border-line-2 bg-sunken px-3 py-2.5 text-md">
+          <p className="font-medium text-bad-ink">{problemText(problem).heading}</p>
+          <p className="text-fg-2">{problemText(problem).line}</p>
+          <p className="text-sm break-words text-fg-3">{problem.detail}</p>
+        </div>
+      )}
       <Section title="Requires">
         {requires.length > 0 ? (
           <Linked items={requires} />

@@ -1,6 +1,7 @@
 import { unwrap } from '@wrapt/api-client/query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
+import { PluginNotLoadedRoute } from '@/shell/plugin-host/PluginNotLoaded';
 import { missingPluginAt } from '@/shell/plugins/missing';
 import { NotAvailableRoute, NotInstalledRoute } from '@/shell/plugins/NotAvailable';
 import { isPluginEnabled, pluginOf, usePluginStates } from '@/shell/plugins/use-plugin-states';
@@ -24,7 +25,7 @@ const PluginSetup = lazy(() =>
  * Admin, search) pass through, and so does every path while projects are not enabled.
  */
 export function ProjectGate({ children }: { children: ReactNode }) {
-  const { registry } = useShellServices();
+  const { registry, pluginProblems } = useShellServices();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const segment = `/${pathname.split('/')[1] ?? ''}`;
   const manifest = registry.modules.find((m) => m.basePath === segment);
@@ -41,6 +42,9 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   if (manifest && !isPluginEnabled(pluginStates, pluginOf(manifest))) {
     return <NotAvailableRoute moduleLabel={manifest.label} />;
   }
+  // An installed plugin whose screens did not load: its module here is only a stand-in.
+  const problem = manifest && pluginProblems?.get(pluginOf(manifest));
+  if (problem) return <PluginNotLoadedRoute problem={problem} />;
   switch (gate.kind) {
     case 'ok':
       // Keyed by the project while projects are on, so a module screen remounts when the project

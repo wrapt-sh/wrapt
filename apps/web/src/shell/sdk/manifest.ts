@@ -1,6 +1,7 @@
 import type { QueryOptions } from '@tanstack/react-query';
 import type { KeyRef } from '@wrapt/api-client/refs';
 import type { ComponentType, LazyExoticComponent, ReactNode, RefCallback } from 'react';
+import type { ModuleContribution } from './extension-points';
 
 /**
  * Module manifest contract (C16), frozen by ADR-0021 (ADR-0020, "Module manifest"). This file is
@@ -589,6 +590,12 @@ export interface ModuleTab {
   Count?: SlotComponent;
 }
 
+/** Props of a module's own icon; an icon of `lucide-react` takes them. */
+export interface ModuleIconProps {
+  size?: number | string;
+  className?: string;
+}
+
 export interface ModuleGate {
   feature?: string;
   roles?: readonly Role[];
@@ -603,7 +610,15 @@ export interface ModuleManifest {
    */
   plugin?: string;
   label: string;
+  /** One line about it, for lists of modules (a project's Modules tab). */
+  description?: string;
+  /**
+   * The name of one of the app's icons. A plugin that has its own puts any name here and the
+   * component in `Icon`.
+   */
   icon: string;
+  /** Its own icon, drawn like those of the app: `size`, `className`, the colour of the text. */
+  Icon?: ComponentType<ModuleIconProps>;
   /** Validated at runtime by the registry: `^/[a-z][a-z0-9-]*$`. */
   basePath: `/${string}`;
   nav: ModuleNav;
@@ -646,8 +661,13 @@ export interface ModuleManifest {
   admin?: readonly SectionSpec[];
   settings?: readonly SectionSpec[];
   statusItems?: readonly StatusItemSpec[];
-  /** A section in the task drawer and a chip on task cards (A/B tests: the test of the task). */
+  /**
+   * A section in the task drawer and a chip on task cards (A/B tests: the test of the task). Short
+   * for a contribution to `taskExtrasPoint`.
+   */
   taskExtras?: TaskExtrasSpec;
+  /** What the module adds to the screens of others: `contribute(point, …)` (extension points). */
+  contributes?: readonly ModuleContribution[];
   /**
    * A small indicator inside the module's rail item, for a module placed `top` (additive,
    * AG6b), e.g. Threads' "agents running" dot. Eager or `lazy()`; it may render nothing.

@@ -1,0 +1,4 @@
+{
+  "extends": "@wrapt/plugin-web-sdk/tsconfig.plugin.json",
+  "include": ["."]
+}

@@ -70,12 +70,30 @@ describe('main --check', () => {
     expect(out).toMatch(/stale/);
   });
 
+  const headers = (...hashes: string[]) =>
+    JSON.stringify({ content_security_policy: { 'script-src': ["'self'", ...hashes] } });
+
   it('--dist reads dist/index.html', () => {
     write('index.html', '<script>var a = 1;</script>');
     write('dist/index.html', '<script>var built = 1;</script>');
+    write('dist/security-headers.json', headers(hashOf('var a = 1;')));
     write('csp.json', csp(hashOf('var a = 1;')));
     expect(run(['--check']).code).toBe(0);
     expect(run(['--check', '--dist']).code).toBe(1);
+  });
+
+  it('--dist wants the policy of the build to allow its inline blocks and nothing else', () => {
+    const map = '{"imports":{"react":"/assets/react.js"}}';
+    write('csp.json', csp(hashOf('var a = 1;')));
+    write('dist/index.html', `<script type="importmap">${map}</script><script>var a = 1;</script>`);
+    write('dist/security-headers.json', headers(hashOf('var a = 1;'), hashOf(map)));
+    expect(run(['--check', '--dist'])).toMatchObject({ code: 0 });
+
+    write('dist/security-headers.json', headers(hashOf('var a = 1;')));
+    expect(run(['--check', '--dist']).out).toMatch(/does not allow the inline block/);
+
+    write('dist/security-headers.json', headers(hashOf('var a = 1;'), hashOf(map), hashOf('x')));
+    expect(run(['--check', '--dist']).out).toMatch(/the page has no such block/);
   });
 
   it('fails when the HTML file is missing', () => {

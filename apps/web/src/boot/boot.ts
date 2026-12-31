@@ -11,11 +11,14 @@ import { clearClientState, sessionStore } from '@/data/session';
 import { setDataLayer } from '@/data/current';
 import { createDataLayer } from '@/data/layer';
 import { createAppQueryClient } from '@/data/query-client';
+import { modules as appModules } from '@/modules';
 import { release as appRelease } from '@/release';
 import { createAppRouter } from '@/router';
 import { AppErrorBoundary } from '@/shell/frame/AppErrorBoundary';
 import { moveRefusalOf } from '@/shell/move/refusal';
 import { CONFIRM_PATH, isPublicPath, SETUP_PATH } from '@/shell/onboarding/public/public-paths';
+import { pluginsWithScreens, type PluginScreens } from '@/shell/plugin-host/installed';
+import { loadPluginScreens, type PluginLoader } from '@/shell/plugin-host/load';
 import { initProjects } from '@/shell/projects/store';
 import { moveLocalRecents } from '@/shell/prefs';
 import { createShellServices, type ShellServices } from '@/shell/services';
@@ -52,6 +55,8 @@ export interface BootContext {
   queryClient: QueryClient;
   /** Present for steps that run after the services are built. */
   services?: ShellServices;
+  /** The screens of the installed plugins, when there are any. */
+  plugins?: PluginScreens | undefined;
   location: LocationAdapter;
 }
 
@@ -71,6 +76,8 @@ export interface BootDeps {
   status?: StatusStore;
   /** Tests: the module manifests (default: the app's modules). */
   modules?: readonly ModuleManifest[];
+  /** Tests: how the files of plugins are loaded (default: the browser's imports). */
+  pluginLoader?: PluginLoader;
   /** Tests: the IndexedDB store the 401 cleanup empties (default: the app's `query-cache`). */
   clientStore?: KeyValueStore;
   /** Tests: replaces `fetch` for the default API. */
@@ -156,7 +163,9 @@ function safeReturnPath(search: string): string {
  *    steps and the manifests' prefetch are skipped (the 4401 `onboarding_required` close and the
  *    gated module calls never happen), and the page reloads when onboarding completes, so they
  *    start then.
- * 5. `createAppQueryClient()`, then the `persistence` step (extension point), then
+ * 5. The screens of the installed plugins (`plugin-host/load.ts`), when the start data names any;
+ *    one that does not load is replaced by a page that says so.
+ *    `createAppQueryClient()`, then the `persistence` step (extension point), then
  *    `createShellServices`, then the `realtime` step (extension point), then the manifests'
  *    `prefetch` queries (started, not awaited).
  * 6. The router, the skew navigation hook, and the render; then the service worker registers
@@ -434,14 +443,22 @@ export async function boot(deps: BootDeps = {}): Promise<BootHandle> {
         if (out?.providesQueryClient) provided.queryClient = true;
         if (out?.dispose) cleanups.push(out.dispose);
       };
-      const context: BootContext = { bootstrap, api, queryClient, location };
-      // A pending person sees `/welcome` only: no cache restore, no realtime, no prefetch.
+      // A pending person sees `/welcome` only: no plugins, no cache restore, no realtime, no prefetch.
       const pending = (bootstrap as Partial<Bootstrap>).onboarding?.state === 'pending';
+      // The installed plugins (their code is not in this build). Without one nothing is loaded or
+      // awaited; with one, its code is needed before the menu and the routes are made.
+      const installed = pending ? [] : pluginsWithScreens(bootstrap);
+      let plugins: PluginScreens | undefined;
+      if (installed.length > 0) {
+        plugins = await loadPluginScreens(installed, deps.modules ?? appModules, deps.pluginLoader);
+      }
+      const context: BootContext = { bootstrap, api, queryClient, location, plugins };
       if (!pending) await runStep(deps.persistence, context);
       const services = createShellServices(bootstrap, {
         api,
         release,
         ...(deps.modules ? { modules: deps.modules } : {}),
+        plugins,
       });
       if (pending) {
         // The checklist reads through the data layer's bound queries: a plain layer, with no
@@ -471,6 +488,7 @@ export async function boot(deps: BootDeps = {}): Promise<BootHandle> {
       const router = createAppRouter({
         queryClient,
         shell: services,
+        pluginRoutes: plugins?.routes,
         ...(deps.history ? { history: deps.history } : {}),
       });
       cleanups.push(installSkewNavigation(router, version, location));

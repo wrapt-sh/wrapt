@@ -1,0 +1,91 @@
+import {
+  SDK_VERSION,
+  sdkFit,
+  type InstalledPluginWeb,
+  type PluginWebFile,
+  type PluginWebModule,
+} from '@wrapt/plugin-web-sdk/host';
+import type { ModuleManifest } from '../sdk/manifest';
+import type { ModuleRoute } from './routes';
+
+/** Why the screens of an installed plugin are not here. */
+export interface PluginProblem {
+  plugin: Pick<InstalledPluginWeb, 'id' | 'name' | 'version'>;
+  /**
+   * `older`, `newer`: it was built for another version of the SDK, and none of its code ran.
+   * `unreachable`: its files did not arrive. `broken`: they arrived, and do not work here.
+   */
+  kind: 'older' | 'newer' | 'unreachable' | 'broken';
+  /** For Admin and the console: the versions, the address or the error. */
+  detail: string;
+  /** What to ask for again. */
+  entry: string;
+}
+
+/** What the plugins that are loaded while the app runs add to it. */
+export interface PluginScreens {
+  /** The manifests of the loaded ones, and a stand-in for each module of the others. */
+  modules: readonly ModuleManifest[];
+  routes: readonly ModuleRoute[];
+  /** By plugin id. */
+  problems: ReadonlyMap<string, PluginProblem>;
+}
+
+/** An installed plugin that has screens. */
+export type PluginWithScreens = InstalledPluginWeb & { web: PluginWebFile };
+
+/**
+ * The plugins with screens that the start data names. `plugins` is not in the API description of
+ * every server, and a page must start with any answer, so an entry of another shape is left out.
+ */
+export function pluginsWithScreens(bootstrap: object): readonly PluginWithScreens[] {
+  const { plugins } = bootstrap as { plugins?: unknown };
+  if (!Array.isArray(plugins)) return [];
+  return (plugins as (Partial<InstalledPluginWeb> | null)[]).filter(
+    (p): p is PluginWithScreens =>
+      typeof p?.id === 'string' &&
+      typeof p.web?.entry === 'string' &&
+      Array.isArray(p.web.modules) &&
+      Array.isArray(p.web.styles),
+  );
+}
+
+/** One word for the plugins and their versions that a page started with, to notice a change. */
+export const pluginsKey = (bootstrap: object): string =>
+  pluginsWithScreens(bootstrap)
+    .map((p) => `${p.id}@${p.version}`)
+    .sort()
+    .join(' ');
+
+/** Refuses a plugin that was built for another version of the SDK, before its code is asked for. */
+export function sdkProblem(
+  plugin: PluginWithScreens,
+  app = SDK_VERSION,
+): PluginProblem | undefined {
+  const fit = sdkFit(app, plugin.web.sdk);
+  if (fit === 'fits') return undefined;
+  return problemOf(
+    plugin,
+    fit === 'plugin_newer' ? 'newer' : 'older',
+    `It was built with version ${plugin.web.sdk} of the plugin SDK. This Wrapt has ${app}.`,
+  );
+}
+
+export const problemOf = (
+  { id, name, version, web }: PluginWithScreens,
+  kind: PluginProblem['kind'],
+  detail: string,
+): PluginProblem => ({ plugin: { id, name, version }, kind, detail, entry: web.entry });
+
+/**
+ * The module in the menu when its code is not here: its place explains why. It claims no entities,
+ * so that links to them stay plain text.
+ */
+export const standIn = (plugin: string, module: PluginWebModule): ModuleManifest => ({
+  id: module.id,
+  plugin,
+  label: module.label,
+  icon: module.icon,
+  basePath: module.basePath,
+  nav: module.nav as ModuleManifest['nav'],
+});
