@@ -41,6 +41,15 @@ const PARTS = {
   './editor': join(declared.package('editor'), 'index.d.ts'),
   './ui': join(declared.app, 'shell/plugin-host/ui.d.ts'),
 };
+/** What the command needs. In the repository these are tools for development, not parts of Wrapt. */
+const TOOLS = [
+  '@tailwindcss/node',
+  '@tailwindcss/oxide',
+  'postcss',
+  'tailwindcss',
+  'typescript',
+  'vite',
+];
 /** The title, icon and tabs in the \`staticData\` of a route. */
 const ROUTE_DATA = join(declared.app, 'shell/routes/static-data.d.ts');
 
@@ -48,7 +57,8 @@ interface PackageJson {
   name: string;
   version: string;
   exports: Record<string, string>;
-  dependencies: Record<string, string>;
+  dependencies?: Record<string, string>;
+  devDependencies: Record<string, string>;
   [field: string]: unknown;
 }
 const readPackage = (folder: string) =>
@@ -166,6 +176,7 @@ export function packSdk(outDir: string): string {
     }
     const at = (file: string) => `./${join('types', relative(repository, sourceOf(file)))}`;
     const source = readPackage(own);
+    const tools = TOOLS.map((name) => [name, source.devDependencies[name] ?? ''] as const);
     for (const field of ['devDependencies', 'private', 'scripts'])
       Reflect.deleteProperty(source, field);
     const code = (file: string) => file.replace(/\.ts$/, '.js');
@@ -189,9 +200,7 @@ export function packSdk(outDir: string): string {
           Object.entries(source.exports).map(([part, file]) => [part, code(file)]),
         ),
       } as unknown as Record<string, string>,
-      dependencies: Object.fromEntries(
-        [...Object.entries(source.dependencies), ...types].sort(([a], [b]) => (a < b ? -1 : 1)),
-      ),
+      dependencies: Object.fromEntries([...tools, ...types].sort(([a], [b]) => (a < b ? -1 : 1))),
       peerDependencies: Object.fromEntries(
         [...shared].map(([name, version]) => [
           name,

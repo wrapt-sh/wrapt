@@ -32,6 +32,20 @@ export default defineConfig(({ mode }) => {
     build: {
       // dist/.vite/manifest.json is read by scripts/check-budgets.ts.
       manifest: true,
+      // What the first page always loads, in two files. The bundler makes a file for every set of
+      // pages that share a module, and the copy of the libraries for plugins (`shared.ts`) is one
+      // more such page: without this it cut the first page into 95 files, a quarter slower on a
+      // phone. The libraries are apart because they change less often than the app.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'libraries', test: /node_modules/, tags: ['$initial'], priority: 2 },
+              { name: 'app', tags: ['$initial'], priority: 1 },
+            ],
+          },
+        },
+      },
     },
     plugins: [
       // Vitest does not need the route transform; it must not rewrite generated files either.

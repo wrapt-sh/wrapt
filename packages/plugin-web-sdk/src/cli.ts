@@ -14,7 +14,8 @@ const HELP = `wrapt-plugin-web ${SDK_VERSION}
   wrapt-plugin-web dev --wrapt <address> [--root web] [--port 5190]
       Shows the screens in a Wrapt that runs, and again after every change.
 
---root is the folder with manifest.ts and routes/. wrapt-plugin.json is in it or above it.
+--root is the folder with manifest.ts and routes/. wrapt-plugin.json is in it, above it, or in
+package/ next to it.
 `;
 
 /** Mistakes in a plugin and those that the bundler found: where we noticed them helps nobody. */

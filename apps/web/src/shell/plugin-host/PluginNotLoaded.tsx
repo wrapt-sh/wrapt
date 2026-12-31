@@ -41,6 +41,11 @@ export function problemText({ plugin: { name }, kind }: PluginProblem): {
         heading: `${name} did not load`,
         line: 'Its screens do not work in this Wrapt. Everything else does.',
       };
+    case 'added':
+      return {
+        heading: `${name} is not on this page yet`,
+        line: 'It may have been added after you opened the page. Load the page again to see it.',
+      };
   }
 }
 
@@ -56,7 +61,7 @@ export function PluginNotLoaded({
 }: PluginNotLoadedProps) {
   const [state, setState] = useState<'idle' | 'trying' | 'failed'>('idle');
   const { heading, line } = problemText(problem);
-  const mayHelp = problem.kind === 'unreachable' || problem.kind === 'broken';
+  const mayHelp = problem.kind !== 'older' && problem.kind !== 'newer';
   return (
     <section className="mx-auto my-[90px] flex max-w-[460px] flex-col items-center gap-2 p-4 text-center">
       <span aria-hidden="true" className="text-fg-3 [&>svg]:size-[30px]">
@@ -65,7 +70,8 @@ export function PluginNotLoaded({
       <h2 className="mt-1.5 text-lg font-semibold">{heading}</h2>
       <p className="text-md text-fg-2">
         {line}{' '}
-        {onOpenPlugins ? 'Admin → Plugins says more.' : mayHelp ? '' : 'Ask a workspace admin.'}
+        {problem.kind !== 'added' &&
+          (onOpenPlugins ? 'Admin → Plugins says more.' : mayHelp ? '' : 'Ask a workspace admin.')}
       </p>
       <p role="status" className="text-md text-fg-2 empty:hidden">
         {state === 'failed' && `${problem.plugin.name} still cannot be reached.`}
@@ -97,9 +103,13 @@ export function PluginNotLoaded({
  * routes of a plugin are made when the page starts, and a browser may remember that an import failed.
  */
 export async function tryAgain(
-  { entry }: PluginProblem,
+  { entry, kind }: Pick<PluginProblem, 'entry' | 'kind'>,
   location: Pick<LocationAdapter, 'reload'> = appLocation(),
 ): Promise<boolean> {
+  if (kind === 'added') {
+    location.reload();
+    return true;
+  }
   try {
     const answer = await fetch(entry, { cache: 'no-store' });
     if (!answer.ok) return false;

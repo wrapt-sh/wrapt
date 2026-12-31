@@ -1,9 +1,18 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SDK_VERSION } from '../host.ts';
-import { buildPluginWeb, servedAs } from './index.ts';
+import { buildPluginWeb, describedAt, servedAs } from './index.ts';
 
 const EXAMPLE = resolve(import.meta.dirname, '../../examples/counters');
 
@@ -29,6 +38,14 @@ describe('buildPluginWeb', () => {
     const manifest = readFileSync(join(root, 'manifest.ts'), 'utf8');
     add('manifest.ts', `${text}\n${manifest}`);
   };
+
+  it('finds the manifest above the web folder, and in the folder that is packed', () => {
+    const counters = { id: 'counters', name: 'Counters', version: '1.0.0' };
+    expect(describedAt(root)).toEqual(counters);
+    mkdirSync(join(folder, 'package'));
+    renameSync(join(folder, 'wrapt-plugin.json'), join(folder, 'package/wrapt-plugin.json'));
+    expect(describedAt(root)).toEqual(counters);
+  });
 
   it('writes the files of the package and what they are', async () => {
     const web = await buildPluginWeb({ root, outDir });

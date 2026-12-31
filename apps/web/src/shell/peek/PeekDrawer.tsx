@@ -20,6 +20,7 @@ import type { ResolvedRef } from '../refs/types';
 import { resolveRefRoute } from '../refs/resolve-route';
 import type { ExternalRefSpec } from '../sdk/manifest';
 import { missingPluginOfRef } from '../plugins/missing';
+import { usePluginAnswer } from '../plugins/use-plugin-states';
 import { notInstalledText } from '../plugins/NotAvailable';
 import { toPublicPath } from '../projects/public-url';
 import { useShellServices } from '../services';
@@ -160,8 +161,10 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
     ? registry.modules.find((m) => m.refs?.some((r) => r.prefix === prefix))
     : undefined;
   const ownerVisible = owner ? isModuleVisible(owner, { role: user.role, features }) : false;
-  // A ref in an old address whose plugin this Wrapt does not have.
-  const missing = missingPluginOfRef(peekRef, registry);
+  // A ref in an old address whose plugin this Wrapt does not have, unless the server names it.
+  const { states, asked } = usePluginAnswer();
+  const absent = missingPluginOfRef(peekRef, registry);
+  const missing = absent && asked && !states.has(absent.id) ? absent : undefined;
   const kind = spec?.kind ?? resolved?.entity_type ?? undefined;
   const moduleLabel = owner?.label;
   // `unavailable` and `merged` echo nothing: not even the ref the caller asked for (SHL-FR-21).

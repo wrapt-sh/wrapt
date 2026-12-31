@@ -66,9 +66,12 @@ A style file of your own is fine. Start each selector with a class that only you
 ## Build and develop
 
 ```sh
-npx wrapt-plugin-web build --out dist/web                  # checks the types, then builds
+npx wrapt-plugin-web build --out package/web               # checks the types, then builds
 npx wrapt-plugin-web dev --wrapt http://localhost:8080     # shows the screens in a Wrapt that runs
 ```
+
+`package` is the folder that `wrapt plugin pack` takes; `wrapt-plugin.json` can be there or next to
+`web`. The server reads `web/plugin-web.json`, which the build writes.
 
 `dev` opens an address of its own. Everything but your screens comes from the Wrapt you name, and the
 page loads again after each change. Sign in with a password there: other ways of signing in return to

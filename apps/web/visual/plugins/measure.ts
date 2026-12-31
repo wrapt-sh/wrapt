@@ -1,7 +1,7 @@
 /**
  * Time and size of a release build, without plugins, with Tasks loaded by the page, and with Tasks
- * in the build. Every load is that of a new visitor, and the builds take turns, a minute for each
- * line and speed. Not a gate: it prints a table.
+ * in the build: for a new visitor, and again with the files in the browser. The builds take turns, a
+ * minute for each line and speed. Not a gate: it prints a table.
  *
  *   pnpm visual:build:plugins --release && node visual/plugins/measure.ts [seconds]
  */
@@ -55,6 +55,7 @@ const CASES = [
 
 interface Load {
   ready: number;
+  again: number;
   files: number;
   bytes: number;
 }
@@ -89,17 +90,21 @@ async function load(
       else requestAnimationFrame(look);
     })();`,
   });
-  await page.goto(url, { waitUntil: 'commit' });
-  await page.waitForSelector(selector, { state: 'attached' });
-  const found = await page.evaluate<Load>(`(() => {
+  const visit = async () => {
+    await page.goto(url, { waitUntil: 'commit' });
+    await page.waitForSelector(selector, { state: 'attached' });
+    return page.evaluate<Omit<Load, 'again'>>(`(() => {
     const ready = performance.getEntriesByName('ready')[0]?.startTime ?? performance.now();
     const files = performance.getEntriesByType('resource')
       .filter((entry) => entry.responseEnd <= ready && !entry.name.includes('/api/'));
     const bytes = files.reduce((sum, entry) => sum + entry.encodedBodySize, 0);
     return { ready, files: files.length, bytes };
   })()`);
+  };
+  const first = await visit();
+  const { ready: again } = await visit();
   await context.close();
-  return found;
+  return { ...first, again };
 }
 
 const middle = (values: number[]): number => {
@@ -128,6 +133,7 @@ for (const speed of Object.keys(SPEEDS) as (keyof typeof SPEEDS)[]) {
         name,
         {
           'ready, ms': Math.round(middle(all.map((one) => one.ready))),
+          'again, ms': Math.round(middle(all.map((one) => one.again))),
           files: middle(all.map((one) => one.files)),
           'KB packed': Math.round(middle(all.map((one) => one.bytes)) / 1024),
           loads: all.length,

@@ -15,6 +15,7 @@ import {
   useContributions,
   useTaskExtras,
 } from '@/shell/sdk';
+import type { PluginState } from '@/shell/plugins/queries';
 import { createStatusStore } from '@/shell/system/status-store';
 import { createVersionStore } from '@/shell/system/version-store';
 import { ok, pluginAvailabilityApi, type Answer } from '@/test/plugin-availability';
@@ -103,6 +104,43 @@ describe('the app with plugins that are loaded while it runs', () => {
     });
     expect(await screen.findByRole('heading', { name: 'Counters is not available' })).toBeVisible();
     expect(within(await rail()).queryByRole('link', { name: 'Counters' })).toBeNull();
+  });
+});
+
+describe('a page that was opened before a plugin was there', () => {
+  const again = async (answer: { current: Answer }, next: Record<string, PluginState>) => {
+    answer.current = ok(next);
+    await act(async () => {
+      await getDataLayer().queryClient.refetchQueries({ queryKey: AVAILABILITY });
+    });
+  };
+
+  it('says what the server says about one of our plugins', async () => {
+    const user = userEvent.setup();
+    const answer: { current: Answer } = { current: ok({}) };
+    const { location } = await start('/tasks', [], {}, { answer });
+    expect(await screen.findByRole('heading', { name: 'Tasks is not installed' })).toBeVisible();
+    await again(answer, { tasks: 'disabled' });
+    expect(await screen.findByRole('heading', { name: 'Tasks is not available' })).toBeVisible();
+    await again(answer, { tasks: 'enabled' });
+    const heading = { name: 'Tasks is not on this page yet' };
+    expect(await screen.findByRole('heading', heading)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(location.navigations).toMatchObject([{ kind: 'reload' }]);
+  });
+
+  it('offers to load again when a plugin is added, and not for one that it has', async () => {
+    const answer: { current: Answer } = {
+      current: ok({ threads: 'enabled', counters: 'enabled' }),
+    };
+    const plugins = [installed('counters')];
+    await start('/', plugins, { counters: entryOf('counters') }, { answer });
+    await rail();
+    await again(answer, { threads: 'enabled', counters: 'disabled' });
+    await again(answer, { threads: 'enabled', counters: 'enabled' });
+    expect(screen.queryByText('New version available')).toBeNull();
+    await again(answer, { threads: 'enabled', counters: 'enabled', 'acme-notes': 'enabled' });
+    expect(await screen.findByText('New version available')).toBeVisible();
   });
 });
 

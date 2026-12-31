@@ -14,8 +14,9 @@ export interface PluginProblem {
   /**
    * `older`, `newer`: it was built for another version of the SDK, and none of its code ran.
    * `unreachable`: its files did not arrive. `broken`: they arrived, and do not work here.
+   * `added`: the server has it, and this page started without it.
    */
-  kind: 'older' | 'newer' | 'unreachable' | 'broken';
+  kind: 'older' | 'newer' | 'unreachable' | 'broken' | 'added';
   /** For Admin and the console: the versions, the address or the error. */
   detail: string;
   /** What to ask for again. */

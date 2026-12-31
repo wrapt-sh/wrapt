@@ -38,11 +38,16 @@ export interface PluginDescription {
   version: string;
 }
 
-/** What `wrapt-plugin.json` in or above a web folder says about the plugin. */
+/**
+ * What `wrapt-plugin.json` says about the plugin: it is in or above the web folder, or in
+ * `package/` next to it, the folder that `wrapt plugin pack` takes.
+ */
 export function describedAt(root: string): PluginDescription {
   for (let folder = resolve(root); ; folder = dirname(folder)) {
-    const file = join(folder, 'wrapt-plugin.json');
-    if (existsSync(file)) {
+    const file = ['wrapt-plugin.json', 'package/wrapt-plugin.json']
+      .map((name) => join(folder, name))
+      .find((path) => existsSync(path));
+    if (file !== undefined) {
       const { plugin } = JSON.parse(readFileSync(file, 'utf8')) as {
         plugin?: Partial<PluginDescription>;
       };
@@ -55,7 +60,9 @@ export function describedAt(root: string): PluginDescription {
       }
     }
     if (folder === dirname(folder)) {
-      throw new PluginBuildError(`There is no wrapt-plugin.json in ${root} or above it.`);
+      throw new PluginBuildError(
+        `There is no wrapt-plugin.json in ${root}, above it or in package/ next to it.`,
+      );
     }
   }
 }
