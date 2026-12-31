@@ -95,7 +95,7 @@ fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
 }
 
 /// Whether the index pins these bytes for the version: one hash, or one for each platform.
-fn pins(v: &VersionEntry, sha256: &str) -> bool {
+pub(crate) fn pins(v: &VersionEntry, sha256: &str) -> bool {
     v.sha256 == sha256 || v.archives.iter().any(|a| a.sha256 == sha256)
 }
 

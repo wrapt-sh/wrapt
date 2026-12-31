@@ -84,23 +84,39 @@ pub(crate) enum CountersError {
     #[error("there is no such counter or project")]
     NotFound,
     #[error(transparent)]
-    Db(#[from] DbError),
+    Db(DbError),
     #[error(transparent)]
-    Graph(#[from] GraphError),
+    Graph(GraphError),
     #[error(transparent)]
     Events(#[from] EventsError),
     #[error(transparent)]
     Jobs(#[from] JobsError),
 }
 
-impl From<sqlx::Error> for CountersError {
-    fn from(error: sqlx::Error) -> Self {
-        let error = DbError::from_sqlx(error);
-        // A foreign key that points at nothing.
-        if error.sqlstate() == Some("23503") {
+/// What the database says when a project or a person is not there.
+const MISSING: Option<&str> = Some("23503");
+
+impl From<DbError> for CountersError {
+    fn from(error: DbError) -> Self {
+        if error.sqlstate() == MISSING {
             return Self::NotFound;
         }
         Self::Db(error)
+    }
+}
+
+impl From<GraphError> for CountersError {
+    fn from(error: GraphError) -> Self {
+        match error {
+            GraphError::Db(error) => error.into(),
+            error => Self::Graph(error),
+        }
+    }
+}
+
+impl From<sqlx::Error> for CountersError {
+    fn from(error: sqlx::Error) -> Self {
+        DbError::from_sqlx(error).into()
     }
 }
 
@@ -157,7 +173,7 @@ impl Counters {
         cx: &Ctx,
         name: &str,
         project_id: Option<Uuid>,
-    ) -> Result<Counter> {
+    ) -> Result<(Uuid, Counter)> {
         if !module_writable(cx.principal(), MODULE)
             || project_id.is_some_and(|p| !cx.principal().projects.contains(p))
         {
@@ -165,12 +181,12 @@ impl Counters {
         }
         let mut tx = self.begin(cx).await?;
         let by = Some(cx.principal().user_id.as_uuid());
-        let counter = self.create_in(&mut tx, cx, name, project_id, by).await?;
+        let created = self.create_in(&mut tx, cx, name, project_id, by).await?;
         tx.commit().await?;
-        Ok(counter)
+        Ok(created)
     }
 
-    /// Creates a counter in the caller's transaction.
+    /// Creates a counter in the caller's transaction. Answers its id too.
     pub(crate) async fn create_in(
         &self,
         tx: &mut Tx,
@@ -178,7 +194,7 @@ impl Counters {
         name: &str,
         project_id: Option<Uuid>,
         created_by: Option<Uuid>,
-    ) -> Result<Counter> {
+    ) -> Result<(Uuid, Counter)> {
         let id = Uuid::now_v7();
         let record = NewEntity {
             id,
@@ -205,12 +221,13 @@ impl Counters {
         .bind(cx.now())
         .execute(&mut **tx)
         .await?;
-        Ok(Counter {
+        let counter = Counter {
             key,
             name: name.to_owned(),
             value: 0,
             project_id,
-        })
+        };
+        Ok((id, counter))
     }
 
     /// Asks for `amount` to be added. A job does it a moment later.

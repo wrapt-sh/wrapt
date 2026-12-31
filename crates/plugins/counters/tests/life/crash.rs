@@ -3,7 +3,7 @@
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::world::{ID, World};
+use crate::world::{ID, World, announce, new_project, project};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn it_comes_back_and_no_job_or_event_is_lost_or_done_twice() {
@@ -47,67 +47,13 @@ async fn it_comes_back_and_no_job_or_event_is_lost_or_done_twice() {
     let changes: i64 = world.one("SELECT count(*) FROM counters.change").await;
     assert_eq!(changes, JOBS);
     let events: i64 = world
-        .one("SELECT count(*) FROM events.outbox WHERE event_type = 'counters.counter.changed'")
+        .one("SELECT count(*) FROM events.outbox WHERE type = 'counters.counter.changed'")
         .await;
     assert_eq!(events, JOBS);
     let counters: i64 = world
         .one("SELECT count(*) FROM counters.counter WHERE project_id IS NOT NULL")
         .await;
     assert_eq!(counters, 20);
-}
-
-/// A project and its event, as the projects service writes them. While projects are not kept
-/// apart the service itself makes only one.
-async fn new_project(world: &World, n: u32) -> Uuid {
-    let id = Uuid::now_v7();
-    project(world, n, id).await;
-    announce(world, n, id).await;
-    id
-}
-
-async fn project(world: &World, n: u32, id: Uuid) {
-    sqlx::query(
-        "INSERT INTO projects.project (id, slug, name, currency, created_by) \
-         VALUES ($1, $2, $2, 'EUR', $3)",
-    )
-    .bind(id)
-    .bind(format!("project-{n}"))
-    .bind(wrapt_identity::FIXTURE_PEOPLE[0].id.as_uuid())
-    .execute(world.test.admin())
-    .await
-    .unwrap();
-}
-
-async fn announce(world: &World, n: u32, id: Uuid) {
-    let cx = wrapt_core::Ctx::system("test", world.app().platform.clock.clone());
-    let mut tx = wrapt_db::Tx::begin(
-        &world.app().platform.db,
-        wrapt_db::Schema::new("projects"),
-        &cx,
-    )
-    .await
-    .unwrap();
-    let slug = format!("project-{n}");
-    let subject = wrapt_events::Subject {
-        reference: format!("projects:{id}").parse().unwrap(),
-        id,
-        version: None,
-    };
-    let event = wrapt_events::EventDraft::new(
-        "projects.project.created",
-        subject,
-        &json!({"project_id": id, "slug": slug, "currency": "EUR"}),
-        wrapt_events::AclSnapshot::org(),
-    )
-    .unwrap();
-    world
-        .app()
-        .platform
-        .events
-        .emit(&mut tx, event)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -176,13 +122,13 @@ async fn a_program_that_cannot_start_says_why_and_is_tried_again() {
     let good = std::fs::read(&program).unwrap();
     std::fs::write(&program, "#!/bin/sh\necho 'no such library' >&2\nexit 7\n").unwrap();
     world.kill();
-    let problem = world
+    world
         .until("the administrator sees why", async || {
             let plugin = world.plugin().await;
-            plugin["program"]["problem"].as_str().map(str::to_owned)
+            let problem = plugin["program"]["problem"].as_str()?;
+            problem.contains("no such library").then_some(())
         })
         .await;
-    assert!(problem.contains("no such library"), "{problem}");
     std::fs::write(&program, good).unwrap();
     world.running().await;
     assert_eq!(world.value(&key).await, Some(0));

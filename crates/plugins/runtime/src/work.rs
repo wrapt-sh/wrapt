@@ -68,6 +68,12 @@ pub(crate) async fn run(
     gate: Gate,
     stop: CancellationToken,
 ) {
+    // A program starts paused, and gets its rights on jobs and events before it is let go.
+    let mut mode = gate.changes();
+    tokio::select! {
+        () = stop.cancelled() => return,
+        first = mode.wait_for(|mode| *mode != Mode::Paused) => if first.is_err() { return },
+    }
     let cx = |label: &str| Ctx::system(label, host.clock.clone());
     let mut tasks = JoinSet::new();
     let job_wakes = JobWakes::new();
@@ -126,7 +132,6 @@ pub(crate) async fn run(
         });
     }
     // What waited while the plugin was paused or off starts at once.
-    let mut mode = gate.changes();
     tasks.spawn(async move {
         loop {
             tokio::select! {

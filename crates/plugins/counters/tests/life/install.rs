@@ -4,7 +4,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use wrapt_identity::{CreatePat, FIXTURE_PEOPLE};
 
-use crate::world::{ID, MARKET, Version, Who, World};
+use crate::world::{ID, MARKET, Version, Who, World, new_project};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn it_is_installed_after_approval_and_everything_it_brings_works() {
@@ -94,24 +94,20 @@ async fn it_is_installed_after_approval_and_everything_it_brings_works() {
 
     // The event it publishes.
     let events: i64 = world
-        .one("SELECT count(*) FROM events.outbox WHERE event_type = 'counters.counter.changed'")
+        .one("SELECT count(*) FROM events.outbox WHERE type = 'counters.counter.changed'")
         .await;
     assert_eq!(events, 2);
 
     // The event it reads: a new project gets a counter.
-    let project = world
-        .post(
-            "/projects",
-            json!({"slug": "acme", "name": "Acme", "currency": "EUR"}),
-        )
-        .await;
+    let project = new_project(&world, 1).await;
     world
         .until("the project's counter", async || {
-            let all = world.get("/counters").await;
-            all["items"]
-                .as_array()?
-                .iter()
-                .any(|c| c["project_id"] == project["id"] && c["name"] == "Count of acme")
+            world
+                .is(&format!(
+                    "SELECT EXISTS (SELECT 1 FROM counters.counter \
+                     WHERE project_id = '{project}' AND name = 'Count of project-1')"
+                ))
+                .await
                 .then_some(())
         })
         .await;
@@ -212,7 +208,7 @@ async fn switched_off_it_answers_nothing_and_does_its_upkeep() {
     .execute(world.test.admin())
     .await
     .unwrap();
-    sqlx::query("UPDATE jobs.schedule SET next_fire_at = now() WHERE kind = 'counters.tidy'")
+    sqlx::query("UPDATE jobs.schedule SET next_run_at = now() WHERE kind = 'counters.tidy'")
         .execute(world.test.admin())
         .await
         .unwrap();

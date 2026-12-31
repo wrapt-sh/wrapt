@@ -319,7 +319,7 @@ impl Plugins {
                 .versions
                 .iter()
                 .find(|v| v.version.to_string() == version)
-                && v.sha256 != sha256
+                && !crate::install::pins(v, &sha256)
             {
                 return Err(refusal(&Refusal::VersionRepublished(format!(
                     "{plugin} {version}"

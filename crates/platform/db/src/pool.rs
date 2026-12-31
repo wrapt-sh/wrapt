@@ -318,6 +318,12 @@ impl Db {
         }
     }
 
+    /// Whether this is such a copy, which reads no table of the platform itself.
+    #[must_use]
+    pub const fn has_one_role(&self) -> bool {
+        self.only_role.is_some()
+    }
+
     pub(crate) fn role_for<'a>(&'a self, schema: &'a Schema) -> &'a Schema {
         self.only_role.as_ref().unwrap_or(schema)
     }

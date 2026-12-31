@@ -11,6 +11,14 @@ pub const CORE: &str = "/_core/v0";
 /// The major version of the contract in the two paths above.
 pub const PROTOCOL: u32 = 0;
 
+/// On the answer of a public route: the ids of the records its body tells about, with commas
+/// between them. Wrapt gives the same answer again to a repeated request only while the caller may
+/// still read them.
+pub const RECORDS: &str = "x-wrapt-records";
+/// On the answer of a public route: Wrapt must not keep the body, because it holds a secret that is
+/// shown once.
+pub const SHOWN_ONCE: &str = "x-wrapt-shown-once";
+
 /// Everything a plugin registers, as it answers `describe`. Wrapt keeps the last answer, so it
 /// knows this while the program is not running.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

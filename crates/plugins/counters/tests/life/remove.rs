@@ -216,11 +216,15 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         ),
         (
             "the login",
-            "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'wrapt_p_%_counters'",
+            "SELECT count(*) FROM pg_roles WHERE rolname = 'wrapt_p_' || \
+             left(encode(sha256(convert_to(current_database() || ':counters', 'UTF8')), 'hex'), 8) \
+             || '_counters'",
         ),
         (
-            "the owner",
-            "SELECT count(*) FROM pg_roles WHERE rolname = 'harness_counters'",
+            "the owner, unless another database has the plugin too",
+            "SELECT count(*) FROM pg_roles r WHERE rolname = 'harness_counters' AND NOT EXISTS (\
+               SELECT 1 FROM pg_shdepend d WHERE d.refobjid = r.oid AND d.dbid NOT IN (0, \
+                 (SELECT oid FROM pg_database WHERE datname = current_database())))",
         ),
         (
             "jobs",
@@ -236,7 +240,7 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         ),
         (
             "places in the feed",
-            "SELECT count(*) FROM events.consumer_offset WHERE consumer LIKE 'counters.%'",
+            "SELECT count(*) FROM events.consumer WHERE name LIKE 'counters.%'",
         ),
         (
             "search documents",
@@ -253,12 +257,12 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         (
             "what an event says",
             "SELECT count(*) FROM events.outbox \
-             WHERE event_type LIKE 'counters.%' AND payload <> '{}'::jsonb",
+             WHERE type LIKE 'counters.%' AND payload <> '{}'::jsonb",
         ),
         (
             "what the history says",
             "SELECT count(*) FROM events.activity \
-             WHERE kind LIKE 'counters.%' AND data <> '{}'::jsonb",
+             WHERE kind LIKE 'counters.%' AND (data <> '{}'::jsonb OR summary LIKE '%Cups%')",
         ),
         (
             "links",
@@ -278,7 +282,7 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
         .await;
     assert_eq!(state, "purged");
     let events: i64 = world
-        .one("SELECT count(*) FROM events.outbox WHERE event_type LIKE 'counters.%'")
+        .one("SELECT count(*) FROM events.outbox WHERE type LIKE 'counters.%'")
         .await;
     assert!(events > 0);
     let audit_after: i64 = world.one(audit).await;

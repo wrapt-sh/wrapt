@@ -4,6 +4,9 @@
 # move a server or restore a snapshot belongs in both filters.
 [test-groups]
 move-end-to-end = { max-threads = 2 }
+# Each of these runs a server with a plugin's program; the owner role of the plugin's schema is one
+# for all databases, so they take turns.
+plugin-life = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
@@ -12,6 +15,14 @@ test-group = 'move-end-to-end'
 [[profile.ci.overrides]]
 filter = 'binary(relocation) & test(/^(after|fallback|follow|follow_no_fallback|gaps|home_left|lifecycle|matrix|moved|paired_driver|paired_follow|reconnect|reopen|restore|reverse|routes|s3|secrets|source|switch)::/)'
 test-group = 'move-end-to-end'
+
+[[profile.default.overrides]]
+filter = 'binary_id(wrapt-plugin-counters::life)'
+test-group = 'plugin-life'
+
+[[profile.ci.overrides]]
+filter = 'binary_id(wrapt-plugin-counters::life)'
+test-group = 'plugin-life'
 
 [profile.ci]
 retries = 2

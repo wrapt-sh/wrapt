@@ -15,7 +15,8 @@ use serde_json::Value;
 use wrapt_authz::{WriteDecision, agent_write_policy};
 use wrapt_core::principal::{Scope, ScopeLevel};
 use wrapt_core::{Ctx, ErrorCode};
-use wrapt_http::{ApiError, Authentication, RequestInfo};
+use wrapt_http::idempotency::OmitStoredBody;
+use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources};
 use wrapt_mcp_api::{Access, ProxyCall, ProxyResult, ProxyTool, ToolError, Toolset};
 use wrapt_plugin_link::wire::{self, PLUGIN, Period, ToolAnswer};
 use wrapt_plugin_link::{Call, Caller, LinkError, MAX_BODY};
@@ -77,6 +78,8 @@ fn passes(name: &HeaderName) -> bool {
             | "set-cookie"
             | "strict-transport-security"
             | "content-security-policy"
+            | wire::RECORDS
+            | wire::SHOWN_ONCE
     )
 }
 
@@ -218,6 +221,16 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
     })?;
     let mut response = Response::new(Body::from(answer.body));
     *response.status_mut() = answer.status;
+    if let Some(ids) = answer.headers.get(wire::RECORDS) {
+        let ids = ids.to_str().unwrap_or_default().split(',');
+        // An id that cannot be read counts as none: then the answer is not given a second time.
+        if let Ok(ids) = ids.map(str::parse).collect::<Result<Vec<uuid::Uuid>, _>>() {
+            response.extensions_mut().insert(ResponseResources(ids));
+        }
+    }
+    if answer.headers.contains_key(wire::SHOWN_ONCE) {
+        response.extensions_mut().insert(OmitStoredBody);
+    }
     for (name, value) in &answer.headers {
         if passes(name) {
             response.headers_mut().append(name.clone(), value.clone());

@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use garde::Validate;
@@ -10,7 +11,7 @@ use utoipa::ToSchema;
 use utoipa_axum::routes;
 use uuid::Uuid;
 use wrapt_core::error::HasErrorCode as _;
-use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
+use wrapt_http::{ApiError, ApiRouter, Ctx, Json, ResponseResources};
 use wrapt_mcp_api::{Access, ToolError, ToolOutput, ToolSpec, Toolset};
 
 use crate::counters::{Counter, Counters};
@@ -60,9 +61,11 @@ async fn create(
     State(counters): State<Counters>,
     cx: Ctx,
     Json(new): Json<NewCounter>,
-) -> Result<(StatusCode, Json<Counter>), ApiError> {
-    let counter = counters.create(&cx, &new.name, new.project_id).await?;
-    Ok((StatusCode::CREATED, Json(counter)))
+) -> Result<(StatusCode, Extension<ResponseResources>, Json<Counter>), ApiError> {
+    let (id, counter) = counters.create(&cx, &new.name, new.project_id).await?;
+    // The same request a second time gets this answer again, if the caller may still read it.
+    let about = Extension(ResponseResources(vec![id]));
+    Ok((StatusCode::CREATED, about, Json(counter)))
 }
 
 /// Adds to a counter, a moment later.

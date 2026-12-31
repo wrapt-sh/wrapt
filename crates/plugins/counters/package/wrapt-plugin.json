@@ -7,7 +7,8 @@
     "tier": "process",
     "license": "Apache-2.0",
     "repository": "https://git.example/wrapt-plugins/counters",
-    "description": "Counts things. The example of a plugin that is a program of its own."
+    "description": "Counts things. The example of a plugin that is a program of its own.",
+    "removable": true
   },
   "compat": { "wrapt": ">=0.1, <2", "plugin_api": "1" },
   "process": {

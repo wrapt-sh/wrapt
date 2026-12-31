@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, Connection as _, PgConnection};
 use tempfile::TempDir;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 use wrapt_app::config::AppConfig;
 use wrapt_app::{App, Overrides, ProcessRole, build_with};
 use wrapt_config::Loader;
@@ -257,16 +258,12 @@ impl World {
             people: Default::default(),
         };
         for who in [Who::Maya, Who::Tom] {
-            let session = server
-                .app
-                .platform
-                .identity
-                .start_session(StartSession::new(
-                    FIXTURE_PEOPLE[who as usize].id,
-                    SignInMethod::Password,
-                ))
-                .await
-                .unwrap();
+            let platform = &server.app.platform;
+            let mut start =
+                StartSession::new(FIXTURE_PEOPLE[who as usize].id, SignInMethod::Password);
+            // Signed in just now, as privacy work asks for.
+            start.auth_time = Some(platform.clock.now());
+            let session = platform.identity.start_session(start).await.unwrap();
             server.people[who as usize].cookie =
                 session.set_cookie.split(';').next().unwrap().to_owned();
             let me = self
@@ -628,4 +625,58 @@ impl World {
             .await
             .unwrap()
     }
+}
+
+/// A project and its event, as the projects service writes them. While projects are not kept
+/// apart the service itself makes only one.
+pub(crate) async fn new_project(world: &World, n: u32) -> Uuid {
+    let id = Uuid::now_v7();
+    project(world, n, id).await;
+    announce(world, n, id).await;
+    id
+}
+
+/// A project without its event.
+pub(crate) async fn project(world: &World, n: u32, id: Uuid) {
+    sqlx::query(
+        "INSERT INTO projects.project (id, slug, name, currency) VALUES ($1, $2, $2, 'EUR')",
+    )
+    .bind(id)
+    .bind(format!("project-{n}"))
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+}
+
+/// The event of a project.
+pub(crate) async fn announce(world: &World, n: u32, id: Uuid) {
+    let cx = wrapt_core::Ctx::system("test", world.app().platform.clock.clone());
+    let mut tx = wrapt_db::Tx::begin(
+        &world.app().platform.db,
+        wrapt_db::Schema::new("projects"),
+        &cx,
+    )
+    .await
+    .unwrap();
+    let slug = format!("project-{n}");
+    let subject = wrapt_events::Subject {
+        reference: format!("projects:{id}").parse().unwrap(),
+        id,
+        version: None,
+    };
+    let event = wrapt_events::EventDraft::new(
+        "projects.project.created",
+        subject,
+        &json!({"project_id": id, "slug": slug, "currency": "EUR"}),
+        wrapt_events::AclSnapshot::org(),
+    )
+    .unwrap();
+    world
+        .app()
+        .platform
+        .events
+        .emit(&mut tx, event)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }

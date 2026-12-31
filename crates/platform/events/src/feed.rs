@@ -312,7 +312,10 @@ async fn listen_once(
         listener.listen(CHANNEL).await?;
     }
     // After LISTEN: anything published from here on notifies us; anything before is in the head.
-    if let Some(head) = head(db, cx).await? {
+    // A plugin may not read the feed: its consumers learn the head from their own first step.
+    if !db.has_one_role()
+        && let Some(head) = head(db, cx).await?
+    {
         wakes.raise_head(head);
     }
     if typed {

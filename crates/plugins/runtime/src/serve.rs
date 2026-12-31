@@ -16,7 +16,8 @@ use tower::ServiceExt as _;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
 use wrapt_events::{Events, EventsError};
-use wrapt_http::{Authentication, HttpApp};
+use wrapt_http::idempotency::OmitStoredBody;
+use wrapt_http::{Authentication, HttpApp, ResponseResources};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
 use wrapt_plugin_link::wire::{self, Describe, Health, Retried, RetryEvent, ToolAnswer};
@@ -380,7 +381,25 @@ async fn public(State(plugin): Plugin, who: Option<CallerOf>, mut request: Reque
     };
     request.extensions_mut().insert(authentication);
     match plugin.public.clone().oneshot(request).await {
-        Ok(response) => response,
+        Ok(response) => for_repeats(response),
         Err(never) => match never {},
     }
+}
+
+/// Tells Wrapt what a handler said about a repeat of its request.
+fn for_repeats(mut response: Response) -> Response {
+    if let Some(ResponseResources(ids)) = response.extensions().get()
+        && !ids.is_empty()
+    {
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        if let Ok(ids) = HeaderValue::from_str(&ids.join(",")) {
+            response.headers_mut().insert(wire::RECORDS, ids);
+        }
+    }
+    if response.extensions().get::<OmitStoredBody>().is_some() {
+        response
+            .headers_mut()
+            .insert(wire::SHOWN_ONCE, HeaderValue::from_static("true"));
+    }
+    response
 }
