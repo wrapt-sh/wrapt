@@ -220,3 +220,41 @@ async fn an_upload_authorized_before_the_owner_is_removed_is_refused_and_leaves_
         .unwrap();
     assert_eq!(left, 0, "no object under the removed owner");
 }
+
+/// The other half of `fence_set`: a purge of the owner's module waits for a file that is being
+/// saved, and from then on no file is taken, whatever the module's policy says.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_purge_waits_for_an_upload_in_flight_and_later_uploads_are_refused() {
+    let w = World::memory().await;
+    let page = w.env.org_owner(Mod::Notes).await;
+    let gate = w.notes.pause_uploads();
+    let (svc, cx) = (w.svc.clone(), w.cx(ALICE));
+    let req = register(&page, "a.bin", "application/octet-stream", 60);
+    let upload = tokio::spawn(async move { svc.register_upload(&cx, req).await });
+    gate.reached().await;
+    let admin = w.env.test.admin().clone();
+    let purge = tokio::spawn(async move {
+        sqlx::query("SELECT wrapt_api_v1.fence_set('notes')")
+            .execute(&admin)
+            .await
+            .unwrap();
+        let there: i64 = sqlx::query_scalar("SELECT count(*) FROM files.object")
+            .fetch_one(&admin)
+            .await
+            .unwrap();
+        there
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!purge.is_finished(), "the purge waits for the upload");
+    gate.release();
+    upload.await.unwrap().unwrap();
+    assert_eq!(purge.await.unwrap(), 1, "and finds the file it saved");
+
+    let late = register(&page, "b.bin", "application/octet-stream", 60);
+    let refused = w.svc.register_upload(&w.cx(ALICE), late).await;
+    assert_eq!(refused.unwrap_err(), FilesError::Forbidden);
+    // Another module takes files as before.
+    let task = w.task().await;
+    let other = register(&task, "c.bin", "application/octet-stream", 60);
+    w.svc.register_upload(&w.cx(ALICE), other).await.unwrap();
+}

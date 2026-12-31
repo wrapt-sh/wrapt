@@ -149,24 +149,6 @@ where
     }
 }
 
-/// The advisory lock the attachment policy holds (shared) for a file operation's transaction and
-/// the purge takes (exclusive) before it sets the fence. Files runs in its own role, which cannot
-/// read the fence row, so the lock stands in for `FOR SHARE` there.
-const UPLOAD_LOCK: &str = "tasks.purge_fence.uploads";
-
-/// Takes the shared upload lock in the caller's transaction (a Files transaction, through the
-/// attachment policy); it lasts until that transaction ends.
-///
-/// # Errors
-/// A database failure.
-pub(crate) async fn hold_uploads(tx: &mut Tx) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
-        .bind(UPLOAD_LOCK)
-        .execute(&mut **tx)
-        .await?;
-    Ok(())
-}
-
 /// Whether the fence is set, in a short read transaction of its own.
 ///
 /// # Errors
@@ -188,9 +170,10 @@ pub(crate) async fn is_set_now(db: &Db, cx: &Ctx) -> Result<bool, Failure> {
 /// [`Failure`] when the store does not answer.
 pub(crate) async fn set(deps: &TasksDeps, cx: &Ctx) -> Result<(), Failure> {
     let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await?;
-    // Waits for the file operations in flight (see `hold_uploads`).
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(UPLOAD_LOCK)
+    // Waits for the files that are being saved, and refuses new ones from here on: Files takes
+    // the other side of this lock (`guard_shared`) and cannot read the row below.
+    sqlx::query("SELECT wrapt_api_v1.fence_set($1)")
+        .bind(wrapt_tasks_api::MODULE)
         .execute(&mut *tx)
         .await?;
     sqlx::query(
@@ -222,20 +205,7 @@ pub async fn clear_purge_fence(
     deps: &TasksDeps,
     cx: &Ctx,
 ) -> Result<(), wrapt_tasks_api::TasksError> {
-    let unavailable = |_: DbError| wrapt_tasks_api::TasksError::Unavailable;
-    let unavailable_sql = |_: sqlx::Error| wrapt_tasks_api::TasksError::Unavailable;
-    let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await.map_err(unavailable)?;
-    let cleared = sqlx::query("UPDATE tasks.purge_fence SET purging_since = NULL WHERE id")
-        .execute(&mut *tx)
-        .await
-        .map_err(unavailable_sql)?
-        .rows_affected()
-        > 0;
-    if cleared {
-        restore_catalog(&mut tx).await.map_err(unavailable_sql)?;
-    }
-    tx.commit().await.map_err(unavailable)?;
-    Ok(())
+    clear(deps, cx, None).await
 }
 
 /// [`clear_purge_fence`] for an enable that started at `started`: clears the fence only when it
@@ -249,12 +219,27 @@ pub async fn clear_purge_fence_before(
     cx: &Ctx,
     started: wrapt_core::Timestamp,
 ) -> Result<(), wrapt_tasks_api::TasksError> {
+    clear(deps, cx, Some(started)).await
+}
+
+async fn clear(
+    deps: &TasksDeps,
+    cx: &Ctx,
+    started: Option<wrapt_core::Timestamp>,
+) -> Result<(), wrapt_tasks_api::TasksError> {
     let unavailable = |_: DbError| wrapt_tasks_api::TasksError::Unavailable;
     let unavailable_sql = |_: sqlx::Error| wrapt_tasks_api::TasksError::Unavailable;
     let mut tx = Tx::begin(&deps.db, SCHEMA, cx).await.map_err(unavailable)?;
+    // In the order of `set`: Files' fence, then the own one.
+    sqlx::query("SELECT wrapt_api_v1.fence_clear($1, COALESCE($2, 'infinity'))")
+        .bind(wrapt_tasks_api::MODULE)
+        .bind(started)
+        .execute(&mut *tx)
+        .await
+        .map_err(unavailable_sql)?;
     let cleared = sqlx::query(
         "UPDATE tasks.purge_fence SET purging_since = NULL \
-         WHERE id AND (purging_since IS NULL OR purging_since < $1)",
+         WHERE id AND (purging_since IS NULL OR $1::timestamptz IS NULL OR purging_since < $1)",
     )
     .bind(started)
     .execute(&mut *tx)
