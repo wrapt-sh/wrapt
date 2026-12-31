@@ -5,9 +5,15 @@
 # from dev/console/relay.sh.
 #
 #   wrapt-install.sh --runner [--server URL [--pairing-token-file FILE]]
-#       (--sandbox-url URL --sandbox-sha256 HEX | --sandbox-binary PATH)
-#       --thread-image REF@sha256:DIGEST [--kind docker] [--pair-port 8097]
+#       (--release VERSION | --sandbox-url URL --sandbox-sha256 HEX | --sandbox-binary PATH)
+#       --thread-image REF@sha256:DIGEST [--without-claude] [--kind docker] [--pair-port 8097]
 #       [--forward-ip 10.209.255.1] [--ports 8081,8091]
+#
+#       --release takes wrapt-sandbox for this machine's processor from that release of Wrapt and
+#       compares it with the release's SHA256SUMS (WRAPT_INSTALL_BASE_URL: another address with the
+#       same files). The thread image holds no software that only its maker may pass on: after the
+#       download its own step (add-layers.sh) fetches the agents from their makers onto this machine.
+#       --without-claude leaves out Claude Code and the Claude Agent SDK.
 #
 #   wrapt-install.sh --runner --wait-for-wrapt --pairing-token-file FILE --wrapt-key 'ssh-ed25519 ...'
 #       (the same sandbox and image options)
@@ -54,8 +60,9 @@ OCTET='(0|[1-9][0-9]{0,2})'
 usage() {
     cat >&2 <<'USAGE'
 usage: wrapt-install.sh --runner [--server URL [--pairing-token-file FILE]]
-         (--sandbox-url URL --sandbox-sha256 HEX | --sandbox-binary PATH)
-         --thread-image REF@sha256:DIGEST [--kind docker|lima] [--pair-port PORT]
+         (--release VERSION | --sandbox-url URL --sandbox-sha256 HEX | --sandbox-binary PATH)
+         --thread-image REF@sha256:DIGEST [--without-claude]
+         [--kind docker|lima] [--pair-port PORT]
          [--forward-ip IP] [--ports 8081,8091]
          [--home [--server-image-repository REPO] [--web-image-repository REPO]]
        wrapt-install.sh --runner --wait-for-wrapt --pairing-token-file FILE
@@ -69,10 +76,12 @@ SERVER=''
 TOKEN_FILE=''
 WAIT=false
 WRAPT_KEY=''
+RELEASE=''
 SANDBOX_URL=''
 SANDBOX_SHA=''
 SANDBOX_BIN=''
 IMAGE=''
+WITHOUT_CLAUDE=false
 KIND=docker
 PAIR_PORT=8097
 FORWARD_IP=10.209.255.1
@@ -95,10 +104,12 @@ while [ "$#" -gt 0 ]; do
         --pairing-token-file) need_value "$@"; TOKEN_FILE=$2; shift 2 ;;
         --wait-for-wrapt) WAIT=true; shift ;;
         --wrapt-key) need_value "$@"; WRAPT_KEY=$2; shift 2 ;;
+        --release) need_value "$@"; RELEASE=$2; shift 2 ;;
         --sandbox-url) need_value "$@"; SANDBOX_URL=$2; shift 2 ;;
         --sandbox-sha256) need_value "$@"; SANDBOX_SHA=$2; shift 2 ;;
         --sandbox-binary) need_value "$@"; SANDBOX_BIN=$2; shift 2 ;;
         --thread-image) need_value "$@"; IMAGE=$2; shift 2 ;;
+        --without-claude) WITHOUT_CLAUDE=true; shift ;;
         --kind) need_value "$@"; KIND=$2; shift 2 ;;
         --pair-port) need_value "$@"; PAIR_PORT=$2; shift 2 ;;
         --forward-ip) need_value "$@"; FORWARD_IP=$2; shift 2 ;;
@@ -194,7 +205,10 @@ if [ "$WAIT" = true ]; then
 elif [ -n "$WRAPT_KEY" ]; then
     die '--wrapt-key only works with --wait-for-wrapt'
 fi
-if [ -n "$SANDBOX_BIN" ]; then
+if [ -n "$RELEASE" ]; then
+    if [ -n "$SANDBOX_URL" ] || [ -n "$SANDBOX_BIN" ]; then die 'give --release or the program itself (--sandbox-url, --sandbox-binary), not both'; fi
+    [[ $RELEASE =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die '--release must be a version such as 0.1.0'
+elif [ -n "$SANDBOX_BIN" ]; then
     [ -z "$SANDBOX_URL" ] || die 'give --sandbox-binary or --sandbox-url, not both'
     [ -f "$SANDBOX_BIN" ] || die "--sandbox-binary $SANDBOX_BIN is not a file"
 elif [ -n "$SANDBOX_URL" ]; then
@@ -202,7 +216,7 @@ elif [ -n "$SANDBOX_URL" ]; then
     [[ $SANDBOX_SHA =~ ^[0-9a-fA-F]{64}$ ]] || die '--sandbox-sha256 must be 64 hex digits'
     [[ $SANDBOX_URL =~ ^https?://[^[:space:]]+$ ]] || die '--sandbox-url must be an http(s) URL'
 else
-    die 'give --sandbox-url with --sandbox-sha256, or --sandbox-binary'
+    die 'give --release, or --sandbox-url with --sandbox-sha256, or --sandbox-binary'
 fi
 [ -n "$IMAGE" ] || die '--thread-image REF@sha256:DIGEST is required'
 [[ $IMAGE =~ ^[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}$ ]] || die '--thread-image must be pinned by digest (REF@sha256:<64 hex digits>)'
@@ -429,6 +443,7 @@ fetch_binary() {
     local tmp got
     if [ -n "$SANDBOX_BIN" ]; then BINARY_SRC=$SANDBOX_BIN; return 0; fi
     command -v curl >/dev/null 2>&1 || die 'curl is required to download wrapt-sandbox'
+    if [ -n "$RELEASE" ]; then fetch_release; return 0; fi
     tmp=$(mktemp)
     TMPFILES+=("$tmp")
     curl -fsSL "$SANDBOX_URL" -o "$tmp"
@@ -436,6 +451,27 @@ fetch_binary() {
     got=$(printf '%s' "${got%% *}" | tr 'A-F' 'a-f')
     [ "$got" = "$(printf '%s' "$SANDBOX_SHA" | tr 'A-F' 'a-f')" ] || die "the downloaded wrapt-sandbox does not match --sandbox-sha256 (got $got); nothing was installed"
     BINARY_SRC=$tmp
+}
+
+# The archive of this processor from the release, compared with the release's list of checksums.
+fetch_release() {
+    local base name target dir want got
+    case $ARCH in
+        amd64) target=x86_64-unknown-linux-gnu ;;
+        arm64) target=aarch64-unknown-linux-gnu ;;
+    esac
+    name=wrapt-sandbox-$RELEASE-$target
+    base=${WRAPT_INSTALL_BASE_URL:-https://github.com/wrapt-sh/wrapt/releases/download/v$RELEASE}
+    dir=$(mktemp -d)
+    TMPFILES+=("$dir")
+    curl -fsSL --retry 2 "$base/SHA256SUMS" -o "$dir/SHA256SUMS" || die "could not download $base/SHA256SUMS; nothing was installed"
+    want=$(awk -v n="$name.tar.gz" '{ sub(/^\*/, "", $2) } $2 == n { print $1; exit }' "$dir/SHA256SUMS")
+    [ -n "$want" ] || die "Wrapt $RELEASE has no wrapt-sandbox for this computer ($target); nothing was installed"
+    curl -fsSL --retry 2 "$base/$name.tar.gz" -o "$dir/$name.tar.gz" || die "could not download $base/$name.tar.gz; nothing was installed"
+    got=$(sha256sum "$dir/$name.tar.gz")
+    [ "${got%% *}" = "$want" ] || die "the downloaded $name.tar.gz does not match the checksum of the release; nothing was installed"
+    tar -xzf "$dir/$name.tar.gz" -C "$dir" "$name/wrapt-sandbox"
+    BINARY_SRC=$dir/$name/wrapt-sandbox
 }
 
 install_binary() {
@@ -494,12 +530,30 @@ UNIT
     systemctl enable --now wrapt-home.path
 }
 
+# ---- the agents ----
+# The image brings the step that adds them, because only their makers may pass some of them on. It
+# runs here, on the host, and builds on the downloaded image. Whatever goes wrong, the downloaded
+# image stays in use: threads run, with fewer agents.
+AGENTS_NOTE=''
+add_agents() {
+    local step args=(--from "$IMAGE" --tag wrapt-thread:stable)
+    [ "$WITHOUT_CLAUDE" != true ] || args+=(--without-claude)
+    step=$(mktemp)
+    TMPFILES+=("$step")
+    if ! docker run --rm --network none --entrypoint cat "$IMAGE" /usr/local/lib/wrapt/add-layers.sh > "$step" 2>/dev/null; then
+        AGENTS_NOTE='This image has no step that adds agents. Threads use what is in it.'
+    elif ! bash "$step" "${args[@]}"; then
+        AGENTS_NOTE='The other agents could not be added (the reason is above). Only Codex works on this runner until then. To try again, run the same command again.'
+    fi
+}
+
 # ---- thread image and console relay, as relay.sh does ----
 start_plane() {
     local config
     docker pull "$IMAGE"
     # The Docker provider resolves {image_repository}:{channel}; canary stays unset.
     docker tag "$IMAGE" wrapt-thread:stable
+    add_agents
     docker network inspect "$PLANE_NET" >/dev/null 2>&1 || docker network create \
         --label harness.managed=true --label harness.kind=plane \
         --opt "com.docker.network.bridge.name=$PLANE_BRIDGE" "$PLANE_NET"
@@ -634,7 +688,7 @@ show_status() {
 
 # ---- main ----
 TMPFILES=()
-cleanup() { [ "${#TMPFILES[@]}" -eq 0 ] || rm -f "${TMPFILES[@]}"; }
+cleanup() { [ "${#TMPFILES[@]}" -eq 0 ] || rm -rf "${TMPFILES[@]}"; }
 trap cleanup EXIT
 
 preflight
@@ -651,4 +705,5 @@ stage_token
 stage_wrapt_key
 install_service
 show_status
+[ -z "$AGENTS_NOTE" ] || say "$AGENTS_NOTE"
 say 'done'

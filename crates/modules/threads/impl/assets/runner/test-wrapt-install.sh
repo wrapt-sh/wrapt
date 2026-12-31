@@ -35,7 +35,14 @@ fake() {
     chmod +x "$FAKES/$name"
 }
 fake apt-get
-fake docker 'case "$1 $2" in "network inspect") exit 1 ;; esac'
+# FAKE_LAYERS: what the image's own step to add the agents does (`ok`, `fail`); empty: it has none.
+fake docker 'case "$1 $2" in "network inspect") exit 1 ;; esac
+case "$*" in *"--entrypoint cat"*)
+  [ -n "${FAKE_LAYERS:-}" ] || { echo "cat: no such file" >&2; exit 1; }
+  echo "printf \"%s\\n\" \"\$*\" >> \"\$FAKE_LOGS/add-layers.log\""
+  echo "echo \"Claude Code, from Anthropic\""
+  if [ "$FAKE_LAYERS" = fail ]; then echo "exit 1"; fi ;;
+esac'
 fake nft
 fake useradd
 fake usermod
@@ -46,9 +53,10 @@ fake ufw 'if [ "$1" = status ]; then if [ "${FAKE_UFW:-}" = active ]; then echo 
 fake id 'exit 1'
 fake dpkg-query 'exit 1'
 fake gpg 'echo "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:"'
-fake uname 'echo x86_64'
+fake uname 'echo "${FAKE_MACHINE:-x86_64}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
 fake curl 'out=""; prev=""; for a in "$@"; do if [ "$prev" = -o ]; then out=$a; fi; prev=$a; done
+for a in "$@"; do case $a in "${FAKE_RELEASES:-none}"/*) exec cp "$FAKE_RELEASE_FILES/${a#"$FAKE_RELEASES"/}" "$out" ;; */releases/download/*) exit 22 ;; esac; done
 case "$*" in *sandbox*) printf "%s\n" SANDBOXBIN > "$out" ;; *) echo key > "$out" ;; esac'
 fake systemctl 'case "$*" in
   "enable --now wrapt-runner.service") touch "$WRAPT_INSTALL_TEST_ROOT/var/lib/wrapt-runner/machine_key.pub" ;;
@@ -74,6 +82,26 @@ Pairing code: ABCDE-FGHJK
 Fingerprint: SHA256:aaaa bbbb cccc dddd
 STATUS
 
+# The files of a release, as `cargo xtask dist` lays them out: one archive for each processor, each
+# with one folder, and one list of checksums.
+RELEASES=https://github.com/wrapt-sh/wrapt/releases/download/v9.8.7-rc.1
+RELEASE_FILES=$TMP/release
+make_release() {
+    local target name
+    rm -rf "$RELEASE_FILES"
+    mkdir -p "$RELEASE_FILES"
+    : > "$RELEASE_FILES/SHA256SUMS"
+    for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+        name=wrapt-sandbox-9.8.7-rc.1-$target
+        mkdir -p "$TMP/pack/$name"
+        echo "program for $target" > "$TMP/pack/$name/wrapt-sandbox"
+        echo licence > "$TMP/pack/$name/LICENSE"
+        tar -czf "$RELEASE_FILES/$name.tar.gz" -C "$TMP/pack" "$name"
+        printf '%s  %s\n' "$(sha_of < "$RELEASE_FILES/$name.tar.gz" | cut -d' ' -f1)" "$name.tar.gz" >> "$RELEASE_FILES/SHA256SUMS"
+    done
+}
+make_release
+
 # run_installer NAME ARGS... : fresh root; sets ROOT, LOGS, OUT, RC
 run_installer() {
     local name=$1
@@ -90,6 +118,8 @@ run_installer() {
     set +e
     ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
     set -e
@@ -239,6 +269,55 @@ run_installer local --runner --sandbox-binary "$TMP/localbin" --thread-image "$I
 [ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail '--sandbox-binary failed'; }
 [ "$(cat "$ROOT/usr/local/bin/wrapt-sandbox")" = LOCALBIN ] || fail 'local binary content'
 ok 'installs a --sandbox-binary'
+
+# --- the program from a release: --release VERSION ---
+RELEASE=(--runner --release 9.8.7-rc.1 --thread-image "$IMAGE")
+for machine in x86_64 aarch64; do
+    FAKE_MACHINE=$machine run_installer "release-$machine" "${RELEASE[@]}"
+    [ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail "--release on $machine failed"; }
+    [ "$(cat "$ROOT/usr/local/bin/wrapt-sandbox")" = "program for $machine-unknown-linux-gnu" ] || fail "--release on $machine installed another program"
+done
+ok '--release installs the program of this processor'
+
+BASE_URL=https://mirror.example/files FAKE_RELEASES=https://mirror.example/files run_installer release-mirror "${RELEASE[@]}"
+[ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail '--release from another address failed'; }
+ok '--release reads WRAPT_INSTALL_BASE_URL'
+
+expect_refused 'refuses --release with --sandbox-url' 'not both' "${BASE[@]}" --release 9.8.7-rc.1
+expect_refused 'refuses --release with --sandbox-binary' 'not both' "${RELEASE[@]}" --sandbox-binary "$TMP/localbin"
+for bad in latest v1.2.3 1.2 '1.2.3/../x' '1.2.3 4'; do
+    expect_refused "refuses the release '$bad'" '--release must be a version' --runner --release "$bad" --thread-image "$IMAGE"
+done
+expect_refused 'a release that is not there says so' 'could not download' --runner --release 1.2.3 --thread-image "$IMAGE"
+echo changed >> "$RELEASE_FILES/wrapt-sandbox-9.8.7-rc.1-x86_64-unknown-linux-gnu.tar.gz"
+expect_refused 'refuses an archive with another checksum' 'does not match' "${RELEASE[@]}"
+[ ! -e "$ROOT/usr/local/bin/wrapt-sandbox" ] || fail 'a program with another checksum was installed'
+grep -v x86_64 "$RELEASE_FILES/SHA256SUMS" > "$TMP/sums"
+mv "$TMP/sums" "$RELEASE_FILES/SHA256SUMS"
+expect_refused 'a release without a program for this processor says so' 'no wrapt-sandbox for this computer' "${RELEASE[@]}"
+make_release
+
+# --- the agents: the image's own step adds them on this machine ---
+FAKE_LAYERS=ok run_installer layers "${BASE[@]}"
+[ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail 'the run with the agents failed'; }
+contains "$LOGS/docker.log" "run --rm --network none --entrypoint cat $IMAGE /usr/local/lib/wrapt/add-layers.sh" 'the step comes out of the downloaded image'
+[ "$(cat "$LOGS/add-layers.log")" = "--from $IMAGE --tag wrapt-thread:stable" ] || fail 'the call of add-layers.sh'
+contains "$OUT" 'Claude Code, from Anthropic' 'the person sees what is downloaded'
+lacks "$OUT" 'Only Codex' 'nothing is missing'
+ok 'adds the agents with the step of the image'
+FAKE_LAYERS=ok run_installer layers-without "${BASE[@]}" --without-claude
+[ "$(cat "$LOGS/add-layers.log")" = "--from $IMAGE --tag wrapt-thread:stable --without-claude" ] || fail 'the call without Claude'
+ok '--without-claude reaches the step of the image'
+FAKE_LAYERS=fail run_installer layers-fail "${BASE[@]}"
+[ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail 'agents that could not be added stopped the installation'; }
+contains "$OUT" 'Only Codex works on this runner until then' 'the person learns what is missing'
+contains "$LOGS/docker.log" "tag $IMAGE wrapt-thread:stable" 'the downloaded image stays in use'
+[ -e "$ROOT/etc/systemd/system/wrapt-runner.service" ] || fail 'no runner after a failed step'
+ok 'a failed step leaves the downloaded image, says so and goes on'
+run_installer layers-none "${BASE[@]}"
+[ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail 'an image without the step stopped the installation'; }
+contains "$OUT" 'This image has no step that adds agents' 'an image without the step'
+ok 'an image without the step is used as it is'
 
 # --- D12: the remote host moves to the link ---
 # ufw active: the runner port is allowed inbound, with the comment.
