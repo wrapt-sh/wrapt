@@ -5,8 +5,11 @@
 //! The purge safeguards ask the privacy service; a plugin without a purge handler is refused
 //! (`plugin_purge_unsupported`) until its module registers one.
 
+#[cfg(feature = "bundled-plugins")]
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
+#[cfg(feature = "bundled-plugins")]
+use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use wrapt_core::Ctx;
@@ -131,6 +134,7 @@ pub fn first_party_catalog() -> PluginCatalog {
 
 /// What each first-party plugin adds to the Directory (`provides.directory`), by plugin id; a
 /// plugin that adds nothing is left out.
+#[cfg(feature = "bundled-plugins")]
 pub(crate) fn first_party_directory()
 -> &'static BTreeMap<String, wrapt_plugin_sdk::directory::ProvidesDirectory> {
     static DECLARED: LazyLock<BTreeMap<String, wrapt_plugin_sdk::directory::ProvidesDirectory>> =
@@ -335,8 +339,12 @@ impl PurgeSafeguards for PrivacySafeguards {
                 task_module: wrapt_directory_api::MODULE,
                 entities: &asserted,
             });
+        // Nothing of ours keeps records of a plugin besides its own handler.
         #[cfg(not(feature = "bundled-plugins"))]
-        let asserted = None;
+        let asserted = {
+            let _ = cx;
+            None
+        };
         let Ok(pressure) = self
             .privacy
             .data_pressure_scoped(&modules, &owned, asserted)

@@ -233,6 +233,7 @@ pub(crate) fn register_plugins(app: &mut AppBuilder) {
 }
 
 /// Collects what the plugins of this build add to the shell, in registration order.
+#[cfg_attr(not(feature = "bundled-plugins"), allow(unused_variables))]
 pub(crate) fn shell_parts(parts: &mut ShellParts, lates: &Lates) {
     // tasks
     #[cfg(feature = "bundled-plugins")]

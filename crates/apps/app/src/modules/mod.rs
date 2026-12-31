@@ -73,6 +73,8 @@ pub mod product;
 #[cfg(feature = "bundled-plugins")]
 pub mod revenue;
 pub(crate) mod shell;
+// The seam is the core's; only plugins call it, and a build without ours has none that does.
+#[cfg_attr(not(feature = "bundled-plugins"), allow(dead_code))]
 pub(crate) mod shell_parts;
 #[cfg(feature = "bundled-plugins")]
 pub mod tasks;

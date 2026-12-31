@@ -457,7 +457,7 @@ fn internal_router(app: &App) -> Router {
         .iter()
         .fold(base, |all, (origin, factory)| {
             let routes = factory(&app.platform);
-            all.merge(if origin == wrapt_analytics_api::MODULE {
+            all.merge(if origin == "analytics" {
                 routes
             } else {
                 app.platform.plugin_gate.guard_router(routes, origin)

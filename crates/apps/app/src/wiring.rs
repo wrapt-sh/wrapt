@@ -231,8 +231,10 @@ pub struct Platform {
     /// `[revenue]`: the Revenue module's static configuration.
     pub revenue: RevenueConfig,
     /// The analytics archive reader (plan DT3 D3), when a files store is available.
+    #[cfg(feature = "bundled-plugins")]
     pub analytics_archive: Option<Arc<dyn wrapt_analytics::ArchiveReader>>,
     /// Whether this server receives visits, known once it serves (ADR-0133).
+    #[cfg(feature = "bundled-plugins")]
     pub collector: crate::collector::StatusCell,
     /// `[threads]` and `[runners]`: the Threads module's static configuration (the seat key is a
     /// `Secret`; `[runners]` is read only from the server's file, nothing writes it). One `Arc`
@@ -249,12 +251,15 @@ pub struct Platform {
     /// pays); the Threads adapter fills it when it builds its routes (OV5d).
     pub threads_late: wrapt_threads::LateThreads,
     /// Meetings' handle to the shell's Inbox service (ends the calendar prompt).
+    #[cfg(feature = "bundled-plugins")]
     pub meetings_inbox: wrapt_meetings::InboxLink,
     /// Meetings' handle to the CRM's matching service and meetings feed. The CRM registers after
     /// Meetings, so the CRM adapter binds it where it builds the CRM (CC3 D6).
+    #[cfg(feature = "bundled-plugins")]
     pub meetings_crm: wrapt_meetings::CrmLink,
     /// Meetings' handle to the shell's proposal service (C8): the write tools submit through it.
     /// The shell adapter binds it where it builds the proposal service.
+    #[cfg(feature = "bundled-plugins")]
     pub meetings_proposals: wrapt_meetings::ProposalLink,
     /// The producer handle of the realtime channel streams, filled when the server's realtime
     /// layer is built; empty in the worker role. Threads publishes committed chat events and
@@ -283,18 +288,9 @@ pub struct Platform {
     pub(crate) google: Option<Arc<wrapt_integrations_google::GoogleConnector>>,
     /// The DigitalOcean connector, for [`cloud_servers`](Platform::cloud_servers).
     pub(crate) digitalocean: Option<Arc<wrapt_integrations_digitalocean::DigitalOceanConnector>>,
-    /// The Granola connector, for [`granola_notes`](Platform::granola_notes).
-    pub(crate) granola: Option<Arc<wrapt_integrations_granola::GranolaConnector>>,
-    /// The Zoom connector, for [`zoom_recordings`](Platform::zoom_recordings).
-    pub(crate) zoom: Option<Arc<wrapt_integrations_zoom::ZoomConnector>>,
-    /// The Stripe connector, for [`stripe_api`](Platform::stripe_api).
-    pub(crate) stripe: Arc<wrapt_integrations_stripe::StripeConnector>,
-    /// Where the Revenue adapter binds its `StripeEvents` (the connector forwards to it).
-    pub(crate) stripe_events: Arc<wrapt_integrations_stripe::LateStripeEvents>,
-    /// Where Campaigns binds its `AdImportDirectory` for the ad connectors (CM6a).
-    pub(crate) ad_import: wrapt_integrations_api::ads::AdImportHandle,
-    /// The ad connectors of the integrations service, read by Campaigns (CM6d).
-    pub(crate) ad_connectors: wrapt_integrations_api::ads::AdConnectorHandle,
+    /// The connectors only our own plugins read: Granola, Zoom, Stripe and the ad networks.
+    #[cfg(feature = "bundled-plugins")]
+    pub(crate) providers: services::plugin_providers::PluginProviders,
 }
 
 impl std::fmt::Debug for Platform {
@@ -968,6 +964,7 @@ async fn compose(
             None => None,
         },
     };
+    #[cfg(feature = "bundled-plugins")]
     let analytics_archive =
         Box::pin(crate::modules::analytics::archive_reader(&files, provision)).await;
     let ai = services::ai::build(
@@ -1214,7 +1211,9 @@ async fn compose(
         loops,
         analytics,
         revenue,
+        #[cfg(feature = "bundled-plugins")]
         analytics_archive,
+        #[cfg(feature = "bundled-plugins")]
         collector: crate::collector::StatusCell::default(),
         threads: Arc::new(ThreadsStatic {
             threads: *threads,
@@ -1228,8 +1227,11 @@ async fn compose(
         loops_link: wrapt_threads::LoopsLink::new(),
         inbox_link: wrapt_threads::InboxLink::new(),
         threads_late: wrapt_threads::LateThreads::new(),
+        #[cfg(feature = "bundled-plugins")]
         meetings_inbox: wrapt_meetings::InboxLink::new(),
+        #[cfg(feature = "bundled-plugins")]
         meetings_crm: wrapt_meetings::CrmLink::new(),
+        #[cfg(feature = "bundled-plugins")]
         meetings_proposals: wrapt_meetings::ProposalLink::new(),
         streams: crate::realtime::LateStreams::default(),
         tools,
@@ -1241,12 +1243,8 @@ async fn compose(
         github: built.github,
         google: built.google,
         digitalocean: built.digitalocean,
-        granola: built.granola,
-        zoom: built.zoom,
-        stripe: built.stripe,
-        stripe_events: built.stripe_events,
-        ad_import: built.ad_import,
-        ad_connectors: built.ad_connectors,
+        #[cfg(feature = "bundled-plugins")]
+        providers: built.plugins,
     };
 
     for hook in platform_hooks {

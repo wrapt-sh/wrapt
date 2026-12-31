@@ -577,7 +577,7 @@ fn build(app: &mut AppBuilder, shared: &RevenueLate) {
             }),
         );
         feed.set(super::crm::signal_feed(p));
-        p.stripe_events.bind(Arc::new(GatedStripeEvents {
+        p.providers.stripe_events.bind(Arc::new(GatedStripeEvents {
             inner: Arc::new(wrapt_revenue::RevenueStripeEvents::new(deps.clone())),
             probe: Arc::new(p.plugin_gate.clone()),
         }));

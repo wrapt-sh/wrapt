@@ -944,6 +944,7 @@ pub async fn serve_with(
         started_at,
     );
     // The collector of this installation's sites (ADR-0133), before the listener opens.
+    #[cfg(feature = "bundled-plugins")]
     let collector = Box::pin(crate::collector::start(&app.platform)).await?;
     readiness.set_ready();
     // Operator output, not a log record: the link must never reach a tracing sink.
@@ -958,7 +959,10 @@ pub async fn serve_with(
     let bound = listener.local_addr().map_err(|e| e.to_string())?;
     tracing::info!(address = %bound, with_worker, "serving");
 
+    #[cfg(feature = "bundled-plugins")]
     let public = crate::collector::front(collector.as_ref(), http_app);
+    #[cfg(not(feature = "bundled-plugins"))]
+    let public = axum::Router::new().fallback_service(http_app);
     let listener_done = CancellationToken::new();
     let done = listener_done.clone().drop_guard();
     let mut tasks = vec![Task::new(
@@ -968,6 +972,7 @@ pub async fn serve_with(
             http::serve_router(listener, public, token).await
         },
     )];
+    #[cfg(feature = "bundled-plugins")]
     if let Some(collector) = &collector {
         tasks.push(collector.task(listener_done));
     }
@@ -978,6 +983,7 @@ pub async fn serve_with(
         app.platform.plugin_gate.clone(),
         app.platform.plugins.clone(),
     ));
+    #[cfg(feature = "bundled-plugins")]
     tasks.push(crate::modules::directory::openers::task(&app.platform));
     tasks.push(crate::relocation::mode_task(app.platform.mode.clone()));
     tasks.push(crate::relocation::left_homes::task(&app.platform));

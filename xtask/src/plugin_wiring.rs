@@ -385,6 +385,12 @@ fn shell(text: &mut String, wired: &[Wired<'_>]) {
     text.push_str(
         "/// Collects what the plugins of this build add to the shell, in registration order.\n",
     );
+    if wired.iter().all(|w| !(w.core() && w.entry.shell)) {
+        let _ = writeln!(
+            text,
+            "#[cfg_attr(not(feature = \"{FEATURE}\"), allow(unused_variables))]"
+        );
+    }
     text.push_str("pub(crate) fn shell_parts(parts: &mut ShellParts, lates: &Lates) {\n");
     for w in wired.iter().filter(|w| w.entry.shell) {
         let _ = writeln!(text, "    // {}", w.id);

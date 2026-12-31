@@ -642,7 +642,7 @@ pub(super) fn deps(p: &Platform, crm: &wrapt_crm::LateCrm, late: &LateCampaigns)
         inbox: late.inbox(),
         gate: late.gate(),
         projects: Some(std::sync::Arc::new(p.projects.clone())),
-        ad_connectors: p.ad_connectors.clone(),
+        ad_connectors: p.providers.ad_connectors.clone(),
         // Whether a merge is already undone: the merge path skips one that is (DR5c part 2).
         directory_reads: Some(Arc::new(wrapt_directory::DirectoryReader::new(
             p.db.clone(),
@@ -836,6 +836,7 @@ fn build(app: &mut AppBuilder, crm: &wrapt_crm::LateCrm) -> LateCampaigns {
     let (c, l) = (crm.clone(), late.clone());
     app.job_kind_with(move |p| {
         let _ = p
+            .providers
             .ad_import
             .set(wrapt_campaigns::ad_import_directory(deps(p, &c, &l)));
         wrapt_campaigns::spend_import_tick_job(deps(p, &c, &l))
