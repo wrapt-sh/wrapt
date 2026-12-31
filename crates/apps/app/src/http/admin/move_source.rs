@@ -587,7 +587,7 @@ async fn admin_move_get(
     (status = 400, description = "Malformed body", body = Problem, content_type = "application/problem+json"),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
     (status = 403, description = "Admin access or recent sign-in required", body = Problem, content_type = "application/problem+json"),
-    (status = 409, description = "attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing", body = Problem, content_type = "application/problem+json"),
+    (status = 409, description = "plugins_installed, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing", body = Problem, content_type = "application/problem+json"),
     (status = 422, description = "The link or address cannot be read", body = Problem, content_type = "application/problem+json"),
     (status = 503, description = "A service did not answer", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_target_connect(
@@ -637,7 +637,7 @@ async fn admin_move_target_release(
     (status = 400, description = "Malformed body", body = Problem, content_type = "application/problem+json"),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
     (status = 403, description = "Admin access or recent sign-in required", body = Problem, content_type = "application/problem+json"),
-    (status = 409, description = "attempt_exists, or seal_key_missing", body = Problem, content_type = "application/problem+json"),
+    (status = 409, description = "plugins_installed, attempt_exists, or seal_key_missing", body = Problem, content_type = "application/problem+json"),
     (status = 422, description = "move_address_invalid: this Wrapt runs on a computer; or the code is empty", body = Problem, content_type = "application/problem+json"),
     (status = 503, description = "A service did not answer", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_target_await(
@@ -696,7 +696,7 @@ async fn admin_move_target_await_get(
     responses((status = 200, description = "The move started", body = MoveView),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
     (status = 403, description = "Admin access or recent sign-in required", body = Problem, content_type = "application/problem+json"),
-    (status = 409, description = "wrong_state, checks_failed, or no_sign_in_method", body = Problem, content_type = "application/problem+json"),
+    (status = 409, description = "wrong_state, plugins_installed, checks_failed, or no_sign_in_method", body = Problem, content_type = "application/problem+json"),
     (status = 503, description = "A service did not answer", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_start(
     State(platform): State<Platform>,
