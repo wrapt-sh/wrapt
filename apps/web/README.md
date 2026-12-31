@@ -11,6 +11,9 @@ Run from the repository root, after `pnpm install`. Node 24 and pnpm 10.22 (see 
 | `pnpm --filter web dev`                                         | Generate routes, start Vite (`WRAPT_WEB_PORT`, default 5173)                      |
 | `pnpm dev:mock`                                                 | The whole app on MSW, no server: mock sign-in, mock API and socket (see Boot)     |
 | `pnpm --filter web build`                                       | Generate routes, build to `apps/web/dist`                                         |
+| `pnpm --filter web build:core`                                  | The same without plugins, to `apps/web/dist-core` (see "Without plugins")         |
+| `pnpm --filter web dev:core` / `dev:mock:core`                  | `dev` and `dev:mock` without plugins                                              |
+| `pnpm --filter web typecheck:core`                              | Type-check the app without plugins                                                |
 | `pnpm --filter web routes:gen`                                  | Regenerate `module-mounts.gen.ts` and `routeTree.gen.ts`                          |
 | `pnpm --filter web routes:check`                                | Fail if the generated files are stale or untracked                                |
 | `pnpm --filter web depcruise`                                   | Boundary check on resolved paths (dependency-cruiser)                             |
@@ -18,7 +21,7 @@ Run from the repository root, after `pnpm install`. Node 24 and pnpm 10.22 (see 
 | `pnpm --filter web budgets`                                     | Bundle, font and `mustBeLazy` budgets, after a build                              |
 | `pnpm --filter web storybook` / `storybook:build`               | Storybook of the shell (`WRAPT_STORYBOOK_PORT`, default 6007) / static build      |
 | `pnpm --filter web test`                                        | `node`, `dom`, `browser` and story projects (needs Chromium, see Tests)           |
-| `pnpm --filter web test:unit` / `test:browser`                  | The `node` and `dom` projects / the `browser` and story projects                  |
+| `pnpm --filter web test:unit` / `test:browser`                  | The `node`, `dom` and `core` projects / the `browser` and story projects          |
 | `pnpm --filter web csp:check`                                   | Inline script hashes in `index.html` match `csp.json` (`--dist` checks the build) |
 | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` | The other gates (also run in CI)                                                  |
 | `pnpm test:unit`, `pnpm test:browser`                           | The same split over every package (CI runs them in separate jobs)                 |
@@ -42,6 +45,15 @@ The manifest contract (C16) is frozen. Notes for authors:
 - `ChipIcon` takes `{ status: string | null }`. Use an `@wrapt/ui` glyph, a tiny wrapper around one, or `lazy()`; never a module-local eager component.
 - `admin` and `settings` hold `SectionSpec` (`id` as `^[a-z][a-z0-9-]*$`, `title`, `order`, `Section`, optional `roles`). The shell mounts them at `/admin/<module>.<id>` and `/settings/<module>.<id>`. `statusItems` hold `StatusItemSpec` (`id`, `order`, `Item`).
 - `persist` lists `<module>.entity`, `<module>.list` or `<module>.aux.<name>` of your own module only.
+
+### Without plugins
+
+`build:core` builds the app of a Wrapt that has no plugins: the shell, Threads and Loops. What belongs to it is not in a list. `scripts/route-gen.ts --core` reads `plugins.lock` and the `plugin.core` flag of each `wrapt-plugin.json` and writes the modules and the route tree of the core to `.core/` (git-ignored); with `WRAPT_WEB_CORE=1` Vite takes these instead of the committed ones. The constant `__WRAPT_CORE__` tells the two builds apart, so `!__WRAPT_CORE__ && …` drops a plugin's part of the shell from the core. `vite-core-only.ts` fails the build when code of a plugin's module, or a part of the shell that only a plugin uses, is still in it.
+
+- A text or a list that names what a plugin has asks for it: `useThings()` for the words ("a task, deal or note"), `usePluginEnabled(id)` for one plugin, `moduleIsHere(id, registry)` for a list of modules.
+- An address or a ref of a plugin that is not installed says so (`NotInstalledRoute`).
+- `src/test/core/` tests the shell without plugins (`*.core.test.tsx`, the Vitest project `core`); `words.core.test.tsx` opens every screen and fails when one names a plugin. The mock server leaves the plugins out too (`src/mocks/core.ts`).
+- `visual/core.visual.ts` has the pictures, and `WRAPT_E2E_CORE=1 dev/e2e.sh` runs the journeys against a server without plugins.
 
 ### module-check
 
@@ -296,16 +308,17 @@ Home's Ask (HL6, ADR-0129) stores nothing in the browser: its questions and answ
 
 ## Tests
 
-`pnpm --filter web test` runs five Vitest projects (`vitest.config.ts`):
+`pnpm --filter web test` runs six Vitest projects (`vitest.config.ts`):
 
 | Project                         | Files                                                                         | Environment           |
 | ------------------------------- | ----------------------------------------------------------------------------- | --------------------- |
 | `node`                          | `scripts/**/*.test.ts` (boundaries, budgets, workflow pins, route generation) | node                  |
 | `dom`                           | `src/**/*.test.{ts,tsx}` except `*.browser.test.tsx`                          | jsdom                 |
+| `core`                          | `src/**/*.core.test.tsx`: the app without plugins                             | jsdom                 |
 | `browser`                       | `src/**/*.browser.test.tsx`, the journey tests                                | Chromium (Playwright) |
 | `stories-light`, `stories-dark` | every story, with its `play` function and axe                                 | Chromium              |
 
-`pnpm test` runs everything. `pnpm test:unit` runs the `node` and `dom` projects of every package (no browser needed), and `pnpm test:browser` runs the `browser` and story projects. Each package keeps its own `test:unit` and `test:browser` scripts, and `scripts/ci-test-split.test.ts` fails if a Vitest project is in neither or if CI does not run it.
+`pnpm test` runs everything. `pnpm test:unit` runs the `node`, `dom` and `core` projects of every package (no browser needed), and `pnpm test:browser` runs the `browser` and story projects. Each package keeps its own `test:unit` and `test:browser` scripts, and `scripts/ci-test-split.test.ts` fails if a Vitest project is in neither or if CI does not run it.
 
 Run `pnpm --filter @wrapt/ui exec playwright install chromium` once. `scripts/vitest-projects.test.ts` keeps journeys out of `dom`. Browser projects set `screenshotFailures: false`, and `__screenshots__/` is git-ignored. Journey test titles carry the PRD-00 ids they prove (`@SHL-FR-23`).
 
@@ -321,7 +334,7 @@ CI runs the `visual` job on pull requests, merge queue checks and pushes to main
 
 From the repository root, `pnpm --filter web visual:docker` builds on the host and compares in that same Linux/amd64 image (including on an Apple Silicon host). Update baselines deliberately with `pnpm --filter web visual:docker:update`, inspect all changed PNGs and commit them in a labelled pull request as ADR-0025 requires; the owner applies the label. For the initial baselines, also verify once that a deliberate one-pixel card change fails the comparison and record the result (UI4 T-F7).
 
-`pnpm --filter web visual:build` generates routes and builds mock mode to the ignored `dist-visual/`. `pnpm --filter web visual` compares an existing build, and `pnpm --filter web visual:update` updates its baselines; use these direct commands only inside the pinned image. The static server uses `WRAPT_VISUAL_PORT` (default 4710); no existing server is reused. Docker wrappers forward that override, use the host UID/GID and `HOME=/tmp`, and leave their reports in `apps/web/playwright-report/` and `apps/web/test-results/visual/`.
+`pnpm --filter web visual:build` generates routes and builds mock mode to the ignored `dist-visual/`, and the app without plugins to `dist-visual-core/`, which `core.visual.ts` opens on the next port. `pnpm --filter web visual` compares an existing build, and `pnpm --filter web visual:update` updates its baselines; use these direct commands only inside the pinned image. The static server uses `WRAPT_VISUAL_PORT` (default 4710); no existing server is reused. Docker wrappers forward that override, use the host UID/GID and `HOME=/tmp`, and leave their reports in `apps/web/playwright-report/` and `apps/web/test-results/visual/`.
 
 ## Budgets
 
