@@ -202,8 +202,9 @@ async fn erased(cfg: &ResolverConfig, probe: &ErasedProbe<'_>) -> Done<bool> {
 
 /// The person of the address for this arrival, and whether the record goes on as it is.
 enum Known {
-    /// An ordinary person, or for an arrival of a source also one a source made.
-    Person(PersonHit),
+    /// An ordinary person, or for an arrival of a source also one a source made. The flag says
+    /// that a source made it and that it becomes an ordinary one now.
+    Person(PersonHit, bool),
     /// An ordinary person met by a source: nothing is added to it.
     Settled(PersonHit),
     Nobody,
@@ -212,9 +213,7 @@ enum Known {
 /// Looks the address up. A person that only a source made is unknown to a rule that always
 /// applies, unless that rule would create the person now: then it takes the record over.
 async fn known(
-    graph: &Graph,
     scope: &mut Tx,
-    who: &Writer<'_>,
     vis: Vis<'_>,
     (project, n): (Uuid, &wrapt_identifiers::NormalizedEmail),
     arrival: Option<&Arrival<'_>>,
@@ -225,20 +224,19 @@ async fn known(
         return Ok(if arrival.is_some() {
             Known::Settled(hit)
         } else {
-            Known::Person(hit)
+            Known::Person(hit, false)
         });
     }
     let Some(hit) = person_for_with(scope, vis, project, n, Records::All).await? else {
         return Ok(Known::Nobody);
     };
     if arrival.is_some() {
-        return Ok(Known::Person(hit));
+        return Ok(Known::Person(hit, false));
     }
     if !creates || !hit.readable {
         return Ok(Known::Nobody);
     }
-    creation::take_over(graph, scope, who, hit.person.id).await?;
-    Ok(Known::Person(hit))
+    Ok(Known::Person(hit, true))
 }
 
 fn found(hit: &PersonHit) -> EnsuredPerson {
@@ -443,16 +441,7 @@ pub(crate) async fn run(
         CreationPolicy::IfOrgKnown => org_id.is_some(),
         CreationPolicy::Always | CreationPolicy::IfSourceEnabled { .. } => true,
     };
-    let known = known(
-        graph,
-        scope,
-        who,
-        &vis,
-        (project, &n),
-        arrival.as_ref(),
-        allowed,
-    )
-    .await?;
+    let known = known(scope, &vis, (project, &n), arrival.as_ref(), allowed).await?;
     if let Known::Settled(hit) = &known {
         return Ok(Ensured {
             person: hit.readable.then(|| found(hit)),
@@ -460,7 +449,7 @@ pub(crate) async fn run(
             rule: hit.rule,
         });
     }
-    if let Known::Person(hit) = known {
+    if let Known::Person(hit, taken_over) = known {
         if !hit.readable {
             return Ok(Ensured {
                 person: None,
@@ -497,6 +486,9 @@ pub(crate) async fn run(
         // The stored address belongs to the person it matched; another owner can only appear when
         // a concurrent writer moved it, and the caller's transaction rolls back.
         if who.before {
+            if taken_over {
+                creation::take_over(graph, scope, who, hit.person.id).await?;
+            }
             held_elsewhere(assert_identifier(scope, who, &address).await?)?;
             if let Some(works_at) = &employment {
                 assert_relation(scope, who, works_at).await?;
@@ -506,9 +498,10 @@ pub(crate) async fn run(
             let () = call_with!(
                 scope,
                 context,
-                "SELECT directory_api_v1.support_record($1, $2, $3)",
+                "SELECT directory_api_v1.support_record($1, $2, $3, $4)",
                 Json(&address),
-                employment.map(Json)
+                employment.map(Json),
+                taken_over
             )
             .map_err(Fail::Dir)?;
         }

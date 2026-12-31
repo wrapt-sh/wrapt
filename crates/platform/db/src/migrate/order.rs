@@ -616,4 +616,22 @@ delegates = ["fxd", "fxe"]
             Err(OrderError::Delegates { .. })
         ));
     }
+
+    #[test]
+    fn a_function_schema_belongs_to_one_entry_and_is_no_module_schema() {
+        let with = |value: &str| FND.replace("delegates = [\"fxd\", \"fxe\"]", value);
+        let order = MigrationOrder::from_toml(&with("api = [\"fx_f_api_v1\"]")).unwrap();
+        assert_eq!(order.entries()[0].api, [Schema::new("fx_f_api_v1")]);
+        assert!(
+            MigrationOrder::from_toml(FND).unwrap().entries()[0]
+                .api
+                .is_empty()
+        );
+        for repeated in ["[\"fx_f\"]", "[\"fx_x\", \"fx_x\"]"] {
+            let err = MigrationOrder::from_toml(&with(&format!("api = {repeated}"))).unwrap_err();
+            assert!(matches!(err, OrderError::DuplicateSchema(_)), "{err}");
+        }
+        let err = MigrationOrder::from_toml(&with("api = [\"Bad\"]")).unwrap_err();
+        assert!(matches!(err, OrderError::Schema { .. }), "{err}");
+    }
 }

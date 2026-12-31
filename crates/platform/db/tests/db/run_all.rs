@@ -441,6 +441,35 @@ async fn a_failing_first_migration_leaves_no_lock_and_a_secured_history_table() 
     drop(failed);
 }
 
+/// A schema of functions belongs to the migrator and gives nobody a right by itself.
+#[tokio::test]
+async fn a_function_schema_is_created_and_closed() {
+    let db = TestDb::empty().await.unwrap();
+    let mut conn = db.connect_admin().await.unwrap();
+    let order = MigrationOrder::from_toml(&format!(
+        "[[migrator]]\nschema = \"{A}\"\ncrate = \"{CRATE_A}\"\npath = \"crates/fixtures/a\"\n\
+         api = [\"fx_dbtest_a_api_v1\"]\n"
+    ))
+    .unwrap();
+    let functions = "SET lock_timeout = '5s';\n\
+        CREATE FUNCTION fx_dbtest_a_api_v1.items() RETURNS bigint LANGUAGE sql SECURITY DEFINER \
+        SET search_path = pg_catalog, pg_temp AS 'SELECT count(*) FROM fx_dbtest_a.item';";
+    let plan = MigrationPlan::new(&order, [spec(A, CRATE_A, &[(1, A1), (2, functions)])]).unwrap();
+    for _ in 0..2 {
+        run_all(&mut conn, &plan).await.unwrap();
+    }
+    let owner: String = query_scalar(
+        "SELECT nspowner::regrole::text FROM pg_namespace WHERE nspname = 'fx_dbtest_a_api_v1'",
+    )
+    .fetch_one(&mut conn)
+    .await
+    .unwrap();
+    assert_eq!(owner, "harness_migrator");
+    exec(&mut conn, "SET ROLE harness_fx_dbtest_a").await;
+    let call = "SELECT fx_dbtest_a_api_v1.items()";
+    assert_eq!(db_error_code(&mut conn, call).await, "42501");
+}
+
 #[tokio::test]
 async fn a_schema_owned_by_another_role_is_an_error() {
     let db = TestDb::empty().await.unwrap();

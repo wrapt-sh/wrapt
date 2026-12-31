@@ -1070,8 +1070,9 @@ END
 $$;
 
 -- States again what a source or a rule found out about a record that is there already.
-CREATE FUNCTION directory_api_v1.support_record(p_cx jsonb, p_identifier jsonb, p_relation jsonb)
-RETURNS jsonb
+CREATE FUNCTION directory_api_v1.support_record(
+    p_cx jsonb, p_identifier jsonb, p_relation jsonb, p_take_over boolean
+) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
@@ -1085,6 +1086,9 @@ BEGIN
         RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
     END IF;
     BEGIN
+        IF p_take_over THEN
+            PERFORM directory_api_v1._take_over(v_who, (p_identifier->>'entity_id')::uuid);
+        END IF;
         PERFORM directory_api_v1._state_record(v_who, p_identifier, p_relation);
         PERFORM directory_api_v1._settle(v_who);
     EXCEPTION WHEN SQLSTATE 'WD002' THEN

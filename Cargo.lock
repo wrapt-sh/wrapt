@@ -9224,6 +9224,7 @@ dependencies = [
  "wrapt-http",
  "wrapt-identifiers",
  "wrapt-jobs",
+ "wrapt-plugin-db",
  "wrapt-plugin-sdk",
  "wrapt-plugins-api",
  "wrapt-privacy-api",

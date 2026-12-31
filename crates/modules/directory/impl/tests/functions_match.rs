@@ -896,7 +896,7 @@ impl Side {
                     .collect();
                 // Equal pairs have no order between them: all of a pair, or none.
                 let keep = rng.below(3);
-                found.retain(|f| f.person.as_u128() % 3 != u128::from(keep));
+                found.retain(|f| f.address.bytes().map(u64::from).sum::<u64>() % 3 != keep);
                 let ids: Vec<Uuid> = found.iter().map(|f| f.id).collect();
                 let ended = writer.end_source_statements(tx, &ids).await?;
                 Ok(format!("source_statements: {said:?}, ended {ended}"))

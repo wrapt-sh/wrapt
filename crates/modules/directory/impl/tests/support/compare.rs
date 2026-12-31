@@ -145,7 +145,7 @@ fn moments(value: Value) -> Value {
 
 /// The lists of a merge that had no order.
 fn listed(key: &str, mut value: Value) -> Value {
-    if let ("moved_aliases" | "redirected", Value::Array(items)) = (key, &mut value) {
+    if let ("moved_aliases" | "redirected" | "repointed", Value::Array(items)) = (key, &mut value) {
         items.sort_by_key(ToString::to_string);
     }
     value

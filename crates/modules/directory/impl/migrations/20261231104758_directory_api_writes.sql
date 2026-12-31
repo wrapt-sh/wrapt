@@ -548,6 +548,17 @@ LANGUAGE sql IMMUTABLE AS $$
     FROM jsonb_array_elements(p_identifiers) v
 $$;
 
+-- Holds the records a statement is about, so that no merge passes by between two of its steps.
+-- Statements do not wait for each other here. It comes before every lock on what is stated, as in
+-- a merge.
+CREATE FUNCTION directory_api_v1._hold(VARIADIC p_ids uuid[]) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM directory.person WHERE id = ANY(p_ids) ORDER BY id FOR KEY SHARE;
+    PERFORM 1 FROM directory.organization WHERE id = ANY(p_ids) ORDER BY id FOR KEY SHARE;
+END
+$$;
+
 -- States that an entity has an address or a domain (`AssertIdentifier`) and answers as
 -- `AssertOutcome`. A value belongs to one entity of a project: one that another entity has stays
 -- there, and the refusal is a decision that names the row, never the value.
@@ -565,6 +576,7 @@ DECLARE
     v_said text;
     v_about directory_api_v1.about;
 BEGIN
+    PERFORM directory_api_v1._hold(v_entity);
     SELECT id, entity_id INTO v_id, v_owner FROM directory.identifier
     WHERE project_id = v_project AND kind = v_kind AND value_norm = a->>'value' AND valid_to IS NULL
     FOR UPDATE;
@@ -654,6 +666,7 @@ DECLARE
     v_id uuid;
     v_said text;
 BEGIN
+    PERFORM directory_api_v1._hold(v_from, v_to);
     IF EXISTS (SELECT 1 FROM directory.organization WHERE id IN (v_from, v_to)
         AND p_who.source = ANY(trashed_by) AND NOT (p_who.source = ANY(sources))) THEN
         RETURN;
@@ -1657,7 +1670,7 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
-    SELECT sources INTO v_sources FROM directory.person WHERE id = v_id FOR UPDATE;
+    SELECT sources INTO v_sources FROM directory.person WHERE id = v_id FOR NO KEY UPDATE;
     -- Whatever another plugin states keeps the person, also an identifier or a field it added.
     IF EXISTS (SELECT 1 FROM unnest(v_sources) s WHERE s <> v_who.source) THEN
         PERFORM directory_api_v1._release(v_who, v_id);
@@ -1682,7 +1695,7 @@ BEGIN
         RETURN directory_api_v1._error('fenced');
     END IF;
     SELECT sources, v_who.source = ANY(trashed_by) INTO v_sources, v_released
-    FROM directory.organization WHERE id = v_id FOR UPDATE;
+    FROM directory.organization WHERE id = v_id FOR NO KEY UPDATE;
     IF v_released AND NOT (v_who.source = ANY(v_sources)) THEN
         -- The plugin's part went when it deleted the organization.
         RETURN directory_api_v1._done(v_who, '"Kept"');
@@ -1790,14 +1803,14 @@ BEGIN
         WHERE i.project_id = v_project AND i.kind = 'email' AND i.valid_to IS NULL
           AND (i.value_norm = ANY(v_values) OR i.match_key = ANY(v_keys)) AND t.status = 'active'
           AND t.creation_source IS NOT NULL AND NOT ('crm' = ANY(t.sources))
-        ORDER BY i.value_norm = ANY(v_values) DESC, t.number LIMIT 1 FOR UPDATE OF t;
+        ORDER BY i.value_norm = ANY(v_values) DESC, t.number LIMIT 1 FOR NO KEY UPDATE OF t;
     ELSE
         SELECT t.id, t.number INTO v_id, v_number FROM directory.identifier i
         JOIN directory.organization t ON t.id = i.entity_id
         WHERE i.project_id = v_project AND i.kind = 'domain' AND i.valid_to IS NULL
           AND (i.value_norm = ANY(v_values) OR i.match_key = ANY(v_keys)) AND t.status = 'active'
           AND t.creation_source IS NOT NULL AND NOT ('crm' = ANY(t.sources))
-        ORDER BY i.value_norm = ANY(v_values) DESC, t.number LIMIT 1 FOR UPDATE OF t;
+        ORDER BY i.value_norm = ANY(v_values) DESC, t.number LIMIT 1 FOR NO KEY UPDATE OF t;
     END IF;
     IF v_id IS NULL THEN
         RETURN directory_api_v1._ok(NULL);
