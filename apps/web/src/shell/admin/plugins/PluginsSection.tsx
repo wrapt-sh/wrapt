@@ -1,5 +1,5 @@
 import { newIdempotencyKey } from '@wrapt/api-client/query';
-import { Pill, SegmentedControl } from '@wrapt/ui';
+import { Button, Pill, SegmentedControl } from '@wrapt/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { invalidateQueries } from '@/data/bound-queries';
@@ -212,6 +212,8 @@ function PluginsPanel() {
   };
   const refused = (id: string) => (refusal?.id === id ? refusal.message : null);
   const enabled = count('enabled');
+  // Threads and Loops are Wrapt itself: with nothing beside them, no plugin is installed.
+  const onlyCore = all.length > 0 && all.every((p) => p.core);
 
   return (
     <SectionFrame
@@ -219,7 +221,7 @@ function PluginsPanel() {
       lead="The installed plugins, what each needs and what needs it. Only admins can switch one on or off."
     >
       {tab === 'marketplaces' && (
-        <MarketplacesPanel tab={tab} onTab={setTab} installedCount={all.length} />
+        <MarketplacesPanel tab={tab} onTab={setTab} installedCount={onlyCore ? 0 : all.length} />
       )}
       {tab === 'installed' && query.isPending && <LoadingState label="Loading plugins" />}
       {tab === 'installed' && query.isError && (
@@ -235,7 +237,30 @@ function PluginsPanel() {
           Installed plugins appear here with their state.
         </EmptyState>
       )}
-      {tab === 'installed' && all.length > 0 && (
+      {tab === 'installed' && onlyCore && (
+        <Panel title="Installed plugins">
+          <PluginTabs tab={tab} onTab={setTab} installed={0} />
+          <div className="p-3.5">
+            <EmptyState
+              title="No plugins installed"
+              action={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setTab('marketplaces');
+                  }}
+                >
+                  Open Marketplaces
+                </Button>
+              }
+            >
+              Threads and Loops are part of Wrapt and work without plugins. You install a plugin
+              from a marketplace.
+            </EmptyState>
+          </div>
+        </Panel>
+      )}
+      {tab === 'installed' && all.length > 0 && !onlyCore && (
         <>
           <Panel
             title="Installed plugins"

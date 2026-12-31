@@ -20,24 +20,26 @@ import {
 
 export type MockPluginState = 'enabled' | 'disabled' | 'maintenance' | 'purged';
 
-/** The plugin ids of `plugins.lock`, in lock order. */
-export const MOCK_PLUGIN_IDS: readonly string[] = [
-  'shell',
-  'notes',
-  'tasks',
-  'loops',
-  'threads',
-  'meetings',
-  'crm',
-  'analytics',
-  'ab-tests',
-  'web-analytics',
-  'product-analytics',
-  'revenue',
-  'boards',
-  'campaigns',
-  'mail',
-];
+/** The plugin ids of `plugins.lock`, in lock order; those of a Wrapt without plugins in its build. */
+export const MOCK_PLUGIN_IDS: readonly string[] = __WRAPT_CORE__
+  ? ['shell', 'loops', 'threads']
+  : [
+      'shell',
+      'notes',
+      'tasks',
+      'loops',
+      'threads',
+      'meetings',
+      'crm',
+      'analytics',
+      'ab-tests',
+      'web-analytics',
+      'product-analytics',
+      'revenue',
+      'boards',
+      'campaigns',
+      'mail',
+    ];
 
 const overrides = new Map<string, MockPluginState>();
 
@@ -110,6 +112,7 @@ const firstParty = (id: string): PluginView => ({
  * removable one in maintenance, a disabled one that needs it, and a purged one.
  */
 function initialPlugins(): PluginView[] {
+  if (__WRAPT_CORE__) return MOCK_PLUGIN_IDS.map(firstParty);
   return [
     ...MOCK_PLUGIN_IDS.map(firstParty),
     {

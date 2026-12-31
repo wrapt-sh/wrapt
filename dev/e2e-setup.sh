@@ -94,6 +94,10 @@ echo "== starting the server (127.0.0.1:$API) and Vite (localhost:$WEB)"
 server_pid=$!
 pids+=("$server_pid")
 
+if [ "${WRAPT_E2E_CORE:-}" = "1" ]; then
+  export WRAPT_WEB_CORE=1
+  pnpm --filter web routes:gen:core
+fi
 # Vite listens on 127.0.0.1 so that both spellings of the address reach it (the journey's last
 # step opens 127.0.0.1). The proxy keeps Host and Origin as the browser sent them.
 WRAPT_WEB_PORT="$WEB" WRAPT_API_URL="http://localhost:$API" \

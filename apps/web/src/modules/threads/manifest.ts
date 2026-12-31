@@ -19,8 +19,7 @@ export default defineModule({
       label: 'Start a thread',
       priority: 2,
       inputLabel: 'Describe the work',
-      placeholder:
-        'Describe the work for the agent. Type [[ to bring in a task, deal, note or meeting.',
+      placeholder: (things) => `Describe the work for the agent. Type [[ to bring in ${things}.`,
       useAvailability: useLaunchAvailability,
       Controls: lazy(() => import('./launch/ThreadLaunchControls')),
     },

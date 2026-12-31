@@ -1,6 +1,6 @@
 import { Input } from '@wrapt/ui';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useEditorServices, usePluginEnabled } from '@/shell/sdk';
+import { useEditorServices, usePluginEnabled, useThings } from '@/shell/sdk';
 
 interface Hit {
   ref: string;
@@ -33,14 +33,8 @@ export function RefSearch({
   onClose?: () => void;
 }) {
   const services = useEditorServices();
-  const meetings = usePluginEnabled('meetings');
   const tasks = usePluginEnabled('tasks');
-  const notes = usePluginEnabled('notes');
-  const sources = [
-    ...(tasks ? ['tasks'] : []),
-    ...(notes ? ['notes'] : []),
-    ...(meetings ? ['meetings'] : []),
-  ];
+  const sources = useThings(['tasks', 'notes', 'meetings']).map((thing) => thing.many);
   const latest = useRef({ services, accept, tasks });
   useEffect(() => {
     latest.current = { services, accept, tasks };

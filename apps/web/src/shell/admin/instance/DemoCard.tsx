@@ -5,7 +5,7 @@ import { isStepUpRequired, StepUpPrompt } from '@/shell/auth/StepUp';
 import { AuthError, AuthNote } from '@/shell/onboarding/public/AuthCard';
 import { useShellServices } from '@/shell/services';
 import type { DemoReport } from '@/shell/setup/panel-api';
-import { setupDemoQuery, useChangeDemo } from '@/shell/setup/panel-queries';
+import { hasSamples, setupDemoQuery, useChangeDemo } from '@/shell/setup/panel-queries';
 import { ErrorState, LoadingState } from '@/shell/states/States';
 import { writeErrorMessage } from '@/shell/states/write-error';
 import { Panel, Table } from '../system/shared';
@@ -89,6 +89,8 @@ export function DemoCard() {
     ) : (
       <Pill variant="draft">Not applied</Pill>
     );
+
+  if (demo.data && !hasSamples(demo.data)) return null;
 
   const run = (action: Action) => {
     setError(null);

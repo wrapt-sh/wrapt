@@ -43,6 +43,7 @@ import {
   versionConflict,
   type Authed,
 } from './http';
+import { coreHandlers } from './core';
 import { campaignHandlers } from './campaigns';
 import { campaignImportHandlers } from './campaigns-import';
 import { campaignV1Handlers } from './campaigns-v1';
@@ -516,7 +517,7 @@ const authHandlers: HttpHandler[] = [
   }),
 ];
 
-export const handlers: HttpHandler[] = [
+const allHandlers: HttpHandler[] = [
   // First: a pending person is refused outside the allow-list before any other handler runs.
   onboardingGate,
   // OV4f: a moved or receiving Wrapt answers the bootstrap and the sign-in options itself.
@@ -583,6 +584,8 @@ export const handlers: HttpHandler[] = [
   ...adminGrantHandlers,
   ...adminHandlers,
 ];
+
+export const handlers: HttpHandler[] = __WRAPT_CORE__ ? coreHandlers(allHandlers) : allHandlers;
 
 /** Handler paths in OpenAPI form (`/x/{id}`), for the path check. */
 export function handlerPaths(list: readonly HttpHandler[] = handlers): string[] {

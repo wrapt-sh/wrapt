@@ -466,7 +466,8 @@ export const FIXTURE_TEMPLATES: readonly FixtureTemplate[] = [
     rev: 1,
     name: 'Triage production errors',
     description:
-      'Every hour, checks Acme for new production errors and, when there are any, starts a Claude Code session that triages them and suggests tasks.',
+      'Every hour, checks Acme for new production errors and, when there are any, starts a Claude Code session that triages them' +
+      (__WRAPT_CORE__ ? '.' : ' and suggests tasks.'),
     class: 'sandbox',
     available: false,
     available_in: 'Phase 2, with the Acme connection and sandbox threads',
@@ -487,54 +488,59 @@ export const FIXTURE_TEMPLATES: readonly FixtureTemplate[] = [
     task_mode: 'suggest',
     inputs: [],
   },
-  {
-    id: 'weekly_digest',
-    rev: 1,
-    name: 'Weekly work digest',
-    description:
-      'Every Monday morning, writes a note that lists the tasks and notes that changed in the past week.',
-    class: 'workflow',
-    available: true,
-    available_in: null,
-    missing: [],
-    trigger: { kind: 'cron', cron: '0 8 * * 1', timezone: 'UTC', catch_up: 'none' },
-    reads: {
-      integrations: [],
-      internet: { search: false, fetch: false },
-    },
-    writes: ['notes.create'],
-    output: { policy: 'direct' },
-    task_mode: 'suggest',
-    inputs: [
-      {
-        name: 'space',
-        type: 'string',
-        required: true,
-        default: null,
-        min: null,
-        max: null,
-        description: 'The id of the Notes space the digest note is created in.',
-      },
-      {
-        name: 'parent',
-        type: 'string',
-        required: false,
-        default: null,
-        min: null,
-        max: null,
-        description: 'An optional parent page for the digest note.',
-      },
-      {
-        name: 'period_days',
-        type: 'integer',
-        required: false,
-        default: 7,
-        min: 1,
-        max: 90,
-        description: 'How many days back the digest looks.',
-      },
-    ],
-  },
+  // The digest is a page of Notes.
+  ...(__WRAPT_CORE__
+    ? []
+    : ([
+        {
+          id: 'weekly_digest',
+          rev: 1,
+          name: 'Weekly work digest',
+          description:
+            'Every Monday morning, writes a note that lists the tasks and notes that changed in the past week.',
+          class: 'workflow',
+          available: true,
+          available_in: null,
+          missing: [],
+          trigger: { kind: 'cron', cron: '0 8 * * 1', timezone: 'UTC', catch_up: 'none' },
+          reads: {
+            integrations: [],
+            internet: { search: false, fetch: false },
+          },
+          writes: ['notes.create'],
+          output: { policy: 'direct' },
+          task_mode: 'suggest',
+          inputs: [
+            {
+              name: 'space',
+              type: 'string',
+              required: true,
+              default: null,
+              min: null,
+              max: null,
+              description: 'The id of the Notes space the digest note is created in.',
+            },
+            {
+              name: 'parent',
+              type: 'string',
+              required: false,
+              default: null,
+              min: null,
+              max: null,
+              description: 'An optional parent page for the digest note.',
+            },
+            {
+              name: 'period_days',
+              type: 'integer',
+              required: false,
+              default: 7,
+              min: 1,
+              max: 90,
+              description: 'How many days back the digest looks.',
+            },
+          ],
+        },
+      ] as const satisfies readonly FixtureTemplate[])),
 ];
 
 /** What `GET /loops/plugin-tools` returns (PL8-4): one fictional service plugin. */

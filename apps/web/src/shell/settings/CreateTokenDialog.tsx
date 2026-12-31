@@ -16,6 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { guardedMutationFn } from '@/data/write-guard';
 import { isStepUpRequired, useStepUp } from '@/shell/auth/StepUp';
+import { moduleIsHere } from '@/shell/plugins/missing';
 import { useShellServices } from '@/shell/services';
 import { WriteGate } from '@/shell/states/WriteGate';
 import { writeErrorMessage } from '@/shell/states/write-error';
@@ -54,7 +55,7 @@ export function CreateTokenDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { api } = useShellServices();
+  const { api, registry } = useShellServices();
   const queryClient = useQueryClient();
   const stepUp = useStepUp();
   const ids = useId();
@@ -261,31 +262,33 @@ export function CreateTokenDialog({
                 </div>
                 {limited ? (
                   <div className="flex flex-col gap-1" role="group" aria-label="Scopes">
-                    {SCOPE_MODULES.map((module) => (
-                      <div key={module.id} className="flex items-center justify-between gap-3">
-                        <span className="text-md">{module.label}</span>
-                        <span className="flex items-center gap-4">
-                          {SCOPE_LEVELS.map((level) => {
-                            const scope = scopeName(module.id, level);
-                            return (
-                              <span key={level} className="flex items-center gap-1.5 text-sm">
-                                <Switch
-                                  id={`${ids}-${scope}`}
-                                  checked={scopes.has(scope)}
-                                  onCheckedChange={(on) => {
-                                    toggle(scope, on);
-                                  }}
-                                  aria-label={scope}
-                                />
-                                <label htmlFor={`${ids}-${scope}`} className="capitalize">
-                                  {level}
-                                </label>
-                              </span>
-                            );
-                          })}
-                        </span>
-                      </div>
-                    ))}
+                    {SCOPE_MODULES.filter((module) => moduleIsHere(module.id, registry)).map(
+                      (module) => (
+                        <div key={module.id} className="flex items-center justify-between gap-3">
+                          <span className="text-md">{module.label}</span>
+                          <span className="flex items-center gap-4">
+                            {SCOPE_LEVELS.map((level) => {
+                              const scope = scopeName(module.id, level);
+                              return (
+                                <span key={level} className="flex items-center gap-1.5 text-sm">
+                                  <Switch
+                                    id={`${ids}-${scope}`}
+                                    checked={scopes.has(scope)}
+                                    onCheckedChange={(on) => {
+                                      toggle(scope, on);
+                                    }}
+                                    aria-label={scope}
+                                  />
+                                  <label htmlFor={`${ids}-${scope}`} className="capitalize">
+                                    {level}
+                                  </label>
+                                </span>
+                              );
+                            })}
+                          </span>
+                        </div>
+                      ),
+                    )}
                     {errors.scopes && <p className="text-sm text-bad-ink">{errors.scopes}</p>}
                   </div>
                 ) : (

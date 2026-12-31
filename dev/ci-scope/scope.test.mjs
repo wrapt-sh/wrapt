@@ -47,7 +47,7 @@ test('CI, development scripts and the plugin lock run both sides but build no im
 });
 
 test('files that both sides read run both suites', () => {
-  for (const p of ['crates/apps/server/openapi.json', 'packages/editor/fixtures/markdown/a.md', 'apps/web/security-headers.json']) {
+  for (const p of ['crates/apps/server/openapi.json', 'crates/modules/crm/wrapt-plugin.json', 'packages/editor/fixtures/markdown/a.md', 'apps/web/security-headers.json']) {
     assert.deepEqual([...suitesOf(p)].sort(), ['rust', 'web'], p);
   }
 });

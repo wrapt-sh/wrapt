@@ -138,7 +138,7 @@ export function DiffView({
         </div>
       );
     case 'outbound_action':
-      return proposal && isOutreach(proposal) ? (
+      return !__WRAPT_CORE__ && proposal && isOutreach(proposal) ? (
         <OutreachCard proposal={proposal} diff={diff}>
           {children}
         </OutreachCard>

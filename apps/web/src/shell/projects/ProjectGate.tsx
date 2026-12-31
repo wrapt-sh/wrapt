@@ -1,7 +1,8 @@
 import { unwrap } from '@wrapt/api-client/query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
-import { NotAvailableRoute } from '@/shell/plugins/NotAvailable';
+import { missingPluginAt } from '@/shell/plugins/missing';
+import { NotAvailableRoute, NotInstalledRoute } from '@/shell/plugins/NotAvailable';
 import { isPluginEnabled, pluginOf, usePluginStates } from '@/shell/plugins/use-plugin-states';
 import { usePendingSetup } from '@/shell/plugin-setup/use-pending-setup';
 import { useShellServices } from '@/shell/services';
@@ -32,6 +33,8 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   const { enabled, committedSlug } = useProjectsState();
   const pendingSetup = usePendingSetup();
   const scoped = pathname === '/' || manifest !== undefined;
+  const missing = missingPluginAt(pathname, registry);
+  if (missing) return <NotInstalledRoute pluginName={missing.name} />;
   if (!scoped) return <>{children}</>;
   // A module of a plugin that is not enabled (PL2): the server answers 404 `plugin_unavailable`;
   // the screen says so by the module's name instead of drawing an empty module.

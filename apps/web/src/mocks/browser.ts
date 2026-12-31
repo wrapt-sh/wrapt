@@ -23,6 +23,7 @@ import {
   addMockServicePlugin,
   setMockPluginState,
 } from './plugins';
+import { seedCoreWorld } from './core-world';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
 import {
@@ -154,6 +155,7 @@ export function startMockWorker(): Promise<void> {
   }
   // The pages that mirror the mockup, for side-by-side screenshots (UI5 D13).
   seedMirrorNotes();
+  if (__WRAPT_CORE__) seedCoreWorld();
   // `pnpm dev:mock` is the one place time runs: new threads walk their steps and agents answer.
   mockThreads.autoplay = true;
   started ??= start();
@@ -166,6 +168,10 @@ export function startMockWorker(): Promise<void> {
  * their own, and of the CRM (P5). Boot calls it for a dev session only, so journeys keep a clean inbox and review queue.
  */
 export function seedLoopsDevMock(): void {
+  if (__WRAPT_CORE__) {
+    mockLoops.autoplay = true;
+    return;
+  }
   seedMockLoopProposals();
   seedMockLoopInbox();
   mockLoops.autoplay = true;

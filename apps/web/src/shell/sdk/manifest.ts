@@ -319,8 +319,8 @@ export interface LaunchModeSpec {
   priority: number;
   /** The box's accessible name in this mode ("Describe the work"). */
   inputLabel: string;
-  /** The box's placeholder in this mode. */
-  placeholder: string;
+  /** The box's placeholder in this mode; `things` is what a person can bring in ("a task or note"). */
+  placeholder: string | ((things: string) => string);
   /**
    * A small hook the shell calls before it draws the mode switch. It ships in the manifest bundle
    * (`module-check` budgets it), so it reads only bootstrap data and the module's options query.

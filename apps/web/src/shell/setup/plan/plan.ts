@@ -60,8 +60,10 @@ export interface SetupSecrets {
   credentials: Partial<Record<CredentialAccount, string>>;
 }
 
-/** Basic, for everyone. */
-export const DEFAULT_PLUGINS: readonly string[] = ['tasks', 'boards', 'notes'];
+/** Basic, for everyone; none in a build without plugins. */
+export const DEFAULT_PLUGINS: readonly string[] = __WRAPT_CORE__
+  ? []
+  : ['tasks', 'boards', 'notes'];
 
 export const blankPlan = (): SetupPlan => ({
   version: PLAN_VERSION,
