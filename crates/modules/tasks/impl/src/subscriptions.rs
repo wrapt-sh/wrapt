@@ -71,7 +71,7 @@ impl EventHandler for Subscriptions {
             };
             // The subscriber is resolved before the transaction opens (performance plan PF-15).
             let principal = deps
-                .identity
+                .people
                 .principals_for(&[user], PrincipalKind::Session)
                 .await
                 .map_err(retryable)?

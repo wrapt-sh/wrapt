@@ -19,5 +19,8 @@ async-trait.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["samples"] }
+
 [lints]
 workspace = true

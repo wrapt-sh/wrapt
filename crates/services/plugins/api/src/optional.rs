@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 /// Whether a module is enabled right now. The composition root implements it over the plugin
 /// gate; the answer may change between two calls.
+#[wrapt_core::contract]
 pub trait ModuleProbe: Send + Sync {
     /// Whether the module with this namespace (such as `tasks`, `web-analytics` or `mail`) is
     /// enabled. It is a module namespace, not a plugin id: the gate resolves legacy namespaces.

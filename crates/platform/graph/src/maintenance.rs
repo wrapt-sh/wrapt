@@ -138,17 +138,19 @@ impl Graph {
     }
 
     /// As [`count_unscoped`](Self::count_unscoped), for the entities of one module: a module's
-    /// readiness report to the rollout gate (ADR-0112).
+    /// readiness report to the rollout gate (ADR-0112). It runs as the role of `schema`, the
+    /// caller's own.
     ///
     /// # Errors
     /// A database failure.
     pub async fn count_unscoped_in(
         &self,
         db: &wrapt_db::Db,
+        schema: wrapt_db::Schema,
         cx: &wrapt_core::Ctx,
         module: &str,
     ) -> Result<i64, GraphError> {
-        let mut tx = wrapt_db::Tx::begin(db, crate::SCHEMA, cx).await?;
+        let mut tx = wrapt_db::Tx::begin(db, schema, cx).await?;
         let n: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM graph.entity WHERE project_id IS NULL AND module = $1",
         )
@@ -160,17 +162,19 @@ impl Graph {
     }
 
     /// How many entities of `modules` still have no project (empty: every module): a module's
-    /// own share of the rollout gate (ADR-0112 "Rollout gate").
+    /// own share of the rollout gate (ADR-0112 "Rollout gate"). It runs as the role of `schema`,
+    /// the caller's own.
     ///
     /// # Errors
     /// A database failure.
     pub async fn count_unscoped_in_modules(
         &self,
         db: &wrapt_db::Db,
+        schema: wrapt_db::Schema,
         cx: &wrapt_core::Ctx,
         modules: &[String],
     ) -> Result<i64, GraphError> {
-        let mut tx = wrapt_db::Tx::begin(db, crate::SCHEMA, cx).await?;
+        let mut tx = wrapt_db::Tx::begin(db, schema, cx).await?;
         let n: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM graph.entity WHERE project_id IS NULL \
              AND (cardinality($1::text[]) = 0 OR module = ANY($1))",
@@ -237,7 +241,8 @@ impl Graph {
     /// Sets `graph.entity.project_id` to `project_id` on rows where it is still null, in
     /// batches of `batch` rows (0 means [`BACKFILL_BATCH`]), each batch in its own short
     /// transaction (ADR-0003, ADR-0112: a backfill is a batched function, not migration SQL).
-    /// `modules` limits the rows to those module ids (empty: every module).
+    /// `modules` limits the rows to those module ids (empty: every module). The transactions run as
+    /// the role of `schema`, the caller's own.
     ///
     /// Only `project_id` is written: keys, titles, states and counts do not change. The function
     /// is idempotent (a finished backfill updates nothing) and resumable (a failed or stopped
@@ -250,6 +255,7 @@ impl Graph {
     pub async fn backfill_project(
         &self,
         db: &wrapt_db::Db,
+        schema: wrapt_db::Schema,
         cx: &wrapt_core::Ctx,
         project_id: uuid::Uuid,
         modules: &[String],
@@ -259,7 +265,7 @@ impl Graph {
             .map_err(|_| GraphError::Invalid("batch size out of range".into()))?;
         let mut total = 0_u64;
         loop {
-            let mut tx = wrapt_db::Tx::begin(db, crate::SCHEMA, cx).await?;
+            let mut tx = wrapt_db::Tx::begin(db, schema.clone(), cx).await?;
             let done = sqlx::query!(
                 "UPDATE graph.entity SET project_id = $1 WHERE id IN (\
                  SELECT id FROM graph.entity WHERE project_id IS NULL \

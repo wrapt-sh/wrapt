@@ -307,6 +307,7 @@ pub struct SetAiPayer {
 /// The seat pool service (plan D6, D20). The whole pool is administrators' work (ADR-0054,
 /// 2026-10-26: members and guests get `403`), and removing a bucket or recording the acceptance of pooled seats also needs a recent
 /// sign-in (step-up).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SeatPoolService: Send + Sync {
     /// The buckets, with their credentials' look (administrators).

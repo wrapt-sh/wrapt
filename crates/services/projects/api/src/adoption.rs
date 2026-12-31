@@ -17,6 +17,7 @@ pub const PLATFORM_TABLES: &[&str] = &[
 ];
 
 /// A module's report to the gate. Implemented by each module's own service.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ModuleAdoption: Send + Sync {
     /// The module id of the manifest.
@@ -36,6 +37,7 @@ pub trait ModuleAdoption: Send + Sync {
 }
 
 /// The platform tables' readiness: the graph, search, activity, agent grants, inbox and proposals.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PlatformReadiness: Send + Sync {
     /// The entries of [`PLATFORM_TABLES`] that are not done yet (empty when all are).

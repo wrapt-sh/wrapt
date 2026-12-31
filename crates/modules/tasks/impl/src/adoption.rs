@@ -138,6 +138,7 @@ impl TasksProjectBackfill {
             .graph
             .backfill_project(
                 &self.db,
+                SCHEMA,
                 cx,
                 DEFAULT_PROJECT_ID,
                 &[wrapt_tasks_api::MODULE.to_owned()],
@@ -210,7 +211,7 @@ impl TasksProjectBackfill {
         tx.rollback().await.map_err(storage)?;
         total += self
             .graph
-            .count_unscoped_in(&self.db, cx, wrapt_tasks_api::MODULE)
+            .count_unscoped_in(&self.db, SCHEMA, cx, wrapt_tasks_api::MODULE)
             .await
             .map_err(storage)?;
         Ok(total)

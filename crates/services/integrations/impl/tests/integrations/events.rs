@@ -57,7 +57,7 @@ fn every_integrations_event_is_registered() {
     let types: Vec<String> = events
         .catalog()
         .into_iter()
-        .map(|e| e.event_type.to_owned())
+        .map(|e| e.event_type.to_string())
         .collect();
     for want in [
         "integrations.connection.connected",

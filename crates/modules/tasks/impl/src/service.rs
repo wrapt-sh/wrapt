@@ -605,7 +605,7 @@ impl Service {
             .collect();
         Ok(self
             .deps
-            .identity
+            .people
             .principals_for(&users, PrincipalKind::Session)
             .await
             .map_err(unavailable)?
@@ -2524,7 +2524,7 @@ mod tests {
             clock,
             graph,
             events,
-            identity,
+            people: Arc::new(identity),
             zones: Arc::new(UtcZones),
             files: Arc::new(crate::test_files::TestFiles::default()),
             settings,

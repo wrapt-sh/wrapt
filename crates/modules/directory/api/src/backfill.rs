@@ -41,6 +41,7 @@ pub struct BackfillPage {
 }
 
 /// The earlier records a plugin has for one of its creation sources.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait BackfillCandidates: Send + Sync {
     /// The records after `after` in a stable order, about `limit` of them. Only what the source
@@ -58,6 +59,7 @@ pub trait BackfillCandidates: Send + Sync {
     /// the plugin's schema that creates the record next, before it takes a lock of its own there.
     /// The answer has to hold until `tx` ends: take the lock the plugin's erasure takes, or lock
     /// the rows. `false` counts the record as kept out and creates nothing.
+    #[in_process = "works in the caller's transaction, and its locks last as long as that"]
     async fn still_listed(
         &self,
         cx: &Ctx,

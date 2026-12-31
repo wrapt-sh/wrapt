@@ -91,7 +91,9 @@ pub struct InsightList {
 }
 
 /// The filters of `GET /product/insights`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, utoipa::IntoParams)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, utoipa::IntoParams, Serialize,
+)]
 #[into_params(parameter_in = Query)]
 pub struct ListInsights {
     /// Only this kind.

@@ -16,6 +16,7 @@ use crate::{
 };
 
 /// Reads. Every method needs `revenue:read` and `dc:revenue`; `Disabled` while the gate is off.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueService: Send + Sync {
     /// Sources, builds and checks. With isolation on the sources are those of `project` (slug or
@@ -27,6 +28,7 @@ pub trait RevenueService: Send + Sync {
 }
 
 /// Sources, builds and settings (revenue admins: an org admin holding `dc:revenue`).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueAdmin: Send + Sync {
     /// Connects a source.
@@ -102,6 +104,7 @@ pub trait RevenueAdmin: Send + Sync {
 }
 
 /// The published build, for other modules (C3: the Analytics watermark).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueBuilds: Send + Sync {
     /// `data_through` of the published build, `None` before the first publish.
@@ -113,6 +116,7 @@ pub trait RevenueBuilds: Send + Sync {
 
 /// The Unmapped queue (`revenue:write`) and manual links (revenue admin, people only: agents
 /// propose through `revenue.propose_change`, never write directly).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueMapping: Send + Sync {
     /// Customers without an account or a company, largest MRR first, with their open candidates.
@@ -164,6 +168,7 @@ pub trait RevenueMapping: Send + Sync {
 /// The figures of the screens and the agent tools (plan D17). Every method needs `revenue:read` and
 /// `dc:revenue`; `NotPublished` until the first build is published, `CurrenciesDiffer` for
 /// `source=all` over sources in different currencies, `NotFound` for an unknown source.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueReads: Send + Sync {
     /// The Overview: tiles, series, top wins and the cash summary.
@@ -254,6 +259,7 @@ pub trait RevenueReads: Send + Sync {
 /// `revenue_dict` and mark the environment dirty in the same transaction.
 ///
 /// `expected` is the version of `If-Match`; a mismatch is `VersionConflict`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueConfig: Send + Sync {
     /// The sources with their status fields (admin), of `project` while isolation is on (`all`

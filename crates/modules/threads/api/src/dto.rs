@@ -853,7 +853,7 @@ pub struct RequestHandover {
 }
 
 /// Filters of the thread list.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ListThreads {
     /// `open` (not done or failed) or `finished`; absent lists both.
     pub group: Option<ThreadGroup>,
@@ -875,7 +875,7 @@ pub struct ListThreads {
 }
 
 /// Filters of `GET /threads/counts`: the list's, without the group, the title search and the page.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct CountThreads {
     /// Only threads owned by this person.
     pub owner: Option<UserId>,
@@ -1135,7 +1135,7 @@ pub struct EventPage {
 }
 
 /// A large event field stored apart (`blob:<id>`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlobContent {
     /// The bytes, UTF-8 text in practice.
     pub bytes: Vec<u8>,

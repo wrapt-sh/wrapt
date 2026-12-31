@@ -257,6 +257,7 @@ pub struct MarketplaceUsage {
 /// `marketplace_plugins`) need `plugins:read` like the plugin list; everything else is admin only,
 /// never an agent. Every change writes `plugins.marketplace_add`, `plugins.marketplace_refresh`
 /// or `plugins.marketplace_remove`; a refusal writes `plugins.refused` with its code.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait MarketplacesService: Send + Sync {
     /// Reads a marketplace without storing anything: its keys with fingerprints and its plugins.

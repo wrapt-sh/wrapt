@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::body::Bytes;
 use axum::extract::State;
 use axum::routing::post;
 use axum::{Json, Router};
@@ -401,8 +402,10 @@ impl CoreSide for Core {
 /// says who; what they may do is read here.
 async fn resolve_actor(
     State(state): State<CoreState>,
-    Json(input): Json<ResolveActor>,
+    body: Bytes,
 ) -> Result<Json<ResolvedActor>, ApiError> {
+    let input = wrapt_core::wire::from_slice(&body)
+        .map_err(|e| ApiError::from_code(ErrorCode::MalformedRequest).with_detail(e.to_string()))?;
     let refused = |code: &str, message: String| {
         Json(ResolvedActor::Refused {
             code: code.to_owned(),

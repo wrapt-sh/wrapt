@@ -510,6 +510,17 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
+    /// The value maker finds only conditions: a group must not have the fields of one.
+    #[test]
+    fn a_filter_with_groups_can_be_sent() {
+        let filter = adr_body()["filter"].clone();
+        let filter: Filter = serde_json::from_value(filter).unwrap();
+        let or = Filter::Or {
+            or: vec![filter.clone()],
+        };
+        crate::samples::check_all("ListQuery", vec![filter, or]);
+    }
+
     fn adr_body() -> serde_json::Value {
         json!({
           "filter": { "and": [

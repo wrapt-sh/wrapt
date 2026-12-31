@@ -215,7 +215,14 @@ impl ProposalProjectBackfill {
         // The purged tombstones: review-owned graph rows with no proposal row to read a project from.
         let tombstones = self
             .graph
-            .backfill_project(&self.db, cx, DEFAULT_PROJECT_ID, &["review".to_owned()], 0)
+            .backfill_project(
+                &self.db,
+                crate::SCHEMA,
+                cx,
+                DEFAULT_PROJECT_ID,
+                &["review".to_owned()],
+                0,
+            )
             .await
             .map_err(storage)?;
         Ok(written + tombstones)

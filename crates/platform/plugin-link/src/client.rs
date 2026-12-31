@@ -295,7 +295,7 @@ impl Answer {
         } else {
             self.body.as_ref()
         };
-        serde_json::from_slice(body).map_err(|e| LinkError::Unreadable(e.to_string()))
+        wrapt_core::wire::from_slice(body).map_err(|e| LinkError::Unreadable(e.to_string()))
     }
 }
 

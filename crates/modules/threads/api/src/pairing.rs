@@ -336,6 +336,7 @@ pub struct RunnerDiscovery {
 
 /// The runner pairing admin API (OV4b). Administrators only, never an agent; every change also
 /// needs a sign-in from the last 15 minutes.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsRunnerPairing: Send + Sync {
     /// Looks for machines advertising `_wrapt-runner._tcp` on the local network (no step-up: it

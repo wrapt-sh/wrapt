@@ -70,6 +70,7 @@ pub struct Halt {
 
 /// Client-side tools executed in-process under the run's principal.
 /// Implementations perform their own authorization; the loop also enforces route classes.
+#[wrapt_core::contract(in_process = "the caller hands its own tools over")]
 #[async_trait]
 pub trait Toolbelt: Send + Sync {
     /// A deterministic list of offered tools. Every name and declared class is checked first.

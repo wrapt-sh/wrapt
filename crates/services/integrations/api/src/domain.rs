@@ -26,6 +26,7 @@ use crate::stripe::{
 use crate::zoom::ZoomRecordingRead;
 
 /// Per-thread GitHub tokens (ADR-0055).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GithubRepoAccess: Send + Sync {
     /// Mints a token for the repositories of a thread. Callers: system or service-account
@@ -34,6 +35,7 @@ pub trait GithubRepoAccess: Send + Sync {
     /// # Errors
     /// [`IntegrationsError::Forbidden`], [`ProviderUnavailable`](IntegrationsError::ProviderUnavailable),
     /// [`Internal`](IntegrationsError::Internal).
+    #[in_process = "keys stay in the server"]
     async fn thread_token(
         &self,
         cx: &Ctx,
@@ -94,7 +96,8 @@ pub trait GithubRepoAccess: Send + Sync {
 }
 
 /// Why issued tokens are revoked (ADR-0057 control 6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RevokeReason {
     /// The thread's grant gained a restricted data class after the token was minted.
     ClassGained,
@@ -128,7 +131,7 @@ impl RevokeReason {
 }
 
 /// The issued tokens of one holder (a thread key), over its unexpired tokens.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadTokens {
     /// The holder: the thread key the tokens were issued for (`TH-12`).
     pub purpose: String,
@@ -143,7 +146,7 @@ pub struct ThreadTokens {
 }
 
 /// A request to revoke the live tokens of one holder.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevokeThreadTokens {
     /// The holder (thread key).
     pub purpose: String,
@@ -154,7 +157,7 @@ pub struct RevokeThreadTokens {
 }
 
 /// One page of the installations' repositories asked for (OV4h).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoListQuery {
     /// A case-insensitive substring of the full name.
     pub q: Option<String>,
@@ -168,7 +171,7 @@ pub struct RepoListQuery {
 }
 
 /// A repository an installation covers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoSummary {
     /// `owner/name` as GitHub spells it.
     pub full_name: String,
@@ -181,7 +184,8 @@ pub struct RepoSummary {
 }
 
 /// The answer of [`GithubRepoAccess::installation_repositories`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RepoListOutcome {
     /// There is no GitHub App or no active GitHub connection.
     NotConfigured,
@@ -261,6 +265,7 @@ impl Eq for RunnerSecretValue {}
 /// Secrets that runner profiles name with `store:NAME` (OS4b-4, ADR-0117). Values go in through
 /// [`set`](Self::set) and come out only through [`open`](Self::open), for the service that
 /// delivers them to a controller.
+#[wrapt_core::contract(in_process = "keys stay in the server")]
 #[async_trait]
 pub trait RunnerSecrets: Send + Sync {
     /// Stores or rotates `profile`/`name`. Human administrator contexts only; the caller (Threads)
@@ -304,7 +309,7 @@ pub trait RunnerSecrets: Send + Sync {
 }
 
 /// What a thread needs a GitHub token for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoTokenRequest {
     /// The repositories as `owner/name`.
     pub repositories: Vec<String>,
@@ -426,6 +431,7 @@ impl PartialEq for RepoTokenOutcome {
 }
 
 /// Reads of GitHub for other modules (WK3: manual pull request links, ADR-0035).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GithubApi: Send + Sync {
     /// The provider's state of one pull request, or `None` when it does not exist or no
@@ -508,6 +514,7 @@ impl fmt::Debug for PersonalCredential {
 /// Each person's own credential per provider (ADR-0121 P5):
 /// threads deliver the credential of the thread's owner and no one else's. A failed lookup is an
 /// error, never `None`: callers tell "absent" from "could not ask".
+#[wrapt_core::contract(in_process = "keys stay in the server")]
 #[async_trait]
 pub trait PersonalCredentials: Send + Sync {
     /// The credential of `user`'s own active user-scope connection to `provider`. A person with
@@ -544,6 +551,7 @@ impl PersonalCredentials for NoPersonalCredentials {
 
 /// Reads of Google Calendar for other modules (ADR-0046: Meetings expands a series through the
 /// connector's client).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GoogleCalendar: Send + Sync {
     /// The instances of the recurring event `event_id` between `time_min` and `time_max`,
@@ -570,6 +578,7 @@ pub trait GoogleCalendar: Send + Sync {
 /// The Google connector implements it as the raw send; the composition root hands modules the
 /// persisting boundary around it, which writes the receipt and the `integrations.action.*` event
 /// in one transaction and answers a repeated key with the stored receipt and no second call.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GoogleMail: Send + Sync {
     /// Sends `email` from the Google connection of `user_id`, `From:` that connection's address.
@@ -594,6 +603,7 @@ pub trait GoogleMail: Send + Sync {
 
 /// Read-only lookup of stored action receipts (review answer M2): a sweeper or `settle` recovers
 /// a send whose receipt committed before the caller recorded it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ActionReceipts: Send + Sync {
     /// The receipt stored under `idempotency_key` (the stored form, see
@@ -610,6 +620,7 @@ pub trait ActionReceipts: Send + Sync {
 }
 
 /// Reads of Granola notes (ADR-0047 section 5): the Meetings module imports a note through it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GranolaNotes: Send + Sync {
     /// The full note: summary, transcript (every page), attendees, calendar event, folders.
@@ -628,6 +639,7 @@ pub trait GranolaNotes: Send + Sync {
 
 /// Reads of Meet recordings in a person's Drive (CC1b D6): Meetings checks a file and streams
 /// its bytes through the connection that found it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait GoogleMeetRecordings: Send + Sync {
     /// The metadata of the Drive file `file_id` read through connection `connection_id`: size,
@@ -655,6 +667,7 @@ pub trait GoogleMeetRecordings: Send + Sync {
     /// As [`drive_file`](Self::drive_file); a missing or refused file is
     /// [`NotFound`](IntegrationsError::NotFound) or
     /// [`ProviderRejected`](IntegrationsError::ProviderRejected) with the code `forbidden`.
+    #[in_process = "a stream of bytes"]
     async fn download(
         &self,
         cx: &Ctx,
@@ -667,6 +680,7 @@ pub trait GoogleMeetRecordings: Send + Sync {
 /// streams its files through the organisation's Zoom connection. Callers: system or
 /// service-account contexts only. None of the errors changes the connection's status, except
 /// that a refused token mint (the app's credentials are wrong) moves it to `needs_reauth`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ZoomRecordings: Send + Sync {
     /// The recording of the meeting instance `meeting_uuid` (`GET /meetings/{uuid}/recordings`;
@@ -691,6 +705,7 @@ pub trait ZoomRecordings: Send + Sync {
     /// # Errors
     /// As [`recording`](Self::recording); a missing recording or file is
     /// [`NotFound`](IntegrationsError::NotFound).
+    #[in_process = "a stream of bytes"]
     async fn download(
         &self,
         cx: &Ctx,
@@ -714,6 +729,7 @@ pub trait ZoomRecordings: Send + Sync {
 /// Reads of Stripe for the Revenue module (plan DT7c D4): one connection's key, the pinned API
 /// version, one rate limiter per connection. Callers: system or service-account contexts only
 /// ([`StripeApiError::Forbidden`] for others). Errors carry no provider text.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait StripeApi: Send + Sync {
     /// One object (with `expand[]` names), or `None` when Stripe answers 404. The bytes are the
@@ -783,6 +799,7 @@ pub trait StripeApi: Send + Sync {
 
 /// Stripe events, implemented by the Revenue module and bound late into the Stripe connector
 /// (plan DT7c D4). Both entry points run in jobs, never in a request.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait StripeEvents: Send + Sync {
     /// One event: from a verified webhook delivery or from the gap-fill read. A duplicate event
@@ -869,6 +886,7 @@ impl Eq for MailSecretValue {}
 /// The SMTP password of the instance mail settings (OS6j, D2). Write-only: a value goes in
 /// through [`set`](Self::set) under an immutable `reference` and comes out only through
 /// [`open`](Self::open), for the service that builds the mail transport.
+#[wrapt_core::contract(in_process = "keys stay in the server")]
 #[async_trait]
 pub trait MailSecrets: Send + Sync {
     /// Stores a value under a new `reference`. Human administrator contexts only. A reference is
@@ -998,7 +1016,8 @@ pub struct CloudProviderInfo {
 }
 
 /// Who is calling [`CloudServers`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CallCtx {
     /// A person acting: an organization connection, or a user connection they own.
     Person(UserId),
@@ -1011,7 +1030,7 @@ pub enum CallCtx {
 }
 
 /// A connection a caller may use to create servers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudConnection {
     /// The connection id.
     pub id: ConnectionId,
@@ -1026,7 +1045,7 @@ pub struct CloudConnection {
 }
 
 /// A region a server can be created in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudRegion {
     /// The provider's id for it (`fra1`).
     pub slug: String,
@@ -1035,7 +1054,7 @@ pub struct CloudRegion {
 }
 
 /// A server size that can run a runner (at least 2 vCPUs and 4 GB).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CloudSize {
     /// The provider's id for it (`s-2vcpu-4gb`).
     pub slug: String,
@@ -1054,7 +1073,7 @@ pub struct CloudSize {
 }
 
 /// What an account can create.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CloudChoices {
     /// The available regions.
     pub regions: Vec<CloudRegion>,
@@ -1115,7 +1134,8 @@ impl fmt::Debug for CreateServer {
 }
 
 /// Where a server is at the provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CloudServerStatus {
     /// Being created.
     Creating,
@@ -1128,7 +1148,7 @@ pub enum CloudServerStatus {
 }
 
 /// A server at the provider.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CloudServerRef {
     /// The provider's id for it.
     pub provider_ref: String,
@@ -1139,7 +1159,8 @@ pub struct CloudServerRef {
 }
 
 /// What a [`CloudServers`] call can fail with. The texts are safe to show.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CloudError {
     /// No cloud provider is set up on this server.
     #[error("no cloud provider is set up on this server")]
@@ -1171,6 +1192,7 @@ pub enum CloudError {
 /// caller. Every method checks, inside the integrations service, that the connection is active
 /// and is either organization-scoped or owned by the acting person; the system actor may use
 /// only the connection it is given.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CloudServers: Send + Sync {
     /// The providers set up on this server, with their connect scopes.
@@ -1209,7 +1231,7 @@ pub trait CloudServers: Send + Sync {
         &self,
         cx: &CallCtx,
         conn: ConnectionId,
-        req: CreateServer,
+        #[in_process = "the start script of a server holds a key"] req: CreateServer,
     ) -> Result<CloudServerRef, CloudError>;
 
     /// The server carrying `tag`, for a create whose answer was lost.

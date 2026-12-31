@@ -11,6 +11,7 @@ use crate::{AnalyticsError, Property};
 /// administrator check: the calling module authorizes its own callers and decides which fields
 /// it passes on (never write keys or internal networks). It still applies the `analytics.enabled`
 /// gate, and an unknown slug is `NotFound`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PropertyDirectory: Send + Sync {
     /// One property by slug.

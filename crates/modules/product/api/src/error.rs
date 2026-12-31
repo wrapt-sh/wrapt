@@ -1,9 +1,11 @@
 //! Stable service errors and their ADR-0004 codes.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 /// Failures of the product service. Messages name rules and keys, never query content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProductError {
     /// The module's `product.enabled` switch is off.
     #[error("the product analytics module is turned off")]

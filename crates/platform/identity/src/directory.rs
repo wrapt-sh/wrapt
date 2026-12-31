@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_core::Ctx;
@@ -20,7 +21,7 @@ pub const DIRECTORY_BATCH_MAX: usize = 100;
 pub const DIRECTORY_QUERY_MAX: usize = 64;
 
 /// The fields needed to name a colleague, without account or authorization details.
-#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow, Serialize, Deserialize)]
 pub struct DirectoryEntry {
     /// The user's id.
     pub id: UserId,

@@ -1112,8 +1112,8 @@ impl Service {
         let handles: Vec<&str> = projected.refs.handles.iter().map(String::as_str).collect();
         let mut users: Vec<UserId> = self
             .deps
-            .identity
-            .users_by_handle(&handles)
+            .people
+            .by_handle(&handles)
             .await
             .map_err(unavailable)?
             .into_values()

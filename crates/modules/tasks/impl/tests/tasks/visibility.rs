@@ -81,7 +81,6 @@ async fn assert_recipient_narrowing(fx: &Fx, principal: uuid::Uuid) {
         .unwrap();
         assert_eq!(subscribers, vec![user(2).as_uuid()]);
         let reader = fx
-            .deps
             .identity
             .principal_for(user(2), wrapt_core::principal::PrincipalKind::Session)
             .await

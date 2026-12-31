@@ -31,7 +31,8 @@ pub struct ProposalRef {
 }
 
 /// What a write did: applied, or held as a proposal for a person to review.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WriteOutcome<T> {
     /// The change was written.
     Applied(T),
@@ -53,6 +54,7 @@ impl<T> WriteOutcome<T> {
 /// The Campaigns service. In addition to the errors noted per method, every call can return
 /// `Disabled` (kill switch) or `Unavailable` (dependency). Missing and unreadable campaigns have
 /// the same `NotFound` result. Campaigns are addressed by key or id.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CampaignsService: Send + Sync {
     /// Creates a draft; everyone may.

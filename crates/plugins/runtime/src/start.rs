@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 use wrapt_config::Secret;
 use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
 use wrapt_core::time::{Clock, SystemClock};
+use wrapt_core::wire;
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
 use wrapt_events::{BatchHold, EventFilter, Events, history_consumer};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
@@ -84,7 +85,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     let mut stdin = BufReader::new(tokio::io::stdin());
     let mut line = String::new();
     stdin.read_line(&mut line).await?;
-    let start: Start = serde_json::from_str(&line).map_err(|_| {
+    let start: Start = wire::from_slice(line.as_bytes()).map_err(|_| {
         "this program is a plugin of Wrapt and gets its start values from it; install it with \
          `wrapt plugin install`"
     })?;
@@ -125,7 +126,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         }
         consuming = consuming.module(module.clone());
         described_events.extend(module.events.iter().map(|e| EventType {
-            event_type: e.event_type.to_owned(),
+            event_type: e.event_type.to_string(),
             versions: e.versions.iter().map(|v| v.schema.clone().into()).collect(),
             activity: e.activity,
         }));

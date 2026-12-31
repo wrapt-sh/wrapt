@@ -521,6 +521,7 @@ pub struct TrackingPlanVersion {
 /// are refused: they propose through C8, whose handler applies the approved change as the
 /// approving user. Deprecating needs the event's owner or an administrator; strict mode needs
 /// an administrator.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RegistryService: Send + Sync {
     /// Creates a definition (`draft` unless `status: active`) and a tracking plan version.

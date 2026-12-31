@@ -131,6 +131,7 @@ impl fmt::Display for Html {
 }
 
 /// Converts template expressions to safe HTML: strings escape, safe fragments pass through.
+#[wrapt_core::contract(in_process = "a template is code of the program that sends")]
 pub trait IntoHtml {
     /// A safe fragment for this expression.
     fn into_html(self) -> Html;
@@ -209,6 +210,7 @@ macro_rules! html {
 }
 
 /// A typed email template. Modules own their templates; this crate owns safe composition.
+#[wrapt_core::contract(in_process = "a template is code of the program that sends")]
 pub trait EmailTemplate {
     /// Stable dotted template identifier, such as `mail.test`.
     const ID: &'static str;

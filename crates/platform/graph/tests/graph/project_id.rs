@@ -10,7 +10,7 @@ use sqlx::query_scalar;
 use support::write::{external, gadget, new_widget, widget};
 use support::{GraphDb, graph_db, user_ctx, widgets_tx};
 use uuid::Uuid;
-use wrapt_graph::{Acl, NewChild};
+use wrapt_graph::{Acl, NewChild, SCHEMA};
 
 const HALCYON: Uuid = Uuid::from_u128(0x0192_0000_0000_7000_8000_0000_0000_0a01);
 const DEFAULT: Uuid = Uuid::from_u128(0x0192_0000_0000_7000_8000_0000_0000_0d01);
@@ -132,7 +132,14 @@ async fn backfill_sets_null_rows_in_batches_idempotently_and_keeps_keys() {
     // limited to the widgets module, three rows at a time
     let n = g
         .graph
-        .backfill_project(g.test.db(), &cx, DEFAULT, &["widgets".to_owned()], 3)
+        .backfill_project(
+            g.test.db(),
+            SCHEMA,
+            &cx,
+            DEFAULT,
+            &["widgets".to_owned()],
+            3,
+        )
         .await
         .unwrap();
     assert_eq!(n, 7);
@@ -148,14 +155,21 @@ async fn backfill_sets_null_rows_in_batches_idempotently_and_keeps_keys() {
     // idempotent
     let n = g
         .graph
-        .backfill_project(g.test.db(), &cx, DEFAULT, &["widgets".to_owned()], 3)
+        .backfill_project(
+            g.test.db(),
+            SCHEMA,
+            &cx,
+            DEFAULT,
+            &["widgets".to_owned()],
+            3,
+        )
         .await
         .unwrap();
     assert_eq!(n, 0);
     // resumable: the rest, all modules, default batch size
     let n = g
         .graph
-        .backfill_project(g.test.db(), &cx, DEFAULT, &[], 0)
+        .backfill_project(g.test.db(), SCHEMA, &cx, DEFAULT, &[], 0)
         .await
         .unwrap();
     assert_eq!(n, 1);
@@ -177,7 +191,7 @@ async fn count_unscoped_counts_the_entities_with_no_project() {
     }
     assert_eq!(g.graph.count_unscoped(g.test.db(), &cx).await.unwrap(), 3);
     g.graph
-        .backfill_project(g.test.db(), &cx, DEFAULT, &[], 0)
+        .backfill_project(g.test.db(), SCHEMA, &cx, DEFAULT, &[], 0)
         .await
         .unwrap();
     assert_eq!(g.graph.count_unscoped(g.test.db(), &cx).await.unwrap(), 0);
@@ -197,7 +211,7 @@ async fn backfill_resumes_after_a_partial_run() {
     .unwrap();
     let n = g
         .graph
-        .backfill_project(g.test.db(), &user_ctx("alice"), DEFAULT, &[], 2)
+        .backfill_project(g.test.db(), SCHEMA, &user_ctx("alice"), DEFAULT, &[], 2)
         .await
         .unwrap();
     assert_eq!(n, 3);

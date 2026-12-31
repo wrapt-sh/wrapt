@@ -261,9 +261,7 @@ impl Service {
     /// Drops the in-process cached principal of `user` after a membership change; other
     /// processes catch up within identity's 30 s cache (plan D3).
     pub(crate) fn evict(&self, user: Uuid) {
-        self.deps
-            .identity
-            .evict_cached_user(UserId::from_uuid(user));
+        self.deps.people.rights_changed(UserId::from_uuid(user));
     }
 }
 

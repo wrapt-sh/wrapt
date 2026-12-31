@@ -11,6 +11,7 @@ use crate::{
 
 /// Dashboards and saved insights. Every method answers [`ProductError::Disabled`] while
 /// `product.enabled` is off for the caller.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ProductService: Send + Sync {
     /// Succeeds while `product.enabled` is on for the caller.

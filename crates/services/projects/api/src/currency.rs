@@ -5,6 +5,7 @@
 use async_trait::async_trait;
 
 /// Where the first project's currency comes from.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait FirstProjectCurrencySource: Send + Sync {
     /// The stored `campaigns.currency`, `None` when Campaigns has no stored value (then `USD`).

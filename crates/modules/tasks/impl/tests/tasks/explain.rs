@@ -24,8 +24,7 @@ use wrapt_identity::SeedUser;
 async fn fixture(n: usize) -> Fx {
     let fx = Fx::new().await;
     fx.clock.set("2026-10-24T12:00:00Z".parse().unwrap());
-    fx.deps
-        .identity
+    fx.identity
         .seed_users(&[SeedUser {
             id: user(10),
             email: "user10@wrapt.example",

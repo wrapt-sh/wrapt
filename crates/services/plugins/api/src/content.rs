@@ -196,7 +196,7 @@ pub struct ContentBundle {
 }
 
 /// What `bundles` is asked for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContentFilter {
     /// Only plugins of this kind.
     pub kind: Option<String>,
@@ -206,6 +206,7 @@ pub struct ContentFilter {
 
 /// The validated content of enabled content-tier plugins. No tables: it is read from the
 /// installed version's manifest and the content-addressed store on every call.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ContentRegistry: Send + Sync {
     /// The bundles of the enabled content plugins, by plugin id; shadowed ones only on request.
@@ -249,6 +250,7 @@ pub trait ContentRegistry: Send + Sync {
 /// Told after the content of a plugin changed: installed, upgraded, enabled (`Some`), or
 /// disabled, removed, purged, shadowed (`None`). A sink registers or unregisters the plugin's
 /// pieces for its kind and must be idempotent; a failure is logged and never fails the change.
+#[wrapt_core::contract]
 pub trait ContentSink: Send + Sync {
     /// The plugin's content now, or `None` when nothing of it is registered any more.
     fn on_change(&self, plugin_id: &str, bundle: Option<&ContentBundle>);
@@ -256,6 +258,7 @@ pub trait ContentSink: Send + Sync {
 
 /// The semantic validation of a loop template (the Loops crate owns the rules). The installer
 /// runs it before it publishes a plugin whose content has loop templates.
+#[wrapt_core::contract]
 pub trait TemplateValidator: Send + Sync {
     /// Checks one template source.
     ///

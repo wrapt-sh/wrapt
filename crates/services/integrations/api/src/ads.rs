@@ -241,6 +241,7 @@ pub enum FailureKind {
 }
 
 /// Implemented by Campaigns, called by ad connectors. System callers only.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AdImportDirectory: Send + Sync {
     /// The runs wanted now for `connection_id` of `provider`. Only `active` accounts appear;
@@ -369,6 +370,7 @@ pub struct AdConnector {
 
 /// Implemented by the integrations service, read by Campaigns: which ad connectors exist, are
 /// installed and are connected. Campaigns never reads integrations tables.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AdConnectorCatalog: Send + Sync {
     /// The ad connectors, in catalog order.

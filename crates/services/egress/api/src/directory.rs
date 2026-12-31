@@ -2,13 +2,15 @@
 //! tools who is in which sandbox and what each may reach (AG3 plan D8).
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use wrapt_core::Ctx;
 
 use crate::internal::{EgressDenial, SandboxEgress};
 use crate::policy::EffectivePolicy;
 
 /// A directory call failed. The egress tier keeps its last snapshot on error.
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DirectoryError {
     /// The provider cannot answer right now.
     #[error("egress directory unavailable: {0}")]
@@ -19,6 +21,7 @@ pub enum DirectoryError {
 }
 
 /// Implemented by modules that own sandboxes; registered with `AppBuilder::egress_directory`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait EgressDirectory: Send + Sync {
     /// Every live sandbox this provider owns, with addresses, policy and integrations.

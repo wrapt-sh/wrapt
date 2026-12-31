@@ -1,12 +1,14 @@
 //! Service errors and their ADR-0004 codes.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 use crate::ExpectConflict;
 
 /// What a [`BoardsService`](crate::BoardsService) call can fail with; messages name rules and
 /// keys, never board content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BoardsError {
     /// No such board, or the caller may not see it.
     #[error("not found")]

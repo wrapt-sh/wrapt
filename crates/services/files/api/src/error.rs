@@ -2,12 +2,14 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 use crate::media::TOOLCHAIN_UNAVAILABLE;
 
 /// What a [`FilesService`](crate::FilesService) call can fail with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum FilesError {
     /// No such file, upload or owner, or the caller may not see it (404).
     NotFound,
@@ -84,7 +86,8 @@ impl HasErrorCode for FilesError {
 }
 
 /// Why an owner module's policy refused an attachment action.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PolicyDenial {
     /// Hide the owner from the caller (404).
     NotFound,

@@ -472,8 +472,8 @@ impl Service {
         tx.rollback().await.map_err(unavailable)?;
         let owner = self
             .deps
-            .identity
-            .user(wrapt_core::id::UserId::from_uuid(loaded.row.owner_id))
+            .people
+            .person(wrapt_core::id::UserId::from_uuid(loaded.row.owner_id))
             .await
             .map_err(unavailable)?
             .map_or_else(|| loaded.row.owner_id.to_string(), |u| u.display_name);

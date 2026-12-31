@@ -16,6 +16,7 @@ use crate::{
 /// `Disabled` (kill switch) or `Unavailable` (dependency). Missing and unreadable loops have the
 /// same `NotFound` result. Agents may create drafts and save draft versions; they never publish,
 /// pause, resume, archive or freeze.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait LoopsService: Send + Sync {
     /// Creates a loop in `draft` with version 1 (a draft) and its triggers.

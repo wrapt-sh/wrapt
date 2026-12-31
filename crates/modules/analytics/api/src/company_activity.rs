@@ -309,6 +309,7 @@ pub struct JourneySession {
 /// Company activity and journeys for the Web module. Both reads need the analytics module on, a
 /// principal that may read web or product data, and ClickHouse; without a configured store they
 /// answer empty results.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CompanyActivity: Send + Sync {
     /// Companies and their activity, keyset-paged by `(day, company)`.
@@ -329,6 +330,22 @@ pub trait CompanyActivity: Send + Sync {
     async fn journey(
         &self,
         cx: &Ctx,
+        #[samples(
+            JourneyRequest {
+                namespace: "web".to_owned(),
+                target: JourneyTarget::Person(Uuid::nil()),
+                range: None,
+                limit: Some(1),
+                events_per_session: None,
+            },
+            JourneyRequest {
+                namespace: "web".to_owned(),
+                target: JourneyTarget::Company(Uuid::nil()),
+                range: None,
+                limit: None,
+                events_per_session: Some(1),
+            }
+        )]
         request: JourneyRequest,
     ) -> Result<Vec<JourneySession>, AnalyticsError>;
 }

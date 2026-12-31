@@ -441,7 +441,7 @@ pub struct FeedbackToTask {
 }
 
 /// Query of [`PartnersService::list_partners`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartnerQuery {
     /// Only this stage.
     pub stage: Option<PartnerStage>,
@@ -497,6 +497,7 @@ pub struct PartnerUpdatedV1 {
 /// The Partners service. Besides the errors noted, every call can return `Disabled` and
 /// `Unavailable`; a campaign the caller cannot read is `NotFound`; every mutation of a closed
 /// campaign is `Closed`. Agents write directly except where noted.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PartnersService: Send + Sync {
     /// The partners of a campaign, oldest first.
@@ -669,6 +670,7 @@ pub trait PartnersService: Send + Sync {
 
 /// The partner history entry for a mail a person sent from Wrapt (Outreach, ML1b). Outreach
 /// calls it once the mail left; it runs as the system actor and writes no subject or text.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PartnerMailLog: Send + Sync {
     /// Writes "Mail sent by <name>" (kind `mail_sent`, actor the sender) in the partner's

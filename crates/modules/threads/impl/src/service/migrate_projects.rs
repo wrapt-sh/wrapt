@@ -83,6 +83,7 @@ pub async fn backfill_graph(deps: &ThreadsDeps, batch: usize) -> Result<u64, Thr
     deps.graph
         .backfill_project(
             &deps.db,
+            SCHEMA,
             &cx_for(deps),
             DEFAULT_PROJECT_ID,
             &[MODULE.to_owned()],
@@ -110,7 +111,7 @@ pub async fn count_unscoped(deps: &ThreadsDeps) -> Result<i64, ThreadsError> {
     tx.rollback().await.map_err(unavailable)?;
     let entities = deps
         .graph
-        .count_unscoped_in_modules(&deps.db, &cx, &[MODULE.to_owned()])
+        .count_unscoped_in_modules(&deps.db, SCHEMA, &cx, &[MODULE.to_owned()])
         .await
         .map_err(unavailable)?;
     Ok(threads + entities)

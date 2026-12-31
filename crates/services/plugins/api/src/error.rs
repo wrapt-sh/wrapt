@@ -1,12 +1,15 @@
 //! Errors of the plugins service, mapped to ADR-0004 codes. Messages name rules and plugin ids,
 //! never content.
 
+use serde::{Deserialize, Serialize};
+use wrapt_core::wire::Code;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 use crate::purge::PurgeBlocker;
 
 /// What a [`PluginsService`](crate::PluginsService) call can fail with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PluginsError {
     /// No such plugin (404).
     #[error("not found")]
@@ -31,7 +34,7 @@ pub enum PluginsError {
     RequiresDisabled(Vec<String>),
     /// The transition does not exist from the current state (409 `plugin_invalid_state`).
     #[error("not possible while the plugin is {0}")]
-    InvalidState(&'static str),
+    InvalidState(#[serde(deserialize_with = "wrapt_core::wire::code")] Code),
     /// Purge starts from `maintenance` only (409 `plugin_not_in_maintenance`).
     #[error("the plugin is not in maintenance")]
     NotInMaintenance,
@@ -65,7 +68,8 @@ pub enum PluginsError {
     #[error("{message}")]
     Refused {
         /// The stable reason code, returned as `module_code`.
-        code: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        code: Code,
         /// A message that names rules and ids, never content.
         message: String,
         /// Structured facts of the refusal, if any.
