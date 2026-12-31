@@ -230,6 +230,11 @@ jobs:
         if: matrix.shard == 1
         run: pnpm --filter web visual:build:plugins
 
+      # The example plugin, built from the packed SDK in a folder of its own.
+      - name: Packed SDK
+        if: matrix.shard == 1
+        run: pnpm --filter @wrapt/plugin-web-sdk pack:try
+
       - name: Visual comparison of plugins
         if: matrix.shard == 1
         run: |

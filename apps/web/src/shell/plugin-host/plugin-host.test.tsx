@@ -133,13 +133,18 @@ describe('a page that was opened before a plugin was there', () => {
     const answer: { current: Answer } = {
       current: ok({ threads: 'enabled', counters: 'enabled' }),
     };
-    const plugins = [installed('counters')];
+    const plugins: object[] = [installed('counters')];
     await start('/', plugins, { counters: entryOf('counters') }, { answer });
     await rail();
     await again(answer, { threads: 'enabled', counters: 'disabled' });
     await again(answer, { threads: 'enabled', counters: 'enabled' });
     expect(screen.queryByText('New version available')).toBeNull();
-    await again(answer, { threads: 'enabled', counters: 'enabled', 'acme-notes': 'enabled' });
+    // This one has no screens, so there is nothing to load.
+    const more = { threads: 'enabled', counters: 'enabled', 'acme-hooks': 'enabled' } as const;
+    await again(answer, more);
+    expect(screen.queryByText('New version available')).toBeNull();
+    plugins.push(installed('acme-notes'));
+    await again(answer, { ...more, 'acme-notes': 'enabled' });
     expect(await screen.findByText('New version available')).toBeVisible();
   });
 });

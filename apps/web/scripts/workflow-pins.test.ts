@@ -341,10 +341,11 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
       const steps = job('visual').steps.filter((step) => step.if === 'matrix.shard == 1');
       expect(steps.map((step) => step.run?.split('\n')[0])).toEqual([
         'pnpm --filter web visual:build:plugins',
+        'pnpm --filter @wrapt/plugin-web-sdk pack:try',
         'docker run --rm --platform linux/amd64 --ipc=host \\',
       ]);
-      expect(steps[1]?.run).toContain('mcr.microsoft.com/playwright:v1.64.1-noble');
-      expect(steps[1]?.run).toContain(
+      expect(steps[2]?.run).toContain('mcr.microsoft.com/playwright:v1.64.1-noble');
+      expect(steps[2]?.run).toContain(
         'npx playwright test -c /workspace/apps/web/playwright.plugins.config.ts',
       );
     });

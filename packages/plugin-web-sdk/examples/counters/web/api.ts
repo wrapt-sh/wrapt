@@ -30,10 +30,10 @@ export const counterQuery = (key: string) =>
     module: MODULE,
     ref: key,
     fetch: async (signal) => {
-      const { items } = unwrap(await list(signal));
-      const found = items.find((counter) => counter.key === key);
+      const answer = await list(signal);
+      const found = unwrap(answer).items.find((counter) => counter.key === key);
       if (!found) throw new Error(`There is no counter ${key}`);
-      return { ...found, version: 1 };
+      return { data: { ...found, version: 1 }, response: answer.response };
     },
   });
 

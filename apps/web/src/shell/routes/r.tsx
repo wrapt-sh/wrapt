@@ -1,11 +1,14 @@
 import { Button } from '@wrapt/ui';
 import { getRouteApi, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { z } from 'zod';
+import type { PlatformApi } from '@/data/api';
 import { isContactRef } from '@/shell/directory/contact-home';
 import { followRef } from '@/shell/refs/follow';
 import { resolveRefRoute } from '@/shell/refs/resolve-route';
 import type { FirstPartyPlugin } from '@/shell/plugins/first-party';
 import { missingPluginOfRef } from '@/shell/plugins/missing';
+import { pluginAvailabilityQuery } from '@/shell/plugins/queries';
+import { availabilityClient, pluginStateIn } from '@/shell/plugins/use-plugin-enabled';
 import { MissingPlugin } from '@/shell/plugin-host/MissingPlugin';
 import { RefStateView } from '@/shell/refs/RefStateView';
 import type { ResolvedRef } from '@/shell/refs/types';
@@ -93,6 +96,15 @@ function RefResolveError({ error, reset }: ErrorComponentProps) {
   );
 }
 
+/** Whether the server has the plugin and it is on: then the server knows its items. */
+const isOnServer = (plugin: string, shellApi: PlatformApi): Promise<boolean> =>
+  availabilityClient()
+    .query({ ...pluginAvailabilityQuery(shellApi), staleTime: 'static' })
+    .then(
+      (answer) => pluginStateIn(answer, plugin) === 'enabled',
+      () => false,
+    );
+
 /**
  * `/r/$`: the resolver (ADR-0026, C17). The ref is the whole remainder of the path, because a
  * child ref contains a slash (`L-3/run-42`, SHL-FR-110). A known prefix redirects in `beforeLoad`
@@ -127,7 +139,8 @@ export const refRouteOptions = {
   }: RefLoaderArgs): Promise<RefPageData> => {
     const { t } = deps;
     const missingPlugin = missingPluginOfRef(params._splat ?? '', context.shell.registry);
-    if (missingPlugin) return { missingPlugin };
+    if (missingPlugin && !(await isOnServer(missingPlugin.id, context.shell.api)))
+      return { missingPlugin };
     const projects = getProjectsState();
     const outcome = await followRef({
       input: { splat: params._splat ?? '', t, hash: location.hash },

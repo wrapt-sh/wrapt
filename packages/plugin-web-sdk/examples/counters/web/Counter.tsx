@@ -1,7 +1,7 @@
 import { guardedMutationFn, useWriteState } from '@wrapt/plugin-web-sdk';
 import { Button } from '@wrapt/plugin-web-sdk/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { addTo, countersQuery, type Counter } from './api';
+import { addTo, countersQuery, type Counter, type CounterList } from './api';
 
 /** One counter: its number, in the tile that only this plugin has a style for, and "Add one". */
 export function CounterRow({ counter }: { counter: Counter }) {
@@ -11,7 +11,7 @@ export function CounterRow({ counter }: { counter: Counter }) {
     mutationFn: guardedMutationFn(() => addTo(counter.key, 1)),
     // The server has taken it and adds in a moment, so its list is still the old one.
     onSuccess: () => {
-      queryClient.setQueryData(
+      queryClient.setQueryData<CounterList>(
         countersQuery().queryKey,
         (old) =>
           old && {
