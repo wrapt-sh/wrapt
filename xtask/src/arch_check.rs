@@ -251,7 +251,7 @@ fn platform_layer(p: &str) -> Option<Layer> {
         "core" | "authz" | "doc-format" | "identifiers" => 0,
         "config" | "telemetry" | "plugin-link" => 1,
         "db" | "clickhouse" => 2,
-        "jobs" => 3,
+        "jobs" | "plugin-db" => 3,
         "events" => 4,
         "graph" | "identity" => 5,
         "realtime" | "settings" => 6,

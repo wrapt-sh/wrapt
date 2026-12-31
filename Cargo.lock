@@ -8672,6 +8672,7 @@ dependencies = [
  "wrapt-notes-api",
  "wrapt-outreach",
  "wrapt-outreach-api",
+ "wrapt-plugin-db",
  "wrapt-plugin-sdk",
  "wrapt-plugins",
  "wrapt-plugins-api",
@@ -10370,6 +10371,22 @@ dependencies = [
  "workspace-hack",
  "wrapt-authz",
  "wrapt-core",
+]
+
+[[package]]
+name = "wrapt-plugin-db"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-testkit",
 ]
 
 [[package]]

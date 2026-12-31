@@ -30,6 +30,8 @@
     "jobs",
     "settings",
     "api",
+    "wrapt_foundation_v1",
+    "wrapt_api_v1",
     "files",
     "mail",
     "search",
