@@ -69,6 +69,7 @@ pub(crate) async fn backfill(
     deps.graph
         .backfill_project(
             &deps.db,
+            SCHEMA,
             cx,
             DEFAULT_PROJECT_ID,
             &[wrapt_meetings_api::MODULE.to_owned()],

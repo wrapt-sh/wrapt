@@ -68,6 +68,7 @@ pub const MODULE: &str = "integrations";
 
 /// The integrations service: the status API's operations (D13). Every method authorizes the
 /// caller itself; no method returns a credential.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait IntegrationsService: Send + Sync {
     /// The providers this server knows, each with whether it is configured.
@@ -91,8 +92,11 @@ pub trait IntegrationsService: Send + Sync {
     /// [`ProviderRejected`](IntegrationsError::ProviderRejected),
     /// [`ProviderUnavailable`](IntegrationsError::ProviderUnavailable),
     /// [`KeyMissing`](IntegrationsError::KeyMissing), [`Forbidden`](IntegrationsError::Forbidden).
-    async fn connect(&self, cx: &Ctx, req: ConnectRequest)
-    -> Result<Connection, IntegrationsError>;
+    async fn connect(
+        &self,
+        cx: &Ctx,
+        #[in_process = "keys stay in the server"] req: ConnectRequest,
+    ) -> Result<Connection, IntegrationsError>;
 
     /// Replaces the credentials of an existing connection (a new secret version) and makes it
     /// active again once the provider accepts them.
@@ -103,7 +107,7 @@ pub trait IntegrationsService: Send + Sync {
         &self,
         cx: &Ctx,
         id: ConnectionId,
-        req: ReconnectRequest,
+        #[in_process = "keys stay in the server"] req: ReconnectRequest,
     ) -> Result<Connection, IntegrationsError>;
 
     /// Disconnects: status `revoked`, credentials deactivated, sync paused.

@@ -1,7 +1,10 @@
 //! The failures of the Directory contract.
 
+use serde::{Deserialize, Serialize};
+
 /// Failures of the Directory's reads and writes. Messages name rules and kinds, never values.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DirectoryError {
     /// The purge fence is set: the Directory refuses writes while its data is being purged.
     #[error("the directory is being purged")]

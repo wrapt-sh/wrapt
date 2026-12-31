@@ -540,7 +540,7 @@ pub struct ReadItems {
 }
 
 /// An item as a read returns it: the flat item plus its `hash`.
-#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema, Deserialize)]
 pub struct ItemView {
     /// The item.
     #[serde(flatten)]
@@ -559,7 +559,7 @@ impl ItemView {
 }
 
 /// One page of `boards.read_items` (24,000 characters at most, `continue` for more).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, JsonSchema, Deserialize)]
 pub struct ItemsPage {
     /// The items (json format).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

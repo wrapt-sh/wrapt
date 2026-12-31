@@ -19,6 +19,7 @@
 //! `wrapt-http` reads the query parameter.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use wrapt_core::FieldError;
 use wrapt_core::principal::{Principal, ProjectSet};
 
@@ -31,6 +32,7 @@ pub const ALL: &str = "all";
 
 /// Looks a project up by slug or id, following old slugs, without authorizing: the resolver
 /// applies the caller's rules. Implemented by the registry.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ProjectDirectory: Send + Sync {
     /// The project named by `key` (a slug, an old slug or a UUID), `None` when there is none.
@@ -79,7 +81,7 @@ pub trait ProjectDirectory: Send + Sync {
 }
 
 /// The projects one person belongs to (see [`ProjectDirectory::memberships`]).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct UserProjects {
     /// Whether `projects.isolation` is on. While it is off nobody is scoped and every background
     /// insert goes to the Default project.

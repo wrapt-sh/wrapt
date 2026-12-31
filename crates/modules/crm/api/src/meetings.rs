@@ -78,6 +78,7 @@ pub enum FeedOutcome {
 
 /// The CRM side of the meetings feed. Runs as the system actor; while the module is off it still
 /// records items but completes nothing.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait MeetingFeed: Send + Sync {
     /// Applies one fact in a CRM transaction.

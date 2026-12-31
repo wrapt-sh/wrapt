@@ -825,7 +825,7 @@ async fn pending_edit_gate_returns_a_proposal_with_settling() {
             db: p.db.clone(),
             graph: p.graph.clone(),
             events: p.events.clone(),
-            identity: p.identity.clone(),
+            people: Arc::new(p.identity.clone()),
             settings: p.settings.clone(),
             clock: w.t.clock.clone(),
             authenticator: Arc::new(p.identity.clone()),

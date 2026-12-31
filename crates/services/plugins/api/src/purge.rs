@@ -17,7 +17,8 @@ use crate::error::PluginsError;
 
 /// What stops a purge. Every blocker keeps the plugin in `maintenance`, with its privacy handlers
 /// and retention jobs running, until it clears.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PurgeBlocker {
     /// A privacy request that may touch the plugin's data is open.
     OpenPrivacyRequest {
@@ -56,6 +57,7 @@ impl PurgeBlocker {
 /// The question the plugins service puts to the privacy side before a purge. The privacy service
 /// has no query API for it, so the composition root implements this over whatever it has (the
 /// request ledger, the legal holds, the handlers' pending cleanups).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PurgeSafeguards: Send + Sync {
     /// Everything that currently blocks a purge of `plugin`; empty when the purge may proceed.
@@ -106,6 +108,7 @@ pub struct PurgePreview {
 
 /// The question the plugins service puts to the Directory for a preview. The composition root
 /// implements it over the Directory's read side, so the service does not depend on it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PurgePreviews: Send + Sync {
     /// What purging `plugin` would delete and keep. `kept_by` carries the plugin id in both
@@ -130,13 +133,14 @@ pub struct PurgeCtx<'a> {
 }
 
 /// A purge handler failed; the plugin stays in `maintenance` and the purge may be retried.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 #[error("purge failed: {0}")]
 pub struct PurgeFailure(pub String);
 
 /// Deletes all of one plugin's data: its rows (including rows of several subjects and shared
 /// records) and its external objects. Idempotent: a second call after a success, or after a
 /// failure half way, finishes the job.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginPurge: Send + Sync {
     /// The plugin this handler belongs to.
@@ -146,7 +150,10 @@ pub trait PluginPurge: Send + Sync {
     ///
     /// # Errors
     /// [`PurgeFailure`]; nothing is marked purged.
-    async fn purge(&self, ctx: PurgeCtx<'_>) -> Result<(), PurgeFailure>;
+    async fn purge(
+        &self,
+        #[in_process = "carries the caller"] ctx: PurgeCtx<'_>,
+    ) -> Result<(), PurgeFailure>;
 }
 
 /// The registered purge handlers. Cloning shares the list, so a handler registered after the

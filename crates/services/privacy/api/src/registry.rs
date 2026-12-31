@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::{Span, tz::TimeZone};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use wrapt_core::Ctx;
 use wrapt_core::principal::DataClass;
 use wrapt_core::time::Timestamp;
@@ -639,7 +639,7 @@ pub struct Ropa {
 }
 
 /// An activity that starts to keep personal data only once an administrator switched it on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema, Deserialize)]
 pub struct RopaActivity {
     /// The id of its switch.
     pub id: String,
@@ -662,7 +662,7 @@ pub struct RopaActivity {
 }
 
 /// Whether an activity runs now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RopaActivityState {
     /// Switched off.
@@ -677,6 +677,7 @@ pub enum RopaActivityState {
 }
 
 /// Who knows the activities an administrator switches on and off.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait ActivitySource: Send + Sync {
     /// Every one, in the order to list them.

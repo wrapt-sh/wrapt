@@ -1096,7 +1096,7 @@ fn schemas(events: &Events) -> BTreeMap<String, Validator> {
     let newest = catalog.iter().map(|t| {
         let schema = serde_json::to_value(&t.versions.last().unwrap().schema).unwrap();
         (
-            t.event_type.to_owned(),
+            t.event_type.to_string(),
             jsonschema::validator_for(&schema).unwrap(),
         )
     });

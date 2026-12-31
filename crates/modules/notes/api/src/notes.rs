@@ -342,7 +342,7 @@ pub struct NoteContent {
 }
 
 /// What `GET /api/v1/notes/{key}/content` asks for (plan D16).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContentRequest {
     /// Markdown (windowed) or ProseMirror JSON (whole).
     pub format: ContentFormat,
@@ -358,7 +358,7 @@ pub struct ContentRequest {
 
 /// A page's content with what the HTTP layer needs to answer: the entity tag and the resource
 /// the body shows.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ContentRead {
     /// The content.
     pub content: NoteContent,
@@ -369,7 +369,7 @@ pub struct ContentRead {
 }
 
 /// A page as a Markdown document with YAML front matter (`GET /api/v1/notes/{key}/export`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoteExport {
     /// The page's key, such as `N-12`.
     pub key: String,

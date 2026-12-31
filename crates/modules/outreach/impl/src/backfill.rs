@@ -71,12 +71,11 @@ impl OutreachProjectBackfill {
         Self { db, graph }
     }
 
-    async fn begin(&self, cx: &Ctx, graph: bool) -> Result<Tx, String> {
-        let schema = if graph { wrapt_graph::SCHEMA } else { SCHEMA };
+    async fn begin(&self, cx: &Ctx) -> Result<Tx, String> {
         // fence-ok: the writing callers check the fence in the transaction they open here
         Tx::begin_with(
             &self.db,
-            schema,
+            SCHEMA,
             cx,
             TxOptions {
                 statement_timeout: Some(STATEMENT_TIMEOUT),
@@ -106,7 +105,7 @@ impl OutreachProjectBackfill {
                 if cancelled() {
                     return Ok(progress);
                 }
-                let mut tx = self.begin(cx, false).await?;
+                let mut tx = self.begin(cx).await?;
                 // The purge fence: stop; the next run (after an enable) continues.
                 if fence::is_set(&mut tx).await.map_err(storage)? {
                     let _ = tx.rollback().await;
@@ -142,6 +141,7 @@ impl OutreachProjectBackfill {
             .graph
             .backfill_project(
                 &self.db,
+                SCHEMA,
                 cx,
                 DEFAULT_PROJECT_ID,
                 &[crate::MODULE.to_owned()],
@@ -160,7 +160,7 @@ impl OutreachProjectBackfill {
     /// # Errors
     /// A storage failure.
     pub async fn count_rows(&self, cx: &Ctx) -> Result<i64, String> {
-        let mut tx = self.begin(cx, false).await?;
+        let mut tx = self.begin(cx).await?;
         let mut total = 0;
         for table in ROOTS {
             let n: i64 = query_scalar(AssertSqlSafe(format!(
@@ -176,7 +176,7 @@ impl OutreachProjectBackfill {
     }
 
     /// How many of the module's graph entities still have no project. The module reads its own ids
-    /// and asks the graph (`Graph::projects_of`), one short transaction each, never both at once.
+    /// and asks the graph (`Graph::projects_of`), a page in each short transaction.
     ///
     /// # Errors
     /// A storage or graph failure.
@@ -186,7 +186,7 @@ impl OutreachProjectBackfill {
         for table in ENTITY_TABLES {
             let mut after: Option<Uuid> = None;
             loop {
-                let mut tx = self.begin(cx, false).await?;
+                let mut tx = self.begin(cx).await?;
                 let ids: Vec<Uuid> = query_scalar(AssertSqlSafe(format!(
                     "SELECT id FROM outreach.{table} WHERE ($1::uuid IS NULL OR id > $1) \
                      ORDER BY id LIMIT $2"
@@ -196,13 +196,11 @@ impl OutreachProjectBackfill {
                 .fetch_all(&mut *tx)
                 .await
                 .map_err(storage)?;
-                let _ = tx.rollback().await;
                 let Some(last) = ids.last().copied() else {
                     break;
                 };
-                let mut gtx = self.begin(cx, true).await?;
-                let known = self.graph.projects_of(&mut gtx, &ids).await;
-                let _ = gtx.rollback().await;
+                let known = self.graph.projects_of(&mut tx, &ids).await;
+                let _ = tx.rollback().await;
                 total += i64::try_from(
                     known
                         .map_err(storage)?

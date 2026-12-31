@@ -20,6 +20,7 @@ pub struct WebResult {
 }
 
 /// The backend for `internet.search`, served through the platform's `ai.web_search` route.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait WebSearch: Send + Sync {
     /// Searches the query as given and returns at most `limit` hits in provider order.

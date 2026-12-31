@@ -87,6 +87,7 @@ pub enum ProxyResult {
 }
 
 /// Where the gateway finds proxied tools.
+#[wrapt_core::contract(in_process = "the part of the server that calls the tools of plugins")]
 #[async_trait]
 pub trait ProxyToolSource: Send + Sync {
     /// The tools offered now: only those of plugins that are installed and enabled, in a stable

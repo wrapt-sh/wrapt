@@ -503,8 +503,8 @@ impl Service {
         } else {
             let handle = self
                 .deps
-                .identity
-                .user(by)
+                .people
+                .person(by)
                 .await
                 .map_err(unavailable)?
                 .map(|u| u.handle);
@@ -840,8 +840,8 @@ impl Service {
             HashMap::new()
         } else {
             self.deps
-                .identity
-                .users_by_handle(&handles)
+                .people
+                .by_handle(&handles)
                 .await
                 .map_err(unavailable)?
         };
@@ -853,7 +853,7 @@ impl Service {
         let mut people: HashMap<UserId, String> = HashMap::new();
         for id in by_login.values() {
             if !people.contains_key(id)
-                && let Some(user) = self.deps.identity.user(*id).await.map_err(unavailable)?
+                && let Some(user) = self.deps.people.person(*id).await.map_err(unavailable)?
             {
                 people.insert(*id, user.display_name);
             }

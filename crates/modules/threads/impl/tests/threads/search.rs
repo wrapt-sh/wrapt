@@ -24,11 +24,8 @@ async fn the_provider_declares_the_kind_prefix_and_the_events_that_change_a_docu
     assert_eq!(p.module(), "threads");
     assert_eq!(p.kinds(), ["thread"]);
     assert_eq!(p.prefixes(), ["TH"]);
-    let declared: Vec<&str> = wrapt_threads::module_events()
-        .events
-        .iter()
-        .map(|e| e.event_type)
-        .collect();
+    let events = wrapt_threads::module_events();
+    let declared: Vec<&str> = events.events.iter().map(|e| &*e.event_type).collect();
     for trigger in p.triggers() {
         assert!(declared.contains(trigger), "{trigger} is not an event");
     }

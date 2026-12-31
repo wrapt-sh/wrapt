@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use futures_core::future::BoxFuture;
+use serde::{Deserialize, Serialize};
 use wrapt_core::Ctx;
 
 use crate::error::ToolError;
 
 /// How a tool call ended, for the audit record and the result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Outcome {
     /// A read, or a write with nothing to report beyond the value.
     Ok,
@@ -43,7 +45,7 @@ pub struct ToolCall {
 }
 
 /// A successful result.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolOutput {
     /// The result, matching the output schema.
     pub value: serde_json::Value,

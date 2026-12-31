@@ -6,7 +6,7 @@ use schemars::{Schema, json_schema};
 use serde_json::{Value, json};
 use wrapt_core::{Ctx, ErrorCode, id::UserId};
 use wrapt_graph::{LinkDirection, LinkItem};
-use wrapt_identity::Identity;
+use wrapt_identity::People;
 use wrapt_mcp_api::{ToolError, untrusted};
 use wrapt_tasks_api::{Task, TaskSummary};
 
@@ -37,11 +37,11 @@ pub(super) fn chars(value: &Value) -> Result<usize, ToolError> {
         .count())
 }
 
-pub(super) async fn assignee(identity: &Identity, id: Option<UserId>) -> Result<Value, ToolError> {
+pub(super) async fn assignee(people: &dyn People, id: Option<UserId>) -> Result<Value, ToolError> {
     let Some(id) = id else {
         return Ok(Value::Null);
     };
-    let user = identity.user(id).await?;
+    let user = people.person(id).await?;
     Ok(json!({"id":id,"name":user.map(|u| u.display_name)}))
 }
 
@@ -52,14 +52,14 @@ pub(super) type Names = HashMap<UserId, String>;
 /// with the single-user lookup, who the caller may see does not change a name. Unknown users
 /// are absent.
 pub(super) async fn names(
-    identity: &Identity,
+    people: &dyn People,
     clock: std::sync::Arc<dyn wrapt_core::time::Clock>,
     ids: impl IntoIterator<Item = UserId>,
 ) -> Result<Names, ToolError> {
     let ids: Vec<UserId> = ids.into_iter().collect();
     let cx = Ctx::system("mcp.tasks", clock);
-    Ok(identity
-        .display_names(&cx, &ids)
+    Ok(people
+        .names(&cx, &ids)
         .await?
         .into_iter()
         .map(|(id, person)| (id, person.display_name))
@@ -94,9 +94,9 @@ pub(super) fn link(item: &LinkItem) -> Value {
             "module":item.other.module,"type":item.other.entity_type,"state":item.other.state.as_str()}})
 }
 
-pub(super) async fn task(identity: &Identity, task: &Task) -> Result<Value, ToolError> {
+pub(super) async fn task(people: &dyn People, task: &Task) -> Result<Value, ToolError> {
     let mut result = serde_json::to_value(task).map_err(|_| internal())?;
-    result["assignee"] = assignee(identity, task.assignee_id).await?;
+    result["assignee"] = assignee(people, task.assignee_id).await?;
     // Never rebuild provenance from storage or graph: the service already redacted it.
     if let Some(source) = &task.source
         && let Some(excerpt) = &source.excerpt

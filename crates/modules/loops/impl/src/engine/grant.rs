@@ -11,7 +11,6 @@ use wrapt_core::principal::Principal;
 use wrapt_core::principal::{DataClass, Scope};
 use wrapt_core::refs::Ref;
 use wrapt_core::time::Timestamp;
-use wrapt_db::Tx;
 use wrapt_identity::{Binding, IdentityError, NewAgentGrant};
 use wrapt_loops_api::{LoopDefinition, RunMode};
 
@@ -213,29 +212,20 @@ pub(crate) async fn issue(
         expires_at,
         project_id: req.project_id,
     };
-    let mut tx = Tx::begin(&deps.db, wrapt_identity::SCHEMA, cx)
-        .await
-        .map_err(RunError::store)?;
-    match deps.identity.agent_grants().issue(&mut tx, cx, new).await {
-        Ok(grant) => {
-            tx.commit().await.map_err(RunError::store)?;
-            Ok(grant.id)
-        }
-        Err(error) => {
-            let _ = tx.rollback().await;
-            Err(match error {
-                IdentityError::Forbidden(_) | IdentityError::NotFound => {
-                    RunError::PermissionRevoked("the owner cannot hold an agent grant".to_owned())
-                }
-                IdentityError::Conflict(_) => {
-                    RunError::PermissionRevoked("agent access is frozen".to_owned())
-                }
-                IdentityError::Invalid(_) => {
-                    RunError::InvalidDefinition("the declared access cannot be granted".to_owned())
-                }
-                other => RunError::store(other),
-            })
-        }
+    match deps.identity.agent_grants().issue_now(cx, new).await {
+        Ok(grant) => Ok(grant.id),
+        Err(error) => Err(match error {
+            IdentityError::Forbidden(_) | IdentityError::NotFound => {
+                RunError::PermissionRevoked("the owner cannot hold an agent grant".to_owned())
+            }
+            IdentityError::Conflict(_) => {
+                RunError::PermissionRevoked("agent access is frozen".to_owned())
+            }
+            IdentityError::Invalid(_) => {
+                RunError::InvalidDefinition("the declared access cannot be granted".to_owned())
+            }
+            other => RunError::store(other),
+        }),
     }
 }
 

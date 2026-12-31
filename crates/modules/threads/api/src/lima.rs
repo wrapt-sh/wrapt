@@ -211,6 +211,7 @@ pub struct LimaSetupBody {
 /// The Lima runner as Threads sees it: what this machine can do, and the way to wake the
 /// process that holds the runner. The server implements it (`wrapt-app`);
 /// [`RefusingLimaRunner`] is the default.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait LimaRunnerHost: Send + Sync {
     /// What this machine looks like: the reasons it cannot run Lima and the image source.

@@ -239,7 +239,7 @@ impl Server {
             db: p.db.clone(),
             graph: p.graph.clone(),
             events: p.events.clone(),
-            identity: p.identity.clone(),
+            people: Arc::new(p.identity.clone()),
             settings: p.settings.clone(),
             clock: p.clock.clone(),
             authenticator: switch.clone(),

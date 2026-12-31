@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use wrapt_core::FieldError;
 use wrapt_core::fields::FieldDef;
@@ -12,7 +13,7 @@ use wrapt_core::fields::FieldDef;
 use crate::{CountedField, FieldEntity, StageKind};
 
 /// One stage of a seeded pipeline; its position is its place in the list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeedStage {
     /// The stable key: a lowercase letter, then lowercase letters, digits and `_`, at most 32.
     pub key: String,
@@ -26,7 +27,7 @@ pub struct SeedStage {
 }
 
 /// One pipeline of a seed pack.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeedPipeline {
     /// The slug: lowercase letters, digits and `-`, at most 64.
     pub slug: String,
@@ -48,7 +49,7 @@ pub struct SeedPipeline {
 }
 
 /// One custom field definition of a seed pack.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SeedField {
     /// The entity the field belongs to.
     pub entity: FieldEntity,
@@ -71,7 +72,7 @@ pub struct SeedField {
 }
 
 /// What a seed pack's CRM files hold; an absent file is an empty list.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct CrmSeed {
     /// The pipelines.
     pub pipelines: Vec<SeedPipeline>,
@@ -80,7 +81,7 @@ pub struct CrmSeed {
 }
 
 /// What one section of the CRM seed did.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeedSection {
     /// What this apply created or renamed in place, as `slug` or `entity/key`.
     pub created: Vec<String>,
@@ -89,7 +90,7 @@ pub struct SeedSection {
 }
 
 /// The report of [`crate::CrmService::apply_seed`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CrmSeedReport {
     /// The pipelines.
     pub pipelines: SeedSection,

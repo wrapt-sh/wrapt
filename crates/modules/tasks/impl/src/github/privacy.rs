@@ -24,7 +24,7 @@ use sqlx::Row;
 use uuid::Uuid;
 use wrapt_core::{Ctx, id::UserId};
 use wrapt_db::Tx;
-use wrapt_identity::{Identity, IdentityError};
+use wrapt_identity::{People, PeopleError};
 use wrapt_integrations_api::{IntegrationsError, domain::GithubApi};
 use wrapt_privacy_api::SubjectIdentifiers;
 use wrapt_settings::{SettingPatch, Settings, SettingsError};
@@ -39,7 +39,7 @@ pub(crate) enum LinkPrivacyError {
     Database(#[from] sqlx::Error),
     /// The user lookup failed.
     #[error("the user lookup failed")]
-    Identity(#[from] IdentityError),
+    People(#[from] PeopleError),
     /// The connected logins could not be read.
     #[error("the connected GitHub logins could not be read")]
     Connections(#[from] IntegrationsError),
@@ -71,14 +71,14 @@ pub(crate) struct ExportedLink {
 /// read is an error (never a silent miss), so that erase is retried.
 pub(crate) async fn logins(
     settings: &GithubSettings,
-    identity: &Identity,
+    people: &dyn People,
     github: &dyn GithubApi,
     cx: &Ctx,
     s: &SubjectIdentifiers,
 ) -> Result<Vec<String>, LinkPrivacyError> {
     let mut handles: Vec<String> = s.handles.iter().map(|h| h.to_ascii_lowercase()).collect();
     for id in &s.user_ids {
-        if let Some(user) = identity.user(UserId::from_uuid(*id)).await? {
+        if let Some(user) = people.person(UserId::from_uuid(*id)).await? {
             handles.push(user.handle.to_ascii_lowercase());
         }
     }

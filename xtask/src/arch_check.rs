@@ -239,7 +239,7 @@ impl Class {
 /// Layer of a platform crate directory name (ADR-0002 order).
 fn platform_layer(p: &str) -> Option<Layer> {
     let level = match p {
-        "core" | "authz" | "doc-format" | "identifiers" => 0,
+        "contract-macros" | "core" | "authz" | "doc-format" | "identifiers" => 0,
         "config" | "telemetry" => 1,
         "db" | "clickhouse" => 2,
         "jobs" | "plugin-db" => 3,
@@ -367,11 +367,13 @@ pub fn classify(dir: &str, name: &str) -> Result<Class, String> {
     }
 }
 
-/// Result of a run: sorted violation lines and the number of crates checked.
+/// Result of a run: sorted violation lines, notes and the number of crates checked.
 #[derive(Debug, Clone)]
 pub struct Report {
     /// One `error: ...` line per violation, sorted and deduplicated.
     pub violations: Vec<String>,
+    /// One `note: ...` line per exception that has to go one day. A note is not a violation.
+    pub notes: Vec<String>,
     /// Number of workspace members examined.
     pub crates_checked: usize,
 }
@@ -975,12 +977,22 @@ pub fn check(ws: &Workspace, rules: &Rules<'_>) -> Report {
     }
 
     out.extend(delegation_scope(ws));
+    let own_role = crate::own_role::check(ws);
+    out.extend(own_role.errors);
+    let api_dirs: Vec<&str> = ws
+        .members
+        .iter()
+        .filter(|m| classes.get(m.name.as_str()).is_some_and(Class::is_api))
+        .map(|m| m.dir.as_str())
+        .collect();
+    out.extend(crate::contracts::check(ws, &api_dirs));
     out.extend(crate::migrations::check(ws, &classes));
     out.extend(crate::clickhouse_lint::check(ws));
     out.extend(crate::project_tables::check(ws));
 
     Report {
         violations: out.into_iter().collect(),
+        notes: own_role.notes,
         crates_checked: ws.members.len(),
     }
 }
@@ -990,7 +1002,7 @@ const DELEGATION_ISSUE_ROOTS: [&str; 2] = ["crates/apps/app/src/", "crates/platf
 
 /// Every `.rs` file under `dir` (relative to `root`, `/`-separated) outside `tests`, `benches`,
 /// `target` and hidden directories: test files are exempt from the delegation rules.
-fn production_sources(root: &Path, dir: &Path, out: &mut Vec<String>) {
+pub(crate) fn production_sources(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -1138,7 +1150,7 @@ fn api_cycles(ws: &Workspace, classes: &BTreeMap<&str, Class>) -> Vec<Vec<String
 pub fn run(manifest_path: Option<&Path>) -> Result<i32> {
     let ws = metadata::load(manifest_path)?;
     let report = check(&ws, &Rules::default());
-    for line in &report.violations {
+    for line in report.notes.iter().chain(&report.violations) {
         println!("{line}");
     }
     println!("{}", report.summary());

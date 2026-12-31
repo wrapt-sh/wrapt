@@ -209,7 +209,14 @@ async fn stamp_first_project(app: &App, system: &Ctx) {
     if let Err(e) = app
         .platform
         .graph
-        .backfill_project(&app.platform.db, system, DEFAULT_PROJECT_ID, &[], 0)
+        .backfill_project(
+            &app.platform.db,
+            wrapt_graph::SCHEMA,
+            system,
+            DEFAULT_PROJECT_ID,
+            &[],
+            0,
+        )
         .await
     {
         tracing::warn!(error = %e, "cannot stamp the seeded entities with the first project");

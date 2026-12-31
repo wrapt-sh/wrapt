@@ -42,6 +42,7 @@ pub struct CompanyBrief {
 }
 
 /// Company names and stages for Web's reports (DT5c D7).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CompanyDirectory: Send + Sync {
     /// The briefs of the companies among `ids` that the caller may read, in the order of the
@@ -129,6 +130,7 @@ pub struct IntakeOutcome {
 }
 
 /// The CRM side of Web's identification hand-over (ADR-0082 "Callers": Web, Phase 4).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait WebIntake: Send + Sync {
     /// Creates or matches the person of an identified visitor. A form creates a person for any

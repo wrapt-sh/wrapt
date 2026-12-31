@@ -3,10 +3,12 @@
 //! Like Analytics, every case uses the nearest platform class (`ErrorCode`) and names the
 //! specific case in the `reason` member of the problem ([`RevenueError::reason`]).
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 /// Failures of the Revenue services. Messages name rules and keys, never customer data.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RevenueError {
     /// Missing source, build, customer or row.
     #[error("not found")]

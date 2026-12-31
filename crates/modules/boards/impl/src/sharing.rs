@@ -88,7 +88,7 @@ impl Service {
         let which = which_of(key)?;
         // The user lookup takes a connection of its own: it is asked before the transaction
         // holds one, and judged after the board is, so the errors come in the order they did.
-        let found = self.deps.identity.user(user(input.principal)).await;
+        let found = self.deps.people.person(user(input.principal)).await;
         let hint = self.archived_hint(cx, which, Action::Share).await;
         let mut tx = self.begin_write(cx).await?;
         let Loaded { row, .. } = self

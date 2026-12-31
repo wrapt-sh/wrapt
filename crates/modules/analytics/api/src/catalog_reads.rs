@@ -9,6 +9,7 @@ use crate::{AnalyticsError, MetricUsages, SeenEvent};
 /// Events tab), like the REST routes `GET /analytics/catalog/events` and
 /// `GET /analytics/catalog/metrics/{key}/usages` and with the same authorization: the caller
 /// needs the read right on `web` or `product`; usages the caller cannot see are not listed.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CatalogReads: Send + Sync {
     /// Whether the analytics store (ClickHouse) is configured. The analytics rule: none

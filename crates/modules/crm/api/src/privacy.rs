@@ -70,6 +70,7 @@ pub struct ExpireReport {
 }
 
 /// The C15 handler of the CRM.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CrmPrivacy: Send + Sync {
     /// The module id.
@@ -157,7 +158,7 @@ pub trait CrmPrivacy: Send + Sync {
 }
 
 /// What [`CrmPrivacy::purge_trash`] deleted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrashPurged {
     /// Deals purged.
     pub deals: u64,

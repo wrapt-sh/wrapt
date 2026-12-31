@@ -44,6 +44,7 @@ use crate::events::{
 };
 
 /// What a provider integration implements. Registered with the core at composition.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 pub trait Connector: Send + Sync {
     /// What the connector is: id, name, auth mode, scopes, config schema, secrets, streams.
     fn descriptor(&self) -> Descriptor;
@@ -218,7 +219,7 @@ pub enum VerifyError {
 // Context handed to connectors
 
 /// What the core knows about a connection that a connector may use.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ConnectionInfo {
     /// The connection id.
     pub id: ConnectionId,
@@ -309,6 +310,7 @@ impl fmt::Debug for RefreshCtx<'_> {
 }
 
 /// Access tokens of one connection. Tokens are handed out, never stored by the caller.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait TokenSource: Send + Sync {
     /// The active token; refreshed first when it expires within a minute.
@@ -379,6 +381,7 @@ pub enum CallOutcome {
 }
 
 /// Rate limit and circuit breaker in front of every provider call (D10).
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait CallGate: Send + Sync {
     /// Admits one call on the limiter `key` (`per_minute` tokens a minute).
@@ -464,6 +467,7 @@ pub struct Rediscovered {
 }
 
 /// Validating and discovering a connection.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait ConnectHandler: Send + Sync {
     /// Checks the secrets against the provider and learns the account.
@@ -536,6 +540,7 @@ impl fmt::Debug for TokenSet {
 
 /// OAuth endpoints of a provider (ADR-0015 shape). The framework's OAuth engine calls it
 /// (SV3b); refreshing is the [`TokenRefresher`]'s job.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait OAuthProvider: Send + Sync {
     /// The scopes to ask for.
@@ -604,7 +609,7 @@ pub struct OutboundAction {
 }
 
 /// The provider's answer to an [`OutboundAction`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionReceipt {
     /// The id of what was created at the provider.
     pub external_id: Option<String>,
@@ -613,6 +618,7 @@ pub struct ActionReceipt {
 }
 
 /// Performs outbound actions with an idempotency key.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait ActionSink: Send + Sync {
     /// Executes `a`; the same `idem` must never act twice.
@@ -700,6 +706,7 @@ pub struct StoredDelivery {
 }
 
 /// Verifying and handling webhooks.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait WebhookSource: Send + Sync {
     /// Checks the request against every active secret (no early exit, constant-time
@@ -1063,6 +1070,7 @@ pub struct SyncPage {
 }
 
 /// Pull-based reading of a provider.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait SyncSource: Send + Sync {
     /// Reads one page of `stream`, continuing from `cursor`, within `budget`.
@@ -1137,6 +1145,7 @@ impl fmt::Debug for IssuedToken {
 }
 
 /// Renews short-lived tokens.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait TokenRefresher: Send + Sync {
     /// Issues a new token. `current` is the active token or refresh token (`None` for app
@@ -1295,7 +1304,7 @@ impl TrackedTokenQuery {
 }
 
 /// What a revocation call did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevocationSummary {
     /// Rows this call moved from `live` to `revoking`.
     pub requested: usize,
@@ -1306,6 +1315,7 @@ pub struct RevocationSummary {
 }
 
 /// Revokes tracked tokens at the provider.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait TokenRevoker: Send + Sync {
     /// Asks the provider to stop accepting `token`. Returns `Ok` when the provider no longer
@@ -1353,6 +1363,7 @@ pub enum ConnSelector {
 
 /// What the core offers connectors that implement the domain traits (D3). Handed to the
 /// connectors after construction, because the core is built with the connectors.
+#[wrapt_core::contract(in_process = "a connector is a part of the server and works with its keys")]
 #[async_trait]
 pub trait Host: Send + Sync {
     /// A [`ConnCtx`] for a connection, or `None` when none matches (or none is active, for

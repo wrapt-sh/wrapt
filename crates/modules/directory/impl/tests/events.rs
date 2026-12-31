@@ -84,7 +84,7 @@ fn the_catalog_has_the_directory_events_at_version_one_and_none_is_activity() {
     let mut names: Vec<String> = events
         .catalog()
         .iter()
-        .map(|i| i.event_type.to_owned())
+        .map(|i| i.event_type.to_string())
         .collect();
     names.sort();
     assert_eq!(

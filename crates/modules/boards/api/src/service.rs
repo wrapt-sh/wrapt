@@ -17,6 +17,7 @@ use crate::{
 ///
 /// The document (items, edits) is not part of this trait: it is reached through the
 /// collaboration socket and, for agents, the tools of BD6.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait BoardsService: Send + Sync {
     /// Lists the boards the caller can see.
