@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { routeTree } from '@/routeTree.gen';
 import { pluginRoute } from './plugin-route';
-import { childrenOf, withPluginRoutes } from './routes';
+import { checkPluginRoutes, childrenOf, withPluginRoutes } from './routes';
 
 /**
  * What `routes.ts` relies on. When an update of the router library breaks one of these, plugins would
@@ -71,6 +71,23 @@ describe('the routes of plugins', () => {
       '/',
       '__root__',
     ]);
+  });
+
+  it('are tried with the real router first, and leave nothing behind', () => {
+    const before = childrenOf(routeTree);
+    const address = window.location.href;
+    checkPluginRoutes(routeTree, [list, item]);
+    expect(childrenOf(routeTree)).toEqual(before);
+    const twice = () => {
+      checkPluginRoutes(routeTree, [list, pluginRoute('/counters/')({})]);
+    };
+    expect(twice).toThrow('The router refuses its pages "/counters/", "/counters/": ');
+    // An address of the app itself.
+    expect(() => {
+      checkPluginRoutes(routeTree, [pluginRoute('/inbox')({})]);
+    }).toThrow(/refuses/);
+    expect(childrenOf(routeTree)).toEqual(before);
+    expect(window.location.href).toBe(address);
   });
 
   it('fit into the generated tree of the app and leave its routes alone', () => {

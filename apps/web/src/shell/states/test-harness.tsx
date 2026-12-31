@@ -53,6 +53,7 @@ export interface RenderShellOptions {
   userId?: string;
   api: PlatformApi;
   modules?: readonly ModuleManifest[];
+  pluginRefusals?: ShellServices['pluginRefusals'];
 }
 
 export interface RenderShellResult {
@@ -66,7 +67,7 @@ export interface RenderShellResult {
 /** Renders the app's routes (the test tree) at `url` with a real data layer. */
 export async function renderShell(
   url: string,
-  { role = 'admin', userId, api, modules }: RenderShellOptions,
+  { role = 'admin', userId, api, modules, pluginRefusals }: RenderShellOptions,
 ) {
   const { queryClient } = makeLayer();
   const services = createFixtureServices({
@@ -74,6 +75,7 @@ export async function renderShell(
     api,
     ...(userId ? { userId } : {}),
     ...(modules ? { modules } : {}),
+    ...(pluginRefusals ? { pluginRefusals } : {}),
   });
   const router = createAppRouter({
     queryClient,

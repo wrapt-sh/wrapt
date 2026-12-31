@@ -99,7 +99,7 @@ export function PluginsSection() {
 }
 
 function PluginsPanel() {
-  const { api, registry, pluginProblems } = useShellServices();
+  const { api, registry, pluginProblems, pluginRefusals } = useShellServices();
   const query = useQuery(pluginsQuery(api));
   const stepUp = useStepUp();
   const write = useWriteState();
@@ -309,6 +309,9 @@ function PluginsPanel() {
                         <StateBadge state={p.state} />
                         {p.state === 'enabled' && pluginProblems?.has(p.id) && (
                           <Pill variant="draft">Screens not loaded</Pill>
+                        )}
+                        {p.state === 'enabled' && pluginRefusals?.has(p.id) && (
+                          <Pill variant="draft">Partly loaded</Pill>
                         )}
                       </span>
                     </td>

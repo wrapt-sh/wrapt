@@ -1,16 +1,19 @@
 import type { PluginWebEntry } from '@wrapt/plugin-web-sdk/host';
-import { createModuleRegistry } from '../registry';
+import { routeTree } from '@/routeTree.gen';
+import type { ModuleContribution } from '../sdk/extension-points';
 import type { ModuleManifest } from '../sdk/manifest';
 import { isChunkLoadError } from '../system/version-store';
+import { fitTogether, onePerPoint } from './fit';
 import {
   problemOf,
   sdkProblem,
   standIn,
+  withoutMenu,
   type PluginProblem,
   type PluginScreens,
   type PluginWithScreens,
 } from './installed';
-import { pathOf, type ModuleRoute } from './routes';
+import { checkPluginRoutes, pathOf, type ModuleRoute } from './routes';
 
 /** How the browser gets a plugin's files; tests replace it. */
 export interface PluginLoader {
@@ -83,6 +86,10 @@ function readEntry(
   }
   const modules = (entry.modules as ModuleManifest[]).map((m) => ({ ...m, plugin: plugin.id }));
   const routes = entry.routes as readonly ModuleRoute[];
+  const added = modules.flatMap((m) => m.contributes ?? []) as (ModuleContribution | null)[];
+  if (!added.every((contribution) => typeof contribution?.point === 'string')) {
+    throw new Error('It adds something to another plugin that was not made with "contribute".');
+  }
   const bases = modules.map((m) => m.basePath);
   for (const route of routes) {
     const path = pathOf(route);
@@ -90,6 +97,7 @@ function readEntry(
       throw new Error(`Its page "${path}" is outside of ${bases.join(', ')}.`);
     }
   }
+  checkPluginRoutes(routeTree, routes);
   return { modules, routes };
 }
 
@@ -132,29 +140,24 @@ export async function loadPluginScreens(
     }),
   );
 
-  // One after the other, so that of two that clash the first stays.
-  let modules: ModuleManifest[] = [];
-  const routes: ModuleRoute[] = [];
-  for (const found of arrived) {
-    if (!found) continue;
-    try {
-      createModuleRegistry([...own, ...modules, ...found.modules]);
-      modules = [...modules, ...found.modules];
-      routes.push(...found.routes);
-    } catch (error) {
-      problems.set(found.plugin.id, problemOf(found.plugin, 'broken', messageOf(error)));
-      console.error(`The plugin ${found.plugin.id} does not fit into this Wrapt`, error);
-    }
+  const arrivals = arrived.filter((one) => one !== undefined);
+  const { kept, errors } = fitTogether(own, arrivals);
+  for (const [{ plugin }, error] of errors) {
+    problems.set(plugin.id, problemOf(plugin, 'broken', messageOf(error)));
+    console.error(`The plugin ${plugin.id} does not fit into this Wrapt`, error);
   }
-  for (const plugin of plugins) {
-    if (!problems.has(plugin.id)) continue;
-    const stands = plugin.web.modules.map((module) => standIn(plugin.id, module));
-    try {
-      createModuleRegistry([...own, ...modules, ...stands]);
-      modules = [...modules, ...stands];
-    } catch {
-      // Its place in the menu is taken: Admin still names the problem.
-    }
-  }
-  return { modules, routes, problems };
+  const { modules, refused } = onePerPoint(own, kept);
+
+  // The others keep their places, which say why. A tab without the module it belongs to is not in
+  // the menu, only at its address. If its address is taken as well, only Admin names the problem.
+  const stands = plugins
+    .filter(({ id }) => problems.has(id))
+    .map((plugin) => ({ plugin, modules: plugin.web.modules.map((m) => standIn(plugin.id, m)) }));
+  const inMenu = fitTogether([...own, ...modules], stands).kept;
+  const hidden = stands
+    .filter((stand) => !inMenu.includes(stand))
+    .map((stand) => ({ ...stand, modules: stand.modules.map(withoutMenu) }));
+  modules.push(...inMenu.flatMap((stand) => stand.modules));
+  modules.push(...fitTogether([...own, ...modules], hidden).kept.flatMap((stand) => stand.modules));
+  return { modules, routes: kept.flatMap((one) => one.routes), problems, refused };
 }

@@ -115,8 +115,9 @@ export function PluginDrawer({
   onAction,
   onClose,
 }: PluginDrawerProps) {
-  const { registry, pluginProblems } = useShellServices();
+  const { registry, pluginProblems, pluginRefusals } = useShellServices();
   const problem = pluginProblems?.get(plugin.id);
+  const refusals = pluginRefusals?.get(plugin.id);
   const actions = actionsFor(plugin, all);
   const requires: LinkItem[] = plugin.requires.map((id) => {
     const found = all.find((p) => p.id === id);
@@ -181,6 +182,17 @@ export function PluginDrawer({
           <p className="font-medium text-bad-ink">{problemText(problem).heading}</p>
           <p className="text-fg-2">{problemText(problem).line}</p>
           <p className="text-sm break-words text-fg-3">{problem.detail}</p>
+        </div>
+      )}
+      {refusals && plugin.state === 'enabled' && (
+        <div className="flex flex-col gap-1 rounded-md border border-line-2 bg-sunken px-3 py-2.5 text-md">
+          <p className="font-medium text-bad-ink">Part of {plugin.name} is not shown</p>
+          {refusals.map(({ point, holder }, i) => (
+            <p key={i} className="break-words text-fg-2">
+              “{point}” takes one plugin, and {holder} already has it. The rest of {plugin.name}{' '}
+              works.
+            </p>
+          ))}
         </div>
       )}
       <Section title="Requires">

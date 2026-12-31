@@ -98,6 +98,9 @@ Sections of a task have a point in the SDK: `taskExtrasPoint`. Without the other
 another version of the point, nothing is shown and nothing breaks. Change the number when you change
 the shape.
 
+A point takes any number of contributions. With `{ slot: 'single' }` as the last argument it takes
+one: the first plugin has it, what a second one adds is refused, and Admin → Plugins names both.
+
 ## Versions
 
 The SDK has its own version. A plugin runs in a Wrapt whose SDK has the same major version and is not

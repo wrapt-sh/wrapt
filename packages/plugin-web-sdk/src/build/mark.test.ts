@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classesOf, markUtilities, strayRules } from './mark.ts';
+import { classesOf, markModule, markUtilities, strayRules } from './mark.ts';
 
 describe('markUtilities', () => {
   const marked = (rules: string) =>
@@ -22,6 +22,22 @@ describe('markUtilities', () => {
   it('leaves what is nested in a marked rule, and other layers', () => {
     expect(marked('.a { &:hover { .b & { top: 0 } } }').match(/wp-x/g)).toHaveLength(1);
     expect(markUtilities('@layer theme { :root { --a: 1 } }', 'wp-x')).not.toContain('wp-x');
+  });
+});
+
+describe('the mark on a class list', () => {
+  it('is added unless the list has it as a whole name', async () => {
+    const code = encodeURIComponent(markModule('wp-counters'));
+    const { mark } = (await import(`data:text/javascript,${code}`)) as {
+      mark: (props: object) => { className: string };
+    };
+    const marked = (className: string) => mark({ className }).className;
+    expect(marked('p-4')).toBe('p-4 wp-counters');
+    expect(marked('wp-counters-tile w-[333px]')).toBe('wp-counters-tile w-[333px] wp-counters');
+    expect(marked('my-wp-counters')).toBe('my-wp-counters wp-counters');
+    for (const list of ['wp-counters', 'p-4 wp-counters', 'wp-counters\n  p-4', '']) {
+      expect(marked(list)).toBe(list);
+    }
   });
 });
 

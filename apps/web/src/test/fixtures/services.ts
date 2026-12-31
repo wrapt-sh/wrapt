@@ -40,6 +40,8 @@ export interface FixtureServicesOptions {
   api?: PlatformApi;
   /** Make the resolver reject. */
   failResolve?: () => Error | undefined;
+  /** What was left out of plugins that this page loaded. */
+  pluginRefusals?: ShellServices['pluginRefusals'];
 }
 
 /** Fixture services: the fixture modules, the mocks, and a user of the given role. */
@@ -67,5 +69,6 @@ export function createFixtureServices(options: FixtureServicesOptions = {}): She
       user: { ...mockBootstrap.user, id: user.id, display_name: user.name, handle: user.handle },
       role: user.role,
     },
+    ...(options.pluginRefusals ? { pluginRefusals: options.pluginRefusals } : {}),
   };
 }

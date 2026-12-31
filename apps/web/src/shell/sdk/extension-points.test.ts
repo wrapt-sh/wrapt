@@ -1,4 +1,4 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { contributionsTo } from './extension-points';
 import {
   contribute,
@@ -58,12 +58,20 @@ describe('contributionsTo', () => {
     expect(contributionsTo(modules, v2).map((c) => c.module)).toEqual(['new']);
   });
 
-  it('gives a single-slot point to the first module only', () => {
+  it('gives a single-slot point to the first module only, and says so once', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Its author left out that the point is for one, so the loader could not know.
+    const forgot = defineExtensionPoint<{ label: string }>('acme.skin', '1');
     const modules = [
       { id: 'a', contributes: [contribute(skin, { label: 'a' })] },
-      { id: 'b', contributes: [contribute(skin, { label: 'b' })] },
+      { id: 'b', contributes: [contribute(forgot, { label: 'b' })] },
     ];
     expect(contributionsTo(modules, skin).map((c) => c.module)).toEqual(['a']);
+    expect(contributionsTo(modules, skin)).toHaveLength(1);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      'The extension point "acme.skin" takes one contributor and "a" already provides it; what "b" adds to it is refused.',
+    );
+    said.mockRestore();
   });
 
   it('reads taskExtras as a contribution to the tasks.extras point', () => {

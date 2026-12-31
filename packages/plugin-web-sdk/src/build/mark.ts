@@ -78,7 +78,7 @@ const MARK_PROPS = `
 const cache = new WeakMap();
 const add = (value) => {
   if (typeof value === 'string') {
-    return value === '' || value.includes(MARK) ? value : value + ' ' + MARK;
+    return value === '' || value.split(/\\s+/).includes(MARK) ? value : value + ' ' + MARK;
   }
   if (typeof value !== 'function') return value;
   let marked = cache.get(value);

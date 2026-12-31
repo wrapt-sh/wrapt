@@ -187,6 +187,16 @@ describe('a plugin that does not load', () => {
     expect(loader.importEntry).not.toHaveBeenCalled();
   });
 
+  it('has two pages at one address: the app starts, and the place of the plugin says so', async () => {
+    const entry = entryOf('counters');
+    await start('/counters', [installed('counters'), installed('other')], {
+      counters: { ...entry, routes: [...entry.routes, ...entryOf('counters').routes] },
+      other: entryOf('other'),
+    });
+    expect(await screen.findByRole('heading', { name: 'Counters did not load' })).toBeVisible();
+    expect(within(await rail()).getByRole('link', { name: 'Other' })).toBeVisible();
+  });
+
   it('sends a member to an admin', async () => {
     const plugin = installed('counters', { sdk: '2.0.0' });
     await start('/counters', [plugin], {}, { role: 'member' });

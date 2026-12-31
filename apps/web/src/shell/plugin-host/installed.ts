@@ -23,6 +23,13 @@ export interface PluginProblem {
   entry: string;
 }
 
+/** Something a plugin adds to an extension point for one, where another has the place. */
+export interface RefusedContribution {
+  point: string;
+  /** The name of the plugin that has the place. */
+  holder: string;
+}
+
 /** What the plugins that are loaded while the app runs add to it. */
 export interface PluginScreens {
   /** The manifests of the loaded ones, and a stand-in for each module of the others. */
@@ -30,6 +37,8 @@ export interface PluginScreens {
   routes: readonly ModuleRoute[];
   /** By plugin id. */
   problems: ReadonlyMap<string, PluginProblem>;
+  /** What was left out of plugins that are loaded, by plugin id. */
+  refused: ReadonlyMap<string, readonly RefusedContribution[]>;
 }
 
 /** An installed plugin that has screens. */
@@ -39,7 +48,8 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 
 const isModule = (value: Partial<PluginWebModule> | null): boolean =>
   [value?.id, value?.label, value?.icon, value?.basePath].every(isText) &&
-  typeof value?.nav === 'object';
+  typeof value?.nav === 'object' &&
+  (value.nav as object | null) !== null;
 
 /** Whether a description is whole, and all its files are ones of this plugin. */
 function isWhole(id: string, web: Partial<PluginWebFile> | null | undefined): boolean {
@@ -105,4 +115,10 @@ export const standIn = (plugin: string, module: PluginWebModule): ModuleManifest
   icon: module.icon,
   basePath: module.basePath,
   nav: module.nav as ModuleManifest['nav'],
+});
+
+/** A stand-in that has no place in the menu: its address still explains why. */
+export const withoutMenu = (module: ModuleManifest): ModuleManifest => ({
+  ...module,
+  nav: { placement: 'hidden', order: module.nav.order },
 });

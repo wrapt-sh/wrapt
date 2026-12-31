@@ -5,7 +5,7 @@
  * and passed again. It must happen before `createRouter` reads the tree. `routes.test.ts` fails when
  * an update of the library changes any of it.
  */
-import type { AnyRoute } from '@tanstack/react-router';
+import { createMemoryHistory, createRouter, type AnyRoute } from '@tanstack/react-router';
 import { setPluginRoot } from './plugin-route';
 
 /** A route as a plugin exports it (`pluginRoute`). */
@@ -35,4 +35,22 @@ export function withPluginRoutes<T extends AnyRoute>(tree: T, routes: readonly M
   generated.set(tree, own);
   setPluginRoot(tree);
   return tree.addChildren([...own, ...routes] as never) as unknown as T;
+}
+
+/**
+ * Throws when the router does not take `routes`, for example two with the same path. It asks the
+ * router itself: a router is built with them, away from the address bar, and thrown away. Otherwise
+ * the app would find out when it builds its own, and not start.
+ */
+export function checkPluginRoutes(tree: AnyRoute, routes: readonly ModuleRoute[]): void {
+  try {
+    createRouter({ routeTree: withPluginRoutes(tree, routes), history: createMemoryHistory() });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    // In a release the router does not say which page it means.
+    const paths = routes.map((route) => `"${pathOf(route)}"`).join(', ');
+    throw new Error(`The router refuses its pages ${paths}: ${reason}`, { cause: error });
+  } finally {
+    withPluginRoutes(tree, []);
+  }
 }

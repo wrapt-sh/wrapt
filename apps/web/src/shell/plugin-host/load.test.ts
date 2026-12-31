@@ -1,9 +1,11 @@
 import { entityKey } from '@wrapt/api-client/query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { entryOf, installed, memoryLoader } from '@/test/fixtures/run-time-plugins';
-import { defineModule } from '@/shell/sdk';
+import { contribute, defineExtensionPoint, defineModule, type ModuleManifest } from '@/shell/sdk';
+import { createModuleRegistry } from '../registry';
 import { pluginsKey, pluginsWithScreens } from './installed';
 import { loadPluginScreens } from './load';
+import { pluginRoute } from './plugin-route';
 
 const core = defineModule({
   id: 'threads',
@@ -114,9 +116,10 @@ describe('loadPluginScreens', () => {
       typo: new TypeError('undefined is not a function'),
       empty: {},
       strays: { ...entryOf('strays'), routes: elsewhere.routes },
+      adds: entryOf('adds', { contributes: [null as never] }),
     });
     const screens = await loadPluginScreens(
-      ['throws', 'typo', 'empty', 'strays'].map((id) => installed(id)),
+      ['throws', 'typo', 'empty', 'strays', 'adds'].map((id) => installed(id)),
       [core],
       loader,
     );
@@ -125,6 +128,7 @@ describe('loadPluginScreens', () => {
       typo: 'broken',
       empty: 'broken',
       strays: 'broken',
+      adds: 'broken',
     });
     expect(screens.problems.get('strays')?.detail).toBe(
       'Its page "/elsewhere/" is outside of /strays.',
@@ -161,6 +165,128 @@ describe('loadPluginScreens', () => {
   });
 });
 
+describe('the pages of a plugin that the router refuses', () => {
+  it('make that plugin broken, and the others stay', async () => {
+    const { loader } = memoryLoader({
+      twice: {
+        ...entryOf('twice'),
+        routes: [pluginRoute('/twice/')({}), pluginRoute('/twice/')({})],
+      },
+      good: entryOf('good'),
+    });
+    const screens = await loadPluginScreens(
+      [installed('twice'), installed('good')],
+      [core],
+      loader,
+    );
+    expect(kinds(screens)).toEqual({ twice: 'broken' });
+    expect(screens.problems.get('twice')?.detail).toMatch(
+      /^The router refuses its pages "\/twice\/", "\/twice\/": /,
+    );
+    expect(screens.modules.map((m) => m.id)).toEqual(['good', 'twice']);
+    expect(screens.routes).toHaveLength(2);
+  });
+});
+
+describe('a plugin that is a tab of another', () => {
+  const tab = (id: string, parent: string, manifest: Partial<ModuleManifest> = {}) => {
+    const nav = { placement: 'tab', parent, order: 1 } as const;
+    const modules = installed(id).web.modules.map((m) => ({ ...m, nav }));
+    return {
+      plugin: installed(id, { modules }),
+      entry: entryOf(id, { nav, ...manifest }),
+    };
+  };
+  const page = tab('page', 'home');
+  const load = (plugins: Parameters<typeof loadPluginScreens>[0], entries: object) =>
+    loadPluginScreens(plugins, [core], memoryLoader(entries as never).loader);
+
+  it.each([
+    ['after', ['home', 'page']],
+    ['before', ['page', 'home']],
+  ])('is accepted %s it, and the order stays', async (_, order) => {
+    const plugins = order.map((id) => (id === 'page' ? page.plugin : installed(id)));
+    const screens = await load(plugins, { page: page.entry, home: entryOf('home') });
+    expect(kinds(screens)).toEqual({});
+    expect(screens.modules.map((m) => m.id)).toEqual(order);
+  });
+
+  it.each([
+    ['is not installed', [], {}],
+    ['does not arrive', [installed('home')], {}],
+    ['is broken', [installed('home')], { home: { ...entryOf('home'), routes: undefined } }],
+    [
+      'is hidden',
+      [installed('home')],
+      { home: entryOf('home', { nav: { placement: 'hidden', order: 1 } }) },
+    ],
+  ])('does not load when that one %s, and its address says so', async (_, home, entries) => {
+    const plugins = [page.plugin, ...home, installed('other')];
+    const screens = await load(plugins, {
+      page: page.entry,
+      other: entryOf('other'),
+      ...entries,
+    });
+    expect(kinds(screens)).toMatchObject({ page: 'broken' });
+    expect(kinds(screens)).not.toHaveProperty('other');
+    expect(screens.problems.get('page')?.detail).toContain('"home"');
+    expect(screens.modules.find((m) => m.id === 'page')).toMatchObject({ basePath: '/page' });
+    // What the app does next with the result.
+    expect(() => createModuleRegistry([core, ...screens.modules])).not.toThrow();
+  });
+
+  it('takes nobody else down when it has no place itself', async () => {
+    // `lost` belongs to nothing here and claims the id of `home`, which `page` needs.
+    const lost = tab('lost', 'nowhere', { id: 'home', basePath: '/lost' });
+    const screens = await load([lost.plugin, page.plugin, installed('home')], {
+      lost: { ...entryOf('lost'), modules: lost.entry.modules },
+      page: page.entry,
+      home: entryOf('home'),
+    });
+    expect(kinds(screens)).toEqual({ lost: 'broken' });
+    expect(screens.modules.map((m) => m.id)).toEqual(['page', 'home', 'lost']);
+  });
+});
+
+describe('an extension point for one contributor', () => {
+  const skin = defineExtensionPoint<{ label: string }>('acme.skin', '1', { slot: 'single' });
+  const badge = defineExtensionPoint<{ text: string }>('acme.badge', '1');
+  const a = contribute(skin, { label: 'a' });
+  const b = contribute(skin, { label: 'b' });
+  const text = contribute(badge, { text: 'b' });
+
+  it('keeps the first and refuses the second, whose other parts stay', async () => {
+    const { loader } = memoryLoader({
+      first: entryOf('first', { contributes: [a] }),
+      second: entryOf('second', { contributes: [b, text] }),
+    });
+    const screens = await loadPluginScreens(
+      [installed('first'), installed('second')],
+      [core],
+      loader,
+    );
+    expect(kinds(screens)).toEqual({});
+    expect(screens.modules.map((m) => m.contributes)).toEqual([[a], [text]]);
+    expect(screens.routes).toHaveLength(4);
+    expect([...screens.refused]).toEqual([['second', [{ point: 'acme.skin', holder: 'First' }]]]);
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'The extension point "acme.skin" takes one contributor and "First" already provides it; what "Second" adds to it is refused.',
+    );
+  });
+
+  it('counts the modules of the app, the same plugin, and only the same version', async () => {
+    const v2 = contribute(defineExtensionPoint('acme.skin', '2', { slot: 'single' }), {});
+    const { loader } = memoryLoader({ one: entryOf('one', { contributes: [b, v2, v2] }) });
+    const own = { ...core, contributes: [a] };
+    const screens = await loadPluginScreens([installed('one')], [own], loader);
+    expect(screens.modules[0]?.contributes).toEqual([v2]);
+    expect(screens.refused.get('one')).toEqual([
+      { point: 'acme.skin', holder: 'Threads' },
+      { point: 'acme.skin', holder: 'One' },
+    ]);
+  });
+});
+
 describe('the plugins of the start data', () => {
   it('are none when the server says nothing about them or something else', () => {
     for (const plugins of [
@@ -185,6 +311,7 @@ describe('the plugins of the start data', () => {
       { ...web, styles: [7] },
       { ...web, modules: [null] },
       { ...web, modules: [{ id: 'bad' }] },
+      { ...web, modules: web.modules.map((m) => ({ ...m, nav: null })) },
       // Only files of this plugin.
       { ...web, entry: '/plugins/counters/1.0.0/entry.js' },
       { ...web, entry: 'https://other.example/entry.js' },

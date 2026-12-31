@@ -72,6 +72,8 @@ export interface ShellServices {
   setup?: SetupGate;
   /** The installed plugins whose screens did not load, by id. Absent means none. */
   pluginProblems?: ReadonlyMap<string, PluginProblem>;
+  /** What was left out of plugins whose other screens are here, by id. Absent means nothing. */
+  pluginRefusals?: PluginScreens['refused'];
 }
 
 export function detectPlatform(): ShellServices['platform'] {
@@ -173,7 +175,7 @@ export function createShellServices(
     projects: bootstrap.projects,
     onboarding: createOnboardingGate(onboardingStateOf(bootstrap)),
     setup: createSetupGate(setupPendingOf(bootstrap)),
-    ...(plugins ? { pluginProblems: plugins.problems } : {}),
+    ...(plugins ? { pluginProblems: plugins.problems, pluginRefusals: plugins.refused } : {}),
   };
 }
 

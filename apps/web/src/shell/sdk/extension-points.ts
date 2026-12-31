@@ -38,12 +38,14 @@ export function defineExtensionPoint<T>(
 export interface ModuleContribution {
   readonly point: string;
   readonly version: string;
+  /** Of a point for one, the app takes the first contribution and refuses the others. */
+  readonly slot: ExtensionSlot;
   readonly impl: unknown;
 }
 
 /** One entry of a manifest's `contributes`, checked against the type of the point. */
 export function contribute<T>(point: ExtensionPoint<T>, impl: T): ModuleContribution {
-  return { point: point.id, version: point.version, impl };
+  return { point: point.id, version: point.version, slot: point.slot, impl };
 }
 
 /** One contribution to a point, as its owner reads it. */
@@ -52,6 +54,12 @@ export interface Contribution<T> {
   readonly module: string;
   readonly impl: T;
 }
+
+/** What the console says when a point for one gets a second contribution. */
+export const refusalText = (point: string, holder: string, name: string): string =>
+  `The extension point "${point}" takes one contributor and "${holder}" already provides it; what "${name}" adds to it is refused.`;
+
+const said = new Set<string>();
 
 type Contributor = Pick<ModuleManifest, 'id' | 'contributes' | 'taskExtras'>;
 
@@ -71,7 +79,16 @@ export function contributionsTo<T>(
       .filter((c) => c.point === point.id && c.version === point.version)
       .map((c) => ({ module: module.id, impl: c.impl as T })),
   );
-  return point.slot === 'single' ? found.slice(0, 1) : found;
+  if (point.slot === 'multi') return found;
+  // The loader refuses a second one (`plugin-host/fit.ts`). This is for what it cannot see: two of
+  // the app's own modules, or contributors that left out that the point is for one.
+  const [first, ...others] = found;
+  for (const { module } of others) {
+    const text = refusalText(point.id, first?.module ?? '', module);
+    if (!said.has(text)) console.error(text);
+    said.add(text);
+  }
+  return first ? [first] : [];
 }
 
 /**
