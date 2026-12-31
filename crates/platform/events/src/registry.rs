@@ -873,7 +873,7 @@ mod tests {
             .build()
             .unwrap();
         let catalog = events.catalog();
-        let types: Vec<_> = catalog.iter().map(|t| t.event_type).collect();
+        let types: Vec<_> = catalog.iter().map(|t| &*t.event_type).collect();
         assert_eq!(types, ["gadgets.gadget.updated", "widgets.widget.created"]);
         let g = &catalog[0];
         assert_eq!(

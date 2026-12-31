@@ -453,7 +453,7 @@ async fn events_carry_the_documented_payloads_and_validate_against_their_schemas
     for info in catalog.iter().filter(|i| i.module == "loops") {
         let schema = info.versions[0].schema.clone().to_value();
         let validator = jsonschema::validator_for(&schema).unwrap();
-        for row in f.events_of(info.event_type).await {
+        for row in f.events_of(&info.event_type).await {
             let payload: Value = row.get("payload");
             assert!(
                 validator.is_valid(&payload),

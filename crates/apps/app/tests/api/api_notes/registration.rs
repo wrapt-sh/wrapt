@@ -51,11 +51,10 @@ async fn the_module_prefix_and_gate_are_registered() {
     let platform = &api.t.app.platform;
     assert!(platform.settings.registry().get("notes.enabled").is_some());
     assert!(api.t.app.module_ids().contains(&"notes"));
-    let events: Vec<&str> = platform
-        .events
-        .catalog()
+    let catalog = platform.events.catalog();
+    let events: Vec<&str> = catalog
         .iter()
-        .map(|i| i.event_type)
+        .map(|i| &*i.event_type)
         .filter(|t| t.starts_with("notes."))
         .collect();
     for expected in [
