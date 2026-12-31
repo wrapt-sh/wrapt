@@ -312,8 +312,8 @@ pub enum AssertOutcome {
     Supported,
     /// The value belongs to another entity; nothing was added and a decision was recorded.
     Conflict {
-        /// The current owner.
-        owner: Uuid,
+        /// The current owner; not told to a plugin that runs as a program of its own.
+        owner: Option<Uuid>,
     },
 }
 

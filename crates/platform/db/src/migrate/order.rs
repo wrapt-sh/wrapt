@@ -100,6 +100,8 @@ struct RawEntry {
     /// The native plugins allowed to open a delegated scope into this schema (ADR-0126).
     #[serde(default)]
     delegates: Vec<String>,
+    #[serde(default)]
+    api: Vec<String>,
 }
 
 fn default_migrations() -> String {
@@ -152,6 +154,9 @@ pub struct OrderEntry {
     /// empty unless the schema belongs to a foundation. Their login roles are members of this
     /// schema's role (`SET`, no inherit), as the bootstrap grants.
     pub delegates: Vec<String>,
+    /// Schemas that hold only functions, which other plugins call (`directory_api_v1`). `run_all`
+    /// creates them; the crate's own migrations fill them and grant the rights.
+    pub api: Vec<Schema>,
 }
 
 /// One `[[retired]]` entry: a schema whose crate was removed (ADR-0003, "Retiring a schema").
@@ -280,6 +285,16 @@ impl MigrationOrder {
                 });
             }
             check_delegates(&raw.schema, raw.plugin.as_deref(), &raw.delegates)?;
+            let mut api = Vec::with_capacity(raw.api.len());
+            for name in raw.api {
+                api.push(Schema::parse(&name).map_err(|source| OrderError::Schema {
+                    schema: name.clone(),
+                    source,
+                })?);
+                if !schemas.insert(name.clone()) {
+                    return Err(OrderError::DuplicateSchema(name));
+                }
+            }
             entries.push(OrderEntry {
                 schema,
                 crate_name: raw.crate_name,
@@ -288,6 +303,7 @@ impl MigrationOrder {
                 privileges: raw.privileges,
                 plugin: raw.plugin,
                 delegates: raw.delegates,
+                api,
             });
         }
         check_shared_crates(&entries)?;
@@ -599,5 +615,23 @@ delegates = ["fxd", "fxe"]
             MigrationOrder::from_toml(&no_plugin),
             Err(OrderError::Delegates { .. })
         ));
+    }
+
+    #[test]
+    fn a_function_schema_belongs_to_one_entry_and_is_no_module_schema() {
+        let with = |value: &str| FND.replace("delegates = [\"fxd\", \"fxe\"]", value);
+        let order = MigrationOrder::from_toml(&with("api = [\"fx_f_api_v1\"]")).unwrap();
+        assert_eq!(order.entries()[0].api, [Schema::new("fx_f_api_v1")]);
+        assert!(
+            MigrationOrder::from_toml(FND).unwrap().entries()[0]
+                .api
+                .is_empty()
+        );
+        for repeated in ["[\"fx_f\"]", "[\"fx_x\", \"fx_x\"]"] {
+            let err = MigrationOrder::from_toml(&with(&format!("api = {repeated}"))).unwrap_err();
+            assert!(matches!(err, OrderError::DuplicateSchema(_)), "{err}");
+        }
+        let err = MigrationOrder::from_toml(&with("api = [\"Bad\"]")).unwrap_err();
+        assert!(matches!(err, OrderError::Schema { .. }), "{err}");
     }
 }

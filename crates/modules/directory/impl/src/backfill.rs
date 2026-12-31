@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 
 use futures_core::future::BoxFuture;
 use serde_json::json;
-use sqlx::PgConnection;
 use uuid::Uuid;
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode, Timestamp};
@@ -22,7 +21,6 @@ use wrapt_directory_api::{
     BackfillCandidate, BackfillCandidates, BackfillRequest, CreationPolicy, DirectoryError,
     Ensured, EnsuredOrganization, ResolveRule, SourceArrival,
 };
-use wrapt_graph::Graph;
 use wrapt_jobs::{JobCtx, JobDraft, JobError, JobHandler, JobSpec, LateJobs};
 use wrapt_plugin_sdk::directory::ProvidesDirectory;
 
@@ -181,7 +179,6 @@ pub(crate) struct Step<'a> {
 
 /// Creates the record of `step` and moves the run on, as the plugin `who`.
 pub(crate) async fn one(
-    graph: &Graph,
     cfg: &ResolverConfig,
     provides: &ProvidesDirectory,
     tx: &mut Tx,
@@ -197,13 +194,13 @@ pub(crate) async fn one(
     let met = match &step.candidate.request {
         BackfillRequest::Person(request) if !ensure::is_address(&request.email) => Met::Excluded,
         BackfillRequest::Person(request) => {
-            Met::person(&ensure::run(graph, cfg, provides, tx, who, request).await?)
+            Met::person(&ensure::run(cfg, provides, tx, who, request).await?)
         }
         BackfillRequest::Organization(request) if !ensure::is_domain(&request.hint) => {
             Met::Excluded
         }
         BackfillRequest::Organization(request) => {
-            Met::organization(&ensure::organization(graph, cfg, provides, tx, who, request).await?)
+            Met::organization(&ensure::organization(cfg, provides, tx, who, request).await?)
         }
     };
     if met == Met::Off {
@@ -748,13 +745,4 @@ pub fn source_backfill_job(
             clock,
         }),
     )
-}
-
-/// Forgets the back-fills of a purged plugin, after its switches.
-pub(crate) async fn forget_plugin(c: &mut PgConnection, plugin: &str) -> Done<()> {
-    sqlx::query("DELETE FROM directory.creation_backfill WHERE split_part(source, '.', 1) = $1")
-        .bind(plugin)
-        .execute(c)
-        .await?;
-    Ok(())
 }

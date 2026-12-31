@@ -28,6 +28,7 @@ use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
 use wrapt_db::{Db, Tx};
 use wrapt_directory_api::DirectoryDimensionsPurge;
+use wrapt_directory_api::DirectoryError;
 use wrapt_events::Events;
 use wrapt_graph::{Graph, GraphError};
 use wrapt_jobs::LateJobs;
@@ -35,6 +36,7 @@ use wrapt_plugins_api::{PluginPurge, PurgeCtx, PurgeFailure};
 use wrapt_search_api::SearchService;
 
 use crate::SCHEMA;
+use crate::functions::{call_with, context};
 
 /// The plugin this handler purges.
 const PLUGIN: &str = wrapt_directory_api::MODULE;
@@ -61,6 +63,7 @@ pub const DELETE_ORDER: &[&str] = &[
     "domain_rule",
     "creation_source",
     "creation_backfill",
+    "declaration",
     "sync_state",
     "person",
     "organization",
@@ -288,7 +291,6 @@ impl DirectoryPluginPurge {
 /// `DirectoryWrites::purge_source`, so the plugins service calls this one in its purge.
 pub struct DirectoryServicePluginPurge {
     db: Db,
-    graph: Graph,
 }
 
 impl std::fmt::Debug for DirectoryServicePluginPurge {
@@ -299,10 +301,10 @@ impl std::fmt::Debug for DirectoryServicePluginPurge {
 }
 
 impl DirectoryServicePluginPurge {
-    /// A handler over the database and the graph.
+    /// A handler over the database.
     #[must_use]
-    pub const fn new(db: Db, graph: Graph) -> Self {
-        Self { db, graph }
+    pub const fn new(db: Db) -> Self {
+        Self { db }
     }
 }
 
@@ -315,20 +317,10 @@ impl PluginPurge for DirectoryServicePluginPurge {
 
     async fn purge(&self, ctx: PurgeCtx<'_>) -> Result<(), PurgeFailure> {
         let mut tx = Tx::begin(&self.db, SCHEMA, ctx.cx).await.map_err(store)?;
-        // The shared erasure lock first, as `DirectoryWrites::purge_source` takes it.
-        sqlx::query("SELECT pg_advisory_xact_lock_shared($1)")
-            .bind(wrapt_directory_api::MERGE_ERASURE_LOCK)
-            .execute(&mut *tx)
-            .await
-            .map_err(store)?;
-        let who = crate::writes::Who::new(ctx.plugin, None, false);
-        let failed = |e| store(crate::writes::finish(e));
-        crate::writes::purge_source(Some(&self.graph), &mut tx, &who)
-            .await
-            .map_err(failed)?;
-        crate::openers::settle(Some(&self.graph), None, &mut tx, &who)
-            .await
-            .map_err(failed)?;
+        let context = context(&tx, ctx.plugin, false, true);
+        let done: Result<(), DirectoryError> =
+            call_with!(&mut tx, context, "SELECT directory_api_v1.purge_source($1)");
+        done.map_err(store)?;
         tx.commit().await.map_err(store)
     }
 }

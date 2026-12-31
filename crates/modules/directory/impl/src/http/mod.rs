@@ -16,7 +16,6 @@ use utoipa_axum::routes;
 use wrapt_core::ErrorCode;
 use wrapt_db::Db;
 use wrapt_directory_api::{DirectoryError, DirectoryMerges, PluginLabels, SectionProvider};
-use wrapt_events::Events;
 use wrapt_graph::Graph;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_jobs::LateJobs;
@@ -60,8 +59,6 @@ pub struct DirectoryHttpDeps {
     pub sections: Vec<Arc<dyn SectionProvider>>,
     /// The administrators' merge and undo.
     pub merges: Arc<dyn DirectoryMerges>,
-    /// The platform's events: a plugin's fields announce the change of the record.
-    pub events: Events,
     /// The platform's graph, which is told when a plugin's fields change who opens the record.
     /// Without it nothing is told.
     pub graph: Option<Graph>,
@@ -100,8 +97,7 @@ impl DirectoryHttp {
             },
             merges: deps.merges,
             door: Door {
-                events: deps.events,
-                graph: deps.graph,
+                graph: deps.graph.is_some(),
                 projects: deps.projects,
             },
         }
