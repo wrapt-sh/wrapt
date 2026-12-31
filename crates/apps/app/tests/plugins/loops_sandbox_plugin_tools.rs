@@ -1165,6 +1165,7 @@ async fn a_plugin_disabled_mid_run_fails_the_next_call_and_ends_the_run() {
     .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_module_of_the_plugins_scopes_switched_off_in_the_loops_project_refuses_the_call() {
     let (w, plugin, key, up) = Box::pin(World::plugin_run()).await;

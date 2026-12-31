@@ -124,7 +124,12 @@ async fn a_service_plugins_read_tool_is_neither_offered_to_ask_nor_callable_by_i
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    assert!(offered.contains(&"tasks_search"), "{offered:?}");
+    assert!(offered.contains(&"threads_search"), "{offered:?}");
+    assert_eq!(
+        offered.contains(&"tasks_search"),
+        cfg!(feature = "bundled-plugins"),
+        "{offered:?}"
+    );
     assert!(
         !offered.iter().any(|n| n.starts_with("acme-sync")),
         "{offered:?}"

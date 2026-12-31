@@ -8,6 +8,7 @@
 
 use crate::support;
 
+use support::build::of_this_build;
 use support::{build_on, config};
 use wrapt_app::ProcessRole;
 use wrapt_testkit::TestDb;
@@ -111,7 +112,11 @@ async fn the_registration_order_is_the_frozen_one() {
         let cfg = config(&test, &[]);
         let t = build_on(test, cfg, role, vec![]).await;
 
-        assert_eq!(t.app.module_ids(), MODULES, "{role:?} module order");
+        assert_eq!(
+            t.app.module_ids(),
+            of_this_build(MODULES),
+            "{role:?} module order"
+        );
 
         let registered: Vec<String> = t
             .app
@@ -120,7 +125,8 @@ async fn the_registration_order_is_the_frozen_one() {
             .map(|s| s.name().to_owned())
             .collect();
         assert_eq!(
-            registered, REGISTERED_SCHEMAS,
+            registered,
+            of_this_build(REGISTERED_SCHEMAS),
             "{role:?} schema registration order"
         );
 
@@ -130,7 +136,15 @@ async fn the_registration_order_is_the_frozen_one() {
             .iter()
             .map(|s| (s.owner, s.databases))
             .collect();
-        assert_eq!(clickhouse, CLICKHOUSE, "{role:?} ClickHouse order");
+        assert_eq!(
+            clickhouse,
+            CLICKHOUSE
+                .iter()
+                .filter(|(owner, _)| !of_this_build(&[owner]).is_empty())
+                .copied()
+                .collect::<Vec<_>>(),
+            "{role:?} ClickHouse order"
+        );
 
         let migrations: Vec<String> = t
             .app
@@ -139,7 +153,11 @@ async fn the_registration_order_is_the_frozen_one() {
             .iter()
             .map(|s| s.schema().name().to_owned())
             .collect();
-        assert_eq!(migrations, MIGRATIONS, "{role:?} migration order");
+        assert_eq!(
+            migrations,
+            of_this_build(MIGRATIONS),
+            "{role:?} migration order"
+        );
     }
 }
 

@@ -11,6 +11,7 @@ use axum::extract::OriginalUri;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use wrapt_core::ErrorCode;
+use wrapt_events::EventFilter;
 use wrapt_http::ApiError;
 
 use crate::plugin_gate::{UNAVAILABLE, public_flags};
@@ -43,6 +44,24 @@ pub(crate) fn owners() -> impl Iterator<Item = (String, String)> {
         .map(|plugin| (plugin.module.to_owned(), plugin.id.to_owned()))
 }
 
+/// Whether `name` (an event type, a tool) is in the namespace of `plugin`.
+fn owned(plugin: &Absent, name: &str) -> bool {
+    name.strip_prefix(plugin.module)
+        .is_some_and(|rest| rest.starts_with(['.', '_']))
+}
+
+/// Takes the absent plugins' event types out of a consumer's filter: nobody emits them here, and
+/// the event registry refuses a type that nobody registered. `false` when nothing is left to
+/// listen to.
+pub(crate) fn without_their_events(filter: &mut EventFilter) -> bool {
+    let EventFilter::Types(types) = filter else {
+        return true;
+    };
+    let had = types.len();
+    types.retain(|event| !ABSENT.iter().any(|plugin| owned(plugin, event)));
+    types.len() == had || !types.is_empty()
+}
+
 /// The ids of the absent plugins.
 pub(crate) fn ids() -> impl Iterator<Item = String> {
     ABSENT.iter().map(|plugin| plugin.id.to_owned())
@@ -53,10 +72,7 @@ pub(crate) fn ids() -> impl Iterator<Item = String> {
 pub(crate) fn tool(name: &str) -> Option<String> {
     ABSENT
         .iter()
-        .find(|plugin| {
-            name.strip_prefix(plugin.module)
-                .is_some_and(|rest| rest.starts_with(['.', '_']))
-        })
+        .find(|plugin| owned(plugin, name))
         .map(Absent::message)
 }
 

@@ -53,7 +53,7 @@ impl<D> Flow<D> {
 impl<D: Definition> Workflow for Flow<D> {
     const KIND: &'static str = D::KIND;
     const VERSION: u32 = 1;
-    const SCHEMA: wrapt_db::Schema = wrapt_tasks::SCHEMA;
+    const SCHEMA: wrapt_db::Schema = wrapt_loops::SCHEMA;
     const START: &'static str = "prepare";
     const STEPS: &'static [&'static str] = &["prepare", "finish"];
     const TIMEOUT: Duration = Duration::from_secs(30);
@@ -72,7 +72,7 @@ impl<D: Definition> Workflow for Flow<D> {
                 .fetch_one(&mut **cx.tx().await?)
                 .await
                 .map_err(|_| StepError::retryable("could not read workflow role"))?;
-            assert_eq!(role, wrapt_tasks::SCHEMA.role());
+            assert_eq!(role, wrapt_loops::SCHEMA.role());
             self.calls.fetch_add(1, Ordering::SeqCst);
             cx.data_mut()[step] = json!(cx.seq());
             Ok(if step == "prepare" {
@@ -113,7 +113,7 @@ async fn workflow_factory_composes_platform_handles_runs_two_steps_and_passes_st
         .await
         .unwrap();
     t.app.startup_checks(None).await.unwrap();
-    let mut tx = Tx::begin(&t.app.platform.db, wrapt_tasks::SCHEMA, &cx)
+    let mut tx = Tx::begin(&t.app.platform.db, wrapt_loops::SCHEMA, &cx)
         .await
         .unwrap();
     let run = t

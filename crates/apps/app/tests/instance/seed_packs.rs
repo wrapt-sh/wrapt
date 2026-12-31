@@ -268,6 +268,7 @@ fn acme() -> Vec<(&'static str, &'static str)> {
     ]
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_demo_pack_applies_for_an_instance_with_only_its_administrator_and_a_second_apply_changes_nothing()
  {

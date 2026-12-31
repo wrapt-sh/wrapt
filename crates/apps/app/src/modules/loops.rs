@@ -208,6 +208,7 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
             sandbox_host: true,
             integrations: std::collections::BTreeSet::new(),
             workflow_bodies: std::collections::BTreeSet::new(),
+            not_installed: crate::absent::owners().map(|(module, _)| module).collect(),
         },
         // Threads implements the sandbox host (AG6d D1), behind `[loops] sandbox_runs_enabled`
         // (on by default; the switch turns the class off).

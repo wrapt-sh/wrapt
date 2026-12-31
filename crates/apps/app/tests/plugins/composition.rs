@@ -8,6 +8,7 @@ use crate::support;
 use std::sync::Arc;
 
 use futures_core::future::BoxFuture;
+use support::build::of_this_build;
 use support::{
     Adapter, GADGETS, MAYA, TestApp, WG, WIDGETS, app_pool, app_with, build_on, config, gadgets,
     load_fixture_people, session_cx, widgets,
@@ -33,6 +34,7 @@ fn schemas(t: &TestApp) -> Vec<String> {
 }
 
 /// The document compaction of Boards (ADR-0101 section 3) is registered and scheduled.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn boards_registers_its_document_compaction() {
     let test = TestDb::new().await.unwrap();
@@ -70,7 +72,7 @@ async fn the_platform_registrations_are_exactly_the_planned_ones() {
 fn assert_platform_registrations(t: &TestApp) {
     assert_eq!(
         schemas(t),
-        [
+        of_this_build(&[
             "identity",
             "projects",
             "graph",
@@ -104,11 +106,11 @@ fn assert_platform_registrations(t: &TestApp) {
             "boards",
             "campaigns",
             "outreach"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -125,7 +127,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
 
     // The ClickHouse schemas, in migration order: the A/B tests view is chained on the raw
@@ -235,7 +237,7 @@ fn assert_platform_registrations(t: &TestApp) {
         .collect();
     assert_eq!(
         sources,
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -249,11 +251,11 @@ fn assert_platform_registrations(t: &TestApp) {
             "outreach",
             "review",
             "product"
-        ]
+        ])
     );
     assert_eq!(
         t.app.platform.events.consumer_names(),
-        [
+        of_this_build(&[
             "activity",
             "audit.domain_writes",
             "projects.principal_cache",
@@ -319,7 +321,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "revenue.inbox",
             "revenue.signals",
             "search.indexer"
-        ]
+        ])
     );
 
     let queues: Vec<_> = t.app.jobs.queues().iter().map(|q| q.name).collect();
@@ -350,7 +352,7 @@ fn assert_platform_registrations(t: &TestApp) {
     let kinds: Vec<_> = t.app.jobs.kinds().iter().map(|k| k.kind).collect();
     assert_eq!(
         kinds,
-        [
+        of_this_build(&[
             "ab.archive_due",
             "ab.decision_follow_ups",
             "ab.flag_stale_check",
@@ -566,7 +568,7 @@ fn assert_platform_registrations(t: &TestApp) {
             "web.retention_logs",
             "web.sessions_rebuild",
             "web.tracking_health"
-        ]
+        ])
     );
     // Durable completion after a CRM decision: retried for a long while.
     let complete = t.app.jobs.kind("crm.complete_task").unwrap();
@@ -1139,7 +1141,7 @@ async fn fixture_modules_register_through_adapters() {
     );
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1158,26 +1160,39 @@ async fn fixture_modules_register_through_adapters() {
             "revenue",
             "widgets",
             "gadgets"
-        ]
+        ])
     );
     assert_eq!(
         t.app.module_schemas(),
         [
+            #[cfg(feature = "bundled-plugins")]
             wrapt_directory::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_tasks::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_ab::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_notes::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_boards::SCHEMA,
             wrapt_threads::SCHEMA,
             wrapt_loops::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_meetings::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_crm::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_campaigns::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_outreach::SCHEMA,
             wrapt_shell::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_analytics::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_web::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_product::SCHEMA,
+            #[cfg(feature = "bundled-plugins")]
             wrapt_revenue::SCHEMA,
             WIDGETS,
             GADGETS,
@@ -1211,7 +1226,7 @@ async fn the_tasks_skeleton_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1228,7 +1243,7 @@ async fn the_tasks_skeleton_registers_its_contract_before_the_shell() {
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
     assert!(schemas(&t).contains(&"tasks".to_owned()));
     let registry = t.app.platform.graph.registry();
@@ -1304,6 +1319,7 @@ async fn the_loops_module_registers_its_contract_before_the_shell() {
     assert!(t.app.jobs.kind("loops.fire").is_some());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_crm_module_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
@@ -1351,6 +1367,7 @@ async fn the_crm_module_registers_its_contract_before_the_shell() {
     assert!(months.admin_only());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_ab_module_registers_its_contract_before_the_shell() {
     let t = app_with(vec![]).await;
@@ -1474,6 +1491,7 @@ async fn the_ab_module_registers_its_contract_before_the_shell() {
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_web_module_registers_its_schema_and_kill_switch() {
     let t = app_with(vec![]).await;
@@ -1485,6 +1503,7 @@ async fn the_web_module_registers_its_schema_and_kill_switch() {
     assert!(!gate.admin_only());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() {
     let t = app_with(vec![]).await;
@@ -1517,6 +1536,7 @@ async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() 
     assert_eq!(certifiers.default_json(), &serde_json::json!({}));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_product_module_registers_its_schema_settings_and_graph_namespace() {
     let t = app_with(vec![]).await;
@@ -1887,7 +1907,7 @@ async fn registry_source_with_registers_a_source_built_from_the_pool() {
         .collect();
     assert_eq!(
         modules,
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1902,7 +1922,7 @@ async fn registry_source_with_registers_a_source_built_from_the_pool() {
             "review",
             "product",
             "widgets"
-        ]
+        ])
     );
 }
 
@@ -1942,7 +1962,7 @@ async fn the_files_service_is_in_the_grant_checks_but_not_in_the_bootstrap_modul
     // `notes`, `shell`) alone.
     assert_eq!(
         t.app.module_ids(),
-        [
+        of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -1959,7 +1979,7 @@ async fn the_files_service_is_in_the_grant_checks_but_not_in_the_bootstrap_modul
             "web",
             "product",
             "revenue"
-        ]
+        ])
     );
     assert!(t.app.modules.iter().all(|m| m.id != "files"));
     // The grant checks (startup, events, jobs) take the files schema.
@@ -2029,13 +2049,13 @@ async fn a_service_id_registered_twice_names_both() {
 #[tokio::test]
 async fn two_attachment_policies_for_one_module_are_refused() {
     let error = failure(vec![adapter(|app| {
-        app.attachment_policy("tasks", Arc::new(wrapt_files_api::BaseRules));
+        app.attachment_policy("threads", Arc::new(wrapt_files_api::BaseRules));
     })])
     .await;
     let text = error.to_string();
     assert!(matches!(error, BuildError::Registration { .. }), "{text}");
     assert!(
-        text.contains("attachment policy") && text.contains("`tasks`"),
+        text.contains("attachment policy") && text.contains("`threads`"),
         "{text}"
     );
 }
@@ -2046,7 +2066,10 @@ async fn the_tasks_notes_boards_and_threads_modules_have_attachment_policies() {
     let mut modules: Vec<_> = t.app.platform.attachment_policies.keys().collect();
     modules.sort_unstable();
     // Threads: for files attached to messages (threads-composer TC6, ADR-0014).
-    assert_eq!(modules, ["boards", "notes", "tasks", "threads"]);
+    assert_eq!(
+        modules,
+        of_this_build(&["boards", "notes", "tasks", "threads"])
+    );
 }
 
 #[tokio::test]

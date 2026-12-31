@@ -526,7 +526,10 @@ mod tests {
     #[test]
     fn every_registered_module_is_switchable_or_explicitly_not() {
         let ids = registered();
+        #[cfg(feature = "bundled-plugins")]
         assert!(ids.len() >= 14, "the adapters registered: {ids:?}");
+        #[cfg(not(feature = "bundled-plugins"))]
+        assert_eq!(ids, ["threads", "loops", "shell"]);
         assert_eq!(unclassified(&ids), Vec::<String>::new());
     }
 

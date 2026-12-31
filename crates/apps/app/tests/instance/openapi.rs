@@ -1159,6 +1159,7 @@ async fn every_reference_in_the_document_resolves() {
 /// Every component the analytics API declares through `ToSchema` (with the ones it pulls in) is
 /// in the composed document with its own shape: a name another module or the platform also
 /// declares would silently replace it.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn analytics_components_keep_their_own_shape_in_the_composed_document() {
     let doc = generated().await;

@@ -756,6 +756,7 @@ async fn change_currency_is_guarded_by_crm_and_campaigns() {
     assert_eq!(body["currency"], "EUR");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn activation_lists_tasks_while_rows_wait_for_a_project_and_not_after_the_backfill() {
     let api = SettingsApi::new().await;
@@ -806,6 +807,7 @@ async fn activation_lists_tasks_while_rows_wait_for_a_project_and_not_after_the_
     assert!(!listed(&body), "{body}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn activation_lists_notes_while_rows_wait_for_a_project_and_not_after_the_backfill() {
     let api = SettingsApi::new().await;

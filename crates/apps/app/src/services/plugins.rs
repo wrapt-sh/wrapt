@@ -1005,7 +1005,11 @@ mod tests {
         assert!(core.credential_ids.is_empty(), "{:?}", core.credential_ids);
         assert!(core.onboarding_ids.iter().any(|id| id == "google"));
         assert_eq!(core.satisfied_providers, connector_providers());
-        assert!(!core.satisfied_providers.is_empty());
+        assert_eq!(
+            core.satisfied_providers.is_empty(),
+            !cfg!(feature = "bundled-plugins"),
+            "only our own connector plugins offer providers"
+        );
     }
 }
 

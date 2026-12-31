@@ -189,6 +189,7 @@ fn the_key_sits_where_the_host_runner_protects_and_beside_no_run_root() {
     assert!(check_paths(&[run_root], &protected).is_ok());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_owners_install_connects_granola_and_still_opens_it_after_a_restart() {
     let fake = FakeGranola::start(Fixtures::load_default()).await;

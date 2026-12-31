@@ -7,12 +7,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use wrapt_app::plugin_registrations::{AppRegistrations, static_registrations};
 use wrapt_core::agent::TOOLSET_IDS;
 use wrapt_plugin_sdk::check::{self, Registered, Violation, ViolationKind};
-use wrapt_plugin_sdk::manifest::{self, Manifest, Options};
+use wrapt_plugin_sdk::manifest::Manifest;
+
+use crate::support::build::{contains, manifests};
 
 /// Platform and service namespaces: their tools, events, settings and jobs belong to no plugin.
 const PLATFORM: &[&str] = &[
@@ -42,24 +43,6 @@ const PLATFORM: &[&str] = &[
 
 /// Namespaces the shell plugin owns besides its own name.
 const SHELL_ALSO: &[&str] = &["inbox", "comments", "review"];
-
-fn manifests() -> Vec<Manifest> {
-    // The scan roots of `plugin-check`: modules and (PL6-2) the integrations connectors.
-    let mut out = Vec::new();
-    for dir in ["../../modules", "../../services/integrations"] {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(dir);
-        for entry in std::fs::read_dir(&root).unwrap() {
-            let path = entry.unwrap().path().join(manifest::FILE_NAME);
-            if path.is_file() {
-                out.push(manifest::read_with(&path, &Options { first_party: true }).unwrap());
-            }
-        }
-    }
-    out.sort_by(|a, b| a.plugin.id.cmp(&b.plugin.id));
-    assert!(out.len() >= 16, "found only {} manifests", out.len());
-    assert!(out.iter().any(|m| m.plugin.id == "meta-ads-connector"));
-    out
-}
 
 fn legacy(m: &Manifest) -> &str {
     m.native.as_ref().unwrap().legacy_module.as_deref().unwrap()
@@ -194,7 +177,7 @@ async fn manifest_toolsets_exist_and_cover_the_registered_tools() {
 async fn manifest_key_prefixes_equal_the_registered_ones() {
     let all = manifests();
     let r = static_registrations().await.unwrap();
-    for m in &all {
+    for m in all.iter().filter(|m| contains(m)) {
         let declared: BTreeSet<String> = m
             .native
             .as_ref()
@@ -254,6 +237,7 @@ fn plugin<'a>(all: &'a [Manifest], id: &str) -> &'a Manifest {
     all.iter().find(|m| m.plugin.id == id).unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn tool_scopes_and_data_classes_are_carried_into_the_comparison() {
     let all = manifests();
@@ -271,6 +255,7 @@ async fn tool_scopes_and_data_classes_are_carried_into_the_comparison() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn removing_declared_scopes_and_classes_is_a_violation() {
     let all = manifests();
@@ -360,10 +345,11 @@ async fn an_all_events_consumer_is_kept_and_must_be_declared() {
 fn the_embedded_catalog_equals_the_manifests_on_disk() {
     let catalog = wrapt_app::first_party_catalog();
     let all = manifests();
+    let all: Vec<_> = all.iter().filter(|m| contains(m)).collect();
     let mut ids: Vec<String> = all.iter().map(|m| m.plugin.id.clone()).collect();
     ids.sort();
     assert_eq!(catalog.ids(), ids);
-    for m in &all {
+    for m in all {
         let e = catalog.entry(&m.plugin.id);
         assert_eq!(e.core, m.plugin.core, "{}", e.id);
         assert_eq!(e.removable, m.plugin.removable, "{}", e.id);

@@ -1061,6 +1061,7 @@ const R1_CRM_FLIPPED_ROW_STATEMENTS: &[&str] = &[
      JOIN graph.entity g ON g.id = c.id WHERE g.module = 'directory'",
 ];
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_current_release_starts_against_the_r2_shape() {
     use wrapt_core::Ctx;
@@ -1150,6 +1151,7 @@ async fn the_current_release_starts_against_the_r2_shape() {
 /// Release R1's graph registration of the CRM (DR5a), frozen
 /// verbatim: the CRM owns `C`, `P` and `D`, and names `directory` as the previous owner of `C` and
 /// `P`. Never regenerate; a later release adds its own frozen copy.
+#[cfg(feature = "bundled-plugins")]
 fn r1_crm_graph() -> wrapt_graph::ModuleGraph {
     use wrapt_graph::{LinkKindSpec, ModuleGraph, PrefixSpec};
     ModuleGraph {
@@ -1211,6 +1213,7 @@ fn r1_crm_graph() -> wrapt_graph::ModuleGraph {
 /// owned by `directory` with people and companies R2's code created, the stored owner stays
 /// `directory`, R1's frozen row statements run under the CRM's role on records R2 wrote, and the
 /// previous release's migration-history check passes.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn r1_starts_against_the_flipped_database() {
     use wrapt_core::Ctx;
