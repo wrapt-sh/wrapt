@@ -168,7 +168,7 @@ pub struct RaiseOutcome {
 }
 
 /// What other modules and agents call to use the Inbox.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "inbox")]
 #[async_trait]
 pub trait InboxService: Send + Sync {
     /// Puts `draft` in its recipients' Inboxes.

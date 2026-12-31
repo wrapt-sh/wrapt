@@ -26,6 +26,7 @@ pub mod privacy;
 pub mod query;
 pub mod rank;
 pub mod refs;
+pub mod remote;
 #[cfg(any(test, feature = "samples"))]
 pub mod samples;
 pub mod time;
@@ -89,6 +90,9 @@ pub use version::{Version, VersionConflict};
 /// Two more attributes stand on arguments. `#[sent_as(Type)]` names the owned type that travels in
 /// the place of a borrowed one. `#[samples(value, ...)]` gives the values of a type that the test
 /// cannot make up, such as a flattened enum.
+///
+/// `#[contract(remote = "name")]` also writes the two halves of a contract that another program
+/// answers: a client, and what reads its calls ([`remote`]).
 ///
 /// `cargo xtask arch-check` asks for the attribute on every public trait of an `-api` crate.
 pub use wrapt_contract_macros::contract;
