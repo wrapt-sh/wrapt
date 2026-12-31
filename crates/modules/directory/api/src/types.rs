@@ -149,7 +149,7 @@ pub struct SourceEntity {
 }
 
 /// What a creation source of the asking plugin says about the address of a person.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceStatement {
     /// The statement.
     pub id: Uuid,
@@ -868,7 +868,7 @@ pub struct ClaimRecord {
 }
 
 /// The record a plugin [claimed](crate::DirectoryWrites::claim_source_made).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaimedRecord {
     /// The id (the graph entity id).
     pub id: Uuid,

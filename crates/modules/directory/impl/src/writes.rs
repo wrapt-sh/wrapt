@@ -607,12 +607,7 @@ impl DirectoryWrites for DirectoryWriter {
             if self.graph.is_none() {
                 return Err(DirectoryError::Unavailable);
             }
-            #[derive(serde::Deserialize)]
-            struct Claimed {
-                id: Uuid,
-                number: i64,
-            }
-            let claimed: Option<Claimed> = call!(
+            return call!(
                 self,
                 tx_of(tx)?,
                 "SELECT directory_api_v1.claim_source_made($1, $2)",
@@ -623,11 +618,7 @@ impl DirectoryWrites for DirectoryWriter {
                     "values": claim.values,
                     "match_keys": claim.match_keys,
                 }),
-            )?;
-            return Ok(claimed.map(|c| wrapt_directory_api::ClaimedRecord {
-                id: c.id,
-                number: c.number,
-            }));
+            );
         }
         let graph = self.graph.as_ref().ok_or(DirectoryError::Unavailable)?;
         scoped!(self, tx, true, |scope, _c, who| crate::creation::claim(
@@ -839,6 +830,16 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         placements: &[wrapt_directory_api::PlaceIdentifier],
     ) -> Result<u64, DirectoryError> {
+        if !self.before {
+            let (items, kinds) = crate::extensions::placements(&self.declared, placements);
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.place_identifiers($1, $2, $3)",
+                items,
+                kinds
+            );
+        }
         scoped!(self, tx, true, |tx, c, who| {
             whole(
                 tx,
@@ -857,6 +858,15 @@ impl DirectoryWrites for DirectoryWriter {
         kind: &str,
         values: &[String],
     ) -> Result<(), DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.forget_identifiers($1, $2, $3)",
+                kind,
+                values
+            );
+        }
         scoped!(self, tx, false, |tx, c, who| {
             whole(
                 tx,
@@ -875,6 +885,15 @@ impl DirectoryWrites for DirectoryWriter {
         after: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<wrapt_directory_api::SourceStatement>, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.source_statements_after($1, $2, $3)",
+                after,
+                limit
+            );
+        }
         erasure_shared(tx).await?;
         scoped!(self, tx, true, |c, who| crate::source_statements::after(
             c, &who, after, limit
@@ -887,6 +906,14 @@ impl DirectoryWrites for DirectoryWriter {
         tx: &mut (dyn Any + Send),
         ids: &[Uuid],
     ) -> Result<u64, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.end_source_statements($1, $2)",
+                ids
+            );
+        }
         erasure_shared(tx).await?;
         scoped!(self, tx, true, |c, who| crate::source_statements::end(
             c, &who, ids
@@ -901,6 +928,18 @@ impl DirectoryWrites for DirectoryWriter {
         after: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<wrapt_directory_api::IdentifiedEntity>, DirectoryError> {
+        if !self.before {
+            let entity = crate::extensions::entity_with(&self.declared, kind).map_err(finish)?;
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.identified_after($1, $2, $3, $4, $5)",
+                kind,
+                entity,
+                after,
+                limit
+            );
+        }
         scoped!(self, tx, true, |c, _who| {
             crate::extensions::identified_after(c, &self.declared, kind, after, limit).await
         })
@@ -913,6 +952,16 @@ impl DirectoryWrites for DirectoryWriter {
         after: Option<&str>,
         limit: i64,
     ) -> Result<Vec<String>, DirectoryError> {
+        if !self.before {
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.identifier_values_after($1, $2, $3, $4)",
+                kind,
+                after,
+                limit
+            );
+        }
         scoped!(self, tx, true, |c, _who| {
             crate::extensions::values_after(c, &self.declared, kind, after, limit).await
         })
@@ -924,6 +973,17 @@ impl DirectoryWrites for DirectoryWriter {
         entity: Uuid,
         values: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> Result<bool, DirectoryError> {
+        if !self.before {
+            let fields = crate::extensions::fields_by_record(&self.declared, values);
+            return call!(
+                self,
+                tx_of(tx)?,
+                "SELECT directory_api_v1.write_attributes($1, $2, $3, $4)",
+                entity,
+                Json(values),
+                fields
+            );
+        }
         scoped!(self, tx, true, |tx, c, who| {
             whole(
                 tx,

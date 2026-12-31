@@ -211,6 +211,75 @@ pub(crate) async fn place(
     Ok(moved)
 }
 
+/// The arguments of `directory_api_v1.place_identifiers`: the values with whether each has the form
+/// its kind asks for, and what the manifest says about the kinds.
+pub(crate) fn placements(
+    provides: &ProvidesDirectory,
+    items: &[PlaceIdentifier],
+) -> (Value, Value) {
+    let kinds: serde_json::Map<String, Value> = provides
+        .identifier_kinds
+        .iter()
+        .map(|k| {
+            let refusal = format!(
+                "a value of {:?} is 1 to {MAX_IDENTIFIER} characters of the form {}",
+                k.kind, k.format
+            );
+            let said = json!({"entity": k.entity, "data_class": k.data_class, "refusal": refusal});
+            (k.kind.clone(), said)
+        })
+        .collect();
+    let items = items
+        .iter()
+        .map(|item| {
+            let format = declared(provides, &item.kind)
+                .ok()
+                .and_then(|k| ValueFormat::parse(&k.format));
+            let mut out = json!(item);
+            out["fits"] = json!(format.is_some_and(|f| f.matches(&item.value)));
+            out
+        })
+        .collect();
+    (Value::Array(items), Value::Object(kinds))
+}
+
+/// The entity that has identifiers of the plugin's own `kind`.
+pub(crate) fn entity_with(provides: &ProvidesDirectory, kind: &str) -> Done<&'static str> {
+    declared(provides, kind).map(|k| table(k.entity))
+}
+
+/// The last argument of `directory_api_v1.write_attributes`: for each type of record the classes
+/// of the fields the manifest declares, and why the values do not fit it.
+pub(crate) fn fields_by_record(
+    provides: &ProvidesDirectory,
+    values: &BTreeMap<String, Value>,
+) -> Value {
+    let said = |entity: DirectoryEntity| {
+        let classes: serde_json::Map<String, Value> = provides
+            .attributes
+            .iter()
+            .filter(|a| values.contains_key(&a.key))
+            .map(|a| (a.key.clone(), json!(a.data_class)))
+            .collect();
+        let refusal = check_values(provides, entity, values).err().map(refusal);
+        json!({"classes": classes, "refusal": refusal})
+    };
+    json!({
+        "person": said(DirectoryEntity::Person),
+        "organization": said(DirectoryEntity::Organization),
+        "account": said(DirectoryEntity::Account),
+    })
+}
+
+/// The refusal of values that do not fit: where and why, never a value.
+fn refusal(errors: Vec<FieldError>) -> String {
+    let list: Vec<String> = errors
+        .iter()
+        .map(|e| format!("{}: {}", e.pointer, e.code))
+        .collect();
+    list.join(", ")
+}
+
 /// How a value stands now.
 #[derive(sqlx::FromRow)]
 struct Known {
@@ -609,11 +678,7 @@ pub(crate) async fn write_attributes(
 ) -> Done<bool> {
     let (kind, live) = typed(c, entity).await?;
     if let Err(errors) = check_values(provides, kind, values) {
-        let list: Vec<String> = errors
-            .iter()
-            .map(|e| format!("{}: {}", e.pointer, e.code))
-            .collect();
-        return invalid(&list.join(", "));
+        return invalid(&refusal(errors));
     }
     let Some(project) = live.project else {
         return Err(Fail::Dir(DirectoryError::NotFound));

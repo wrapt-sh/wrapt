@@ -15,21 +15,31 @@ use crate::writes::{DirectoryWriter, db_error};
 
 /// The SQLSTATE of a failure inside a function; its detail is an error code.
 const FAILED: &str = "WD001";
+/// The SQLSTATE of a refusal that a function found after it wrote; its detail is the reason.
+const REFUSED: &str = "WD002";
 
 /// Calls `directory_api_v1.<function>` and reads its answer.
 macro_rules! call {
     ($self:expr, $tx:expr, $sql:literal $(, $arg:expr)* $(,)?) => {{
         let tx: &mut wrapt_db::Tx = $tx;
         let context = $self.context(tx)?;
+        crate::functions::call_with!(tx, context, $sql $(, $arg)*)
+    }};
+}
+pub(crate) use call;
+
+/// As [`call`], with a context the caller made.
+macro_rules! call_with {
+    ($tx:expr, $context:expr, $sql:literal $(, $arg:expr)* $(,)?) => {{
         let answer: Result<serde_json::Value, sqlx::Error> = sqlx::query_scalar($sql)
-            .bind(context)
+            .bind($context)
             $(.bind($arg))*
-            .fetch_one(&mut **tx)
+            .fetch_one(&mut **$tx)
             .await;
         crate::functions::outcome(answer)
     }};
 }
-pub(crate) use call;
+pub(crate) use call_with;
 
 impl DirectoryWriter {
     /// The first argument of every function: who writes, and what the writer has.
@@ -37,15 +47,25 @@ impl DirectoryWriter {
         if !self.delegation.callers().contains(tx.schema()) {
             return Err(DirectoryError::Unavailable);
         }
-        Ok(json!({
-            "plugin": self.plugin(),
-            "actor": tx.actor(),
-            "actor_id": tx.actor().map(|a| a.user_id().as_uuid()),
-            "correlation_id": tx.correlation_id().map(|c| c.as_uuid()),
-            "emit": self.events.is_some(),
-            "graph": self.graph.is_some(),
-        }))
+        Ok(context(
+            tx,
+            self.plugin(),
+            self.events.is_some(),
+            self.graph.is_some(),
+        ))
     }
+}
+
+/// Who writes in `tx` for `plugin`, and whether the call writes events and has the graph.
+pub(crate) fn context(tx: &Tx, plugin: &str, emit: bool, graph: bool) -> Value {
+    json!({
+        "plugin": plugin,
+        "actor": tx.actor(),
+        "actor_id": tx.actor().map(|a| a.user_id().as_uuid()),
+        "correlation_id": tx.correlation_id().map(|c| c.as_uuid()),
+        "emit": emit,
+        "graph": graph,
+    })
 }
 
 /// The answer of a function as the contract gives it: the value, an expected refusal (the
@@ -77,12 +97,14 @@ pub(crate) fn outcome<T: DeserializeOwned>(
 }
 
 fn failed(error: sqlx::Error) -> DirectoryError {
-    let detail = error.as_database_error().and_then(|e| {
+    let own = error.as_database_error().and_then(|e| {
         let e = e.try_downcast_ref::<sqlx::postgres::PgDatabaseError>()?;
-        (e.code() == FAILED).then(|| e.detail().unwrap_or("internal").to_owned())
+        let detail = e.detail().unwrap_or("internal").to_owned();
+        match e.code() {
+            FAILED => Some(DirectoryError::Internal(detail)),
+            REFUSED => Some(DirectoryError::Refused(detail)),
+            _ => None,
+        }
     });
-    match detail {
-        Some(code) => DirectoryError::Internal(code),
-        None => db_error(&DbError::from_sqlx(error)),
-    }
+    own.unwrap_or_else(|| db_error(&DbError::from_sqlx(error)))
 }

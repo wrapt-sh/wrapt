@@ -188,6 +188,11 @@ pub const API_MIGRATIONS: &[(&str, &str, &str)] = &[
         "20261231104758_directory_api_writes.sql",
         "directory_api_v1",
     ),
+    (
+        "wrapt-directory",
+        "20261231111414_directory_api_own.sql",
+        "directory_api_v1",
+    ),
 ];
 
 /// The [`StatementException`] kind that lets a file name the schema of functions it fills.

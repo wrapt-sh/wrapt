@@ -184,12 +184,19 @@ pub fn parse_file(text: &str) -> Result<OrderFile, Vec<String>> {
         for key in t.keys().filter(|k| {
             !matches!(
                 k.as_str(),
-                "schema" | "crate" | "path" | "migrations" | "privileges" | "plugin" | "delegates"
+                "schema"
+                    | "crate"
+                    | "path"
+                    | "migrations"
+                    | "privileges"
+                    | "plugin"
+                    | "delegates"
+                    | "api"
             )
         }) {
             problems.push(format!(
                 "error: {MIGRATORS_PATH} entry {n} has unknown key {key}; entries have schema, \
-                 crate, path and the optional migrations, privileges, plugin and delegates"
+                 crate, path and the optional migrations, privileges, plugin, delegates and api"
             ));
         }
         let get = |key: &str| t.get(key).and_then(toml::Value::as_str).map(str::to_string);

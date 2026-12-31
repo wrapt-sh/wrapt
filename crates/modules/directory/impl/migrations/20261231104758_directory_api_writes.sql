@@ -1498,7 +1498,8 @@ BEGIN
 END
 $$;
 
--- `MergeEntities`; answers as `MergeDone`.
+-- `MergeEntities`; answers as `MergeDone`. The fence stops the plugins, not an administrator who
+-- merges in the Directory itself.
 CREATE FUNCTION directory_api_v1.merge(p_cx jsonb, p_merge jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -1506,7 +1507,7 @@ DECLARE
     v_answer jsonb;
 BEGIN
     v_who := directory_api_v1._begin(p_cx);
-    IF directory_api_v1._fenced() THEN
+    IF v_who.source <> 'directory' AND directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
     v_answer := directory_api_v1._merge(v_who, p_merge->>'kind', (p_merge->>'loser')::uuid,
@@ -1880,43 +1881,5 @@ BEGIN
     RETURN directory_api_v1._ok(to_jsonb(COALESCE((SELECT rules_copied_at IS NULL
         OR (last_drift_full_at > rules_copied_at AND COALESCE(last_drift_count, 0) > 0)
         FROM directory.sync_state), true)));
-END
-$$;
-
--- ---- rights --------------------------------------------------------------------------------
-
--- Lets a role call the functions: `p_records` with those that keep the Directory's own records
--- (the CRM's part), without it only those for what a plugin states itself. For the migrations and
--- for the core when it installs a plugin that requires the Directory; nobody else may call it.
-CREATE FUNCTION directory_api_v1._admit(p_role text, p_records boolean) RETURNS void
-LANGUAGE plpgsql AS $$
-DECLARE
-    f record;
-BEGIN
-    EXECUTE format('GRANT USAGE ON SCHEMA directory_api_v1 TO %I', p_role);
-    FOR f IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
-        WHERE p.pronamespace = 'directory_api_v1'::regnamespace AND p.proname NOT LIKE '\_%'
-          AND (p_records OR p.proname IN ('assert_identifier', 'retract_identifier',
-            'assert_relation', 'retract_relation', 'purge_source', 'present_entities'))
-    LOOP
-        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f.signature, p_role);
-    END LOOP;
-END
-$$;
-
-REVOKE ALL ON ALL FUNCTIONS IN SCHEMA directory_api_v1 FROM PUBLIC;
-
--- The plugins that require the Directory, and the Directory itself. A role that is not in this
--- database belongs to a plugin that is not here.
-DO $$
-DECLARE
-    v_role text;
-BEGIN
-    FOR v_role IN SELECT rolname FROM pg_roles WHERE rolname IN ('harness_directory', 'harness_crm',
-        'harness_analytics', 'harness_web', 'harness_product', 'harness_revenue', 'harness_meetings',
-        'harness_campaigns', 'harness_outreach')
-    LOOP
-        PERFORM directory_api_v1._admit(v_role, v_role IN ('harness_directory', 'harness_crm'));
-    END LOOP;
 END
 $$;

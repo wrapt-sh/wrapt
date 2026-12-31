@@ -48,6 +48,10 @@ DECLARE
 BEGIN
     IF session_user LIKE 'workplace\_plugin\_%' THEN
         v_plugin := translate(substr(session_user, length('workplace_plugin_') + 1), '_', '-');
+        -- The Directory keeps its records for every plugin: it takes out what a removed one said.
+        IF v_plugin = 'directory' AND p_named IS NOT NULL THEN
+            RETURN p_named;
+        END IF;
         IF p_named IS NOT NULL AND p_named <> v_plugin THEN
             RAISE EXCEPTION 'directory: a plugin writes only in its own name'
                 USING ERRCODE = 'insufficient_privilege';
@@ -549,10 +553,10 @@ BEGIN
         WHERE k.from_id = p_loser OR k.to_id = p_loser
     ), done AS (
         UPDATE graph.link k SET
-            from_id = CASE WHEN m.sym AND m.f > m.t THEN m.t ELSE m.f END,
-            to_id = CASE WHEN m.sym AND m.f > m.t THEN m.f ELSE m.t END
-        FROM moved m WHERE k.id = m.id
-        RETURNING k.id, m.from_before, m.to_before, k.from_id AS from_after, k.to_id AS to_after)
+            from_id = CASE WHEN o.sym AND o.f > o.t THEN o.t ELSE o.f END,
+            to_id = CASE WHEN o.sym AND o.f > o.t THEN o.f ELSE o.t END
+        FROM moved o WHERE k.id = o.id
+        RETURNING k.id, o.from_before, o.to_before, k.from_id AS from_after, k.to_id AS to_after)
     SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY d.id), '[]') INTO v_repointed FROM done d;
 
     FOR m IN DELETE FROM graph.user_mention WHERE entity_id = p_loser RETURNING * LOOP
@@ -599,5 +603,33 @@ BEGIN
     DELETE FROM crm.company_domain d USING crm.company c
     WHERE d.company_id = c.id AND c.id = ANY(p_ids) AND c.origin = 'directory';
     DELETE FROM crm.company WHERE id = ANY(p_ids) AND origin = 'directory';
+END
+$$;
+
+-- Deletes the old copy of an address the Directory holds no more, of a person the CRM has not
+-- adopted.
+CREATE FUNCTION directory_api_v1._crm_forget_email(p_project uuid, p_email text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF to_regclass('crm.person') IS NULL THEN
+        RETURN;
+    END IF;
+    DELETE FROM crm.person_email e USING crm.person p
+    WHERE e.person_id = p.id AND e.project_id = p_project AND e.email = p_email AND p.origin = 'directory'
+      AND NOT EXISTS (SELECT 1 FROM directory.identifier i WHERE i.project_id = p_project
+        AND i.kind = 'email' AND i.value_norm = p_email AND i.valid_to IS NULL);
+END
+$$;
+
+-- Deletes the old copy of where a person the CRM has not adopted works.
+CREATE FUNCTION directory_api_v1._crm_forget_affiliation(p_person uuid, p_organization uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF to_regclass('crm.person') IS NULL THEN
+        RETURN;
+    END IF;
+    DELETE FROM crm.affiliation a USING crm.person p
+    WHERE a.person_id = p.id AND p.id = p_person AND a.company_id = p_organization
+      AND p.origin = 'directory' AND a.source = 'directory';
 END
 $$;

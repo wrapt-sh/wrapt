@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use sqlx::types::Json;
 use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
 use wrapt_core::Ctx;
@@ -24,6 +25,7 @@ use wrapt_graph::Graph;
 use wrapt_projects_api::{ProjectDirectory, ProjectStatus};
 
 use crate::SCHEMA;
+use crate::functions::{call_with, context};
 use crate::openers::{settle, touch_ends};
 use crate::peek::{entities_by_ids, may_merge};
 use crate::writes::{Done, Fail, Who, about, draft, finish, invalid};
@@ -641,6 +643,8 @@ pub struct DirectoryMerger {
     graph: Graph,
     events: Events,
     projects: Option<Arc<dyn ProjectDirectory>>,
+    /// Runs the rules as they were before `directory_api_v1`, for the comparison of both.
+    before: bool,
 }
 
 impl std::fmt::Debug for DirectoryMerger {
@@ -665,7 +669,16 @@ impl DirectoryMerger {
             graph,
             events,
             projects,
+            before: false,
         }
+    }
+
+    /// The rules as the server had them before `directory_api_v1`, for the comparison of both.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn before_functions(mut self) -> Self {
+        self.before = true;
+        self
     }
 
     /// Administrators only, never an agent.
@@ -749,11 +762,6 @@ impl DirectoryMerger {
             let _ = tx.rollback().await;
             return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
         }
-        let who = Who::new(
-            wrapt_directory_api::MODULE,
-            tx.actor().map(|a| a.user_id().as_uuid()),
-            true,
-        );
         let request = MergeEntities {
             kind,
             loser,
@@ -761,6 +769,21 @@ impl DirectoryMerger {
             merge_record: Uuid::now_v7(),
             choices: json!({"directory": choices}),
         };
+        if !self.before {
+            let context = context(&tx, wrapt_directory_api::MODULE, true, true);
+            let done: Result<MergeDone, DirectoryError> = call_with!(
+                &mut tx,
+                context,
+                "SELECT directory_api_v1.merge($1, $2)",
+                Json(&request)
+            );
+            return ended(tx, done).await;
+        }
+        let who = Who::new(
+            wrapt_directory_api::MODULE,
+            tx.actor().map(|a| a.user_id().as_uuid()),
+            true,
+        );
         let done = match run(&self.graph, &mut tx, &who, &request).await {
             Ok(done) => done,
             Err(fail) => {
@@ -792,6 +815,16 @@ impl DirectoryMerger {
             let _ = tx.rollback().await;
             return Err(db_failure(&wrapt_db::DbError::from_sqlx(e)));
         }
+        if !self.before {
+            let context = context(&tx, wrapt_directory_api::MODULE, true, true);
+            let done: Result<UnmergeDone, DirectoryError> = call_with!(
+                &mut tx,
+                context,
+                "SELECT directory_api_v1.unmerge($1, $2)",
+                merge_record
+            );
+            return ended(tx, done).await;
+        }
         let who = Who::new(
             wrapt_directory_api::MODULE,
             tx.actor().map(|a| a.user_id().as_uuid()),
@@ -811,6 +844,16 @@ impl DirectoryMerger {
         tx.commit().await.map_err(|e| db_failure(&e))?;
         Ok(done)
     }
+}
+
+/// Commits what `done` did, or takes it back.
+async fn ended<T>(tx: Tx, done: Result<T, DirectoryError>) -> Result<T, DirectoryError> {
+    if done.is_ok() {
+        tx.commit().await.map_err(|e| db_failure(&e))?;
+    } else {
+        let _ = tx.rollback().await;
+    }
+    done
 }
 
 /// How often a merge or an undo starts again when the database ended it for another transaction.
