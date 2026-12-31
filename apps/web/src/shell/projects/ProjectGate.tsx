@@ -1,8 +1,11 @@
 import { unwrap } from '@wrapt/api-client/query';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react';
+import { PluginNotLoadedRoute } from '@/shell/plugin-host/PluginNotLoaded';
+import { MissingPlugin } from '@/shell/plugin-host/MissingPlugin';
+import { useAddedPlugins } from '@/shell/plugin-host/use-added-plugins';
 import { missingPluginAt } from '@/shell/plugins/missing';
-import { NotAvailableRoute, NotInstalledRoute } from '@/shell/plugins/NotAvailable';
+import { NotAvailableRoute } from '@/shell/plugins/NotAvailable';
 import { isPluginEnabled, pluginOf, usePluginStates } from '@/shell/plugins/use-plugin-states';
 import { usePendingSetup } from '@/shell/plugin-setup/use-pending-setup';
 import { useShellServices } from '@/shell/services';
@@ -24,7 +27,7 @@ const PluginSetup = lazy(() =>
  * Admin, search) pass through, and so does every path while projects are not enabled.
  */
 export function ProjectGate({ children }: { children: ReactNode }) {
-  const { registry } = useShellServices();
+  const { registry, pluginProblems } = useShellServices();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const segment = `/${pathname.split('/')[1] ?? ''}`;
   const manifest = registry.modules.find((m) => m.basePath === segment);
@@ -33,14 +36,18 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   const { enabled, committedSlug } = useProjectsState();
   const pendingSetup = usePendingSetup();
   const scoped = pathname === '/' || manifest !== undefined;
+  useAddedPlugins();
   const missing = missingPluginAt(pathname, registry);
-  if (missing) return <NotInstalledRoute pluginName={missing.name} />;
+  if (missing) return <MissingPlugin plugin={missing} />;
   if (!scoped) return <>{children}</>;
   // A module of a plugin that is not enabled (PL2): the server answers 404 `plugin_unavailable`;
   // the screen says so by the module's name instead of drawing an empty module.
   if (manifest && !isPluginEnabled(pluginStates, pluginOf(manifest))) {
     return <NotAvailableRoute moduleLabel={manifest.label} />;
   }
+  // An installed plugin whose screens did not load: its module here is only a stand-in.
+  const problem = manifest && pluginProblems?.get(pluginOf(manifest));
+  if (problem) return <PluginNotLoadedRoute problem={problem} />;
   switch (gate.kind) {
     case 'ok':
       // Keyed by the project while projects are on, so a module screen remounts when the project

@@ -5,7 +5,7 @@ import { isOutdated } from './version';
 
 /**
  * `current`: nothing to do. `available`: a newer build exists (the server's version changed or a
- * chunk did not load); the next navigation is a full page load. `required`: this client is older
+ * chunk did not load) or a plugin was added; the next navigation is a full page load. `required`: this client is older
  * than the server's `min_client_version` and must reload (plan D8).
  */
 export type VersionSkewState = 'current' | 'available' | 'required';
@@ -25,6 +25,8 @@ export interface VersionState {
   onServerRelease: (info: { server_version?: string; min_client_version?: string }) => void;
   /** A lazy chunk did not load: the deployed build moved on. */
   chunkFailed: () => void;
+  /** A plugin was added after this page was opened: its screens come with a full page load. */
+  pluginAdded: () => void;
 }
 
 export type VersionStore = StoreApi<VersionState>;
@@ -58,6 +60,9 @@ export function createVersionStore(client: string = clientRelease): VersionStore
       }
     },
     chunkFailed: () => {
+      set((s) => ({ state: escalate(s.state, 'available') }));
+    },
+    pluginAdded: () => {
       set((s) => ({ state: escalate(s.state, 'available') }));
     },
   }));

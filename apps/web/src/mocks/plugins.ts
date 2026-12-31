@@ -11,6 +11,7 @@ import {
   roleOf,
   versionConflict,
 } from './http';
+import { mockInstalled } from './installed';
 
 /**
  * The mock of `GET /api/v1/plugins/availability` (PL2, ADR-0115): every first-party plugin is
@@ -688,7 +689,10 @@ export const pluginHandlers = [
     return HttpResponse.json(
       {
         items: [
-          ...MOCK_PLUGIN_IDS.map((id) => ({ id, state: overrides.get(id) ?? 'enabled' })),
+          ...[...MOCK_PLUGIN_IDS, ...mockInstalled().map((p) => p.id)].map((id) => ({
+            id,
+            state: overrides.get(id) ?? 'enabled',
+          })),
           ...added.map((p) => {
             const state = stateOf(p);
             const panels = state === 'enabled' ? (serviceOf(p.id)?.view.panels ?? []) : [];

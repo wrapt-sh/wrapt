@@ -228,8 +228,8 @@ function validateEntityKey(m: ModuleManifest, spec: AnyRefSpec): void {
   }
 }
 
-/** Rules for `nav.parent` and `tabs` (C16, ADR-0026). Runs after every id is known. */
-function validateNavigation(m: ModuleManifest, all: readonly ModuleManifest[]): void {
+/** Rules for `nav.parent` and `tabs` (C16, ADR-0026). `all` has every module, whatever their order. */
+export function validateNavigation(m: ModuleManifest, all: readonly ModuleManifest[]): void {
   if (m.nav.placement === 'tab') {
     // The type requires a parent; manifests from untyped code are checked here.
     const parentId = (m.nav as { parent?: string }).parent;
@@ -239,6 +239,9 @@ function validateNavigation(m: ModuleManifest, all: readonly ModuleManifest[]): 
     const parent = all.find((other) => other.id === parentId);
     if (!parent || parent.id === m.id) {
       throw new ModuleRegistryError(m.id, `nav.parent "${parentId}" is not another module`);
+    }
+    if (parent.nav.placement === 'hidden') {
+      throw new ModuleRegistryError(m.id, `nav.parent "${parentId}" is hidden and shows no tabs`);
     }
     if (parent.nav.placement === 'tab') {
       throw new ModuleRegistryError(
@@ -260,7 +263,14 @@ function validateNavigation(m: ModuleManifest, all: readonly ModuleManifest[]): 
   }
 }
 
-export function createModuleRegistry(manifests: readonly ModuleManifest[]): ModuleRegistry {
+/**
+ * Throws `ModuleRegistryError` for a manifest that breaks a rule. `navigation: 'later'` leaves
+ * `validateNavigation` to a caller that does not have every module yet.
+ */
+export function createModuleRegistry(
+  manifests: readonly ModuleManifest[],
+  navigation: 'now' | 'later' = 'now',
+): ModuleRegistry {
   const ids = new Set<string>();
   const basePaths = new Set<string>();
   const prefixes = new Map<string, AnyRefSpec>();
@@ -338,7 +348,7 @@ export function createModuleRegistry(manifests: readonly ModuleManifest[]): Modu
     }
   }
 
-  for (const m of manifests) validateNavigation(m, manifests);
+  if (navigation === 'now') for (const m of manifests) validateNavigation(m, manifests);
 
   const modules = [...manifests];
   const byId = new Map<string, ModuleManifest>(modules.map((m) => [m.id, m]));

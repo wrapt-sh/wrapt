@@ -12,6 +12,9 @@ export function inlineScripts(html: string): string[] {
   return bodies;
 }
 
+/** Whether an inline block is the page's import map: the build writes it, so nobody records its hash. */
+const isImportMap = (body: string): boolean => /^\s*\{\s*"imports"\s*:/.test(body);
+
 /** A CSP script-src hash source for `body`, e.g. `'sha256-...'`. */
 export function hashOf(body: string): string {
   return `'sha256-${createHash('sha256').update(body).digest('base64')}'`;
@@ -26,6 +29,16 @@ function recordedHashes(file: string): string[] {
   return list;
 }
 
+/** The hashes in the policy that a build sends (`dist/security-headers.json`). */
+function sentHashes(file: string): string[] {
+  const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
+    content_security_policy?: { 'script-src'?: unknown };
+  };
+  const list = parsed.content_security_policy?.['script-src'];
+  if (!Array.isArray(list)) throw new Error(`${file}: no script-src`);
+  return list.filter((x): x is string => typeof x === 'string' && x.startsWith("'sha256-"));
+}
+
 /** CLI body. `root` holds index.html, csp.json and dist/. Returns the exit code. */
 export function main(
   args: string[],
@@ -36,15 +49,15 @@ export function main(
     log('usage: csp-hash.ts --check [--dist]');
     return 1;
   }
-  const htmlFile = args.includes('--dist')
-    ? join(root, 'dist', 'index.html')
-    : join(root, 'index.html');
+  const dist = args.includes('--dist');
+  const htmlFile = dist ? join(root, 'dist', 'index.html') : join(root, 'index.html');
   const cspFile = join(root, 'csp.json');
   if (!existsSync(htmlFile)) {
     log(`csp: ${htmlFile} not found`);
     return 1;
   }
-  const actual = inlineScripts(readFileSync(htmlFile, 'utf8')).map(hashOf);
+  const bodies = inlineScripts(readFileSync(htmlFile, 'utf8'));
+  const actual = bodies.filter((body) => !isImportMap(body)).map(hashOf);
   const recorded = recordedHashes(cspFile);
   let failed = false;
   for (const hash of actual) {
@@ -56,6 +69,19 @@ export function main(
   for (const hash of recorded) {
     if (!actual.includes(hash)) {
       log(`csp: csp.json entry ${hash} is stale; no inline script has this hash`);
+      failed = true;
+    }
+  }
+  if (dist) {
+    const headersFile = join(root, 'dist', 'security-headers.json');
+    const sent = sentHashes(headersFile);
+    const all = bodies.map(hashOf);
+    for (const hash of all.filter((h) => !sent.includes(h))) {
+      log(`csp: ${headersFile} does not allow the inline block ${hash}; a browser would refuse it`);
+      failed = true;
+    }
+    for (const hash of sent.filter((h) => !all.includes(h))) {
+      log(`csp: ${headersFile} allows ${hash}, and the page has no such block`);
       failed = true;
     }
   }
