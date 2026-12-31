@@ -45,7 +45,7 @@ pub fn privacy_entry(handler: Arc<SearchPrivacy>) -> PrivacyEntry {
             LegalBasis::LegitimateInterest,
             &[DOCUMENT],
         ))
-        .not_personal(&["search.entity_state", "search.backfill"])
+        .not_personal(&["search.entity_state", "search.backfill", "search.queue"])
         .handler(handler)
 }
 
