@@ -26,6 +26,15 @@ function clip(text: string, max: number): string {
   return out;
 }
 
+/** The proposal a review item asks about. It may be all the item has: something new has no subject. */
+function proposalOf(item: InboxItem): string | undefined {
+  return item.primary_action === 'review' &&
+    (item.type_id === 'review.request' || item.type_id === 'review.apply_failed') &&
+    item.source_ref?.startsWith('PC-')
+    ? item.source_ref
+    : undefined;
+}
+
 /** Shared by the Inbox and Home: custom renderers own their detail, other actions use shell URLs. */
 export function primaryActionTarget(
   item: InboxItem,
@@ -39,19 +48,18 @@ export function primaryActionTarget(
     const id = CONNECTION_SUBJECT.exec(item.subject_ref ?? '')?.[1];
     return { kind: 'connection', id: id ?? null };
   }
-  const subject =
-    item.primary_action === 'review' &&
-    (item.type_id === 'review.request' || item.type_id === 'review.apply_failed') &&
-    item.source_ref?.startsWith('PC-')
-      ? item.source_ref
-      : item.subject_ref;
+  // Only proposals are in the review queue: an approval a thread asks for is given in the thread.
+  const proposal = proposalOf(item);
+  if (proposal)
+    return { kind: 'navigate', href: `/inbox/review?item=${encodeURIComponent(proposal)}` };
+  const subject = item.subject_ref;
   if (!subject) return { kind: 'none' };
   const ref = encodeURIComponent(subject);
   switch (item.primary_action) {
     case 'reply':
       return { kind: 'navigate', href: `/r/${ref}#comments` };
     case 'review':
-      return { kind: 'navigate', href: `/inbox/review?item=${ref}` };
+      return { kind: 'navigate', href: `/r/${ref}` };
     case 'create_task': {
       // Tasks is not enabled: there is no New task window, so the item only opens its subject.
       if (!tasksEnabled) return { kind: 'peek', ref: subject };
@@ -71,7 +79,7 @@ export function primaryActionTarget(
 export function primaryActionDisabled(item: InboxItem): boolean {
   if (item.overflow) return true;
   if (item.type_id === BUCKET_UNHEALTHY) return false;
-  return !item.subject_ref && item.primary_action !== 'custom';
+  return !(proposalOf(item) ?? item.subject_ref) && item.primary_action !== 'custom';
 }
 
 export function primaryActionLabel(item: InboxItem, tasksEnabled = true): string {
