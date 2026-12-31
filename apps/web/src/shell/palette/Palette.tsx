@@ -39,6 +39,7 @@ import { useHelpStore } from '../keyboard/help-store';
 import { useNavModel } from '../nav/use-nav';
 import type { Command, CommandContext, SearchRowProps, SlotComponent } from '../sdk/manifest';
 import { usePhoneLayout } from '../frame/use-phone-layout';
+import { usePluginEnabled } from '../plugins/use-plugin-enabled';
 import { useShellServices } from '../services';
 import { setThemePreference } from '../theme-store';
 import { endColdOpen, peekColdBuffer } from './cold-open';
@@ -112,6 +113,10 @@ export interface PaletteProps {
  */
 export default function Palette({ onClose, container }: PaletteProps) {
   const shell = useShellServices();
+  // What a search with no result suggests: tasks and people belong to plugins.
+  const tryNext = usePluginEnabled('tasks')
+    ? 'a topic, a person or a task ID'
+    : 'a topic or a thread ID';
   const { user, features, platform, refs, search } = shell;
   const nav = useNavModel();
   const router = useRouter();
@@ -193,10 +198,13 @@ export default function Palette({ onClose, container }: PaletteProps) {
     }),
   );
   const lookup = useSyncExternalStore(lookups.subscribe, lookups.getSnapshot);
-  /** What entity search asks for: the kinds of the visible modules, and contacts always. */
+  /** What entity search asks for: the kinds of the visible modules, and contacts with the Directory. */
   const allowedKinds = useMemo(
     () => [
-      ...new Set([...visibleKinds(entityModules, { role: user.role, features }), ...CONTACT_KINDS]),
+      ...new Set([
+        ...visibleKinds(entityModules, { role: user.role, features }),
+        ...(__WRAPT_CORE__ ? [] : CONTACT_KINDS),
+      ]),
     ],
     [entityModules, user.role, features],
   );
@@ -731,8 +739,8 @@ export default function Palette({ onClose, container }: PaletteProps) {
             {searching
               ? 'Searching…'
               : projectsOn && scope === 'this'
-                ? `Nothing matches “${parsed.text.trim()}” in this project. Try All projects, or a topic, a person or a task ID.`
-                : `Nothing matches “${parsed.text.trim()}”. Try a topic, a person or a task ID.`}
+                ? `Nothing matches “${parsed.text.trim()}” in this project. Try All projects, or ${tryNext}.`
+                : `Nothing matches “${parsed.text.trim()}”. Try ${tryNext}.`}
           </CommandEmpty>
           <CommandList aria-label="Results" />
           <CommandFooter>

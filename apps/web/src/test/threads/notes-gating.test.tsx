@@ -28,7 +28,7 @@ describe('the new-thread composer', () => {
     const box = await composer();
     await expect
       .poll(() => box.getAttribute('placeholder'))
-      .toBe('Ask anything. [[ to mention a task, note, or company');
+      .toBe('Ask anything. [[ to mention a task, note or company');
   });
 });
 

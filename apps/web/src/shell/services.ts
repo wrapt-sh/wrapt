@@ -14,7 +14,7 @@ import { createOnboardingGate, onboardingStateOf, type OnboardingGate } from './
 import { createLocalPrefs, type LocalPrefs } from './prefs';
 import { createSetupGate, setupPendingOf, type SetupGate } from './setup/state';
 import { pluginAvailabilityQuery, type PluginAvailabilityList } from './plugins/queries';
-import { availabilityClient, pluginStateIn } from './plugins/use-plugin-enabled';
+import { availabilityClient, pluginIsOn, pluginStateIn } from './plugins/use-plugin-enabled';
 import { createHttpRefResolver } from './refs/http-resolver';
 import type { RefResolver } from './refs/types';
 import { createModuleRegistry, type ModuleRegistry } from './registry';
@@ -133,7 +133,7 @@ export function createShellServices(
         ),
         plugin,
       );
-      return state !== undefined && state !== 'enabled';
+      return !pluginIsOn(state, plugin, registry.modules);
     }),
     search: createHttpSearchProvider(api),
     user,

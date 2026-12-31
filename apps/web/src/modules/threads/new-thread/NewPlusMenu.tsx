@@ -131,7 +131,9 @@ export function NewPlusMenu({
           aria-label="Add"
           aria-haspopup="menu"
           title={
-            attachOnly ? 'Attach files' : 'Attach files, link a task, skills, plan first, plugins'
+            attachOnly
+              ? 'Attach files'
+              : `Attach files, ${tasksOn ? 'link a task, ' : ''}skills, plan first, plugins`
           }
         >
           <Icon icon={Plus} size={18} />

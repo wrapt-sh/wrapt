@@ -6,7 +6,8 @@ import { useWriteState } from '@/data/write-guard';
 import { useShellServices } from '@/shell/services';
 import { ErrorState, LoadingState } from '@/shell/states/States';
 import type { ProjectResourceBinding, WorkspaceProject } from '../api';
-import { RESOURCE_KINDS, appOf } from './labels';
+import { moduleIsHere } from '@/shell/plugins/missing';
+import { appOf, resourceKinds } from './labels';
 import { refreshProjectData, resourcesQuery } from './queries';
 import { bindResource, unbindResource } from './requests';
 import { ConnNote, ErrorLine, Panel, TAG, TH } from './ui';
@@ -131,7 +132,7 @@ export function IntegrationsTab({
   project: WorkspaceProject;
   canEdit: boolean;
 }) {
-  const { api } = useShellServices();
+  const { api, registry } = useShellServices();
   const resources = useQuery(resourcesQuery(api, project.slug));
   if (resources.isPending) return <LoadingState label="Loading integrations" />;
   if (resources.isError)
@@ -144,9 +145,10 @@ export function IntegrationsTab({
       />
     );
   const items = resources.data.items;
-  const known = new Set(RESOURCE_KINDS.map((k) => k.kind));
+  const here = resourceKinds(registry).map((k) => k.kind);
+  const known = new Set(here);
   const kinds = [
-    ...RESOURCE_KINDS.map((k) => k.kind),
+    ...here,
     ...[...new Set(items.map((r) => r.kind))].filter((kind) => !known.has(kind)),
   ];
   return (
@@ -207,10 +209,12 @@ export function IntegrationsTab({
           </table>
         </div>
       </Panel>
-      <ConnNote>
-        A Stripe account can belong to one project only, so revenue is never counted twice. The
-        Default project’s account cannot be chosen here.
-      </ConnNote>
+      {moduleIsHere('revenue', registry) ? (
+        <ConnNote>
+          A Stripe account can belong to one project only, so revenue is never counted twice. The
+          Default project’s account cannot be chosen here.
+        </ConnNote>
+      ) : null}
     </div>
   );
 }

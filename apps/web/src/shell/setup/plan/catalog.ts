@@ -17,54 +17,61 @@ export interface PluginTileGroup {
   plugins: readonly PluginTile[];
 }
 
-export const PLUGIN_GROUPS: readonly PluginTileGroup[] = [
-  {
-    title: 'Work',
-    plugins: [
-      { id: 'tasks', name: 'Tasks', description: 'Tracker for all work' },
-      { id: 'notes', name: 'Notes', description: 'Docs and knowledge base' },
-      { id: 'boards', name: 'Boards', description: 'Whiteboards' },
-      { id: 'meetings', name: 'Meetings', description: 'Recordings, transcripts, action items' },
-    ],
-  },
-  {
-    title: 'Customers and growth',
-    plugins: [
-      { id: 'crm', name: 'CRM', description: 'Companies, people, deals' },
-      { id: 'campaigns', name: 'Campaigns', description: 'Campaigns and attribution' },
-      { id: 'mail', name: 'Mail', description: 'Send from your own Gmail' },
+/** Nothing in a build without plugins: `setupFlow` then leaves the question out. */
+export const PLUGIN_GROUPS: readonly PluginTileGroup[] = __WRAPT_CORE__
+  ? []
+  : [
       {
-        id: 'revenue',
-        name: 'Revenue',
-        description: 'Stripe MRR, movements, cohorts',
-        public: true,
-      },
-    ],
-  },
-  {
-    title: 'Analytics',
-    plugins: [
-      {
-        id: 'web-analytics',
-        name: 'Web Analytics',
-        description: 'Tracker, consent, conversions',
-        public: true,
+        title: 'Work',
+        plugins: [
+          { id: 'tasks', name: 'Tasks', description: 'Tracker for all work' },
+          { id: 'notes', name: 'Notes', description: 'Docs and knowledge base' },
+          { id: 'boards', name: 'Boards', description: 'Whiteboards' },
+          {
+            id: 'meetings',
+            name: 'Meetings',
+            description: 'Recordings, transcripts, action items',
+          },
+        ],
       },
       {
-        id: 'product-analytics',
-        name: 'Product Analytics',
-        description: 'Events, funnels, metrics',
-        public: true,
+        title: 'Customers and growth',
+        plugins: [
+          { id: 'crm', name: 'CRM', description: 'Companies, people, deals' },
+          { id: 'campaigns', name: 'Campaigns', description: 'Campaigns and attribution' },
+          { id: 'mail', name: 'Mail', description: 'Send from your own Gmail' },
+          {
+            id: 'revenue',
+            name: 'Revenue',
+            description: 'Stripe MRR, movements, cohorts',
+            public: true,
+          },
+        ],
       },
       {
-        id: 'ab-tests',
-        name: 'A/B Tests',
-        description: 'Flags, statistics, decisions',
-        public: true,
+        title: 'Analytics',
+        plugins: [
+          {
+            id: 'web-analytics',
+            name: 'Web Analytics',
+            description: 'Tracker, consent, conversions',
+            public: true,
+          },
+          {
+            id: 'product-analytics',
+            name: 'Product Analytics',
+            description: 'Events, funnels, metrics',
+            public: true,
+          },
+          {
+            id: 'ab-tests',
+            name: 'A/B Tests',
+            description: 'Flags, statistics, decisions',
+            public: true,
+          },
+        ],
       },
-    ],
-  },
-];
+    ];
 
 export type PresetId = 'later' | 'basic' | 'full';
 

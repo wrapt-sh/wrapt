@@ -7,6 +7,8 @@ import { expect, test } from '@playwright/test';
  */
 const PUBLIC_ORIGIN = 'http://localhost:15174';
 const OTHER_SPELLING = 'http://127.0.0.1:15174';
+/** The web app and the server have no plugins (`dev/e2e.sh`): setup does not ask about them. */
+const CORE = process.env.WRAPT_E2E_CORE === '1';
 
 test('setup on this computer, then the local owner is signed in without a form', async ({
   page,
@@ -27,8 +29,10 @@ test('setup on this computer, then the local owner is signed in without a form',
     page.getByText(/^Agents work in folders on this (Mac|PC|computer) as you/),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByRole('heading', { name: 'What should Wrapt include?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Continue with 3 plugins' }).click();
+  if (!CORE) {
+    await expect(page.getByRole('heading', { name: 'What should Wrapt include?' })).toBeVisible();
+    await page.getByRole('button', { name: 'Continue with 3 plugins' }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Connect your AI accounts' })).toBeVisible();
   expect((await page.request.get('/api/v1/bootstrap')).status()).toBe(401);
 
@@ -67,7 +71,7 @@ test('setup on this computer, then the local owner is signed in without a form',
       .filter((p) => p.kind === 'module' && !p.core && p.state === 'enabled')
       .map((p) => p.id)
       .sort(),
-  ).toEqual(['boards', 'notes', 'tasks']);
+  ).toEqual(CORE ? [] : ['boards', 'notes', 'tasks']);
 
   // 6. Later visits from this computer sign in the same way (plan D7). This server has no web
   // directory (Vite serves the SPA), so `/` ends on the server's own sign-in page, which offers one

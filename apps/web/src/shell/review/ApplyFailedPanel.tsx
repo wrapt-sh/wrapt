@@ -87,7 +87,7 @@ export function ApplyFailedPanel({ proposalKey }: { proposalKey: string }) {
                 </div>
               )
             )}
-            {p.error?.code === OUTCOME_UNKNOWN && (
+            {!__WRAPT_CORE__ && p.error?.code === OUTCOME_UNKNOWN && (
               <p className="font-medium text-fg">{MAIL_COPY.unknownOutcome}</p>
             )}
             {recovery ? (

@@ -1,7 +1,14 @@
 import { parseRef } from '@wrapt/api-client/refs';
-import { useCallback } from 'react';
+import { use, useCallback } from 'react';
+import { ShellServicesContext } from '../services-context';
+import { FIRST_PARTY_PLUGINS } from './first-party.gen';
 import { pluginAvailabilityQuery } from './queries';
-import { availabilityClient, pluginStateIn, usePluginEnabled } from './use-plugin-enabled';
+import {
+  availabilityClient,
+  pluginIsOn,
+  pluginStateIn,
+  usePluginEnabled,
+} from './use-plugin-enabled';
 
 // A leaf file like `use-plugin-enabled.ts`: `EntityLink` and `HoverCardHost` import it, so it must
 // never reach `services.ts` or `modules/index.ts`.
@@ -27,11 +34,18 @@ export const REF_PLUGINS: Readonly<Record<string, string>> = {
  */
 export const REF_BASE_PLUGINS: Readonly<Record<string, string>> = { MET: 'analytics' };
 
-/** The plugin a ref's screens belong to, when it is one of `REF_PLUGINS`. */
+/**
+ * The plugin a ref's screens belong to, when it is one of `REF_PLUGINS`. A build without plugins
+ * knows the prefixes of all of them, so that `T-12` in an old text is text and not a dead link.
+ */
 export function refPlugin(refId: string): string | undefined {
   const parsed = parseRef(refId);
   if (!parsed.ok || parsed.value.type !== 'key') return undefined;
-  return REF_PLUGINS[parsed.value.prefix];
+  const { prefix } = parsed.value;
+  return (
+    REF_PLUGINS[prefix] ??
+    (__WRAPT_CORE__ ? FIRST_PARTY_PLUGINS.find((p) => p.prefixes.includes(prefix))?.id : undefined)
+  );
 }
 
 /** The base plugin that owns the ref's entity, when it is one of `REF_BASE_PLUGINS`. */
@@ -57,12 +71,17 @@ export function useRefPluginOff(refId: string): boolean {
  * answer fresh); before the first answer nothing is off.
  */
 export function useIsRefPluginOff(): (refId: string) => boolean {
-  return useCallback((refId: string) => {
-    const data = availabilityClient().getQueryData(pluginAvailabilityQuery(null as never).queryKey);
-    return [refPlugin(refId), refBasePlugin(refId)].some((plugin) => {
-      if (plugin === undefined) return false;
-      const state = pluginStateIn(data, plugin);
-      return state !== undefined && state !== 'enabled';
-    });
-  }, []);
+  const modules = use(ShellServicesContext)?.registry.modules;
+  return useCallback(
+    (refId: string) => {
+      const data = availabilityClient().getQueryData(
+        pluginAvailabilityQuery(null as never).queryKey,
+      );
+      return [refPlugin(refId), refBasePlugin(refId)].some(
+        (plugin) =>
+          plugin !== undefined && !pluginIsOn(pluginStateIn(data, plugin), plugin, modules ?? []),
+      );
+    },
+    [modules],
+  );
 }

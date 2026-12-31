@@ -328,7 +328,7 @@ export default function LoopDialog({
     ];
   }, [projects.data, state.project]);
   const writeChoices = useMemo(() => {
-    const offered = writeTools(tasksEnabled);
+    const offered = writeTools({ notes: notesEnabled, tasks: tasksEnabled });
     const known = offered.map((s) => s.id);
     return [
       ...offered,
@@ -336,7 +336,7 @@ export default function LoopDialog({
         .filter((w) => !known.includes(w))
         .map((w) => ({ id: w, label: toolName(w) })),
     ];
-  }, [state, catalog, tasksEnabled]);
+  }, [state, catalog, notesEnabled, tasksEnabled]);
   const timezoneItems = useMemo(() => zoneChoices(state.timezone), [state.timezone]);
 
   const validate = (): boolean => {
@@ -854,7 +854,7 @@ export default function LoopDialog({
                   />
                 </Field>
               )}
-              {!isTemplate && (
+              {!isTemplate && tasksEnabled && (
                 <Field label="Tasks">
                   <Select
                     items={TASK_ITEMS}
@@ -879,24 +879,26 @@ export default function LoopDialog({
                   </Select>
                 </Field>
               )}
-              <GroupField label="It can write" error={errors['writes']}>
-                {template ? (
-                  <ReadOnlyTags tags={template.writes.map(toolName)} />
-                ) : (
-                  <div className="flex flex-col">
-                    {writeChoices.map((s) => (
-                      <CheckLine
-                        key={s.id}
-                        label={s.label}
-                        checked={state.writes.includes(s.id)}
-                        onChange={() => {
-                          set({ writes: toggle(state.writes, s.id) });
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              </GroupField>
+              {(template || writeChoices.length > 0) && (
+                <GroupField label="It can write" error={errors['writes']}>
+                  {template ? (
+                    <ReadOnlyTags tags={template.writes.map(toolName)} />
+                  ) : (
+                    <div className="flex flex-col">
+                      {writeChoices.map((s) => (
+                        <CheckLine
+                          key={s.id}
+                          label={s.label}
+                          checked={state.writes.includes(s.id)}
+                          onChange={() => {
+                            set({ writes: toggle(state.writes, s.id) });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </GroupField>
+              )}
               {pluginFieldVisible(state, catalog) && (
                 <GroupField label="Plugin tools" error={errors['pluginTools']}>
                   {catalog === undefined ? (
@@ -965,24 +967,26 @@ export default function LoopDialog({
             </div>
           </div>
 
-          <Field
-            label="Task (optional)"
-            htmlFor={`${ids}-task`}
-            error={errors['taskRef']}
-            errorId={`${ids}-taskRef-error`}
-          >
-            <Input
-              id={`${ids}-task`}
-              value={state.taskRef}
-              placeholder="T-12"
-              className="max-w-40"
-              {...errorProps('taskRef', 'taskRef')}
-              onChange={(e) => {
-                set({ taskRef: e.target.value });
-                clearError('taskRef');
-              }}
-            />
-          </Field>
+          {(tasksEnabled || state.taskRef !== '') && (
+            <Field
+              label="Task (optional)"
+              htmlFor={`${ids}-task`}
+              error={errors['taskRef']}
+              errorId={`${ids}-taskRef-error`}
+            >
+              <Input
+                id={`${ids}-task`}
+                value={state.taskRef}
+                placeholder="T-12"
+                className="max-w-40"
+                {...errorProps('taskRef', 'taskRef')}
+                onChange={(e) => {
+                  set({ taskRef: e.target.value });
+                  clearError('taskRef');
+                }}
+              />
+            </Field>
+          )}
 
           {errors['form'] !== undefined && (
             <p role="alert" className="text-sm text-bad-ink">

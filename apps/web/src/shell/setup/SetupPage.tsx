@@ -224,7 +224,7 @@ function startOf(now: Resumed, kept: SetupProgress | null, context: FlowContext)
   if (!fits) {
     return {
       plan: now.plan,
-      screen: setupFlow('new', now.plan, context)[0] ?? 'plugins',
+      screen: setupFlow('new', now.plan, context)[0] ?? 'ai',
       path: 'new',
     };
   }

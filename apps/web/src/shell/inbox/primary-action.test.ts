@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockInbox } from '@/mocks/inbox';
 import { MOCK_USERS } from '@/mocks/fixtures';
+import type { InboxItem } from './api';
 import { primaryActionDisabled, primaryActionLabel, primaryActionTarget } from './primary-action';
 
 const item = [...(mockInbox.items.get(MOCK_USERS[0]?.user.id ?? '')?.values() ?? [])][0];
@@ -28,7 +29,7 @@ describe('shared Home and Inbox primary actions @SHL-FR-41', () => {
     ).toEqual({ kind: 'navigate', href: '/inbox/review?item=PC-4%23change' });
   });
 
-  it('keeps the subject for other review actions @SHL-FR-41 @SHL-FR-53', () => {
+  it('opens the subject for other review actions, such as an approval in a thread @SHL-FR-41 @SHL-FR-53', () => {
     expect(
       primaryActionTarget(
         {
@@ -40,7 +41,7 @@ describe('shared Home and Inbox primary actions @SHL-FR-41', () => {
         },
         false,
       ),
-    ).toEqual({ kind: 'navigate', href: '/inbox/review?item=T-1' });
+    ).toEqual({ kind: 'navigate', href: '/r/T-1' });
   });
 
   it.each(['review.request', 'review.apply_failed'])(
@@ -52,14 +53,14 @@ describe('shared Home and Inbox primary actions @SHL-FR-41', () => {
             { ...item, type_id, primary_action: 'review', subject_ref: 'T-1', source_ref },
             false,
           ),
-        ).toEqual({ kind: 'navigate', href: '/inbox/review?item=T-1' });
+        ).toEqual({ kind: 'navigate', href: '/r/T-1' });
       }
     },
   );
 
   it.each([
     ['reply', '/r/L-3%2Frun-42#comments'],
-    ['review', '/inbox/review?item=L-3%2Frun-42'],
+    ['review', '/r/L-3%2Frun-42'],
   ] as const)('routes %s and escapes the subject', (primary_action, href) => {
     expect(
       primaryActionTarget({ ...item, subject_ref: 'L-3/run-42', primary_action }, false),
@@ -130,6 +131,21 @@ describe('shared Home and Inbox primary actions @SHL-FR-41', () => {
     expect(primaryActionDisabled({ ...item, primary_action: 'open', subject_ref: null })).toBe(
       true,
     );
+  });
+  it('opens a proposal that has no subject, such as a post a loop drafted @SHL-FR-41', () => {
+    const drafted: InboxItem = {
+      ...item,
+      type_id: 'review.request',
+      primary_action: 'review',
+      subject_ref: null,
+      source_ref: 'PC-18',
+    };
+    expect(primaryActionTarget(drafted, false)).toEqual({
+      kind: 'navigate',
+      href: '/inbox/review?item=PC-18',
+    });
+    expect(primaryActionDisabled(drafted)).toBe(false);
+    expect(primaryActionDisabled({ ...drafted, source_ref: null })).toBe(true);
   });
   it('does nothing for overflow items and items without a subject', () => {
     expect(primaryActionTarget({ ...item, overflow: true }, true)).toEqual({

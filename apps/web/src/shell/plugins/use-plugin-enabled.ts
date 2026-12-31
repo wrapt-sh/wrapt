@@ -34,6 +34,20 @@ export function pluginStateIn(data: unknown, plugin: string): string | undefined
   return typeof row?.state === 'string' ? row.state : undefined;
 }
 
+/** The modules of this build, as far as the plugin states read them. */
+type Modules = readonly { id: string; plugin?: string | undefined }[];
+
+/**
+ * Whether a plugin counts as enabled. One that no answer names yet counts as enabled, so the first
+ * paint is the one of an all-enabled install. A build without plugins turns that around: there the
+ * server names every plugin that somebody installed, so one it does not name is not installed,
+ * unless its module is part of the build (Threads, Loops).
+ */
+export function pluginIsOn(state: string | undefined, plugin: string, modules: Modules): boolean {
+  if (state !== undefined) return state === 'enabled';
+  return !__WRAPT_CORE__ || plugin === '' || modules.some((m) => (m.plugin ?? m.id) === plugin);
+}
+
 /**
  * Whether one plugin is enabled, for module code that shows a link to or a query of another
  * plugin (Meetings, PL5). Enabled while the first read is pending, after an error and where no
@@ -41,16 +55,23 @@ export function pluginStateIn(data: unknown, plugin: string): string | undefined
  * server says the plugin is off. Reactive like `usePluginStates`.
  */
 export function usePluginEnabled(plugin: string): boolean {
+  // It does not ask the server for '' (no plugin named), as `useRefPluginOff` does for a ref with
+  // no plugin.
+  return usePluginCheck(plugin !== '')(plugin);
+}
+
+/** {@link usePluginEnabled} for code that goes through a list of plugins. */
+export function usePluginCheck(ask = true): (plugin: string) => boolean {
   const services = use(ShellServicesContext);
-  // Without services the query stays disabled: no request, no cached answer to read. Neither
-  // does it start for '' (no plugin named), as `useRefPluginOff` asks for a ref with no plugin.
+  // Without services the query stays disabled: no request, no cached answer to read.
   const query = useQuery(
     {
       ...pluginAvailabilityQuery((services?.api ?? null) as never),
-      enabled: services !== null && plugin !== '',
+      enabled: services !== null && ask,
     },
     availabilityClient(),
   );
-  const state = pluginStateIn(query.data, plugin);
-  return (state ?? 'enabled') === 'enabled';
+  return (plugin) =>
+    services === null ||
+    pluginIsOn(pluginStateIn(query.data, plugin), plugin, services.registry.modules);
 }

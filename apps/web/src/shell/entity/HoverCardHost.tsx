@@ -10,6 +10,11 @@ import { ShellServicesContext } from '../services-context';
 /** The wait before a card opens on hover or focus, so a pointer passing over a chip shows nothing. */
 export const HOVER_CARD_DELAY_MS = 400;
 
+/** The card of a contact is the CRM's. The core has neither. */
+const useContactCardOn = __WRAPT_CORE__
+  ? () => true
+  : (refId: string) => useCrmOn(isContactRef(refId));
+
 export interface HoverCardHostProps {
   /** The ref the link points to, for example `B-12`. */
   refId: string;
@@ -30,8 +35,8 @@ export interface HoverCardHostProps {
 export function HoverCardHost({ refId, anchor, children }: HoverCardHostProps) {
   const services = use(ShellServicesContext);
   const refPluginOff = useRefPluginOff(refId);
-  const crmOn = useCrmOn(isContactRef(refId));
-  const pluginOff = refPluginOff || !crmOn;
+  const contactCardOn = useContactCardOn(refId);
+  const pluginOff = refPluginOff || !contactCardOn;
   const parsed = parseRef(refId);
   const prefix = parsed.ok && parsed.value.type === 'key' ? parsed.value.prefix : undefined;
   const spec = services && prefix ? services.registry.refSpecFor(prefix) : undefined;

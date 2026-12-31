@@ -3,24 +3,37 @@ import { useQuery } from '@tanstack/react-query';
 import { useShellServices } from '@/shell/services';
 import type { ProjectListEntry } from '../api';
 import { ProjectDot } from '../ProjectChip';
-import { MODULE_COUNT } from './labels';
+import { projectModules } from './labels';
+import { moduleIsHere } from '@/shell/plugins/missing';
+import type { ModuleRegistry } from '@/shell/registry';
 import { membersQuery, resourcesQuery } from './queries';
 import { Panel, TH } from './ui';
 
 /** The grid of the mockup's `.prj-shared` block. */
-const SHARED: readonly [string, string][] = [
+const shared = (registry: ModuleRegistry): readonly [string, string][] => [
   ['Users and groups', 'Admin → Users; people get access project by project'],
   ['Account pool and dev machines', 'Admin → Account pool, Threads'],
   ['Audit trail', 'Admin → Audit, filterable by project'],
-  ['Integration apps', 'GitHub App, Google, Stripe; each project picks its own resources'],
+  [
+    'Integration apps',
+    `${[
+      'GitHub App',
+      ...(moduleIsHere('meetings', registry) ? ['Google'] : []),
+      ...(moduleIsHere('revenue', registry) ? ['Stripe'] : []),
+    ].join(', ')}; each project picks its own resources`,
+  ],
   ['Skills library', 'Admin → Skills; links stay with projects'],
-  ['Your settings and connections', 'Personal keys, Gmail'],
+  [
+    'Your settings and connections',
+    moduleIsHere('crm', registry) ? 'Personal keys, Gmail' : 'Personal keys',
+  ],
 ];
 
 const dash = <span className="text-fg-3">–</span>;
 
 function ProjectRow({ entry, onOpen }: { entry: ProjectListEntry; onOpen: (id: string) => void }) {
-  const { api, user } = useShellServices();
+  const { api, registry, user } = useShellServices();
+  const moduleCount = projectModules(registry).length;
   const { project } = entry;
   const members = useQuery(membersQuery(api, project.slug));
   const repos = useQuery(resourcesQuery(api, project.slug, 'github_repo'));
@@ -46,7 +59,7 @@ function ProjectRow({ entry, onOpen }: { entry: ProjectListEntry; onOpen: (id: s
         </div>
       </td>
       <td className="px-2.5 py-2">
-        {String(MODULE_COUNT - entry.modules_off.length)} of {String(MODULE_COUNT)}
+        {String(moduleCount - entry.modules_off.length)} of {String(moduleCount)}
       </td>
       <td className="px-2.5 py-2">
         {memberCount === undefined ? dash : String(memberCount)}
@@ -81,6 +94,7 @@ export function ProjectList({
   entries: readonly ProjectListEntry[];
   onOpen: (id: string) => void;
 }) {
+  const { registry } = useShellServices();
   return (
     <div className="flex flex-col gap-4">
       <Panel
@@ -111,7 +125,7 @@ export function ProjectList({
       </Panel>
       <Panel title="Shared by every project">
         <div className="grid grid-cols-1 gap-x-5 gap-y-3 px-3.5 pb-3.5 md:grid-cols-3">
-          {SHARED.map(([title, text]) => (
+          {shared(registry).map(([title, text]) => (
             <div key={title} className="flex flex-col gap-0.5">
               <b className="text-md font-medium">{title}</b>
               <span className="text-sm text-fg-3">{text}</span>

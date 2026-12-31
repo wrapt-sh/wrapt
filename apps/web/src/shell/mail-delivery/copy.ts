@@ -3,8 +3,8 @@ import type { MailTestCode } from './api';
 /** The strings of the mail delivery form (mockup `mdForm`, `MD_FAIL`). */
 export const MAIL_COPY = {
   sectionTitle: 'Email delivery',
-  sectionLead:
-    'Invites, reset links and sign-up confirmations. Not the Mail module, which sends from each person’s own Gmail.',
+  sectionLead: 'Invites, reset links and sign-up confirmations.',
+  notMailModule: 'Not the Mail module, which sends from each person’s own Gmail.',
   offNote: 'Invite and reset links are shown to you to copy. Email features stay off.',
   configTitle: 'Set in the server configuration.',
   configBody:
