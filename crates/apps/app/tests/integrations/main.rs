@@ -14,6 +14,7 @@ mod support;
 mod integrations_api;
 mod integrations_digitalocean;
 mod integrations_github_user;
+#[cfg(feature = "bundled-plugins")]
 mod integrations_google;
 #[cfg(feature = "bundled-plugins")]
 mod integrations_granola;

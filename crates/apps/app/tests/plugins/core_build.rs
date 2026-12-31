@@ -198,6 +198,51 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
     }
 }
 
+/// A person is offered the connections the core uses: no plugin is there to read Google.
+#[tokio::test]
+async fn only_the_connections_of_the_core_are_offered() {
+    let t = app_with(vec![]).await;
+    load_fixture_people(&t).await;
+    let app = http_app(&t);
+    let cookie = support::sign_in(&app, MAYA).await;
+    let res = send(
+        &app,
+        get_with("/api/v1/integrations/catalog", &cookie),
+        None,
+    )
+    .await;
+    let catalog = body_json(res).await;
+    let ids: BTreeSet<&str> = catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        BTreeSet::from(["digitalocean", "github", "github_user"])
+    );
+}
+
+/// A project cannot take the address of a plugin that may be installed later.
+#[test]
+fn the_addresses_of_absent_plugins_stay_reserved() {
+    let absent = absent_modules();
+    let mut seen = 0;
+    for native in manifests().into_iter().filter_map(|m| m.native) {
+        let Some(module) = native.legacy_module.filter(|_| native.web.is_some()) else {
+            continue;
+        };
+        if !absent.contains(&module) {
+            continue;
+        }
+        seen += 1;
+        let refused = wrapt_projects_api::rules::check_slug(&module, "/slug");
+        assert_eq!(refused.unwrap_err().code, "reserved_slug", "{module}");
+    }
+    assert!(seen > 0, "no plugin has screens");
+}
+
 /// Calls `seen` with every key and string of `value`.
 fn names(value: &Value, seen: &mut dyn FnMut(&str)) {
     match value {

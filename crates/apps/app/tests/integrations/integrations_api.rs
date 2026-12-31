@@ -64,7 +64,7 @@ const PROVIDERS: &[&str] = &[
     "digitalocean",
 ];
 #[cfg(not(feature = "bundled-plugins"))]
-const PROVIDERS: &[&str] = &["github", "github_user", "google", "digitalocean"];
+const PROVIDERS: &[&str] = &["github", "github_user", "digitalocean"];
 
 #[tokio::test]
 async fn the_catalog_lists_the_providers() {
@@ -93,14 +93,14 @@ async fn the_catalog_lists_the_providers() {
             github_user["configured"], false,
             "no OAuth client in this configuration"
         );
-        let google = &entries[2];
-        assert_eq!(google["name"], "Google Calendar");
-        assert_eq!(google["auth_mode"], "oauth2");
-        assert_eq!(
-            google["configured"], false,
-            "no client in this configuration"
-        );
         if cfg!(feature = "bundled-plugins") {
+            let google = &entries[2];
+            assert_eq!(google["name"], "Google Calendar");
+            assert_eq!(google["auth_mode"], "oauth2");
+            assert_eq!(
+                google["configured"], false,
+                "no client in this configuration"
+            );
             let granola = &entries[3];
             assert_eq!(granola["name"], "Granola");
             assert_eq!(granola["auth_mode"], "api_key");
