@@ -324,6 +324,11 @@ impl ToolRegistry {
         let _ = self.not_installed.set(not_installed);
     }
 
+    /// Whether some of our plugins are not on this server ([`Self::set_not_installed`]).
+    pub(crate) fn leaves_plugins_out(&self) -> bool {
+        self.not_installed.get().is_some()
+    }
+
     /// What a caller of `name`, which no tool answers to, is told when it belongs to a plugin that
     /// is not installed.
     pub(crate) fn not_installed(&self, name: &str) -> Option<String> {

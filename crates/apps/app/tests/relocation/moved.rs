@@ -4,13 +4,12 @@
 
 use axum::body::Body;
 use axum::http::Request;
-use serde_json::json;
 use wrapt_app::cli::{Dispatch, Intent, dispatch};
 use wrapt_app::relocation::serve::{MiniRuntime, http_app, moved_router};
 use wrapt_app::relocation::startup;
 use wrapt_relocation_api::Mode;
 
-use crate::mv::pg_bin;
+use crate::mv::{ROWS, pg_bin, row_body};
 use crate::rig::Rig;
 use crate::support::{body_json, config, send};
 
@@ -46,11 +45,7 @@ async fn after_a_restart_the_source_stays_moved_and_refuses_writes() {
     );
     let app = http_app(&cfg, &runtime, router).unwrap();
     for (method, path, body) in [
-        (
-            "POST",
-            "/api/v1/tasks",
-            Some(json!({"title": "after the restart"})),
-        ),
+        ("POST", ROWS, Some(row_body("after the restart"))),
         ("GET", "/api/v1/bootstrap", None),
         ("GET", "/auth/options", None),
     ] {

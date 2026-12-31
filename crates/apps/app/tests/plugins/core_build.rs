@@ -7,6 +7,8 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
+use wrapt_app::ProcessRole;
+use wrapt_http::ratelimit::RateQuota;
 use wrapt_testkit::TestDb;
 
 use crate::support;
@@ -76,15 +78,15 @@ async fn a_fresh_database_holds_the_schemas_and_roles_of_the_core_only() {
     assert_eq!(schemas(&fresh).await, SCHEMAS);
 
     let roles = granted_roles(&fresh).await;
-    println!("roles: {roles:?}");
-    let expected: BTreeSet<String> = SCHEMAS.iter().map(|s| format!("harness_{s}")).collect();
-    let extra: Vec<_> = roles.difference(&expected).collect();
-    assert!(extra.is_empty(), "{extra:?}");
+    let mut expected: BTreeSet<String> = SCHEMAS.iter().map(|s| format!("harness_{s}")).collect();
+    expected.insert("harness_migrator".to_owned());
+    assert_eq!(roles, expected);
 
-    // The database of the other tests of this build is the same one.
+    // The database of the other tests of this build is the same one, and the fixture modules.
+    let mut of_the_tests = schemas(&t.test).await;
+    of_the_tests.retain(|s| !s.starts_with("fx_"));
     assert_eq!(
-        schemas(&t.test).await,
-        SCHEMAS,
+        of_the_tests, SCHEMAS,
         "the tests of this build run with WRAPT_TEST_CORE_ONLY=1"
     );
     assert!(t.app.clickhouse_schemas.is_empty());
@@ -103,7 +105,7 @@ async fn a_path_of_a_plugin_that_is_not_there_answers_plugin_unavailable() {
         ("/api/v1/tasks/T-1", "Tasks"),
         ("/api/v1/tasks/T-1:complete", "Tasks"),
         ("/api/v1/tasks:batch", "Tasks"),
-        ("/api/v1/task-views", "Tasks"),
+        ("/api/v1/tasks/views", "Tasks"),
         ("/api/v1/notes/spaces", "Notes"),
         ("/api/v1/boards/B-1", "Boards"),
         ("/api/v1/crm/pipelines", "CRM"),
@@ -151,22 +153,21 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
     let known: BTreeSet<String> = manifests().into_iter().map(|m| m.plugin.id).collect();
     for path in [
         "/api/v1/bootstrap",
-        "/api/v1/setup",
+        "/api/v1/admin/instance/steps",
+        "/api/v1/admin/instance/presets",
+        "/api/v1/admin/instance/checklist",
         "/api/v1/onboarding",
         "/api/v1/loop-templates",
         "/api/v1/projects",
         "/api/v1/me/tokens",
         "/api/v1/threads/skills",
-        "/api/v1/integrations",
-        "/api/v1/settings",
+        "/api/v1/integrations/catalog",
+        "/api/v1/integrations/connections",
+        "/api/v1/admin/settings",
     ] {
         let res = send(&app, get_with(path, &cookie), None).await;
-        println!("{path} {}", res.status());
-        if res.status() != 200 {
-            continue;
-        }
+        assert_eq!(res.status(), 200, "{path}");
         let body = body_json(res).await;
-        println!("{body}");
         let mut found = Vec::new();
         names(&body, &mut |text| {
             let first = text.split([':', '.', '-', '_', '/']).next().unwrap_or(text);
@@ -177,6 +178,19 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
             }
         });
         assert!(found.is_empty(), "{path} names {found:?}");
+    }
+
+    // What the CLI asks a person to allow.
+    let page = "/auth/cli/authorize?response_type=code\
+        &redirect_uri=http%3A%2F%2F127.0.0.1%3A43111%2Fcallback&state=state-0123456789_abcdef-XYZ\
+        &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+    let page = support::body_text(send(&app, get_with(page, &cookie), None).await).await;
+    assert!(
+        page.contains("with your rights: threads, loops, inbox, "),
+        "{page}"
+    );
+    for module in &absent {
+        assert!(!page.contains(&format!(" {module},")), "{module}: {page}");
     }
 }
 
@@ -255,5 +269,61 @@ async fn nothing_that_is_registered_belongs_to_an_absent_plugin() {
     assert_eq!(theirs(r.search_modules), nothing, "search providers");
     assert_eq!(theirs(r.review_kinds), nothing, "review handlers");
     let prefixes: Vec<String> = r.key_prefixes.into_iter().map(|(p, _)| p).collect();
-    assert_eq!(prefixes, ["TH", "L", "PC"]);
+    assert_eq!(prefixes, ["L", "PC", "TH"]);
+}
+
+/// The operations (`GET /api/v1/tasks/{key}`) of an OpenAPI document.
+fn operations(document: &Value) -> BTreeSet<(String, String)> {
+    document["paths"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .flat_map(|(path, item)| {
+            item.as_object()
+                .unwrap()
+                .keys()
+                .filter(|m| ["get", "post", "put", "patch", "delete"].contains(&m.as_str()))
+                .map(|m| (m.to_uppercase(), path.clone()))
+        })
+        .collect()
+}
+
+/// Every operation that the server with all our plugins has and this one does not have is known
+/// as the operation of a plugin (`rest` in `wiring.toml`): none is a plain 404. A new route of a
+/// plugin under a path that nobody listed fails here.
+#[tokio::test]
+async fn every_operation_the_core_lacks_answers_plugin_unavailable() {
+    let test = TestDb::new().await.unwrap();
+    support::grant_platform_roles(&test).await;
+    let mut config = support::config(&test, &[]);
+    config.http.rate_limits.session = RateQuota::new(10_000, 1, 10_000);
+    config.http.rate_limits.expensive = RateQuota::new(10_000, 1, 10_000);
+    let t = support::build_on(test, config, ProcessRole::Server, vec![]).await;
+    load_fixture_people(&t).await;
+    let ours =
+        operations(&serde_json::to_value(wrapt_app::http::document(&t.app).unwrap()).unwrap());
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/openapi.json");
+    let all = operations(&serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap());
+    assert!(ours.is_subset(&all), "{:?}", ours.difference(&all));
+    let theirs: Vec<_> = all.difference(&ours).collect();
+    assert!(theirs.len() > 200, "{}", theirs.len());
+
+    let a = crate::core_only_start::api(t).await;
+    let mut wrong = Vec::new();
+    for (verb, template) in theirs {
+        let uri: String = template
+            .split('{')
+            .enumerate()
+            .map(|(i, part)| match part.split_once('}') {
+                Some((_, rest)) if i > 0 => format!("x1{rest}"),
+                _ => part.to_owned(),
+            })
+            .collect();
+        let body = (verb != "GET").then(|| json!({}));
+        let (status, _, body) = a.call(Some(&a.maya), verb, &uri, body.as_ref()).await;
+        if status != 404 || body["module_code"] != "plugin_unavailable" {
+            wrong.push(format!("{verb} {uri}: {status} {}", body["code"]));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

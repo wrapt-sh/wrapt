@@ -62,6 +62,11 @@ pub(crate) fn without_their_events(filter: &mut EventFilter) -> bool {
     types.len() == had || !types.is_empty()
 }
 
+/// Whether the module `name` belongs to an absent plugin.
+pub(crate) fn is_module(name: &str) -> bool {
+    ABSENT.iter().any(|plugin| plugin.module == name)
+}
+
 /// The ids of the absent plugins.
 pub(crate) fn ids() -> impl Iterator<Item = String> {
     ABSENT.iter().map(|plugin| plugin.id.to_owned())

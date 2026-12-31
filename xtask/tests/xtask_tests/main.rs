@@ -8,6 +8,7 @@ mod cask;
 mod cli;
 mod clickhouse;
 mod commands;
+mod core_build;
 mod deny_expiry;
 mod dist;
 mod events;

@@ -100,10 +100,10 @@ pub use review::{
     review_acl_consumer, review_registry_source,
 };
 pub use setup::{
-    CORE as SETUP_CORE_STEPS, ChecklistView, FirstThreadView, InstanceSetup, InstanceView, PRESETS,
-    PluginChange, PluginOutcome, Preset, PresetApplied, PresetApplier, PresetReport, PresetView,
-    SOURCED as SETUP_SOURCED_STEPS, SetupCompletedBy, SetupError, SetupProbe, SetupRegistry,
-    SetupStepDef, SetupStepSource, SetupStepState, SetupStepView,
+    CORE as SETUP_CORE_STEPS, CORE_PRESETS, ChecklistView, FirstThreadView, InstanceSetup,
+    InstanceView, PRESETS, PluginChange, PluginOutcome, Preset, PresetApplied, PresetApplier,
+    PresetReport, PresetView, SOURCED as SETUP_SOURCED_STEPS, SetupCompletedBy, SetupError,
+    SetupProbe, SetupRegistry, SetupStepDef, SetupStepSource, SetupStepState, SetupStepView,
 };
 pub use views::saved_view_reader;
 pub use zones::{ZoneCache, time_zones};

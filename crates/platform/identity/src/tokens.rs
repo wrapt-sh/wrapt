@@ -15,7 +15,7 @@ use uuid::Uuid;
 use wrapt_authz::require_step_up;
 use wrapt_core::Ctx;
 use wrapt_core::id::UserId;
-use wrapt_core::principal::{MODULES, PrincipalKind, Scope, ScopeLevel};
+use wrapt_core::principal::{PrincipalKind, Scope, ScopeLevel};
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 
@@ -227,11 +227,11 @@ pub struct PatSummary {
     pub last_used_at: Option<Timestamp>,
 }
 
-/// The default scopes: every module at `read` and `write`, nothing else.
-fn default_scopes() -> Vec<Scope> {
-    MODULES
+/// The default scopes: every one of `modules` (`Identity::offered_modules`) at `read` and
+/// `write`, nothing else.
+fn default_scopes(modules: &[&str]) -> Vec<Scope> {
+    modules
         .iter()
-        .filter(|m| !is_unlisted_module(m))
         .filter_map(|m| m.parse().ok())
         .flat_map(|module| {
             [ScopeLevel::Read, ScopeLevel::Write]
@@ -261,8 +261,8 @@ pub(crate) fn implicit_scopes() -> Vec<Scope> {
 
 /// The read half of [`default_scopes`]: every module but `sandbox` at `read`, nothing else (no
 /// write level, no admin, no data-class additions). The desktop shell's background token (OS3g).
-fn read_only_scopes() -> Vec<Scope> {
-    default_scopes()
+fn read_only_scopes(modules: &[&str]) -> Vec<Scope> {
+    default_scopes(modules)
         .into_iter()
         .filter(|s| {
             matches!(
@@ -466,7 +466,9 @@ impl Tokens<'_> {
                 "the expiry must be between 1 and 365 days",
             ));
         }
-        let scopes = request.scopes.unwrap_or_else(default_scopes);
+        let scopes = request
+            .scopes
+            .unwrap_or_else(|| default_scopes(&identity.offered_modules()));
         if scopes.is_empty() {
             return Err(IdentityError::Invalid("a token needs at least one scope"));
         }
@@ -519,7 +521,7 @@ impl Tokens<'_> {
             tx,
             user,
             name.to_owned(),
-            default_scopes(),
+            default_scopes(&self.identity.offered_modules()),
             DEFAULT_EXPIRY_DAYS,
             now,
             Origin::Session(session),
@@ -551,7 +553,7 @@ impl Tokens<'_> {
             tx,
             user,
             name.to_owned(),
-            read_only_scopes(),
+            read_only_scopes(&self.identity.offered_modules()),
             DEFAULT_EXPIRY_DAYS,
             now,
             Origin::Session(session),
@@ -692,6 +694,8 @@ impl Tokens<'_> {
 
 #[cfg(test)]
 mod tests {
+    use wrapt_core::principal::MODULES;
+
     use super::*;
 
     /// A binary built before the plugins service never registers `plugins`, so it cannot parse a
@@ -699,7 +703,12 @@ mod tests {
     #[test]
     fn the_presets_never_carry_a_plugin_module_scope() {
         wrapt_core::principal::register_plugin_module("plugins").unwrap();
-        for scopes in [default_scopes(), read_only_scopes()] {
+        let modules: Vec<&str> = MODULES
+            .iter()
+            .copied()
+            .filter(|m| !is_unlisted_module(m))
+            .collect();
+        for scopes in [default_scopes(&modules), read_only_scopes(&modules)] {
             let stored: Vec<String> = scopes.iter().map(ToString::to_string).collect();
             assert!(
                 stored.iter().all(|s| !s.starts_with("plugins:")),

@@ -820,7 +820,7 @@ pub(crate) async fn detail(
     .transpose()
     .map_err(unavailable)?;
 
-    let skills = crate::service::skillset::thread_views(tx, row.id).await?;
+    let skills = crate::service::skillset::thread_views(tx, &deps.company_modules, row.id).await?;
     let credentials_missing = credentials_missing(tx, deps, viewer, row).await?;
 
     Ok(Thread {

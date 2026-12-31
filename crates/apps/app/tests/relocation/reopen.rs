@@ -7,10 +7,9 @@
 use std::sync::atomic::Ordering;
 
 use axum::http::StatusCode;
-use serde_json::json;
 use wrapt_app::relocation::host_cli::run_reopen;
 
-use crate::mv::pg_bin;
+use crate::mv::{ROWS, pg_bin, row_body};
 use crate::rig::Rig;
 
 async fn mode(rig: &Rig) -> String {
@@ -50,9 +49,7 @@ async fn reopen_returns_to_normal_when_the_new_server_answers_aborted() {
     );
     assert_eq!(audit(&rig, "move.reopened").await, 1);
     // Writes are accepted again, and the new server will never serve this copy.
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "back home"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("back home"))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(rig.dst.receive().await.0, "aborted");
     assert_eq!(rig.dst.mode().await, "normal");
@@ -135,8 +132,6 @@ async fn reopen_with_the_new_server_gone_needs_the_statement_which_is_recorded_a
     // The statement is in the audit log, with the reopening it allowed.
     assert_eq!(audit(&rig, "move.reopen_statement").await, 1);
     assert_eq!(audit(&rig, "move.reopened").await, 1);
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "back home"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("back home"))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }

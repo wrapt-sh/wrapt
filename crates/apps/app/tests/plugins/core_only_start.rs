@@ -62,7 +62,7 @@ async fn restart(old: TestApp) -> TestApp {
     build_on(test, cfg, ProcessRole::Server, vec![]).await
 }
 
-async fn api(t: TestApp) -> Api {
+pub(crate) async fn api(t: TestApp) -> Api {
     let app = http_app(&t);
     let spec = Spec::new(&wrapt_app::http::document(&t.app).unwrap());
     let maya = session(&t, &app, MAYA).await;

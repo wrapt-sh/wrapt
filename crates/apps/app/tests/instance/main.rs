@@ -20,6 +20,7 @@ mod lookup_pool;
 mod migrate;
 mod openapi;
 mod seed;
+#[cfg(feature = "bundled-plugins")]
 mod seed_packs;
 mod selfhost_compose;
 mod selfhost_profile;

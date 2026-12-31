@@ -214,6 +214,7 @@ fn path(id: Uuid) -> String {
 
 // ------------------------------------------------------------------------------ T2: the title
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_title_follows_the_setting_and_redacts_a_data_class_subject() {
     let listen = free_addr();
@@ -284,6 +285,7 @@ async fn the_title_follows_the_setting_and_redacts_a_data_class_subject() {
     .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_title_route_checks_ownership_readability_and_both_scope_gates() {
     let listen = free_addr();
@@ -339,6 +341,7 @@ async fn the_title_route_checks_ownership_readability_and_both_scope_gates() {
     .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_agent_token_is_refused_the_title_route() {
     let listen = free_addr();

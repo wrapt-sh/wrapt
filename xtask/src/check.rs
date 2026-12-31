@@ -164,6 +164,26 @@ pub fn plan(env: &ToolEnv, root: &Path) -> Vec<Step> {
                 "warnings",
             ],
         ),
+        // The build without our plugins.
+        cargo(
+            root,
+            "clippy (core build)",
+            &[
+                "clippy",
+                "-p",
+                "wrapt-app",
+                "-p",
+                "wrapt-server",
+                "-p",
+                "wrapt-worker",
+                "--no-default-features",
+                "--all-targets",
+                "--locked",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        ),
         tests,
         cargo(
             root,

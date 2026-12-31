@@ -405,6 +405,18 @@ pub fn gateway_alarmed(
     gateway_gated(tools, listener, auth, config_edit, alarm, None)
 }
 
+/// The gateway router over `tools` on a server that does not have the plugins `not_installed`
+/// knows: it answers with what to say for the name of a tool of one.
+pub fn gateway_without(
+    tools: Vec<ToolSpec>,
+    auth: StaticAuthenticator,
+    not_installed: fn(&str) -> Option<String>,
+) -> Gateway {
+    let registry = registry_of(tools);
+    registry.set_not_installed(Arc::new(not_installed));
+    gateway_over(registry, L::Public, auth, |_| {}, None, None)
+}
+
 /// [`gateway_alarmed`] with a run-aware gate registered (AG6d D13).
 pub fn gateway_gated(
     tools: Vec<ToolSpec>,
@@ -414,12 +426,26 @@ pub fn gateway_gated(
     alarm: Option<Arc<dyn wrapt_core::alarm::AgentAlarm>>,
     gate: Option<Arc<dyn wrapt_mcp_api::RunToolGate>>,
 ) -> Gateway {
-    let registry = Arc::new(
+    gateway_over(registry_of(tools), listener, auth, config_edit, alarm, gate)
+}
+
+fn registry_of(tools: Vec<ToolSpec>) -> Arc<ToolRegistry> {
+    Arc::new(
         ToolRegistry::builder()
             .tools(tools)
             .build()
             .expect("the fixture registry is valid"),
-    );
+    )
+}
+
+fn gateway_over(
+    registry: Arc<ToolRegistry>,
+    listener: L,
+    auth: StaticAuthenticator,
+    config_edit: impl FnOnce(&mut HttpConfig),
+    alarm: Option<Arc<dyn wrapt_core::alarm::AgentAlarm>>,
+    gate: Option<Arc<dyn wrapt_mcp_api::RunToolGate>>,
+) -> Gateway {
     let audit = Arc::new(RecordingAudit::default());
     let sink: Arc<dyn McpAuditSink> = audit.clone();
     let mut config = McpConfig::builder().audit(sink);

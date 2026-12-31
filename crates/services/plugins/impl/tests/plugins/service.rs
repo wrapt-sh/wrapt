@@ -30,6 +30,34 @@ async fn the_migrated_database_lists_every_plugin_enabled_with_manifest_flags() 
     );
 }
 
+/// Every database holds a row for each of our plugins. On a server built without one the row is
+/// no plugin: nobody sees it or changes it, and it keeps its state for a build that has the plugin.
+#[tokio::test]
+async fn a_plugin_of_ours_that_is_not_in_the_build_is_neither_listed_nor_changed() {
+    let mut w = World::new().await;
+    let absent = ["meetings".to_owned(), "crm".to_owned()];
+    w.catalog = w.catalog.clone().with_absent(absent);
+    let plugins = w.rebuilt();
+    let ids: Vec<String> = plugins
+        .list(&w.admin())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(ids.len(), 14, "{ids:?}");
+    assert!(!ids.contains(&"meetings".to_owned()) && !ids.contains(&"crm".to_owned()));
+    for refused in [
+        plugins.get(&w.admin(), "meetings").await,
+        plugins.disable(&w.admin(), "meetings").await,
+        plugins.remove(&w.admin(), "meetings").await,
+    ] {
+        assert_eq!(refused.unwrap_err(), PluginsError::NotFound);
+    }
+    assert_eq!(w.state_of("meetings").await, "enabled");
+    assert!(w.audit_actions().await.is_empty());
+}
+
 #[tokio::test]
 async fn disable_then_enable_round_trips_and_audits_each_change() {
     let w = World::new().await;

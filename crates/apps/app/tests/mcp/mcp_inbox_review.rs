@@ -89,6 +89,7 @@ async fn tools_list_agent_profiles_and_default_pat_snapshots() {
     insta::assert_json_snapshot!("inbox_review_default_pat", tools);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn notify_fyi_and_decision_reach_rest_with_agent_actor_and_named_recipient() {
     let w = World::new().await;
@@ -128,6 +129,7 @@ async fn notify_fyi_and_decision_reach_rest_with_agent_actor_and_named_recipient
     }
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn notify_drops_recipient_without_subject_access_and_does_not_consume_key() {
     let w = World::new().await;
@@ -191,6 +193,7 @@ async fn notify_agent_and_pat_replay_atomically_and_changed_body_reuses_key() {
     assert_eq!(n, 2);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn notify_eleventh_item_folds_across_types_and_grants_have_separate_daily_limits() {
     let w = World::new().await;
@@ -339,6 +342,7 @@ async fn resolve_owns_source_and_actor_repeats_safely_and_emits_once() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn inbox_list_is_on_behalf_of_with_names_untrusted_bodies_and_lossless_budget_paging() {
     let w = World::new().await;
@@ -393,6 +397,7 @@ async fn inbox_list_is_on_behalf_of_with_names_untrusted_bodies_and_lossless_bud
     assert_eq!(seen, expected);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn inbox_list_applies_resource_limit_and_data_class_before_collapsing_groups() {
     let w = World::new().await;
@@ -422,6 +427,7 @@ async fn inbox_list_applies_resource_limit_and_data_class_before_collapsing_grou
     assert_eq!(ok_content(&b)["items"].as_array().unwrap().len(), 1);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_propose_pending_replay_request_inbox_and_scope_and_kind_refusals() {
     let w = World::new().await;
@@ -485,6 +491,7 @@ async fn review_propose_pending_replay_request_inbox_and_scope_and_kind_refusals
     assert!(denied.to_string().contains("tasks:write"));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_get_reuses_rest_projection_and_diff_then_exposes_named_decision() {
     let w = World::new().await;
@@ -546,6 +553,7 @@ async fn review_get_reuses_rest_projection_and_diff_then_exposes_named_decision(
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_get_wraps_diff_text_and_reviewer_edits_as_untrusted() {
     let w = World::new().await;
@@ -686,6 +694,7 @@ async fn review_get_wraps_diff_text_and_reviewer_edits_as_untrusted() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_feedback_own_source_decisions_paging_states_since_and_untrusted_notes() {
     let w = World::new().await;
@@ -750,6 +759,7 @@ async fn review_feedback_own_source_decisions_paging_states_since_and_untrusted_
     assert!(ok_content(&b)["proposals"].as_array().unwrap().is_empty());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn people_can_propose_and_feedback_defaults_to_their_own_proposals() {
     let w = World::new().await;
@@ -777,6 +787,7 @@ async fn people_can_propose_and_feedback_defaults_to_their_own_proposals() {
     assert_eq!(ok_content(&b)["proposals"][0]["proposal"], key);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_propose_reports_policy_application_and_replays_the_current_decision() {
     let w = World::new().await;
@@ -803,6 +814,7 @@ async fn review_propose_reports_policy_application_and_replays_the_current_decis
     assert_eq!(ok_content(&replay)["state"], "rejected");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn review_reads_use_effective_reviewer_edits_and_feedback_budget_never_skips_a_proposal() {
     let w = World::new().await;

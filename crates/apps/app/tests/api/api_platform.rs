@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use serde_json::{Value, json};
+use support::build::{members_of_this_build, of_this_build};
 use support::spec::Spec;
 use support::{
     MAYA, TOM, TestApp, app_with, authenticate, body_json, get, header_of, http_app, send, sign_in,
@@ -157,11 +158,13 @@ async fn bootstrap_carries_the_sessions_csrf_token_and_every_field() {
     assert_eq!(body["data_classes"], json!([]));
     assert_eq!(
         body["settings"],
-        json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+        members_of_this_build(
+            json!({"ab.show_chance_to_beat": false, "product.default_dashboard": "product-health", "system.instance_name": {"name": "Wrapt"}, "system.maintenance": {"read_only": false}})
+        )
     );
     assert_eq!(
         body["features"],
-        json!([
+        json!(of_this_build(&[
             "ab.enabled",
             "analytics.attribution_readouts",
             "analytics.enabled",
@@ -177,7 +180,7 @@ async fn bootstrap_carries_the_sessions_csrf_token_and_every_field() {
             "tasks.enabled",
             "threads.enabled",
             "web.enabled"
-        ])
+        ]))
     );
     assert_eq!(
         body["release"],
@@ -190,7 +193,7 @@ async fn bootstrap_carries_the_sessions_csrf_token_and_every_field() {
     assert_eq!(body["telemetry"], json!({"dsn": null}));
     assert_eq!(
         body["modules"],
-        json!([
+        json!(of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -208,7 +211,7 @@ async fn bootstrap_carries_the_sessions_csrf_token_and_every_field() {
             "product",
             "revenue",
             "widgets"
-        ])
+        ]))
     );
     // the shell's preferences (SV8a D13): the defaults when the user has not set any
     assert_eq!(body["preferences"]["theme"], "system");
@@ -296,7 +299,7 @@ async fn bootstrap_for_a_token_has_an_empty_csrf_token() {
     assert_eq!(body["csrf_token"], "");
     assert_eq!(
         body["modules"],
-        json!([
+        json!(of_this_build(&[
             "directory",
             "tasks",
             "ab",
@@ -313,7 +316,7 @@ async fn bootstrap_for_a_token_has_an_empty_csrf_token() {
             "web",
             "product",
             "revenue"
-        ])
+        ]))
     );
 }
 

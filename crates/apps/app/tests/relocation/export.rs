@@ -10,7 +10,7 @@ use wrapt_relocation::crypto::Key32;
 use wrapt_relocation::export::{ByteSource, ExportEnv};
 use wrapt_relocation_api::BucketEntry;
 
-use crate::mv::{PFX, pg_bin, seat_key, seat_row, source, task};
+use crate::mv::{PFX, pg_bin, row, seat_key, seat_row, source};
 
 struct StoreParts {
     store: Arc<dyn wrapt_files::ObjectStore>,
@@ -60,7 +60,7 @@ async fn the_bundle_holds_every_entry_in_order_and_nothing_in_clear() {
         )
         .await
         .unwrap();
-    task(&w, "Plan the move").await;
+    row(&w, "Plan the move").await;
     seat_row(&w, 6).await;
     let store = w.t.app.platform.files.store.clone();
     store

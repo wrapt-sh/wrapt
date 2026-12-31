@@ -26,5 +26,6 @@ mod threads_internet;
 mod threads_mcp;
 mod threads_pool_http;
 mod threads_repo_discovery;
+#[cfg(feature = "bundled-plugins")]
 mod threads_sources;
 mod threads_stream;

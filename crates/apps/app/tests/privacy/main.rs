@@ -15,10 +15,12 @@ mod privacy_api;
 mod privacy_crm;
 #[cfg(feature = "bundled-plugins")]
 mod privacy_directory;
+#[cfg(feature = "bundled-plugins")]
 mod privacy_e2e;
 #[cfg(feature = "bundled-plugins")]
 mod privacy_meetings;
 mod privacy_platform;
 mod privacy_registry;
+#[cfg(feature = "bundled-plugins")]
 mod privacy_restore;
 mod privacy_sweep;

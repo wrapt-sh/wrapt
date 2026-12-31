@@ -164,7 +164,7 @@ async fn assert_untouched(pw: &Pw, before: &Before) {
     assert_eq!(after.pairing.0, "confirmed");
     assert_eq!(pw.w.t.app.platform.mode.mode(), Mode::Normal);
     // Writes are still accepted.
-    crate::mv::task(&pw.w, "still writable").await;
+    crate::mv::row(&pw.w, "still writable").await;
     let reserved: bool = sqlx::query_scalar(
         "SELECT home_reserved_at IS NOT NULL FROM threads.runner_pairing WHERE id = $1",
     )

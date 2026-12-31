@@ -191,6 +191,25 @@ pub const PRESETS: [Preset; 3] = [
     },
 ];
 
+/// The presets of a server that does not contain the plugins of [`PRESETS`].
+pub const CORE_PRESETS: [Preset; 3] = [
+    Preset {
+        description: "One person on their own computer.",
+        plugins: &[],
+        ..PRESETS[0]
+    },
+    Preset {
+        description: "One person, from any device.",
+        plugins: &[],
+        ..PRESETS[1]
+    },
+    Preset {
+        description: "A team.",
+        plugins: &[],
+        ..PRESETS[2]
+    },
+];
+
 /// What happened to one plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -239,6 +258,7 @@ pub trait PresetApplier: Send + Sync {
 pub struct SetupRegistry {
     sources: BTreeMap<&'static str, Arc<dyn SetupStepSource>>,
     applier: Option<Arc<dyn PresetApplier>>,
+    presets: &'static [Preset],
     environment: Option<Arc<dyn EnvironmentProbe>>,
     name: Arc<dyn Fn() -> String + Send + Sync>,
 }
@@ -248,6 +268,7 @@ impl Default for SetupRegistry {
         Self {
             sources: BTreeMap::new(),
             applier: None,
+            presets: &PRESETS,
             environment: None,
             name: Arc::new(|| DEFAULT_NAME.to_owned()),
         }
@@ -286,6 +307,13 @@ impl SetupRegistry {
     #[must_use]
     pub fn applier(mut self, applier: Arc<dyn PresetApplier>) -> Self {
         self.applier = Some(applier);
+        self
+    }
+
+    /// Offers `presets` instead of [`PRESETS`].
+    #[must_use]
+    pub fn presets(mut self, presets: &'static [Preset]) -> Self {
+        self.presets = presets;
         self
     }
 
@@ -700,7 +728,8 @@ impl InstanceSetup {
     /// [`ShellError::NotFound`] for a non-admin.
     pub fn presets(&self, cx: &Ctx) -> Result<Vec<PresetView>, SetupError> {
         admin(cx)?;
-        Ok(PRESETS.iter().map(PresetView::from).collect())
+        let presets = self.deps.setup.presets.iter();
+        Ok(presets.map(PresetView::from).collect())
     }
 
     /// Applies a preset while setup is pending: enables what it lists and what that requires,
@@ -720,7 +749,8 @@ impl InstanceSetup {
         if instance.state().await? != SetupState::Pending {
             return Err(hidden());
         }
-        let preset = PRESETS.iter().find(|p| p.id == id).ok_or_else(hidden)?;
+        let mut presets = self.deps.setup.presets.iter();
+        let preset = presets.find(|p| p.id == id).ok_or_else(hidden)?;
         let Some(applier) = &self.deps.setup.applier else {
             return Err(
                 ShellError::Conflict("This instance cannot manage plugins.".to_owned()).into(),

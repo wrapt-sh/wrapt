@@ -76,20 +76,20 @@ async fn bootstrap_lists_default_for_everyone_while_isolation_is_off() {
 #[tokio::test]
 async fn bootstrap_says_how_the_setup_of_a_module_ended() {
     let api = SettingsApi::new().await;
-    let crm = |body: &Value| {
+    let loops = |body: &Value| {
         body["projects"][0]["modules"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|m| m["id"] == "crm")
+            .find(|m| m["id"] == "loops")
             .unwrap()
             .clone()
     };
     let (before, _) = api
         .check(api.maya.request("GET", BOOTSTRAP, None), 200)
         .await;
-    assert!(crm(&before).get("setup").is_none(), "{before}");
-    let path = "/api/v1/projects/default/modules/crm:finishSetup";
+    assert!(loops(&before).get("setup").is_none(), "{before}");
+    let path = "/api/v1/projects/default/modules/loops:finishSetup";
     let template = "/api/v1/projects/{slug}/modules/{module}:finishSetup";
     let body = json!({"outcome": "done"});
     for (browser, status) in [(&api.tom, 403), (&api.maya, 200)] {
@@ -100,8 +100,8 @@ async fn bootstrap_says_how_the_setup_of_a_module_ended() {
         let (after, _) = api
             .check(browser.request("GET", BOOTSTRAP, None), 200)
             .await;
-        assert_eq!(crm(&after)["setup"], "done");
-        assert_eq!(crm(&after)["enabled"], true);
+        assert_eq!(loops(&after)["setup"], "done");
+        assert_eq!(loops(&after)["enabled"], true);
     }
 }
 
@@ -233,7 +233,11 @@ async fn activation_lists_every_switchable_module_as_not_ready() {
         items.len(),
         // Not listed: `reporting`, Notes, Meetings, Tasks, the CRM and Campaigns (`shell.proposal` no
         // longer is); listed: Threads and Mail.
-        wrapt_app::SWITCHABLE.len() - reporting.len() - 5,
+        wrapt_app::SWITCHABLE
+            .iter()
+            .filter(|m| !reporting.contains(m)
+                && !["notes", "meetings", "tasks", "crm", "campaigns"].contains(m))
+            .count(),
         "nothing else is listed: {body}"
     );
     for table in [
@@ -344,6 +348,7 @@ async fn first_project_flags(t: &support::TestApp) -> (String, bool) {
 /// was initialized stop start-up (they cannot be proven to be in the currency it would get). The
 /// error names the operator's recovery, which works on the migrated schema (the pipeline's
 /// column is already dropped).
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn startup_stops_when_the_crm_holds_amounts_before_the_currency_is_initialized() {
     let api = SettingsApi::new().await;
@@ -385,6 +390,7 @@ async fn startup_stops_when_the_crm_holds_amounts_before_the_currency_is_initial
 }
 
 /// With no stored CRM amount the first project takes Campaigns' stored currency, as before.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_empty_crm_lets_the_first_project_take_the_campaigns_currency() {
     let api = SettingsApi::new().await;
@@ -394,6 +400,7 @@ async fn an_empty_crm_lets_the_first_project_take_the_campaigns_currency() {
     assert_eq!(first_project_flags(t).await, ("EUR".to_owned(), true));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_cold_start_reads_the_persisted_currency_before_initializing_the_first_project() {
     let api = SettingsApi::new().await;
@@ -439,6 +446,7 @@ async fn persisted_eur_campaigns(t: &support::TestApp) {
     .unwrap();
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_crm_still_has_its_amounts_checked() {
     let api = SettingsApi::new().await;
@@ -484,7 +492,7 @@ async fn adopters_registered_with_the_builder_reach_the_gate() {
     use wrapt_app::{AppBuilder, SWITCHABLE};
     let adapter: wrapt_app::Registration = Box::new(|app: &mut AppBuilder| {
         for module in SWITCHABLE {
-            let unscoped = i64::from(*module == "crm") * 3;
+            let unscoped = i64::from(*module == "loops") * 3;
             app.project_adoption(std::sync::Arc::new(Adopter { module, unscoped }));
         }
     });
@@ -505,15 +513,15 @@ async fn adopters_registered_with_the_builder_reach_the_gate() {
         .problem(api.maya.request("POST", ACTIVATE, None), 409, "conflict")
         .await;
     let items = body["not_ready"].as_array().unwrap();
-    // Every module reported and the platform tables are done; only the CRM still has unscoped rows.
+    // Every module reported and the platform tables are done; only Loops still has unscoped rows.
     assert!(
         items
             .iter()
-            .any(|n| n["what"] == "crm" && n["reason"] == "unscoped_rows"),
+            .any(|n| n["what"] == "loops" && n["reason"] == "unscoped_rows"),
         "{body}"
     );
     assert!(
-        !items.iter().any(|n| n["what"] == "tasks"),
+        !items.iter().any(|n| n["what"] == "threads"),
         "an adopted module is not listed: {body}"
     );
     assert_eq!(items.len(), 1, "{body}");
@@ -695,6 +703,7 @@ async fn activation_is_refused_while_legacy_rows_wait_for_a_project_and_for_a_st
     assert!(listed.iter().any(|t| t == "search.document"), "{listed:?}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn change_currency_is_guarded_by_crm_and_campaigns() {
     let api = SettingsApi::new().await;
@@ -892,6 +901,7 @@ async fn bootstrap_projects_carry_their_currency() {
 
 /// CP3c: a database with a deal that still holds a value from the retired per-unit rate starts,
 /// and the start-up report carries the count it logs; a clean database reports none.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn startup_reports_fallback_priced_deals_and_starts() {
     let api = SettingsApi::new().await;

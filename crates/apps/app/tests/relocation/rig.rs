@@ -336,10 +336,10 @@ impl Rig {
         })
     }
 
-    /// Puts a file object in the source's store and a task in its database (they move, and they
+    /// Puts a file object in the source's store and a row in its database (they move, and they
     /// are deleted with the copy).
     pub async fn seed_file(&self) {
-        crate::mv::task(&self.w, "Plan the move").await;
+        crate::mv::row(&self.w, "Plan the move").await;
         self.w
             .t
             .app
