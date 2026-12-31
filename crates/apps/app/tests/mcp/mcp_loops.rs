@@ -547,7 +547,7 @@ async fn two_runs(t: &TestApp) -> [String; 2] {
             .call(
                 &maya,
                 "loops_run",
-                json!({"idempotency_key": format!("r{n}"), "ref": made.value["ref"],
+                json!({"idempotency_key": format!("r{n}"), "ref": made.value["loop"]["ref"],
                        "mode": "test"}),
             )
             .await
@@ -559,9 +559,11 @@ async fn two_runs(t: &TestApp) -> [String; 2] {
 
 /// A run writes tasks with itself as the source (`RunWriter::suggest_task`). Its grant holds no
 /// right to read loops, and Tasks refused every such task: "the source is unavailable".
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
     use wrapt_loops_api::{LoopClass, LoopDefinition, OutputPolicyMode};
+    use wrapt_tasks_api::TasksError;
 
     let t = app(ProcessRole::Server).await;
     let [own, other] = two_runs(&t).await;
@@ -581,16 +583,21 @@ async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
         &wrapt_loops::frozen_policies(&def),
     )
     .await;
-    let tools = &t.app.platform.tools;
-    let task = |key: &str, source: &str| {
-        json!({"idempotency_key": key, "title": "Look at the fictional error",
-               "mode": "suggest", "source": {"ref": source}})
-    };
+    let loops = "loops".parse().unwrap();
+    let scopes = run.principal().scopes.as_ref().unwrap();
+    assert!(!scopes.grants_module(loops, ScopeLevel::Read));
 
-    let made = tools
-        .call(&run, "tasks_create_task", task("t1", &own))
-        .await
-        .unwrap();
+    // As the writer calls it: the grant's context, and the reference as the source.
+    let tasks = wrapt_app::modules::tasks::service(&t.app.platform);
+    let task = |key: &str, source: &str| {
+        serde_json::from_value(
+            json!({"idempotency_key": key, "title": "Look at the fictional error",
+                   "mode": "suggest", "source": {"ref": source}}),
+        )
+        .unwrap()
+    };
+    let made = tasks.create(&run, task("t1", &own)).await;
+    let made = made.unwrap_or_else(|e| panic!("{e:?}"));
     let (reference, linked): (String, String) = sqlx::query_as(
         "SELECT t.source_ref, 'L-' || p.number || '/run-' || e.child_number \
          FROM tasks.task t \
@@ -600,7 +607,7 @@ async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
     )
     .fetch_one(t.test.admin())
     .await
-    .unwrap_or_else(|e| panic!("{e}: {}", made.value));
+    .unwrap_or_else(|e| panic!("{e}: {made:?}"));
     assert_eq!(
         (reference.as_str(), linked.as_str()),
         (own.as_str(), own.as_str())
@@ -609,14 +616,11 @@ async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
     // The run of another loop, and the run's own loop, stay as closed as before.
     let own_loop = own.split('/').next().unwrap();
     for (key, source) in [("t2", other.as_str()), ("t3", own_loop)] {
-        let refused = tools
-            .call(&run, "tasks_create_task", task(key, source))
-            .await
-            .unwrap_err();
-        assert_eq!(refused.code, ErrorCode::ValidationFailed, "{source}");
-        assert!(refused.message.contains("source"), "{refused:?}");
+        match tasks.create(&run, task(key, source)).await {
+            Err(TasksError::Invalid(fields)) => {
+                assert_eq!(fields[0].message, "the source is unavailable", "{source}");
+            }
+            answer => panic!("{source}: {answer:?}"),
+        }
     }
-    let loops = "loops".parse().unwrap();
-    let scopes = run.principal().scopes.as_ref().unwrap();
-    assert!(!scopes.grants_module(loops, ScopeLevel::Read));
 }

@@ -115,11 +115,28 @@ impl Service {
         Ok(Some(done))
     }
 
-    fn trusted_source(cx: &Ctx) -> bool {
+    /// Whether the caller may name `source` without being able to read it. The server and its
+    /// integrations may, and an agent may name the thread or loop run it works for: its credential
+    /// proves that one, so it needs no right to read threads or loops.
+    fn trusted_source(cx: &Ctx, source: Option<&Ref>) -> bool {
         matches!(
             cx.actor().kind(),
             ActorKind::System | ActorKind::Integration
-        )
+        ) || cx
+            .principal()
+            .agent
+            .as_ref()
+            .is_some_and(|agent| Some(&agent.subject) == source)
+    }
+
+    /// With whose rights the link from `r` to its source is written.
+    pub(super) fn source_access<'c>(cx: &'c Ctx, r: &TaskRow) -> Access<'c> {
+        let source = r.source_ref.as_deref().and_then(|s| s.parse().ok());
+        if Self::trusted_source(cx, source.as_ref()) {
+            Access::System
+        } else {
+            Access::Viewer(cx.principal())
+        }
     }
 
     pub(super) async fn source_acl(
@@ -130,7 +147,7 @@ impl Service {
     ) -> Result<EntityAcl, Failure> {
         let reference: Ref = reference.parse().map_err(|_| Self::source_unavailable())?;
         let system = Principal::system();
-        let viewer = if Self::trusted_source(cx) {
+        let viewer = if Self::trusted_source(cx, Some(&reference)) {
             &system
         } else {
             cx.principal()
@@ -167,11 +184,7 @@ impl Service {
         r: &TaskRow,
         source: Uuid,
     ) -> Result<(), Failure> {
-        let access = if Self::trusted_source(cx) {
-            Access::System
-        } else {
-            Access::Viewer(cx.principal())
-        };
+        let access = Self::source_access(cx, r);
         // Keep the edge's source stable when an administrator acts as the producer.
         let producer: wrapt_core::Actor =
             serde_json::from_value(r.created_via.clone()).map_err(unavailable)?;
