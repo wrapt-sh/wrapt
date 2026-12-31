@@ -63,15 +63,9 @@ done
 
 # --- binaries ---------------------------------------------------------------------------------
 
-SERVER_BIN="${WRAPT_SERVER_BIN:-}"
-CLI_BIN="${WRAPT_CLI_BIN:-}"
-if [ -z "$SERVER_BIN" ] || [ -z "$CLI_BIN" ]; then
-  echo "== building wrapt-server and wrapt-cli"
-  cargo build --locked -p wrapt-server -p wrapt-cli
-  target="${CARGO_TARGET_DIR:-$root/target}"
-  [ -n "$SERVER_BIN" ] || SERVER_BIN="$target/debug/wrapt-server"
-  [ -n "$CLI_BIN" ] || CLI_BIN="$target/debug/wrapt"
-fi
+# shellcheck source=lib/e2e-binaries.sh
+. "$root/dev/lib/e2e-binaries.sh"
+e2e_binaries
 [ -x "$SERVER_BIN" ] || fail "server binary not executable: $SERVER_BIN"
 [ -x "$CLI_BIN" ] || fail "CLI binary not executable: $CLI_BIN"
 
