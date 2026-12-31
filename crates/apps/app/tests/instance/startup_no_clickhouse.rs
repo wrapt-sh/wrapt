@@ -122,6 +122,7 @@ async fn startup_checks_pass_and_readiness_says_not_configured() {
     assert_eq!(body["clickhouse"], "not_configured");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn clickhouse_backed_apis_answer_503_not_configured_never_500() {
     let w = Box::pin(World::new()).await;
@@ -172,6 +173,7 @@ async fn clickhouse_backed_apis_answer_503_not_configured_never_500() {
 
 /// The web reports degrade to an empty answer without a store, by design (DT5b: "no analytics
 /// store means no data, not a failure"); they must still never be a `500`.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn web_reports_answer_empty_without_a_store() {
     let w = Box::pin(World::new()).await;
@@ -203,6 +205,7 @@ async fn web_reports_answer_empty_without_a_store() {
 }
 
 /// ADR-0070: manual and stored results and the date-based health checks need no ClickHouse.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn ab_manual_results_and_date_health_checks_work_without_clickhouse() {
     let w = Box::pin(World::new()).await;

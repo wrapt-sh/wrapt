@@ -153,25 +153,28 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
     let known: BTreeSet<String> = manifests().into_iter().map(|m| m.plugin.id).collect();
     for path in [
         "/api/v1/bootstrap",
-        "/api/v1/setup",
+        "/api/v1/admin/instance/steps",
+        "/api/v1/admin/instance/presets",
+        "/api/v1/admin/instance/checklist",
         "/api/v1/onboarding",
         "/api/v1/loop-templates",
         "/api/v1/projects",
         "/api/v1/me/tokens",
         "/api/v1/threads/skills",
-        "/api/v1/integrations",
-        "/api/v1/settings",
+        "/api/v1/integrations/catalog",
+        "/api/v1/integrations/connections",
+        "/api/v1/admin/settings",
     ] {
         let res = send(&app, get_with(path, &cookie), None).await;
-        println!("{path} {}", res.status());
-        if res.status() != 200 {
-            continue;
-        }
+        assert_eq!(res.status(), 200, "{path}");
         let body = body_json(res).await;
-        println!("{body}");
         let mut found = Vec::new();
         names(&body, &mut |text| {
             let first = text.split([':', '.', '-', '_', '/']).next().unwrap_or(text);
+            // "mail" is also the platform's own service, which sends the notifications.
+            if text == "mail" {
+                return;
+            }
             if absent.iter().any(|a| a == first || a == text)
                 || (known.contains(text) && !["shell", "threads", "loops"].contains(&text))
             {
@@ -179,6 +182,19 @@ async fn what_the_web_app_gets_at_start_names_the_core_only() {
             }
         });
         assert!(found.is_empty(), "{path} names {found:?}");
+    }
+
+    // What the CLI asks a person to allow.
+    let page = "/auth/cli/authorize?response_type=code\
+        &redirect_uri=http%3A%2F%2F127.0.0.1%3A43111%2Fcallback&state=state-0123456789_abcdef-XYZ\
+        &code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256";
+    let page = support::body_text(send(&app, get_with(page, &cookie), None).await).await;
+    assert!(
+        page.contains("with your rights: threads, loops, inbox, "),
+        "{page}"
+    );
+    for module in &absent {
+        assert!(!page.contains(&format!(" {module},")), "{module}: {page}");
     }
 }
 

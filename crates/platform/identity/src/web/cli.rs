@@ -21,7 +21,7 @@ use uuid::Uuid;
 use wrapt_authz::require_step_up;
 use wrapt_core::HasErrorCode as _;
 use wrapt_core::auth::Credentials;
-use wrapt_core::principal::{MODULES, Principal, PrincipalKind};
+use wrapt_core::principal::{Principal, PrincipalKind};
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 
@@ -262,14 +262,7 @@ pub(super) async fn authorize_page(State(identity): State<Identity>, parts: Part
         state = html::escape(&params.state),
         redirect = html::escape(params.redirect_uri.as_str()),
         challenge = html::escape(&params.code_challenge),
-        modules = html::escape(
-            &MODULES
-                .iter()
-                .filter(|m| !crate::tokens::is_unlisted_module(m))
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", "),
-        ),
+        modules = html::escape(&identity.offered_modules().join(", ")),
     );
     html::page_with_script(
         StatusCode::OK,

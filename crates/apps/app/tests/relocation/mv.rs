@@ -442,17 +442,19 @@ pub async fn seat_row(w: &World, key: u8) {
     .unwrap();
 }
 
-/// A task through the real route; returns its key.
-pub async fn task(w: &World, title: &str) -> String {
-    let res = w
-        .send(w.maya.req(
-            "POST",
-            "/api/v1/tasks",
-            Some(serde_json::json!({"title": title})),
-        ))
-        .await;
+/// Where the tests write through the real routes. A saved view is a row of the core, so a move is
+/// tested on the build without our plugins as well.
+pub const ROWS: &str = "/api/v1/views";
+
+/// The body that writes the row `name` to [`ROWS`].
+pub fn row_body(name: &str) -> serde_json::Value {
+    serde_json::json!({"collection": "threads", "name": name, "query": {}})
+}
+
+/// Writes the row `name` through the real route.
+pub async fn row(w: &World, name: &str) {
+    let res = w.send(w.maya.req("POST", ROWS, Some(row_body(name)))).await;
     let status = res.status();
     let body = crate::support::body_json(res).await;
     assert_eq!(status, 201, "{body}");
-    body["key"].as_str().unwrap().to_owned()
 }

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { LEGS, assign, legArgs, legNames } from './legs.mjs';
+import { LEGS, assign, coreArgs, legArgs, legNames } from './legs.mjs';
 
 const script = join(dirname(fileURLToPath(import.meta.url)), 'legs.mjs');
 const ROOT = '/ws';
@@ -48,6 +48,26 @@ const worker = () => ({
   manifest_path: `${ROOT}/crates/apps/worker/Cargo.toml`,
   targets: [tgt('bin', 'wrapt-worker')],
   dependencies: [dep('wrapt-app', 'dev')],
+});
+
+test('the core build takes the app and every program made of it, without the plugins', () => {
+  const features = { default: ['bundled-plugins'], 'bundled-plugins': [] };
+  const app = pkg('wrapt-app', 'crates/apps/app', [], { features });
+  const program = (name, onApp = {}, own = features) =>
+    pkg(name, `crates/apps/${name}`, [tgt('bin', name)], {
+      features: own,
+      dependencies: [{ ...dep('wrapt-app'), uses_default_features: false, ...onApp }],
+    });
+  const of = (...packages) => ({ workspace_root: ROOT, packages: [app, pkg('wrapt-kernel', 'crates/platform/kernel'), ...packages] });
+  assert.equal(
+    coreArgs(of(program('wrapt-worker'), program('wrapt-server'))),
+    '-p wrapt-app -p wrapt-server -p wrapt-worker --no-default-features --lib --bins --tests',
+  );
+  // A new program that takes the app with every plugin would escape the core build.
+  assert.throws(() => coreArgs(of(program('wrapt-new', { uses_default_features: true }))), /wrapt-new depends on wrapt-app/);
+  assert.throws(() => coreArgs(of(program('wrapt-new', {}, {}))), /wrapt-new depends on wrapt-app/);
+  assert.doesNotThrow(() => coreArgs(of(program('wrapt-tool', { kind: 'dev', uses_default_features: true }, {}))));
+  assert.throws(() => coreArgs(meta()), /has no feature "bundled-plugins"/);
 });
 
 test('leg names in order', () => {

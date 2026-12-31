@@ -406,6 +406,7 @@ async fn a_thread_update_reaches_only_a_connection_that_holds_every_class() {
 /// A tool link from a task to a two-class thread writes a `tasks.task.updated` event
 /// whose snapshot lists both classes. The activity entry keeps them and is hidden from a reader
 /// that lacks the second class; so is the payload in the admin audit detail.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_task_link_to_a_multi_class_thread_keeps_both_classes_in_event_and_activity() {
     scenario(|t, w| async move {

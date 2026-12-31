@@ -17,6 +17,7 @@ use wrapt_db::Tx;
 use wrapt_identity::{Binding, IdentityError, NewAgentGrant};
 use wrapt_jobs::ActorRejection;
 use wrapt_mcp_api::Toolset;
+use wrapt_plugins_api::ModuleProbe;
 
 use super::route::ASK_CLASSES;
 use super::{AskDeps, AskError};
@@ -52,7 +53,12 @@ fn off_in(principal: &Principal, project: Uuid, m: &str) -> bool {
 /// The toolsets of a turn's grant: `core`, `inbox`, `review`, `comments`, and every other
 /// first-party read toolset whose module is on in the project; never `internet`, a write toolset
 /// or a plugin toolset. The exact tool list names each as `toolset:<id>`, which admits only its read tools.
-pub(crate) fn toolsets(principal: &Principal, project: Uuid) -> Vec<String> {
+/// `modules` leaves out what this server does not have or an administrator has disabled.
+pub(crate) fn toolsets(
+    principal: &Principal,
+    project: Uuid,
+    modules: &dyn ModuleProbe,
+) -> Vec<String> {
     let mut out: BTreeSet<String> = SHELL_TOOLSETS.iter().map(|t| (*t).to_owned()).collect();
     for id in wrapt_core::agent::TOOLSET_IDS {
         let Some(toolset) = Toolset::parse(id) else {
@@ -65,7 +71,7 @@ pub(crate) fn toolsets(principal: &Principal, project: Uuid) -> Vec<String> {
         }
         match toolset.module() {
             None | Some("internet") => {}
-            Some(m) if off_in(principal, project, m) => {}
+            Some(m) if off_in(principal, project, m) || !modules.enabled(m) => {}
             Some(_) => {
                 out.insert((*id).to_owned());
             }
@@ -125,7 +131,7 @@ pub(crate) async fn issue(
     expires_at: Timestamp,
 ) -> Result<(GrantId, Vec<DataClass>), AskError> {
     let principal = session.principal();
-    let toolsets = toolsets(principal, project);
+    let toolsets = toolsets(principal, project, deps.shell.modules.as_ref());
     let tools: Vec<String> = toolsets.iter().map(|t| format!("toolset:{t}")).collect();
     let classes = classes(principal);
     let new = NewAgentGrant {
@@ -234,7 +240,7 @@ mod tests {
             module: "crm".to_owned(),
             project,
         }];
-        let got = toolsets(&p, project);
+        let got = toolsets(&p, project, &Without(&[]));
         for t in ["core", "inbox", "review", "comments", "tasks", "meetings"] {
             assert!(got.contains(&t.to_owned()), "{t} in {got:?}");
         }
@@ -243,11 +249,36 @@ mod tests {
         assert!(!got.iter().any(|t| t.ends_with("-write")), "{got:?}");
         assert!(!got.contains(&"campaigns-partners".to_owned()), "{got:?}");
         // Another project's switch does not matter.
-        assert!(toolsets(&p, Uuid::from_u128(2)).contains(&"crm".to_owned()));
+        let other = toolsets(&p, Uuid::from_u128(2), &Without(&[]));
+        assert!(other.contains(&"crm".to_owned()));
         let s: Vec<String> = scopes(&p, &got).iter().map(ToString::to_string).collect();
         assert!(s.contains(&"tasks:read".to_owned()) && s.contains(&"search:read".to_owned()));
         assert!(!s.iter().any(|s| s.ends_with(":write")), "{s:?}");
         assert!(!s.iter().any(|s| s.starts_with("internet")), "{s:?}");
+    }
+
+    /// The modules but these are on.
+    struct Without(&'static [&'static str]);
+
+    impl ModuleProbe for Without {
+        fn enabled(&self, module: &str) -> bool {
+            !self.0.contains(&module)
+        }
+    }
+
+    #[test]
+    fn a_plugin_that_is_not_there_is_in_no_grant() {
+        let project = Uuid::from_u128(1);
+        let got = toolsets(&person(), project, &Without(&["tasks", "crm"]));
+        for t in ["tasks", "crm"] {
+            assert!(!got.contains(&t.to_owned()), "{got:?}");
+        }
+        assert!(got.contains(&"threads".to_owned()), "{got:?}");
+        let s: Vec<String> = scopes(&person(), &got)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert!(!s.iter().any(|s| s.starts_with("tasks:")), "{s:?}");
     }
 
     #[test]

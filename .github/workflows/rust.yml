@@ -79,10 +79,25 @@ jobs:
           ls -la "target/nextest-archive-$LEG.tar.zst"
           du -sh target
           df -h /
+      # The build a release ships: the app and its programs without the feature `bundled-plugins`.
+      # app-3 builds the same packages, so the archive of the core build is made here, travels in
+      # this leg's artifact and runs in this leg's shards.
+      - name: Build the test archive of the core build
+        if: matrix.leg == 'app-3'
+        run: |
+          args=$(cargo metadata --no-deps --format-version 1 --locked | node dev/test-legs/legs.mjs core)
+          echo "cargo nextest archive $args"
+          # shellcheck disable=SC2086 # the arguments are split on purpose
+          cargo nextest archive $args --locked --archive-file target/nextest-archive-core.tar.zst
+          ls -la target/nextest-archive-core.tar.zst
+          du -sh target
+          df -h /
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nextest-archive-${{ matrix.leg }}
-          path: target/nextest-archive-${{ matrix.leg }}.tar.zst
+          path: |
+            target/nextest-archive-${{ matrix.leg }}.tar.zst
+            target/nextest-archive-core.tar.zst
           # The archive is already zstd-compressed.
           compression-level: 0
           retention-days: 1
@@ -301,6 +316,17 @@ jobs:
           cargo-nextest nextest run --archive-file "$RUNNER_TEMP/nextest/nextest-archive-$LEG.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite \
             --profile ci --partition "slice:${SHARD}/${OF}"
+      # After the tests above: the server and the worker of the core build take the place of the
+      # ones with every plugin. The databases of these tests hold the schemas of the core only.
+      - name: Tests of the core build
+        if: ${{ !cancelled() && matrix.leg == 'app-3' }}
+        env:
+          WRAPT_TEST_CORE_ONLY: "1"
+        run: |
+          mv target/nextest/ci/junit.xml target/nextest/ci/junit-all-plugins.xml || true
+          cargo-nextest nextest run --archive-file "$RUNNER_TEMP/nextest/nextest-archive-core.tar.zst" \
+            --workspace-remap "$GITHUB_WORKSPACE" --extract-to "$GITHUB_WORKSPACE" --extract-overwrite \
+            --profile ci --partition "slice:${SHARD}/${OF}"
       # Informative: the binaries the console and CLI tests expect next to the test binaries.
       - name: List the extracted binaries
         if: always()
@@ -309,7 +335,7 @@ jobs:
         if: always()
         with:
           name: junit-${{ matrix.leg }}-${{ matrix.shard }}
-          path: target/nextest/ci/junit.xml
+          path: target/nextest/ci/junit*.xml
           if-no-files-found: warn
           retention-days: 14
       - name: Disk usage

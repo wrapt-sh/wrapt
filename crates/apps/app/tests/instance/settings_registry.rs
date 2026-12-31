@@ -5,6 +5,7 @@
 use crate::support;
 
 use serde_json::json;
+use support::build::of_this_build;
 use support::{Adapter, WIDGETS, app_with, config};
 use wrapt_app::settings::{MAINTENANCE, Maintenance, RELEASE, ReleaseAnnouncement};
 use wrapt_app::{BuildError, Overrides, ProcessRole, build_with};
@@ -240,7 +241,7 @@ async fn the_module_gates_are_registered_and_the_full_registry_has_eight_keys() 
             .iter()
             .map(wrapt_settings::SettingSpec::key)
             .collect::<Vec<_>>(),
-        [
+        of_this_build(&[
             "ab.aa_policy",
             "ab.consent_option",
             "ab.defaults",
@@ -318,15 +319,15 @@ async fn the_module_gates_are_registered_and_the_full_registry_has_eight_keys() 
             "threads.opencode_enabled",
             "web.buying_signal_rules",
             "web.enabled"
-        ]
+        ])
     );
     let gate = registry
-        .get("tasks.enabled")
-        .expect("tasks adapter registers its key");
-    assert_eq!(gate.owner(), "tasks");
+        .get("loops.enabled")
+        .expect("the adapter of Loops registers its key");
+    assert_eq!(gate.owner(), "loops");
     assert_eq!(gate.kind(), SettingKind::Gate);
     assert!(!gate.admin_only());
-    assert_eq!(gate.description(), "Kill switch for the Tasks module");
+    assert_eq!(gate.description(), "Kill switch for the Loops module");
     assert_eq!(
         gate.default_json(),
         &json!({"all": true, "groups": [], "users": [], "percentage": 0})

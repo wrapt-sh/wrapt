@@ -17,6 +17,7 @@ use support::{APP_ORIGIN, raw, serve_tcp};
 use wrapt_app::http::{HttpOptions, Readiness};
 use wrapt_app::realtime::ServerRealtime;
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_task_created_over_rest_reaches_a_subscriber_with_the_idempotency_key() {
     let listen = free_addr();
@@ -156,7 +157,7 @@ async fn a_shutdown_drains_the_socket_with_1012_before_the_server_stops() {
             let mut ws = Ws::connect(listen, Some(APP_ORIGIN), Some(&cookie))
                 .await
                 .unwrap();
-            ws.hello(&[("s1", "collection:tasks")]).await;
+            ws.hello(&[("s1", "collection:loops")]).await;
             maintenance(&mut ws, false, None).await;
             token.cancel();
             // First the polite `reconnect`, then, when the grace has passed, the close `1012`.
@@ -176,6 +177,7 @@ async fn a_shutdown_drains_the_socket_with_1012_before_the_server_stops() {
     .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_file_attached_to_and_removed_from_a_task_reaches_the_subscriber_as_updates() {
     let garage = wrapt_files::testing::GarageStore::connect().await;

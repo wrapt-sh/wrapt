@@ -85,7 +85,7 @@ async fn the_sign_in_check_names_people_and_password_on_keeps_them_working() {
     assert!(estimate["database_bytes"].as_u64().unwrap() > 0);
     assert_eq!(
         estimate["buckets"].as_array().unwrap().len(),
-        11,
+        wrapt_app::relocation::storage::suffix::MOVED.len(),
         "{estimate}"
     );
     assert!(estimate["downtime_minutes"].as_u64().unwrap() >= 2);

@@ -79,6 +79,7 @@ fn taken(log: &Log) -> Vec<String> {
     std::mem::take(&mut *log.lock().unwrap())
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn apply_runs_in_the_explicit_order_and_remove_in_reverse() {
     let t = app_with(vec![]).await;
@@ -125,6 +126,7 @@ async fn apply_runs_in_the_explicit_order_and_remove_in_reverse() {
     assert!(report.iter().all(|m| m.removed >= 1 && m.kept == 1));
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_disabled_module_is_skipped_and_reported_never_failing() {
     let t = app_with(vec![]).await;
@@ -161,6 +163,7 @@ async fn a_disabled_module_is_skipped_and_reported_never_failing() {
     assert_eq!(status[1].tagged, 0);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_failing_module_is_reported_and_does_not_stop_the_others() {
     let t = app_with(vec![]).await;
@@ -412,6 +415,7 @@ async fn the_demo_dataset_reports_a_failing_module_as_an_error() {
 
 // ---- the real registrations (T3, T4) -------------------------------------------------------------
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_real_registrations_match_the_explicit_order() {
     let t = app_with(vec![]).await;
@@ -464,6 +468,7 @@ async fn demo_run(t: &TestApp) {
     seed::run(&t.app, Dataset::Demo).await.unwrap();
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_real_dataset_applies_twice_and_removes_cleanly() {
     let t = app_with(vec![]).await;
@@ -499,6 +504,7 @@ async fn the_real_dataset_applies_twice_and_removes_cleanly() {
     assert!(status.iter().all(|m| m.tagged == 0), "{status:?}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn applying_with_notes_and_meetings_disabled_skips_them_without_failing() {
     let t = app_with(vec![]).await;

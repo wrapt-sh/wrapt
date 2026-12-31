@@ -25,9 +25,9 @@ use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 trait Definition: Send + Sync + 'static {
     const KIND: &'static str;
 }
-struct Tasks;
-impl Definition for Tasks {
-    const KIND: &'static str = "tasks.workflow";
+struct Loops;
+impl Definition for Loops {
+    const KIND: &'static str = "loops.workflow";
 }
 struct PlatformCollision;
 impl Definition for PlatformCollision {
@@ -92,7 +92,7 @@ async fn workflow_factory_composes_platform_handles_runs_two_steps_and_passes_st
     let t = app_with(vec![Box::new(move |app| {
         app.workflow_with(move |platform| {
             factory_calls.fetch_add(1, Ordering::SeqCst);
-            WorkflowRegistration::new(Arc::new(Flow::<Tasks>::new(
+            WorkflowRegistration::new(Arc::new(Flow::<Loops>::new(
                 platform.clock.clone(),
                 step_calls,
             )))
@@ -100,7 +100,7 @@ async fn workflow_factory_composes_platform_handles_runs_two_steps_and_passes_st
     })])
     .await;
     assert_eq!(factories.load(Ordering::SeqCst), 1);
-    assert!(t.app.jobs.kind(Flow::<Tasks>::KIND).is_some());
+    assert!(t.app.jobs.kind(Flow::<Loops>::KIND).is_some());
     let cx = Ctx::system("workflow.composition", t.clock.clone());
     t.app
         .jobs
@@ -120,7 +120,7 @@ async fn workflow_factory_composes_platform_handles_runs_two_steps_and_passes_st
         .app
         .jobs
         .workflows()
-        .start::<Flow<Tasks>>(&mut tx, "T-42", &json!({}))
+        .start::<Flow<Loops>>(&mut tx, "L-42", &json!({}))
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -195,14 +195,14 @@ async fn workflow_and_job_kind_collision_names_both_registrants() {
     let text = failure(vec![
         Box::new(|app| {
             owner(app, true);
-            app.workflow(registration::<Tasks>());
+            app.workflow(registration::<Loops>());
         }),
         Box::new(|app| {
             owner(app, false);
             app.job_kind_with(|_| {
                 (
                     JobSpec {
-                        kind: Tasks::KIND,
+                        kind: Loops::KIND,
                         queue: "default",
                         max_attempts: 1,
                         timeout: Duration::from_secs(30),
@@ -215,7 +215,7 @@ async fn workflow_and_job_kind_collision_names_both_registrants() {
     ])
     .await;
     assert!(
-        text.contains(Tasks::KIND) && text.contains("`widgets`") && text.contains("`gadgets`"),
+        text.contains(Loops::KIND) && text.contains("`widgets`") && text.contains("`gadgets`"),
         "{text}"
     );
 }
@@ -225,16 +225,16 @@ async fn duplicate_workflows_name_both_registrants() {
     let text = failure(vec![
         Box::new(|app| {
             owner(app, true);
-            app.workflow_with(|_| registration::<Tasks>());
+            app.workflow_with(|_| registration::<Loops>());
         }),
         Box::new(|app| {
             owner(app, false);
-            app.workflow(registration::<Tasks>());
+            app.workflow(registration::<Loops>());
         }),
     ])
     .await;
     assert!(
-        text.contains(Tasks::KIND) && text.contains("`widgets`") && text.contains("`gadgets`"),
+        text.contains(Loops::KIND) && text.contains("`widgets`") && text.contains("`gadgets`"),
         "{text}"
     );
 }

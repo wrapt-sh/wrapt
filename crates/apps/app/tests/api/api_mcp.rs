@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use axum::http::{StatusCode, header};
 use serde_json::{Value, json};
+use support::build::of_this_build;
 use support::mcp::{self, audit_rows, call, list, ok_content, pat, tool_names};
 use support::{
     APP_ORIGIN, MAYA, TOM, TestApp, app_with, authenticate, body_json, body_text, http_app,
@@ -50,7 +51,7 @@ async fn a_pat_lists_the_core_internet_loops_mcp2_and_threads_tools() {
     let body = body_json(res).await;
     assert_eq!(
         tool_names(&body),
-        [
+        of_this_build(&[
             // The A/B tests module's tools (DT10 D19): five reads and three writes.
             "ab_get_experiment",
             "ab_get_flags",
@@ -187,7 +188,7 @@ async fn a_pat_lists_the_core_internet_loops_mcp2_and_threads_tools() {
             "web_visitor_journey",
             "wrapt_get",
             "wrapt_whoami",
-        ]
+        ])
     );
 }
 
@@ -382,12 +383,12 @@ fn gated_tool(started: Arc<Notify>, release: Arc<Notify>) -> ToolSpec {
         schemars::json_schema!({"type": "object", "additionalProperties": false})
     }
     ToolSpec {
-        name: "tasks.slow_read",
+        name: "threads.slow_read",
         title: "Slow read",
         description: "slow keywords first. A fictional tool that waits for the test.",
-        toolset: Toolset::Tasks,
+        toolset: Toolset::Threads,
         access: Access::Read,
-        scopes: &["tasks:read"],
+        scopes: &["threads:read"],
         data_classes: &[] as &[DataClass],
         external_channel: false,
         untrusted_output: false,
@@ -422,7 +423,7 @@ async fn a_tool_that_takes_twelve_seconds_completes_on_mcp() {
         async move {
             let res = send(
                 &app,
-                call(HOST, Some(&token), "tasks_slow_read", json!({})),
+                call(HOST, Some(&token), "threads_slow_read", json!({})),
                 None,
             )
             .await;

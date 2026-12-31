@@ -411,8 +411,7 @@ async fn a_run_grant_as_the_engine_issues_it_reports_its_own_run_and_nothing_els
             &maya,
             "loops_create",
             json!({"idempotency_key": "c1", "name": "Fictional run loop",
-                   "definition": {"template": "weekly_digest",
-                                  "inputs": {"space": "00000000-0000-7000-8000-000000000001"}}}),
+                   "definition": {"instructions": "Triage the open errors."}}),
         )
         .await
         .unwrap();

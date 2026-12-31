@@ -45,6 +45,7 @@ mod api_refs;
 mod api_search;
 mod api_settings;
 mod api_shell;
+#[cfg(feature = "bundled-plugins")]
 mod api_shell_realtime;
 mod api_system;
 #[cfg(feature = "bundled-plugins")]
