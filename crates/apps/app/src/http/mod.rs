@@ -414,9 +414,25 @@ pub fn sandbox_app(app: &App) -> Result<HttpApp, BuildError> {
 /// # Errors
 /// [`BuildError`] when a registration is inconsistent.
 pub fn sandbox_app_for(app: &App, listen: SocketAddr) -> Result<HttpApp, BuildError> {
+    sandbox_app_accepting(app, crate::mcp::sandbox_hosts(listen))
+}
+
+/// The sandbox application as the link to a paired machine serves it: every `Host` is accepted.
+/// The machine's guests call the address that the machine gives them (`10.209.255.1:8081`, or the
+/// service in a cluster), and no browser reaches a link, which is what the check of the listener
+/// is for.
+///
+/// # Errors
+/// [`BuildError`] when a registration is inconsistent.
+pub fn link_app(app: &App) -> Result<HttpApp, BuildError> {
+    sandbox_app_accepting(app, Vec::new())
+}
+
+/// The sandbox application whose `POST /mcp` accepts `hosts`, or every `Host` when it is empty.
+fn sandbox_app_accepting(app: &App, hosts: Vec<String>) -> Result<HttpApp, BuildError> {
     let platform = &app.platform;
     let mut router = Router::new().nest("/api/internal", internal_router(app));
-    if let Some(mcp) = mcp_router(app, crate::mcp::sandbox_hosts(listen)) {
+    if let Some(mcp) = mcp_router(app, hosts) {
         router = router.merge(mcp);
     }
     let mut config = platform.http.clone();

@@ -142,9 +142,9 @@ pub async fn start_link_hub(
         }
     };
     let console = deps.pairing.settings().link_console_addr().to_owned();
-    // `Control` and `ThreadCore` are served in-process with the sandbox listener's own
-    // application (RS2 D3); without it the link stays off, never a raw pipe.
-    let http_app = match crate::http::sandbox_app_for(app, sandbox) {
+    // `Control` and `ThreadCore` are served in-process with the sandbox listener's application
+    // (RS2 D3), which takes any `Host` here; without it the link stays off, never a raw pipe.
+    let http_app = match crate::http::link_app(app) {
         Ok(http_app) => http_app,
         Err(error) => {
             tracing::error!(%error, "the link to paired runners is off: the sandbox application did not build");
