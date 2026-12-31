@@ -10,7 +10,6 @@ use async_trait::async_trait;
 use axum::extract::State;
 use axum::routing::post;
 use axum::{Json, Router};
-use serde_json::json;
 use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::id::CorrelationId;
