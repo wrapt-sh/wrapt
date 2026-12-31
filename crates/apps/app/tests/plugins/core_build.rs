@@ -38,6 +38,9 @@ const SCHEMAS: &[&str] = &[
     "settings",
     "shell",
     "threads",
+    // The database functions for plugins, and the tables behind them.
+    "wrapt_api_v1",
+    "wrapt_foundation_v1",
 ];
 
 /// The schemas and the roles of `db`: the schemas nobody but us makes, and the roles that hold a
@@ -80,6 +83,8 @@ async fn a_fresh_database_holds_the_schemas_and_roles_of_the_core_only() {
     let roles = granted_roles(&fresh).await;
     let mut expected: BTreeSet<String> = SCHEMAS.iter().map(|s| format!("harness_{s}")).collect();
     expected.insert("harness_migrator".to_owned());
+    // The two groups that may call the database functions: plugins, and Wrapt's own services.
+    expected.extend(["wrapt_api_user", "wrapt_foundation"].map(str::to_owned));
     assert_eq!(roles, expected);
 
     // The database of the other tests of this build is the same one, and the fixture modules.
