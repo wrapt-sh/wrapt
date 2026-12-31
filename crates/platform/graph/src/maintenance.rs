@@ -186,7 +186,7 @@ impl Graph {
     /// schema", ADR-0112 "Rollout gate"). A retired module (Samples) left its `graph.entity`
     /// rows behind and no backfill job of any live module will ever stamp them, so the gate would
     /// wait for them forever. A module is retired when the registry of this process no longer
-    /// holds it; workspace-level modules ([`WORKSPACE_LEVEL_MODULES`](crate::sql::WORKSPACE_LEVEL_MODULES))
+    /// holds it and no installed plugin brings it; workspace-level modules ([`WORKSPACE_LEVEL_MODULES`](crate::sql::WORKSPACE_LEVEL_MODULES))
     /// keep their null project. Rows are updated in batches of [`BACKFILL_BATCH`], each in its own
     /// short transaction, so a stopped run is resumed by calling it again. Only `project_id` is
     /// written, rows already set are never rewritten, and a second run updates nothing. Returns the number of rows updated.
@@ -203,6 +203,7 @@ impl Graph {
             .registry()
             .modules()
             .iter()
+            .chain(self.registry().plugins())
             .map(|m| m.module.to_owned())
             .collect();
         keep.extend(

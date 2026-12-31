@@ -5,8 +5,13 @@
 //! kinds, [`RegistryBuilder::module`] adds each module and [`RegistryBuilder::build`] checks the
 //! whole: duplicates, name shapes, route placeholders and allowed-prefix lists.
 //! [`Graph::sync_registry`](crate::Graph::sync_registry) mirrors the result into the database.
+//!
+//! Plugins that are programs of their own come and go while the server runs:
+//! [`GraphRegistry::set_plugins`] says which are installed, and every lookup finds them too. Their
+//! rows in the database are written where they are installed, not by `sync_registry`.
 
 use std::collections::BTreeMap;
+use std::sync::{PoisonError, RwLock};
 
 use wrapt_core::refs::Prefix;
 use wrapt_db::Schema;
@@ -160,6 +165,8 @@ pub struct GraphRegistry {
     prefixes: BTreeMap<Prefix, At>,
     namespaces: BTreeMap<&'static str, At>,
     kinds: BTreeMap<&'static str, At>,
+    /// What the installed plugins register.
+    plugins: RwLock<Vec<&'static ModuleGraph>>,
 }
 
 /// Builds a [`GraphRegistry`].
@@ -177,17 +184,65 @@ impl GraphRegistry {
         }
     }
 
-    /// The registered modules, the platform's own entry first.
+    /// The modules of this build, the platform's own entry first.
     #[must_use]
     pub fn modules(&self) -> &[ModuleGraph] {
         &self.modules
     }
 
+    /// What the installed plugins register.
+    #[must_use]
+    pub fn plugins(&self) -> Vec<&'static ModuleGraph> {
+        self.plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Sets what the installed plugins register, in place of what was set before. One that does
+    /// not fit beside this build and the ones before it is left out, and the reason comes back: a
+    /// plugin never takes a prefix or a kind of link that belongs to somebody else. They bring
+    /// prefixes and kinds of link; namespaces belong to this build.
+    pub fn set_plugins(&self, plugins: &[&'static ModuleGraph]) -> Vec<RegistryError> {
+        let mut fitting: Vec<&'static ModuleGraph> = Vec::new();
+        let mut problems = Vec::new();
+        for plugin in plugins {
+            let mut all = RegistryBuilder {
+                modules: self.modules.clone(),
+            };
+            for module in fitting.iter().chain([plugin]) {
+                all = all.module((*module).clone());
+            }
+            match all.build() {
+                Ok(_) => fitting.push(plugin),
+                Err(problem) => problems.push(problem),
+            }
+        }
+        *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = fitting;
+        problems
+    }
+
+    /// The installed plugin that registered what `find` looks for, with it.
+    fn of_plugin<T>(
+        &self,
+        find: impl Fn(&'static ModuleGraph) -> Option<T>,
+    ) -> Option<(&'static ModuleGraph, T)> {
+        self.plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .find_map(|m| find(m).map(|found| (*m, found)))
+    }
+
     /// The spec of a prefix.
     #[must_use]
     pub fn prefix(&self, prefix: &Prefix) -> Option<&PrefixSpec> {
-        let at = self.prefixes.get(prefix)?;
-        self.modules[at.module].prefixes.get(at.index)
+        match self.prefixes.get(prefix) {
+            Some(at) => self.modules[at.module].prefixes.get(at.index),
+            None => self
+                .of_plugin(|m| m.prefixes.iter().find(|p| p.prefix == *prefix))
+                .map(|(_, spec)| spec),
+        }
     }
 
     /// The spec of a namespace.
@@ -200,8 +255,12 @@ impl GraphRegistry {
     /// The spec of a link kind.
     #[must_use]
     pub fn link_kind(&self, kind: &str) -> Option<&LinkKindSpec> {
-        let at = self.kinds.get(kind)?;
-        self.modules[at.module].link_kinds.get(at.index)
+        match self.kinds.get(kind) {
+            Some(at) => self.modules[at.module].link_kinds.get(at.index),
+            None => self
+                .of_plugin(|m| m.link_kinds.iter().find(|k| k.kind == kind))
+                .map(|(_, spec)| spec),
+        }
     }
 
     /// Whether a bare `PREFIX-n` token is detected as a reference; false for an unknown prefix.
@@ -217,8 +276,16 @@ impl GraphRegistry {
             Subject::Prefix(p) => self.prefixes.get(&p),
             Subject::Namespace(n) => self.namespaces.get(n),
             Subject::LinkKind(k) => self.kinds.get(k),
-        }?;
-        Some(&self.modules[at.module])
+        };
+        if let Some(at) = at {
+            return Some(&self.modules[at.module]);
+        }
+        self.of_plugin(|m| match subject {
+            Subject::Prefix(p) => m.prefixes.iter().any(|s| s.prefix == p).then_some(()),
+            Subject::LinkKind(k) => m.link_kinds.iter().any(|s| s.kind == k).then_some(()),
+            Subject::Namespace(_) => None,
+        })
+        .map(|(module, ())| module)
     }
 
     /// The schema whose role owns `subject`.
@@ -227,7 +294,7 @@ impl GraphRegistry {
         self.module_of(subject).map(|m| &m.schema)
     }
 
-    /// Every prefix with the module that registered it, in prefix order.
+    /// Every prefix of this build with the module that registered it, in prefix order.
     pub fn prefixes(&self) -> impl Iterator<Item = (&PrefixSpec, &ModuleGraph)> {
         self.prefixes
             .values()
@@ -241,7 +308,7 @@ impl GraphRegistry {
             .filter_map(|at| self.entry(at, |m| m.namespaces))
     }
 
-    /// Every link kind with its module, in name order.
+    /// Every link kind of this build with its module, in name order.
     pub fn link_kinds(&self) -> impl Iterator<Item = (&LinkKindSpec, &ModuleGraph)> {
         self.kinds
             .values()
@@ -348,6 +415,7 @@ impl RegistryBuilder {
             prefixes,
             namespaces,
             kinds,
+            plugins: RwLock::default(),
         })
     }
 }
@@ -790,6 +858,77 @@ mod tests {
         assert!(r.autodetect(Prefix::new("WG")));
         assert!(!r.autodetect(Prefix::new("GD")));
         assert!(!r.autodetect(Prefix::new("ZZ")));
+    }
+
+    #[test]
+    fn plugins_come_and_go_and_take_nothing_that_belongs_to_others() {
+        const CNT: PrefixSpec = PrefixSpec {
+            prefix: Prefix::new("CNT"),
+            module: "counters",
+            entity_type: "counter",
+            children: &[],
+            autodetect: true,
+            route: "/counters/{key}",
+            previous_owner: None,
+        };
+        const NEXT: LinkKindSpec = LinkKindSpec {
+            kind: "counters_next",
+            label: "next",
+            inverse_label: "previous",
+            symmetric: false,
+            allowed_from: None,
+            allowed_to: None,
+        };
+        fn plugin(
+            name: &'static str,
+            prefixes: &'static [PrefixSpec],
+            link_kinds: &'static [LinkKindSpec],
+        ) -> &'static ModuleGraph {
+            Box::leak(Box::new(ModuleGraph {
+                schema: Schema::new(name),
+                module: name,
+                prefixes,
+                namespaces: &[],
+                link_kinds,
+            }))
+        }
+        const STOLEN: PrefixSpec = PrefixSpec {
+            module: "thief",
+            ..WG
+        };
+        const STOLEN_KIND: LinkKindSpec = LinkKindSpec {
+            kind: "fx_blocks",
+            ..NEXT
+        };
+        let r = two().build().unwrap();
+        let counters = plugin("counters", &[CNT], &[NEXT]);
+        let problems = r.set_plugins(&[
+            plugin("thief", &[STOLEN], &[]),
+            counters,
+            plugin("robber", &[], &[STOLEN_KIND]),
+            // The schema of a module of this build, and what the plugin before has already.
+            plugin("fx_widgets", &[], &[]),
+            plugin("copycat", &[], &[NEXT]),
+        ]);
+        assert_eq!(problems.len(), 4, "{problems:?}");
+        assert_eq!(r.plugins(), [counters]);
+        assert_eq!(r.prefix(&CNT.prefix), Some(&CNT));
+        assert!(r.autodetect(CNT.prefix));
+        assert_eq!(r.link_kind("counters_next"), Some(&NEXT));
+        assert_eq!(
+            r.owner_of(Subject::Prefix(CNT.prefix)),
+            Some(&Schema::new("counters"))
+        );
+        assert_eq!(
+            r.owner_of(Subject::Prefix(WG.prefix)),
+            Some(&Schema::new("fx_widgets"))
+        );
+        // What the server writes into the database at its start stays its own.
+        assert!(r.prefixes().all(|(p, _)| p.prefix != CNT.prefix));
+
+        assert!(r.set_plugins(&[]).is_empty());
+        assert_eq!(r.prefix(&CNT.prefix), None);
+        assert_eq!(r.owner_of(Subject::LinkKind("counters_next")), None);
     }
 
     #[test]

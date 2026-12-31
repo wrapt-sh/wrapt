@@ -127,13 +127,8 @@ impl FeedItem {
                 .version
                 .and_then(|v| u64::try_from(v.get()).ok()),
             fields: field_names(&event.payload),
-            collection: registry
-                .collection_of(&event.subject.reference)
-                .map(Arc::from),
-            other_collection: other_ref
-                .as_ref()
-                .and_then(|r| registry.collection_of(r))
-                .map(Arc::from),
+            collection: registry.collection_of(&event.subject.reference),
+            other_collection: other_ref.as_ref().and_then(|r| registry.collection_of(r)),
             other_ref,
             actor: WireActor::from(&event.actor),
             occurred_at: event.occurred_at,
