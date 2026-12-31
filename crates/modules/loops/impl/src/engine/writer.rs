@@ -203,7 +203,7 @@ impl RunWriter<'_, '_> {
         });
         task.idempotency_key = Some(spec.key.clone());
         let Some(tasks) = self.cx.deps.tasks.get() else {
-            return Err(RunError::module_unavailable("tasks", "Tasks"));
+            return Err(self.cx.deps.module_unavailable("tasks", "Tasks"));
         };
         let agent = self.cx.agent_cx().await?;
         let answer = tasks.create(&agent, task).await;
@@ -393,7 +393,7 @@ impl RunWriter<'_, '_> {
         }
         note.idempotency_key = Some(spec.key.clone());
         let Some(notes) = self.cx.deps.notes.get() else {
-            return Err(RunError::module_unavailable("notes", "Notes"));
+            return Err(self.cx.deps.module_unavailable("notes", "Notes"));
         };
         let agent = self.cx.agent_cx().await?;
         let answer = notes.create(&agent, note).await;

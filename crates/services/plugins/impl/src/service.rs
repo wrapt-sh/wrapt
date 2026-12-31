@@ -280,7 +280,7 @@ impl Plugins {
     /// Fails with `NotFound` unless a plugin with this id is installed (any state).
     async fn require_plugin(&self, cx: &Ctx, id: &str) -> Result<(), PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
         if rows.iter().any(|r| r.id == id) {
             Ok(())
@@ -307,6 +307,20 @@ impl Plugins {
         Tx::begin(&self.deps.db, SCHEMA, cx)
             .await
             .map_err(|e| db(&e))
+    }
+
+    /// Every installed plugin, by id (`lock`: `FOR UPDATE`): the rows of the registry without the
+    /// first-party plugins that this build does not contain.
+    pub(crate) async fn rows(
+        &self,
+        tx: &mut Tx,
+        lock: bool,
+    ) -> Result<Vec<PluginRow>, sqlx::Error> {
+        let mut rows = repo::all(tx, lock).await?;
+        rows.retain(|r| {
+            r.marketplace_id != crate::install::FIRST_PARTY || !self.deps.catalog.is_absent(&r.id)
+        });
+        Ok(rows)
     }
 
     /// The catalog with the stored manifests of installed marketplace plugins (D14), read in the
@@ -344,7 +358,7 @@ impl Plugins {
     /// A database failure.
     pub async fn installed(&self, cx: &Ctx) -> Result<Vec<InstalledPlugin>, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let mut manifests: std::collections::HashMap<String, serde_json::Value> =
             repo::installed_manifests(&mut tx)
                 .await
@@ -419,7 +433,7 @@ impl Plugins {
         // catalog are read after the lock, so a concurrent install that committed first is seen
         // (READ COMMITTED takes a new snapshot per statement).
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)
@@ -710,7 +724,7 @@ impl PluginsService for Plugins {
     async fn list(&self, cx: &Ctx) -> Result<Vec<PluginView>, PluginsError> {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
         Ok(rows.iter().map(|r| Self::view(&catalog, r)).collect())
@@ -783,7 +797,7 @@ impl PluginsService for Plugins {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)
@@ -876,7 +890,7 @@ impl PluginsService for Plugins {
     async fn purge_preview(&self, cx: &Ctx, id: &str) -> Result<PurgePreview, PluginsError> {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         if !rows.iter().any(|r| r.id == id) {
             return Err(PluginsError::NotFound);
         }
@@ -906,7 +920,7 @@ impl PluginsService for Plugins {
     async fn availability(&self, cx: &Ctx) -> Result<Vec<PluginAvailability>, PluginsError> {
         gate_self(cx)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             // Panels come from the installed manifest of an enabled service plugin only.
@@ -967,7 +981,7 @@ impl PluginsService for Plugins {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        let rows = repo::all(&mut tx, true).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)

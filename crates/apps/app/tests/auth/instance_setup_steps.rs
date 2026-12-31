@@ -475,6 +475,7 @@ async fn enabled_plugins(t: &TestApp, admin_cx: &wrapt_core::Ctx) -> BTreeSet<St
         .collect()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_personal_preset_leaves_core_tasks_notes_and_boards_and_a_second_application_changes_nothing()
  {
@@ -563,6 +564,7 @@ async fn the_personal_preset_leaves_core_tasks_notes_and_boards_and_a_second_app
     assert_eq!(view["preset"], "personal");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_local_preset_enables_tasks_notes_and_boards_marks_itself_applied_and_a_second_application_changes_nothing()
  {
@@ -631,6 +633,7 @@ async fn the_local_preset_enables_tasks_notes_and_boards_marks_itself_applied_an
 
 // ------------------------------------------------------------------ B4(d): minimal configuration
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_minimal_configuration_instance_completes_setup_and_tasks_and_notes_work() {
     // Every optional plugin is installed; no mail, no runner, no provider is configured.

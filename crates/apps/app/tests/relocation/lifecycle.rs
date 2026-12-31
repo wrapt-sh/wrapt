@@ -8,10 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use serde_json::json;
 use uuid::Uuid;
 
-use crate::mv::{pg_bin, seat_key, seat_row, task};
+use crate::mv::{ROWS, pg_bin, row, row_body, seat_key, seat_row};
 use crate::rig::Rig;
 
 const MOVE_BUCKET: &str = "hns-test-move";
@@ -21,10 +20,7 @@ async fn assert_open_again(rig: &Rig, attempt: Uuid) {
     assert_eq!(rig.w.mode().await, "normal");
     assert_eq!(rig.w.attempt_state(attempt).await, "cancelled");
     let (status, body) = rig
-        .post(
-            "/api/v1/tasks",
-            Some(json!({"title": "written after the cancel"})),
-        )
+        .post(ROWS, Some(row_body("written after the cancel")))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let parts = rig
@@ -130,7 +126,7 @@ async fn a_failed_move_can_be_cancelled_and_offers_retry_and_cancel_with_its_rea
 async fn a_ready_move_can_be_cancelled_and_the_target_is_released() {
     let Some(bin) = pg_bin() else { return };
     let rig = Rig::new(&bin).await;
-    task(&rig.w, "Written before the move").await;
+    row(&rig.w, "Written before the move").await;
     rig.tom_needs_a_link().await;
     let ready = rig.ready().await;
     assert_eq!(ready["attempt"]["state"], "ready");

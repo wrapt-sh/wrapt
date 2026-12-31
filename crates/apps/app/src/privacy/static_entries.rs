@@ -62,6 +62,7 @@ pub(crate) fn register(app: &mut AppBuilder) {
             ))
             .no_handler("vendor settings")
     });
+    #[cfg(feature = "bundled-plugins")]
     app.privacy_with(|_| {
         PrivacyEntry::new("web")
             .not_personal(&[
@@ -82,6 +83,7 @@ pub(crate) fn register(app: &mut AppBuilder) {
             .maintenance_jobs(&[wrapt_web::retention_logs::KIND])
             .no_handler("configuration and job state only; company ids and domains, actor ids")
     });
+    #[cfg(feature = "bundled-plugins")]
     app.privacy_with(|_| {
         PrivacyEntry::new("product")
             .not_personal(&[

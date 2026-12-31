@@ -15,6 +15,7 @@ use crate::{AppBuilder, Platform};
 
 pub(crate) mod creation;
 pub mod openers;
+pub(crate) mod purge;
 pub mod resolve;
 pub mod seam;
 pub(crate) mod sources;

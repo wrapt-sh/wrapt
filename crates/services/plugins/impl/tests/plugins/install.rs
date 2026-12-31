@@ -982,6 +982,25 @@ async fn a_first_party_plugin_is_managed_by_the_platform() {
     );
 }
 
+/// The id of a plugin of ours stays ours on a server built without the plugin: a marketplace
+/// cannot take it over.
+#[tokio::test]
+async fn the_id_of_a_first_party_plugin_that_is_not_in_the_build_is_refused() {
+    let mut w = world().await;
+    let absent = ["acme-theme".to_owned(), "notes".to_owned()];
+    w.catalog = w.catalog.clone().with_absent(absent);
+    w.plugins = w.rebuilt();
+    let fx = Fixture::new();
+    let theme = fx.release(Release::content("acme-theme", "1.0.0"));
+    let notes = fx.release(Release::content("notes", "1.1.0"));
+    signed_market(&w, &[&[&theme], &[&notes]], &fx).await;
+    // `notes` has a row in every database, `acme-theme` has none.
+    for id in ["acme-theme", "notes"] {
+        let e = plan(&w, id, None).await.unwrap_err();
+        assert_eq!(code(&e), "first_party_managed", "{id}");
+    }
+}
+
 /// CM6a D11: a first-party `connector` with `plugin.opt_in` is not installed by default and an
 /// admin installs it from the build: the row is recorded `enabled`, no code is fetched, a repeat
 /// is `plugin_id_taken`, a member is refused, and every other first-party plugin (and an unknown

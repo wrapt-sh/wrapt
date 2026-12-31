@@ -70,6 +70,31 @@ async fn unknown_and_hidden_tools_give_the_same_error() {
     assert!(r.iter().all(|r| r.outcome == AuditOutcome::Denied));
 }
 
+/// The tool of a plugin that is not on the server is no unknown tool: the answer says which
+/// plugin is missing, as the REST API does. Whoever calls it learns nothing about data.
+#[tokio::test]
+async fn a_tool_of_a_plugin_that_is_not_installed_says_so() {
+    fn notes(name: &str) -> Option<String> {
+        name.starts_with("notes_")
+            .then(|| "The plugin Notes is not installed on this server".to_owned())
+    }
+    let gw = gateway_without(vec![fixture_read()], both(pat(&["tasks:read"])), notes);
+    let (status, body) = call_tool(&gw.server.app, PAT_TOKEN, "notes_get", json!({})).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["result"]["isError"], true, "{body}");
+    let error = &body["result"]["structuredContent"];
+    assert_eq!(error["code"], "not_found");
+    assert_eq!(error["module_code"], "plugin_unavailable");
+    assert_eq!(
+        error["message"],
+        "The plugin Notes is not installed on this server"
+    );
+    assert_eq!(gw.audit.records()[0].outcome, AuditOutcome::Denied);
+
+    let (_, other) = call_tool(&gw.server.app, PAT_TOKEN, "tasks_nosuch", json!({})).await;
+    assert_eq!(other["error"]["message"], "unknown tool");
+}
+
 #[tokio::test]
 async fn a_toolset_not_granted_to_the_agent_is_hidden_too() {
     let who = agent(&["notes"], &["tasks:read"]);

@@ -104,6 +104,31 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.notes.set(build(app));
 }
 
+/// What Notes adds to the shell: the kinds of the agent edits it holds back for review, its Inbox
+/// types, who may comment on a page (role at least commenter, plan D20), and the shell's proposal
+/// gate and comments, which its edits and tools go through.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let notes = late.notes.get();
+    parts.proposals([wrapt_notes::edit_handler(notes.handler.clone())]);
+    parts.proposals(wrapt_notes::write_handlers(notes.handler.clone()));
+    parts.inbox(
+        wrapt_notes_api::MODULE,
+        wrapt_notes::inbox_types(),
+        wrapt_notes::inbox_describers(),
+    );
+    parts.comments(
+        wrapt_notes_api::MODULE,
+        wrapt_notes_api::PREFIX,
+        wrapt_notes::comment_policy(notes.handle.clone()),
+    );
+    parts.bind(move |_, shell| {
+        notes.tools.set_comments(shell.comments());
+        notes
+            .gate
+            .set(Arc::new(wrapt_notes::ProposalGate(shell.proposals())));
+    });
+}
+
 /// Feeds the module's registration items to the builder.
 fn build(app: &mut AppBuilder) -> NotesLate {
     app.module(wrapt_notes_api::MODULE, wrapt_notes::SCHEMA)

@@ -82,18 +82,53 @@ async fn object_content_types_survive_the_move_for_a_single_put_and_a_multipart_
 
 // ------------------------------------------------------------------ a moved file, the cleanup
 
-/// A file row of a task, with its bytes in the store; returns the file id and its key.
-async fn seed_task_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
-    let task_title = "Plan the move";
-    crate::mv::task(&rig.w, task_title).await;
-    let (task, task_key): (Uuid, String) =
+/// A loop through the real route.
+async fn draft_loop(rig: &Rig, name: &str, instructions: &str) {
+    let maya = rig.maya_again().await;
+    let (status, body) = rig
+        .call_as(
+            &maya,
+            "POST",
+            "/api/v1/loops",
+            Some(json!({"name": name, "definition": {"instructions": instructions}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+/// What owns the file of these tests: a task, or a loop on a build without our plugins. A loop
+/// takes no files, so nobody may download from it.
+async fn file_owner(rig: &Rig) -> (Uuid, String, String) {
+    let name = "Plan the move";
+    if cfg!(not(feature = "bundled-plugins")) {
+        draft_loop(rig, name, "Collect the reports.").await;
+        let (id, key): (Uuid, String) =
+            sqlx::query_as("SELECT id, 'L-' || number::text FROM loops.loop WHERE name = $1")
+                .bind(name)
+                .fetch_one(rig.w.t.test.admin())
+                .await
+                .unwrap();
+        return (id, key, format!("loops/loop/{id}/"));
+    }
+    let maya = rig.maya_again().await;
+    let (status, body) = rig
+        .call_as(&maya, "POST", "/api/v1/tasks", Some(json!({"title": name})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (id, key): (Uuid, String) =
         sqlx::query_as("SELECT id, 'T-' || number::text FROM tasks.task WHERE title = $1")
-            .bind(task_title)
+            .bind(name)
             .fetch_one(rig.w.t.test.admin())
             .await
             .unwrap();
+    (id, key, format!("tasks/task/{id}/"))
+}
+
+/// A file row, with its bytes in the store; returns the file id and its key.
+async fn seed_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
+    let (owner, owner_key, prefix) = file_owner(rig).await;
     let file = Uuid::now_v7();
-    let key = format!("tasks/task/{task}/{file}/v1");
+    let key = format!("{prefix}{file}/v1");
     rig.w
         .t
         .app
@@ -112,9 +147,9 @@ async fn seed_task_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
     .bind(file)
     .bind(FILES)
     .bind(&key)
-    .bind(task_key)
-    .bind(task)
-    .bind(format!("tasks/task/{task}/"))
+    .bind(owner_key)
+    .bind(owner)
+    .bind(prefix)
     .bind(i64::try_from(bytes.len()).unwrap())
     .bind(MAYA.as_uuid())
     .execute(rig.w.t.test.admin())
@@ -149,7 +184,7 @@ async fn a_moved_file_downloads_on_the_target_and_the_files_cleanup_runs_there()
     let Some(bin) = pg_bin() else { return };
     let rig = Rig::new(&bin).await;
     let bytes: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
-    let (file, key) = seed_task_file(&rig, &bytes).await;
+    let (file, key) = seed_file(&rig, &bytes).await;
     // An abandoned upload's key waits in the cleanup ledger, due long ago.
     let orphan = "orphan/abandoned.bin";
     rig.w
@@ -180,23 +215,26 @@ async fn a_moved_file_downloads_on_the_target_and_the_files_cleanup_runs_there()
     rig.switch(true).await;
     wait_serving(&rig).await;
 
-    // Download through the files service's route on the target: a redirect to the store with the
-    // row's content type, and the bytes the target holds are the file's.
-    let http = rig.dst.wire.0.lock().unwrap().clone();
-    let maya = crate::fx::browser(&rig.dst.t, &http, MAYA).await;
-    let response = send(
-        &http,
-        maya.req("GET", &format!("/api/v1/files/{file}/content"), None),
-        Some("203.0.113.5"),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::FOUND);
-    let location = response.headers()["location"].to_str().unwrap().to_owned();
-    assert!(location.contains(&key), "{location}");
-    assert!(
-        location.contains("response-content-type=application/pdf"),
-        "{location}"
-    );
+    if cfg!(feature = "bundled-plugins") {
+        // Download through the files service's route on the target: a redirect to the store with
+        // the row's content type.
+        let http = rig.dst.wire.0.lock().unwrap().clone();
+        let maya = crate::fx::browser(&rig.dst.t, &http, MAYA).await;
+        let response = send(
+            &http,
+            maya.req("GET", &format!("/api/v1/files/{file}/content"), None),
+            Some("203.0.113.5"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        let location = response.headers()["location"].to_str().unwrap().to_owned();
+        assert!(location.contains(&key), "{location}");
+        assert!(
+            location.contains("response-content-type=application/pdf"),
+            "{location}"
+        );
+    }
+    // The bytes the target holds are the file's.
     let held = rig
         .dst
         .store
@@ -374,25 +412,14 @@ async fn restore_from_an_earlier_backup(rig: &Rig) {
         .execute(rig.w.t.test.admin())
         .await
         .unwrap();
-    let maya = rig.maya_again().await;
-    let (status, body) = rig
-        .call_as(
-            &maya,
-            "POST",
-            "/api/v1/tasks",
-            Some(json!({
-                "title": "Renewal call",
-                "description_md": format!("Write to {JUNO_EMAIL}; {JUNO_NAME} is the buyer."),
-            })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let text = format!("Write to {JUNO_EMAIL}; {JUNO_NAME} is the buyer.");
+    draft_loop(rig, "Renewal call", &text).await;
 }
 
 async fn names_juno(pool: &sqlx::PgPool) -> i64 {
     sqlx::query_scalar(
-        "SELECT count(*) FROM tasks.task WHERE description_md LIKE '%' || $1 || '%' \
-         OR description_md LIKE '%' || $2 || '%'",
+        "SELECT count(*) FROM loops.loop_version WHERE instructions LIKE '%' || $1 || '%' \
+         OR instructions LIKE '%' || $2 || '%'",
     )
     .bind(JUNO_EMAIL)
     .bind(JUNO_NAME)
@@ -433,7 +460,7 @@ async fn an_erasure_the_bundle_does_not_show_as_completed_is_re_applied_before_t
     assert_eq!(names_juno(rig.w.t.test.admin()).await, 1);
     // Another person's text is untouched.
     let kept: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM tasks.task WHERE title = 'Renewal call'")
+        sqlx::query_scalar("SELECT count(*) FROM loops.loop WHERE name = 'Renewal call'")
             .fetch_one(rig.dst.t.test.admin())
             .await
             .unwrap();
@@ -461,7 +488,7 @@ async fn an_erasure_left_unfinished_by_file_bytes_is_finished_by_the_restricted_
     // The backup also holds a file whose owner entity is erased and whose bytes are still in the
     // store: the replay's files task purges it, and its bytes wait in the cleanup ledger for
     // `files.sweep`.
-    let (file, key) = seed_task_file(&rig, b"bytes of an erased owner").await;
+    let (file, key) = seed_file(&rig, b"bytes of an erased owner").await;
     sqlx::query(
         "UPDATE graph.entity SET state = 'erased', title = '' \
          WHERE id = (SELECT owner_id FROM files.object WHERE id = $1)",
@@ -594,16 +621,7 @@ async fn reopen_with_the_target_never_served_replays_an_erasure_the_database_doe
     // She is erased again before the source serves.
     assert_eq!(names_juno(rig.w.t.test.admin()).await, 0);
     assert_eq!(rig.w.mode().await, "normal");
-    let maya = rig.maya_again().await;
-    let (status, body) = rig
-        .call_as(
-            &maya,
-            "POST",
-            "/api/v1/tasks",
-            Some(json!({"title": "back home"})),
-        )
-        .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    draft_loop(&rig, "back home", "Say hello.").await;
 }
 
 #[tokio::test]
@@ -617,7 +635,7 @@ async fn reopen_does_not_return_to_normal_until_an_erasure_left_unfinished_by_fi
     restore_from_an_earlier_backup(&rig).await;
     // The backup also holds a file of an erased owner, an upload whose URL is valid for another
     // hour: its erasure waits for the bytes to be confirmed gone.
-    let (file, key) = seed_task_file(&rig, b"bytes of an erased owner").await;
+    let (file, key) = seed_file(&rig, b"bytes of an erased owner").await;
     sqlx::query(
         "UPDATE graph.entity SET state = 'erased', title = '' \
          WHERE id = (SELECT owner_id FROM files.object WHERE id = $1)",

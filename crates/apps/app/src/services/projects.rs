@@ -36,17 +36,27 @@ use crate::{AppBuilder, Platform};
 /// ADR-0112 Appendix A) and the `mail` service is workspace-level, so no module ever reports a
 /// `mail` adoption and listing it here made `:activateIsolation` unanswerable.
 pub const SWITCHABLE: &[&str] = &[
+    #[cfg(feature = "bundled-plugins")]
     "tasks",
+    #[cfg(feature = "bundled-plugins")]
     "notes",
+    #[cfg(feature = "bundled-plugins")]
     "meetings",
     "threads",
     "loops",
+    #[cfg(feature = "bundled-plugins")]
     "boards",
+    #[cfg(feature = "bundled-plugins")]
     "campaigns",
+    #[cfg(feature = "bundled-plugins")]
     "web",
+    #[cfg(feature = "bundled-plugins")]
     "product",
+    #[cfg(feature = "bundled-plugins")]
     "revenue",
+    #[cfg(feature = "bundled-plugins")]
     "ab",
+    #[cfg(feature = "bundled-plugins")]
     "crm",
 ];
 
@@ -55,11 +65,24 @@ pub const SWITCHABLE: &[&str] = &[
 /// which follows the CRM (`outreach`), and the Directory, a foundation with no per-project switch
 /// (ADR-0126 section 1). The `mail` service is workspace-level and registers no module. A
 /// registered module in neither list fails the build's test.
-pub const NON_SWITCHABLE: &[&str] = &["shell", "analytics", "outreach", "directory"];
+pub const NON_SWITCHABLE: &[&str] = &[
+    "shell",
+    #[cfg(feature = "bundled-plugins")]
+    "analytics",
+    #[cfg(feature = "bundled-plugins")]
+    "outreach",
+    #[cfg(feature = "bundled-plugins")]
+    "directory",
+];
 
 /// The registered modules that store amounts and must register a currency guard before the
 /// currency of a project can change (ADR-0112 "Currency"; PJ6 registers the guards).
-const AMOUNT_MODULES: &[&str] = &["campaigns", "crm"];
+const AMOUNT_MODULES: &[&str] = &[
+    #[cfg(feature = "bundled-plugins")]
+    "campaigns",
+    #[cfg(feature = "bundled-plugins")]
+    "crm",
+];
 
 /// What the registrations collect for the registry.
 #[derive(Default)]
@@ -130,6 +153,7 @@ pub(crate) fn build(
     let Registration { adoptions, cache } = registration;
     let clock_for_readiness = clock.clone();
     let clock_for_roles = clock.clone();
+    #[cfg(feature = "bundled-plugins")]
     let clock_for_guards = clock.clone();
     cache.bind(Arc::new(identity.clone()));
     let projects = Projects::new(
@@ -149,12 +173,14 @@ pub(crate) fn build(
         clock_for_roles,
     )));
     // The modules that store amounts guard a currency change (ADR-0112 "Currency", PJ6 T5).
+    #[cfg(feature = "bundled-plugins")]
     projects
         .guards()
         .register(Arc::new(wrapt_crm::CrmCurrencyGuard::new(
             db.clone(),
             clock_for_guards.clone(),
         )));
+    #[cfg(feature = "bundled-plugins")]
     projects
         .guards()
         .register(Arc::new(wrapt_campaigns::CampaignsCurrencyGuard::new(
@@ -302,10 +328,12 @@ impl PlatformReadiness for PlatformTables {
 
 /// Campaigns' stored currency and whether the CRM holds amounts, read through their public
 /// surfaces: Campaigns' runtime setting `campaigns.currency` and the CRM's stored-amounts check.
+#[cfg(feature = "bundled-plugins")]
 struct CurrencySource<'a> {
     platform: &'a Platform,
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[async_trait]
 impl FirstProjectCurrencySource for CurrencySource<'_> {
     async fn campaigns_currency(&self) -> Result<Option<String>, String> {
@@ -318,6 +346,22 @@ impl FirstProjectCurrencySource for CurrencySource<'_> {
             .holds_amounts()
             .await
             .map_err(|e| e.to_string())
+    }
+}
+
+/// A build without the plugins that store amounts: the first project keeps the default currency.
+#[cfg(not(feature = "bundled-plugins"))]
+struct NoAmounts;
+
+#[cfg(not(feature = "bundled-plugins"))]
+#[async_trait]
+impl FirstProjectCurrencySource for NoAmounts {
+    async fn campaigns_currency(&self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    async fn crm_holds_amounts(&self) -> Result<bool, String> {
+        Ok(false)
     }
 }
 
@@ -342,9 +386,13 @@ pub(crate) async fn initialize(platform: &Platform) -> Result<(), String> {
         .ensure_default_members(&cx, &users)
         .await
         .map_err(|e| format!("cannot initialize the members of the first project: {e}"))?;
+    #[cfg(feature = "bundled-plugins")]
+    let amounts = CurrencySource { platform };
+    #[cfg(not(feature = "bundled-plugins"))]
+    let amounts = NoAmounts;
     match platform
         .projects
-        .initialize_first_project_currency(&cx, &CurrencySource { platform })
+        .initialize_first_project_currency(&cx, &amounts)
         .await
     {
         Ok(CurrencyInit::AlreadyDone | CurrencyInit::Initialized { .. }) => {}
@@ -478,7 +526,10 @@ mod tests {
     #[test]
     fn every_registered_module_is_switchable_or_explicitly_not() {
         let ids = registered();
+        #[cfg(feature = "bundled-plugins")]
         assert!(ids.len() >= 14, "the adapters registered: {ids:?}");
+        #[cfg(not(feature = "bundled-plugins"))]
+        assert_eq!(ids, ["threads", "loops", "shell"]);
         assert_eq!(unclassified(&ids), Vec::<String>::new());
     }
 

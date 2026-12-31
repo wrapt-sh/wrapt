@@ -192,6 +192,7 @@ async fn the_composed_review_api_lists_no_proposals_and_refuses_an_unregistered_
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_mention_on_a_task_reaches_the_inbox_and_can_be_marked_done() {
     let (t, app, maya, tom) = setup().await;
@@ -303,6 +304,7 @@ async fn create_comment(
     .await
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_comment_replay_is_served_while_the_caller_can_read_the_subject_and_refused_after() {
     let (t, app, maya, tom) = setup().await;
@@ -491,6 +493,7 @@ async fn assert_replays_then_refuses(path: &str, body: fn(&str) -> Option<Value>
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_done_retry_replays_while_the_subject_is_readable_and_is_refused_after() {
     Box::pin(assert_replays_then_refuses(
@@ -501,6 +504,7 @@ async fn a_done_retry_replays_while_the_subject_is_readable_and_is_refused_after
     .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_batch_update_retry_replays_while_the_subjects_are_readable_and_is_refused_after() {
     Box::pin(assert_replays_then_refuses(

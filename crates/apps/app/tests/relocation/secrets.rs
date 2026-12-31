@@ -66,8 +66,7 @@ async fn no_secret_of_a_whole_move_appears_in_logs_argv_databases_or_bundle_part
     scan_controls(&rig).await;
 
     // Rows with known text and a secret an administrator stored through the service.
-    let key = crate::mv::task(&rig.w, ROW_TEXT).await;
-    assert!(key.starts_with("T-"));
+    crate::mv::row(&rig.w, ROW_TEXT).await;
     let admin = wrapt_testkit::ctx_for(
         Principal::new(MAYA, Role::Admin, PrincipalKind::Session),
         rig.w.t.clock.clone(),
@@ -234,7 +233,9 @@ async fn scan_both(rig: &Rig, secrets: &Needles, row_text: &Needles, when: &str)
     // The sanity check of the scan: a row's text is in the source, in clear (so the scan sees).
     let text_in_source = leaks(rig.w.t.test.admin(), row_text).await;
     assert!(
-        text_in_source.iter().any(|c| c.starts_with("tasks.task.")),
+        text_in_source
+            .iter()
+            .any(|c| c.starts_with("shell.saved_view.")),
         "{when}: the scan sees clear text: {text_in_source:?}"
     );
 }

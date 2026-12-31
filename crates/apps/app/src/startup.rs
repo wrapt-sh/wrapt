@@ -275,6 +275,7 @@ impl App {
 
         // Deals that only held a value through the retired per-unit rate (ADR-0111 "CP3c"): keep
         // them, say so, never stop start-up over a recoverable condition.
+        #[cfg(feature = "bundled-plugins")]
         if problems.is_empty() {
             match crate::modules::crm::stored_amounts(platform)
                 .fallback_priced_deals()

@@ -76,6 +76,9 @@ async fn a_failing_module_seeder_fails_the_run() {
         matches!(&error, SeedError::Module { module, message } if module == "boom" && message == "no luck"),
         "{error}"
     );
+    if cfg!(not(feature = "bundled-plugins")) {
+        return;
+    }
     // The seeders before it ran, in registration order.
     let tasks: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM tasks.task WHERE idempotency_key NOT LIKE 'crm:next_action:%' AND created_via->>'component' IS DISTINCT FROM 'meetings'",
@@ -86,6 +89,7 @@ async fn a_failing_module_seeder_fails_the_run() {
     assert_eq!(tasks, 15);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn tasks_seed_covers_the_catalog_workflow_links_and_privacy_once_in_a_worker() {
     use serde_json::Value;
@@ -169,6 +173,7 @@ async fn tasks_seed_covers_the_catalog_workflow_links_and_privacy_once_in_a_work
     assert!(report.parked.values().all(|n| *n == 0), "{report:?}");
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn loops_seed_creates_an_active_digest_once() {
     let t = app(&[], ProcessRole::Server).await;
@@ -229,13 +234,15 @@ async fn a_seeded_fresh_database_passes_the_start_up_checks() {
     let t = app(&[], ProcessRole::Server).await;
     sync_jobs(&t).await;
     seed::run(&t.app, Dataset::Sample).await.unwrap();
-    let amounts: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM crm.deal WHERE value_cents IS NOT NULL OR value_one_time_cents IS NOT NULL",
-    )
-    .fetch_one(t.test.admin())
-    .await
-    .unwrap();
-    assert!(amounts > 0, "the seed stores CRM deal amounts");
+    if cfg!(feature = "bundled-plugins") {
+        let amounts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM crm.deal WHERE value_cents IS NOT NULL OR value_one_time_cents IS NOT NULL",
+        )
+        .fetch_one(t.test.admin())
+        .await
+        .unwrap();
+        assert!(amounts > 0, "the seed stores CRM deal amounts");
+    }
     let initialized: bool = sqlx::query_scalar(
         "SELECT currency_initialized FROM projects.project WHERE slug = 'default'",
     )

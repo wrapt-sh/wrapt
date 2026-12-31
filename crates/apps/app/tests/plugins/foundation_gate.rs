@@ -228,6 +228,7 @@ async fn foundation_cascade_gate() {
 }
 
 /// A `projects.module_state` row for a foundation is ignored, and the module list omits it.
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn foundation_module_state_ignored() {
     use wrapt_identity::ProjectsProvider;
@@ -393,6 +394,7 @@ fn at(url: String) -> (String, Option<String>) {
     ("active".to_owned(), Some(url))
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn contacts_stay_while_the_crm_is_disabled() {
     use wrapt_plugins_api::PluginState::{Disabled, Enabled};
@@ -423,6 +425,7 @@ async fn contacts_stay_while_the_crm_is_disabled() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn contacts_go_when_the_directory_is_disabled() {
     let w = contact_world().await;
@@ -435,6 +438,7 @@ async fn contacts_go_when_the_directory_is_disabled() {
     );
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn before_the_comparison_contacts_follow_the_crm() {
     use wrapt_plugins_api::PluginState::Disabled;

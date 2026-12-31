@@ -1,5 +1,7 @@
 //! wrapt-app integration tests: analytics. Each module is a former test binary.
 
+// These tests are about plugins: the build without them has none.
+#![cfg(feature = "bundled-plugins")]
 #[allow(clippy::too_many_lines)]
 #[path = "../../../collect/tests/support/fixtures.rs"]
 mod fixtures;

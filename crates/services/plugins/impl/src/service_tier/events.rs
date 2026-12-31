@@ -23,7 +23,6 @@ use wrapt_plugins_api::{PluginsError, PublishEventRequest, PublishedEvent};
 
 use crate::SCHEMA;
 use crate::error::{internal, sqlx_err};
-use crate::repo;
 use crate::service::{Plugins, gate};
 use crate::service_tier::repo as tier_repo;
 
@@ -173,7 +172,7 @@ impl Plugins {
             .service_runtime()
             .ok_or(PluginsError::Unavailable)?
             .clone();
-        let rows = repo::all(tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(tx, false).await.map_err(sqlx_err)?;
         let row = rows
             .iter()
             .find(|r| r.id == id)

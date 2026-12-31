@@ -409,6 +409,11 @@ To be purgeable a plugin registers a `PluginPurge` handler (`wrapt-plugins-api`)
 
 A new module adapter gets a slot in the generated wiring: add an entry to `crates/apps/app/wiring.toml` (`adapter = "modules::<name>"`, and a `post` hook only when a second registration phase must run after another plugin), give the adapter the signature `register(app, late: &Lates)`, then run `cargo xtask plugin-lock` (it proposes the `registration_order` slot; a plugin registers after everything it requires unless it is one of the first-party `REGISTRATION_EXCEPTIONS`), `cargo xtask plugin-wiring` and `cargo xtask plugin-migrations`. CI runs the `--check` form of each. Do not edit `plugins_gen.rs` or the block order of `migrators.toml` by hand.
 
+The same file serves the build with our plugins and the one without them (`docs/dev-setup.md` section 5, "Two builds"). Everything of a plugin that is not `core` is behind the feature `bundled-plugins`: its crates are optional dependencies of `wrapt-app`, and its adapter and its ports are modules with `#[cfg(feature = "bundled-plugins")]`. Two more keys of its `wiring.toml` entry say what the core needs to know:
+
+- `rest`: the paths of the HTTP server that belong to the plugin, each with everything under it. A server without the plugin answers them with `plugin_unavailable`; a test compares them with the routes the plugin registers.
+- `shell = true`: the adapter has a function `shell(parts, &lates)` that adds the plugin's Inbox types, proposal kinds and comment rules to the shell.
+
 Each `[[migrator]]` block of `crates/platform/db/migrators.toml` that belongs to a plugin carries `plugin = "<id>"`; `plugin-check` fails with `migrator-plugin-mismatch` if it disagrees with the manifests. The scaffolder `new-migration` does not write the key yet, so add it yourself. The migrate bootstrap creates the `NOLOGIN` role `workplace_plugin_<id>` for your schemas; a deployment may give your plugin its own pool (`[db.plugin_pools.<id>]`, `docs/dev-setup.md` section 12). Your code does not change: keep using the shared `Db`, and never query another plugin's schema, because the pool role cannot.
 
 ## 20. Web plugin host (PL2)

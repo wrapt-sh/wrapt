@@ -1,5 +1,8 @@
 //! wrapt-app integration tests: threads. Each module is a former test binary.
 
+// Without the plugins some helpers have no caller: their tests are not compiled.
+#![cfg_attr(not(feature = "bundled-plugins"), allow(dead_code, unused_imports))]
+
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -23,5 +26,6 @@ mod threads_internet;
 mod threads_mcp;
 mod threads_pool_http;
 mod threads_repo_discovery;
+#[cfg(feature = "bundled-plugins")]
 mod threads_sources;
 mod threads_stream;

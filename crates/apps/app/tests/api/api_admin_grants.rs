@@ -65,6 +65,7 @@ fn maya_cx(api: &SettingsApi) -> Ctx {
     session_cx(&api.t, MAYA, Role::Admin, 60)
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_owner_grants_themselves_revenue_and_it_opens_in_the_same_session() {
     let api = api().await;

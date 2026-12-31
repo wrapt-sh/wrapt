@@ -493,6 +493,16 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     ));
 }
 
+/// What Mail adds to the shell: its proposal kind `outreach.send` (an agent's mail draft; class
+/// outbound_action) and the proposal gate the draft is filed at.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let outreach = late.outreach.get();
+    parts.proposals(wrapt_outreach::apply_handlers(&outreach));
+    parts.bind(move |_, shell| {
+        outreach.gate().set(shell.proposals());
+    });
+}
+
 /// Feeds the module's registration items to the builder. Registered before the shell, which
 /// registers the `outreach.send` handler and binds the proposal gate cell.
 fn build(

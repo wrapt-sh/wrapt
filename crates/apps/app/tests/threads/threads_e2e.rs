@@ -15,6 +15,7 @@ use base64::Engine as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use support::build::{in_this_build, of_this_build};
 use support::realtime::{Ws, app, free_addr, login_as, serving};
 use support::{APP_ORIGIN, MAYA, Raw, TOM, TestApp, mcp, raw, raw_with_host};
 use wrapt_core::Ctx;
@@ -40,7 +41,10 @@ const REPO: &str = "acme/widgets";
 // ---------------------------------------------------------------- plumbing
 
 async fn enable(t: &TestApp) {
-    for key in ["threads.enabled", "tasks.enabled"] {
+    for key in ["threads.enabled", "tasks.enabled"]
+        .into_iter()
+        .filter(|key| in_this_build(key))
+    {
         sqlx::query("INSERT INTO settings.value (key, value, version, updated_by, updated_at) VALUES ($1, $2, 1, $3, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
             .bind(key)
             .bind(json!({"all": true, "groups": [], "users": [], "percentage": 0}))
@@ -457,12 +461,15 @@ async fn a_thread_runs_from_start_to_finish_against_a_simulated_sandbox_side() {
     let (tom_cookie, _) = login_as(&t, TOM).await;
     Box::pin(serving(&t, listen, false, Duration::from_secs(2), |_| async {
         // ---------------------------------------------------------- 1. admission
-        // A task for the thread to start from.
-        let res = maya
-            .post("/api/v1/tasks", &json!({"title": "Pilot rollout plan"}))
-            .await;
-        assert_eq!(res.status, 201, "{}", res.body);
-        drain_events(&t).await;
+        // A task for the thread to start from, or a goal on a server without Tasks.
+        let tasks = in_this_build("tasks");
+        if tasks {
+            let res = maya
+                .post("/api/v1/tasks", &json!({"title": "Pilot rollout plan"}))
+                .await;
+            assert_eq!(res.status, 201, "{}", res.body);
+            drain_events(&t).await;
+        }
 
         // An administrator adds a seat held by Tom (a fictional credential).
         let res = maya
@@ -495,11 +502,15 @@ async fn a_thread_runs_from_start_to_finish_against_a_simulated_sandbox_side() {
         assert_eq!(res.status, 201, "{}", res.body);
         let project = "default";
 
-        // Tom starts a thread from the task: admitted, a lease and a live grant.
+        // Tom starts a thread: admitted, a lease and a live grant.
         let res = tom
             .post(
                 "/api/v1/threads",
-                &json!({"task": "T-1", "project": project}),
+                &if tasks {
+                    json!({"task": "T-1", "project": project})
+                } else {
+                    json!({"goal": "Pilot rollout plan", "project": project})
+                },
             )
             .await;
         assert_eq!(res.status, 201, "{}", res.body);
@@ -522,9 +533,10 @@ async fn a_thread_runs_from_start_to_finish_against_a_simulated_sandbox_side() {
             .await
             .expect("the grant was issued with the admission");
         assert!(grant.revoked_at.is_none());
-        assert!(
+        assert_eq!(
             grant.scopes.iter().any(|s| s.to_string() == "tasks:read"),
-            "the Tasks module is installed: {:?}",
+            tasks,
+            "a scope of Tasks when it is installed: {:?}",
             grant.scopes
         );
         let grant_state: String =
@@ -556,7 +568,12 @@ async fn a_thread_runs_from_start_to_finish_against_a_simulated_sandbox_side() {
                 .filter(|s| s.enabled)
                 .map(|s| s.source.as_str())
                 .collect();
-            assert_eq!(on, ["notes", "boards", "campaigns", "outreach", "tasks"], "{:?}", binding.data_sources);
+            assert_eq!(
+                on,
+                of_this_build(&["notes", "boards", "campaigns", "outreach", "tasks"]),
+                "{:?}",
+                binding.data_sources
+            );
             assert!(binding.open_web);
         }
         assert_eq!(command.repos.len(), 1);

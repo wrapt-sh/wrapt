@@ -1222,6 +1222,7 @@ fn a_stopped_server_gets_the_time_it_needs_to_finish() {
     assert!(seconds > wrapt_app::worker::DEFAULT_DRAIN_TIMEOUT.as_secs());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[test]
 fn an_analytics_env_makes_the_server_ask_the_revenue_service_and_without_it_nothing_runs() {
     use wrapt_app::config::DbtRunnerKind;

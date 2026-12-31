@@ -7,6 +7,7 @@ use crate::support;
 use axum::body::Body;
 use axum::http::{Request, header};
 use serde_json::json;
+use support::build::of_this_build;
 use support::settings::{
     BOOTSTRAP, GATE, ITEM, LIST, MAINTENANCE, RELEASE, SettingsApi, with_header,
 };
@@ -25,7 +26,7 @@ async fn admins_list_sorted_keys_and_get_metadata_and_default_versions() {
             .iter()
             .map(|item| item["key"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        [
+        of_this_build(&[
             "ab.aa_policy",
             "ab.consent_option",
             "ab.defaults",
@@ -103,13 +104,13 @@ async fn admins_list_sorted_keys_and_get_metadata_and_default_versions() {
             "threads.opencode_enabled",
             "web.buying_signal_rules",
             "web.enabled"
-        ]
+        ])
     );
     let (gate, headers) = api.check(api.maya.request("GET", GATE, None), 200).await;
     assert_eq!(headers[header::CACHE_CONTROL], "no-store");
     assert_eq!(headers[header::ETAG], "\"1\"");
-    assert_eq!(gate["key"], "tasks.enabled");
-    assert_eq!(gate["owner"], "tasks");
+    assert_eq!(gate["key"], "loops.enabled");
+    assert_eq!(gate["owner"], "loops");
     assert_eq!(gate["kind"], "gate");
     assert_eq!(gate["admin_only"], false);
     assert_eq!(gate["invalid"], false);

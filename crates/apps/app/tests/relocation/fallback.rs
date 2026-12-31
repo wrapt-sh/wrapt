@@ -51,11 +51,11 @@ async fn assert_kept(rig: &Rig) {
     .await
     .unwrap();
     assert!(dk && keys);
-    let tasks: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks.task")
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM shell.saved_view")
         .fetch_one(rig.w.t.test.admin())
         .await
         .unwrap();
-    assert!(tasks > 0);
+    assert!(rows > 0);
 }
 
 /// Everything of the copy is gone and the marker remains.

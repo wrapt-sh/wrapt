@@ -358,10 +358,20 @@ async fn the_threads_role_reaches_only_its_own_schema_and_the_derived_grants() {
     // Other modules' and identity's tables: permission denied.
     for table in [
         "identity.\"user\"",
+        "loops.loop",
         "tasks.task",
         "notes.note",
         "jobs.singleton",
     ] {
+        let there: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
+            .bind(table)
+            .fetch_one(test.admin())
+            .await
+            .unwrap();
+        // The core's database has no tables of our plugins.
+        if !there && ["tasks.task", "notes.note"].contains(&table) {
+            continue;
+        }
         let mut tx = Tx::begin(test.db(), SCHEMA, &cx).await.unwrap();
         let err = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT 1 FROM {table} LIMIT 1"

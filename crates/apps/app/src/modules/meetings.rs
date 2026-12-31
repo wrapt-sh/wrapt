@@ -124,6 +124,22 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.meetings.set(build(app));
 }
 
+/// What Meetings adds to the shell: its proposal kinds (`meetings.set_recording` and
+/// `meetings.add_draft`), its Inbox types, and the handles to the Inbox and to the proposal gate
+/// its write tools submit through.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    parts.proposals(wrapt_meetings::apply_handlers(late.meetings.get()));
+    parts.inbox(
+        wrapt_meetings_api::MODULE,
+        wrapt_meetings::inbox_types(),
+        wrapt_meetings::inbox_describers(),
+    );
+    parts.bind(|p, shell| {
+        p.meetings_inbox.bind(shell.inbox());
+        p.meetings_proposals.bind(shell.proposals());
+    });
+}
+
 /// Feeds Meetings' registration items to the composition root: schema, migrator, graph prefix,
 /// events, settings, the registry source, the import, calendar and connection consumers, the
 /// import, classify, calendar event, series, held and recording fetch jobs (with the nightly and five-minute

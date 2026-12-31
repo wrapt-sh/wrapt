@@ -10,6 +10,7 @@ use crate::support;
 
 use axum::http::header;
 use serde_json::{Value, json};
+use support::build::of_this_build;
 use support::privacy::{self, PrivacyApi};
 use support::settings::Browser;
 use support::{body_json, header_of, send};
@@ -176,7 +177,7 @@ async fn an_access_request_runs_from_intake_to_close_over_rest() {
     // platform stores (identity, audit, events, graph, jobs, api).
     assert_eq!(
         modules,
-        [
+        of_this_build(&[
             "ab",
             "ai",
             "analytics",
@@ -206,7 +207,7 @@ async fn an_access_request_runs_from_intake_to_close_over_rest() {
             "shell",
             "tasks",
             "threads"
-        ]
+        ])
     );
 
     p.drain().await;
@@ -583,17 +584,17 @@ async fn a_retention_override_is_set_audited_and_cleared_and_other_rules_refuse_
 async fn a_legal_hold_is_placed_listed_and_released() {
     let p = PrivacyApi::new().await;
     let maya = &p.api.maya;
-    let task = send(
+    let held = send(
         &p.api.app,
         maya.request(
             "POST",
-            "/api/v1/tasks",
-            Some(json!({"title": "A held task"})),
+            "/api/v1/loops",
+            Some(json!({"name": "A held loop", "definition": {"instructions": "Collect the numbers."}})),
         ),
         None,
     )
     .await;
-    assert_eq!(task.status().as_u16(), 201);
+    assert_eq!(held.status().as_u16(), 201);
 
     let hold = call(
         &p,
@@ -601,11 +602,11 @@ async fn a_legal_hold_is_placed_listed_and_released() {
         "POST",
         HOLDS,
         HOLDS,
-        Some(json!({"ref": "T-1", "reason": "Dispute pending"})),
+        Some(json!({"ref": "L-1", "reason": "Dispute pending"})),
         200,
     )
     .await;
-    assert_eq!(hold["entity_ref"], "T-1");
+    assert_eq!(hold["entity_ref"], "L-1");
     assert!(hold["released_at"].is_null());
     let id = hold["id"].as_str().unwrap().to_owned();
     let dup = call(
@@ -614,7 +615,7 @@ async fn a_legal_hold_is_placed_listed_and_released() {
         "POST",
         HOLDS,
         HOLDS,
-        Some(json!({"ref": "T-1", "reason": "Again"})),
+        Some(json!({"ref": "L-1", "reason": "Again"})),
         409,
     )
     .await;
@@ -625,7 +626,7 @@ async fn a_legal_hold_is_placed_listed_and_released() {
         "POST",
         HOLDS,
         HOLDS,
-        Some(json!({"ref": "T-999", "reason": "No such task"})),
+        Some(json!({"ref": "L-999", "reason": "No such loop"})),
         404,
     )
     .await;
@@ -635,7 +636,7 @@ async fn a_legal_hold_is_placed_listed_and_released() {
         "POST",
         HOLDS,
         HOLDS,
-        Some(json!({"ref": "T-1", "reason": ""})),
+        Some(json!({"ref": "L-1", "reason": ""})),
         422,
     )
     .await;

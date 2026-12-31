@@ -197,6 +197,7 @@ async fn tasks_outside_default(t: &TestApp) -> (i64, i64) {
     (total, in_default)
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn seed_ends_on_and_a_second_seed_on_an_on_database_creates_in_default() {
     let t = seeded_app().await;

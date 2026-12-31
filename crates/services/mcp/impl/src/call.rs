@@ -18,7 +18,9 @@ use wrapt_mcp_api::{GateDecision, Outcome, RunToolGate, ToolCall, ToolError, Too
 
 use crate::audit::{AuditOutcome, CallRecord, McpAuditSink, arg_keys, args_hash};
 use crate::budget::{self, MAX_RESULT_CHARS, compact_chars};
-use crate::errors::{FieldProblem, MAX_FIELD_TEXT_CHARS, cap_chars, error_result, is_denial};
+use crate::errors::{
+    FieldProblem, MAX_FIELD_TEXT_CHARS, cap_chars, error_result, is_denial, not_installed_result,
+};
 use crate::profile::{missing_classes, visible};
 use crate::projects::{ProjectsInfo, bind_project};
 use crate::registry::{RegisteredTool, ToolRegistry};
@@ -490,7 +492,10 @@ pub(crate) async fn call(
             started,
         );
         match settled {
-            None => Err(McpError::invalid_params("unknown tool", None)),
+            None => match registry.not_installed(name) {
+                Some(message) => Ok(not_installed_result(&message)),
+                None => Err(McpError::invalid_params("unknown tool", None)),
+            },
             Some(Ok(success)) => Ok(CallToolResult::structured(success.value)),
             Some(Err(f)) => Ok(error_result(&f.error, &f.fields)),
         }

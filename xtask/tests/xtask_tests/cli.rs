@@ -125,6 +125,7 @@ fn plan_runs_the_steps_in_order() {
         [
             "fmt",
             "clippy",
+            "clippy (core build)",
             "tests",
             "doctests",
             "arch-check",
@@ -169,6 +170,13 @@ fn plan_commands_match_the_plan_document() {
     assert_eq!(
         cargo_args(&env, "clippy").as_deref(),
         Some("clippy --workspace --all-targets --locked -- -D warnings")
+    );
+    assert_eq!(
+        cargo_args(&env, "clippy (core build)").as_deref(),
+        Some(
+            "clippy -p wrapt-app -p wrapt-server -p wrapt-worker --no-default-features \
+             --all-targets --locked -- -D warnings"
+        )
     );
     assert_eq!(
         cargo_args(&env, "tests").as_deref(),

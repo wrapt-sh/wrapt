@@ -73,6 +73,25 @@ test('the shard job runs its leg slice from its leg archive', () => {
   assert.match(job, /name:\s*junit-\$\{\{ matrix\.leg \}\}-\$\{\{ matrix\.shard \}\}/);
 });
 
+test('the core build is archived by one leg and runs in the shards of that leg', () => {
+  const build = code(jobBlock('build-tests'));
+  const run = code(jobBlock('test'));
+  const legOf = (job, step) => {
+    const at = job.indexOf(`- name: ${step}`);
+    assert.ok(at >= 0, `no step "${step}"`);
+    const m = /if:.*matrix\.leg == '([a-z0-9-]+)'/.exec(job.slice(at, job.indexOf('run:', at)));
+    assert.ok(m, `the step "${step}" is not bound to a leg`);
+    return m[1];
+  };
+  const leg = legOf(build, 'Build the test archive of the core build');
+  assert.equal(legOf(run, 'Tests of the core build'), leg);
+  assert.match(build, /legs\.mjs core\)/);
+  assert.match(build, /^\s+target\/nextest-archive-core\.tar\.zst$/m, 'the artifact of the leg holds the archive');
+  const step = run.slice(run.indexOf('- name: Tests of the core build'));
+  assert.match(step, /WRAPT_TEST_CORE_ONLY: "1"/);
+  assert.match(step, /nextest-archive-core\.tar\.zst[^]*--partition "slice:\$\{SHARD\}\/\$\{OF\}"/);
+});
+
 test('the archive cleanup is skipped where the token is read-only (forks, Dependabot)', () => {
   const job = code(jobBlock('archive-cleanup'));
   const m = job.match(/^ {4}if:\s*(>-?|\|-?)?[ \t]*\n?((?:(?: {6,}.*|)\n?)*|.*)/m);

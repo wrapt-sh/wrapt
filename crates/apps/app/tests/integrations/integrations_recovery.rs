@@ -138,6 +138,7 @@ async fn granola_whose_key_is_then_rejected() -> (Api, ConnectionId, FakeGranola
     (api, id, granola)
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn rediscovery_of_a_rejected_key_needs_reauthentication() {
     let (api, id, _granola) = Box::pin(granola_whose_key_is_then_rejected()).await;
