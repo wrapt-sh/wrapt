@@ -1,5 +1,5 @@
 {
-  "$schema": "https://marketplace.example/schema/wrapt-plugin.schema.json",
+  "$schema": "https://wrapt.sh/schemas/wrapt-plugin.schema.json",
   "plugin": {
     "id": "sample-pack",
     "name": "Sample skill pack",

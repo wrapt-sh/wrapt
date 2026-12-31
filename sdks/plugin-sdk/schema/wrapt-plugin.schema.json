@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.wrapt.example/wrapt-plugin.schema.json",
+  "$id": "https://wrapt.sh/schemas/wrapt-plugin.schema.json",
   "title": "Wrapt plugin manifest",
   "description": "workplace-plugin.json (ADR-0115 section 4). `compat` takes exactly one of the keys `wrapt` and `workplace` (the wire key before the Wrapt rename, ADR-0124). Reserved first-party ids are refused by the SDK validator unless it is told the manifest is first-party; the schema cannot express that flag.",
   "type": "object",

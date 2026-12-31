@@ -1,5 +1,5 @@
 {
-  "$schema": "https://schemas.wrapt.example/wrapt-plugin.schema.json",
+  "$schema": "https://wrapt.sh/schemas/wrapt-plugin.schema.json",
   "plugin": {
     "id": "acme-helpdesk",
     "name": "Helpdesk",
