@@ -514,6 +514,40 @@ fn the_sandbox_listener_is_off_unless_configured() {
     assert_eq!(load(dir.path(), &[]).unwrap().server.sandbox_listen, None);
 }
 
+/// The part that connects to runners starts only with this listener, so a self-hosted server has it
+/// from the start. In a container it is that container's own loopback: nothing outside reaches it.
+#[test]
+fn a_self_hosted_server_has_the_sandbox_listener_on_its_loopback() {
+    let selfhost = [
+        ("WRAPT_ENV", "selfhost"),
+        ("WRAPT__DB__URL", "postgres://u:pw-3@127.0.0.1:5432/harness"),
+        (
+            "WRAPT__MIGRATOR__URL",
+            "postgres://m:pw-2@127.0.0.1:5432/harness",
+        ),
+        ("WRAPT__PRIVACY__PEPPER", PRIVACY_PEPPER),
+        ("WRAPT__IDENTITY__PUBLIC_ORIGIN", "http://localhost:8080"),
+        ("WRAPT__HTTP__APP_ORIGIN", "http://localhost:8080"),
+    ];
+    let listener = |more: &[(&str, &str)]| {
+        let mut pairs = selfhost.to_vec();
+        pairs.extend(more);
+        load(&repo_config(), &pairs)
+            .unwrap()
+            .server
+            .sandbox_listen
+            .map(|a| a.to_string())
+    };
+    assert_eq!(listener(&[]).as_deref(), Some("127.0.0.1:8081"));
+    // `pairing.env` (`wrapt server up --runner-links`) and `wrapt server run` set their own.
+    for own in ["0.0.0.0:8081", "127.0.0.1:19081"] {
+        assert_eq!(
+            listener(&[("WRAPT__SERVER__SANDBOX_LISTEN", own)]).as_deref(),
+            Some(own)
+        );
+    }
+}
+
 #[test]
 fn a_sandbox_listener_is_read_from_the_file_or_the_environment() {
     let dir = dir_with(DEFAULT, None);
