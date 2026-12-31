@@ -134,6 +134,20 @@ impl Default for Version<'_> {
     }
 }
 
+/// An empty folder for the plugins, and its path as seen from the folder the test runs in: the
+/// configured default is a relative path too.
+fn store() -> (TempDir, PathBuf) {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    std::fs::create_dir_all(root).unwrap();
+    let store = tempfile::tempdir_in(root).unwrap();
+    let here = std::env::current_dir().unwrap();
+    let both = here.components().zip(store.path().components());
+    let shared = both.take_while(|(a, b)| a == b).count();
+    let mut path: PathBuf = here.components().skip(shared).map(|_| "..").collect();
+    path.extend(store.path().components().skip(shared));
+    (store, path)
+}
+
 fn copy_folder(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -165,9 +179,10 @@ impl World {
                 .await
                 .unwrap();
         }
+        let (store, store_path) = store();
         let mut world = Self {
             market: Fixture::new(),
-            store: tempfile::tempdir().unwrap(),
+            store,
             test,
             packages: tempfile::tempdir().unwrap(),
             entries: Vec::new(),
@@ -177,10 +192,9 @@ impl World {
             server: None,
             _turn: turn,
         };
-        let store = world.store.path().to_str().unwrap().to_owned();
         for (key, value) in [
             ("plugins.allow_local_sources", json!(true)),
-            ("plugins.store_dir", json!(store)),
+            ("plugins.store_dir", json!(store_path)),
         ] {
             sqlx::query(
                 "INSERT INTO settings.value (key, value, version, updated_by, updated_at) \

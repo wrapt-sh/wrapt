@@ -45,9 +45,12 @@ fn private_folder(path: &Path) -> io::Result<()> {
 }
 
 impl Folder {
-    /// The folder of plugin `id`, whose form the caller has checked.
+    /// The folder of plugin `id`, whose form the caller has checked. The configured store may be a
+    /// relative path (the default is), and a program starts in a folder of its own, from where that
+    /// path leads somewhere else.
     pub(crate) fn of(store: &Path, id: &str) -> Self {
-        Self(store.join("programs").join(id))
+        let folder = store.join("programs").join(id);
+        Self(std::path::absolute(&folder).unwrap_or(folder))
     }
 
     /// Where a download waits until it is checked: the same disk, so the package is not copied.
