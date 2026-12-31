@@ -149,14 +149,16 @@ The thread image is not part of a release. It has its own workflow, see below.
 
 What is published is the plain base: nothing proprietary and no browser (`images/thread/README.md`). The download is about 1.0 GB (measured on Arm; the run shows both). The computer that runs the threads adds Claude Code, OpenCode, Bun and `cargo-binstall` itself, from their makers; they take about 0.7 GB more on its disk.
 
-The run builds the image for both processors and pushes each without a tag. On exactly these images it runs the contract tests, with and without the added agents, checks that every licence was reviewed and that no part of a plugin is inside, lists the contents (SBOM), and stops at a critical vulnerability that has a fix. Then it collects the source of the copyleft packages, and of such parts inside other programs, and pushes it as `<version>-source`. The version tag comes last.
+The run builds the image for both processors, each into a file. On exactly these images it runs the contract tests, with and without the added agents, checks that every licence was reviewed and that no part of a plugin is inside, lists the contents (SBOM), and stops at a critical vulnerability that has a fix. Then it collects the source of the copyleft packages, and of such parts inside other programs. Nothing has left the runner until here, except the files that GitHub keeps for a day.
 
-1. Run it once with publishing off: `gh workflow run thread-image.yml`. Every job but `tag` is green, `tag` is skipped.
+The last job, `publish`, is the only one that can write to the registry (`images/thread/publish.sh`). It refuses a file that is not the image that was tested, and a version that exists. Then it pushes the source as `<version>-source`, the two images without a tag, and last the version tag. `image-sources.mjs check-config` keeps it that way.
+
+1. Run it once with publishing off: `gh workflow run thread-image.yml`. Every job but `publish` is green, `publish` is skipped.
 2. Set `RELEASE_THREAD_IMAGE_ENABLED` = `true` (Settings, Secrets and variables, Actions, Variables), and run it on `main`.
 3. After the first time: the package `wrapt-thread` starts **private**. Make it public, as in step 6 of the checklist.
 4. The summary of the run has the line for `config/default.toml`. It goes into a pull request of its own, and the next release uses the image.
 
-When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times.
+When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times. When only `publish` fails, start that job again on the same day.
 
 ## Checking the pipeline without publishing
 

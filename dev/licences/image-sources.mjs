@@ -488,11 +488,15 @@ const PUBLISHING = [
     needs: { sources: ['plan', 'images', 'publish'], 'images-manifest': ['sources'] },
   },
   {
-    option: 'thread', file: 'thread-image.yml', order: 'image, sources, tag',
-    needs: { sources: ['image'], tag: ['image', 'sources'] },
-    scan: { job: 'image', action: './.github/actions/thread-image-scan' },
+    option: 'thread', file: 'thread-image.yml', order: 'image, sources, publish',
+    needs: { sources: ['image'], publish: ['image', 'sources'] },
+    // The image is built into a file, and tested and scanned. One job can write to a registry, when publishing is on.
+    checks: { job: 'image', uses: ['images/thread/tests/run.sh', './.github/actions/thread-image-scan'] },
+    publish: { job: 'publish', when: "needs.plan.outputs.publish == 'true'" },
   },
 ];
+
+const REACHES_REGISTRY = /packages:\s*write|write-all|\bdocker login\b|docker\/login-action@|\bpush:\s*(?:true|\$\{\{)|\bpush=true\b|--push\b|type=registry|\b(?:docker|podman|crane|oras) push\b|\bskopeo (?:copy|sync|login)\b|\bimagetools create\b|\bthread\/publish\.sh\b/;
 
 function checkConfig(opts) {
   const cfg = loadConfig(configPath(opts));
@@ -532,7 +536,7 @@ function checkConfig(opts) {
       continue;
     }
     const text = readFileSync(file, 'utf8');
-    const pushed = buildPushSteps(text).filter((step) => step.push);
+    const pushed = buildPushSteps(text).filter((step) => step.push || w.publish);
     for (const step of pushed) {
       const found = Object.entries(cfg.images).find(([, img]) => img.dockerfile === step.file && (img.target ?? null) === step.target);
       const where = `${step.file} target ${step.target}`;
@@ -560,10 +564,20 @@ function checkConfig(opts) {
         if (!has.includes(need)) err.push(`${w.file}: job ${job}: needs must include ${need} (has: ${has.join(', ') || 'none'})`);
       }
     }
-    if (w.scan) {
-      const steps = jobText(text, w.scan.job);
+    if (w.checks) {
+      const steps = jobText(text, w.checks.job);
       const built = steps.indexOf('uses: docker/build-push-action@');
-      if (built < 0 || steps.indexOf(`uses: ${w.scan.action}\n`) < built) err.push(`${w.file}: job ${w.scan.job} must use ${w.scan.action} after the image is built`);
+      for (const used of w.checks.uses) {
+        if (built < 0 || steps.indexOf(used) < built) err.push(`${w.file}: job ${w.checks.job} must use ${used} after the image is built`);
+      }
+    }
+    if (w.publish) {
+      const { job, when } = w.publish;
+      const last = jobText(text, job);
+      if (!last.split('\n').includes(`    if: ${when}`)) err.push(`${w.file}: job ${job} must have the condition ${when}`);
+      for (const line of text.replace(last.trimEnd(), '').split('\n')) {
+        if (!isBlankOrComment(line) && REACHES_REGISTRY.test(line)) err.push(`${w.file}: "${line.trim()}" is only allowed in the job ${job}`);
+      }
     }
     out.push(`${w.file}: order of ${w.order} checked`);
   }
