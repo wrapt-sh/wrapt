@@ -8671,6 +8671,7 @@ dependencies = [
  "wrapt-notes-api",
  "wrapt-outreach",
  "wrapt-outreach-api",
+ "wrapt-plugin-db",
  "wrapt-plugin-sdk",
  "wrapt-plugins",
  "wrapt-plugins-api",
@@ -9526,6 +9527,7 @@ dependencies = [
  "wrapt-fixture-widgets",
  "wrapt-identity",
  "wrapt-jobs",
+ "wrapt-plugin-db",
  "wrapt-testkit",
 ]
 
@@ -9992,6 +9994,7 @@ dependencies = [
  "wrapt-db",
  "wrapt-fixture-gadgets",
  "wrapt-fixture-widgets",
+ "wrapt-plugin-db",
  "wrapt-testkit",
 ]
 
@@ -10380,6 +10383,22 @@ dependencies = [
  "workspace-hack",
  "wrapt-authz",
  "wrapt-core",
+]
+
+[[package]]
+name = "wrapt-plugin-db"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-testkit",
 ]
 
 [[package]]
@@ -10915,6 +10934,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures-core",
+ "futures-util",
  "http-body-util",
  "rstest",
  "schemars 1.2.3",

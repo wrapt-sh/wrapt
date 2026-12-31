@@ -1,38 +1,59 @@
 //! Keys and registration: `allocate_key`, `register_entity`, `register_child`,
 //! `register_external` (plan D6, "Keys").
 
-use sqlx::{AssertSqlSafe, query_scalar};
+use serde_json::{Value, json};
+use sqlx::query_scalar;
 use uuid::Uuid;
 use wrapt_core::principal::{DataClass, Opener};
-use wrapt_core::refs::{ChildKey, HumanKey, Prefix, Ref, keyseq};
+use wrapt_core::refs::{ChildKey, HumanKey, Prefix, Ref};
 use wrapt_db::Tx;
 
-use crate::entity::{Lock, actor_columns, lock_entity};
-use crate::model::EntityState;
-use crate::model::{acl_columns, validate_chip_state, validate_title};
-use crate::{Graph, GraphError, GraphEvent, NewChild, NewEntity, NewExternal, Subject};
+use crate::entity::{IN_USE, Lock, acl_json, actor_columns, read_entities, read_entity};
+use crate::model::{validate_chip_state, validate_title};
+use crate::{Acl, Graph, GraphError, GraphEvent, NewChild, NewEntity, NewExternal, Subject};
 
 /// The next number of a prefix's sequence.
 async fn next_number(tx: &mut Tx, prefix: Prefix) -> Result<HumanKey, GraphError> {
-    // The name is `graph.key_seq_` plus a `Prefix` (1 to 4 ASCII capitals, lower-cased): a
-    // validated identifier, which `nextval` takes as a literal (D1, D5).
-    let sql = format!("SELECT nextval('{}')", keyseq::sequence_name(prefix));
-    let n = query_scalar::<_, i64>(AssertSqlSafe(sql))
+    let n: i64 = query_scalar("SELECT wrapt_api_v1.key_next($1)")
+        .bind(prefix.as_str())
         .fetch_one(&mut **tx)
         .await
-        .map_err(|e| match &e {
-            // `nextval` of a relation that does not exist
-            sqlx::Error::Database(d) if d.code().as_deref() == Some("42P01") => {
-                GraphError::MissingSequence(prefix)
-            }
-            _ => GraphError::from(e),
-        })?;
+        .map_err(|e| missing_sequence(e, prefix))?;
+    human_key(prefix, n)
+}
+
+/// `nextval` of a relation that does not exist.
+fn missing_sequence(e: sqlx::Error, prefix: Prefix) -> GraphError {
+    match &e {
+        sqlx::Error::Database(d) if d.code().as_deref() == Some("42P01") => {
+            GraphError::MissingSequence(prefix)
+        }
+        _ => GraphError::from(e),
+    }
+}
+
+fn human_key(prefix: Prefix, n: i64) -> Result<HumanKey, GraphError> {
     u64::try_from(n)
         .ok()
         .and_then(|n| HumanKey::new(prefix, n).ok())
-        .ok_or_else(|| {
-            GraphError::Registry(format!("the key sequence of {prefix} is out of range"))
-        })
+        .ok_or_else(|| GraphError::Registry(format!("the number of {prefix} is out of range")))
+}
+
+/// Adds a record (`entity_add`) and returns its number.
+async fn add_entity(tx: &mut Tx, entity: Value) -> Result<Option<i64>, sqlx::Error> {
+    query_scalar("SELECT wrapt_api_v1.entity_add($1)")
+        .bind(entity)
+        .fetch_one(&mut **tx)
+        .await
+}
+
+/// `acl` and `rest` as one object.
+fn with_acl(acl: &Acl, rest: Value) -> Value {
+    let mut entity = acl_json(acl);
+    if let (Value::Object(entity), Value::Object(rest)) = (&mut entity, rest) {
+        entity.extend(rest);
+    }
+    entity
 }
 
 /// The `data_classes` column of a single-class write: the class itself, or empty.
@@ -100,31 +121,24 @@ impl Graph {
         if let Some(c) = &e.chip_state {
             validate_chip_state(c)?;
         }
-        let acl = acl_columns(&e.acl);
-        let key = next_number(tx, e.prefix).await?;
-        let prefix = e.prefix.as_str();
-        let number = i64::try_from(key.number())
-            .map_err(|_| GraphError::Registry("key number out of range".into()))?;
-        sqlx::query!(
-            "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, chip_state, \
-             visibility, acl_principals, data_class, data_classes, project_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-            e.id,
-            prefix,
-            number,
-            module.module,
-            spec.entity_type,
-            title,
-            e.chip_state,
-            acl.visibility,
-            &acl.principals,
-            acl.data_class.map(DataClass::as_str),
-            &data_classes,
-            project_id,
-        )
-        .execute(&mut **tx)
-        .await?;
-        Ok(key)
+        let entity = with_acl(
+            &e.acl,
+            json!({
+                "id": e.id,
+                "prefix": e.prefix.as_str(),
+                "module": module.module,
+                "entity_type": spec.entity_type,
+                "title": title,
+                "chip_state": e.chip_state,
+                "data_classes": data_classes,
+                "project_id": project_id,
+            }),
+        );
+        let number = add_entity(tx, entity)
+            .await
+            .map_err(|error| missing_sequence(error, e.prefix))?
+            .ok_or_else(|| GraphError::Registry("a keyed entity got no number".into()))?;
+        human_key(e.prefix, number)
     }
 
     /// Registers a child of a keyed entity (`WG-1/part-2`). The parent is locked `FOR SHARE`
@@ -147,9 +161,7 @@ impl Graph {
         if let Some(c) = &e.chip_state {
             validate_chip_state(c)?;
         }
-        let acl = acl_columns(&e.acl);
-        let data_classes = single_class_set(e.acl.data_class);
-        let parent = lock_entity(tx, e.parent, Lock::Share)
+        let parent = read_entity(tx, e.parent, Lock::Share)
             .await?
             .ok_or(GraphError::NotFound)?;
         self.require_row_owner(tx, &parent)?;
@@ -168,62 +180,32 @@ impl Graph {
                 e.kind
             )));
         }
-        if !parent.state.is_live() {
+        if !parent.state()?.is_live() {
             return Err(GraphError::InvalidState(format!(
                 "parent {} is {}",
                 parent.id,
-                parent.state.as_str()
+                parent.state()?.as_str()
             )));
         }
-        debug_assert!(parent.state == EntityState::Active || parent.state == EntityState::Archived);
-        let child_number = query_scalar!(
-            "INSERT INTO graph.child_counter (parent_id, child_kind, next) VALUES ($1, $2, 1) \
-             ON CONFLICT (parent_id, child_kind) DO UPDATE SET next = graph.child_counter.next + 1 \
-             RETURNING next",
-            e.parent,
-            e.kind,
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        let entity_type = format!("{}_{}", spec.entity_type, e.kind);
-        // The parent row is locked FOR SHARE: its project cannot change under this insert.
-        let project_id = query_scalar!(
-            "SELECT project_id FROM graph.entity WHERE id = $1",
-            e.parent
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        sqlx::query!(
-            "INSERT INTO graph.entity (id, prefix, parent_id, child_kind, child_number, module, \
-             entity_type, title, chip_state, visibility, acl_principals, data_class, data_classes, \
-             project_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
-            e.id,
-            prefix_text,
-            e.parent,
-            e.kind,
-            child_number,
-            module.module,
-            entity_type,
-            title,
-            e.chip_state,
-            acl.visibility,
-            &acl.principals,
-            acl.data_class.map(DataClass::as_str),
-            &data_classes,
-            project_id,
-        )
-        .execute(&mut **tx)
-        .await?;
-        let parent_key = u64::try_from(number)
-            .ok()
-            .and_then(|n| HumanKey::new(prefix, n).ok())
-            .ok_or_else(|| GraphError::Registry(format!("entity {} has a bad key", parent.id)))?;
-        let child_key = u64::try_from(child_number)
-            .ok()
+        // The function gives the child the project of its parent.
+        let entity = with_acl(
+            &e.acl,
+            json!({
+                "id": e.id,
+                "parent_id": e.parent,
+                "child_kind": e.kind,
+                "module": module.module,
+                "entity_type": format!("{}_{}", spec.entity_type, e.kind),
+                "title": title,
+                "chip_state": e.chip_state,
+            }),
+        );
+        let child_number = add_entity(tx, entity).await?;
+        let child_key = child_number
+            .and_then(|n| u64::try_from(n).ok())
             .and_then(|n| ChildKey::new(&e.kind, n).ok())
             .ok_or_else(|| GraphError::Registry("child number out of range".into()))?;
-        Ok((parent_key, child_key))
+        Ok((human_key(prefix, number)?, child_key))
     }
 
     /// Replaces the projects entity `entity_id` is shared with (`graph.entity.shared_project_ids`,
@@ -244,46 +226,15 @@ impl Graph {
         entity_id: Uuid,
         projects: &[Uuid],
     ) -> Result<bool, GraphError> {
-        let row = lock_entity(tx, entity_id, Lock::Update)
-            .await?
-            .ok_or(GraphError::NotFound)?;
-        self.require_row_owner(tx, &row)?;
-        if matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
-            return Err(GraphError::InvalidState(format!(
-                "entity {entity_id} is {} and cannot be shared",
-                row.state.as_str()
-            )));
-        }
-        let home = query_scalar!(
-            "SELECT project_id FROM graph.entity WHERE id = $1",
-            entity_id
+        self.lock_own(
+            tx,
+            &[entity_id],
+            Lock::Update,
+            &IN_USE,
+            " and cannot be shared",
         )
-        .fetch_one(&mut **tx)
         .await?;
-        let mut shared: Vec<Uuid> = projects
-            .iter()
-            .copied()
-            .filter(|p| Some(*p) != home)
-            .collect();
-        shared.sort_unstable();
-        shared.dedup();
-        let changed = query_scalar!(
-            "UPDATE graph.entity SET shared_project_ids = $2, updated_at = now() \
-             WHERE id = $1 AND shared_project_ids IS DISTINCT FROM $2 RETURNING true",
-            entity_id,
-            &shared,
-        )
-        .fetch_optional(&mut **tx)
-        .await?
-        .is_some();
-        if changed {
-            self.emit(tx, GraphEvent::EntityAclChanged { entity_id })
-                .await?;
-        }
-        Ok(changed)
+        self.share(tx, entity_id, projects).await
     }
 
     /// Replaces the openers of the contact `entity_id` (`graph.entity.openers`, ADR-0126 section 9)
@@ -307,38 +258,22 @@ impl Graph {
         entity_id: Uuid,
         openers: &[Opener],
     ) -> Result<bool, GraphError> {
-        let row = lock_entity(tx, entity_id, Lock::NoKeyUpdate)
+        let row = read_entity(tx, entity_id, Lock::NoKeyUpdate)
             .await?
             .ok_or(GraphError::NotFound)?;
         self.require_row_owner(tx, &row)?;
-        if matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
-            return Ok(false);
-        }
-        let mut list: Vec<String> = openers.iter().map(ToString::to_string).collect();
-        list.sort_unstable();
-        list.dedup();
-        let before: Option<Vec<String>> =
-            query_scalar("SELECT openers FROM graph.entity WHERE id = $1")
-                .bind(entity_id)
-                .fetch_one(&mut **tx)
-                .await?;
-        if before.as_ref() == Some(&list) {
-            return Ok(false);
-        }
-        sqlx::query("UPDATE graph.entity SET openers = $2, updated_at = now() WHERE id = $1")
+        let list: Vec<String> = openers.iter().map(ToString::to_string).collect();
+        let done: String = query_scalar("SELECT wrapt_api_v1.entity_openers_set($1, $2, $3)")
             .bind(entity_id)
             .bind(&list)
-            .execute(&mut **tx)
+            .bind(self.origin_if_told(tx)?)
+            .fetch_one(&mut **tx)
             .await?;
-        let same_rule = before.is_none() && openers.iter().all(|o| o.plugin == "crm");
-        if !same_rule {
+        if done == "changed" {
             self.emit(tx, GraphEvent::EntityAclChanged { entity_id })
                 .await?;
         }
-        Ok(true)
+        Ok(done != "same")
     }
 
     /// Holds the contacts `ids` until the transaction ends, before the Directory reads what is
@@ -351,10 +286,7 @@ impl Graph {
     /// # Errors
     /// Database errors.
     pub async fn hold_contacts(&self, tx: &mut Tx, ids: &[Uuid]) -> Result<(), GraphError> {
-        sqlx::query("SELECT id FROM graph.entity WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE")
-            .bind(ids)
-            .execute(&mut **tx)
-            .await?;
+        read_entities(tx, ids, Lock::NoKeyUpdate).await?;
         Ok(())
     }
 
@@ -373,8 +305,8 @@ impl Graph {
             return Ok(std::collections::HashMap::new());
         }
         let rows: Vec<(Uuid, Option<Vec<String>>)> = sqlx::query_as(
-            "SELECT id, openers FROM graph.entity \
-             WHERE id = ANY($1) AND state NOT IN ('merged', 'erased', 'purged')",
+            "SELECT id, openers FROM wrapt_api_v1.source_resolve($1, 'none') \
+             WHERE state NOT IN ('merged', 'erased', 'purged')",
         )
         .bind(ids)
         .fetch_all(&mut **tx)
@@ -399,25 +331,30 @@ impl Graph {
         tx: &mut Tx,
         entity_id: Uuid,
     ) -> Result<bool, GraphError> {
-        let row = lock_entity(tx, entity_id, Lock::Update)
+        let row = read_entity(tx, entity_id, Lock::Update)
             .await?
             .ok_or(GraphError::NotFound)?;
         self.require_row_owner(tx, &row)?;
-        let terminal = matches!(
-            row.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        );
-        if !terminal {
-            return self.set_shared_projects(tx, entity_id, &[]).await;
+        self.share(tx, entity_id, &[]).await
+    }
+
+    async fn share(
+        &self,
+        tx: &mut Tx,
+        entity_id: Uuid,
+        projects: &[Uuid],
+    ) -> Result<bool, GraphError> {
+        let changed: bool = query_scalar("SELECT wrapt_api_v1.entity_share_set($1, $2, $3)")
+            .bind(entity_id)
+            .bind(projects)
+            .bind(self.origin_if_told(tx)?)
+            .fetch_one(&mut **tx)
+            .await?;
+        if changed {
+            self.emit(tx, GraphEvent::EntityAclChanged { entity_id })
+                .await?;
         }
-        Ok(sqlx::query_scalar::<_, bool>(
-            "UPDATE graph.entity SET shared_project_ids = '{}', updated_at = now() \
-             WHERE id = $1 AND shared_project_ids <> '{}' RETURNING true",
-        )
-        .bind(entity_id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .is_some())
+        Ok(changed)
     }
 
     /// As [`register_external`](Graph::register_external), and stores `project_id` as the entity's
@@ -434,9 +371,6 @@ impl Graph {
         e: NewExternal,
         project_id: Option<Uuid>,
     ) -> Result<(), GraphError> {
-        let Some(project_id) = project_id else {
-            return self.register_external(tx, e).await;
-        };
         let ns = e.external.namespace();
         let spec = self
             .registry()
@@ -457,27 +391,19 @@ impl Graph {
         if let Some(c) = &e.chip_state {
             validate_chip_state(c)?;
         }
-        let acl = acl_columns(&e.acl);
-        let data_classes = single_class_set(e.acl.data_class);
-        let external_key = Ref::External(e.external.clone()).to_string();
-        sqlx::query(
-            "INSERT INTO graph.entity (id, external_key, module, entity_type, title, chip_state, \
-             visibility, acl_principals, data_class, data_classes, project_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-        )
-        .bind(e.id)
-        .bind(external_key)
-        .bind(module.module)
-        .bind(spec.entity_type)
-        .bind(title)
-        .bind(e.chip_state)
-        .bind(acl.visibility)
-        .bind(&acl.principals)
-        .bind(acl.data_class.map(DataClass::as_str))
-        .bind(&data_classes)
-        .bind(project_id)
-        .execute(&mut **tx)
-        .await?;
+        let entity = with_acl(
+            &e.acl,
+            json!({
+                "id": e.id,
+                "external_key": Ref::External(e.external.clone()).to_string(),
+                "module": module.module,
+                "entity_type": spec.entity_type,
+                "title": title,
+                "chip_state": e.chip_state,
+                "project_id": project_id,
+            }),
+        );
+        add_entity(tx, entity).await?;
         Ok(())
     }
 
@@ -488,46 +414,6 @@ impl Graph {
     /// [`GraphError::Invalid`], and a conflict for a duplicate external key or id.
     #[tracing::instrument(skip_all, fields(entity = %e.id, namespace = e.external.namespace()))]
     pub async fn register_external(&self, tx: &mut Tx, e: NewExternal) -> Result<(), GraphError> {
-        let ns = e.external.namespace();
-        let spec = self
-            .registry()
-            .namespace(ns)
-            .ok_or_else(|| GraphError::UnknownNamespace(ns.to_owned()))?;
-        let module = self
-            .registry()
-            .module_of(Subject::Namespace(ns))
-            .ok_or_else(|| GraphError::UnknownNamespace(ns.to_owned()))?;
-        if module.schema != *tx.schema() {
-            return Err(GraphError::NotOwner {
-                schema: tx.schema().name().to_owned(),
-                what: format!("namespace {ns}"),
-            });
-        }
-        actor_columns(tx.actor())?;
-        let title = validate_title(&e.title)?;
-        if let Some(c) = &e.chip_state {
-            validate_chip_state(c)?;
-        }
-        let acl = acl_columns(&e.acl);
-        let data_classes = single_class_set(e.acl.data_class);
-        let external_key = Ref::External(e.external.clone()).to_string();
-        sqlx::query!(
-            "INSERT INTO graph.entity (id, external_key, module, entity_type, title, chip_state, \
-             visibility, acl_principals, data_class, data_classes) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-            e.id,
-            external_key,
-            module.module,
-            spec.entity_type,
-            title,
-            e.chip_state,
-            acl.visibility,
-            &acl.principals,
-            acl.data_class.map(DataClass::as_str),
-            &data_classes,
-        )
-        .execute(&mut **tx)
-        .await?;
-        Ok(())
+        self.register_external_in_project(tx, e, None).await
     }
 }

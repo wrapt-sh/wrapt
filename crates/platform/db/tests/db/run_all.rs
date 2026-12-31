@@ -12,7 +12,7 @@ use sqlx::{AssertSqlSafe, Connection, PgConnection, Row, query, query_scalar, ra
 use wrapt_db::Schema;
 use wrapt_db::migrate::{
     MigrateError, MigrationOrder, MigrationPlan, MigrationReport, MigratorSpec, RunOptions,
-    run_all, run_all_with,
+    prepare_roles, run_all, run_all_with,
 };
 use wrapt_testkit::TestDb;
 
@@ -1744,4 +1744,90 @@ async fn a_run_that_logs_in_as_wrapt_migrator_hands_over_nothing() {
         owner_of(&mut conn, "fx_ret_c.event_p202610").await,
         "harness_migrator"
     );
+}
+
+/// Who runs the bootstrap: the superuser, `harness_migrator` itself (a server of one's own), or
+/// another login that may create roles and become the migrator (a managed Postgres).
+#[derive(Debug, Clone, Copy)]
+enum By {
+    Superuser,
+    Migrator,
+    Login,
+}
+
+/// On a cluster without the two groups of the plugin interface, whoever runs the first bootstrap and
+/// whoever runs the later ones, each with a new schema: the groups are made, and afterwards the
+/// migrator decides who is a member. The roles of the server are renamed in a transaction that
+/// never commits, because the cluster of the tests has them already.
+#[tokio::test]
+async fn the_groups_of_the_plugin_interface_come_from_every_bootstrap() {
+    for order in [
+        &[By::Migrator, By::Migrator][..],
+        &[By::Superuser, By::Migrator],
+        &[By::Migrator, By::Superuser, By::Migrator],
+        &[By::Login, By::Migrator, By::Login],
+        &[By::Migrator, By::Login],
+    ] {
+        let db = TestDb::empty().await.unwrap();
+        let mut conn = db.connect_admin().await.unwrap();
+        // The cluster has the other roles.
+        run_all(&mut conn, &MigrationPlan::new(&order_of(&[]), []).unwrap())
+            .await
+            .unwrap();
+        let run = uuid_tag();
+        let (login, plugin) = (format!("fx_dbg_{run}"), format!("fx_dbg_{run}_plugin"));
+        exec(
+            &mut conn,
+            &format!(
+                "BEGIN; ALTER ROLE wrapt_api_user RENAME TO \"fx_dbg_{run}_a\"; \
+                 ALTER ROLE wrapt_foundation RENAME TO \"fx_dbg_{run}_f\"; \
+                 CREATE ROLE \"{login}\" CREATEROLE; \
+                 GRANT harness_migrator TO \"{login}\" WITH INHERIT FALSE, SET TRUE; \
+                 GRANT CREATE ON DATABASE \"{0}\" TO harness_migrator, \"{login}\"",
+                db.name()
+            ),
+        )
+        .await;
+        for (n, by) in order.iter().enumerate() {
+            let schema = format!("fx_dbg_{run}_{n}");
+            let plan = MigrationPlan::new(
+                &order_of(&[(&schema, "wrapt-fixture-dbg")]),
+                [spec(&schema, "wrapt-fixture-dbg", &[])],
+            )
+            .unwrap();
+            let who = match by {
+                By::Superuser => "RESET SESSION AUTHORIZATION".to_owned(),
+                By::Migrator => "SET SESSION AUTHORIZATION harness_migrator".to_owned(),
+                By::Login => format!("SET SESSION AUTHORIZATION \"{login}\""),
+            };
+            exec(&mut conn, &who).await;
+            prepare_roles(&mut conn, &plan).await.unwrap_or_else(|e| {
+                panic!(
+                    "{order:?}, run {n}: {e}: {:?}",
+                    std::error::Error::source(&e)
+                )
+            });
+            assert!(
+                scalar_bool(
+                    &mut conn,
+                    &format!("SELECT pg_has_role('harness_{schema}', 'wrapt_api_user', 'USAGE')")
+                )
+                .await,
+                "{order:?}, run {n}"
+            );
+        }
+        exec(
+            &mut conn,
+            &format!(
+                "SET SESSION AUTHORIZATION harness_migrator; CREATE ROLE \"{plugin}\"; \
+                 GRANT wrapt_api_user, wrapt_foundation TO \"{plugin}\" WITH INHERIT TRUE, SET FALSE"
+            ),
+        )
+        .await;
+        for group in ["wrapt_api_user", "wrapt_foundation"] {
+            let member = format!("SELECT pg_has_role('{plugin}', '{group}', 'USAGE')");
+            assert!(scalar_bool(&mut conn, &member).await, "{order:?}, {group}");
+        }
+        exec(&mut conn, "ROLLBACK").await;
+    }
 }

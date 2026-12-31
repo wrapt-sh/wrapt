@@ -27,6 +27,7 @@ regex.workspace = true
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
+wrapt-plugin-db = { path = "../plugin-db" }
 wrapt-testkit = { path = "../testkit", features = ["jobs"] }
 wrapt-fixture-widgets = { path = "../../fixtures/widgets" }
 wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }

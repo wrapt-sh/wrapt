@@ -34,11 +34,9 @@ impl Graph {
         if ids.is_empty() {
             return Ok(HashSet::new());
         }
-        let mut qb = QueryBuilder::<Postgres>::new(
-            "SELECT e.id FROM graph.entity e WHERE e.state IN ('active', 'archived') AND e.id = ANY(",
-        );
+        let mut qb = QueryBuilder::<Postgres>::new("SELECT e.id FROM wrapt_api_v1.source_resolve(");
         qb.push_bind(ids.to_vec());
-        qb.push(") AND ");
+        qb.push(", 'none') e WHERE e.state IN ('active', 'archived') AND ");
         push_visible(&mut qb, principal, "e", Visible::Content)?;
         let rows = qb.build().fetch_all(&mut **tx).await?;
         rows.iter()

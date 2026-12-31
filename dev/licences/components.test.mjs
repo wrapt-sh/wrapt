@@ -7,13 +7,18 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { readVersions } from './parts.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const thread = join(here, '..', '..', 'images', 'thread');
 const doc = JSON.parse(readFileSync(join(thread, 'components.json'), 'utf8'));
 const components = doc.components;
 const thirdParty = join(thread, 'third-party');
 // The browsers layer's components (OS1c-4): installed only with the layer, their licence texts stay in third-party/.
-const browsers = JSON.parse(readFileSync(join(thread, 'layers', 'browsers', 'components.json'), 'utf8')).components;
+const layer = (name) => JSON.parse(readFileSync(join(thread, 'layers', name, 'components.json'), 'utf8')).components;
+const browsers = layer('browsers');
+// Bun, OpenCode and cargo-binstall: installed only with the upstream layer.
+const upstream = layer('upstream');
 
 // Line based reader for versions.toml: dotted keys of every table, e.g. tools.gh.version, mise.go.
 function versionKeys() {
@@ -57,7 +62,7 @@ const covered = (c) => [c.versionKey, ...(c.alsoKeys ?? [])];
 const isProprietary = (c) => c.copyleft === 'proprietary';
 
 test('the file is a non-empty components array with unique ids and complete entries', () => {
-  assert.ok(Array.isArray(components) && components.length > 20);
+  assert.ok(Array.isArray(components) && components.length > 15);
   assert.equal(new Set(components.map((c) => c.id)).size, components.length);
   for (const c of components) {
     for (const f of ['id', 'name', 'versionKey', 'licence', 'copyleft', 'upstream']) {
@@ -105,7 +110,8 @@ test('every non-proprietary component has existing, non-empty licence files', ()
 });
 
 test('every licence file under third-party belongs to a component', () => {
-  const listed = new Set([...components, ...browsers].flatMap((c) => c.licenceFiles ?? []));
+  const all = [...components, ...browsers, ...upstream];
+  const listed = new Set([...all.flatMap((c) => c.licenceFiles ?? []), ...all.flatMap((c) => c.parts ?? []).flatMap((p) => [p.text, ...(p.alsoText ?? [])])]);
   for (const dirName of readdirSync(thirdParty)) {
     for (const f of readdirSync(join(thirdParty, dirName))) assert.ok(listed.has(`${dirName}/${f}`), `${dirName}/${f}`);
   }
@@ -145,4 +151,49 @@ test('Playwright browsers are components of the browsers layer, not of the base 
     for (const f of byId[id].licenceFiles) assert.ok(statSync(join(thirdParty, f)).size > 100, f);
   }
   assert.ok(components.some((c) => c.id === 'playwright'), 'the playwright package stays in the base list');
+});
+
+test('the base has no component whose source we would have to pass on ourselves', () => {
+  assert.deepEqual(components.filter((c) => c.copyleft !== 'none').map((c) => c.id), []);
+  assert.deepEqual(Object.fromEntries(upstream.map((c) => [c.id, c.copyleft])), { opencode: 'weak', 'cargo-binstall': 'strong', bun: 'weak' });
+});
+
+// What is inside a program changes only with its version, and the pins have checksums. So this needs no network: a pin
+// that moved has to go through the review again.
+test('the parts inside every program were reviewed for the pinned versions', () => {
+  const versions = readVersions(readFileSync(join(thread, 'versions.toml'), 'utf8'));
+  const old = components.flatMap((c) => {
+    const pinned = Object.fromEntries(covered(c).map((k) => [k, versions[k]]));
+    return JSON.stringify(c.partsReviewed) === JSON.stringify(pinned) ? [] : [`${c.id}: pinned ${JSON.stringify(pinned)}, reviewed ${JSON.stringify(c.partsReviewed)}`];
+  });
+  assert.deepEqual(old, [], 'run: node dev/licences/parts.mjs review --write');
+  for (const c of components) assert.ok(c.partsFrom || c.partsNote, `${c.id}: says how its parts were found`);
+});
+
+test('every part has a version, a licence text, and a source that is checked', () => {
+  const parts = components.flatMap((c) => (c.parts ?? []).map((p) => ({ ...p, of: c.id })));
+  assert.ok(parts.length > 40);
+  for (const p of parts) {
+    const name = `${p.of}: ${p.name}`;
+    assert.ok(p.version && p.licence && p.in.length > 0, name);
+    for (const f of [p.text, ...(p.alsoText ?? [])]) assert.ok(statSync(join(thirdParty, f)).size > 100, `${name}: ${f}`);
+    if (p.apt) assert.equal(p.apt, `${p.name}=${p.version}`, name);
+    else {
+      assert.match(p.url, /^https:\/\//, name);
+      assert.match(p.sha256, /^[0-9a-f]{64}$/, name);
+    }
+    // The licence asks for its own text and that of the GPL.
+    if (p.licence.startsWith('LGPL-3.0') && !p.licence.includes('MPL')) assert.deepEqual([p.text, ...p.alsoText], ['licences/LGPL-3.0.txt', 'licences/GPL-3.0.txt'], name);
+  }
+  for (const c of doc.partsCleared) assert.ok(c.match && c.in.length > 0 && c.reason, c.match);
+});
+
+test('every licence text is the one of the pinned version', () => {
+  // A note that says so was the sign of a stand-in; the files are now those of the pinned versions.
+  const standIn = /could not be read|not the verbatim|must be replaced|is the standard|copied from the|SPDX copy/i;
+  assert.deepEqual([...components, ...upstream].filter((c) => standIn.test(c.note ?? '')).map((c) => c.id), []);
+  // Bun's says which libraries it links; the stand-in did not.
+  assert.match(readFileSync(join(thirdParty, 'bun', 'LICENSE'), 'utf8'), /JavaScriptCore/);
+  // "Copyright 2025 OpenAI" is in the file of the project, not in the standard text of the licence.
+  for (const id of ['codex', 'codex-sdk']) assert.match(readFileSync(join(thirdParty, id, 'LICENSE'), 'utf8'), /Copyright 2025 OpenAI/);
 });

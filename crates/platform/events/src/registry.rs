@@ -214,6 +214,16 @@ pub(crate) struct Registry {
     pub(crate) batch_gate: Option<BatchGate>,
 }
 
+impl Registry {
+    /// Whether the module of `event_type` is registered here. A type of a registered module that is
+    /// itself unknown comes from a newer server; one of another module comes from a plugin that is
+    /// a program of its own, or was installed before.
+    pub(crate) fn has_module_of(&self, event_type: &str) -> bool {
+        let module = event_type.split('.').next().unwrap_or_default();
+        self.modules.iter().any(|m| m.module == module)
+    }
+}
+
 /// Decides per consumer name whether it is delivered to: `false` leaves its cursor where it is,
 /// and it catches up when the gate opens.
 pub type ConsumerGate = Arc<dyn Fn(&str) -> bool + Send + Sync>;

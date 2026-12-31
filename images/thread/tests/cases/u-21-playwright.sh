@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # u-21-playwright: the pinned Playwright and its Chromium work as dev with the network disabled. Chromium comes from the
 # browsers layer (layers/browsers, OS1c-4): this case runs on images built with it (the default build),
-# never on the plain base, which u-48 checks.
+# never on one without (WRAPT_EXPECT_BROWSERS=absent), which u-48 checks.
 # shellcheck source=../lib.sh
 # shellcheck disable=SC2016  # single-quoted scripts run inside the container
 source "$(dirname "$0")/../lib.sh"
 
+[ "${WRAPT_EXPECT_BROWSERS:-present}" = present ] || t_skip "the image has no browsers (WRAPT_EXPECT_BROWSERS)"
 c="$(u_start playwright --network none)" || { t_fail "start container"; t_done; }
 u_prepare "$c" >/dev/null 2>&1 || t_fail "u_prepare" "$(u_prepare "$c" 2>&1)"
 

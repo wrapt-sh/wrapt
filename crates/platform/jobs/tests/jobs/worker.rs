@@ -126,7 +126,7 @@ async fn set_progress_stores_the_json() {
 }
 
 #[tokio::test]
-async fn a_kind_this_binary_does_not_know_is_released_for_a_minute_without_using_the_attempt() {
+async fn a_job_of_a_kind_this_binary_does_not_know_waits_for_one_that_does() {
     let w = wenv().await;
     let id = w.enqueue_kind("fx.ok").await;
     // A binary that registered no kinds.
@@ -137,25 +137,13 @@ async fn a_kind_this_binary_does_not_know_is_released_for_a_minute_without_using
         Guard::trusting(),
         support::fixtures::fast(),
     );
-    let report = worker.run_once().await.unwrap();
-    assert_eq!((report.claimed, report.released), (1, 1));
-    let row = w.row(id).await;
-    assert_eq!(row.state, "available");
-    assert_eq!(row.attempt, 0);
-    assert_eq!(row.run_at, plus(w.clock(), 60));
-    assert_eq!(row.errors, json!([]));
-    assert_eq!(w.probe.runs().len(), 0);
-    // Not claimed again until the minute has passed; a binary that knows the kind takes it.
+    let before = w.row(id).await;
     assert_eq!(worker.run_once().await.unwrap().claimed, 0);
-    advance(w.clock(), 60);
-    assert_eq!(
-        w.worker(&Guard::trusting())
-            .run_once()
-            .await
-            .unwrap()
-            .completed,
-        1
-    );
+    assert_eq!(format!("{:?}", w.row(id).await), format!("{before:?}"));
+    assert_eq!(w.probe.runs().len(), 0);
+    // A binary that knows the kind takes it at once.
+    let known = w.worker(&Guard::trusting());
+    assert_eq!(known.run_once().await.unwrap().completed, 1);
     assert_eq!(w.row(id).await.attempt, 1);
 }
 

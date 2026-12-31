@@ -31,6 +31,12 @@ pub trait SearchProvider: Send + Sync {
     /// The event types that re-index their subject.
     fn triggers(&self) -> &'static [&'static str];
 
+    /// Whether another program has the documents. It may be away, so an event never waits for its
+    /// answer: the entity waits in the queue. The default is no.
+    fn remote(&self) -> bool {
+        false
+    }
+
     /// The full, current set of documents of one entity. `None` or an empty set means the entity
     /// is gone: its documents are deleted.
     async fn documents(

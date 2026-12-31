@@ -75,8 +75,15 @@ pub enum JobsError {
 }
 
 impl From<sqlx::Error> for JobsError {
+    /// The database functions (`wrapt-plugin-db`) tell what is wrong with a call by a code of
+    /// their own.
     fn from(error: sqlx::Error) -> Self {
-        Self::Db(DbError::from_sqlx(error))
+        let told = error.as_database_error();
+        match told.and_then(sqlx::error::DatabaseError::code).as_deref() {
+            Some("WP404") => Self::NotFound,
+            Some("WP422") => Self::Invalid(told.map_or_else(String::new, |e| e.message().into())),
+            _ => Self::Db(DbError::from_sqlx(error)),
+        }
     }
 }
 

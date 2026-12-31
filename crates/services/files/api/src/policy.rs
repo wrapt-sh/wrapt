@@ -69,23 +69,6 @@ pub trait AttachmentPolicy: Send + Sync {
         owner: &Owner,
         action: AttachmentAction,
     ) -> Result<(), PolicyDenial>;
-
-    /// [`authorize`](Self::authorize) inside the Files call's own transaction, passed type-erased
-    /// (this contract crate has no database dependency; the platform's `wrapt_db::Tx` is the
-    /// concrete type). A module that must not change while a file operation is in flight, such as
-    /// one that purges its data, takes a lock in `tx`: it then lasts until the Files transaction
-    /// commits, after the file row is written. The default ignores the transaction.
-    #[in_process = "works in the caller's transaction, and its locks last as long as that"]
-    async fn authorize_in(
-        &self,
-        tx: &mut (dyn std::any::Any + Send),
-        cx: &Ctx,
-        owner: &Owner,
-        action: AttachmentAction,
-    ) -> Result<(), PolicyDenial> {
-        let _ = tx;
-        self.authorize(cx, owner, action).await
-    }
 }
 
 /// The policy of a module whose permissions are exactly the base rule: accepts everything.

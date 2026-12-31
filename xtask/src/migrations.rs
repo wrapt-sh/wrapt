@@ -23,8 +23,16 @@ use crate::sql_lint;
 pub const MIGRATORS_PATH: &str = "crates/platform/db/migrators.toml";
 
 /// Platform schemas in the order ADR-0003 runs them.
-pub const PLATFORM_SCHEMAS: [&str; 7] = [
-    "identity", "graph", "events", "audit", "jobs", "settings", "api",
+pub const PLATFORM_SCHEMAS: [&str; 9] = [
+    "identity",
+    "graph",
+    "events",
+    "audit",
+    "jobs",
+    "settings",
+    "api",
+    "wrapt_foundation_v1",
+    "wrapt_api_v1",
 ];
 
 /// The registry crate and schema (ADR-0112): a service crate that migrates between identity and graph.

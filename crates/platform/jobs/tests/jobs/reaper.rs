@@ -202,6 +202,26 @@ async fn an_available_job_older_than_five_minutes_on_default_or_llm_logs_at_erro
     assert_eq!(logs.errors().len(), 2, "{:?}", logs.errors());
 }
 
+/// The jobs of a plugin wait while its program is off. The server does not run them, so their age
+/// is not its alert, and its queues look as deep as its own work.
+#[tokio::test]
+async fn jobs_of_a_kind_this_server_does_not_run_are_no_alert() {
+    let w = wenv().await;
+    let logs = log::capture();
+    let id = pending(&w, "default", "available", 7200).await;
+    query("UPDATE jobs.job SET kind = 'plugin.work' WHERE id = $1")
+        .bind(id.as_uuid())
+        .execute(w.admin())
+        .await
+        .unwrap();
+    pending(&w, "default", "available", 5).await;
+    reaper(&w).run_once().await.unwrap();
+    assert!(logs.errors().is_empty(), "{:?}", logs.errors());
+    let snap = w.jobs().metrics().snapshot();
+    assert_eq!(snap.queue_depth["default"], 1);
+    assert!((snap.oldest_available_age_seconds["default"] - 5.0).abs() < 1e-6);
+}
+
 #[tokio::test]
 async fn run_reaps_every_interval_and_stops_on_shutdown() {
     let w = wenv().await;

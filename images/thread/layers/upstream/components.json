@@ -1,0 +1,44 @@
+{
+  "components": [
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "licence": "MIT",
+      "copyleft": "weak",
+      "upstream": "https://github.com/anomalyco/opencode",
+      "source": "https://github.com/anomalyco/opencode/tree/v{version}",
+      "licenceFiles": [
+        "opencode/LICENSE"
+      ],
+      "note": "One program built with Bun, so it contains JavaScriptCore from WebKit (LGPL-2), like Bun itself. Upstream release binary, unmodified.",
+      "harnessTool": "opencode"
+    },
+    {
+      "id": "cargo-binstall",
+      "name": "cargo-binstall",
+      "licence": "GPL-3.0-only",
+      "copyleft": "strong",
+      "upstream": "https://github.com/cargo-bins/cargo-binstall",
+      "source": "https://github.com/cargo-bins/cargo-binstall/tree/v{version}",
+      "licenceFiles": [
+        "cargo-binstall/LICENSE"
+      ],
+      "note": "crates/bin declares GPL-3.0-only. Upstream release binary, unmodified.",
+      "harnessTool": "cargo-binstall"
+    },
+    {
+      "id": "bun",
+      "name": "Bun",
+      "versionKey": "mise.bun",
+      "licence": "MIT",
+      "copyleft": "weak",
+      "upstream": "https://github.com/oven-sh/bun",
+      "source": "https://github.com/oven-sh/bun/tree/bun-v{version}",
+      "licenceFiles": [
+        "bun/LICENSE"
+      ],
+      "note": "Bun is MIT and links JavaScriptCore and other parts of WebKit (LGPL-2) and tinycc (LGPL-2.1); LICENSE says how to relink it. Upstream release binary, unmodified, installed by mise.",
+      "installedFragment": "50-upstream"
+    }
+  ]
+}

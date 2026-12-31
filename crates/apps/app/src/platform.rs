@@ -1,7 +1,7 @@
 //! The platform crates' own registrations (plan D5), made before any module's.
 //!
 //! * migrators: `wrapt-identity`, `wrapt-graph`, `wrapt-events` (`events`, `audit`),
-//!   `wrapt-jobs`, `wrapt-settings`, `wrapt-http` (`api`) and `wrapt-mail`; `MigrationPlan::declared` orders them by
+//!   `wrapt-jobs`, `wrapt-settings`, `wrapt-http` (`api`), `wrapt-plugin-db` and `wrapt-mail`; `MigrationPlan::declared` orders them by
 //!   `migrators.toml`;
 //! * events: the `graph.*` and `identity.*` types (`activity` and `audit.domain_writes` are registered by
 //!   `EventsBuilder::build`);
@@ -29,6 +29,9 @@ pub(crate) fn register(app: &mut AppBuilder) {
     app.migrations(wrapt_jobs::migrator_spec())
         .migrations(wrapt_settings::migrator_spec())
         .migrations(wrapt_http::migrator_spec());
+    for spec in wrapt_plugin_db::migrator_specs() {
+        app.migrations(spec);
+    }
 
     for spec in crate::settings::specs() {
         app.setting(spec);

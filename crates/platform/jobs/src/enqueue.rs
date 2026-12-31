@@ -3,13 +3,13 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use wrapt_core::time::Timestamp;
-use wrapt_db::{DbError, Tx};
+use wrapt_db::Tx;
 
+use crate::JobId;
 use crate::error::JobsError;
 use crate::registry::Jobs;
-use crate::{JOBS_ORDERING_NAMESPACE, JobId};
 
 /// The most serialised bytes of a job's arguments.
 pub const MAX_ARGS_BYTES: usize = 64 * 1024;
@@ -17,11 +17,10 @@ pub const MAX_ARGS_BYTES: usize = 64 * 1024;
 pub const MAX_KEY_BYTES: usize = 200;
 /// The priority of a draft that sets none.
 pub const DEFAULT_PRIORITY: u8 = 2;
+/// The attempts of a job of a plugin's schedule, whose program knows the kind's own limit.
+const DEFAULT_MAX_ATTEMPTS: u32 = 20;
 /// The lowest priority (the highest number).
 pub const LOWEST_PRIORITY: u8 = 4;
-
-/// How many times a dedupe conflict is retried when the holder finishes in between.
-const DEDUPE_ATTEMPTS: usize = 3;
 
 #[derive(Debug, Clone, Copy)]
 enum When {
@@ -42,6 +41,8 @@ pub struct JobDraft {
     ordering_key: Option<String>,
     max_attempts: Option<u32>,
     pub(crate) schedule_name: Option<String>,
+    /// A kind of an installed plugin, which this binary does not have.
+    pub(crate) of_plugin: bool,
 }
 
 /// The result of an enqueue.
@@ -78,6 +79,7 @@ impl JobDraft {
             ordering_key: None,
             max_attempts: None,
             schedule_name: None,
+            of_plugin: false,
         }
     }
 
@@ -169,21 +171,26 @@ impl Jobs {
         actor: Value,
         correlation_id: wrapt_core::id::CorrelationId,
     ) -> Result<Enqueued, JobsError> {
-        let spec = self
-            .registry
-            .kinds
-            .get(draft.kind.as_str())
-            .map(|k| k.spec)
-            .ok_or_else(|| JobsError::UnknownKind(draft.kind.clone()))?;
-        let queue = draft.queue.clone().unwrap_or_else(|| spec.queue.to_owned());
-        if !self.registry.queues.contains_key(queue.as_str()) {
+        let spec = self.registry.kinds.get(draft.kind.as_str()).map(|k| k.spec);
+        if spec.is_none() && !draft.of_plugin {
+            return Err(JobsError::UnknownKind(draft.kind));
+        }
+        let queue = draft
+            .queue
+            .clone()
+            .or_else(|| spec.map(|s| s.queue.to_owned()))
+            .ok_or_else(|| JobsError::Invalid("the job names no queue".to_owned()))?;
+        if spec.is_some() && !self.registry.queues.contains_key(queue.as_str()) {
             return Err(JobsError::UnknownQueue(queue));
         }
         let priority = draft.priority.unwrap_or(DEFAULT_PRIORITY);
         if priority > LOWEST_PRIORITY {
             return Err(JobsError::Invalid("priority must be 0 to 4".to_owned()));
         }
-        let max_attempts = draft.max_attempts.unwrap_or(spec.max_attempts);
+        let max_attempts = draft
+            .max_attempts
+            .or(spec.map(|s| s.max_attempts))
+            .unwrap_or(DEFAULT_MAX_ATTEMPTS);
         if max_attempts == 0 {
             return Err(JobsError::Invalid(
                 "max_attempts must be at least 1".to_owned(),
@@ -219,96 +226,52 @@ impl Jobs {
             }
         };
 
-        let ordering_seq = match &draft.ordering_key {
-            Some(key) => Some(next_ordering_seq(tx, key).await?),
-            None => None,
-        };
-
-        let id = JobId::new();
-        let attempts = if draft.unique_key.is_some() {
-            DEDUPE_ATTEMPTS
-        } else {
-            1
-        };
-        for _ in 0..attempts {
-            let inserted = sqlx::query_scalar!(
-                "INSERT INTO jobs.job (id, queue, kind, args, state, priority, attempt, \
-                   max_attempts, run_at, unique_key, ordering_key, ordering_seq, schedule_name, \
-                   actor, correlation_id, created_at, updated_at) \
-                 VALUES ($1, $2, $3, $4, 'available', $5, 0, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14) \
-                 ON CONFLICT (unique_key) WHERE unique_key IS NOT NULL \
-                   AND state IN ('available', 'retryable', 'running') DO NOTHING \
-                 RETURNING id",
-                id.as_uuid(),
-                queue,
-                draft.kind,
-                args,
-                i16::from(priority),
-                i64::from(max_attempts),
-                run_at,
-                draft.unique_key,
-                draft.ordering_key,
-                ordering_seq,
-                draft.schedule_name,
-                actor,
-                correlation_id.as_uuid(),
-                now,
-            )
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(DbError::from_sqlx)?;
-            if inserted.is_some() {
-                self.notifier.notify_after_commit(tx, &queue);
-                return Ok(Enqueued::New(id));
-            }
-            let existing = sqlx::query_scalar!(
-                "SELECT id FROM jobs.job WHERE unique_key = $1 \
-                 AND state IN ('available', 'retryable', 'running')",
-                draft.unique_key,
-            )
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(DbError::from_sqlx)?;
-            if let Some(existing) = existing {
-                return Ok(Enqueued::Existing(JobId::from_uuid(existing)));
-            }
-            // The other job finished between the conflicting insert and the select: try again.
+        if draft.ordering_key.is_some() {
+            require_read_committed(tx).await?;
         }
-        Err(JobsError::Contended)
+        // Keys, their locks and the order they are taken in: `wrapt_foundation_v1.job_enqueue`.
+        let job = json!({
+            "id": JobId::new(),
+            "queue": queue,
+            "kind": draft.kind,
+            "args": args,
+            "priority": priority,
+            "max_attempts": max_attempts,
+            "unique_key": draft.unique_key,
+            "ordering_key": draft.ordering_key,
+            "schedule_name": draft.schedule_name,
+            "actor": actor,
+            "correlation_id": correlation_id,
+        });
+        let queued: Option<(uuid::Uuid, bool)> =
+            sqlx::query_as("SELECT id, created FROM wrapt_api_v1.job_enqueue($1, $2, $3)")
+                .bind(job)
+                .bind(run_at)
+                .bind(now)
+                .fetch_optional(&mut **tx)
+                .await?;
+        match queued {
+            Some((id, true)) => {
+                self.notifier.notify_after_commit(tx, &queue);
+                Ok(Enqueued::New(JobId::from_uuid(id)))
+            }
+            Some((id, false)) => Ok(Enqueued::Existing(JobId::from_uuid(id))),
+            None => Err(JobsError::Contended),
+        }
     }
 }
 
-/// Takes the key's transaction lock and returns the next position of its line: one more than the
-/// highest position of any row with that key, final or not, so purging old rows never lets a new
-/// job overtake a pending one.
-async fn next_ordering_seq(tx: &mut Tx, key: &str) -> Result<i64, JobsError> {
-    // The position read below must see every enqueuer that held the lock before us, which only a
-    // fresh snapshot after the lock gives: READ COMMITTED takes one per statement, the stricter
-    // levels keep the transaction's first snapshot.
+/// An ordering position must see every enqueuer that held the key's lock before, which only READ
+/// COMMITTED does: it takes a snapshot per statement. The database refuses too, but an error there
+/// would end the caller's transaction.
+async fn require_read_committed(tx: &mut Tx) -> Result<(), JobsError> {
     let level: String = sqlx::query_scalar("SELECT current_setting('transaction_isolation')")
         .fetch_one(&mut **tx)
-        .await
-        .map_err(DbError::from_sqlx)?;
-    if level != "read committed" {
-        return Err(JobsError::Invalid(
-            "a job with an ordering key must be enqueued in a READ COMMITTED transaction"
-                .to_owned(),
-        ));
+        .await?;
+    if level == "read committed" {
+        return Ok(());
     }
-    // Its own statement, so the read below takes its snapshot after any enqueuer that held the
-    // lock has committed. Not a checked query: the SQL lint bans advisory locks there.
-    sqlx::query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
-        .bind(JOBS_ORDERING_NAMESPACE)
-        .bind(key)
-        .execute(&mut **tx)
-        .await
-        .map_err(DbError::from_sqlx)?;
-    let max: Option<i64> = sqlx::query_scalar!(
-        "SELECT max(ordering_seq) FROM jobs.job WHERE ordering_key = $1",
-        key,
-    )
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(DbError::from_sqlx)?;
-    Ok(max.unwrap_or(0) + 1)
+    Err(JobsError::Invalid(
+        "a job with an ordering key must be enqueued in a READ COMMITTED transaction".to_owned(),
+    ))
 }

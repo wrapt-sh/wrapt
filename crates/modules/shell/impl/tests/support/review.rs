@@ -82,7 +82,7 @@ impl ReviewFx {
                 None => wrapt_shell::notify_consumer(late.clone()),
             });
         fx.deps.events = events.build().unwrap();
-        sqlx::raw_sql("CREATE SEQUENCE graph.key_seq_fx; GRANT USAGE ON SEQUENCE graph.key_seq_fx TO harness_fx_widgets; CREATE TABLE fx_widgets.review_target (id uuid PRIMARY KEY, version bigint NOT NULL, fields jsonb NOT NULL); CREATE TABLE fx_widgets.review_ledger (proposal_id uuid, operation text, fenced_through bigint NOT NULL DEFAULT 0, result jsonb, PRIMARY KEY (proposal_id, operation)); CREATE TABLE fx_widgets.review_effect (proposal_id uuid NOT NULL, attempt bigint NOT NULL); GRANT SELECT, INSERT, UPDATE, DELETE ON fx_widgets.review_target, fx_widgets.review_ledger, fx_widgets.review_effect TO harness_fx_widgets")
+        sqlx::raw_sql("CREATE SEQUENCE graph.key_seq_fx; ALTER SEQUENCE graph.key_seq_fx OWNER TO harness_migrator; GRANT USAGE ON SEQUENCE graph.key_seq_fx TO harness_fx_widgets; CREATE TABLE fx_widgets.review_target (id uuid PRIMARY KEY, version bigint NOT NULL, fields jsonb NOT NULL); CREATE TABLE fx_widgets.review_ledger (proposal_id uuid, operation text, fenced_through bigint NOT NULL DEFAULT 0, result jsonb, PRIMARY KEY (proposal_id, operation)); CREATE TABLE fx_widgets.review_effect (proposal_id uuid NOT NULL, attempt bigint NOT NULL); GRANT SELECT, INSERT, UPDATE, DELETE ON fx_widgets.review_target, fx_widgets.review_ledger, fx_widgets.review_effect TO harness_fx_widgets")
             .execute(fx.test.admin()).await.unwrap();
         let graph = Graph::with_sink(
             GraphRegistry::builder()

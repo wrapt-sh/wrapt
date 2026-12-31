@@ -326,6 +326,30 @@ impl PluginGate {
             .insert(plugin.to_owned(), step);
     }
 
+    /// Runs the enable step of every enabled plugin whose module is in `fenced`: the process that
+    /// enabled it stopped before the step had taken the fence of an earlier purge away, and
+    /// enabling an enabled plugin changes nothing. `started` is from before the states were read,
+    /// so a purge that began later keeps its fence.
+    pub(crate) async fn finish_enables(&self, fenced: &[String], started: Timestamp) {
+        for module in fenced {
+            let Some(plugin) = self.inner.owners.get(module) else {
+                continue;
+            };
+            let step = self
+                .inner
+                .on_enable
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(plugin)
+                .cloned();
+            if let Some(step) = step.filter(|_| self.passes(Some(plugin)))
+                && let Err(error) = step(started).await
+            {
+                tracing::warn!(%plugin, %error, "a plugin enable step failed");
+            }
+        }
+    }
+
     /// Wraps the registered enable step of `plugin` (a test seam: pause the step, observe it).
     #[doc(hidden)]
     pub fn wrap_enable(&self, plugin: &str, wrap: impl FnOnce(EnableStep) -> EnableStep) {

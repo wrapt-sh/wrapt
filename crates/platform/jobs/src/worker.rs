@@ -31,7 +31,7 @@ use crate::metrics::Outcome;
 use crate::outcome::{Lease, apply};
 use crate::registry::{JobSpec, Jobs};
 use crate::wake::{JobNotifier, JobWakes};
-use crate::{JOBS_LOCK_NAMESPACE, JobId, JobState, SCHEMA};
+use crate::{JobId, JobState, SCHEMA};
 
 /// How often a claim is retried when two queues claimed jobs of one ordering key at once.
 const CLAIM_ATTEMPTS: usize = 3;
@@ -43,14 +43,6 @@ const FENCE_TICK: Duration = Duration::from_millis(50);
 /// How long after a failed heartbeat the next one is tried (at most a quarter of the heartbeat
 /// period, so the retry lands before the fence).
 const HEARTBEAT_RETRY: Duration = Duration::from_secs(1);
-
-/// The earliest `run_at` of a queue's pending jobs (`NULL` when none, or the queue is paused):
-/// one ordered seek per priority on `job_fetch_idx` (queue, priority, run_at, id), no scan.
-const NEXT_DUE_SQL: &str = "SELECT CASE WHEN EXISTS (SELECT 1 FROM jobs.queue q WHERE q.name = $1 AND NOT q.paused) \
-     THEN (SELECT min(r) FROM (SELECT (SELECT j.run_at FROM jobs.job j WHERE j.queue = $1 \
-       AND j.state IN ('available', 'retryable') AND j.priority = p \
-       AND NOT j.cancel_requested ORDER BY j.run_at LIMIT 1) AS r \
-       FROM generate_series(0, 4) p) t) END";
 
 /// What a queue probe saw.
 #[derive(Debug, Clone, Copy)]
@@ -160,6 +152,18 @@ struct Claimed {
     correlation_id: CorrelationId,
     lease_until: Timestamp,
 }
+
+/// The columns of `wrapt_api_v1.job_claim`.
+type ClaimedRow = (
+    uuid::Uuid,
+    String,
+    String,
+    Value,
+    i64,
+    i64,
+    Value,
+    uuid::Uuid,
+);
 
 struct Inner {
     jobs: Jobs,
@@ -403,32 +407,29 @@ impl Inner {
         }
     }
 
-    /// Whether `queue` has a job that looks due (and is not paused): one statement, no lock. An
-    /// idle poll stops here; the claim below still decides (ordering keys, limits).
-    async fn looks_due(&self, queue: &str) -> Result<bool, JobsError> {
-        let now = self.jobs.clock.now();
-        let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let due: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM jobs.queue q WHERE q.name = $1 AND NOT q.paused) \
-             AND EXISTS (SELECT 1 FROM jobs.job j WHERE j.queue = $1 \
-                         AND j.state IN ('available', 'retryable') AND j.run_at <= $2 \
-                         AND NOT j.cancel_requested)",
-        )
-        .bind(queue)
-        .bind(now)
-        .fetch_one(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(due)
+    /// The kinds this process can run now: registered, and their plugin is enabled. Jobs of other
+    /// kinds wait for a program that has them.
+    fn kinds(&self) -> Vec<String> {
+        let registered = self.jobs.registry.kinds.keys();
+        registered
+            .filter(|kind| self.jobs.kind_runs(kind))
+            .map(|kind| (*kind).to_owned())
+            .collect()
     }
 
-    /// The earliest `run_at` among the queue's pending jobs, `None` when nothing is pending or the
-    /// queue is paused: one statement, no lock, one ordered seek per priority on the pending-job
-    /// index.
-    async fn next_due(&self, queue: &str) -> Result<Option<Timestamp>, JobsError> {
+    /// The earliest `run_at` among the queue's pending jobs of `kinds`, `None` when nothing is
+    /// pending or the queue is paused: one statement, no lock, one ordered seek per priority on
+    /// the pending-job index. An idle poll stops here; the claim below still decides (ordering
+    /// keys, limits).
+    async fn next_due(
+        &self,
+        queue: &str,
+        kinds: &[String],
+    ) -> Result<Option<Timestamp>, JobsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let at: Option<Timestamp> = sqlx::query_scalar(NEXT_DUE_SQL)
+        let at: Option<Timestamp> = sqlx::query_scalar("SELECT wrapt_api_v1.job_next_due($1, $2)")
             .bind(queue)
+            .bind(kinds)
             .fetch_one(&mut *tx)
             .await?;
         tx.commit().await?;
@@ -436,19 +437,11 @@ impl Inner {
     }
 
     async fn claim_once(&self, queue: &str, want: usize) -> Result<(Vec<Claimed>, Due), JobsError> {
-        let due = if self.wakes.is_some() {
-            match self.next_due(queue).await? {
-                None => Due::Idle,
-                Some(at) if at > self.jobs.clock.now() => Due::Later(at),
-                Some(_) => Due::Blocked,
-            }
-        } else if self.looks_due(queue).await? {
-            Due::Blocked
-        } else {
-            Due::Idle
-        };
-        if matches!(due, Due::Idle | Due::Later(_)) {
-            return Ok((Vec::new(), due));
+        let kinds = self.kinds();
+        match self.next_due(queue, &kinds).await? {
+            None => return Ok((Vec::new(), Due::Idle)),
+            Some(at) if at > self.jobs.clock.now() => return Ok((Vec::new(), Due::Later(at))),
+            Some(_) => {}
         }
         let want = i64::try_from(want).unwrap_or(i64::MAX);
         let worker_id = self.worker_id.clone();
@@ -457,61 +450,36 @@ impl Inner {
         let jobs = self.jobs.clone();
         let claimed = retry_tx(&self.db, SCHEMA, &self.cx, &RetryPolicy::default(), |tx| {
             let (worker_id, queue, jobs) = (worker_id.clone(), queue.clone(), jobs.clone());
+            let kinds = kinds.clone();
             Box::pin(async move {
-                // Its own statement, so the claim below takes its snapshot after any claimer
-                // that held the lock has committed. Not a checked query: the SQL lint bans
-                // advisory locks there.
-                sqlx::query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
-                    .bind(JOBS_LOCK_NAMESPACE)
-                    .bind(&queue)
-                    .execute(&mut **tx)
-                    .await?;
                 let now = jobs.clock.now();
                 let lease_until = backoff::after(now, lease);
-                let rows = sqlx::query!(
-                    "WITH free AS ( \
-                       SELECT greatest(q.max_concurrency - (SELECT count(*) FROM jobs.job r \
-                         WHERE r.queue = q.name AND r.state = 'running'), 0) AS n \
-                       FROM jobs.queue q WHERE q.name = $1 AND NOT q.paused), \
-                     next AS ( \
-                       SELECT j.id FROM jobs.job j \
-                       WHERE j.queue = $1 AND j.state IN ('available', 'retryable') AND j.run_at <= $2 \
-                         AND NOT j.cancel_requested \
-                         AND (j.ordering_key IS NULL OR NOT EXISTS ( \
-                           SELECT 1 FROM jobs.job o WHERE o.ordering_key = j.ordering_key \
-                             AND o.id <> j.id AND (o.state = 'running' OR (o.state IN \
-                             ('available', 'retryable') AND o.ordering_seq < j.ordering_seq)))) \
-                       ORDER BY j.priority, j.run_at, j.id \
-                       LIMIT least($3::bigint, COALESCE((SELECT n FROM free), 0)) \
-                       FOR UPDATE SKIP LOCKED) \
-                     UPDATE jobs.job j SET state = 'running', attempt = j.attempt + 1, \
-                       lease_until = $4, worker_id = $5, updated_at = $2 \
-                     FROM next WHERE j.id = next.id \
-                     RETURNING j.id, j.queue, j.kind, j.args, j.attempt, j.max_attempts, j.actor, \
-                       j.correlation_id",
-                    queue,
-                    now,
-                    want,
-                    lease_until,
-                    worker_id,
+                let rows: Vec<ClaimedRow> = sqlx::query_as(
+                    "SELECT id, queue, kind, args, attempt, max_attempts, actor, correlation_id \
+                     FROM wrapt_api_v1.job_claim($1, $2, $3, $4, $5, $6)",
                 )
+                .bind(&queue)
+                .bind(&kinds)
+                .bind(want)
+                .bind(&worker_id)
+                .bind(lease_until)
+                .bind(now)
                 .fetch_all(&mut **tx)
                 .await?;
-                Ok::<_, JobsError>(
-                    rows.into_iter()
-                        .map(|r| Claimed {
-                            id: JobId::from_uuid(r.id),
-                            queue: r.queue,
-                            kind: r.kind,
-                            args: r.args,
-                            attempt: u32::try_from(r.attempt).unwrap_or(u32::MAX),
-                            max_attempts: u32::try_from(r.max_attempts).unwrap_or(u32::MAX),
-                            actor: r.actor,
-                            correlation_id: CorrelationId::from_uuid(r.correlation_id),
-                            lease_until,
-                        })
-                        .collect(),
-                )
+                let claimed = rows.into_iter().map(
+                    |(id, queue, kind, args, attempt, max_attempts, actor, correlation)| Claimed {
+                        id: JobId::from_uuid(id),
+                        queue,
+                        kind,
+                        args,
+                        attempt: u32::try_from(attempt).unwrap_or(u32::MAX),
+                        max_attempts: u32::try_from(max_attempts).unwrap_or(u32::MAX),
+                        actor,
+                        correlation_id: CorrelationId::from_uuid(correlation),
+                        lease_until,
+                    },
+                );
+                Ok::<_, JobsError>(claimed.collect())
             })
         })
         .await?;
@@ -778,18 +746,15 @@ impl Inner {
             let now = jobs.clock.now();
             let until = backoff::after(now, lease);
             let mut tx = Tx::begin(&db, SCHEMA, &cx).await?;
-            let row = sqlx::query_scalar!(
-                "UPDATE jobs.job SET lease_until = $4, updated_at = $5 \
-                 WHERE id = $1 AND worker_id = $2 AND attempt = $3 AND state = 'running' \
-                 RETURNING cancel_requested",
-                id.as_uuid(),
-                worker_id,
-                i64::from(attempt),
-                until,
-                now,
-            )
-            .fetch_optional(&mut *tx)
-            .await?;
+            let row: Option<bool> =
+                sqlx::query_scalar("SELECT wrapt_api_v1.job_heartbeat($1, $2, $3, $4, $5)")
+                    .bind(id.as_uuid())
+                    .bind(&worker_id)
+                    .bind(i64::from(attempt))
+                    .bind(until)
+                    .bind(now)
+                    .fetch_one(&mut *tx)
+                    .await?;
             tx.commit().await?;
             Ok(row.map(|cancel_requested| (cancel_requested, until)))
         })

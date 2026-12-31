@@ -400,3 +400,29 @@ async fn jobs_tables_carry_their_autovacuum_profile() {
         assert_eq!(options, expected, "{table}");
     }
 }
+
+/// The database functions take the same advisory locks as this crate: a claim or an enqueue
+/// through a function and one of the server's own statements must wait for each other.
+#[tokio::test]
+async fn the_database_functions_take_this_crates_advisory_locks() {
+    let db = TestDb::new().await.unwrap();
+    for (function, namespace) in [
+        ("job_claim", wrapt_jobs::JOBS_LOCK_NAMESPACE),
+        ("_ordering_next", wrapt_jobs::JOBS_ORDERING_NAMESPACE),
+    ] {
+        let body: String = sqlx::query_scalar(
+            "SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+             WHERE n.nspname = 'wrapt_foundation_v1' AND p.proname = $1",
+        )
+        .bind(function)
+        .fetch_one(db.admin())
+        .await
+        .unwrap();
+        let lock = format!("pg_advisory_xact_lock({namespace}, hashtext(");
+        assert_eq!(
+            body.matches(&lock).count(),
+            1,
+            "{function} does not take {lock}"
+        );
+    }
+}
