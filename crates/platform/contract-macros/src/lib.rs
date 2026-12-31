@@ -3,6 +3,8 @@
 
 #![warn(missing_docs)]
 
+mod remote;
+
 use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream};
@@ -24,8 +26,36 @@ pub fn contract(
         Ok(item) => item,
         Err(error) => return error.into_compile_error().into(),
     };
-    let test = expand(args.into(), &mut item).unwrap_or_else(Error::into_compile_error);
-    quote!(#item #test).into()
+    let added = expand(args.into(), &mut item).unwrap_or_else(Error::into_compile_error);
+    quote!(#item #added).into()
+}
+
+/// What stands in the brackets of `contract`.
+enum Whole {
+    /// `in_process = "reason"`: no method leaves the program.
+    InProcess,
+    /// `remote = "name"`: another program can answer it under this name.
+    Remote(LitStr),
+}
+
+impl syn::parse::Parse for Whole {
+    fn parse(input: syn::parse::ParseStream<'_>) -> Result<Self> {
+        if !input.fork().parse::<syn::Ident>()?.eq("remote") {
+            return input.parse::<InProcess>().map(|_| Self::InProcess);
+        }
+        input.parse::<syn::Ident>()?;
+        input.parse::<Token![=]>()?;
+        let name: LitStr = input.parse()?;
+        let text = name.value();
+        let is_name = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        if text.is_empty() || !text.chars().all(is_name) {
+            return Err(Error::new(
+                name.span(),
+                "the name is part of a path: small letters, digits and `-`",
+            ));
+        }
+        Ok(Self::Remote(name))
+    }
 }
 
 /// The reason in `in_process = "reason"`: why a value cannot leave the program.
@@ -52,11 +82,15 @@ impl syn::parse::Parse for InProcess {
 fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
     let mut checks = Vec::new();
     let mut seen = BTreeSet::new();
-    let whole = if args.is_empty() {
-        None
+    let (whole, remote) = if args.is_empty() {
+        (None, None)
     } else {
-        Some(syn::parse2::<InProcess>(args)?)
+        match syn::parse2::<Whole>(args)? {
+            Whole::InProcess => (Some(InProcess), None),
+            Whole::Remote(name) => (None, Some(name)),
+        }
     };
+    let mut methods = Vec::new();
     for member in &mut item.items {
         let TraitItem::Fn(method) = member else {
             if whole.is_none() {
@@ -74,7 +108,20 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
                 "the whole trait says it already",
             ));
         }
+        let mut half = remote::Method {
+            name: method.sig.ident.clone(),
+            docs: (method.attrs.iter())
+                .filter(|a| a.path().is_ident("doc"))
+                .cloned()
+                .collect(),
+            arguments: Vec::new(),
+            output: method.sig.output.clone(),
+            local: here.is_some(),
+            has_body: method.default.is_some(),
+            is_async: method.sig.asyncness.is_some(),
+        };
         if here.is_some() || whole.is_some() {
+            methods.push(half);
             continue;
         }
         if !method.sig.generics.params.iter().all(is_lifetime) {
@@ -83,6 +130,7 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
         let name = format!("{}::{}", item.ident, method.sig.ident);
         let mut sent = Vec::new();
         for input in &mut method.sig.inputs {
+            let whole_input = input.clone();
             let FnArg::Typed(input) = input else {
                 continue;
             };
@@ -93,10 +141,16 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
             let sent_as = take(&mut input.attrs, "sent_as");
             let samples = take(&mut input.attrs, "samples");
             if here.is_some() {
+                half.local = true;
                 continue;
             }
+            let sent_as: Option<Type> = sent_as.map(|attr| attr.parse_args()).transpose()?;
+            if remote.is_some() {
+                let argument = remote::typed(&whole_input, sent_as.clone())?;
+                half.arguments.extend(argument);
+            }
             let ty = match sent_as {
-                Some(attr) => Some(attr.parse_args()?),
+                Some(ty) => Some(ty),
                 None => owned(&input.ty)?,
             };
             let (Some(ty), Some(samples)) = (&ty, samples) else {
@@ -111,6 +165,7 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
         if let ReturnType::Type(_, output) = &method.sig.output {
             sent.extend(parts(output)?);
         }
+        methods.push(half);
         for ty in sent {
             if !seen.insert(ty.to_token_stream().to_string()) {
                 continue;
@@ -121,8 +176,12 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
             });
         }
     }
+    let halves = match &remote {
+        Some(name) => remote::halves(item, name, &methods)?,
+        None => TokenStream::new(),
+    };
     if checks.is_empty() {
-        return Ok(TokenStream::new());
+        return Ok(halves);
     }
     let test = format_ident!(
         "values_of_{}_can_be_sent",
@@ -130,6 +189,8 @@ fn expand(args: TokenStream, item: &mut ItemTrait) -> Result<TokenStream> {
         span = Span::call_site()
     );
     Ok(quote! {
+        #halves
+
         #[cfg(test)]
         #[test]
         fn #test() {
@@ -390,5 +451,69 @@ mod tests {
             ),
         );
         assert!(text.contains("does not come back"), "{text}");
+    }
+
+    #[test]
+    fn what_another_program_cannot_answer_does_not_compile() {
+        for (item, says) in [
+            (
+                quote!(
+                    trait Bell {
+                        fn ring(&self) -> Result<(), String>;
+                    }
+                ),
+                "make it `async`",
+            ),
+            (
+                quote!(
+                    trait Bell {
+                        async fn ring(&self) -> bool;
+                    }
+                ),
+                "return a `Result`",
+            ),
+            (
+                quote!(
+                    trait Bell {
+                        async fn ring(&self);
+                    }
+                ),
+                "return a `Result`",
+            ),
+            (
+                quote!(
+                    trait Bell {
+                        async fn ring(&self) -> Result<&str, String>;
+                    }
+                ),
+                "owned type",
+            ),
+            (
+                quote!(
+                    trait Bell {
+                        async fn ring(&self, how: &Tune<'_>) -> Result<(), String>;
+                    }
+                ),
+                "sent_as",
+            ),
+            (
+                quote!(
+                    trait Bell<T> {
+                        async fn ring(&self) -> Result<(), String>;
+                    }
+                ),
+                "parameters",
+            ),
+        ] {
+            let text = refused(quote!(remote = "bell"), syn::parse2(item).unwrap());
+            assert!(text.contains(says), "{text}");
+        }
+        let bell = || {
+            parse_quote!(
+                trait Bell {}
+            )
+        };
+        assert!(refused(quote!(remote = "Bell/1"), bell()).contains("part of a path"));
+        assert!(refused(quote!(far = "bell"), bell()).contains("in_process"));
     }
 }

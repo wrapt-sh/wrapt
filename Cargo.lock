@@ -9100,6 +9100,7 @@ dependencies = [
 name = "wrapt-core"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "jiff",
  "proptest",
  "regex",
