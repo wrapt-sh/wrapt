@@ -27,6 +27,7 @@ import { seedCoreWorld } from './core-world';
 import { installMockPlugins } from './installed';
 import { mockLoops, seedMockRetiredPluginTool } from './loops';
 import { seedMirrorNotes } from './notes';
+import { countMockReads } from './reads';
 import {
   seedMockCrmProposals,
   seedMockLoopProposals,
@@ -192,6 +193,7 @@ export function seedLoopsDevMock(): void {
 let started: Promise<void> | undefined;
 
 async function start(): Promise<void> {
+  countMockReads();
   // Before the worker's first notice: without the replies Chromium stops the worker after
   // 5 minutes and the mocks go silent (worker-notices.ts). An insecure context has no Service Worker
   // API; msw then falls back to patching fetch in the page, with no worker to answer.
