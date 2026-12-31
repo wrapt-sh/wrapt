@@ -538,7 +538,7 @@ fn tally(statements: &[String]) -> String {
         with(statements, "INSERT INTO threads.event_blob"),
         with(statements, "FROM threads.event_receipt"),
         with(statements, "thread_usage"),
-        with(statements, "events.outbox"),
+        with(statements, "wrapt_api_v1.event_publish"),
         with(statements, "threads.subagent"),
     )
 }
@@ -630,7 +630,11 @@ async fn ingest_costs_the_same_statements_for_7_and_70_events() {
             "{size}: {t}"
         );
         assert!(with(statements, "thread_usage") <= 1, "{size}: {t}");
-        assert_eq!(with(statements, "events.outbox"), 1, "{size}: {t}");
+        assert_eq!(
+            with(statements, "wrapt_api_v1.event_publish"),
+            1,
+            "{size}: {t}"
+        );
         assert_eq!(with(statements, "threads.subagent"), 0, "{size}: {t}");
     }
 }
@@ -679,7 +683,11 @@ async fn subagents_cost_one_statement_more_at_any_size() {
         );
         assert_eq!(with(&statements, "threads.subagent"), 1, "{n} units: {t}");
         // The subagents' domain events share the one outbox write.
-        assert_eq!(with(&statements, "events.outbox"), 1, "{n} units: {t}");
+        assert_eq!(
+            with(&statements, "wrapt_api_v1.event_publish"),
+            1,
+            "{n} units: {t}"
+        );
         let projected: i64 = sqlx::query_scalar("SELECT count(*) FROM threads.subagent")
             .fetch_one(fx.test.admin())
             .await
@@ -688,12 +696,17 @@ async fn subagents_cost_one_statement_more_at_any_size() {
     }
 }
 
-/// Whether a statement writes (a `SELECT ... FOR UPDATE` does not count).
+/// Whether a statement writes (a `SELECT ... FOR UPDATE` does not count). The shared tables are
+/// written through functions; the two that only read are named.
 fn writes(statement: &str) -> bool {
     let head = statement.trim_start().to_uppercase();
     ["INSERT", "UPDATE", "DELETE"]
         .iter()
         .any(|w| head.starts_with(w))
+        || (statement.contains("wrapt_api_v1.")
+            && !["source_resolve(", "source_find("]
+                .iter()
+                .any(|read| statement.contains(read)))
 }
 
 #[tokio::test]

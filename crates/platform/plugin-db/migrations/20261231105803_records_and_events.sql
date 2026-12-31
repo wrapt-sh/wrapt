@@ -8,7 +8,8 @@
 --
 -- `p_origin` says who writes: {"actor", "user_id", "correlation_id", "causation_id",
 -- "traceparent"}. Every change of the graph writes its `graph.*` event in the same transaction.
--- The server's tests may turn the events off with "silent": true.
+-- While the server itself is logged in, "silent": true turns these events off, also when it acts for
+-- a foundation. A plugin cannot turn them off.
 --
 -- Order of locks: a caller locks its own row first, then records in the order of their ids.
 SET lock_timeout = '5s';
@@ -351,11 +352,13 @@ BEGIN
 END
 $$;
 
--- Whether this call writes events; checks that the origin says who writes.
-CREATE FUNCTION wrapt_foundation_v1._loud(p_owner text, p_origin jsonb) RETURNS boolean
-LANGUAGE plpgsql IMMUTABLE AS $$
+-- Whether this call writes events; checks that the origin says who writes. Who is logged in decides
+-- about silence, not for whom the call acts.
+CREATE FUNCTION wrapt_foundation_v1._loud(p_origin jsonb) RETURNS boolean
+LANGUAGE plpgsql STABLE AS $$
 BEGIN
-    IF p_origin->'silent' = 'true'::jsonb AND wrapt_foundation_v1._trusted(p_owner) THEN
+    IF p_origin->'silent' = 'true'::jsonb
+        AND wrapt_foundation_v1._trusted(wrapt_foundation_v1.session_owner()) THEN
         RETURN false;
     END IF;
     IF COALESCE(jsonb_typeof(p_origin->'actor'), 'null') <> 'object'
@@ -650,7 +653,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     SET plan_cache_mode = force_generic_plan AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_acl jsonb := NULLIF(p_patch->'acl', 'null'::jsonb);
     v_visibility text := v_acl->>'visibility';
     v_principals uuid[] := wrapt_foundation_v1._sorted(
@@ -716,7 +719,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_share_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_state text;
 BEGIN
     PERFORM wrapt_foundation_v1._own_for_update(v_owner, ARRAY[p_id], CASE WHEN p_projects = '{}'
@@ -745,7 +748,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_openers_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_list text[] := ARRAY(SELECT DISTINCT o COLLATE "C" FROM unnest(p_openers) o ORDER BY 1);
     e record;
 BEGIN
@@ -813,7 +816,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_state(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_from text[] := CASE p_state WHEN 'archived' THEN ARRAY['active']
         WHEN 'deleted' THEN ARRAY['active', 'archived'] WHEN 'active' THEN ARRAY['archived', 'deleted']
         WHEN 'purged' THEN ARRAY['deleted'] WHEN 'erased' THEN ARRAY['active', 'archived', 'deleted', 'merged'] END;
@@ -932,7 +935,7 @@ CREATE FUNCTION wrapt_foundation_v1.link_add(p_owner text, p_link jsonb, p_origi
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_id uuid := wrapt_foundation_v1.next_id();
     v_swap uuid;
     d record;
@@ -971,7 +974,7 @@ RETURNS TABLE (link_id uuid, from_id uuid, to_id uuid, kind text, source text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
 BEGIN
     SELECT l.id, l.from_id, l.to_id, l.kind, l.source INTO link_id, from_id, to_id, kind, source
     FROM graph.link l WHERE l.id = p_id FOR UPDATE;
@@ -1014,7 +1017,7 @@ CREATE FUNCTION wrapt_foundation_v1.link_fk_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_source text := 'fk:' || p_field;
 BEGIN
     IF p_field !~ '^[a-z][a-z0-9_.:-]{0,99}$' OR p_kind = 'mentions' THEN
@@ -1090,7 +1093,7 @@ CREATE FUNCTION wrapt_foundation_v1.mention_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_source text := 'mention:' || p_field;
     v_targets uuid[] := ARRAY(SELECT DISTINCT (a.value->>'to')::uuid
         FROM jsonb_array_elements(p_add) a);
@@ -1147,7 +1150,7 @@ CREATE FUNCTION wrapt_foundation_v1.user_mention_set(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
 BEGIN
     IF p_field !~ '^[a-z][a-z0-9_.:-]{0,99}$' THEN
         PERFORM wrapt_foundation_v1._fail('WP422', 'wrong field');
@@ -1211,7 +1214,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_merge(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     l record;
     w record;
     m record;
@@ -1311,7 +1314,7 @@ CREATE FUNCTION wrapt_foundation_v1.entity_unmerge(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_owner text := wrapt_foundation_v1._enter(p_owner);
-    v_loud boolean := wrapt_foundation_v1._loud(v_owner, p_origin);
+    v_loud boolean := wrapt_foundation_v1._loud(p_origin);
     v_state text := p_trail->>'loser_state';
     v_restored uuid[] := '{}';
     v_recreated uuid[] := '{}';
