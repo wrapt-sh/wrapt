@@ -624,3 +624,132 @@ async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
         }
     }
 }
+
+/// Naming the own run as the source lifts one check, the right to read loops. The person's rights,
+/// the agent's projects and its limits decide as for every source, and a refusal does not tell
+/// that the run exists.
+#[cfg(feature = "bundled-plugins")]
+#[tokio::test]
+async fn an_agent_reads_its_own_source_with_its_own_rights() {
+    use uuid::Uuid;
+    use wrapt_core::principal::{LimitedEntity, ProjectSet, ResourceLimit};
+    use wrapt_tasks_api::TasksError;
+
+    let t = app(ProcessRole::Server).await;
+    let [run, other_run] = two_runs(&t).await;
+    let (first, second) = (wrapt_projects_api::DEFAULT_PROJECT_ID, Uuid::now_v7());
+    let admin = t.test.admin();
+    sqlx::query("INSERT INTO projects.project (id, slug, name) VALUES ($1, 'second', 'Second')")
+        .bind(second)
+        .execute(admin)
+        .await
+        .unwrap();
+    for number in [901_i64, 902] {
+        sqlx::query(
+            "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility) \
+             VALUES ($1, 'TH', $2, 'threads', 'thread', 'Fictional thread', 'org')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(number)
+        .execute(admin)
+        .await
+        .unwrap();
+    }
+    let move_all = |project: Uuid| {
+        sqlx::query("UPDATE graph.entity SET project_id = $1 WHERE module IN ('loops', 'threads')")
+            .bind(project)
+            .execute(admin)
+    };
+    move_all(first).await.unwrap();
+
+    let tasks = wrapt_app::modules::tasks::service(&t.app.platform);
+    let next = std::cell::Cell::new(0);
+    let create = |agent: &Ctx, source: &str| {
+        next.set(next.get() + 1);
+        let task = serde_json::from_value(json!({
+            "idempotency_key": format!("s{}", next.get()), "title": "Look at the fictional error",
+            "mode": "suggest", "project": first, "source": {"ref": source}}))
+        .unwrap();
+        let (tasks, agent) = (tasks.clone(), agent.clone());
+        async move { tasks.create(&agent, task).await }
+    };
+    for (own, other, unknown) in [
+        (run.as_str(), other_run.as_str(), "L-1/run-999"),
+        ("TH-901", "TH-902", "TH-999"),
+    ] {
+        // An agent of Maya that may write tasks, in the first project. It holds no right to read
+        // loops or threads.
+        let agent = |change: &dyn Fn(Principal) -> Principal| {
+            let base = agent_cx(
+                &t,
+                &["tasks", "tasks-write"],
+                &["tasks:read", "tasks:write"],
+            );
+            let mut principal = base
+                .principal()
+                .clone()
+                .with_projects(ProjectSet::list([first]));
+            let mut scope = principal.agent.take().unwrap();
+            scope.subject = own.parse().unwrap();
+            cx(
+                &t,
+                change(principal.with_agent(scope)),
+                base.actor().clone(),
+            )
+        };
+        let same = agent(&|p| p);
+        let made = create(&same, own).await;
+        assert!(made.is_ok(), "{own}: {made:?}");
+
+        let refused = match create(&same, unknown).await {
+            Err(TasksError::Invalid(fields)) => fields,
+            answer => panic!("{unknown}: {answer:?}"),
+        };
+        assert_eq!(refused[0].pointer, "/source/ref");
+        assert_eq!(refused[0].message, "the source is unavailable");
+        let is_refused = |what: &str, answer: Result<_, TasksError>| match answer {
+            Err(TasksError::Invalid(fields)) => assert_eq!(fields, refused, "{own}: {what}"),
+            answer => panic!("{own}: {what}: {answer:?}"),
+        };
+
+        is_refused("another run or thread", create(&same, other).await);
+        let limited = agent(&|mut p| {
+            let limit = ["loops", "threads"].map(|module| LimitedEntity {
+                module: module.to_owned(),
+                id: Uuid::now_v7(),
+                reference: other.parse().unwrap(),
+            });
+            let scope = p.agent.take().unwrap();
+            p.with_agent(scope.with_resource_limit(ResourceLimit::new(limit)))
+        });
+        is_refused("outside the agent's resources", create(&limited, own).await);
+
+        move_all(second).await.unwrap();
+        is_refused(
+            "in a project the agent does not have",
+            create(&same, own).await,
+        );
+        let both = agent(&|p| p.with_projects(ProjectSet::list([first, second])));
+        let made = create(&both, own).await;
+        assert!(made.is_ok(), "{own} in the other project: {made:?}");
+        move_all(first).await.unwrap();
+
+        // Maya may no longer see it: a run or a thread of another person.
+        sqlx::query(
+            "UPDATE graph.entity SET visibility = 'restricted', acl_principals = $1 \
+             WHERE module IN ('loops', 'threads')",
+        )
+        .bind(vec![Uuid::now_v7()])
+        .execute(admin)
+        .await
+        .unwrap();
+        is_refused("closed to the person", create(&same, own).await);
+        sqlx::query(
+            "UPDATE graph.entity SET visibility = 'org', acl_principals = '{}' \
+             WHERE module IN ('loops', 'threads')",
+        )
+        .execute(admin)
+        .await
+        .unwrap();
+    }
+}

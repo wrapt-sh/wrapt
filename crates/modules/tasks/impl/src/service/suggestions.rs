@@ -1,5 +1,7 @@
 //! C1 source authorization, provenance and suggestion lifecycle in Tasks transactions.
 use super::*;
+use std::borrow::Cow;
+use wrapt_core::principal::{Scope, ScopeLevel};
 use wrapt_core::refs::Anchor;
 use wrapt_graph::{Access, EntityAcl, GraphError, LinkSource, NewLink, ResolveState};
 
@@ -115,28 +117,51 @@ impl Service {
         Ok(Some(done))
     }
 
-    /// Whether the caller may name `source` without being able to read it. The server and its
-    /// integrations may, and an agent may name the thread or loop run it works for: its credential
-    /// proves that one, so it needs no right to read threads or loops.
-    fn trusted_source(cx: &Ctx, source: Option<&Ref>) -> bool {
-        matches!(
+    /// The principal that reads the source of a task and links to it, or `None` for system access:
+    /// the server and its integrations. People and agents use their own rights (ADR-0030).
+    ///
+    /// One check is lifted for an agent that names the thread or the loop run it works for: its
+    /// credential names that one, so it needs no right to read threads or loops. The person's
+    /// rights, the agent's projects and limits, and the state of the source decide as always.
+    pub(super) fn source_viewer<'c>(
+        &self,
+        cx: &'c Ctx,
+        source: Option<&str>,
+    ) -> Option<Cow<'c, Principal>> {
+        if matches!(
             cx.actor().kind(),
             ActorKind::System | ActorKind::Integration
-        ) || cx
-            .principal()
-            .agent
-            .as_ref()
-            .is_some_and(|agent| Some(&agent.subject) == source)
+        ) {
+            return None;
+        }
+        let caller = cx.principal();
+        let own = caller.agent.as_ref().map(|agent| &agent.subject);
+        let missing = own
+            .filter(|own| source.and_then(|s| s.parse().ok()).as_ref() == Some(*own))
+            .and_then(|own| self.subject_scope(own));
+        let (Some(scope), Some(scopes)) = (missing, &caller.scopes) else {
+            return Some(Cow::Borrowed(caller));
+        };
+        let scopes = scopes.iter().copied().chain([scope]).collect();
+        Some(Cow::Owned(caller.clone().with_scopes(scopes)))
     }
 
-    /// With whose rights the link from `r` to its source is written.
-    pub(super) fn source_access<'c>(cx: &'c Ctx, r: &TaskRow) -> Access<'c> {
-        let source = r.source_ref.as_deref().and_then(|s| s.parse().ok());
-        if Self::trusted_source(cx, source.as_ref()) {
-            Access::System
-        } else {
-            Access::Viewer(cx.principal())
-        }
+    /// The right to read what an agent works for: threads for a thread, loops for a run.
+    fn subject_scope(&self, subject: &Ref) -> Option<Scope> {
+        let Ref::Key(key) = subject else { return None };
+        let module = self.deps.graph.registry().prefix(&key.key.prefix())?.module;
+        matches!(module, "threads" | "loops")
+            .then(|| module.parse().ok())
+            .flatten()
+            .map(|module| Scope::Module {
+                module,
+                level: ScopeLevel::Read,
+            })
+    }
+
+    /// With whose rights a link to the source is written.
+    pub(super) fn source_access(viewer: Option<&Principal>) -> Access<'_> {
+        viewer.map_or(Access::System, Access::Viewer)
     }
 
     pub(super) async fn source_acl(
@@ -145,14 +170,11 @@ impl Service {
         cx: &Ctx,
         reference: &str,
     ) -> Result<EntityAcl, Failure> {
-        let reference: Ref = reference.parse().map_err(|_| Self::source_unavailable())?;
-        let system = Principal::system();
-        let viewer = if Self::trusted_source(cx, Some(&reference)) {
-            &system
-        } else {
-            cx.principal()
-        };
-        let resolved = self.deps.graph.resolve_one(tx, viewer, &reference).await?;
+        let named: Ref = reference.parse().map_err(|_| Self::source_unavailable())?;
+        let viewer = self
+            .source_viewer(cx, Some(reference))
+            .unwrap_or_else(|| Cow::Owned(Principal::system()));
+        let resolved = self.deps.graph.resolve_one(tx, &viewer, &named).await?;
         if !matches!(
             resolved.state,
             ResolveState::Active | ResolveState::Archived
@@ -162,7 +184,7 @@ impl Service {
         let id = resolved.id.ok_or_else(Self::source_unavailable)?;
         self.deps
             .graph
-            .entity_acl(tx, viewer, &[id])
+            .entity_acl(tx, &viewer, &[id])
             .await?
             .remove(&id)
             .ok_or_else(|| Self::source_unavailable().into())
@@ -184,7 +206,8 @@ impl Service {
         r: &TaskRow,
         source: Uuid,
     ) -> Result<(), Failure> {
-        let access = Self::source_access(cx, r);
+        let viewer = self.source_viewer(cx, r.source_ref.as_deref());
+        let access = Self::source_access(viewer.as_deref());
         // Keep the edge's source stable when an administrator acts as the producer.
         let producer: wrapt_core::Actor =
             serde_json::from_value(r.created_via.clone()).map_err(unavailable)?;

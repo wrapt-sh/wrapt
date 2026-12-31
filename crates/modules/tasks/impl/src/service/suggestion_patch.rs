@@ -217,7 +217,8 @@ impl Service {
                     ActorKind::Agent => LinkSource::Agent,
                     ActorKind::User => LinkSource::User,
                 };
-                let access = Self::source_access(cx, &r);
+                let viewer = self.source_viewer(cx, Some(reference));
+                let access = Self::source_access(viewer.as_deref());
                 self.deps
                     .graph
                     .unlink(
