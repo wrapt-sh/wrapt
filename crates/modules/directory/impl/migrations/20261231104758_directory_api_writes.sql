@@ -570,14 +570,25 @@ LANGUAGE sql IMMUTABLE AS $$
     FROM jsonb_array_elements(p_identifiers) v
 $$;
 
--- Holds the records a statement is about, so that no merge passes by between two of its steps.
--- Statements do not wait for each other here. It comes before every lock on what is stated, as in
--- a merge.
+-- Holds the records a statement is about, so that no merge or erasure passes by between two of its
+-- steps. Statements do not wait for each other here. It comes before every lock on what is stated,
+-- as in a merge.
 CREATE FUNCTION directory_api_v1._hold(VARIADIC p_ids uuid[]) RETURNS void
 LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM 1 FROM directory.person WHERE id = ANY(p_ids) ORDER BY id FOR KEY SHARE;
     PERFORM 1 FROM directory.organization WHERE id = ANY(p_ids) ORDER BY id FOR KEY SHARE;
+    PERFORM 1 FROM directory.account WHERE id = ANY(p_ids) ORDER BY id FOR KEY SHARE;
+END
+$$;
+
+-- Waits for the statements about records that are about to go, so that what they add goes too.
+CREATE FUNCTION directory_api_v1._hold_alone(VARIADIC p_ids uuid[]) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM 1 FROM directory.person WHERE id = ANY(p_ids) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM directory.organization WHERE id = ANY(p_ids) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM directory.account WHERE id = ANY(p_ids) ORDER BY id FOR UPDATE;
 END
 $$;
 
@@ -795,6 +806,7 @@ DECLARE
     v_person boolean;
     v_organization boolean;
 BEGIN
+    PERFORM directory_api_v1._hold_alone(p_id);
     UPDATE directory.person SET status = 'erased', display_name = NULL
     WHERE id = p_id AND (status <> 'erased' OR display_name IS NOT NULL);
     v_person := FOUND;
@@ -817,6 +829,7 @@ LANGUAGE plpgsql AS $$
 DECLARE
     v_ends uuid[];
 BEGIN
+    PERFORM directory_api_v1._hold_alone(VARIADIC p_ids);
     WITH gone AS (DELETE FROM directory.relation WHERE from_id = ANY(p_ids) OR to_id = ANY(p_ids)
         RETURNING from_id, to_id)
     SELECT array_agg(DISTINCT e.id) INTO v_ends FROM gone g
@@ -1515,6 +1528,9 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
+    IF NOT directory_api_v1._class_fits(v_who.source, p_relation->>'data_class') THEN
+        RETURN directory_api_v1._error('invalid', 'the data class is not one of Wrapt or of the plugin');
+    END IF;
     IF EXISTS (SELECT 1 FROM directory.relation WHERE project_id = (p_relation->>'project_id')::uuid
         AND kind = p_relation->>'kind' AND from_id = (p_relation->>'from_id')::uuid
         AND to_id = (p_relation->>'to_id')::uuid) THEN
@@ -1591,6 +1607,10 @@ BEGIN
         WHERE (v->>'from_id')::uuid IS DISTINCT FROM p_from OR v->>'kind' IS DISTINCT FROM p_kind) THEN
         RETURN directory_api_v1._error('invalid',
             'every synced relation names the same source entity and kind');
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_relations) v
+        WHERE NOT directory_api_v1._class_fits(v_who.source, v->>'data_class')) THEN
+        RETURN directory_api_v1._error('invalid', 'the data class is not one of Wrapt or of the plugin');
     END IF;
     FOR v_item IN SELECT v FROM jsonb_array_elements(p_relations) v LOOP
         PERFORM directory_api_v1._assert_relation(v_who, v_item);

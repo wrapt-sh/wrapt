@@ -474,6 +474,16 @@ async fn a_statement_has_a_data_class_that_exists() {
         let answer = w.ask(&w.meetings, one, &relation).await;
         assert_eq!(answer["error"]["code"], "invalid", "{class:?}: {answer}");
     }
+    // The CRM states whole lists, with the same rule.
+    let mut relation = w.works_at(person, other);
+    relation["data_class"] = json!("");
+    for sql in [
+        "SELECT directory_api_v1.sync_relations($1, ($2->>'from_id')::uuid, 'works_at', jsonb_build_array($2))",
+        "SELECT directory_api_v1.record_closed_relation($1, $2, now())",
+    ] {
+        let answer = w.ask(&w.crm, sql, &relation).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+    }
     assert_eq!((w.stated().await, w.openers(person).await), before);
     let mut own = w.address(person, "ada@alpha.example");
     own["data_class"] = json!("meetings:guests");
@@ -523,6 +533,45 @@ async fn a_statement_is_about_a_record_that_stands_in_its_project() {
     let answer = w.ask(&w.meetings, address, &there).await;
     assert_eq!(answer["error"]["code"], "not_found", "{answer}");
     assert_eq!(w.stated().await, before);
+}
+
+/// An erasure that starts while a plugin still states something waits for it and takes it along: no
+/// address stays on an erased person.
+#[tokio::test]
+async fn an_erasure_takes_along_what_is_being_stated() {
+    let w = world().await;
+    let person = w.person(1).await;
+    let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+    // The plugin is a source of the person already, so the statement changes no row of the person.
+    let first = w.address(person, "ada@alpha.example");
+    assert_eq!(
+        w.ask(&w.meetings, one, &first).await,
+        json!({"ok": "Added"})
+    );
+    let mut stating = w.meetings.begin().await.unwrap();
+    sqlx::query(one)
+        .bind(w.cx(None))
+        .bind(w.address(person, "ada@beta.example"))
+        .execute(&mut *stating)
+        .await
+        .unwrap();
+    let crm = w.crm.clone();
+    let cx = w.cx(None);
+    let erasing = tokio::spawn(async move {
+        sqlx::query_scalar::<_, Value>("SELECT directory_api_v1.mark_erased($1, $2)")
+            .bind(cx)
+            .bind(person)
+            .fetch_one(&crm)
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    stating.commit().await.unwrap();
+    assert_eq!(erasing.await.unwrap().unwrap(), json!({"ok": null}));
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM directory.identifier")
+        .fetch_one(w.fx.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
 
 /// A plugin that states an address of another plugin too adds its statement and changes nothing
@@ -828,6 +877,74 @@ async fn a_plugin_cannot_silence_or_forge_events() {
             .await
             .unwrap();
     assert_eq!(types, ["directory.identifier.asserted"]);
+}
+
+/// The whole list of what a login may call. Whoever adds to it says what the function tells or
+/// changes beyond the plugin's own facts.
+#[tokio::test]
+async fn the_functions_of_a_login_are_these() {
+    let w = world().await;
+    let of = |pool: &PgPool| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT p.proname::text FROM pg_proc p \
+                 WHERE p.pronamespace = 'directory_api_v1'::regnamespace \
+                   AND has_function_privilege(p.oid, 'EXECUTE') ORDER BY p.proname COLLATE \"C\"",
+            )
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let every = [
+        "assert_identifier",
+        "assert_relation",
+        "end_source_statements",
+        "forget_identifiers",
+        "identified_after",
+        "identifier_values_after",
+        "place_identifiers",
+        "purge_source",
+        "retract_identifier",
+        "retract_relation",
+        "source_made",
+        "source_on_since",
+        "source_statements_after",
+        "write_attributes",
+    ];
+    let records = [
+        "backfill_needed",
+        "claim_source_made",
+        "copy_rules",
+        "delete_domain_rule",
+        "delete_match_override",
+        "mark_backfill_complete",
+        "mark_erased",
+        "merge",
+        "mirror_merge",
+        "present_entities",
+        "purge_entity",
+        "record_closed_relation",
+        "register_entity",
+        "rules_copy_needed",
+        "source_entities_after",
+        "sync_identifiers",
+        "sync_relations",
+        "take_over",
+        "trash_organization",
+        "trash_person",
+        "upsert_account",
+        "upsert_domain_rule",
+        "upsert_match_override",
+        "upsert_organization",
+        "upsert_person",
+    ];
+    assert_eq!(of(&w.meetings).await, every);
+    let mut whole = [&every[..], &records[..]].concat();
+    whole.sort_unstable();
+    assert_eq!(of(&w.crm).await, whole);
+    assert_eq!(of(&w.notes).await, Vec::<String>::new());
 }
 
 /// Nobody has a right by default, and what a plugin can call runs with a fixed search path.
