@@ -497,6 +497,21 @@ fn mail_validation_dives_into_the_section_and_smtp_settings() {
     }
 }
 
+/// Every log line carries the running version, unless `[telemetry] version` names another one.
+#[test]
+fn the_log_carries_the_version_of_the_release() {
+    let text = format!("{DEFAULT}\n[release]\nversion = \"1.2.3-rc.4\"\n");
+    let dir = dir_with(&text, None);
+    let log_version = |pairs: &[(&str, &str)]| load(dir.path(), pairs).unwrap().telemetry.version;
+    assert_eq!(log_version(&[]), "1.2.3-rc.4");
+    assert_eq!(
+        log_version(&[("WRAPT__TELEMETRY__VERSION", "mine")]),
+        "mine"
+    );
+    let plain = dir_with(DEFAULT, None);
+    assert_eq!(load(plain.path(), &[]).unwrap().telemetry.version, "dev");
+}
+
 #[test]
 fn the_document_configuration_keeps_mail_disabled() {
     assert!(!AppConfig::for_document().unwrap().mail.is_enabled());
