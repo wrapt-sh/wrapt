@@ -61,6 +61,8 @@ test('the self-host and thread image inputs', () => {
   assert.ok(scopeOf(['crates/apps/server/src/main.rs']).selfhost);
   assert.ok(scopeOf(['apps/web/THIRD_PARTY_NOTICES.md']).selfhost, '**/name matches in any folder');
   assert.ok(!scopeOf(['crates/modules/crm/impl/src/lib.rs']).selfhost);
+  // A migration can break the upgrade of a server that people use.
+  assert.ok(scopeOf(['crates/modules/threads/impl/migrations/0100_example.sql']).selfhost);
   // Neither started the check before 2026-12-25.
   assert.ok(scopeOf(['rust-toolchain.toml']).selfhost);
   assert.ok(scopeOf(['crates/modules/crm/impl/Cargo.toml']).selfhost);
@@ -79,12 +81,6 @@ test('every repository file that the self-host workflow runs or uses starts the 
     const path = statSync(join(root, file)).isDirectory() ? `${file}/action.yml` : file;
     assert.ok(scopeOf([path]).selfhost, `${path} must be in SELFHOST_PATHS`);
   }
-});
-
-test('the forwarding rules of the setup start the self-host check, which tries them', () => {
-  const rules = 'apps/web/src/shell/plugin-setup/forwarding.ts';
-  assert.ok(readFileSync(join(root, 'dev/selfhost-site-rules-check.sh'), 'utf8').includes(rules));
-  assert.ok(scopeOf([rules]).selfhost);
 });
 
 test('the release build runs for packaging, dependencies and the toolchain only', () => {

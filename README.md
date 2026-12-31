@@ -20,47 +20,31 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
-    <img src="docs/images/home-light.png" width="100%" alt="Home: a question about an A/B test, answered with links to the test, the meeting and the task behind the answer">
+    <img src="docs/images/home-light.png" width="100%" alt="Home: a field to ask a question or give an agent a job, and below it what waits for you">
   </picture>
 </p>
 
-Tasks, notes, boards, meetings, customers and numbers live in one place and link to each other. Agents work there too. Claude Code, Codex or OpenCode picks up a task, reads the note and the meeting behind it, does the work and asks you when it needs a decision. You host it yourself.
+Give a job to Claude Code, Codex or OpenCode in a thread. It works in its own copy of your repositories and asks you when it needs a decision. What has to happen again and again becomes a loop. You host it yourself.
 
 > [!NOTE]
-> **Early days.** Things still change between versions. A release has a server for Docker and the `wrapt` command line; there is no desktop app and there are no npm packages yet. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, run Wrapt from source, as shown below.
+> **Early days.** Things still change between versions. A release has a server for Docker and the `wrapt` command line. There is no desktop app and there are no npm packages yet, and [our plugins](#plugins), such as tasks and notes, cannot be installed yet. As long as the [releases page](https://github.com/wrapt-sh/wrapt/releases) is empty, run Wrapt from source, as shown below.
 
 ## What you get
 
 <table>
-  <tr><td width="28%"><strong>Agents that know the context</strong></td><td>Start a thread from a task, a note or a question. The agent works in its own copy of your repositories and looks up what it needs in the workspace.</td></tr>
-  <tr><td width="28%"><strong>Work that repeats itself</strong></td><td>A loop runs an agent on a schedule or on demand and keeps a record of every run.</td></tr>
-  <tr><td width="28%"><strong>One place to plan and think</strong></td><td>Tasks, notes and whiteboards. Everything has a short key, such as <code>T-12</code> or <code>N-5</code>. Mention one in another and they are linked.</td></tr>
-  <tr><td width="28%"><strong>Meetings you can search</strong></td><td>Recordings from Zoom and Google Meet and notes from Granola, with transcripts, summaries and suggested tasks.</td></tr>
-  <tr><td width="28%"><strong>Customers and campaigns</strong></td><td>A simple CRM with companies, people and deals. Campaigns with one goal, a budget, tracked links and the leads they brought. Email people through your own Gmail; an agent can write the draft, a person sends it.</td></tr>
-  <tr><td width="28%"><strong>Your own numbers</strong></td><td>Web and product analytics, revenue from Stripe, feature flags and A/B tests.</td></tr>
+  <tr><td width="28%"><strong>Threads</strong></td><td>One piece of work with one agent. Chat with it or open its terminal, see the files it changed, and answer when it asks.</td></tr>
+  <tr><td width="28%"><strong>Loops</strong></td><td>An agent that runs on a schedule or on demand. Every run is recorded, and its results can wait for your approval.</td></tr>
+  <tr><td width="28%"><strong>Projects</strong></td><td>Keep the work of teams or clients apart: repositories, people and accounts for each.</td></tr>
+  <tr><td width="28%"><strong>One place to look</strong></td><td>Everything has a short key, such as <code>TH-12</code> or <code>L-5</code>. Mention one in another and they are linked. Search finds them all, and the Inbox shows what waits for you.</td></tr>
   <tr><td width="28%"><strong>A person in charge</strong></td><td>Agents get scoped tokens and act with the rights of the person they work for. What they want to change can wait in a review queue, and an audit log records what they did.</td></tr>
 </table>
 
-<table>
-  <tr>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
-        <img src="docs/images/board-light.png" alt="A whiteboard with the sticky notes of a sprint retrospective">
-      </picture>
-    </td>
-    <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/crm-dark.png">
-        <img src="docs/images/crm-light.png" alt="The CRM pipeline: deals in columns from Inbound to Won">
-      </picture>
-    </td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Boards</strong>: people and agents draw on the same canvas</td>
-    <td align="center"><strong>CRM</strong>: deals next to their meetings, tasks and product use</td>
-  </tr>
-</table>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/loop-dark.png">
+    <img src="docs/images/loop-light.png" width="100%" alt="A loop: it writes posts about the changes of the week, and two of them wait for approval">
+  </picture>
+</p>
 
 The people and companies in the pictures are invented.
 
@@ -89,7 +73,7 @@ export PATH="$HOME/.local/bin:$PATH"
 wrapt server up
 ```
 
-The first line installs the `wrapt` command line, and the last one starts the server, which downloads its images the first time. It prints a one-time setup link. Open it, create the first admin, and choose the plugins you want. For analytics and revenue, use `wrapt server up --with-analytics`. To serve a team, to update and to back up, see [docs/self-hosting.md](docs/self-hosting.md).
+The first line installs the `wrapt` command line, and the last one starts the server, which downloads its images the first time. It prints a one-time setup link. Open it and create the first admin. To serve a team, to update and to back up, see [docs/self-hosting.md](docs/self-hosting.md).
 
 ### Run it from source
 
@@ -119,7 +103,7 @@ dev/run-app.sh
 pnpm --filter web dev
 ```
 
-The server prints a one-time setup link. Open it, create the first admin, and choose the plugins you want.
+The server prints a one-time setup link. Open it, create the first admin, and choose the plugins you want: a server from source has them all.
 
 Stop the server with Ctrl-C and the containers with `docker compose --profile core down`; your data stays. [docs/dev-setup.md](docs/dev-setup.md) has the rest: other ports, demo data, ClickHouse for the analytics plugins, and the tests.
 
@@ -128,13 +112,13 @@ Stop the server with Ctrl-C and the containers with `docker compose --profile co
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/thread-dark.png">
-    <img src="docs/images/thread-light.png" width="100%" alt="A thread: Claude Code read a design note, ran the tests, handed one job to a subagent and waits for approval of a command">
+    <img src="docs/images/thread-light.png" width="100%" alt="A thread: Claude Code fixed broken links and pushed a branch, and asks before it opens the pull request">
   </picture>
 </p>
 
 A **thread** is one piece of work with one agent. You choose Claude Code, Codex or OpenCode and connect your own account or API key.
 
-- **It starts with the context.** Type `[[` to bring in a task, a note, a meeting or a company. The agent can look up the rest itself.
+- **It starts with the context.** Type `[[` to bring in another thread or a loop. The agent can look up the rest itself.
 - **It works on a branch.** You see the changed files and the pull request at the top of the thread.
 - **You choose how freely Claude Code works:** full access inside its machine, a check on risky actions, or your approval for every command. Codex and OpenCode always have full access inside theirs.
 - **Chat or console.** Write to the agent, or open its real terminal and take over.
@@ -157,9 +141,8 @@ People and agents use the same data. Here are a few examples; the agent tools ar
 | To…               | In the app   | `wrapt` command line                       | Agent tool                               |
 | ----------------- | ------------ | ------------------------------------------ | ---------------------------------------- |
 | Find anything     | ⌘K or Ctrl K | `wrapt search "pricing"`                   | `search_query`                           |
-| Look something up | `/r/T-12`    | `wrapt get T-12`                           | `wrapt_get`                              |
-| Add a task        | New task     | `wrapt tasks create --title "Fix sign-in"` | `tasks_create` (a suggestion you accept) |
-| Start a thread    | New thread   | `wrapt threads start --task T-12`          |                                          |
+| Look something up | `/r/TH-12`   | `wrapt get TH-12`                          | `wrapt_get`                              |
+| Start a thread    | New thread   | `wrapt threads start -m "Fix sign-in"`     |                                          |
 | Run a loop now    | Run now      | `wrapt loop run L-3`                       | `loops_run`                              |
 
 From source, write `cargo run -p wrapt-cli --bin wrapt --` instead of `wrapt`. Sign in first:
@@ -178,9 +161,11 @@ claude mcp add --transport http wrapt http://127.0.0.1:8080/mcp \
 
 ## Plugins
 
-The app shell, threads and loops are the core. Tasks, notes, boards, meetings, the CRM, campaigns and analytics are plugins: switch on what you need and leave the rest off.
+Wrapt itself is threads and loops, with projects, search, the Inbox and administration around them. Everything else is a plugin.
 
-You can add your own. There are three kinds:
+**Our own plugins are not released yet.** Tasks, notes, boards, meetings, the CRM, contacts, mail, campaigns, revenue, web and product analytics, A/B tests and the connectors for ads are in this repository and work in a server [from source](#run-it-from-source). They move to a marketplace one after another, each with its own versions, and you will install the ones you want from Wrapt. No release of Wrapt contains them.
+
+You can write your own today. There are three kinds:
 
 | Kind        | What it can add                                                     | How it runs                                                          |
 | ----------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -200,7 +185,7 @@ cargo xtask marketplace-check ../my-plugins
 ## How it is built
 
 - **Server:** Rust (Tokio, Axum, sqlx), one program made of separate modules. A module reaches another only through its public interface, and a check in CI enforces it.
-- **Data:** Postgres 17. Files go to S3-compatible storage or a local disk. ClickHouse is needed only for analytics.
+- **Data:** Postgres 17. Files go to S3-compatible storage or a local disk. Only the analytics plugins need ClickHouse.
 - **Web app:** React 19, Vite, TanStack Router and Query, Tailwind.
 - **API:** REST with an OpenAPI description, a WebSocket for live updates, and MCP for agents.
 

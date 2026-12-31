@@ -1,0 +1,37 @@
+name: Docker as an installation needs it
+description: The containerd image store, ports on 127.0.0.1 only, and the versions that docs/self-hosting.md asks for. The image store is empty afterwards.
+runs:
+  using: composite
+  steps:
+    # Ports are published on 127.0.0.1 only: some machines of GitHub run an `outbound-proxy` on
+    # 127.0.0.2:443, and there Caddy cannot take 443 on every address.
+    - name: Enable the containerd image store, and publish ports on 127.0.0.1
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo mkdir -p /etc/docker
+        [ -f /etc/docker/daemon.json ] || echo '{}' | sudo tee /etc/docker/daemon.json >/dev/null
+        sudo jq '.features["containerd-snapshotter"] = true | .["default-network-opts"].bridge["com.docker.network.bridge.host_binding_ipv4"] = "127.0.0.1"' \
+          /etc/docker/daemon.json | sudo tee /etc/docker/daemon.json.new >/dev/null
+        sudo mv /etc/docker/daemon.json.new /etc/docker/daemon.json
+        sudo cat /etc/docker/daemon.json
+        sudo systemctl restart docker
+        for _ in $(seq 1 30); do
+          docker info >/dev/null 2>&1 && break
+          sleep 2
+        done
+        docker info >/dev/null
+        docker info -f '{{.DriverStatus}}' | tee /dev/stderr | grep -q 'io.containerd.snapshotter.v1' \
+          || { echo "::error::the containerd image store is not active"; exit 1; }
+    - name: Check the Docker Engine and Compose versions
+      shell: bash
+      run: |
+        set -euo pipefail
+        engine=$(docker version --format '{{.Server.Version}}')
+        compose=$(docker compose version --short)
+        compose=${compose#v}
+        echo "Docker Engine $engine, Compose $compose"
+        [ "$(printf '%s\n' 28 "$engine" | sort -V | head -n 1)" = "28" ] \
+          || { echo "::error::Docker Engine $engine is older than 28"; exit 1; }
+        [ "$(printf '%s\n' 2.35.0 "$compose" | sort -V | head -n 1)" = "2.35.0" ] \
+          || { echo "::error::Compose $compose is older than 2.35.0"; exit 1; }

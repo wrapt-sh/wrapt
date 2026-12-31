@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -567,9 +567,9 @@ describe('main (CLI)', () => {
       </head></html>`,
     );
   };
-  const run = (env: Record<string, string> = {}) => {
+  const run = (env: Record<string, string> = {}, args: string[] = []) => {
     const lines: string[] = [];
-    const code = main([], root, env, (line) => lines.push(line));
+    const code = main(args, root, env, (line) => lines.push(line));
     return { code, out: lines.join('\n') };
   };
 
@@ -630,6 +630,16 @@ describe('main (CLI)', () => {
     const { code, out } = run();
     expect(code).toBe(0);
     expect(out).toMatch(/over limit \(reported, not blocking\): Fonts/);
+  });
+
+  it('--core reads dist-core, where a file that only a plugin uses has no chunk', () => {
+    setup({ index: 60, css: 5 }, { ...budgets, mustBeLazy: ['src/modules/notes/Body.tsx'] });
+    expect(run().out).toMatch(/FAIL: .*Body\.tsx has no chunk/);
+    expect(run({}, ['--core']).out).toContain('dist-core');
+    renameSync(join(root, 'dist'), join(root, 'dist-core'));
+    const { code, out } = run({}, ['--core']);
+    expect(code).toBe(0);
+    expect(out).not.toContain('Body.tsx');
   });
 
   it('exits 1 when the preload count differs from files', () => {

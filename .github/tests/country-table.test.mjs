@@ -1,5 +1,5 @@
-// The country table of the server image (images/harness/country-table.sh, ADR-0133): the script
-// with a stand-in for the network, and what the Dockerfile and the workflows owe it.
+// The country table of the visits collector (crates/modules/analytics/country-table.sh, ADR-0133):
+// the script with a stand-in for the network.
 // Node built-ins only. Run: node --test .github/tests/country-table.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,8 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 
-const SCRIPT = 'images/harness/country-table.sh';
-const dockerfile = readFileSync('images/harness/Dockerfile', 'utf8');
+const SCRIPT = 'crates/modules/analytics/country-table.sh';
 
 /** Runs the script; `months` is what the site has (month -> content of the table). */
 function run({ months = {}, month, release }) {
@@ -104,32 +103,4 @@ test('a release names its month, another build may leave it out, and a month has
   for (const month of ['2026-13', '2026-00', '2026-1', '202612', '../2026-12']) {
     for (const release of ['1.2.3', 'dev']) assert.equal(run({ months, month, release }).code, 2, `${month} ${release}`);
   }
-});
-
-test('the image keeps the table where its setting points', () => {
-  const stage = dockerfile.split(/^FROM /m).find((s) => s.includes(' AS country-table\n'));
-  assert.ok(stage, 'the stage country-table');
-  // Docker keeps a layer until something it was made from changes: the month has to be declared
-  // before the step that fetches, or the image keeps its first table for ever.
-  const run = stage.indexOf('country-table.sh /out');
-  for (const arg of ['ARG COUNTRY_TABLE_MONTH', 'ARG HARNESS_RELEASE=dev']) {
-    assert.ok(stage.includes(arg) && stage.indexOf(arg) < run, `${arg} comes before the download`);
-  }
-  const image = dockerfile.split(/^FROM /m).find((s) => s.includes(' AS harness\n'));
-  assert.ok(image.includes('COPY --from=country-table /out/ /app/geo/'));
-  assert.match(image, /WRAPT__ANALYTICS__COLLECTOR__COUNTRY_DB=\/app\/geo\/country\.mmdb/);
-});
-
-test('every workflow that builds the server image names the month', () => {
-  const dir = '.github/workflows';
-  let builds = 0;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.yml'))) {
-    const text = readFileSync(join(dir, file), 'utf8');
-    for (const step of text.split(/^ {6}- /m).filter((s) => /^\s*file: images\/harness\/Dockerfile$/m.test(s) && /^\s*target: harness$/m.test(s))) {
-      builds += 1;
-      assert.match(step, /COUNTRY_TABLE_MONTH=\$\{\{ steps\.month\.outputs\.month \}\}/, `${file}: ${step.split('\n')[0]}`);
-    }
-    if (text.includes('steps.month.outputs')) assert.match(text, /id: month\n\s+run: echo "month=\$\(date -u \+%Y-%m\)" >> "\$GITHUB_OUTPUT"/);
-  }
-  assert.equal(builds, 3, 'selfhost-boot.yml builds it twice, release.yml once');
 });

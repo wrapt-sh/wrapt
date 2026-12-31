@@ -1117,7 +1117,7 @@ async fn compose(
         &identity,
         &built.integrations,
         &plugin_gate,
-        settings.clone(),
+        services::plugins::SettingsPolicy::new(settings.clone(), &release.version),
         &content_steps,
     )?;
     plugin_gate.bind(plugins.clone());

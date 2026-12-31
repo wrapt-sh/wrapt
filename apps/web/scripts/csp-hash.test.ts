@@ -82,6 +82,16 @@ describe('main --check', () => {
     expect(run(['--check', '--dist']).code).toBe(1);
   });
 
+  it('--dist reads the folder named after it', () => {
+    write('dist/index.html', '<script>var a = 1;</script>');
+    write('dist-core/index.html', '<script>var built = 1;</script>');
+    write('csp.json', csp(hashOf('var a = 1;')));
+    write('dist/security-headers.json', headers(hashOf('var a = 1;')));
+    write('dist-core/security-headers.json', headers(hashOf('var a = 1;')));
+    expect(run(['--check', '--dist']).code).toBe(0);
+    expect(run(['--check', '--dist', 'dist-core']).code).toBe(1);
+  });
+
   it('--dist wants the policy of the build to allow its inline blocks and nothing else', () => {
     const map = '{"imports":{"react":"/assets/react.js"}}';
     write('csp.json', csp(hashOf('var a = 1;')));

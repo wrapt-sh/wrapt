@@ -22,12 +22,10 @@ use super::core::{
 use crate::server::{ROLES_SQL, dotenv_entries, secret_values};
 use crate::{Env, Io};
 
-const FEATURE_NAMES: [&str; 6] = [
-    "WRAPT__REVENUE__ARCHIVE__MASTER_KEY",
+const FEATURE_NAMES: [&str; 4] = [
     "WRAPT__INTEGRATIONS__LOCAL_MASTER_KEY",
     "WRAPT__THREADS__SEAT_KEY",
     "WRAPT__FILES__MEDIA__GRANT_KEY",
-    "WRAPT__ANALYTICS__EMAIL_PEPPER",
     "WRAPT__IDENTITY__TICKETS__SIGNING_KEY",
 ];
 

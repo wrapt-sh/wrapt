@@ -100,9 +100,19 @@ pub fn settings() -> Vec<SettingSpec> {
 
 /// [`PluginsPolicy`] over the runtime settings: every call reads the cached value, so an admin's
 /// change applies to the next request.
-struct SettingsPolicy {
+pub(crate) struct SettingsPolicy {
     settings: Settings,
     core_version: semver::Version,
+}
+
+impl SettingsPolicy {
+    /// `release` is the version of this build (`[release] version`).
+    pub(crate) fn new(settings: Settings, release: &str) -> Self {
+        Self {
+            settings,
+            core_version: core_version(release),
+        }
+    }
 }
 
 impl wrapt_plugins::PluginsPolicy for SettingsPolicy {
@@ -627,6 +637,17 @@ impl PluginPrefsStore for IdentityPrefs {
     }
 }
 
+/// The version a plugin's `compat.wrapt` is compared with: the one of the release (`[release]
+/// version`, which the archives and the images carry and the server reports). A build without one
+/// (`dev`) counts as the version in `Cargo.toml`. A test version such as `0.2.0-rc.1` counts as the
+/// `0.2.0` it is made for; by the rules of SemVer a range such as `>=0.2, <0.3` would leave it out.
+fn core_version(release: &str) -> semver::Version {
+    let version = semver::Version::parse(release)
+        .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
+        .unwrap_or_else(|_| semver::Version::new(0, 0, 0));
+    semver::Version::new(version.major, version.minor, version.patch)
+}
+
 /// Builds the service over the database and the first-party catalog, with the purge handler
 /// registry modules register into.
 pub(crate) fn build(
@@ -635,7 +656,7 @@ pub(crate) fn build(
     identity: &wrapt_identity::Identity,
     integrations: &wrapt_integrations::Integrations,
     gate: &crate::plugin_gate::PluginGate,
-    settings: Settings,
+    policy: SettingsPolicy,
     content_steps: &Arc<ContentSteps>,
 ) -> Result<(Plugins, PluginPurges), BuildError> {
     let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
@@ -656,11 +677,7 @@ pub(crate) fn build(
         prefs: Arc::new(IdentityPrefs {
             identity: identity.clone(),
         }),
-        policy: Arc::new(SettingsPolicy {
-            settings,
-            core_version: semver::Version::parse(env!("CARGO_PKG_VERSION"))
-                .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
-        }),
+        policy: Arc::new(policy),
         on_change: Some(gate.on_change()),
         service: Some(ServiceTierDeps {
             identity: Arc::new(IdentityServiceTier {
@@ -705,10 +722,7 @@ fn core_inputs() -> wrapt_plugins_api::CoreInputs {
             .iter()
             .map(|s| s.id.to_owned())
             .collect(),
-        skill_names:
-            wrapt_threads::builtin_skill_names(&crate::modules::threads::company_modules())
-                .into_iter()
-                .collect(),
+        skill_names: wrapt_threads::builtin_skill_names().into_iter().collect(),
         satisfied_providers: connector_providers(),
     }
 }
@@ -897,6 +911,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_plugins_range_is_compared_with_the_version_of_the_release() {
+        let fits = |range: &str, release: &str| {
+            semver::VersionReq::parse(range)
+                .unwrap()
+                .matches(&core_version(release))
+        };
+        assert!(fits(">=0.7, <0.8", "0.7.2"));
+        assert!(!fits(">=0.7, <0.8", "0.8.0"));
+        assert!(!fits(">=0.7, <0.8", "0.6.9"));
+        // A test version is judged like the version it is made for.
+        assert!(fits(">=0.7, <0.8", "0.7.0-rc.1"));
+        assert!(!fits(">=0.7, <0.8", "0.8.0-rc.1"));
+        // A build that is no release has the version of the source code.
+        for unstamped in ["dev", ""] {
+            assert_eq!(
+                core_version(unstamped).to_string(),
+                env!("CARGO_PKG_VERSION"),
+                "{unstamped:?}"
+            );
+        }
+    }
 
     #[test]
     fn the_store_directory_is_read_newest_spelling_first() {

@@ -98,7 +98,6 @@
       "update-config",
       "verify",
       "workflow-authoring",
-      "wrapt:campaigns-plan",
       "wrapt:wrapt-context",
       "wrapt:wrapt-writes"
     ],

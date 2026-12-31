@@ -91,15 +91,20 @@ export const SELFHOST_PATHS = [
   'crates/apps/app/**',
   'config/**',
   'dev/selfhost-boot-check.sh',
-  'dev/selfhost-revenue-check.py',
-  'images/dbt/**',
   'dev/selfhost-runner-link-check.sh',
   'dev/selfhost-caddy-check.sh',
-  'dev/selfhost-site-rules-check.sh',
-  'apps/web/src/shell/plugin-setup/forwarding.ts',
+  'dev/image-check.sh',
+  'dev/upgrade-check.sh',
+  'dev/selfhost-kept-check.sh',
+  // The upgrade from the newest release (its job `upgrade`).
+  '**/migrations/**',
+  'xtask/src/release_contents.rs',
+  // What makes the web app without plugins; the image has to contain everything it reads.
+  'apps/web/scripts/**',
   // What the workflow itself runs; a test compares this list with its steps.
   'dev/ci-scope/image-sources.mjs',
   '.github/actions/rust-deps/**',
+  '.github/actions/docker-as-installed/**',
   '.github/scripts/use-lld.sh',
   'images/thread/tests/cases/u-52-notices.sh',
   'dev/licences/**',
@@ -133,8 +138,9 @@ export const THREAD_PATHS = [
   'LICENSES/**',
 ];
 
-// The three forms the lists above use: `dir/**`, `**/name` and a plain path.
+// The forms the lists above use: `dir/**`, `**/dir/**`, `**/name` and a plain path.
 function globMatches(glob, path) {
+  if (glob.startsWith('**/') && glob.endsWith('/**')) return path.includes(glob.slice(2, -2));
   if (glob.endsWith('/**')) return path.startsWith(glob.slice(0, -2));
   if (glob.startsWith('**/')) return path === glob.slice(3) || path.endsWith(glob.slice(2));
   return path === glob;

@@ -25,12 +25,12 @@ pub struct Chip {
 /// One entity in the results.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema, JsonSchema)]
 pub struct SearchHit {
-    /// The entity's reference, e.g. `M-41`.
+    /// The entity's reference, e.g. `TH-14`.
     #[serde(rename = "ref")]
     #[schema(rename = "ref")]
     #[schemars(rename = "ref")]
     pub reference: String,
-    /// The entity type, e.g. `meeting`.
+    /// The entity type, e.g. `thread`.
     pub kind: String,
     /// The title (at most 500 characters).
     pub title: String,
@@ -38,7 +38,7 @@ pub struct SearchHit {
     pub subtitle: Option<String>,
     /// A fragment of the body around the match (at most 400 characters), or null.
     pub snippet: Option<String>,
-    /// The best matching part as a reference with an anchor, e.g. `M-41@00:02:10`.
+    /// The best matching part as a reference with an anchor, e.g. `TH-14#b7f3`.
     pub anchor: Option<String>,
     /// The anchor's fields, e.g. `{"t_ms": 130000}`.
     #[schema(value_type = Option<Object>)]
