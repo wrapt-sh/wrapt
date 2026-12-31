@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaded } from './loaded.ts';
 import { signInAs } from './mock-sign-in.ts';
 
 /*
@@ -17,6 +18,7 @@ async function settled(page: Page, key: string) {
   // rest of the screen (as in mobile.visual.ts); the baselines show it. By attribute, not by role:
   // an open drawer hides the rail behind it from the accessibility tree.
   await expect(page.locator('[aria-label="Agent threads running"]')).toBeVisible();
+  await loaded(page);
   await page.evaluate(async () => {
     await document.fonts.ready;
   });

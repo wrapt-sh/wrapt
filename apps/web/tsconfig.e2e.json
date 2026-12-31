@@ -21,6 +21,7 @@
     "e2e-analytics/**/*.ts",
     "visual/**/*.visual.ts",
     "visual/live-dot.ts",
+    "visual/loaded.ts",
     "visual/mock-sign-in.ts"
   ]
 }
