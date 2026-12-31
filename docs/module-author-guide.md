@@ -671,11 +671,13 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 |---|---|
 | `wrapt-plugin.json` | The manifest. An administrator approves its `permissions`; a program that offers more than they say is not started |
 | `bin/<process.program>` | The program |
-| `web/` | The built screens, if there are any |
+| `web/` | The built screens, if there are any, with `plugin-web.json`, which says what the app loads. Everybody who can reach the server can read these files |
 | `migrations/<14 digits>_<name>.sql` | Your schema. Its name is the plugin's id with `-` as `_` |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Required |
 
 `wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform.
+
+**Screens.** The start data of the app names every plugin that is on, and Wrapt serves the files of `web/` below `/plugins/<id>/<version>/`. A browser keeps them for a year, so a file never changes within a version. After an update the files of the version before stay until the next one, for pages that are still open. The pages begin with the path in the plugin's web manifest, such as `/counters`; Wrapt refuses the installation while a project has the plugin's id or that path as its address.
 
 **The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there. When you need `pg_trgm` or `unaccent`, list it in `database.extensions`; Wrapt creates it.
 

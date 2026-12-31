@@ -10,6 +10,7 @@ use wrapt_plugin_link::wire::{Describe, PLUGIN, Purged};
 use wrapt_plugin_link::{Call, Caller, Mode};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::refusal::Refusal;
+use wrapt_plugin_sdk::web::WebFile;
 use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
 
 use super::Programs;
@@ -44,6 +45,8 @@ pub(crate) const PURGING: &str = "purging";
 #[derive(Debug)]
 pub(crate) struct Fetched {
     pub manifest: Manifest,
+    /// What it says about its screens, when it has any.
+    pub web: Option<WebFile>,
     pub archive: std::path::PathBuf,
     /// Deletes the download.
     pub _folder: tempfile::TempDir,
@@ -263,14 +266,21 @@ impl Programs {
     }
 
     /// After the rows of an install or an update were saved: deletes what is not needed any more
-    /// and lets the new program work.
-    async fn settle_in(&self, slot: &Slot, state: &mut State, new: &Manifest, enabled: bool) {
+    /// and lets the new program work. `before` is the version that was updated.
+    async fn settle_in(
+        &self,
+        slot: &Slot,
+        state: &mut State,
+        new: &Manifest,
+        before: Option<&str>,
+        enabled: bool,
+    ) {
         let folder = self.folder(&slot.id);
         // It holds people's data and has done its work.
         if let Err(error) = folder.remove_dump() {
             tracing::error!(plugin = slot.id, %error, "the dump of an update cannot be deleted");
         }
-        folder.keep_only(&new.plugin.version.to_string());
+        folder.keep_only(&new.plugin.version.to_string(), before);
         if enabled {
             match self.begin_work(state, Mode::Normal).await {
                 Ok(()) => publish(slot, state),
@@ -478,7 +488,13 @@ impl Plugins {
                     InstallOutcome::NeedsAdminBuild { .. } => false,
                 };
                 programs
-                    .settle_in(&slot, &mut state, &new.manifest, enabled)
+                    .settle_in(
+                        &slot,
+                        &mut state,
+                        &new.manifest,
+                        r.installed.as_deref(),
+                        enabled,
+                    )
                     .await;
                 drop(state);
                 programs.wake(id);

@@ -747,6 +747,12 @@ impl Plugins {
         for changed in &moved {
             self.changed(changed);
         }
+        if action == Action::Remove
+            && target.tier == "process"
+            && let Some(programs) = self.programs.get()
+        {
+            programs.removed(id);
+        }
         if action == Action::Enable {
             for changed in moved.iter().filter(|r| is_http_service(r)) {
                 self.health_after_commit(cx, &changed.id).await;

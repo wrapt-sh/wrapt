@@ -3,7 +3,7 @@
 //! ```text
 //! wrapt-plugin.json         the manifest
 //! bin/<program>             the program
-//! web/                      the built screens (optional)
+//! web/                      the built screens, with plugin-web.json (optional)
 //! migrations/               <14 digits>_<name>.sql, the plugin's own schema
 //! LICENSE
 //! THIRD_PARTY_NOTICES.md
@@ -26,6 +26,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::manifest::{self, FILE_NAME, Manifest, Options};
 use crate::process::PLATFORMS;
 use crate::refusal::Refusal;
+use crate::web::{self, WebFile};
 
 /// The largest archive accepted.
 pub const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
@@ -33,8 +34,8 @@ pub const MAX_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_UNPACKED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// The most files in an archive.
 pub const MAX_FILES: usize = 20_000;
-/// The largest manifest read from an archive.
-const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+/// The most that is read of the manifest, and of the description of the screens.
+const MAX_TEXT_BYTES: u64 = 1024 * 1024;
 /// The files every package has besides the manifest and the program.
 const REQUIRED: [&str; 2] = ["LICENSE", "THIRD_PARTY_NOTICES.md"];
 
@@ -88,20 +89,39 @@ fn open(archive: &Path) -> Result<ZipArchive<io::BufReader<File>>, Refusal> {
 /// [`Refusal::PackageInvalid`] for something that is not an archive,
 /// [`Refusal::ManifestMissing`] and [`Refusal::ManifestInvalid`].
 pub fn read_manifest(archive: &Path, options: &Options) -> Result<Manifest, Refusal> {
-    let mut zip = open(archive)?;
-    let entry = zip
-        .by_name(FILE_NAME)
-        .map_err(|_| Refusal::ManifestMissing)?;
-    let mut text = String::new();
-    entry
-        .take(MAX_MANIFEST_BYTES)
-        .read_to_string(&mut text)
-        .map_err(invalid)?;
+    let text = read_text(archive, FILE_NAME)?.ok_or(Refusal::ManifestMissing)?;
     manifest::parse_with(&text, options).map_err(|e| Refusal::from_manifest_error(&e))
 }
 
+/// Reads what an archive says about its screens without unpacking it; `None` when it has none.
+///
+/// # Errors
+/// [`Refusal::PackageInvalid`] for something that is not an archive, or whose description of the
+/// screens cannot be used.
+pub fn read_web(archive: &Path) -> Result<Option<WebFile>, Refusal> {
+    read_text(archive, web::FILE)?
+        .map(|text| WebFile::parse(&text).map_err(invalid))
+        .transpose()
+}
+
+/// A small text file of an archive.
+fn read_text(archive: &Path, name: &str) -> Result<Option<String>, Refusal> {
+    let mut zip = open(archive)?;
+    let entry = match zip.by_name(name) {
+        Ok(entry) => entry,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(invalid(e)),
+    };
+    let mut text = String::new();
+    entry
+        .take(MAX_TEXT_BYTES)
+        .read_to_string(&mut text)
+        .map_err(invalid)?;
+    Ok(Some(text))
+}
+
 /// A path of an archive: plain segments below the root.
-fn safe_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn safe_path(name: &str) -> Option<PathBuf> {
     let name = name.strip_suffix('/').unwrap_or(name);
     let plain = !name.is_empty()
         && !name.contains(['\\', '\0', ':'])
@@ -216,6 +236,19 @@ pub fn check(dir: &Path, options: &Options) -> Result<Manifest, Vec<String>> {
     for file in REQUIRED.into_iter().chain([program.as_str()]) {
         if !dir.join(file).is_file() {
             problems.push(format!("{file} is missing"));
+        }
+    }
+    if dir.join(web::FOLDER).exists() {
+        match fs::read_to_string(dir.join(web::FILE)) {
+            Err(e) => problems.push(format!("{}: {e}", web::FILE)),
+            Ok(text) => match WebFile::parse(&text) {
+                Err(problem) => problems.push(problem),
+                Ok(web) => problems.extend(
+                    web.missing(dir)
+                        .into_iter()
+                        .map(|file| format!("{} names {file}, which is not there", web::FILE)),
+                ),
+            },
         }
     }
     match migrations(dir) {

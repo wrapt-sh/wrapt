@@ -13,6 +13,14 @@ use wrapt_plugin_sdk::refusal::Refusal;
 
 const MANIFEST: &str = include_str!("../fixtures/good/process.json");
 const PLATFORM: &str = PLATFORMS[0];
+/// As `wrapt-plugin-web build` writes it.
+const WEB: &str = r#"{
+  "sdk": "0.1.0", "entry": "entry-1a2b.js", "preload": [], "styles": ["styles-3c4d.css"],
+  "modules": [{
+    "id": "counters", "label": "Counters", "icon": "hash", "basePath": "/counters",
+    "nav": { "placement": "top", "order": 45 }, "prefixes": ["CT"]
+  }]
+}"#;
 
 fn write(dir: &Path, name: &str, text: &str) {
     let path = dir.join(name);
@@ -25,7 +33,9 @@ fn folder() -> TempDir {
     let dir = TempDir::new().unwrap();
     write(dir.path(), "wrapt-plugin.json", MANIFEST);
     write(dir.path(), "bin/counters", "#!/bin/sh\n");
-    write(dir.path(), "web/plugin.js", "export {};\n");
+    write(dir.path(), "web/entry-1a2b.js", "export {};\n");
+    write(dir.path(), "web/styles-3c4d.css", ".counters {}\n");
+    write(dir.path(), "web/plugin-web.json", WEB);
     write(
         dir.path(),
         "migrations/20270101120000_create_counters.sql",
@@ -161,4 +171,56 @@ fn something_else_than_an_archive_is_refused() {
     assert_eq!(read(&path).code(), "package_invalid");
     let (_dir, empty) = archive(&[("LICENSE", None)]);
     assert_eq!(read(&empty).code(), "manifest_missing");
+}
+
+#[test]
+fn the_screens_of_a_package_are_read_without_unpacking_it() {
+    let (dir, out) = (folder(), TempDir::new().unwrap());
+    let web = package::read_web(&pack(dir.path(), out.path()).unwrap().path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(web.addresses(), ["counters"]);
+    let served = web.served_at("/plugins/acme-counters/1.2.0/");
+    assert_eq!(served.entry, "/plugins/acme-counters/1.2.0/entry-1a2b.js");
+    assert_eq!(
+        served.styles,
+        ["/plugins/acme-counters/1.2.0/styles-3c4d.css"]
+    );
+    assert_eq!(served.modules, web.modules);
+
+    fs::remove_dir_all(dir.path().join("web")).unwrap();
+    let packed = pack(dir.path(), out.path()).unwrap();
+    assert_eq!(package::read_web(&packed.path).unwrap(), None);
+}
+
+#[test]
+fn screens_that_cannot_work_are_named() {
+    let out = TempDir::new().unwrap();
+    for (file, problem) in [
+        (None, "web/plugin-web.json: "),
+        (Some("{}".to_owned()), "web/plugin-web.json: missing field"),
+        (
+            Some(WEB.replace("entry-1a2b.js", "../bin/counters")),
+            "\"../bin/counters\" is not a path in web/",
+        ),
+        (
+            Some(WEB.replace("\"/counters\"", "\"counters\"")),
+            "the path \"counters\" of counters does not begin with /",
+        ),
+        (
+            Some(WEB.replace("styles-3c4d.css", "gone.css")),
+            "names gone.css, which is not there",
+        ),
+    ] {
+        let dir = folder();
+        match file {
+            Some(text) => write(dir.path(), "web/plugin-web.json", &text),
+            None => fs::remove_file(dir.path().join("web/plugin-web.json")).unwrap(),
+        }
+        let problems = pack(dir.path(), out.path()).unwrap_err();
+        assert!(
+            problems.len() == 1 && problems[0].contains(problem),
+            "{problems:?}"
+        );
+    }
 }

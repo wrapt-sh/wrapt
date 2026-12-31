@@ -31,6 +31,7 @@ use wrapt_db::{Db, Tx};
 use wrapt_plugin_link::wire::{Describe, SettingValue};
 use wrapt_plugin_link::{Link, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_plugin_sdk::web::{self, WebFile};
 
 pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes};
 pub(crate) use change::{Fetched, PURGING, to_the_end};
@@ -168,8 +169,31 @@ pub struct Offer {
     pub manifest: Arc<Manifest>,
     /// What its program offers.
     pub describe: Arc<Describe>,
+    /// Its screens, when it has any.
+    pub web: Option<Arc<WebFile>>,
     /// Whether the plugin is on.
     pub enabled: bool,
+}
+
+impl Offer {
+    /// The first parts of the paths of its pages. No project may have one of them as its address.
+    #[must_use]
+    pub fn addresses(&self) -> Vec<String> {
+        addresses(&self.id, self.web.as_deref())
+    }
+}
+
+/// See [`Offer::addresses`].
+pub(crate) fn addresses(id: &str, web: Option<&WebFile>) -> Vec<String> {
+    let mut all = vec![id.to_owned()];
+    all.extend(
+        web.iter()
+            .flat_map(|web| web.addresses())
+            .map(str::to_owned),
+    );
+    all.sort();
+    all.dedup();
+    all
 }
 
 pub(crate) struct Inner {
@@ -285,6 +309,51 @@ impl Programs {
             .clone()
     }
 
+    /// What the package of an installed version says about its screens. Without it the plugin
+    /// works, and the app shows nothing of it.
+    async fn web(&self, manifest: &Manifest) -> Option<WebFile> {
+        let id = &manifest.plugin.id;
+        let package = self
+            .folder(id)
+            .package(&manifest.plugin.version.to_string());
+        let text = match tokio::fs::read_to_string(package.join(web::FILE)).await {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(error) => {
+                tracing::error!(plugin = id, %error, "a plugin's screens cannot be read");
+                return None;
+            }
+        };
+        WebFile::parse(&text)
+            .inspect_err(|problem| {
+                tracing::error!(plugin = id, problem, "a plugin's screens cannot be used");
+            })
+            .ok()
+    }
+
+    /// The folder with the built screens of an installed plugin: of the version it has, and of
+    /// the one before for pages that are still open.
+    #[must_use]
+    pub fn screens(&self, id: &str, version: &str) -> Option<std::path::PathBuf> {
+        let known = self.offers().iter().any(|offer| offer.id == id);
+        let version: semver::Version = version.parse().ok()?;
+        known.then(|| self.folder(id).screens(&version.to_string()))
+    }
+
+    /// The plugin was removed: the screens of the version before go. A change that is under way
+    /// ends first.
+    pub(crate) fn removed(&self, id: &str) {
+        let (programs, id) = (self.clone(), id.to_owned());
+        tokio::spawn(async move {
+            let slot = programs.slot(&id);
+            let _state = slot.state.lock().await;
+            if let Some(offer) = programs.offers().iter().find(|offer| offer.id == id) {
+                let version = offer.manifest.plugin.version.to_string();
+                programs.folder(&id).keep_only(&version, None);
+            }
+        });
+    }
+
     /// Reads the offers again; tells the hook when they changed.
     pub async fn load_offers(&self) -> Result<(), String> {
         let sql = |e: sqlx::Error| format!("the installed plugins cannot be read: {e}");
@@ -304,10 +373,11 @@ impl Programs {
         let mut offers = Vec::with_capacity(rows.len());
         for (id, state, manifest, described) in rows {
             match (
-                serde_json::from_value(manifest),
+                serde_json::from_value::<Manifest>(manifest),
                 serde_json::from_value(described),
             ) {
                 (Ok(manifest), Ok(describe)) => offers.push(Offer {
+                    web: self.web(&manifest).await.map(Arc::new),
                     id,
                     manifest: Arc::new(manifest),
                     describe: Arc::new(describe),
@@ -320,6 +390,7 @@ impl Programs {
             a.id == b.id
                 && a.enabled == b.enabled
                 && a.manifest == b.manifest
+                && a.web == b.web
                 && a.describe == b.describe
         };
         let changed = {

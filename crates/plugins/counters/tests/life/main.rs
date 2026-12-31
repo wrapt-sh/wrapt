@@ -20,6 +20,7 @@ mod install;
 mod purge;
 mod refused;
 mod remove;
+mod screens;
 mod settings;
 mod sockets;
 mod update;

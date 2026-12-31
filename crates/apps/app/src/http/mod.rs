@@ -151,11 +151,13 @@ pub fn static_site(app: &App) -> Result<Option<wrapt_http::StaticSite>, String> 
     }
     // The panel origins of the installed service plugins go into `frame-src` (PL8-2, ADR-0115),
     // read live from the plugins service and cached for a few seconds.
+    let plugins = &app.platform.plugins;
     Ok(static_site_from(&web)?.map(|site| {
         site.with_frame_sources(
-            Arc::new(PanelOrigins(app.platform.plugins.clone())),
+            Arc::new(PanelOrigins(plugins.clone())),
             wrapt_http::DEFAULT_FRAME_SOURCE_TTL,
         )
+        .with_plugins(Arc::new(Screens(plugins.clone())))
     }))
 }
 
@@ -178,6 +180,16 @@ impl wrapt_http::FrameSourceProvider for PanelOrigins {
             use wrapt_plugins_api::PluginServiceTier;
             self.0.panel_origins().await.map_err(|e| e.to_string())
         })
+    }
+}
+
+/// The plugins service as the static site's source of the plugins' screens.
+#[derive(Debug)]
+struct Screens(wrapt_plugins::Plugins);
+
+impl wrapt_http::PluginFolders for Screens {
+    fn folder(&self, plugin: &str, version: &str) -> Option<std::path::PathBuf> {
+        self.0.process_plugins()?.screens(plugin, version)
     }
 }
 

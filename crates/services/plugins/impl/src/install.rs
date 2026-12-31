@@ -566,6 +566,9 @@ impl Plugins {
         )
         .map_err(|r| refusal(&r))?;
         self.check_paths(&parsed)?;
+        if let Some(package) = &package {
+            self.check_addresses(package).await?;
+        }
 
         // The endpoint of a service plugin is part of what the admin approves (A6): it is in the
         // diff, so any change widens, and in the digest.
@@ -724,7 +727,7 @@ impl Plugins {
         mode: Mode,
         projects: &[uuid::Uuid],
     ) -> Result<InstallOutcome, PluginsError> {
-        let r = self.resolve(cx, market_id, id, requested, mode).await?;
+        let r = Box::pin(self.resolve(cx, market_id, id, requested, mode)).await?;
         let approved = Self::approval(&r.plan, approve)?;
         if let Some(package) = r.package.clone() {
             // Taking a change back halfway is worse than finishing it, so it does not end with
@@ -869,8 +872,9 @@ impl Plugins {
         .await
         .map_err(|r| refusal(&r))?;
         let read = path.clone();
-        let manifest = tokio::task::spawn_blocking(move || {
-            package::read_manifest(&read, &Options { first_party: false })
+        let (manifest, web) = tokio::task::spawn_blocking(move || {
+            let manifest = package::read_manifest(&read, &Options { first_party: false })?;
+            Ok((manifest, package::read_web(&read)?))
         })
         .await
         .map_err(|e| internal(&e))?
@@ -891,6 +895,7 @@ impl Plugins {
             },
             Fetched {
                 manifest,
+                web,
                 archive: path,
                 _folder: folder,
             },
@@ -943,6 +948,26 @@ impl Plugins {
             Some(path) => Err(refusal(&Refusal::PathTaken(path.clone()))),
             None => Ok(()),
         }
+    }
+
+    /// The pages of a plugin begin with its name (`/counters`), and so do those of a project
+    /// (`/halcyon/tasks`): no project may have the plugin's address.
+    async fn check_addresses(&self, package: &Fetched) -> Result<(), PluginsError> {
+        let Some(projects) = self.projects.get() else {
+            return Ok(());
+        };
+        let id = &package.manifest.plugin.id;
+        for address in crate::process::addresses(id, package.web.as_ref()) {
+            let found = projects.find(&address).await.map_err(|e| internal(&e))?;
+            // An address that a project had before only leads to the new one.
+            if let Some(found) = found.filter(|f| f.renamed_from.is_none()) {
+                return Err(refusal(&Refusal::AddressTaken {
+                    address,
+                    project: found.project.name,
+                }));
+            }
+        }
+        Ok(())
     }
 
     /// Checks everything again and writes down that the change of a process plugin begins.

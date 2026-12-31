@@ -25,6 +25,8 @@ use crate::market::{Fixture, IndexOpts};
 pub(crate) const MARKET: &str = "example-market";
 pub(crate) const ID: &str = "counters";
 const ORIGIN: &str = "http://localhost:5173";
+/// The page of the web app.
+pub(crate) const PAGE: &str = "<!doctype html><title>Wrapt</title>";
 /// The roles of a plugin belong to the whole database server, so these tests take turns.
 const TURN: i64 = 0x0043_4f55_4e54;
 
@@ -191,10 +193,24 @@ impl World {
         world
     }
 
+    /// A web app of one page.
+    fn web_app(&self) -> PathBuf {
+        let dir = self.packages.path().join("app");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), PAGE).unwrap();
+        let policy = json!({"content_security_policy": {"default-src": ["'self'"]}});
+        std::fs::write(dir.join("security-headers.json"), policy.to_string()).unwrap();
+        dir
+    }
+
     async fn build(&self, listen: &str) -> App {
         let mut env = HashMap::from([
             ("WRAPT__DB__URL".to_owned(), self.test.url_with_password()),
             ("WRAPT__SERVER__LISTEN".to_owned(), listen.to_owned()),
+            (
+                "WRAPT__WEB__DIR".to_owned(),
+                self.web_app().to_str().unwrap().to_owned(),
+            ),
         ]);
         if let Ok(tools) = std::env::var("WRAPT_TEST_PG_BIN") {
             env.insert("WRAPT__RELOCATION__PG_BIN_DIR".to_owned(), tools);
@@ -391,6 +407,25 @@ impl World {
         if let Some(sql) = version.migration {
             std::fs::write(dir.join("migrations/20261231130000_more.sql"), sql).unwrap();
         }
+        // Its screens, as `wrapt-plugin-web build` writes them.
+        let entry = format!("entry-{}.js", version.number);
+        let web = json!({
+            "sdk": "0.1.0",
+            "entry": entry,
+            "preload": [],
+            "styles": [],
+            "modules": [{
+                "id": ID,
+                "label": "Counters",
+                "icon": "hash",
+                "basePath": "/tally",
+                "nav": {"placement": "top", "order": 45},
+                "prefixes": ["CNT"],
+            }],
+        });
+        std::fs::create_dir_all(dir.join("web")).unwrap();
+        std::fs::write(dir.join("web").join(entry), "export default {};\n").unwrap();
+        std::fs::write(dir.join("web/plugin-web.json"), web.to_string()).unwrap();
         // The program itself is large. The packages of the tests hold a script that becomes it.
         let real = format!("exec '{}'", env!("CARGO_BIN_EXE_wrapt-plugin-counters"));
         let script = version.script.unwrap_or(&real);

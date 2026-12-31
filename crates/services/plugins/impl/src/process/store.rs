@@ -1,5 +1,6 @@
 //! Where the packages of process plugins live: `<store>/programs/<id>/<version>/`, one folder for
-//! each version, next to the log and the dump of an update that is under way.
+//! each version, next to the log and the dump of an update that is under way. Of the version
+//! before the installed one only the screens stay, for pages that are still open.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::path::{Path, PathBuf};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::package;
 use wrapt_plugin_sdk::refusal::Refusal;
+use wrapt_plugin_sdk::web;
 
 /// The folder of one plugin.
 #[derive(Debug, Clone)]
@@ -22,6 +24,15 @@ fn gone(result: io::Result<()>) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
     }
+}
+
+/// The folders in a folder.
+fn folders(path: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(path).into_iter().flatten().flatten();
+    entries
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect()
 }
 
 /// Creates a folder only the server's user can open: a dump and the log hold people's data.
@@ -85,17 +96,31 @@ impl Folder {
         std::fs::rename(staged.keep(), &to).map_err(|e| disk(&e))
     }
 
-    /// Deletes the packages of every other version.
-    pub(crate) fn keep_only(&self, version: &str) {
-        let Ok(entries) = std::fs::read_dir(&self.0) else {
-            return;
+    /// The built screens of a version.
+    pub(crate) fn screens(&self, version: &str) -> PathBuf {
+        self.package(version).join(web::FOLDER)
+    }
+
+    /// Deletes the packages of every other version, except the screens of `before`.
+    pub(crate) fn keep_only(&self, version: &str, before: Option<&str>) {
+        let delete = |path: &Path| {
+            if let Err(error) = std::fs::remove_dir_all(path) {
+                tracing::warn!(path = %path.display(), %error, "an old package stays");
+            }
         };
-        for entry in entries.flatten() {
-            if entry.path().is_dir()
-                && entry.file_name() != version
-                && let Err(error) = std::fs::remove_dir_all(entry.path())
-            {
-                tracing::warn!(path = %entry.path().display(), %error, "an old package stays");
+        for package in folders(&self.0) {
+            let name = package.file_name().unwrap_or_default();
+            if name == version {
+                continue;
+            }
+            if before.is_some_and(|before| name == before) && package.join(web::FOLDER).is_dir() {
+                for part in folders(&package) {
+                    if part.file_name().unwrap_or_default() != web::FOLDER {
+                        delete(&part);
+                    }
+                }
+            } else {
+                delete(&package);
             }
         }
     }
@@ -129,5 +154,37 @@ impl Folder {
         let text = String::from_utf8_lossy(&text);
         let all: Vec<&str> = text.lines().collect();
         all[all.len().saturating_sub(lines)..].join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn only_the_screens_of_the_version_before_stay() {
+        let store = tempfile::tempdir().unwrap();
+        let folder = Folder::of(store.path(), "counters");
+        for version in ["1.0.0", "1.1.0", "1.2.0"] {
+            for part in ["bin", "migrations", "web"] {
+                std::fs::create_dir_all(folder.package(version).join(part)).unwrap();
+                std::fs::write(folder.package(version).join(part).join("file"), "").unwrap();
+            }
+        }
+        std::fs::write(folder.log(), "a line\n").unwrap();
+
+        folder.keep_only("1.2.0", Some("1.1.0"));
+        assert!(!folder.package("1.0.0").exists());
+        assert!(folder.screens("1.1.0").join("file").is_file());
+        assert!(!folder.package("1.1.0").join("bin").exists());
+        assert!(!folder.package("1.1.0").join("migrations").exists());
+        assert!(folder.package("1.2.0").join("bin/file").is_file());
+
+        folder.keep_only("1.2.0", None);
+        assert!(!folder.package("1.1.0").exists());
+        assert!(folder.package("1.2.0").join("bin/file").is_file());
+        assert_eq!(folder.last_lines(5), "a line");
     }
 }

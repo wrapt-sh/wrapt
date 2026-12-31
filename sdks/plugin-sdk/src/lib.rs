@@ -17,6 +17,7 @@ pub mod signing;
 mod skill_frontmatter;
 #[cfg(feature = "sql")]
 pub mod sql;
+pub mod web;
 pub mod webhook_signature;
 
 /// The JSON Schema of `wrapt-plugin.json` (draft 2020-12), the same file as
