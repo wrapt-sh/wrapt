@@ -61,6 +61,14 @@ BEGIN
 END
 $$;
 
+-- Whether the server or the Directory itself calls: its own code has compared the call with the
+-- plugin's manifest and with what the plugin may see. A plugin with a login of its own is asked for
+-- nothing but its login: what it says about itself in a call does not count.
+CREATE FUNCTION directory_api_v1._from_server() RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT wrapt_foundation_v1.session_owner() IN ('@core', '@module', 'directory')
+$$;
+
 -- ---- who may see an event ------------------------------------------------------------------
 
 -- Data classes in their canonical order, each once.

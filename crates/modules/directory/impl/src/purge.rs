@@ -63,6 +63,7 @@ pub const DELETE_ORDER: &[&str] = &[
     "domain_rule",
     "creation_source",
     "creation_backfill",
+    "declaration",
     "sync_state",
     "person",
     "organization",

@@ -744,6 +744,7 @@ pub fn privacy_entry(handler: DirectoryPrivacyHandler) -> PrivacyEntry {
             "directory.domain_rule",
             "directory.creation_source",
             "directory.creation_backfill",
+            "directory.declaration",
             "directory.sync_state",
         ])
         .handler(handler)

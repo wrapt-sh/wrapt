@@ -2,11 +2,25 @@
 -- (identifiers of its own kinds and fields), what its creation sources said, the undo of a
 -- merge, and who may call what.
 --
--- What a plugin may add stands in its manifest, which the database does not have: the caller's
--- library checks a value's form and passes on what the manifest says about its kind. The
--- functions keep the plugin inside its own names: a kind or a field starts with its id.
+-- What a plugin may add stands in its manifest. For a plugin inside the server the server checks a
+-- value's form and passes on what the manifest says about its kind. For a plugin with a login of its
+-- own only `directory.declaration` counts, which Wrapt writes when it installs the plugin. In both
+-- cases the functions keep the plugin inside its own names: a kind or a field starts with its id.
 SET lock_timeout = '5s';
 SET statement_timeout = '60s';
+
+-- The identifier kinds and fields of the plugins that have a login of their own, as Wrapt accepted
+-- them. `compares`: the plugin may page through all records of the type to find its own among them.
+CREATE TABLE directory.declaration (
+    plugin_id text NOT NULL,
+    what text NOT NULL CHECK (what IN ('identifier', 'field')),
+    name text NOT NULL CHECK (char_length(name) BETWEEN 3 AND 200),
+    entity text NOT NULL CHECK (entity IN ('person', 'organization', 'account')),
+    data_class text,
+    compares boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (what, name),
+    CONSTRAINT declaration_own_name CHECK (starts_with(name, plugin_id || '.'))
+);
 
 -- An unexpected error of a call that takes back its own rows, so that the caller's transaction
 -- can go on: an error that another try may not meet, or a code.
@@ -23,6 +37,53 @@ $$;
 CREATE FUNCTION directory_api_v1._own(p_who directory_api_v1.writer, p_name text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
     SELECT strpos(p_name, '.') > 1 AND split_part(p_name, '.', 1) = p_who.source
+$$;
+
+-- ---- what a plugin declared ----------------------------------------------------------------
+
+-- Replaces what a plugin with a login of its own may add to records, with a list from its manifest:
+-- {"what": "identifier" or "field", "name", "entity", "data_class", "compares"}. An empty list
+-- takes everything away. For the core when it installs or removes the plugin, after it has accepted
+-- the manifest; nobody else may call it.
+CREATE FUNCTION directory_api_v1._declare(p_plugin text, p_declared jsonb) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_declared) d
+        WHERE NOT directory_api_v1._class_fits(p_plugin, d->>'data_class')) THEN
+        RAISE EXCEPTION 'directory: a declared data class is not one of Wrapt or of the plugin'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    DELETE FROM directory.declaration WHERE plugin_id = p_plugin;
+    INSERT INTO directory.declaration (plugin_id, what, name, entity, data_class, compares)
+    SELECT p_plugin, d.what, d.name, d.entity, d.data_class, COALESCE(d.compares, false)
+    FROM jsonb_to_recordset(p_declared)
+        AS d(what text, name text, entity text, data_class text, compares boolean);
+END
+$$;
+
+-- The kinds of a plugin with a login of its own, as `place_identifiers` takes them.
+CREATE FUNCTION directory_api_v1._declared_kinds(p_plugin text) RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT COALESCE(jsonb_object_agg(d.name, jsonb_build_object('entity', d.entity,
+        'data_class', d.data_class, 'refusal', 'a value of ' || to_jsonb(d.name)::text || ' does not fit')), '{}')
+    FROM directory.declaration d WHERE d.plugin_id = p_plugin AND d.what = 'identifier'
+$$;
+
+-- The fields of a plugin with a login of its own, as `write_attributes` takes them. Of what the
+-- caller says only its refusal counts.
+CREATE FUNCTION directory_api_v1._declared_fields(p_plugin text, p_values jsonb, p_said jsonb)
+RETURNS jsonb
+LANGUAGE sql STABLE AS $$
+    SELECT jsonb_object_agg(e.entity, jsonb_build_object(
+        'classes', (SELECT COALESCE(jsonb_object_agg(d.name, d.data_class), '{}')
+            FROM directory.declaration d
+            WHERE d.plugin_id = p_plugin AND d.what = 'field' AND d.entity = e.entity),
+        'refusal', CASE WHEN EXISTS (SELECT 1 FROM jsonb_object_keys(p_values) k WHERE NOT EXISTS (
+                SELECT 1 FROM directory.declaration d WHERE d.plugin_id = p_plugin
+                  AND d.what = 'field' AND d.entity = e.entity AND d.name = k))
+            THEN 'the plugin does not add such a field to this type of record'
+            ELSE p_said->e.entity->>'refusal' END))
+    FROM (VALUES ('person'), ('organization'), ('account')) e(entity)
 $$;
 
 -- ---- what a plugin adds to a record --------------------------------------------------------
@@ -234,6 +295,9 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
+    IF NOT directory_api_v1._from_server() THEN
+        p_kinds := directory_api_v1._declared_kinds(v_who.source);
+    END IF;
     FOR v_item IN SELECT v FROM jsonb_array_elements(p_items) v LOOP
         v_kind := p_kinds->(v_item->>'kind');
         IF v_kind IS NULL OR NOT directory_api_v1._own(v_who, v_item->>'kind') THEN
@@ -305,7 +369,10 @@ BEGIN
 END
 $$;
 
--- A page of the records that can have an identifier of the plugin's own kind (`IdentifiedEntity`).
+-- A page of the records that can have an identifier of the plugin's own kind (`IdentifiedEntity`),
+-- with what the plugin finds its own among them by: the addresses of a person, or the key of an
+-- account. A plugin with a login of its own needs Wrapt's leave to compare (`compares`), because
+-- this lists every record of the type, also those its users may not open.
 CREATE FUNCTION directory_api_v1.identified_after(
     p_cx jsonb, p_kind text, p_entity text, p_after uuid, p_limit bigint
 ) RETURNS jsonb
@@ -321,11 +388,19 @@ BEGIN
         RETURN directory_api_v1._error('invalid',
             'the plugin did not declare the identifier ' || to_jsonb(p_kind)::text);
     END IF;
+    IF NOT directory_api_v1._from_server() THEN
+        SELECT d.entity INTO p_entity FROM directory.declaration d
+        WHERE d.plugin_id = v_who.source AND d.what = 'identifier' AND d.name = p_kind AND d.compares;
+        IF NOT FOUND THEN
+            RETURN directory_api_v1._error('invalid',
+                'the plugin may not list all records for the identifier ' || to_jsonb(p_kind)::text);
+        END IF;
+    END IF;
     RETURN directory_api_v1._ok((
         SELECT COALESCE(jsonb_agg(jsonb_build_object('id', e.id, 'project', e.project,
             'external_key', e.key,
             'emails', ARRAY(SELECT i.value_norm FROM directory.identifier i WHERE i.entity_id = e.id
-                AND i.kind = 'email' AND i.valid_to IS NULL ORDER BY i.value_norm),
+                AND p_entity = 'person' AND i.kind = 'email' AND i.valid_to IS NULL ORDER BY i.value_norm),
             'values', ARRAY(SELECT i.value_norm FROM directory.identifier i WHERE i.entity_id = e.id
                 AND i.kind = p_kind AND i.valid_to IS NULL ORDER BY i.value_norm)) ORDER BY e.id), '[]')
         FROM (SELECT x.id, x.project, x.key FROM (
@@ -384,6 +459,9 @@ BEGIN
     v_who := directory_api_v1._begin(p_cx);
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
+    END IF;
+    IF NOT directory_api_v1._from_server() THEN
+        p_fields := directory_api_v1._declared_fields(v_who.source, p_values, p_fields);
     END IF;
     BEGIN
         FOREACH v_table IN ARRAY ARRAY['person', 'organization', 'account'] LOOP
@@ -1040,8 +1118,9 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
-    IF NOT directory_api_v1._values_fit(jsonb_build_array(p_record->'identifier')) THEN
-        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    v_reason := directory_api_v1._address_refusal(v_who.source, jsonb_build_array(p_record->'identifier'));
+    IF v_reason IS NOT NULL THEN
+        RETURN directory_api_v1._error('invalid', v_reason);
     END IF;
     BEGIN
         v_number := directory_api_v1._register(p_record->'entity');
@@ -1082,8 +1161,9 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
-    IF NOT directory_api_v1._values_fit(jsonb_build_array(p_identifier)) THEN
-        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    v_reason := directory_api_v1._address_refusal(v_who.source, jsonb_build_array(p_identifier));
+    IF v_reason IS NOT NULL THEN
+        RETURN directory_api_v1._error('invalid', v_reason);
     END IF;
     BEGIN
         IF p_take_over THEN
@@ -1181,7 +1261,7 @@ BEGIN
             'assert_relation', 'retract_relation', 'place_identifiers', 'forget_identifiers',
             'identified_after', 'identifier_values_after', 'write_attributes',
             'source_on_since', 'source_statements_after', 'end_source_statements', 'purge_source',
-            'present_entities', 'source_made'))
+            'source_made'))
     LOOP
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f.signature, p_role);
     END LOOP;

@@ -134,6 +134,57 @@ impl World {
             "evidence": {}, "data_class": "crm.pii"})
     }
 
+    fn works_at(&self, person: Uuid, organization: Uuid) -> Value {
+        json!({"project_id": self.fx.project, "kind": "works_at", "from_id": person,
+            "to_id": organization, "method": "manual", "confidence": null, "evidence": {},
+            "data_class": "crm.pii", "valid_from": null})
+    }
+
+    /// The answer to `sql` with the context and `argument`, as the plugin of `pool`.
+    async fn ask(&self, pool: &PgPool, sql: &str, argument: &Value) -> Value {
+        sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+            .bind(self.cx(None))
+            .bind(argument)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    /// What Wrapt writes down when it installs `plugin`.
+    async fn declare(&self, plugin: &str, declared: &Value) -> Result<(), sqlx::Error> {
+        sqlx::query("SELECT directory_api_v1._declare($1, $2)")
+            .bind(plugin)
+            .bind(declared)
+            .execute(self.fx.test.admin())
+            .await
+            .map(drop)
+    }
+
+    /// Everything that is stated about records, and the sources of the people.
+    async fn stated(&self) -> Value {
+        sqlx::query_scalar(
+            "SELECT jsonb_build_object( \
+               'identifiers', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.id) FROM directory.identifier i), \
+               'said', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM directory.identifier_assertion a), \
+               'relations', (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM directory.relation r), \
+               'fields', (SELECT jsonb_agg(to_jsonb(x) ORDER BY x.key) FROM directory.attribute x), \
+               'people', (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM directory.person p))",
+        )
+        .fetch_one(self.fx.test.admin())
+        .await
+        .unwrap()
+    }
+
+    /// Who may open the contact, as the graph keeps it.
+    async fn openers(&self, id: Uuid) -> Option<Vec<String>> {
+        sqlx::query_scalar("SELECT openers FROM graph.entity WHERE id = $1")
+            .bind(id)
+            .fetch_optional(self.fx.test.admin())
+            .await
+            .unwrap()
+            .flatten()
+    }
+
     async fn person(&self, number: i64) -> Uuid {
         let person = self.fx.person(number, "Ada Example");
         let mut tx = self.fx.begin().await;
@@ -353,6 +404,399 @@ async fn a_plugin_speaks_only_for_itself() {
             .unwrap();
     assert_eq!(field["error"]["code"], "invalid", "{field}");
     assert_eq!(w.fx.sources("person", person).await, ["crm"]);
+}
+
+/// The kinds of another plugin, and the plugin's own ones, are not stated as an address: a value
+/// there would take a customer number of Revenue, or change the one Revenue stated.
+#[tokio::test]
+async fn an_address_is_an_email_or_a_domain_and_nothing_else() {
+    let w = world().await;
+    let (person, other) = (w.person(1).await, w.person(2).await);
+    let revenue = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO directory.identifier (id, project_id, kind, value_norm, match_key, entity_id) \
+         VALUES ($1, $2, 'revenue.stripe_customer', 'eu:cus_1', 'kept', $3)",
+    )
+    .bind(revenue)
+    .bind(w.fx.project)
+    .bind(person)
+    .execute(w.fx.test.admin())
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO directory.identifier_assertion (id, identifier_id, project_id, source_plugin, method) \
+         VALUES (gen_random_uuid(), $1, $2, 'revenue', 'plugin')",
+    )
+    .bind(revenue)
+    .bind(w.fx.project)
+    .execute(w.fx.test.admin())
+    .await
+    .unwrap();
+    let before = w.stated().await;
+    for (kind, value, entity) in [
+        ("revenue.stripe_customer", "eu:cus_1", person),
+        ("revenue.stripe_customer", "eu:cus_2", other),
+        ("meetings.guest", "g:1", person),
+        ("phone", "1", person),
+    ] {
+        let mut item = w.address(entity, value);
+        item["kind"] = json!(kind);
+        let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+        let answer = w.ask(&w.meetings, one, &item).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{kind}: {answer}");
+        // The CRM keeps whole records, and yet no kinds of others.
+        let list = "SELECT directory_api_v1.sync_identifiers($1, ($2->0->>'entity_id')::uuid, $2->0->>'kind', $2)";
+        let answer = w.ask(&w.crm, list, &json!([item])).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{kind}: {answer}");
+        let end = "SELECT directory_api_v1.retract_identifier($1, ($2->>'project_id')::uuid, $2->>'kind', $2->>'value')";
+        let answer = w.ask(&w.meetings, end, &item).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{kind}: {answer}");
+    }
+    assert_eq!(w.stated().await, before);
+}
+
+/// The data class of a statement decides who may open the contact through the plugin. One that is
+/// empty, or that Wrapt does not know, would open it to people without a class.
+#[tokio::test]
+async fn a_statement_has_a_data_class_that_exists() {
+    let w = world().await;
+    let (person, other) = (w.person(1).await, w.person(2).await);
+    let before = (w.stated().await, w.openers(person).await);
+    for class in ["", "org", "crm.pii/x", "notes:secret", "meetings:"] {
+        let mut item = w.address(person, "ada@alpha.example");
+        item["data_class"] = json!(class);
+        let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+        let answer = w.ask(&w.meetings, one, &item).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{class:?}: {answer}");
+        let mut relation = w.works_at(person, other);
+        relation["data_class"] = json!(class);
+        let one = "SELECT directory_api_v1.assert_relation($1, $2)";
+        let answer = w.ask(&w.meetings, one, &relation).await;
+        assert_eq!(answer["error"]["code"], "invalid", "{class:?}: {answer}");
+    }
+    assert_eq!((w.stated().await, w.openers(person).await), before);
+    let mut own = w.address(person, "ada@alpha.example");
+    own["data_class"] = json!("meetings:guests");
+    let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+    assert_eq!(w.ask(&w.meetings, one, &own).await, json!({"ok": "Added"}));
+}
+
+/// Nothing is said about an erased person, a merged one, a record of another project, or none.
+#[tokio::test]
+async fn a_statement_is_about_a_record_that_stands_in_its_project() {
+    let w = world().await;
+    let (person, erased, merged) = (w.person(1).await, w.person(2).await, w.person(3).await);
+    sqlx::query("UPDATE directory.person SET status = 'erased', display_name = NULL WHERE id = $1")
+        .bind(erased)
+        .execute(w.fx.test.admin())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE directory.person SET status = 'merged', merged_into = $2 WHERE id = $1")
+        .bind(merged)
+        .bind(person)
+        .execute(w.fx.test.admin())
+        .await
+        .unwrap();
+    let elsewhere = Uuid::now_v7();
+    sqlx::query("INSERT INTO projects.project (id, slug, name) VALUES ($1, 'other', 'Other')")
+        .bind(elsewhere)
+        .execute(w.fx.test.admin())
+        .await
+        .unwrap();
+    let before = w.stated().await;
+    let (address, relation) = (
+        "SELECT directory_api_v1.assert_identifier($1, $2)",
+        "SELECT directory_api_v1.assert_relation($1, $2)",
+    );
+    for about in [erased, merged, Uuid::now_v7()] {
+        let answer = w
+            .ask(&w.meetings, address, &w.address(about, "ada@alpha.example"))
+            .await;
+        assert_eq!(answer["error"]["code"], "not_found", "{answer}");
+        for (from, to) in [(about, person), (person, about)] {
+            let answer = w.ask(&w.meetings, relation, &w.works_at(from, to)).await;
+            assert_eq!(answer["error"]["code"], "not_found", "{answer}");
+        }
+    }
+    let mut there = w.address(person, "ada@alpha.example");
+    there["project_id"] = json!(elsewhere);
+    let answer = w.ask(&w.meetings, address, &there).await;
+    assert_eq!(answer["error"]["code"], "not_found", "{answer}");
+    assert_eq!(w.stated().await, before);
+}
+
+/// A plugin that states an address of another plugin too adds its statement and changes nothing
+/// else; one that states an address of somebody else does not learn whose it is.
+#[tokio::test]
+async fn an_address_of_another_plugin_stays_as_it_is() {
+    let w = world().await;
+    let (person, other) = (w.person(1).await, w.person(2).await);
+    let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+    let first = w.address(person, "ada@alpha.example");
+    assert_eq!(w.ask(&w.crm, one, &first).await, json!({"ok": "Added"}));
+    let mut second = first.clone();
+    second["match_key"] = json!("eve@alpha.example");
+    second["is_primary"] = json!(false);
+    assert_eq!(
+        w.ask(&w.meetings, one, &second).await,
+        json!({"ok": "Supported"})
+    );
+    let kept: (Option<String>, bool) =
+        sqlx::query_as("SELECT match_key, is_primary FROM directory.identifier")
+            .fetch_one(w.fx.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(kept, (Some("ada@alpha.example".to_owned()), true));
+    let taken = w
+        .ask(&w.meetings, one, &w.address(other, "ada@alpha.example"))
+        .await;
+    assert_eq!(taken, json!({"ok": {"Conflict": {"owner": null}}}));
+}
+
+/// A plugin pages through the records of the Directory only for a kind that it declared and that
+/// Wrapt let it compare, and gets what that comparison needs.
+#[tokio::test]
+async fn a_plugin_lists_no_contacts_it_was_not_let_compare() {
+    let w = world().await;
+    let person = w.person(1).await;
+    sqlx::query("UPDATE directory.person SET visibility = 'restricted' WHERE id = $1")
+        .bind(person)
+        .execute(w.fx.test.admin())
+        .await
+        .unwrap();
+    let address = w.address(person, "ada@alpha.example");
+    let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+    assert_eq!(w.ask(&w.crm, one, &address).await, json!({"ok": "Added"}));
+    let page =
+        "SELECT directory_api_v1.identified_after($1, $2->>'kind', $2->>'entity', NULL, 100)";
+    for kind in ["meetings.anything", "crm.user", "email"] {
+        for entity in ["person", "organization", "account"] {
+            let asked = json!({"kind": kind, "entity": entity});
+            let answer = w.ask(&w.meetings, page, &asked).await;
+            assert_eq!(answer["error"]["code"], "invalid", "{kind}: {answer}");
+            assert!(!answer.to_string().contains("alpha.example"), "{answer}");
+        }
+    }
+}
+
+/// What a plugin declared counts, not what it says about it in a call.
+#[tokio::test]
+async fn a_plugin_adds_only_what_it_declared() {
+    let w = world().await;
+    let person = w.person(1).await;
+    let before = w.stated().await;
+    let place = "SELECT directory_api_v1.place_identifiers($1, $2->'items', $2->'kinds')";
+    let placed = |class: Value| {
+        json!({
+            "items": [{"kind": "meetings.guest", "value": "g:1", "from": null, "to": person,
+                "method": "plugin", "confidence": null, "fits": true}],
+            "kinds": {"meetings.guest": {"entity": "person", "data_class": class, "refusal": "no"}},
+        })
+    };
+    let answer = w.ask(&w.meetings, place, &placed(json!(null))).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+    let write = "SELECT directory_api_v1.write_attributes($1, ($2->>'to')::uuid, $2->'values', $2->'fields')";
+    let written = json!({
+        "to": person,
+        "values": {"meetings.role": "host"},
+        "fields": {"person": {"classes": {}, "refusal": null}},
+    });
+    let answer = w.ask(&w.meetings, write, &written).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+    assert_eq!(w.stated().await, before);
+}
+
+/// With a declaration that Wrapt accepted the plugin adds its own values and fields, for the type of
+/// record and with the class of the declaration, whatever the call says.
+#[tokio::test]
+async fn a_declared_kind_and_field_are_written_as_declared() {
+    let w = world().await;
+    let person = w.person(1).await;
+    w.declare("meetings", &json!([
+        {"what": "identifier", "name": "meetings.guest", "entity": "person", "data_class": "meetings:guests"},
+        {"what": "field", "name": "meetings.role", "entity": "person", "data_class": "crm.pii"},
+        {"what": "field", "name": "meetings.size", "entity": "organization", "data_class": null},
+    ]))
+    .await
+    .unwrap();
+    let place = "SELECT directory_api_v1.place_identifiers($1, $2->'items', $2->'kinds')";
+    let placed = json!({
+        "items": [{"kind": "meetings.guest", "value": "g:1", "from": null, "to": person,
+            "method": "plugin", "confidence": null, "fits": true}],
+        "kinds": {"meetings.guest": {"entity": "organization", "data_class": null, "refusal": "no"}},
+    });
+    assert_eq!(w.ask(&w.meetings, place, &placed).await, json!({"ok": 1}));
+    let write = "SELECT directory_api_v1.write_attributes($1, ($2->>'to')::uuid, $2->'values', $2->'fields')";
+    let written = |values: Value| {
+        json!({
+            "to": person,
+            "values": values,
+            "fields": {"person": {"classes": {"meetings.role": null}, "refusal": null}},
+        })
+    };
+    let role = written(json!({"meetings.role": "host"}));
+    assert_eq!(w.ask(&w.meetings, write, &role).await, json!({"ok": true}));
+    // Declared, for another type of record.
+    let size = written(json!({"meetings.size": 5}));
+    let answer = w.ask(&w.meetings, write, &size).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+    let classes: (Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT (SELECT data_class FROM directory.identifier_assertion), \
+                (SELECT data_class FROM directory.attribute)",
+    )
+    .fetch_one(w.fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        classes,
+        (
+            Some("meetings:guests".to_owned()),
+            Some("crm.pii".to_owned())
+        )
+    );
+}
+
+/// The comparison gives a person's addresses, an account's key, and of an organization only what the
+/// plugin placed there itself.
+#[tokio::test]
+async fn a_comparison_gives_what_the_declared_kind_needs() {
+    let w = world().await;
+    let person = w.person(1).await;
+    let one = "SELECT directory_api_v1.assert_identifier($1, $2)";
+    let address = w.address(person, "ada@alpha.example");
+    assert_eq!(w.ask(&w.crm, one, &address).await, json!({"ok": "Added"}));
+    let mut tx = w.fx.begin().await;
+    let organization = w.fx.organization(9, "Alpha");
+    let writer = Fx::crm();
+    wrapt_directory_api::DirectoryWrites::upsert_organization(&writer, &mut tx, &organization)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut domain = w.address(organization.id, "alpha.example");
+    domain["kind"] = json!("domain");
+    assert_eq!(w.ask(&w.crm, one, &domain).await, json!({"ok": "Added"}));
+    let account: Value = w
+        .ask(
+            &w.crm,
+            "SELECT directory_api_v1.upsert_account($1, $2)",
+            &json!({"project_id": w.fx.project, "namespace": "app", "account_id": "7", "name": "Alpha Inc"}),
+        )
+        .await;
+
+    let kind = |name: &str, entity: &str, compares: bool| {
+        json!({"what": "identifier", "name": name, "entity": entity, "data_class": null,
+            "compares": compares})
+    };
+    w.declare(
+        "meetings",
+        &json!([
+            kind("meetings.guest", "person", true),
+            kind("meetings.host", "organization", true),
+            kind("meetings.room", "account", true),
+            kind("meetings.quiet", "person", false),
+        ]),
+    )
+    .await
+    .unwrap();
+    // The type of record is the declared one, also when the call names another.
+    let page = "SELECT directory_api_v1.identified_after($1, $2->>0, 'person', NULL, 100)";
+    let row = |id: &Value, key: Value, emails: Value| {
+        json!({"ok": [{"id": id, "project": w.fx.project, "external_key": key, "emails": emails,
+            "values": []}]})
+    };
+    for (kind, expected) in [
+        (
+            "meetings.guest",
+            row(&json!(person), json!(null), json!(["ada@alpha.example"])),
+        ),
+        (
+            "meetings.host",
+            row(&json!(organization.id), json!(null), json!([])),
+        ),
+        (
+            "meetings.room",
+            row(&account["ok"], json!("app:7"), json!([])),
+        ),
+    ] {
+        let answer = w.ask(&w.meetings, page, &json!([kind])).await;
+        assert_eq!(answer, expected, "{kind}");
+    }
+    let answer = w.ask(&w.meetings, page, &json!(["meetings.quiet"])).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+    // Taken back with the plugin.
+    w.declare("meetings", &json!([])).await.unwrap();
+    let answer = w.ask(&w.meetings, page, &json!(["meetings.guest"])).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+}
+
+/// Wrapt writes the declarations, and refuses a name or a class that is not the plugin's.
+#[tokio::test]
+async fn a_plugin_declares_nothing_itself() {
+    let w = world().await;
+    let entry = |name: &str, class: Value| json!([{"what": "identifier", "name": name, "entity": "person", "data_class": class}]);
+    let own = entry("meetings.guest", json!(null));
+    w.declare("meetings", &own).await.unwrap();
+    for wrong in [
+        entry("crm.user", json!(null)),
+        entry("meetingsx.guest", json!(null)),
+        entry("meetings.guest", json!("")),
+        entry("meetings.guest", json!("crm:secret")),
+        json!([{"what": "source", "name": "meetings.guest", "entity": "person"}]),
+        json!([{"what": "identifier", "name": "meetings.guest", "entity": "deal"}]),
+    ] {
+        assert_eq!(
+            code(w.declare("meetings", &wrong).await),
+            "23514",
+            "{wrong}"
+        );
+    }
+    let names: Vec<String> = sqlx::query_scalar("SELECT name FROM directory.declaration")
+        .fetch_all(w.fx.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(names, ["meetings.guest"]);
+    for pool in [&w.crm, &w.meetings, &w.notes] {
+        for sql in [
+            "SELECT directory_api_v1._declare('meetings', '[]')",
+            "INSERT INTO directory.declaration VALUES ('meetings', 'field', 'meetings.x', 'person')",
+            "UPDATE directory.declaration SET compares = true",
+            "SELECT * FROM directory.declaration",
+        ] {
+            assert_eq!(code(sqlx::query(sql).execute(pool).await), REFUSED, "{sql}");
+        }
+    }
+}
+
+/// Which plugin's source made a contact says something about the person, so another plugin hears
+/// only that a source did. Which ids are contacts is a question of the CRM alone.
+#[tokio::test]
+async fn a_plugin_learns_no_source_of_another_one() {
+    let w = world().await;
+    let (person, own) = (w.person(1).await, w.person(2).await);
+    for (id, source) in [(person, "web-analytics.visitors"), (own, "meetings.guests")] {
+        sqlx::query(
+            "UPDATE directory.person SET creation_source = $2, sources = '{notes}' WHERE id = $1",
+        )
+        .bind(id)
+        .bind(source)
+        .execute(w.fx.test.admin())
+        .await
+        .unwrap();
+    }
+    let ids = "ARRAY(SELECT jsonb_array_elements_text($2)::uuid)";
+    let made = format!("SELECT directory_api_v1.source_made($1, {ids})");
+    let answer = w.ask(&w.meetings, &made, &json!([person, own])).await;
+    let mut expected = json!({"ok": {}});
+    expected["ok"][person.to_string()] = json!("");
+    expected["ok"][own.to_string()] = json!("meetings.guests");
+    assert_eq!(answer, expected);
+    let present = format!("SELECT directory_api_v1.present_entities($1, {ids})");
+    let asked = sqlx::query(AssertSqlSafe(present))
+        .bind(w.cx(None))
+        .bind(json!([person]))
+        .execute(&w.meetings)
+        .await;
+    assert_eq!(code(asked), REFUSED);
 }
 
 /// The events and the openers of a write are not the plugin's to leave out or to add to.

@@ -543,10 +543,30 @@ BEGIN
 END
 $$;
 
--- Whether every identifier of the list has a value of 1 to 500 characters.
-CREATE FUNCTION directory_api_v1._values_fit(p_identifiers jsonb) RETURNS boolean
+-- Whether a plugin may give a statement the data class: none, one of Wrapt, or one of its own. The
+-- class decides who may open the contact through the plugin, and an empty one asks for none.
+CREATE FUNCTION directory_api_v1._class_fits(p_plugin text, p_class text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
-    SELECT COALESCE(bool_and(COALESCE(char_length(v->>'value'), 0) BETWEEN 1 AND 500), true)
+    SELECT p_class IS NULL
+        OR p_class IN ('revenue', 'crm.pii', 'recordings.private', 'analytics.pii', 'secrets')
+        OR (starts_with(p_class, p_plugin || ':') AND p_class ~ '^[a-z0-9-]+:[a-z0-9._-]+$')
+$$;
+
+-- Whether a value of the kind is stated as an address. The kinds that plugins declare have
+-- functions of their own, which keep every plugin inside its own names.
+CREATE FUNCTION directory_api_v1._address_kind(p_kind text) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$ SELECT COALESCE(p_kind IN ('email', 'domain'), false) $$;
+
+-- Why the plugin cannot state one of the addresses (`AssertIdentifier`); null when it can.
+CREATE FUNCTION directory_api_v1._address_refusal(p_plugin text, p_identifiers jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT CASE
+        WHEN NOT bool_and(directory_api_v1._address_kind(v->>'kind'))
+            THEN 'only an email address or a domain is stated this way'
+        WHEN NOT bool_and(COALESCE(char_length(v->>'value'), 0) BETWEEN 1 AND 500)
+            THEN 'an identifier value is 1 to 500 characters'
+        WHEN NOT bool_and(directory_api_v1._class_fits(p_plugin, v->>'data_class'))
+            THEN 'the data class is not one of Wrapt or of the plugin' END
     FROM jsonb_array_elements(p_identifiers) v
 $$;
 
@@ -561,11 +581,31 @@ BEGIN
 END
 $$;
 
+-- Whether something can be said about every one of the records, which are then held: they are in
+-- the project, and none was merged away or erased. An account without a project is in every one.
+CREATE FUNCTION directory_api_v1._standing_in(p_project uuid, VARIADIC p_ids uuid[]) RETURNS boolean
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM directory_api_v1._hold(VARIADIC p_ids);
+    RETURN NOT EXISTS (SELECT 1 FROM unnest(p_ids) i(id) WHERE NOT EXISTS (
+        SELECT 1 FROM directory.person p
+        WHERE p.id = i.id AND p.project_id = p_project AND p.status NOT IN ('merged', 'erased')
+        UNION ALL
+        SELECT 1 FROM directory.organization o
+        WHERE o.id = i.id AND o.project_id = p_project AND o.status NOT IN ('merged', 'erased')
+        UNION ALL
+        SELECT 1 FROM directory.account a
+        WHERE a.id = i.id AND COALESCE(a.project_id, p_project) = p_project));
+END
+$$;
+
 -- States that an entity has an address or a domain (`AssertIdentifier`) and answers as
 -- `AssertOutcome`. A value belongs to one entity of a project: one that another entity has stays
--- there, and the refusal is a decision that names the row, never the value.
-CREATE FUNCTION directory_api_v1._assert_identifier(p_who directory_api_v1.writer, a jsonb)
-RETURNS jsonb
+-- there, and the refusal is a decision that names the row, never the value. With `p_add_only` a
+-- value that another plugin states too keeps its match key, and whether it is the first one.
+CREATE FUNCTION directory_api_v1._assert_identifier(
+    p_who directory_api_v1.writer, a jsonb, p_add_only boolean DEFAULT false
+) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE
     v_project uuid := (a->>'project_id')::uuid;
@@ -592,7 +632,9 @@ BEGIN
     END IF;
     IF v_known THEN
         UPDATE directory.identifier SET is_primary = v_primary, match_key = a->>'match_key'
-        WHERE id = v_id AND (is_primary, match_key) IS DISTINCT FROM (v_primary, a->>'match_key');
+        WHERE id = v_id AND (is_primary, match_key) IS DISTINCT FROM (v_primary, a->>'match_key')
+          AND NOT (p_add_only AND EXISTS (SELECT 1 FROM directory.identifier_assertion o
+            WHERE o.identifier_id = v_id AND o.source_plugin <> p_who.source AND o.valid_to IS NULL));
     ELSE
         v_id := wrapt_foundation_v1.next_id();
         INSERT INTO directory.identifier (id, project_id, kind, value_norm, match_key, entity_id,
@@ -1373,21 +1415,31 @@ BEGIN
 END
 $$;
 
--- `AssertIdentifier`; answers as `AssertOutcome`.
+-- `AssertIdentifier`; answers as `AssertOutcome`. A plugin with a login of its own does not learn
+-- whose the address is when it is taken: the decision names the record to administrators.
 CREATE FUNCTION directory_api_v1.assert_identifier(p_cx jsonb, p_identifier jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
+    v_refusal text;
     v_outcome jsonb;
 BEGIN
     v_who := directory_api_v1._begin(p_cx);
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
-    IF NOT directory_api_v1._values_fit(jsonb_build_array(p_identifier)) THEN
-        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    v_refusal := directory_api_v1._address_refusal(v_who.source, jsonb_build_array(p_identifier));
+    IF v_refusal IS NOT NULL THEN
+        RETURN directory_api_v1._error('invalid', v_refusal);
     END IF;
-    v_outcome := directory_api_v1._assert_identifier(v_who, p_identifier);
+    IF NOT directory_api_v1._standing_in((p_identifier->>'project_id')::uuid,
+        (p_identifier->>'entity_id')::uuid) THEN
+        RETURN directory_api_v1._error('not_found');
+    END IF;
+    v_outcome := directory_api_v1._assert_identifier(v_who, p_identifier, true);
+    IF v_outcome ? 'Conflict' AND NOT directory_api_v1._from_server() THEN
+        v_outcome := '{"Conflict": {"owner": null}}';
+    END IF;
     RETURN directory_api_v1._done(v_who, v_outcome);
 END
 $$;
@@ -1403,6 +1455,9 @@ BEGIN
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
     END IF;
+    IF NOT directory_api_v1._address_kind(p_kind) THEN
+        RETURN directory_api_v1._error('invalid', 'only an email address or a domain is stated this way');
+    END IF;
     PERFORM directory_api_v1._retract_identifier(v_who, p_project, p_kind, p_value);
     RETURN directory_api_v1._done(v_who);
 END
@@ -1417,6 +1472,13 @@ BEGIN
     v_who := directory_api_v1._begin(p_cx);
     IF directory_api_v1._fenced() THEN
         RETURN directory_api_v1._error('fenced');
+    END IF;
+    IF NOT directory_api_v1._class_fits(v_who.source, p_relation->>'data_class') THEN
+        RETURN directory_api_v1._error('invalid', 'the data class is not one of Wrapt or of the plugin');
+    END IF;
+    IF NOT directory_api_v1._standing_in((p_relation->>'project_id')::uuid,
+        (p_relation->>'from_id')::uuid, (p_relation->>'to_id')::uuid) THEN
+        RETURN directory_api_v1._error('not_found');
     END IF;
     PERFORM directory_api_v1._assert_relation(v_who, p_relation);
     RETURN directory_api_v1._done(v_who);
@@ -1479,6 +1541,7 @@ CREATE FUNCTION directory_api_v1.sync_identifiers(
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
+    v_refusal text;
     v_item jsonb;
     i record;
 BEGIN
@@ -1490,8 +1553,9 @@ BEGIN
         WHERE (v->>'entity_id')::uuid IS DISTINCT FROM p_entity OR v->>'kind' IS DISTINCT FROM p_kind) THEN
         RETURN directory_api_v1._error('invalid', 'every synced value names the same entity and kind');
     END IF;
-    IF NOT directory_api_v1._values_fit(p_identifiers) THEN
-        RETURN directory_api_v1._error('invalid', 'an identifier value is 1 to 500 characters');
+    v_refusal := directory_api_v1._address_refusal(v_who.source, p_identifiers);
+    IF v_refusal IS NOT NULL THEN
+        RETURN directory_api_v1._error('invalid', v_refusal);
     END IF;
     FOR v_item IN SELECT v FROM jsonb_array_elements(p_identifiers) v LOOP
         PERFORM directory_api_v1._assert_identifier(v_who, v_item);
@@ -1752,13 +1816,17 @@ END
 $$;
 
 -- The records among `p_ids` that a creation source made and the CRM has not taken, with the source.
+-- A plugin with a login of its own gets the name of its own sources only: that of another one tells
+-- what the contact did there.
 CREATE FUNCTION directory_api_v1.source_made(p_cx jsonb, p_ids uuid[]) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     v_who directory_api_v1.writer;
 BEGIN
     v_who := directory_api_v1._begin(p_cx);
-    RETURN directory_api_v1._ok((SELECT COALESCE(jsonb_object_agg(e.id, e.creation_source), '{}') FROM (
+    RETURN directory_api_v1._ok((SELECT COALESCE(jsonb_object_agg(e.id, CASE
+            WHEN directory_api_v1._from_server() OR directory_api_v1._own(v_who, e.creation_source)
+            THEN e.creation_source ELSE '' END), '{}') FROM (
         SELECT id, creation_source, sources FROM directory.person WHERE id = ANY(p_ids)
         UNION ALL
         SELECT id, creation_source, sources FROM directory.organization WHERE id = ANY(p_ids)) e
