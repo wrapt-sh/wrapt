@@ -9,7 +9,10 @@ use wrapt_graph::{Graph, ModuleGraph};
 use wrapt_http::ApiRouter;
 use wrapt_jobs::{JobHandler, JobSpec, LateJobs, QueueSpec, StaticSchedule};
 use wrapt_mcp_api::ToolSpec;
+use wrapt_plugin_link::wire::Purged;
 use wrapt_privacy_api::PrivacyEntry;
+use wrapt_realtime::CollectionSpec;
+use wrapt_settings::{SettingSpec, Settings};
 
 use crate::core::Core;
 
@@ -29,6 +32,10 @@ pub struct Host {
     /// The job queue: enqueue in the transaction of the change. Bound once every kind is
     /// registered, so keep the handle and call `get` when the work happens.
     pub jobs: LateJobs,
+    /// The settings: the plugin's own and those of others that its manifest lists. Wrapt delivers
+    /// the values before the plugin begins its work and whenever one changes. Reading a key that
+    /// was not registered ends the request.
+    pub settings: Settings,
     /// What Wrapt answers.
     pub core: Core,
     /// The address people open, such as `https://wrapt.example`.
@@ -44,9 +51,10 @@ impl std::fmt::Debug for Host {
     }
 }
 
-/// What a purge does besides deleting the plugin's schema, which Wrapt does itself.
+/// What a purge does besides deleting the plugin's schema, which Wrapt does itself. Each call does
+/// one part within a few seconds; Wrapt calls again while the answer is [`Purged::More`].
 pub type PurgeHandler = Arc<
-    dyn Fn(wrapt_core::Ctx) -> futures_util::future::BoxFuture<'static, Result<(), String>>
+    dyn Fn(wrapt_core::Ctx) -> futures_util::future::BoxFuture<'static, Result<Purged, String>>
         + Send
         + Sync,
 >;
@@ -66,6 +74,9 @@ pub struct PluginBuilder {
     pub(crate) consumers: Vec<Factory<ConsumerSpec>>,
     pub(crate) privacy: Option<Factory<PrivacyEntry>>,
     pub(crate) purge: Option<Factory<PurgeHandler>>,
+    pub(crate) settings: Vec<SettingSpec>,
+    pub(crate) uses_settings: Vec<SettingSpec>,
+    pub(crate) collections: Vec<CollectionSpec>,
 }
 
 impl std::fmt::Debug for PluginBuilder {
@@ -89,6 +100,27 @@ impl PluginBuilder {
         factory: impl FnOnce(&Host) -> ToolSpec + 'static,
     ) -> &mut Self {
         self.tools.push(Box::new(factory));
+        self
+    }
+
+    /// Registers a setting of the plugin. Its key is in the manifest (`permissions.settings`);
+    /// administrators change it where they change Wrapt's own. Wrapt checks a value against the
+    /// JSON Schema of its type, so say there what is allowed.
+    pub fn setting(&mut self, spec: SettingSpec) -> &mut Self {
+        self.settings.push(spec);
+        self
+    }
+
+    /// Registers a setting of Wrapt or of another plugin that this one reads. Its key is in the
+    /// manifest (`uses.settings`).
+    pub fn uses_setting(&mut self, spec: SettingSpec) -> &mut Self {
+        self.uses_settings.push(spec);
+        self
+    }
+
+    /// Registers a collection that browsers can watch, `collection:<name>`.
+    pub fn collection(&mut self, spec: CollectionSpec) -> &mut Self {
+        self.collections.push(spec);
         self
     }
 
@@ -158,8 +190,8 @@ impl PluginBuilder {
     }
 
     /// Registers what a purge must do outside the database, such as telling another service.
-    /// Wrapt deletes the schema and everything in the shared tables itself. The handler may run
-    /// again after a failure.
+    /// Wrapt deletes the schema and everything in the shared tables itself. The handler does one
+    /// part for each call, and may run again after a failure or a restart.
     pub fn purge_with(
         &mut self,
         factory: impl FnOnce(&Host) -> PurgeHandler + 'static,

@@ -386,6 +386,17 @@
             "type": "string",
             "pattern": "^[A-Z]{1,4}$"
           }
+        },
+        "extensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The Postgres extensions the schema needs. Wrapt creates them.",
+          "items": {
+            "enum": [
+              "pg_trgm",
+              "unaccent"
+            ]
+          }
         }
       }
     },
@@ -395,6 +406,15 @@
       "properties": {
         "contracts": {
           "$ref": "#/$defs/contracts"
+        },
+        "settings": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Settings of Wrapt or of other plugins this plugin reads. Wrapt delivers their values.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+          }
         }
       }
     },
@@ -857,14 +877,28 @@
               ],
               "properties": {
                 "uses": {
-                  "required": [
-                    "contracts"
-                  ],
-                  "properties": {
-                    "contracts": {
-                      "minProperties": 1
+                  "anyOf": [
+                    {
+                      "required": [
+                        "contracts"
+                      ],
+                      "properties": {
+                        "contracts": {
+                          "minProperties": 1
+                        }
+                      }
+                    },
+                    {
+                      "required": [
+                        "settings"
+                      ],
+                      "properties": {
+                        "settings": {
+                          "minItems": 1
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               }
             },

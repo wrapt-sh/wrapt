@@ -22,6 +22,8 @@
     "events_publish": ["counters.counter.changed"],
     "events_consume": ["projects.project.created"],
     "mcp_tools": [{ "name": "counters.list", "access": "read" }],
-    "jobs": ["counters.add", "counters.tidy"]
-  }
+    "jobs": ["counters.add", "counters.tidy"],
+    "settings": ["counters.largest_step"]
+  },
+  "uses": { "settings": ["projects.isolation"] }
 }

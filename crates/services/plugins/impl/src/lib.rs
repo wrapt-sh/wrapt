@@ -30,7 +30,7 @@ pub use policy::{DEFAULT_STORE_DIR, PluginsPolicy, StaticPolicy};
 pub use privacy::{PluginsPrivacy, privacy_entry};
 pub use process::{
     CallError, CoreSide, Offer, OffersHook, PluginCall, ProcessPrivacy, ProcessTools, Programs,
-    ProgramsDeps, SchemaDumps, SharedData, forward_routes,
+    ProgramsDeps, SchemaDumps, SharedData, WeakPrograms, described_settings, forward_routes,
 };
 pub use service::{ChangeHook, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{

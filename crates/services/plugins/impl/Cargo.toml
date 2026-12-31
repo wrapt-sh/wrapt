@@ -16,6 +16,7 @@ wrapt-events = { path = "../../../platform/events" }
 wrapt-http = { path = "../../../platform/http" }
 wrapt-plugin-link = { path = "../../../platform/plugin-link" }
 wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk" }
+wrapt-settings = { path = "../../../platform/settings" }
 wrapt-egress-api = { path = "../../egress/api" }
 wrapt-mcp-api = { path = "../../mcp/api" }
 wrapt-shell-api = { path = "../../../modules/shell/api" }

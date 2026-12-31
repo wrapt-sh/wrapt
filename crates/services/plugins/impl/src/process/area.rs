@@ -148,6 +148,24 @@ impl Area {
         tx.commit().await.map_err(failed("a transaction"))
     }
 
+    /// Creates the extensions the schema needs. The manifest's check allows only names from a list
+    /// Wrapt knows, and each of them may be created without a superuser.
+    pub(crate) async fn extensions(
+        &self,
+        conn: &mut PgConnection,
+        names: &[String],
+    ) -> Result<(), Problem> {
+        for name in names {
+            run(
+                conn,
+                format!("CREATE EXTENSION IF NOT EXISTS \"{name}\" WITH SCHEMA public"),
+            )
+            .await
+            .map_err(failed("creating an extension of the database"))?;
+        }
+        Ok(())
+    }
+
     /// Removes the schema, both roles and every right they have. Nothing happens when they are
     /// not there. The owner role stays while another database of the server uses it.
     ///

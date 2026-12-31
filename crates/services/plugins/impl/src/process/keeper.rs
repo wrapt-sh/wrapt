@@ -13,6 +13,7 @@ use sha2::Digest as _;
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::time::Instant;
 use wrapt_db::lease::{AdvisoryKey, CompatLock};
+use wrapt_plugin_link::wire::{Describe, SettingValue};
 use wrapt_plugin_link::{Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
@@ -91,6 +92,8 @@ impl Drop for Counted {
 /// What must run.
 struct Wanted {
     manifest: Manifest,
+    /// What the program of this version said when it was installed.
+    described: serde_json::Value,
     mode: Mode,
 }
 
@@ -283,14 +286,19 @@ impl Programs {
             self.note(slot, state.failures, Some(ended.to_string()))
                 .await;
         }
-        match self.unfinished(&slot.id).await {
-            Ok(false) => {}
-            Ok(true) => {
-                // A crash or a failed restore left a change half done.
+        match self.step(&slot.id).await {
+            Ok(Step::Ready) => {}
+            Ok(step) => {
+                // A crash or a failure left a change half done, or a purge is asked for.
                 if state.not_before.is_some_and(|t| t > Instant::now()) {
                     return state.pause_left();
                 }
-                if let Err(problem) = self.take_back(&slot.id, state, None).await {
+                let done = if step == Step::Purging {
+                    self.finish_purge(slot, state).await
+                } else {
+                    self.take_back(&slot.id, state, None).await
+                };
+                if let Err(problem) = done {
                     tracing::error!(plugin = slot.id, problem, "a change is still unfinished");
                     state.failed(self.0.deps.first_pause);
                     self.note(slot, state.failures, Some(problem)).await;
@@ -319,9 +327,10 @@ impl Programs {
         let version = wanted.manifest.plugin.version.to_string();
         if let Some(program) = state.program.as_mut() {
             if program.version == version && program.mode == wanted.mode {
+                self.deliver_settings(program).await;
                 return state.look_again();
             }
-            if program.version == version && program.resume(wanted.mode).await.is_ok() {
+            if program.version == version && self.begin_work(state, wanted.mode).await.is_ok() {
                 publish(slot, state);
                 return state.look_again();
             }
@@ -333,9 +342,9 @@ impl Programs {
         }
         slot.status.send_replace(Status::Starting);
         let started = async {
-            let program = self.start(&wanted.manifest).await?;
+            let program = self.start(&wanted.manifest, Some(wanted.described)).await?;
             state.program = Some(program);
-            self.begin_work(&slot.id, state, wanted.mode).await
+            self.begin_work(state, wanted.mode).await
         }
         .await;
         match started {
@@ -344,6 +353,8 @@ impl Programs {
                 self.note(slot, state.failures, None).await;
                 state.look_again()
             }
+            // Not the program's failure.
+            Err(_) if self.0.stop.is_cancelled() => Duration::ZERO,
             Err(problem) => {
                 state.stop().await;
                 state.failed(self.0.deps.first_pause);
@@ -414,16 +425,16 @@ impl Programs {
         }
     }
 
-    async fn unfinished(&self, id: &str) -> Result<bool, Problem> {
+    async fn step(&self, id: &str) -> Result<Step, Problem> {
         let mut tx = self.begin().await?;
         let row = rows::one(&mut tx, id).await.map_err(|e| e.to_string())?;
-        Ok(row.is_some_and(|r| matches!(r.step(), Step::Installing | Step::Updating)))
+        Ok(row.map_or(Step::Ready, |r| r.step()))
     }
 
     async fn wanted(&self, slot: &Slot, state: &mut State) -> Result<Option<Wanted>, Problem> {
         let mut tx = self.begin().await?;
-        let row: Option<(String, serde_json::Value)> = sqlx::query_as(
-            "SELECT p.state, v.manifest FROM plugins.plugin p \
+        let row: Option<(String, serde_json::Value, Option<serde_json::Value>)> = sqlx::query_as(
+            "SELECT p.state, v.manifest, g.described FROM plugins.plugin p \
              JOIN plugins.plugin_version v \
                ON v.plugin_id = p.id AND v.version = p.installed_version \
              JOIN plugins.program g ON g.plugin_id = p.id \
@@ -434,7 +445,7 @@ impl Programs {
         .await
         .map_err(|e| e.to_string())?;
         let _ = tx.rollback().await;
-        let Some((plugin_state, manifest)) = row else {
+        let Some((plugin_state, manifest, described)) = row else {
             return Ok(None);
         };
         let mode = match plugin_state.as_str() {
@@ -446,6 +457,7 @@ impl Programs {
                 let lingers = state.linger.is_some_and(|t| t > Instant::now());
                 if slot.care.load(Ordering::SeqCst) > 0
                     || (!lingers && self.own_work_waits(&slot.id).await)
+                    || (!lingers && state.program.is_some() && self.privacy_work_waits(slot).await)
                 {
                     state.linger = Some(Instant::now() + LINGER);
                 }
@@ -459,7 +471,25 @@ impl Programs {
         };
         let manifest = serde_json::from_value(manifest)
             .map_err(|e| format!("the stored manifest cannot be read: {e}"))?;
-        Ok(Some(Wanted { manifest, mode }))
+        let described =
+            described.ok_or_else(|| "what the program offers was never saved".to_owned())?;
+        Ok(Some(Wanted {
+            manifest,
+            described,
+            mode,
+        }))
+    }
+
+    /// Whether a privacy request is under way. It asks a plugin more than once, with other parts
+    /// of Wrapt in between, so a program that was started for it stays until the request is over.
+    async fn privacy_work_waits(&self, slot: &Slot) -> bool {
+        match self.0.deps.shared.privacy_work_waits().await {
+            Ok(waits) => waits,
+            Err(problem) => {
+                tracing::error!(plugin = slot.id, problem, "the privacy work cannot be read");
+                false
+            }
+        }
     }
 
     /// Whether a job waits that the plugin also does while it is off, such as its retention.
@@ -484,8 +514,14 @@ impl Programs {
         }
     }
 
-    /// Starts the program of a version, paused, checks what it offers and writes down its rights.
-    pub(super) async fn start(&self, manifest: &Manifest) -> Result<Program, Problem> {
+    /// Starts the program of a version, paused, and writes down its rights. `described` is what
+    /// the version said about itself when it was installed; without it the program says it now,
+    /// and it must match the approved manifest.
+    pub(super) async fn start(
+        &self,
+        manifest: &Manifest,
+        described: Option<serde_json::Value>,
+    ) -> Result<Program, Problem> {
         let deps = &self.0.deps;
         let id = &manifest.plugin.id;
         let folder = self.folder(id);
@@ -496,6 +532,7 @@ impl Programs {
                 .await?
         };
         let core = deps.core.clone();
+        let new = described.is_none();
         let program = Program::start(Launch {
             plugin: id,
             version: &manifest.plugin.version.to_string(),
@@ -505,10 +542,16 @@ impl Programs {
             origin: deps.origin.clone(),
             wrapt: deps.wrapt.clone(),
             clock: deps.clock.clone(),
+            described,
             core: &|sealer: &Sealer| core.router(id, sealer),
+            stop: &self.0.stop,
         })
         .await?;
-        let differences = check::differences(manifest, &program.describe);
+        let differences = if new {
+            check::differences(manifest, &program.describe)
+        } else {
+            Vec::new()
+        };
         let rights = if differences.is_empty() {
             self.write_rights(manifest, &program).await
         } else {
@@ -527,30 +570,58 @@ impl Programs {
     }
 
     /// Lets a program that was started work.
-    pub(super) async fn begin_work(
+    pub(super) async fn begin_work(&self, state: &mut State, mode: Mode) -> Result<(), Problem> {
+        self.load_offers().await?;
+        let Some(program) = state.program.as_mut() else {
+            return Err("the program is not running".to_owned());
+        };
+        let settings = self.settings_of(&program.describe, true).await?;
+        program.resume(mode, settings).await
+    }
+
+    /// Every setting the program may read. `fresh`: as the database has them now.
+    pub(super) async fn settings_of(
         &self,
-        id: &str,
-        state: &mut State,
-        mode: Mode,
-    ) -> Result<(), Problem> {
-        self.keep_offer(id, state).await?;
-        match state.program.as_mut() {
-            Some(program) => program.resume(mode).await,
-            None => Err("the program is not running".to_owned()),
+        describe: &Describe,
+        fresh: bool,
+    ) -> Result<Vec<SettingValue>, Problem> {
+        let keys: Vec<String> = describe
+            .settings
+            .iter()
+            .map(|s| s.key.clone())
+            .chain(describe.uses_settings.iter().cloned())
+            .collect();
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.0.deps.shared.settings(&keys, fresh).await
+    }
+
+    /// Tells a running program what changed since the last time.
+    async fn deliver_settings(&self, program: &mut Program) {
+        let delivered = match self.settings_of(&program.describe, false).await {
+            Ok(settings) => program.deliver(settings).await,
+            Err(problem) => Err(problem),
+        };
+        // The keeper looks again in a few seconds.
+        if let Err(problem) = delivered {
+            tracing::error!(
+                version = program.version,
+                problem,
+                "a plugin has old settings"
+            );
         }
     }
 
-    /// Saves what the program offers: the server knows it from now on also without the program.
-    pub(super) async fn keep_offer(&self, id: &str, state: &State) -> Result<(), Problem> {
-        if let Some(program) = &state.program {
-            let described = serde_json::to_value(&*program.describe).map_err(|e| e.to_string())?;
-            let mut tx = self.begin().await?;
-            rows::set_described(&mut tx, id, &described)
-                .await
-                .map_err(|e| e.to_string())?;
-            tx.commit().await.map_err(|e| e.to_string())?;
+    /// Settings have changed: the programs that read one of them hear of it.
+    pub fn settings_changed(&self, keys: &[String]) {
+        for offer in self.offers().iter() {
+            let own = offer.describe.settings.iter().map(|s| &s.key);
+            let mut reads = own.chain(&offer.describe.uses_settings);
+            if reads.any(|key| keys.contains(key)) {
+                self.wake(&offer.id);
+            }
         }
-        self.load_offers().await
     }
 
     async fn write_rights(&self, manifest: &Manifest, program: &Program) -> Result<(), Problem> {

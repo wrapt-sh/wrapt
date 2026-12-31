@@ -8,7 +8,6 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
 use tokio_util::sync::CancellationToken;
 use wrapt_config::Secret;
-use wrapt_core::Ctx;
 use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
@@ -17,10 +16,12 @@ use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
-use wrapt_plugin_link::wire::{LinkKind, Period, Queue, Record, Retention, Route, Schedule, Tool};
+use wrapt_plugin_link::wire::{LinkKind, Live, Period, Queue, Record, Retention, Route, Schedule};
+use wrapt_plugin_link::wire::{Setting, Tool};
 use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_privacy_api::PrivacyEntry;
+use wrapt_settings::{SettingKind, SettingSpec, Settings, SettingsConfig, SettingsRegistry};
 
 use crate::builder::{Host, PluginBuilder};
 use crate::core::Core;
@@ -57,13 +58,17 @@ pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match runtime.block_on(serve_until_stopped(register)) {
+    let code = match runtime.block_on(serve_until_stopped(register)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "the plugin stopped");
             ExitCode::FAILURE
         }
-    }
+    };
+    // The standard input stays open while Wrapt runs, and a read from it cannot be given up:
+    // waiting for it here would keep a stopped plugin alive.
+    runtime.shutdown_background();
+    code
 }
 
 /// Every request that reaches the plugin has its caller already, so nobody signs in here.
@@ -102,9 +107,8 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     let mut database = DbConfig::new(Secret::new(start.database_url.clone()));
     database.max_connections = Some(MAX_CONNECTIONS);
     let schema = Schema::parse(&manifest.namespace())?;
-    let db = Db::connect(&database, ProcessKind::Worker)
-        .await?
-        .only_as(schema.clone());
+    // `describe` needs neither the database nor the server, so nothing connects yet.
+    let db = Db::connect_lazily(&database, ProcessKind::Worker)?.only_as(schema.clone());
 
     // Twice: what the plugin's code gets, and the one below with the consumers it registers.
     let mut events = Events::builder().without_platform_consumers();
@@ -135,7 +139,25 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         Side::Plugin,
         clock.clone(),
     );
+    let mut registry = Vec::new();
+    for spec in plugin.settings.iter().chain(&plugin.uses_settings) {
+        let origin = match spec.owner() {
+            "system" => "platform",
+            owner => owner,
+        };
+        registry.push((origin.to_owned(), spec.clone()));
+    }
+    let registry = SettingsRegistry::build(registry).map_err(|e| e.join("; "))?;
     let host = Host {
+        settings: Settings::new(
+            db.clone(),
+            clock.clone(),
+            registry,
+            SettingsConfig {
+                strict: true,
+                ..SettingsConfig::default()
+            },
+        ),
         db: db.clone(),
         schema: schema.clone(),
         clock: clock.clone(),
@@ -246,6 +268,25 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         records,
         link_kinds,
         privacy: privacy.as_ref().map(described_privacy),
+        settings: plugin.settings.iter().map(described_setting).collect(),
+        uses_settings: plugin
+            .uses_settings
+            .iter()
+            .map(|s| s.key().to_owned())
+            .collect(),
+        live: plugin
+            .collections
+            .iter()
+            .map(|c| Live {
+                name: c.name.clone(),
+                prefix: c.prefix.to_string(),
+                child: c.child_kind.clone(),
+            })
+            .collect(),
+        openapi: serde_json::json!({
+            "paths": paths,
+            "components": serde_json::to_value(&api.openapi.components)?,
+        }),
     };
 
     let gate = Gate::new(start.mode);
@@ -283,9 +324,6 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     }
     let consuming = consuming.build()?;
     let replies = Replies::new(db.clone(), schema);
-    replies
-        .prepare(&Ctx::system("plugin.start", clock.clone()))
-        .await?;
     let purge = plugin.purge.take().map(|p| p(&host));
     let served = Arc::new(Served {
         host,
@@ -362,6 +400,17 @@ fn routes(paths: &serde_json::Value) -> Vec<Route> {
         .collect();
     routes.sort();
     routes
+}
+
+fn described_setting(spec: &SettingSpec) -> Setting {
+    Setting {
+        key: spec.key().to_owned(),
+        description: spec.description().to_owned(),
+        gate: spec.kind() == SettingKind::Gate,
+        admin_only: spec.admin_only(),
+        default: spec.default_json().clone(),
+        schema: spec.schema().clone(),
+    }
 }
 
 fn described_record(prefix: &PrefixSpec) -> Record {

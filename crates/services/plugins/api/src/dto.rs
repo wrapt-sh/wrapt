@@ -100,8 +100,8 @@ pub struct PluginView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PluginProgram {
     /// `running`, `starting`, `stopped`, `failed` (it starts again after a pause), `paused` (an
-    /// update is under way) or `maintenance` (the plugin is off and the program works on its
-    /// data: a privacy request, retention).
+    /// update is under way), `maintenance` (the plugin is off and the program works on its
+    /// data: a privacy request, retention) or `purging` (its data is being deleted).
     pub state: String,
     /// The version that runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]

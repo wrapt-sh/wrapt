@@ -11,7 +11,7 @@ use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
 use http::{HeaderValue, Method, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tower::ServiceExt as _;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
@@ -20,7 +20,8 @@ use wrapt_http::idempotency::OmitStoredBody;
 use wrapt_http::{Authentication, HttpApp, ResponseResources};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
-use wrapt_plugin_link::wire::{self, Describe, Health, Retried, RetryEvent, ToolAnswer};
+use wrapt_plugin_link::wire::{self, Describe, Health, Purged, Resume, Retried, RetryEvent};
+use wrapt_plugin_link::wire::{SettingValue, ToolAnswer};
 use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler};
@@ -55,6 +56,7 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .route("/health", get(health))
         .route("/pause", post(pause))
         .route("/resume", post(resume))
+        .route("/settings", post(settings))
         .route("/tool", post(tool))
         .route("/privacy/find", post(privacy))
         .route("/privacy/export", post(privacy))
@@ -98,28 +100,42 @@ async fn health(State(plugin): Plugin) -> Response {
     };
     match reached.await {
         Ok(()) => Json(plugin.gate.health()).into_response(),
-        Err(error) => {
-            tracing::error!(%error, "the plugin cannot reach its data");
-            refuse(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "database_unavailable",
-                "The plugin cannot reach its data.",
-            )
-        }
+        Err(error) => no_database(&error),
     }
+}
+
+fn no_database(error: &wrapt_db::DbError) -> Response {
+    tracing::error!(%error, "the plugin cannot reach its data");
+    refuse(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "database_unavailable",
+        "The plugin cannot reach its data.",
+    )
 }
 
 async fn pause(State(plugin): Plugin) -> Json<Health> {
     Json(plugin.gate.set(Mode::Paused, PAUSE_PATIENCE).await)
 }
 
-#[derive(Deserialize)]
-struct Resume {
-    mode: Mode,
+/// Work begins: the first moment at which the plugin needs its database.
+async fn resume(State(plugin): Plugin, Json(input): Json<Resume>) -> Response {
+    let cx = Ctx::system("plugin.start", plugin.host.clock.clone());
+    if let Err(error) = plugin.replies.prepare(&cx).await {
+        return no_database(&error);
+    }
+    take_settings(&plugin, input.settings);
+    Json(plugin.gate.set(input.mode, PAUSE_PATIENCE).await).into_response()
 }
 
-async fn resume(State(plugin): Plugin, Json(input): Json<Resume>) -> Json<Health> {
-    Json(plugin.gate.set(input.mode, PAUSE_PATIENCE).await)
+/// A setting changed.
+async fn settings(State(plugin): Plugin, Json(values): Json<Vec<SettingValue>>) -> StatusCode {
+    take_settings(&plugin, values);
+    StatusCode::NO_CONTENT
+}
+
+fn take_settings(plugin: &Served, values: Vec<SettingValue>) {
+    let values = values.into_iter().map(|v| (v.key, v.value));
+    plugin.host.settings.install(values.collect());
 }
 
 /// Runs `work` once per idempotency key; a repeat gets the first result.
@@ -133,14 +149,6 @@ async fn once(
 ) -> Response {
     let Some(key) = key else {
         return work.await;
-    };
-    let store = |error: wrapt_db::DbError| {
-        tracing::error!(%error, "the plugin cannot reach its data");
-        refuse(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "database_unavailable",
-            "The plugin cannot reach its data.",
-        )
     };
     match plugin.replies.claim(cx, &key, target, body).await {
         Ok(Claim::New) => {}
@@ -159,7 +167,7 @@ async fn once(
                 "This key belongs to another call.",
             );
         }
-        Err(error) => return store(error),
+        Err(error) => return no_database(&error),
     }
     let (head, body) = work.await.into_parts();
     let body = to_bytes(body, MAX_BODY).await.unwrap_or_default();
@@ -214,6 +222,7 @@ async fn tool(
     body: Bytes,
 ) -> Result<Response, Refused> {
     let cx = context(&who, &plugin.host.clock)?;
+    let _known = plugin.host.core.hold(&who);
     let call: wire::ToolCall = input(&body)?;
     let Some(spec) = plugin.tools.get(&call.tool) else {
         return Err(Refused(
@@ -273,6 +282,7 @@ fn system(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
 
 async fn privacy(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Response, Refused> {
     let cx = system(&who, &plugin.host.clock)?;
+    let _known = plugin.host.core.hold(&who);
     let call: PrivacyCall = input(&body)?;
     let _busy = match plugin.gate.enter(Work::Care) {
         Ok(busy) => busy,
@@ -313,14 +323,15 @@ async fn privacy(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Re
 
 async fn purge(State(plugin): Plugin, who: CallerOf) -> Result<Response, Refused> {
     let cx = system(&who, &plugin.host.clock)?;
+    let _known = plugin.host.core.hold(&who);
     let _busy = match plugin.gate.enter(Work::Care) {
         Ok(busy) => busy,
         Err(mode) => return Ok(unavailable(mode)),
     };
     Ok(match &plugin.purge {
-        None => StatusCode::NO_CONTENT.into_response(),
+        None => Json(Purged::Done).into_response(),
         Some(handler) => match handler(cx).await {
-            Ok(()) => StatusCode::NO_CONTENT.into_response(),
+            Ok(purged) => Json(purged).into_response(),
             Err(why) => refuse(StatusCode::SERVICE_UNAVAILABLE, "purge_failed", &why),
         },
     })
@@ -329,6 +340,7 @@ async fn purge(State(plugin): Plugin, who: CallerOf) -> Result<Response, Refused
 /// An administrator tries an event again that a consumer has set aside.
 async fn retry(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Response, Refused> {
     let cx = context(&who, &plugin.host.clock)?;
+    let _known = plugin.host.core.hold(&who);
     let input: RetryEvent = input(&body)?;
     let _busy = match plugin.gate.enter(Work::Write) {
         Ok(busy) => busy,
@@ -370,6 +382,7 @@ async fn public(State(plugin): Plugin, who: Option<CallerOf>, mut request: Reque
         Ok(busy) => busy,
         Err(mode) => return unavailable(mode),
     };
+    let _known = who.as_ref().map(|who| plugin.host.core.hold(who));
     let authentication = match who {
         None => Authentication::Anonymous,
         Some(who) => {

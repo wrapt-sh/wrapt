@@ -50,6 +50,60 @@ pub struct Describe {
     pub link_kinds: Vec<LinkKind>,
     /// What it holds about people.
     pub privacy: Option<Privacy>,
+    /// Its own settings; Wrapt keeps the values and shows them to administrators.
+    pub settings: Vec<Setting>,
+    /// The settings of others it reads.
+    pub uses_settings: Vec<String>,
+    /// The collections browsers can watch.
+    pub live: Vec<Live>,
+    /// Its part of the OpenAPI document: `paths` and `components`.
+    pub openapi: Value,
+}
+
+/// A setting of the plugin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Setting {
+    /// `<namespace>.<name>`.
+    pub key: String,
+    /// What it does, for administrators.
+    pub description: String,
+    /// Whether it is a gate: on for everybody, for a share of the people or for some of them.
+    pub gate: bool,
+    /// Whether only administrators see it.
+    pub admin_only: bool,
+    /// The value until somebody sets one.
+    pub default: Value,
+    /// The JSON Schema every value must match.
+    pub schema: Value,
+}
+
+/// The value of a setting, as Wrapt delivers it with `resume` and with `settings`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettingValue {
+    /// The key.
+    pub key: String,
+    /// The value that counts: the stored one or the default.
+    pub value: Value,
+}
+
+/// The input of `resume`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Resume {
+    /// The mode from now on.
+    pub mode: crate::Mode,
+    /// Every setting the plugin may read, its own and those of others.
+    pub settings: Vec<SettingValue>,
+}
+
+/// A collection that browsers can watch: they hear when one of its records changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Live {
+    /// The name, such as `counters`.
+    pub name: String,
+    /// The key prefix of its records.
+    pub prefix: String,
+    /// For a collection of parts: their kind.
+    pub child: Option<String>,
 }
 
 /// A public route.
@@ -269,13 +323,20 @@ pub struct Retried {
     pub resolved: Option<bool>,
 }
 
-/// The input of `actor/resolve`: who a piece of work without a request acts for.
+/// The input of `actor/resolve`: whose rights the plugin needs to know now.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ResolveActor {
-    /// The actor stored with the job or the event.
-    pub actor: wrapt_core::Actor,
-    /// What groups everything that follows from one action.
-    pub correlation_id: Option<wrapt_core::id::CorrelationId>,
+#[serde(rename_all = "snake_case")]
+pub enum ResolveActor {
+    /// Work without a request: the actor stored with the job or the event.
+    Stored {
+        /// Who it is for.
+        actor: wrapt_core::Actor,
+        /// What groups everything that follows from one action.
+        correlation_id: Option<wrapt_core::id::CorrelationId>,
+    },
+    /// Work that takes longer than its caller is valid: the sealed text it came with. The fresh
+    /// one has the same limits, and there is none when the session, token or grant ended.
+    Again(String),
 }
 
 /// The answer of `actor/resolve`.
@@ -284,14 +345,24 @@ pub struct ResolveActor {
 pub enum ResolvedActor {
     /// It may act; the sealed caller carries what it may do now.
     Active(String),
-    /// It may not act any more: the grant was revoked or the person is no longer active. The work
-    /// ends for good.
+    /// It may not act any more: the grant or token was revoked, or the person is no longer active.
+    /// The work ends for good.
     Refused {
-        /// `grant_revoked` or `actor_inactive`.
+        /// `grant_revoked`, `actor_inactive` or `credential_ended`.
         code: String,
         /// Why.
         message: String,
     },
+}
+
+/// The answer of `purge/run`. Wrapt calls until the plugin is done, so no call has to be long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Purged {
+    /// One part is deleted, and there is more.
+    More,
+    /// Nothing is left.
+    Done,
 }
 
 /// The answer of a health check: `resume` and `pause` give it too.

@@ -18,6 +18,8 @@ wrapt-mcp-api = { path = "../../services/mcp/api" }
 wrapt-plugin-link = { path = "../../platform/plugin-link" }
 wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
+wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-settings = { path = "../../platform/settings" }
 axum.workspace = true
 futures-util.workspace = true
 http.workspace = true

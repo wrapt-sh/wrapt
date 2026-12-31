@@ -108,17 +108,50 @@ async fn an_event_that_was_set_aside_is_tried_again_by_the_plugin() {
     assert_eq!(replayed["still_parked"], 0, "{replayed}");
 }
 
+fn program_of(world: &World) -> std::path::PathBuf {
+    let folder = world.store.path().join("programs").join(ID);
+    folder.join("1.0.0/bin/wrapt-plugin-counters")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_server_starts_without_the_program_and_knows_what_it_offers() {
+    let mut world = World::with_counters().await;
+    let key = world.create("Cups of tea").await;
+    world.running().await;
+    let program = program_of(&world);
+    let good = std::fs::read(&program).unwrap();
+    // It starts and never answers.
+    std::fs::write(&program, "#!/bin/sh\nexec sleep 600\n").unwrap();
+    let begun = std::time::Instant::now();
+    world.restart().await;
+
+    // The rest of Wrapt works at once, and what the plugin said at its installation is still known.
+    let register = world.get("/admin/privacy/registry").await;
+    assert!(begun.elapsed().as_secs() < 30, "{:?}", begun.elapsed());
+    assert!(
+        register.to_string().contains("counters.change"),
+        "{register}"
+    );
+    let plugin = world.plugin().await;
+    assert_eq!(plugin["state"], "enabled", "{plugin}");
+    assert_eq!(plugin["program"]["state"], "starting", "{plugin}");
+    let (status, answer) = world
+        .call(reqwest::Method::GET, "/counters", json!({}))
+        .await;
+    assert_eq!(status, 503, "{answer}");
+
+    std::fs::write(&program, good).unwrap();
+    world.restart().await;
+    world.running().await;
+    assert_eq!(world.value(&key).await, Some(0));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_that_cannot_start_says_why_and_is_tried_again() {
     let world = World::with_counters().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
-    let program = world
-        .store
-        .path()
-        .join("programs")
-        .join(ID)
-        .join("1.0.0/bin/wrapt-plugin-counters");
+    let program = program_of(&world);
     let good = std::fs::read(&program).unwrap();
     std::fs::write(&program, "#!/bin/sh\necho 'no such library' >&2\nexit 7\n").unwrap();
     world.kill();

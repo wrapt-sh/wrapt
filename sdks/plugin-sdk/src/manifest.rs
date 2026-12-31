@@ -400,13 +400,17 @@ pub struct Uses {
     /// Contracts of other plugins this plugin calls, by name and major version (tier process).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub contracts: BTreeMap<String, u32>,
+    /// Settings of Wrapt or of other plugins this plugin reads, such as `projects.isolation`.
+    /// Wrapt delivers their values and changes. Reading any other key is an error in the plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
 }
 
 impl Uses {
-    /// True when the plugin calls no contract.
+    /// True when the plugin calls no contract and reads no setting of others.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.contracts.is_empty()
+        self.contracts.is_empty() && self.settings.is_empty()
     }
 }
 

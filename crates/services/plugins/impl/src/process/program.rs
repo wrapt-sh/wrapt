@@ -6,12 +6,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::http::Method;
+use serde::Deserialize as _;
+use serde::de::DeserializeOwned;
 use tokio::io::{AsyncBufReadExt as _, AsyncRead, AsyncWriteExt as _, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use wrapt_core::Clock;
-use wrapt_plugin_link::wire::{Describe, Health, PLUGIN};
+use wrapt_plugin_link::wire::{Describe, Health, PLUGIN, Resume, SettingValue};
 use wrapt_plugin_link::{
     Call, Guard, Link, LinkError, Mode, Sealer, Side, SocketDir, Start, StartKey, socket,
 };
@@ -19,7 +22,7 @@ use wrapt_plugin_link::{
 use super::area::Problem;
 use super::store::Folder;
 
-/// How long a program may take until it answers `describe`.
+/// How long a program may take until it answers for the first time.
 const START: Duration = Duration::from_secs(60);
 /// How long a program that was asked to stop may take before it is ended.
 const STOP: Duration = Duration::from_secs(12);
@@ -39,9 +42,13 @@ pub(super) struct Launch<'a> {
     pub origin: String,
     pub wrapt: String,
     pub clock: Arc<dyn Clock>,
+    /// What this version said about itself when it was installed. `None`: it says it now.
+    pub described: Option<serde_json::Value>,
     /// Makes what the plugin may call. The sealer is this start's own: only callers that this
     /// server sealed for this program come back in.
     pub core: &'a (dyn Fn(&Sealer) -> axum::Router + Send + Sync),
+    /// The server stops: a program that has not answered yet must not hold it up.
+    pub stop: &'a CancellationToken,
 }
 
 /// A running program. Dropping it ends the program at once; [`stop`](Self::stop) lets it finish.
@@ -49,8 +56,12 @@ pub(super) struct Program {
     pub link: Link,
     pub sealer: Sealer,
     pub describe: Arc<Describe>,
+    /// The program's own words. A newer Wrapt may read more in them than this one does.
+    pub described: serde_json::Value,
     pub version: String,
     pub mode: Mode,
+    /// The settings it was told last.
+    settings: Vec<SettingValue>,
     pub since: Instant,
     /// Closing it tells the program to stop.
     input: Option<ChildStdin>,
@@ -81,7 +92,8 @@ impl Drop for Program {
 }
 
 impl Program {
-    /// Starts the program paused and waits until it says what it offers.
+    /// Starts the program paused and waits until it answers: with what it offers when that is not
+    /// known yet, else with its health.
     pub(super) async fn start(launch: Launch<'_>) -> Result<Self, Problem> {
         let doing = |what: &'static str| move |e: std::io::Error| format!("{what}: {e}");
         let sockets = SocketDir::create(&std::env::temp_dir().join("wrapt-plugins"))
@@ -141,8 +153,10 @@ impl Program {
             link,
             sealer,
             describe: Arc::default(),
+            described: serde_json::Value::Null,
             version: launch.version.to_owned(),
             mode: Mode::Paused,
+            settings: Vec::new(),
             since: Instant::now(),
             input,
             ended,
@@ -151,13 +165,15 @@ impl Program {
             _sockets: sockets,
         };
         program.hand_over(&start).await?;
-        match program.wait_for_describe().await {
-            Ok(describe) => {
-                program.describe = Arc::new(describe);
-                Ok(program)
-            }
+        let ready = tokio::select! {
+            () = launch.stop.cancelled() => Err("the server stops".to_owned()),
+            ready = program.wait_until_ready(launch.described) => ready,
+        };
+        match ready {
+            Ok(()) => Ok(program),
             Err(problem) => {
-                program.stop().await;
+                // It has not begun to work, so there is nothing to finish.
+                program.end_within(Duration::ZERO).await;
                 let log = launch.folder.last_lines(5);
                 Err(if log.is_empty() {
                     problem
@@ -181,15 +197,30 @@ impl Program {
         Ok(())
     }
 
-    async fn wait_for_describe(&self) -> Result<Describe, Problem> {
+    async fn wait_until_ready(&mut self, known: Option<serde_json::Value>) -> Result<(), Problem> {
+        self.described = match known {
+            Some(described) => {
+                let _: Health = self.first_answer("health").await?;
+                described
+            }
+            None => self.first_answer("describe").await?,
+        };
+        let describe = Describe::deserialize(&self.described)
+            .map_err(|e| format!("what the program says about itself is not usable: {e}"))?;
+        self.describe = Arc::new(describe);
+        Ok(())
+    }
+
+    /// Asks until the program listens; its first answer counts.
+    async fn first_answer<T: DeserializeOwned>(&self, path: &str) -> Result<T, Problem> {
         let deadline = Instant::now() + START;
-        let path = format!("{PLUGIN}/describe");
+        let path = format!("{PLUGIN}/{path}");
         loop {
             if let Some(ended) = self.ended.borrow().clone() {
                 return Err(ended.to_string());
             }
             match self.link.json(Call::new(Method::GET, &path)).await {
-                Ok(describe) => return Ok(describe),
+                Ok(answer) => return Ok(answer),
                 Err(LinkError::Unreachable(_)) if Instant::now() < deadline => {}
                 Err(LinkError::Unreachable(_)) => {
                     return Err(format!(
@@ -236,25 +267,56 @@ impl Program {
         Ok(())
     }
 
-    /// Lets it work in `mode`.
-    pub(super) async fn resume(&mut self, mode: Mode) -> Result<(), Problem> {
+    /// Lets it work in `mode`, with these settings.
+    pub(super) async fn resume(
+        &mut self,
+        mode: Mode,
+        settings: Vec<SettingValue>,
+    ) -> Result<(), Problem> {
+        let input = Resume {
+            mode,
+            settings: settings.clone(),
+        };
         let _: Health = self
             .link
-            .json(Call::post(
-                &format!("{PLUGIN}/resume"),
-                &serde_json::json!({ "mode": mode }),
-            ))
+            .json(Call::post(&format!("{PLUGIN}/resume"), &input))
             .await
             .map_err(|e| format!("the program did not begin its work: {e}"))?;
         self.mode = mode;
+        self.settings = settings;
+        Ok(())
+    }
+
+    /// Tells it the settings when they are not what it was told last.
+    pub(super) async fn deliver(&mut self, settings: Vec<SettingValue>) -> Result<(), Problem> {
+        if settings == self.settings {
+            return Ok(());
+        }
+        let path = format!("{PLUGIN}/settings");
+        let answer = self
+            .link
+            .send(Call::post(&path, &settings))
+            .await
+            .map_err(|e| format!("the settings could not be delivered: {e}"))?;
+        if !answer.status.is_success() {
+            return Err(format!(
+                "the program refused its settings: {}",
+                answer.status
+            ));
+        }
+        self.settings = settings;
         Ok(())
     }
 
     /// Asks the program to stop and waits; ends it when it does not.
-    pub(super) async fn stop(mut self) {
+    pub(super) async fn stop(self) {
+        self.end_within(STOP).await;
+    }
+
+    async fn end_within(mut self, patience: Duration) {
         drop(self.input.take());
         let mut ended = self.ended.clone();
-        if tokio::time::timeout(STOP, ended.wait_for(Option::is_some))
+        if tokio::time::timeout(patience, ended.wait_for(Option::is_some))
             .await
             .is_err()
         {

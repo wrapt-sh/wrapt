@@ -196,6 +196,22 @@ async fn when_the_kept_program_does_not_start_a_working_version_answers() {
 }
 
 async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
+    // Two Inbox items: one of the plugin's own, and one of Wrapt about its record.
+    for (kind, class) in [("counters.reached", "alert"), ("shell.mention", "mention")] {
+        sqlx::query(
+            "INSERT INTO shell.inbox_item (id, recipient_id, type_id, class, severity, \
+                 subject_ref, actor, title, primary_action, lifecycle) \
+             VALUES ($1, $2, $3, $4, 'info', $5, '{\"type\": \"system\"}', 'Cups', 'open', 'event')",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(FIXTURE_PEOPLE[0].id.as_uuid())
+        .bind(kind)
+        .bind(class)
+        .bind(key)
+        .execute(world.test.admin())
+        .await
+        .unwrap();
+    }
     let audit = "SELECT count(*) FROM audit.entry WHERE action LIKE 'plugins.%'";
     let audit_before: i64 = world.one(audit).await;
     let (status, purged) = world
@@ -250,6 +266,7 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
             "settings",
             "SELECT count(*) FROM settings.value WHERE key LIKE 'counters.%'",
         ),
+        ("Inbox items", "SELECT count(*) FROM shell.inbox_item"),
         (
             "a title",
             "SELECT count(*) FROM graph.entity WHERE module = 'counters' AND title <> ''",

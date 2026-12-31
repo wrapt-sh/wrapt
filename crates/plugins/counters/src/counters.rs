@@ -15,13 +15,19 @@ use wrapt_events::{
 use wrapt_graph::{Acl, GraphError, ModuleGraph, NewEntity, PrefixSpec};
 use wrapt_jobs::{JobDraft, JobsError};
 use wrapt_plugin_runtime::Host;
+use wrapt_settings::SettingKey;
 
 use crate::MODULE;
 use crate::work::{ADD, AddArgs};
 
 const SCHEMA: Schema = Schema::new(MODULE);
-const PREFIX: Prefix = Prefix::new("CNT");
+pub(crate) const PREFIX: Prefix = Prefix::new("CNT");
 const CHANGED: &str = "counters.counter.changed";
+
+/// The plugin's own setting, with its default. An administrator can change it.
+pub(crate) const LARGEST_STEP: SettingKey<u32> = SettingKey::new("counters.largest_step", || 1000);
+/// A setting of Wrapt: whether people see only what is in their projects.
+pub(crate) const ISOLATION: SettingKey<bool> = SettingKey::new("projects.isolation", || false);
 
 /// The kind of record the plugin keeps, with its keys.
 pub(crate) fn records() -> ModuleGraph {
@@ -83,6 +89,10 @@ pub(crate) enum CountersError {
     Forbidden,
     #[error("there is no such counter or project")]
     NotFound,
+    #[error("a counter needs a project here")]
+    NoProject,
+    #[error("add at most {0} at once")]
+    TooMuch(u32),
     #[error(transparent)]
     Db(DbError),
     #[error(transparent)]
@@ -125,6 +135,7 @@ impl HasErrorCode for CountersError {
         match self {
             Self::Forbidden => ErrorCode::Forbidden,
             Self::NotFound => ErrorCode::NotFound,
+            Self::NoProject | Self::TooMuch(_) => ErrorCode::ValidationFailed,
             Self::Db(e) => e.error_code(),
             Self::Graph(e) => e.error_code(),
             Self::Events(e) => e.error_code(),
@@ -178,6 +189,10 @@ impl Counters {
             || project_id.is_some_and(|p| !cx.principal().projects.contains(p))
         {
             return Err(CountersError::Forbidden);
+        }
+        // Where projects are kept apart, a counter without one would be open to everybody.
+        if project_id.is_none() && self.0.settings.get(&ISOLATION) {
+            return Err(CountersError::NoProject);
         }
         let mut tx = self.begin(cx).await?;
         let by = Some(cx.principal().user_id.as_uuid());
@@ -234,6 +249,10 @@ impl Counters {
     pub(crate) async fn add_later(&self, cx: &Ctx, key: &str, amount: i64) -> Result<()> {
         if !module_writable(cx.principal(), MODULE) {
             return Err(CountersError::Forbidden);
+        }
+        let largest = self.0.settings.get(&LARGEST_STEP);
+        if amount.unsigned_abs() > u64::from(largest) {
+            return Err(CountersError::TooMuch(largest));
         }
         let mut tx = self.begin(cx).await?;
         let found: Option<(Uuid, Option<Uuid>)> =

@@ -330,6 +330,9 @@ impl Plugins {
     /// Binds the programs of process plugins (the first binding wins); returns whether this call
     /// bound them.
     pub fn bind_programs(&self, programs: crate::process::Programs) -> bool {
+        if let Some(hook) = &self.deps.on_change {
+            programs.on_change(hook.clone());
+        }
         self.programs.set(programs).is_ok()
     }
 
@@ -417,6 +420,11 @@ impl Plugins {
         let (state, version) = self.programs.get().map_or(("stopped", None), |programs| {
             programs.status(&row.plugin_id)
         });
+        let state = if row.step() == crate::process::repo::Step::Purging {
+            crate::process::PURGING
+        } else {
+            state
+        };
         PluginProgram {
             state: state.to_owned(),
             version,
@@ -911,11 +919,8 @@ impl PluginsService for Plugins {
             tx.rollback().await.map_err(|e| db(&e))?;
             let plugins = self.clone();
             let (cx, id) = (cx.clone(), id.to_owned());
-            return crate::process::to_the_end(async move {
-                plugins.purge_program(&cx, &id).await?;
-                plugins.get(&cx, &id).await
-            })
-            .await;
+            plugins.purge_program(&cx, &id).await?;
+            return plugins.get(&cx, &id).await;
         }
         let run = async |handler: &dyn wrapt_plugins_api::PluginPurge| {
             handler

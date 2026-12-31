@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use wrapt_plugin_link::wire::{Describe, PROTOCOL};
 use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_settings::{DescribedSetting, SettingKind, SettingSpec, SettingsRegistry};
 
 /// Every difference between the approved manifest and the program's answer, in plain words.
 pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
@@ -75,6 +76,17 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
         d.consumers.iter().flat_map(|c| &c.types).collect(),
     );
 
+    set(
+        "the setting",
+        &permissions.settings,
+        d.settings.iter().map(|s| &s.key).collect(),
+    );
+    set(
+        "reading the setting",
+        &manifest.uses.settings,
+        d.uses_settings.iter().collect(),
+    );
+
     for (what, name) in d
         .consumers
         .iter()
@@ -113,6 +125,19 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
             format!("the queue {queue} does not start with the plugin's name"),
         );
     }
+    if let Err(problem) = described_settings(manifest, d) {
+        check(false, format!("its settings cannot be used: {problem}"));
+    }
+    for live in &d.live {
+        check(
+            described.contains(&live.prefix),
+            format!(
+                "the live collection {} holds records with the prefix {}, which the plugin does \
+                 not have",
+                live.name, live.prefix
+            ),
+        );
+    }
     let kinds: BTreeSet<&String> = d.jobs.iter().map(|j| &j.kind).collect();
     for queue in d
         .jobs
@@ -135,6 +160,33 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
         );
     }
     found
+}
+
+/// The settings of the plugin as Wrapt keeps them.
+///
+/// # Errors
+/// What is wrong with them, in plain words.
+pub fn described_settings(manifest: &Manifest, d: &Describe) -> Result<Vec<SettingSpec>, String> {
+    let module = manifest.namespace();
+    let mut specs = Vec::new();
+    for s in &d.settings {
+        specs.push(SettingSpec::described(DescribedSetting {
+            key: s.key.clone(),
+            description: s.description.clone(),
+            kind: if s.gate {
+                SettingKind::Gate
+            } else {
+                SettingKind::Value
+            },
+            admin_only: s.admin_only,
+            default: s.default.clone(),
+            schema: s.schema.clone(),
+        })?);
+    }
+    let named = specs.iter().map(|s| (module.clone(), s.clone())).collect();
+    SettingsRegistry::build(named)
+        .map(|_| specs)
+        .map_err(|e| e.join("; "))
 }
 
 /// Whether `path` is `owned` or below it.

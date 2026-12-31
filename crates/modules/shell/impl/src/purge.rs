@@ -6,12 +6,18 @@ use wrapt_db::{Db, DbError, Tx};
 use crate::SCHEMA;
 
 /// Removes the Inbox items of a purged plugin and what people chose for them. `module` is the
-/// first part of the plugin's Inbox types. Comments stay with the empty records, as after the
+/// first part of the plugin's Inbox types. Items of Wrapt itself about a record of the plugin, such
+/// as an answer to a comment, go too: `prefixes` are those of its record keys. Comments stay with the empty records, as after the
 /// purge of a compiled-in plugin. Idempotent.
 ///
 /// # Errors
 /// A database error.
-pub async fn purge_module(db: &Db, cx: &Ctx, module: &str) -> Result<(), DbError> {
+pub async fn purge_module(
+    db: &Db,
+    cx: &Ctx,
+    module: &str,
+    prefixes: &[String],
+) -> Result<(), DbError> {
     let own = format!("{module}.");
     let mut tx = Tx::begin(db, SCHEMA, cx).await?;
     for statement in [
@@ -25,5 +31,10 @@ pub async fn purge_module(db: &Db, cx: &Ctx, module: &str) -> Result<(), DbError
             .await
             .map_err(DbError::from_sqlx)?;
     }
+    sqlx::query("DELETE FROM shell.inbox_item WHERE split_part(subject_ref, '-', 1) = ANY($1)")
+        .bind(prefixes)
+        .execute(&mut *tx)
+        .await
+        .map_err(DbError::from_sqlx)?;
     tx.commit().await
 }

@@ -138,7 +138,7 @@ impl Settings {
         let rows = self.read_rows(cx).await?;
         let mut rows: BTreeMap<_, _> = rows.into_iter().map(|row| (row.key.clone(), row)).collect();
         Ok(self
-            .registry()
+            .specs()
             .iter()
             .map(|spec| SettingView::new(spec, rows.remove(spec.key())))
             .collect())
@@ -150,14 +150,14 @@ impl Settings {
     /// [`SettingsError::Authz`], [`SettingsError::NotFound`] or a database failure.
     pub async fn view(&self, cx: &Ctx, key: &str) -> Result<SettingView, SettingsError> {
         require_admin(cx.principal())?;
-        let spec = self.registry().get(key).ok_or(SettingsError::NotFound)?;
+        let spec = self.spec(key).ok_or(SettingsError::NotFound)?;
         let mut tx = Tx::begin(&self.inner.db, SCHEMA, cx).await?;
         let row = sqlx::query_as!(StoredSetting,
             r#"SELECT key, value, version AS "version: Version", updated_by AS "updated_by: Json<Actor>", updated_at FROM settings.value WHERE key = $1"#,
             key
         ).fetch_optional(&mut *tx).await?;
         tx.commit().await?;
-        Ok(SettingView::new(spec, row))
+        Ok(SettingView::new(&spec, row))
     }
 
     /// Locks and changes a setting, audits and notifies in the same transaction,
@@ -183,11 +183,11 @@ impl Settings {
         if !is_system(cx.principal()) {
             require_step_up(cx.principal(), cx.now())?;
         }
-        let spec = self.registry().get(key).ok_or(SettingsError::NotFound)?;
+        let spec = self.spec(key).ok_or(SettingsError::NotFound)?;
         if spec.guarded() {
             return Err(SettingsError::Guarded(key.to_owned()));
         }
-        self.apply(cx, spec, patch, expected).await
+        self.apply(cx, &spec, patch, expected).await
     }
 
     /// Writes a project-scoped override (`project` given). Not available yet: the primary key
@@ -205,7 +205,7 @@ impl Settings {
         _patch: SettingPatch,
     ) -> Result<SettingView, SettingsError> {
         require_admin(cx.principal())?;
-        let spec = self.registry().get(key).ok_or(SettingsError::NotFound)?;
+        let spec = self.spec(key).ok_or(SettingsError::NotFound)?;
         if spec.guarded() {
             return Err(SettingsError::Guarded(key.to_owned()));
         }

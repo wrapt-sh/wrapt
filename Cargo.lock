@@ -10383,6 +10383,7 @@ dependencies = [
  "axum",
  "futures-util",
  "garde",
+ "http",
  "jiff",
  "reqwest",
  "schemars 1.2.3",
@@ -10414,6 +10415,8 @@ dependencies = [
  "wrapt-plugin-runtime",
  "wrapt-plugin-sdk",
  "wrapt-privacy-api",
+ "wrapt-realtime",
+ "wrapt-settings",
  "wrapt-testkit",
 ]
 
@@ -10493,6 +10496,8 @@ dependencies = [
  "wrapt-plugin-link",
  "wrapt-plugin-sdk",
  "wrapt-privacy-api",
+ "wrapt-realtime",
+ "wrapt-settings",
 ]
 
 [[package]]
@@ -10558,6 +10563,7 @@ dependencies = [
  "wrapt-plugins-api",
  "wrapt-privacy-api",
  "wrapt-projects-api",
+ "wrapt-settings",
  "wrapt-shell-api",
  "wrapt-testkit",
 ]
@@ -11101,6 +11107,7 @@ dependencies = [
 name = "wrapt-settings"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
  "proptest",
  "rstest",
  "schemars 1.2.3",

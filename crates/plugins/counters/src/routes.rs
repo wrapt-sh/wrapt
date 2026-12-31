@@ -41,7 +41,7 @@ struct NewCounter {
 #[serde(deny_unknown_fields)]
 struct Amount {
     /// The number; less than zero takes away.
-    #[garde(range(min = -1000, max = 1000))]
+    #[garde(skip)]
     amount: i64,
 }
 

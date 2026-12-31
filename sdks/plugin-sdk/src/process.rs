@@ -66,7 +66,14 @@ pub struct Database {
     /// The prefixes of the plugin's record keys, `[A-Z]{1,4}`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub key_prefixes: Vec<String>,
+    /// The Postgres extensions the schema needs, from [`EXTENSIONS`]. Wrapt creates them; the
+    /// plugin's own role cannot.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<String>,
 }
+
+/// The Postgres extensions a plugin may ask for. They come with Postgres and need no superuser.
+pub const EXTENSIONS: &[&str] = &["pg_trgm", "unaccent"];
 
 /// A rule of the process tier.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -95,6 +102,12 @@ pub enum ProcessRule {
     /// A key prefix that is not `[A-Z]{1,4}` or is listed twice.
     #[error("use one to four capital letters, each prefix once")]
     KeyPrefix,
+    /// A Postgres extension that Wrapt does not offer, or one that is listed twice.
+    #[error("use pg_trgm or unaccent, each once")]
+    Extension,
+    /// A setting of others that is not usable: it is the plugin's own or listed twice.
+    #[error("use the key of a setting of Wrapt or of another plugin, each once")]
+    UsedSetting,
     /// A name outside the plugin's namespace.
     #[error("must start with {0:?}, the plugin's own namespace")]
     Namespace(String),
@@ -212,6 +225,28 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
                 format!("/database/key_prefixes/{i}"),
                 ProcessRule::KeyPrefix,
             ));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for (i, extension) in database.extensions.iter().enumerate() {
+        if !EXTENSIONS.contains(&extension.as_str()) || !seen.insert(extension) {
+            return Err(bad(
+                format!("/database/extensions/{i}"),
+                ProcessRule::Extension,
+            ));
+        }
+    }
+    let own = format!("{}.", m.namespace());
+    let mut seen = BTreeSet::new();
+    for (i, key) in m.uses.settings.iter().enumerate() {
+        let part = |p: &str| {
+            p.starts_with(|c: char| c.is_ascii_lowercase())
+                && p.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
+        let ok = key.contains('.') && key.split('.').all(part) && !key.starts_with(&own);
+        if !ok || !seen.insert(key) {
+            return Err(bad(format!("/uses/settings/{i}"), ProcessRule::UsedSetting));
         }
     }
     for (table, contracts) in [

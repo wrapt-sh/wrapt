@@ -105,6 +105,24 @@ impl Db {
         Self::connect_inner(cfg.connect_options()?, cfg, kind, None).await
     }
 
+    /// Like [`Db::connect`], but the first query opens the first connection, so a server that
+    /// cannot be reached is an error of that query and not of the start. Without plugin pools.
+    /// Must be called within a Tokio runtime.
+    ///
+    /// # Errors
+    /// [`DbError::Config`] for an unusable URL.
+    pub fn connect_lazily(cfg: &DbConfig, kind: ProcessKind) -> Result<Db, DbError> {
+        cfg.check_budget(kind)?;
+        let options = cfg.with_startup_parameters(cfg.connect_options()?);
+        let pool = |size| {
+            Self::pool_options(size, cfg.acquire_timeout()).connect_lazy_with(options.clone())
+        };
+        let main = pool(cfg.max_connections_for(kind));
+        let mut db = Self::from_pool(main, cfg.statement_timeout_for(kind));
+        db.listener_pool = pool(cfg.listener_max_connections);
+        Ok(db)
+    }
+
     /// Like [`Db::connect`], but with connection options the caller built (tests, tools that get
     /// the server from somewhere other than the URL setting). The startup parameters of `cfg` are
     /// added; its URL is not read.

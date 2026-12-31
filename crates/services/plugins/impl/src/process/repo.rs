@@ -101,6 +101,22 @@ pub(crate) async fn begin(
     .map(drop)
 }
 
+/// The change is over and brought a new version, which said `described` about itself.
+pub(crate) async fn changed(
+    tx: &mut Tx,
+    id: &str,
+    oldest_program: &str,
+    described: &serde_json::Value,
+) -> Result<(), sqlx::Error> {
+    ready(tx, id, oldest_program, None).await?;
+    sqlx::query("UPDATE plugins.program SET described = $2 WHERE plugin_id = $1")
+        .bind(id)
+        .bind(described)
+        .execute(&mut **tx)
+        .await
+        .map(drop)
+}
+
 /// The change is over. `problem`: what an administrator should know about it.
 pub(crate) async fn ready(
     tx: &mut Tx,
@@ -115,23 +131,6 @@ pub(crate) async fn ready(
     .bind(id)
     .bind(oldest_program)
     .bind(problem)
-    .execute(&mut **tx)
-    .await
-    .map(drop)
-}
-
-/// Keeps what the program offers.
-pub(crate) async fn set_described(
-    tx: &mut Tx,
-    id: &str,
-    described: &serde_json::Value,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE plugins.program SET described = $2, updated_at = now() \
-         WHERE plugin_id = $1 AND described IS DISTINCT FROM $2",
-    )
-    .bind(id)
-    .bind(described)
     .execute(&mut **tx)
     .await
     .map(drop)

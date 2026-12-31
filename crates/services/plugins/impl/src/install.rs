@@ -744,7 +744,7 @@ impl Plugins {
                     .map_err(|e| internal(&e))?
                     .map_err(|e| refusal(&e))?;
             }
-            return self.commit_install(cx, &r, approved, projects).await;
+            return self.commit_install(cx, &r, approved, projects, None).await;
         }
         self.commit_build(cx, &r, approved).await
     }
@@ -982,6 +982,7 @@ impl Plugins {
         r: &Resolved,
         approved: bool,
         projects: &[uuid::Uuid],
+        described: Option<&serde_json::Value>,
     ) -> Result<InstallOutcome, PluginsError> {
         let (mut tx, rows, _catalog) = self.locked(cx, r).await?;
         let by = cx.principal().user_id;
@@ -1033,9 +1034,10 @@ impl Plugins {
             )
             .await?;
         }
-        if r.package.is_some() {
+        if let Some(described) = described {
             let program = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
-            programs::ready(&mut tx, id, &oldest_program(r, program.as_ref()), None)
+            let oldest = oldest_program(r, program.as_ref());
+            programs::changed(&mut tx, id, &oldest, described)
                 .await
                 .map_err(sqlx_err)?;
         }

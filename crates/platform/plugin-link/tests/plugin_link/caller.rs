@@ -283,6 +283,65 @@ fn a_caller_is_valid_for_thirty_seconds() {
     assert_eq!(read(&text, PLUGIN, later(31)), Err(CallerError::Expired));
 }
 
+/// Wrapt may be newer than the plugin: a right the plugin has never heard of is no right here.
+#[test]
+fn an_unknown_grant_is_left_out() {
+    let (_, text) = sealed();
+    let newer = changed(&text, |v| {
+        v["principal"]["data_classes"] = serde_json::json!(["revenue", "Not A Name"]);
+        v["principal"]["scopes"] = serde_json::json!(["tasks:read", "Not:a:scope", "tasks:fly"]);
+    });
+    let there = read(&newer, PLUGIN, now()).unwrap().principal;
+    let classes: Vec<String> = there.data_classes.iter().map(|c| c.to_string()).collect();
+    assert_eq!(classes, ["revenue"]);
+    let scopes: Vec<String> = there
+        .scopes
+        .iter()
+        .flat_map(|s| s.iter().map(ToString::to_string))
+        .collect();
+    assert_eq!(scopes, ["tasks:read"]);
+    // Nothing known left is no right at all, and not "no limit".
+    let newer = changed(&text, |v| {
+        v["principal"]["scopes"] = serde_json::json!(["Not:a:scope"]);
+    });
+    let there = read(&newer, PLUGIN, now()).unwrap().principal;
+    assert_eq!(there.scopes, Some(ScopeSet::default()));
+}
+
+#[test]
+fn an_unknown_limit_of_an_agent_is_refused() {
+    let (_, text) = sealed();
+    let agent = |policies: serde_json::Value| {
+        serde_json::json!({
+            "grant_id": GrantId::new(), "subject": "TH-1", "toolsets": [], "tools": null,
+            "policies": policies, "resource_limit": null, "sandbox": null,
+            "expires_at": now(), "project": null,
+        })
+    };
+    for (policies, known) in [
+        (serde_json::json!({ "tasks:write": "review" }), true),
+        (serde_json::json!({ "tasks:write": "ask_twice" }), false),
+        (serde_json::json!({ "Not:a:scope": "deny" }), false),
+    ] {
+        let text = changed(&text, |v| v["principal"]["agent"] = agent(policies.clone()));
+        let answer = read(&text, PLUGIN, now());
+        assert_eq!(answer.is_ok(), known, "{policies}: {answer:?}");
+    }
+}
+
+#[test]
+fn an_old_caller_can_be_exchanged_for_a_while() {
+    let (sealer, text) = sealed();
+    let later = |s| Timestamp::from_jiff(now().as_jiff() + jiff::SignedDuration::from_secs(s));
+    assert!(sealer.open_to_renew(&text, later(630)).is_ok());
+    assert_eq!(
+        sealer.open_to_renew(&text, later(631)),
+        Err(CallerError::Expired)
+    );
+    let admin = changed(&text, |v| v["principal"]["role"] = "admin".into());
+    assert_eq!(sealer.open_to_renew(&admin, now()), Err(CallerError::Seal));
+}
+
 #[test]
 fn an_unknown_field_or_version_is_refused_and_not_ignored() {
     let (_, text) = sealed();
@@ -291,7 +350,7 @@ fn an_unknown_field_or_version_is_refused_and_not_ignored() {
         |v| v["later"] = true.into(),
         |v| v["principal"]["later"] = true.into(),
         |v| v["principal"]["kind"] = "ghost".into(),
-        |v| v["principal"]["data_classes"] = serde_json::json!(["Not A Name"]),
+        |v| v["principal"]["projects"] = serde_json::json!({ "some": [] }),
         |v| v["actor"]["user"]["later"] = true.into(),
     ];
     for (i, change) in cases.into_iter().enumerate() {

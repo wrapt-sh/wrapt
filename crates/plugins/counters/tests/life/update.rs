@@ -55,7 +55,12 @@ async fn an_update_keeps_the_data() {
     world
         .publish(&[Version {
             number: "1.1.0",
-            migration: Some("ALTER TABLE counters.counter ADD COLUMN note text;"),
+            migration: Some(
+                "ALTER TABLE counters.counter ADD COLUMN note text; \
+                 CREATE INDEX counter_name_idx ON counters.counter \
+                     USING gin (name public.gin_trgm_ops);",
+            ),
+            manifest: |m| m["database"]["extensions"] = serde_json::json!(["pg_trgm"]),
             ..Version::default()
         }])
         .await;

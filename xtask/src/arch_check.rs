@@ -341,9 +341,7 @@ pub fn classify(dir: &str, name: &str) -> Result<Class, String> {
             &format!("wrapt-fixture-{f}"),
             Class::Fixture((*f).to_string()),
         ),
-        ["crates", "plugins", p] => {
-            named(dir, name, &format!("wrapt-plugin-{p}"), Class::Plugin)
-        }
+        ["crates", "plugins", p] => named(dir, name, &format!("wrapt-plugin-{p}"), Class::Plugin),
         ["sdks", s] => named(dir, name, &format!("wrapt-{s}"), Class::Sdk),
         ["crates", "apps", "app"] => named(dir, name, "wrapt-app", Class::App),
         ["crates", "apps", "server"] => named(dir, name, "wrapt-server", Class::AppBinary),

@@ -35,7 +35,7 @@ pub(crate) struct World {
     pub market: Fixture,
     pub store: TempDir,
     pub test: TestDb,
-    packages: TempDir,
+    pub packages: TempDir,
     entries: Vec<Value>,
     files: Arc<wrapt_files::store::memory::MemoryStore>,
     server: Option<Server>,
@@ -86,6 +86,7 @@ impl Server {
                 .header("origin", ORIGIN)
                 .header("x-csrf-token", &person.csrf)
                 .header("idempotency-key", key)
+                .header("if-match", "*")
                 .json(body);
         }
         let answer = request.send().await.ok()?;

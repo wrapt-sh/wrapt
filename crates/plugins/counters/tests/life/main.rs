@@ -12,7 +12,9 @@ mod world;
 
 mod crash;
 mod install;
+mod purge;
 mod refused;
 mod remove;
+mod settings;
 mod sockets;
 mod update;

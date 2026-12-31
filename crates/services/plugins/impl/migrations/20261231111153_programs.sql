@@ -22,7 +22,8 @@ CREATE TABLE plugins.program (
     schema_before bigint[],
     -- The oldest version of the plugin that can run on the schema as it is now.
     oldest_program text NOT NULL,
-    -- The program's last answer about what it offers: known while it does not run.
+    -- What the installed version said about itself when it was installed. The server starts from
+    -- it, so nothing waits for the program.
     described jsonb,
     -- Why it does not run, or why the last update was taken back; shown to administrators.
     problem text,

@@ -28,12 +28,13 @@ use sqlx::PgConnection;
 use wrapt_config::Secret;
 use wrapt_core::{Clock, Ctx};
 use wrapt_db::{Db, Tx};
-use wrapt_plugin_link::wire::Describe;
+use wrapt_plugin_link::wire::{Describe, SettingValue};
 use wrapt_plugin_link::{Link, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
 pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes};
-pub(crate) use change::{Fetched, to_the_end};
+pub(crate) use change::{Fetched, PURGING, to_the_end};
+pub use check::described_settings;
 use keeper::Slot;
 
 use crate::PluginsPolicy;
@@ -83,6 +84,19 @@ pub trait SharedData: Send + Sync {
     /// # Errors
     /// What went wrong, in plain words.
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String>;
+
+    /// The values of these settings. `fresh`: as the database has them now.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words: also a key that Wrapt does not have, because a plugin
+    /// must never take a missing setting for one that is off.
+    async fn settings(&self, keys: &[String], fresh: bool) -> Result<Vec<SettingValue>, String>;
+
+    /// Whether a privacy request is under way: a handler of it waits or runs.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn privacy_work_waits(&self) -> Result<bool, String>;
 
     /// The plugin is installed again: what a purge closed for its `module` opens.
     ///
@@ -164,6 +178,8 @@ pub(crate) struct Inner {
     slots: RwLock<BTreeMap<String, Arc<Slot>>>,
     offers: RwLock<Arc<Vec<Offer>>>,
     on_offers: std::sync::OnceLock<OffersHook>,
+    /// Told when a purge is over.
+    on_change: std::sync::OnceLock<crate::service::ChangeHook>,
     /// Runs until the server stops; every keeper hangs on it.
     keepers: tokio_util::task::TaskTracker,
     stop: tokio_util::sync::CancellationToken,
@@ -173,6 +189,18 @@ pub(crate) struct Inner {
 /// The programs of the installed process plugins. Cheap to clone.
 #[derive(Clone)]
 pub struct Programs(Arc<Inner>);
+
+/// [`Programs`] held by something they must not keep alive.
+#[derive(Clone)]
+pub struct WeakPrograms(std::sync::Weak<Inner>);
+
+impl WeakPrograms {
+    /// The programs, while the server has them.
+    #[must_use]
+    pub fn upgrade(&self) -> Option<Programs> {
+        self.0.upgrade().map(Programs)
+    }
+}
 
 impl std::fmt::Debug for Programs {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -201,15 +229,26 @@ impl Programs {
             slots: RwLock::default(),
             offers: RwLock::default(),
             on_offers: std::sync::OnceLock::new(),
+            on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
             running: std::sync::atomic::AtomicBool::new(false),
         }))
     }
 
+    /// See [`WeakPrograms`].
+    #[must_use]
+    pub fn downgrade(&self) -> WeakPrograms {
+        WeakPrograms(Arc::downgrade(&self.0))
+    }
+
     /// Sets who is told when the offers change. The first call wins.
     pub fn on_offers(&self, hook: OffersHook) {
         let _ = self.0.on_offers.set(hook);
+    }
+
+    pub(crate) fn on_change(&self, hook: crate::service::ChangeHook) {
+        let _ = self.0.on_change.set(hook);
     }
 
     /// The plugin's place in the database.

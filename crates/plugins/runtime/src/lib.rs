@@ -24,6 +24,8 @@ mod serve;
 mod start;
 mod work;
 
-pub use builder::{Host, PluginBuilder};
-pub use core::Core;
+pub use builder::{Host, PluginBuilder, PurgeHandler};
+pub use core::{ActorError, Core};
 pub use start::run;
+pub use wrapt_plugin_link::LinkError;
+pub use wrapt_plugin_link::wire::Purged;

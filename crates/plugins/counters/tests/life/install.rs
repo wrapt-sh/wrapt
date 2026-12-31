@@ -148,7 +148,8 @@ async fn agent_tool(world: &World, key: &str) {
             &cx,
             CreatePat {
                 name: "agent".to_owned(),
-                scopes: None,
+                // A token names the plugins it is for.
+                scopes: Some(vec!["counters:read".parse().unwrap()]),
                 expires_in_days: None,
             },
         )

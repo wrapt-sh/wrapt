@@ -169,6 +169,57 @@ async fn a_changed_caller_is_refused() {
     );
 }
 
+/// The plugin holds the key of its start, so its requests are signed. That proves which program
+/// asks and nothing about a person: a caller it made or changed itself is refused.
+#[tokio::test]
+async fn a_plugin_cannot_make_or_change_a_caller() {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let dir = SocketDir::create(&std::env::temp_dir()).unwrap();
+    let key = StartKey::generate();
+    let sealer = Sealer::new("counters");
+    let router = Router::new()
+        .route(
+            "/who",
+            get(|who: CallerOf| async move { format!("{:?}", who.caller.actor) }),
+        )
+        .layer(from_fn_with_state(
+            Guard::of_wrapt(key.clone(), sealer.clone(), clock.clone()),
+            Guard::check,
+        ));
+    let listener = socket::listen(&dir.core()).unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let plugin = Link::new(dir.core(), key, Side::Plugin, clock.clone());
+    let ask = async |text: &str| {
+        plugin
+            .send(Call::new(Method::GET, "/who").caller(Some(text)))
+            .await
+            .unwrap()
+    };
+
+    let caller = Caller::of(&Ctx::system("nightly", clock.clone()));
+    let given = sealer.seal(&caller, clock.now());
+    assert_eq!(ask(&given).await.status, StatusCode::OK);
+
+    let made = Sealer::new("counters").seal(&caller, clock.now());
+    let (body, tag) = given.split_once('.').unwrap();
+    let body = String::from_utf8(URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap();
+    let body = body.replace("nightly", "somebody");
+    let changed = format!("{}.{tag}", URL_SAFE_NO_PAD.encode(body));
+    for text in [made, changed] {
+        let answer = ask(&text).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+        assert!(
+            matches!(
+                answer.json::<()>(),
+                Err(LinkError::Refused { code, .. }) if code == "caller_refused"
+            ),
+            "{text}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn size_and_time_are_limited() {
     let plugin = Plugin::start();

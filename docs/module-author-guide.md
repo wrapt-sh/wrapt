@@ -656,9 +656,13 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 ## 26. Writing a plugin that is a program of its own (tier `process`)
 
-`crates/plugins/counters` is the example: one table, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, and its privacy work. Copy it.
+`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, one setting, and its privacy work. Copy it.
 
-**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
+**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
+
+**Who is asking.** Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Only Wrapt can make a caller. The runtime hands a sealed copy back with every question to Wrapt (`Host::core`), so pass on the `Ctx` you were given and never build one for a person. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
+
+**Settings.** Register your own with `setting` and list its key in `permissions.settings`; administrators change it where they change Wrapt's. Wrapt checks a value against the JSON Schema of your type. To read a setting of Wrapt or of another plugin, register it with `uses_setting` and list it in `uses.settings`. Values and changes are delivered to the program, and `Host::settings` reads them. A key you did not register is an error, not an empty value.
 
 **The package** is a folder:
 
@@ -672,11 +676,13 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 `wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform.
 
-**The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there.
+**The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there. When you need `pg_trgm` or `unaccent`, list it in `database.extensions`; Wrapt creates it.
 
 **Going back.** `database.oldest_program` is the oldest version of your program that works on this version's tables. When an update fails and the old version is not older than that, it starts again on the new tables. Otherwise Wrapt first restores the data from before the update. Raise it only when you must: what people wrote is safe in both cases, but a restore takes time.
 
 **Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
+
+**Being purged.** Wrapt drops your schema and everything it holds for you. Register `purge_with` only when something lies elsewhere, such as files at another service. Answer `Purged::More` after a part of the work and Wrapt asks again, also after a restart, until you answer `Purged::Done`.
 
 ## Checklist (keyed to the conformance gate)
 

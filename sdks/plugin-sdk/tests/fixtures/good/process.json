@@ -21,7 +21,10 @@
   "uses": {
     "contracts": {
       "tasks": 1
-    }
+    },
+    "settings": [
+      "projects.isolation"
+    ]
   },
   "process": {
     "program": "counters",
@@ -34,6 +37,9 @@
     "oldest_program": "1.0.0",
     "key_prefixes": [
       "CT"
+    ],
+    "extensions": [
+      "pg_trgm"
     ]
   },
   "permissions": {

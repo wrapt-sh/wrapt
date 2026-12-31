@@ -35,6 +35,7 @@ mod authn;
 mod cache;
 mod config;
 mod csrf;
+mod current;
 mod directory;
 pub mod domain_events;
 mod epoch;

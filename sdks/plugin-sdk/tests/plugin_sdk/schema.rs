@@ -69,6 +69,7 @@ const PARSER_ONLY: &[&str] = &[
     "process-foreign-tool",
     "process-foreign-toolset",
     "process-foreign-setting",
+    "process-uses-own-setting",
     "process-foreign-admin-scope",
     "process-plugins-scope",
 ];

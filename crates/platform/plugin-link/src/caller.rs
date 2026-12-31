@@ -10,8 +10,10 @@
 //! * **Names instead of bits.** Data classes, modules and toolsets of plugins get their place in
 //!   memory in the order in which a program registers them. They travel by name, and the receiver
 //!   registers a name it has not seen.
-//! * **Nothing unknown.** A field or a version the receiver does not know is refused. Ignoring it
-//!   could show somebody more than Wrapt decided.
+//! * **An unknown limit is refused, an unknown grant is left out.** Wrapt and the plugin have their
+//!   own release cycles. A field, a version or a write policy the receiver does not know could mean
+//!   "not this", so the whole call is refused. A scope or a data class it does not know only gives
+//!   access to something it does not have, so it is dropped.
 //! * **Only Wrapt can write one.** The text carries a tag made with a key that never leaves the
 //!   server. The plugin receives it inside a signed request and hands it back when it asks Wrapt
 //!   something for this caller; it cannot make one for somebody else.
@@ -42,6 +44,9 @@ pub const VERSION: u32 = 0;
 
 /// How long a caller is valid.
 pub const VALID_SECONDS: i64 = 30;
+/// How long after that Wrapt still exchanges it for a fresh one. Wrapt checks again what the caller
+/// may do, so this only bounds how long an old text is of any use.
+pub const RENEWABLE_SECONDS: i64 = 600;
 
 /// Why a caller was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -377,12 +382,11 @@ impl WirePrincipal {
             data_classes: self
                 .data_classes
                 .iter()
-                .map(|c| data_class(c))
-                .collect::<Result<_, _>>()?,
+                .filter_map(|c| data_class(c))
+                .collect(),
             scopes: self
                 .scopes
-                .map(|s| s.iter().map(|s| scope(s)).collect::<Result<ScopeSet, _>>())
-                .transpose()?,
+                .map(|s| s.iter().filter_map(|s| scope(s)).collect::<ScopeSet>()),
             agent: self.agent.map(WireAgent::into_scope).transpose()?,
             kind: self.kind,
             auth_time: self.auth_time,
@@ -469,7 +473,10 @@ impl WireAgent {
             let key = if key == "*" {
                 PolicyKey::Any
             } else {
-                PolicyKey::Scope(scope(&key)?)
+                let known = scope(&key);
+                PolicyKey::Scope(
+                    known.ok_or_else(|| CallerError::Unknown(format!("write policy `{key}`")))?,
+                )
             };
             let mode = match mode {
                 WirePolicy::Direct => PolicyMode::Direct,
@@ -504,26 +511,24 @@ impl WireAgent {
 }
 
 /// The data class of this name; a plugin's class that this program has not seen is registered.
-fn data_class(name: &str) -> Result<DataClass, CallerError> {
+/// `None`: the name cannot be one here.
+fn data_class(name: &str) -> Option<DataClass> {
     name.parse()
-        .or_else(|_| register_plugin_data_class(name))
-        .map_err(|_| CallerError::Unknown(format!("data class `{name}`")))
+        .ok()
+        .or_else(|| register_plugin_data_class(name).ok())
 }
 
 /// The scope of this text; the names of plugins in it are registered as for [`data_class`].
-fn scope(text: &str) -> Result<Scope, CallerError> {
-    text.parse::<Scope>()
-        .ok()
-        .or_else(|| {
-            let (first, rest) = text.split_once(':')?;
-            if first == "dc" {
-                register_plugin_data_class(rest).ok()?;
-            } else {
-                register_plugin_module(first).ok()?;
-            }
-            text.parse().ok()
-        })
-        .ok_or_else(|| CallerError::Unknown(format!("scope `{text}`")))
+fn scope(text: &str) -> Option<Scope> {
+    text.parse::<Scope>().ok().or_else(|| {
+        let (first, rest) = text.split_once(':')?;
+        if first == "dc" {
+            register_plugin_data_class(rest).ok()?;
+        } else {
+            register_plugin_module(first).ok()?;
+        }
+        text.parse().ok()
+    })
 }
 
 /// Writes callers for one plugin and reads those it hands back. Only the server has one.
@@ -576,11 +581,24 @@ impl Sealer {
     /// # Errors
     /// The text was changed, is too old or belongs to another plugin.
     pub fn open(&self, text: &str, now: Timestamp) -> Result<Caller, CallerError> {
+        self.open_within(text, now, 0)
+    }
+
+    /// Like [`open`](Self::open) for a text that may be up to [`RENEWABLE_SECONDS`] too old. What
+    /// it says was true once: the server decides again before it seals a fresh one.
+    ///
+    /// # Errors
+    /// As [`open`](Self::open).
+    pub fn open_to_renew(&self, text: &str, now: Timestamp) -> Result<Caller, CallerError> {
+        self.open_within(text, now, RENEWABLE_SECONDS)
+    }
+
+    fn open_within(&self, text: &str, now: Timestamp, grace: i64) -> Result<Caller, CallerError> {
         let (body, tag) = split(text)?;
         if !self.key.verify(&[&body], tag) {
             return Err(CallerError::Seal);
         }
-        parse(&body, &self.plugin, now)
+        parse(&body, &self.plugin, now, grace)
     }
 }
 
@@ -590,7 +608,7 @@ impl Sealer {
 /// # Errors
 /// The text has a form this program does not know, is too old or belongs to another plugin.
 pub fn read(text: &str, plugin: &str, now: Timestamp) -> Result<Caller, CallerError> {
-    parse(&split(text)?.0, plugin, now)
+    parse(&split(text)?.0, plugin, now, 0)
 }
 
 fn split(text: &str) -> Result<(Vec<u8>, &str), CallerError> {
@@ -601,7 +619,7 @@ fn split(text: &str) -> Result<(Vec<u8>, &str), CallerError> {
     Ok((body, tag))
 }
 
-fn parse(body: &[u8], plugin: &str, now: Timestamp) -> Result<Caller, CallerError> {
+fn parse(body: &[u8], plugin: &str, now: Timestamp, grace: i64) -> Result<Caller, CallerError> {
     let unknown = |e: serde_json::Error| CallerError::Unknown(e.to_string());
     let Version { version } = serde_json::from_slice(body).map_err(unknown)?;
     if version != VERSION {
@@ -611,7 +629,7 @@ fn parse(body: &[u8], plugin: &str, now: Timestamp) -> Result<Caller, CallerErro
     if sealed.plugin != plugin {
         return Err(CallerError::Plugin);
     }
-    if sealed.expires < now.as_jiff().as_second() {
+    if sealed.expires + grace < now.as_jiff().as_second() {
         return Err(CallerError::Expired);
     }
     Ok(Caller {

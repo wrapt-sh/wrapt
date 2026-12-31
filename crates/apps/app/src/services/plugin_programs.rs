@@ -26,7 +26,7 @@ use wrapt_jobs::{
     PluginKind, PluginWork,
 };
 use wrapt_plugin_db::plugins::{self as rights, KeyPrefix, LinkKind, PluginRights};
-use wrapt_plugin_link::wire::{CORE, Describe, ResolveActor, ResolvedActor};
+use wrapt_plugin_link::wire::{CORE, Describe, ResolveActor, ResolvedActor, SettingValue};
 use wrapt_plugin_link::{Caller, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{
@@ -35,7 +35,7 @@ use wrapt_plugins::{
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
 use wrapt_relocation::pgtools::{PgConn, PgTools};
 use wrapt_search_api::SearchService;
-use wrapt_settings::Settings;
+use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
 
 use crate::Platform;
 use crate::actor::IdentityActorGuard;
@@ -314,6 +314,28 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
+    async fn settings(&self, keys: &[String], fresh: bool) -> Result<Vec<SettingValue>, String> {
+        if fresh {
+            self.settings.reload().await.map_err(text)?;
+        }
+        keys.iter()
+            .map(|key| match self.settings.entry(key) {
+                Some(entry) => Ok(SettingValue {
+                    key: key.clone(),
+                    value: entry.effective,
+                }),
+                None => Err(format!(
+                    "the plugin reads the setting {key}, which this Wrapt does not have"
+                )),
+            })
+            .collect()
+    }
+
+    async fn privacy_work_waits(&self) -> Result<bool, String> {
+        self.work_waits(&[wrapt_privacy::jobs::HANDLE_KIND.to_owned()])
+            .await
+    }
+
     async fn reopen(&self, module: &str) -> Result<(), String> {
         let mut tx = self.records_tx(&self.system()).await?;
         sqlx::query("SELECT wrapt_api_v1.fence_clear($1, now())")
@@ -367,7 +389,7 @@ impl SharedData for Shared {
             )
             .await
             .map_err(text)?;
-        wrapt_shell::purge_module(&self.db, &system, &module)
+        wrapt_shell::purge_module(&self.db, &system, &module, manifest.key_prefixes())
             .await
             .map_err(text)?;
         self.settings
@@ -408,42 +430,73 @@ impl CoreSide for Core {
 }
 
 /// What the actor of a job or an event may do now (work without a request asks before every
-/// attempt).
+/// attempt), or the caller of a request that takes longer than its text is valid. The plugin only
+/// says who; what they may do is read here.
 async fn resolve_actor(
     State(state): State<CoreState>,
     Json(input): Json<ResolveActor>,
 ) -> Result<Json<ResolvedActor>, ApiError> {
+    let refused = |code: &str, message: String| {
+        Json(ResolvedActor::Refused {
+            code: code.to_owned(),
+            message,
+        })
+    };
     let clock = &state.core.clock;
     let now = clock.now();
-    let deadline = jiff::SignedDuration::try_from(RESOLVED_FOR)
-        .ok()
-        .and_then(|d| now.as_jiff().checked_add(d).ok())
-        .map_or(now, wrapt_core::Timestamp::from_jiff);
-    let resolved = state
-        .core
-        .guard
-        .context(JobActor {
-            actor: &input.actor,
-            correlation_id: input.correlation_id.unwrap_or_else(CorrelationId::new),
-            clock,
-            deadline,
-        })
-        .await;
-    let refused = |code: &str, e: &ActorRejection| ResolvedActor::Refused {
-        code: code.to_owned(),
-        message: e.to_string(),
-    };
-    match resolved {
-        Ok(cx) => Ok(Json(ResolvedActor::Active(
-            state.sealer.seal(&Caller::of(&cx), clock.now()),
-        ))),
-        Err(e @ ActorRejection::GrantRevoked) => Ok(Json(refused("grant_revoked", &e))),
-        Err(e @ ActorRejection::Inactive) => Ok(Json(refused("actor_inactive", &e))),
-        Err(ActorRejection::Unavailable(error)) => {
-            tracing::warn!(error, "a plugin's actor cannot be checked");
-            Err(ApiError::from_code(ErrorCode::ServiceUnavailable))
+    let caller = match input {
+        ResolveActor::Again(text) => {
+            let old = state.sealer.open_to_renew(&text, now).map_err(|e| {
+                ApiError::from_code(ErrorCode::Forbidden).with_detail(e.to_string())
+            })?;
+            let credential = old.credential.as_ref().map(|c| c.id);
+            match state.core.guard.current(&old.principal, credential).await {
+                Ok(Some(principal)) => Caller {
+                    principal: Arc::new(principal),
+                    ..old
+                },
+                Ok(None) => {
+                    let why = "the caller may not act any more".to_owned();
+                    return Ok(refused("credential_ended", why));
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "a plugin's caller cannot be checked");
+                    return Err(ApiError::from_code(ErrorCode::ServiceUnavailable));
+                }
+            }
         }
-    }
+        ResolveActor::Stored {
+            actor,
+            correlation_id,
+        } => {
+            let deadline = jiff::SignedDuration::try_from(RESOLVED_FOR)
+                .ok()
+                .and_then(|d| now.as_jiff().checked_add(d).ok())
+                .map_or(now, wrapt_core::Timestamp::from_jiff);
+            let asked = JobActor {
+                actor: &actor,
+                correlation_id: correlation_id.unwrap_or_else(CorrelationId::new),
+                clock,
+                deadline,
+            };
+            match state.core.guard.context(asked).await {
+                Ok(cx) => Caller::of(&cx),
+                Err(e @ ActorRejection::GrantRevoked) => {
+                    return Ok(refused("grant_revoked", e.to_string()));
+                }
+                Err(e @ ActorRejection::Inactive) => {
+                    return Ok(refused("actor_inactive", e.to_string()));
+                }
+                Err(ActorRejection::Unavailable(error)) => {
+                    tracing::warn!(error, "a plugin's actor cannot be checked");
+                    return Err(ApiError::from_code(ErrorCode::ServiceUnavailable));
+                }
+            }
+        }
+    };
+    Ok(Json(ResolvedActor::Active(
+        state.sealer.seal(&caller, clock.now()),
+    )))
 }
 
 /// A second holder of the secret; the type has no `Clone`, so that this stays a decision.
@@ -495,6 +548,13 @@ pub(crate) fn build(
         platform.plugins.policy(),
     );
     let (weak, privacy_service) = (jobs.downgrade(), platform.privacy.clone());
+    let settings = platform.settings.clone();
+    let readers = programs.downgrade();
+    settings.on_change(Arc::new(move |_, changed| {
+        if let Some(programs) = readers.upgrade() {
+            programs.settings_changed(changed);
+        }
+    }));
     programs.on_offers(Arc::new(move |programs, offers| {
         for offer in offers {
             // The scopes of its own module (`counters:read`) exist while the server knows it.
@@ -503,6 +563,7 @@ pub(crate) fn build(
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());
         }
+        settings.set_plugins(settings_of(offers));
         let mut registry = PrivacyRegistry::builder();
         for entry in &privacy {
             registry = registry.entry(entry.clone());
@@ -521,6 +582,27 @@ pub(crate) fn build(
     }));
     platform.plugins.bind_programs(programs.clone());
     programs
+}
+
+/// The settings of the plugins. The check of a new version found them usable; one that is not is
+/// left out alone.
+fn settings_of(offers: &[Offer]) -> SettingsRegistry {
+    let mut usable: Vec<(String, SettingSpec)> = Vec::new();
+    for offer in offers {
+        match wrapt_plugins::described_settings(&offer.manifest, &offer.describe) {
+            Ok(specs) => {
+                let module = offer.manifest.namespace();
+                usable.extend(specs.into_iter().map(|spec| (module.clone(), spec)));
+            }
+            Err(problem) => {
+                tracing::error!(plugin = offer.id, problem, "its settings are left out");
+            }
+        }
+    }
+    SettingsRegistry::build(usable).unwrap_or_else(|problems| {
+        tracing::error!(?problems, "the settings of the plugins are left out");
+        SettingsRegistry::default()
+    })
 }
 
 fn kinds_of(offer: &Offer) -> Vec<PluginKind> {

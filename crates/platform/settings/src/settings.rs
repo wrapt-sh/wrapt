@@ -34,6 +34,9 @@ pub struct SettingsConfig {
     pub refresh_interval: Duration,
     /// PostgreSQL notification channel, default `harness_settings`.
     pub channel: String,
+    /// Reading a key that is not registered ends the request instead of giving the default. For a
+    /// plugin, whose missing key would otherwise look like a setting that is off.
+    pub strict: bool,
     /// Test-only pause after reading rows and before installing them.
     ///
     /// Leave unset in production. This is a deterministic concurrency-test seam.
@@ -50,6 +53,7 @@ impl Default for SettingsConfig {
         Self {
             refresh_interval: Duration::from_secs(30),
             channel: "harness_settings".into(),
+            strict: false,
             before_install: None,
             after_listen: None,
         }
@@ -67,6 +71,8 @@ pub(crate) struct Inner {
     pub db: Db,
     pub clock: Arc<dyn Clock>,
     pub registry: SettingsRegistry,
+    /// The settings of installed plugins that are programs of their own.
+    pub plugins: RwLock<Arc<SettingsRegistry>>,
     pub config: SettingsConfig,
     pub snapshot: RwLock<Arc<Snapshot>>,
     pub reload: tokio::sync::Mutex<()>,
@@ -108,6 +114,7 @@ impl Settings {
                 db,
                 clock,
                 registry,
+                plugins: RwLock::default(),
                 config,
                 snapshot: RwLock::new(Arc::new(snapshot)),
                 reload: tokio::sync::Mutex::new(()),
@@ -160,6 +167,11 @@ impl Settings {
                 "setting key is not registered with its handle type"
             );
         }
+        assert!(
+            !self.inner.config.strict,
+            "this plugin reads the setting {}, which it did not register",
+            key.name()
+        );
         debug_assert!(
             false,
             "setting key {} is not registered with its handle type",
@@ -194,7 +206,7 @@ impl Settings {
             settings: Map::new(),
             features: Vec::new(),
         };
-        for spec in self.registry().iter().filter(|spec| !spec.admin_only()) {
+        for spec in self.specs().iter().filter(|spec| !spec.admin_only()) {
             let Some(entry) = snapshot.entries.get(spec.key()) else {
                 continue;
             };
@@ -224,6 +236,16 @@ impl Settings {
             .entries
             .get(key)
             .map(crate::snapshot::SnapshotEntry::cached)
+    }
+
+    /// Changes the snapshot in one step.
+    pub(crate) fn change_snapshot<T>(&self, change: impl FnOnce(&mut Snapshot) -> T) -> T {
+        let mut now = self
+            .inner
+            .snapshot
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        change(Arc::make_mut(&mut now))
     }
 
     pub(crate) fn snapshot(&self) -> Arc<Snapshot> {

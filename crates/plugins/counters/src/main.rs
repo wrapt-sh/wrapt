@@ -2,7 +2,8 @@
 //!
 //! A counter has a key, such as `CNT-3`, and a number. The plugin shows one of everything a
 //! plugin can bring: tables, routes, an agent tool, a job, a schedule, an event it publishes, an
-//! event it reads, and the care for what it holds about people.
+//! event it reads, a setting, a list that browsers can watch, and the care for what it holds about
+//! people.
 //!
 //! `package/` is what gets installed: `wrapt-plugin.json` says what the plugin may do, and an
 //! administrator approves it. What is registered here must match it, or Wrapt does not start the
@@ -19,6 +20,7 @@ use std::sync::Arc;
 use wrapt_events::{ConsumerSpec, EventFilter};
 use wrapt_jobs::{Misfire, Overlap, QueueSpec, StaticSchedule};
 use wrapt_plugin_runtime::PluginBuilder;
+use wrapt_realtime::CollectionSpec;
 
 use crate::counters::Counters;
 
@@ -35,6 +37,14 @@ fn register(plugin: &mut PluginBuilder) {
         .events(counters::events())
         .routes_with(|host| routes::router(Counters::new(host)))
         .mcp_tool_with(|host| routes::list_tool(Counters::new(host)))
+        .setting(
+            counters::LARGEST_STEP
+                .spec()
+                .description("The largest number that can be added to a counter at once.")
+                .build(),
+        )
+        .uses_setting(counters::ISOLATION.spec().build())
+        .collection(CollectionSpec::new(MODULE, counters::PREFIX))
         .queue(QueueSpec::new(MODULE, 4))
         .job_kind_with(|host| (work::ADD, Arc::new(work::Add(Counters::new(host)))))
         .job_kind_with(|host| (work::TIDY, Arc::new(work::Tidy(Counters::new(host)))))
