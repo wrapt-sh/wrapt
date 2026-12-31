@@ -185,7 +185,9 @@ describe('the drawer', () => {
     expect(drawer.getByText('Share the backend')).toBeVisible();
     expect(await drawer.findByText('Maya Lind')).toBeVisible();
     expect(
-      drawer.getByText(/Threads of different people can reach each other’s data/),
+      drawer.getByText(
+        /Threads of different people share this backend.*If Wrapt itself runs on this machine.*also reaches Wrapt’s data and keys\./,
+      ),
     ).toBeVisible();
     expect(drawer.getByText('Shared-backend risk')).toBeVisible();
     expect(drawer.getByText('Yes (copy)')).toBeVisible();

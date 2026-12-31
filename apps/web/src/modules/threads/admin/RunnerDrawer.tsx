@@ -432,9 +432,7 @@ export function RunnerDrawer({
                       'an administrator'
                     )}
                     {runner.acknowledged_at ? ` on ${skillDay(runner.acknowledged_at)}` : ''}
-                    {
-                      '. Threads of different people can reach each other’s data through this backend.'
-                    }
+                    {`. ${SHARED_RISK}`}
                   </Note>
                 ) : (
                   <>
