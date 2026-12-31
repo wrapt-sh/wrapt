@@ -28,7 +28,7 @@ async fn empty_prepare_roles_restore_then_the_normal_bootstrap_leaves_a_working_
 
     // The source: a migrated database (a clone of the template) with a row in a restored table,
     // created as the migrator so the schema's default privileges apply to it.
-    let src = TestDb::new().await.unwrap();
+    let src = TestDb::with_plan(&plan).await.unwrap();
     let mut s = src.connect_admin().await.unwrap();
     exec(&mut s, "SET ROLE harness_migrator").await;
     exec(
