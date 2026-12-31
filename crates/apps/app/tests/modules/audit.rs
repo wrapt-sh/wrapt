@@ -337,8 +337,7 @@ async fn a_sign_in_refused_for_want_of_an_invite_is_audited_with_the_email_hash_
 #[tokio::test]
 async fn without_insert_on_the_trail_the_identity_write_rolls_back() {
     let t = seeded().await;
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_identity")
-        .execute(t.test.admin())
+    wrapt_testkit::faults::raise_once(t.test.admin(), "audit.entry", "42501")
         .await
         .unwrap();
     let admin = session_cx(&t, MAYA, Role::Admin, 60);

@@ -224,7 +224,8 @@ CREATE FUNCTION wrapt_foundation_v1.fence_set(p_owner text, p_module text) RETUR
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
     PERFORM wrapt_foundation_v1.guard_exclusive(p_owner, p_module, NULL);
-    INSERT INTO wrapt_foundation_v1.fence AS f (module, set_at) VALUES (p_module, now())
+    -- The clock, not the start of the transaction: it may have waited long for the lock.
+    INSERT INTO wrapt_foundation_v1.fence AS f (module, set_at) VALUES (p_module, clock_timestamp())
     ON CONFLICT (module) DO UPDATE SET set_at = EXCLUDED.set_at;
 END
 $$;

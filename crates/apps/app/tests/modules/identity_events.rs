@@ -555,8 +555,7 @@ async fn no_payload_holds_an_email_or_a_name() {
 #[tokio::test]
 async fn without_insert_on_the_audit_trail_the_event_rolls_back_too() {
     let t = seeded().await;
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_identity")
-        .execute(t.test.admin())
+    wrapt_testkit::faults::raise_once(t.test.admin(), "audit.entry", "42501")
         .await
         .unwrap();
     let before = identity_event_count(&t).await;

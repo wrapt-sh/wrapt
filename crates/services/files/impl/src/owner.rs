@@ -127,13 +127,29 @@ impl OwnerAuth {
         Self { graph, policies }
     }
 
+    /// Holds off a purge of the owner's module, and the removal of the owner, until this
+    /// transaction ends: a file saved here is there when the purge looks for files. Once a purge
+    /// has begun no file is taken any more. The module takes no lock while it is asked.
+    async fn guard(tx: &mut Tx, owner: &Owner) -> Result<(), FilesError> {
+        let open: bool = sqlx::query_scalar("SELECT wrapt_api_v1.guard_shared($1, $2)")
+            .bind(&owner.module)
+            .bind(owner.id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|e| error::internal(&wrapt_db::DbError::from_sqlx(e)))?;
+        if open {
+            Ok(())
+        } else {
+            Err(FilesError::Forbidden)
+        }
+    }
+
     /// Runs the owner module's policy for `action`. A module without a policy accepts no files.
     ///
     /// # Errors
     /// `Forbidden` without a policy; the policy's own denial otherwise.
     pub async fn policy(
         &self,
-        tx: &mut Tx,
         cx: &Ctx,
         owner: &Owner,
         action: AttachmentAction,
@@ -141,7 +157,7 @@ impl OwnerAuth {
         let Some(policy) = self.policies.get(&owner.module) else {
             return Err(FilesError::Forbidden);
         };
-        policy.authorize_in(&mut *tx, cx, owner, action).await?;
+        policy.authorize(cx, owner, action).await?;
         Ok(())
     }
 
@@ -218,7 +234,8 @@ impl OwnerAuth {
                 "the owner is archived and accepts no new files".to_owned(),
             ));
         }
-        self.policy(tx, cx, &owner, AttachmentAction::Upload(facts))
+        Self::guard(tx, &owner).await?;
+        self.policy(cx, &owner, AttachmentAction::Upload(facts))
             .await?;
         // The owner's row is held `FOR SHARE` to the end of the caller's transaction, after the
         // policy has answered: a removal of the owner (`delete`, `purge`, `erase`) locks it
@@ -256,6 +273,7 @@ impl OwnerAuth {
     ) -> Result<LoadedOwner, FilesError> {
         let (id, canonical, entity_type) = self.resolve(tx, cx, owner_ref).await?;
         let (owner, state, acl, classes) = self.load(tx, cx, id, canonical).await?;
+        Self::guard(tx, &owner).await?;
         Ok(LoadedOwner {
             owner,
             entity_type: Some(entity_type),
@@ -286,7 +304,7 @@ impl OwnerAuth {
         };
         let (owner, state, acl, classes) = self.load(tx, cx, owner_id, owner_ref.clone()).await?;
         check_base(cx.principal(), base, &owner)?;
-        self.policy(tx, cx, &owner, action).await?;
+        self.policy(cx, &owner, action).await?;
         Ok(LoadedOwner {
             owner,
             entity_type: None,
@@ -310,7 +328,7 @@ impl OwnerAuth {
         let (id, canonical, entity_type) = self.resolve(tx, cx, owner_ref).await?;
         let (owner, state, acl, classes) = self.load(tx, cx, id, canonical).await?;
         check_base(cx.principal(), BaseAction::Read, &owner)?;
-        self.policy(tx, cx, &owner, AttachmentAction::Read).await?;
+        self.policy(cx, &owner, AttachmentAction::Read).await?;
         Ok(LoadedOwner {
             owner,
             entity_type: Some(entity_type),
