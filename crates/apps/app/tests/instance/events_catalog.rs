@@ -110,13 +110,13 @@ async fn the_catalog_lists_the_types_of_the_modules_without_connecting() {
     }
     let graph: Vec<&str> = catalog
         .iter()
-        .map(|i| i.event_type)
+        .map(|i| &*i.event_type)
         .filter(|t| t.starts_with("graph."))
         .collect();
     assert!(!graph.is_empty(), "the graph.* types are registered");
     assert!(graph.contains(&"graph.link.created"), "{graph:?}");
     // sorted by type, one JSON entry per type and version
-    let types: Vec<&str> = catalog.iter().map(|i| i.event_type).collect();
+    let types: Vec<&str> = catalog.iter().map(|i| &*i.event_type).collect();
     let mut sorted = types.clone();
     sorted.sort_unstable();
     assert_eq!(types, sorted);

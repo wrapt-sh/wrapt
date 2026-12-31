@@ -80,6 +80,7 @@ pub struct SetJoinAddress {
 }
 
 /// The address routes of a join (OV4d2).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsRunnerJoins: Send + Sync {
     /// Sets or replaces the address Wrapt dials for a join token that is unused and unexpired

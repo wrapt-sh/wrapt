@@ -9,6 +9,7 @@ use crate::dto::PluginPref;
 use crate::error::PluginsError;
 
 /// Reads and writes the caller's own rows: the person is always the context's principal.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginPrefsStore: Send + Sync {
     /// The caller's preferences for `plugin`, by key.

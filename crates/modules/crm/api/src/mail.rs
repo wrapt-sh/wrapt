@@ -72,6 +72,7 @@ pub struct MailFact {
 
 /// The CRM side of the mail feed. Runs as the system actor; it records also while the module is
 /// off and never creates people or companies.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait MailFeed: Send + Sync {
     /// Applies one fact in a CRM transaction: one `email.sent` item per company the mail

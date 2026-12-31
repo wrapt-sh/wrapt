@@ -155,14 +155,8 @@ fn assert_platform_registrations(t: &TestApp) {
         .collect::<Vec<_>>()
     );
 
-    let types: Vec<&str> = t
-        .app
-        .platform
-        .events
-        .catalog()
-        .iter()
-        .map(|i| i.event_type)
-        .collect();
+    let catalog = t.app.platform.events.catalog();
+    let types: Vec<&str> = catalog.iter().map(|i| &*i.event_type).collect();
     for expected in [
         "graph.link.created",
         "graph.link.deleted",
@@ -1423,7 +1417,7 @@ async fn the_ab_module_registers_its_contract_before_the_shell() {
     let mut types: Vec<&str> = catalog
         .iter()
         .filter(|e| e.module == "ab")
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     types.sort_unstable();
     assert_eq!(
@@ -1537,7 +1531,7 @@ async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() 
     let mut types: Vec<&str> = catalog
         .iter()
         .filter(|e| e.module == "analytics")
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     types.sort_unstable();
     assert_eq!(
@@ -2006,14 +2000,8 @@ async fn the_files_service_is_in_the_grant_checks_but_not_in_the_bootstrap_modul
     // The grant checks (startup, events, jobs) take the files schema.
     assert!(t.app.module_schemas().contains(&wrapt_files::SCHEMA));
     // The service contributes its events, job kind and schedule.
-    let types: Vec<&str> = t
-        .app
-        .platform
-        .events
-        .catalog()
-        .iter()
-        .map(|i| i.event_type)
-        .collect();
+    let catalog = t.app.platform.events.catalog();
+    let types: Vec<&str> = catalog.iter().map(|i| &*i.event_type).collect();
     assert!(types.contains(&"files.file.uploaded"), "{types:?}");
     assert!(types.contains(&"files.file.removed"), "{types:?}");
     let kind = t

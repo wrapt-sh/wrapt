@@ -330,7 +330,7 @@ impl Service {
         // known to manage the page.
         let person = self
             .deps
-            .identity
+            .people
             .principal_for(input.user_id, PrincipalKind::Session)
             .await
             .map_err(unavailable)?;

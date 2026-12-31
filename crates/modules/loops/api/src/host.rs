@@ -71,14 +71,15 @@ pub struct LoopRunRequest {
 }
 
 /// A started session.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostRun {
     /// The `loop_run` thread, `TH-n`.
     pub thread_ref: String,
 }
 
 /// Why the host failed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HostError {
     /// No capacity right now; transient.
     #[error("the host is busy")]
@@ -112,6 +113,7 @@ impl HostError {
 }
 
 /// Starts and stops sandbox sessions for runs.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait LoopRunHost: Send + Sync {
     /// Starts the session of `request`.

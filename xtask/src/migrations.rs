@@ -1385,7 +1385,7 @@ fn all_str_literals(stream: proc_macro2::TokenStream, out: &mut Vec<String>) {
 
 /// When `tts[i]` starts `#[cfg(test)]`, the index just after the item it gates (up to its
 /// braces or the next `;`): test code may inspect other schemas through its admin pool.
-fn cfg_test_item_end(tts: &[proc_macro2::TokenTree], i: usize) -> Option<usize> {
+pub(crate) fn cfg_test_item_end(tts: &[proc_macro2::TokenTree], i: usize) -> Option<usize> {
     use proc_macro2::{Delimiter, TokenTree};
     let TokenTree::Punct(p) = tts.get(i)? else {
         return None;

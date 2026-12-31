@@ -58,6 +58,7 @@ pub struct CampaignSummary {
 /// caller's context and applies the same access rules as the REST API: a campaign the caller
 /// cannot read is `NotFound` for single reads and absent from lists and touches. Every call can
 /// also return `Disabled` (kill switch) or `Unavailable`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CampaignsReads: Send + Sync {
     /// One campaign by key or id.

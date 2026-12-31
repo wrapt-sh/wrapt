@@ -109,6 +109,7 @@ impl Changed {
 
 /// Reads from the Directory in its own transactions. A read of an entity the Directory does not
 /// hold returns `None` or an empty list; batch reads equal a loop of single reads.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait DirectoryReads: Send + Sync {
     /// A person by id.

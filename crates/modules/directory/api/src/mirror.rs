@@ -2,6 +2,7 @@
 //! CRM implements it over the same snapshots its write paths and its back-fill use, in a read
 //! transaction of its own; the Directory compares the result with its rows and never repairs.
 
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 
@@ -11,7 +12,8 @@ use crate::{
 };
 
 /// Which entities a read of the source returns.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MirrorSelect {
     /// Up to `limit` entities with an id above `after`, in id order.
     After {
@@ -25,7 +27,7 @@ pub enum MirrorSelect {
 }
 
 /// A person as the source asserts it: the row, the addresses and the current affiliations.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PersonMirror {
     /// The row.
     pub upsert: PersonUpsert,
@@ -36,7 +38,7 @@ pub struct PersonMirror {
 }
 
 /// A product account linked to an organization.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MirroredLink {
     /// The account.
     pub account: AccountUpsert,
@@ -45,7 +47,7 @@ pub struct MirroredLink {
 }
 
 /// An organization as the source asserts it: the row, the domains and the account links.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OrganizationMirror {
     /// The row.
     pub upsert: OrganizationUpsert,
@@ -56,6 +58,7 @@ pub struct OrganizationMirror {
 }
 
 /// The source's current rows, for comparison with the Directory's copy.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait MirrorSource: Send + Sync {
     /// The plugin whose assertions the source stands for (`source_plugin` of the Directory's

@@ -8,6 +8,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 use wrapt_core::principal::DataClassSet;
@@ -26,7 +27,7 @@ pub const MAX_BODY_BYTES: usize = 100 * 1024;
 
 /// Where a message comes from and who may read about it: carried to the action event so its
 /// visibility is the source's (review answer B1), never wider.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MailContext {
     /// The C8 proposal that authorized the send (`PC-12`), if any.
     pub proposal_ref: Option<String>,
@@ -44,7 +45,7 @@ pub struct MailContext {
 
 /// A message to send. Plain Markdown becomes the `text/plain` part and, rendered with raw HTML
 /// switched off, the `text/html` part.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OutboundEmail {
     /// Recipients, 1 to [`MAX_RECIPIENTS`] with `cc`.
     pub to: Vec<String>,
@@ -59,7 +60,8 @@ pub struct OutboundEmail {
 }
 
 /// Why a request is refused before anything is sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MailInvalid {
     /// A recipient is not a syntactically valid address, or there is none.
     InvalidRecipient,
@@ -88,7 +90,8 @@ impl MailInvalid {
 }
 
 /// How a send failed. None of the variants carries a token or the message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum MailSendError {
     /// The caller is not a person's own session (an agent, a token or a service), or sends for
@@ -149,7 +152,7 @@ impl std::error::Error for MailSendError {}
 
 /// The stored record of an accepted action (`integrations.action_receipt`). It holds no address,
 /// subject or body.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionReceiptRecord {
     /// The receipt id.
     pub id: Uuid,

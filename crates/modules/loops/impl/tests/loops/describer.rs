@@ -93,7 +93,7 @@ fn the_catalog_has_the_13_events_and_the_7_activity_types() {
     let mut activity: Vec<_> = catalog
         .iter()
         .filter(|e| e.activity)
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     activity.sort_unstable();
     assert_eq!(

@@ -125,7 +125,7 @@ pub struct OrganizationBrief {
 
 /// An address as each ledger of erased addresses needs it (ADR-0126 section 10: every ledger
 /// keeps its own format, so each reads the form it hashes).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct ErasedProbe<'a> {
     /// The normalised address (`normalize_email(..).email`): the form the privacy service and
     /// Analytics hash.
@@ -134,19 +134,45 @@ pub struct ErasedProbe<'a> {
     pub match_key: &'a str,
 }
 
+/// An [`ErasedProbe`] as a ledger in another program gets it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentErasedProbe {
+    /// See [`ErasedProbe::email`].
+    pub email: String,
+    /// See [`ErasedProbe::match_key`].
+    pub match_key: String,
+}
+
+impl SentErasedProbe {
+    /// What to ask the ledger.
+    #[must_use]
+    pub fn probe(&self) -> ErasedProbe<'_> {
+        ErasedProbe {
+            email: &self.email,
+            match_key: &self.match_key,
+        }
+    }
+}
+
 /// A ledger of erased addresses a plugin keeps, read through a port (ADR-0126 section 10: the
 /// legacy tombstone formats are never converted, so the resolver asks every ledger).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ErasedLedger: Send + Sync {
     /// Whether the address belongs to an erased person, in this ledger's own format.
     ///
     /// # Errors
     /// [`DirectoryError::Unavailable`] while the ledger cannot be read.
-    async fn is_erased(&self, cx: &Ctx, probe: &ErasedProbe<'_>) -> Result<bool, DirectoryError>;
+    async fn is_erased(
+        &self,
+        cx: &Ctx,
+        #[sent_as(SentErasedProbe)] probe: &ErasedProbe<'_>,
+    ) -> Result<bool, DirectoryError>;
 }
 
 /// The resolver reads. Every method answers [`DirectoryError::Unavailable`] while the
 /// implementation has not been given its configuration.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait DirectoryResolver: Send + Sync {
     /// Which organization a domain or an address belongs to: the CRM's `resolve_company`.

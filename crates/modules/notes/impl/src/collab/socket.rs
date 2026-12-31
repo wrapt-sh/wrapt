@@ -841,8 +841,8 @@ impl Conn {
         // The leader's cached principal of this user may predate the change.
         self.rt
             .deps()
-            .identity
-            .evict_cached_user(UserId::from_uuid(self.user));
+            .people
+            .rights_changed(UserId::from_uuid(self.user));
         self.recheck(sink).await
     }
 

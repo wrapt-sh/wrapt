@@ -16,6 +16,7 @@ use crate::proto::{Chunk, End, chunk};
 
 /// A channel item that can carry a [`Chunk`]: the client side sends bare chunks and the server
 /// side sends `Result<Chunk, Status>`.
+#[wrapt_core::contract(in_process = "a conversion inside the relay")]
 pub trait ChunkItem: Send + 'static {
     /// Wraps a chunk.
     fn from_chunk(chunk: Chunk) -> Self;

@@ -40,6 +40,10 @@ impl Plugin {
                     },
                 ),
             )
+            .route(
+                "/newer",
+                get(|| async { r#"{"version": "1.2.3", "added_later": true}"# }),
+            )
             .route("/big", get(|| async { vec![b'x'; MAX_BODY + 1] }))
             .route(
                 "/slow",
@@ -86,6 +90,25 @@ async fn a_signed_request_gets_through_with_its_caller() {
         matches!(&refused, Err(LinkError::Refused { code, .. }) if code == "caller_missing"),
         "{refused:?}"
     );
+}
+
+/// The two sides may have different versions, and a type that is strict for people is not strict here.
+#[tokio::test]
+async fn a_field_that_only_the_newer_side_knows_is_left_out() {
+    #[derive(Debug, PartialEq, serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Strict {
+        version: String,
+    }
+    let plugin = Plugin::start();
+    let link = plugin.link(plugin.key.clone(), Side::Wrapt);
+    let sealed = {
+        let caller = Caller::of(&Ctx::system("nightly", plugin.clock.clone()));
+        plugin.sealer.seal(&caller, plugin.clock.now())
+    };
+    let call = Call::new(Method::GET, "/newer").caller(Some(&sealed));
+    let version = "1.2.3".to_owned();
+    assert_eq!(link.json(call).await, Ok(Strict { version }));
 }
 
 #[tokio::test]

@@ -83,6 +83,7 @@ pub struct SectionField {
 
 /// A plugin's sections. The composition root registers one provider per plugin whose manifest
 /// declares sections.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait SectionProvider: Send + Sync {
     /// The plugin the sections belong to.

@@ -33,7 +33,7 @@ fn the_catalog_has_thirty_four_events_and_five_activity_types() {
     let activity: Vec<_> = catalog
         .iter()
         .filter(|e| e.activity)
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     assert_eq!(
         activity,
@@ -51,7 +51,7 @@ fn the_catalog_has_thirty_four_events_and_five_activity_types() {
         // `threads.thread.created` and `threads.bucket.removed` have version 2 (`agent` can be
         // `opencode`). Version 1 is upcast unchanged.
         let expected = if matches!(
-            info.event_type,
+            &*info.event_type,
             "threads.approval.requested" | "threads.thread.created" | "threads.bucket.removed"
         ) {
             (2, 2)

@@ -9,6 +9,7 @@ use crate::error::ProjectsError;
 
 /// Which projects bind a resource. A system-level read: it takes no caller, because the inbound
 /// event has none; what the event then shows to whom is decided by the project stamp.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ResourceRouter: Send + Sync {
     /// The active projects that bind `(kind, external_id)`, for example `("github_repo",

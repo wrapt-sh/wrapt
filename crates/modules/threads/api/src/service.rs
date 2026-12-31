@@ -18,6 +18,7 @@ use crate::{
 
 /// The Threads service (plan AG6a D3, D9, D11, D16, D20). The `expected` arguments are the
 /// `If-Match` versions; `None` skips the check for people and the HTTP layer demands it of agents.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsService: Send + Sync {
     /// The confirmed paired runners and whether each can host Wrapt (OV4g2 plan D13): Wrapt's

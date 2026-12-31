@@ -115,6 +115,7 @@ pub async fn backfill_graph(deps: &BoardsDeps, batch: usize) -> Result<u64, Boar
     deps.graph
         .backfill_project(
             &deps.db,
+            SCHEMA,
             &cx_for(deps),
             DEFAULT_PROJECT_ID,
             &[MODULE.to_owned()],
@@ -145,7 +146,7 @@ pub async fn count_unscoped(deps: &BoardsDeps) -> Result<i64, BoardsError> {
     tx.rollback().await.map_err(|e| failed(unavailable(e)))?;
     let entities = deps
         .graph
-        .count_unscoped_in_modules(&deps.db, &cx, &[MODULE.to_owned()])
+        .count_unscoped_in_modules(&deps.db, SCHEMA, &cx, &[MODULE.to_owned()])
         .await
         .map_err(|e| failed(unavailable(e)))?;
     Ok(rows + entities)

@@ -51,6 +51,7 @@ pub struct TouchedPerson {
 ///
 /// Needs `dc:analytics.pii` or the system principal (else [`AnalyticsError::Forbidden`]); the
 /// `analytics.enabled` gate applies. Only consented persons are listed.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CampaignTouchReader: Send + Sync {
     /// The persons who converted on `goal` in `range` and had a touch with the UTM campaign

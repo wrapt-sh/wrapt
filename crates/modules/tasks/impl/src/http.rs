@@ -434,8 +434,8 @@ async fn versioned(service: &Service, cx: &Ctx, mut done: Done) -> Versioned<Tas
                 true => std::collections::HashMap::new(),
                 false => service
                     .deps
-                    .identity
-                    .display_names(
+                    .people
+                    .names(
                         &wrapt_core::Ctx::system("tasks.attachments", service.deps.clock.clone()),
                         &creators,
                     )

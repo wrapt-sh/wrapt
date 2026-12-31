@@ -4,13 +4,15 @@
 //! ...). They map onto existing [`ErrorCode`]s, and [`ThreadsError::reason`] returns the stable
 //! machine string the HTTP layer adds as the `reason` problem extension (`code` is reserved).
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 /// The problem extension that carries [`ThreadsError::reason`].
 pub const REASON_EXTENSION: &str = "reason";
 
 /// Failures of the Threads service. Messages name rules and keys, never thread content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ThreadsError {
     /// Missing or unreadable thread, including a hidden one.
     #[error("thread not found")]

@@ -625,6 +625,7 @@ fn parse(body: &[u8], plugin: &str, now: Timestamp, grace: i64) -> Result<Caller
     if version != VERSION {
         return Err(CallerError::Unknown(format!("version {version}")));
     }
+    // Not by `wrapt_core::wire`: a field that this program does not know may take a right away.
     let sealed: Sealed = serde_json::from_slice(body).map_err(unknown)?;
     if sealed.plugin != plugin {
         return Err(CallerError::Plugin);

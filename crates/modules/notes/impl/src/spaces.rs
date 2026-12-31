@@ -709,8 +709,8 @@ impl Service {
         }
         let user = self
             .deps
-            .identity
-            .user(input.user_id)
+            .people
+            .person(input.user_id)
             .await
             .map_err(unavailable)?
             .filter(|u| u.status == UserStatus::Active && !u.is_system)

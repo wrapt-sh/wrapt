@@ -30,4 +30,4 @@ platforms = [
 # not depend on workspace-hack. The SDK crates (plugin and runner) are excluded too: they are
 # published on their own.
 [final-excludes]
-workspace-members = ["wrapt-core", "wrapt-authz", "wrapt-doc-format", "wrapt-ab-stats", "wrapt-analytics-clickhouse", "wrapt-ab-clickhouse", "wrapt-revenue-clickhouse", "wrapt-revenue-dbt", "wrapt-mcp-api", "wrapt-search-api", "wrapt-shell-api", "wrapt-ai-api", "wrapt-cli", "wrapt-plugin-sdk", "wrapt-runner-api", "wrapt-runner-sdk", "wrapt-host-toolchain", "wrapt-runner-pairing", "wrapt-runner-link", "wrapt-lima"]
+workspace-members = ["wrapt-core", "wrapt-contract-macros", "wrapt-authz", "wrapt-doc-format", "wrapt-ab-stats", "wrapt-analytics-clickhouse", "wrapt-ab-clickhouse", "wrapt-revenue-clickhouse", "wrapt-revenue-dbt", "wrapt-mcp-api", "wrapt-search-api", "wrapt-shell-api", "wrapt-ai-api", "wrapt-cli", "wrapt-plugin-sdk", "wrapt-runner-api", "wrapt-runner-sdk", "wrapt-host-toolchain", "wrapt-runner-pairing", "wrapt-runner-link", "wrapt-lima"]

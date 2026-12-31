@@ -4,13 +4,14 @@
 //! (ADR-0002, addendum section 2.2).
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 
 use crate::SourceRef;
 
 /// What the owning module says about a readable source.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SourceInfo {
     /// The entity reference whose ACL governs who may read the mail's facts (such as `C-4`).
     pub visibility_ref: Option<String>,
@@ -23,7 +24,8 @@ pub struct SourceInfo {
 }
 
 /// Why a source check failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SourceError {
     /// Missing or not readable by the caller (`404`).
     #[error("not found")]
@@ -41,6 +43,7 @@ pub enum SourceError {
 }
 
 /// Checks that `source` exists and `cx` may read it.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SourceAccess: Send + Sync {
     /// The source's access facts, or why it cannot be used. The `ref` shape was checked by the

@@ -1,9 +1,11 @@
 //! Stable service errors and their ADR-0004 codes.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 /// Failures of the analytics service. Messages name rules and keys, never event content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AnalyticsError {
     /// Missing or unreadable property or key.
     #[error("not found")]

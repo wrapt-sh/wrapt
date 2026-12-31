@@ -475,7 +475,7 @@ pub struct SetPropertyAa {
 }
 
 /// The registry list request: a view and the platform query (filters, text, sort, cursor).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListExperiments {
     /// The view; `all` when absent.
     pub view: ListView,

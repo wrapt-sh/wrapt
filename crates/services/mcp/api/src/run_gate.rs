@@ -24,6 +24,9 @@ pub enum GateDecision {
 }
 
 /// The gateway's per-call hook for sandbox loop runs.
+#[wrapt_core::contract(
+    in_process = "the tool gateway asks the owner of a run, both are parts of the server"
+)]
 #[async_trait]
 pub trait RunToolGate: Send + Sync {
     /// Called before the tool runs (after the tool is known visible to the caller).

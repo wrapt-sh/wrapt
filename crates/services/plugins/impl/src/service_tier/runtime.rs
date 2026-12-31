@@ -65,9 +65,9 @@ impl ServiceRuntime {
             public_types: catalog
                 .iter()
                 .filter(|t| t.webhook_public)
-                .map(|t| t.event_type.to_owned())
+                .map(|t| t.event_type.to_string())
                 .collect(),
-            registered_types: catalog.iter().map(|t| t.event_type.to_owned()).collect(),
+            registered_types: catalog.iter().map(|t| t.event_type.to_string()).collect(),
             events,
             access,
             eager,

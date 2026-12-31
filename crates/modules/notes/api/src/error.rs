@@ -47,7 +47,8 @@ pub struct OpOccurrence {
 
 /// What a [`NotesService`](crate::NotesService) call can fail with; messages name rules and
 /// keys, never page content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NotesError {
     /// No such space or page, or the caller may not see it.
     #[error("not found")]

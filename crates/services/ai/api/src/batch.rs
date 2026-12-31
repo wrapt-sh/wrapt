@@ -99,6 +99,7 @@ pub struct BatchItemResult {
 
 /// Caller-owned durable inputs used to rerun refused or transiently errored batch items.
 /// The AI service stores attribution and item state, never original prompt content in Postgres.
+#[wrapt_core::contract(in_process = "the caller hands its own inputs over")]
 pub trait BatchOriginals: Send + Sync {
     /// Returns an owned original input, or `None` when it cannot be recovered.
     fn input(&self, custom_id: &str) -> Option<CallInput>;

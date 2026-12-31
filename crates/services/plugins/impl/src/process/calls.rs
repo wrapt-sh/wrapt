@@ -435,7 +435,7 @@ impl ProcessTools {
             .with_hint("read the record instead of calling the tool again"));
         }
         // An error the plugin names travels with a 503 when a repeat may help.
-        match serde_json::from_slice::<ToolAnswer>(&answer.body) {
+        match wrapt_core::wire::from_slice::<ToolAnswer>(&answer.body) {
             Ok(ToolAnswer::Ok(value)) => Ok(ProxyResult::Forwarded {
                 text: value.to_string(),
             }),

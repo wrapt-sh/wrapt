@@ -36,7 +36,7 @@ fn registry() -> Events {
     };
     let proposal_events = PROPOSAL_TYPES
         .iter()
-        .map(|t| EventSpec::new(t).version::<ProposalEventV1>(1))
+        .map(|t| EventSpec::new(*t).version::<ProposalEventV1>(1))
         .collect();
     Events::builder()
         .module(wrapt_graph::events::module_events())

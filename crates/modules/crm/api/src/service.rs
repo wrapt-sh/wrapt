@@ -22,6 +22,7 @@ use crate::{
 /// Agent writes require an expected version, follow the grant's `crm:write` policy and the
 /// review floors, and never delete, restore, export, override or rename stages. Missing and
 /// unreadable resources have the same `NotFound` result. Entities are addressed by key or id.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CrmService: Send + Sync {
     /// All pipelines with their stages.

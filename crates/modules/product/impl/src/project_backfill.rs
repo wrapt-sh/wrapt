@@ -96,7 +96,14 @@ pub async fn run_project_backfill(
         .ok_or(ProductError::Disabled)?;
     let entities = deps
         .graph
-        .backfill_project(&deps.db, cx, DEFAULT_PROJECT_ID, &[MODULE.to_owned()], 0)
+        .backfill_project(
+            &deps.db,
+            crate::SCHEMA,
+            cx,
+            DEFAULT_PROJECT_ID,
+            &[MODULE.to_owned()],
+            0,
+        )
         .await;
     fence.release().await?;
     let entities = entities.map_err(unavailable)?;

@@ -231,7 +231,8 @@ pub enum EventVia {
 }
 
 /// Why a [`StripeApi`] call failed. No variant carries provider text (ADR-0018, ADR-0019).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum StripeApiError {
     /// The caller is not a system or service-account context.

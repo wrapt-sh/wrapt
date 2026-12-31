@@ -15,6 +15,7 @@ use crate::{
 /// The A/B tests service; every method authorizes its own caller. In addition to the errors
 /// noted per method, every call can return `Disabled` (kill switch) or `Unavailable`.
 /// Missing and unreadable resources have the same `NotFound` result.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AbService: Send + Sync {
     /// Creates a draft experiment from an accepted task (C2).

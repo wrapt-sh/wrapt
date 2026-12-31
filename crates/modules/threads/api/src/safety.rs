@@ -44,6 +44,7 @@ pub struct UserFreezeView {
 }
 
 /// The administrators' per-person kill switch (THR-FR-63, THR-FR-143, ADR-0057 control 13).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ThreadsAdminService: Send + Sync {
     /// Stops the person's live threads (grants revoked, sandboxes suspended) and refuses their

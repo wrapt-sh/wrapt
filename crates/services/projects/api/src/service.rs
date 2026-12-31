@@ -1,6 +1,7 @@
 //! The registry's service contract. Every method authorizes the caller itself.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use wrapt_core::id::UserId;
 use wrapt_core::{Ctx, Version};
 
@@ -15,6 +16,7 @@ use crate::error::ProjectsError;
 /// The projects registry. Agent principals are refused on every method (`agent_unsupported`);
 /// reads take a member of the project or a workspace admin; most writes a project admin or a
 /// workspace admin; creating and archiving a workspace admin.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ProjectsService: Send + Sync {
     /// The caller's projects with their role; with `all` (workspace admins only) every project
@@ -213,6 +215,7 @@ pub trait ProjectsService: Send + Sync {
 
 /// The read side of the resource bindings for other modules (ADR-0112 "Repos are bindings"):
 /// Threads reads a project's repo list here, never from the table (ADR-0002).
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ResourceBindings: Send + Sync {
     /// The project's bindings, oldest first, only of `kind` when given. The caller must be a
@@ -248,7 +251,8 @@ pub trait ResourceBindings: Send + Sync {
 }
 
 /// What [`ResourceBindings::bind_idempotent`] did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum BindOutcome {
     /// The binding was created by this call.
     Bound(ResourceBinding),

@@ -5,13 +5,14 @@
 //! composition root hands it to the provider. Without an implementation the provider builds the
 //! documents from the Directory's rows alone.
 
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 
 use crate::DirectoryError;
 
 /// What the CRM adds to a person's document.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PersonSearchFacets {
     /// The title the subtitle shows: the role at the person's first current affiliation (the
     /// primary contact first, then the oldest), or the person's own title when that has none.
@@ -21,7 +22,7 @@ pub struct PersonSearchFacets {
 }
 
 /// What the CRM adds to an organization's document.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrganizationSearchFacets {
     /// The stage name of the organization's first open deal (the oldest).
     pub stage_name: Option<String>,
@@ -34,6 +35,7 @@ pub struct OrganizationSearchFacets {
 /// The CRM's facets of people and organizations for the Directory's search documents. A read in
 /// a transaction of the implementer's own; it does not depend on the CRM being enabled (the
 /// indexer reconciles while a plugin is off).
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait SearchFacets: Send + Sync {
     /// Whether a purge of the CRM runs or ran: nothing the CRM asserts is indexed then, so a

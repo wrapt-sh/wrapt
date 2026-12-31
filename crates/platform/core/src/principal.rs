@@ -382,6 +382,19 @@ impl DataClassSet {
     }
 }
 
+/// Sent as the names: the bits mean something in one program only.
+impl Serialize for DataClassSet {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.wire_names())
+    }
+}
+
+impl<'de> Deserialize<'de> for DataClassSet {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Vec::<DataClass>::deserialize(d)?.into_iter().collect())
+    }
+}
+
 impl FromIterator<DataClass> for DataClassSet {
     fn from_iter<I: IntoIterator<Item = DataClass>>(iter: I) -> Self {
         let mut set = Self::new();

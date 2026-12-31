@@ -4,13 +4,14 @@ use std::io;
 
 use bytes::Bytes;
 use futures_core::stream::BoxStream;
+use serde::{Deserialize, Serialize};
 
 /// A streamed body: the same type as `wrapt_files_api::IngestBody`, so Meetings can hand one
 /// service's stream to the other without copying.
 pub type ByteStream = BoxStream<'static, io::Result<Bytes>>;
 
 /// What Drive says about a recording's file. It never carries the file's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DriveFileMeta {
     /// The size in bytes, when Drive says (a file without content has none).
     pub size: Option<u64>,
@@ -25,7 +26,8 @@ pub struct DriveFileMeta {
 }
 
 /// The answer to [`GoogleMeetRecordings::drive_file`](crate::domain::GoogleMeetRecordings::drive_file).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DriveFileRead {
     /// The file.
     Found(DriveFileMeta),

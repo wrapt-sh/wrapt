@@ -181,6 +181,7 @@ pub struct SkillEventV1 {
 }
 
 /// The skills service: members read, administrators write; agents and guests are refused.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait SkillsService: Send + Sync {
     /// Lists built-in and live library skills, by name. An administrator may add deleted ones.

@@ -119,19 +119,21 @@ async fn pause(State(plugin): Plugin) -> Json<Health> {
 }
 
 /// Work begins: the first moment at which the plugin needs its database.
-async fn resume(State(plugin): Plugin, Json(input): Json<Resume>) -> Response {
+async fn resume(State(plugin): Plugin, body: Bytes) -> Result<Response, Refused> {
+    let start: Resume = input(&body)?;
     let cx = Ctx::system("plugin.start", plugin.host.clock.clone());
     if let Err(error) = plugin.replies.prepare(&cx).await {
-        return no_database(&error);
+        return Ok(no_database(&error));
     }
-    take_settings(&plugin, input.settings);
-    Json(plugin.gate.set(input.mode, PAUSE_PATIENCE).await).into_response()
+    take_settings(&plugin, start.settings);
+    Ok(Json(plugin.gate.set(start.mode, PAUSE_PATIENCE).await).into_response())
 }
 
 /// A setting changed.
-async fn settings(State(plugin): Plugin, Json(values): Json<Vec<SettingValue>>) -> StatusCode {
+async fn settings(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refused> {
+    let values: Vec<SettingValue> = input(&body)?;
     take_settings(&plugin, values);
-    StatusCode::NO_CONTENT
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn take_settings(plugin: &Served, values: Vec<SettingValue>) {
@@ -208,7 +210,7 @@ impl IntoResponse for Refused {
 
 /// Reads the JSON body of an internal call.
 fn input<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Refused> {
-    serde_json::from_slice(body).map_err(|e| {
+    wrapt_core::wire::from_slice(body).map_err(|e| {
         Refused(
             StatusCode::UNPROCESSABLE_ENTITY,
             "malformed_request",
@@ -472,4 +474,21 @@ fn for_repeats(mut response: Response) -> Response {
             .insert(wire::SHOWN_ONCE, HeaderValue::from_static("true"));
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_that_only_a_newer_server_knows_is_left_out() {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Strict {
+            mode: Mode,
+        }
+        let read = input::<Strict>(br#"{"mode": "paused", "added_later": 1}"#);
+        assert!(matches!(read, Ok(Strict { mode: Mode::Paused })));
+        assert!(input::<Strict>(b"{}").is_err());
+    }
 }

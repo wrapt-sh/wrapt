@@ -2,18 +2,23 @@
 
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::error::{ErrorCode, HasErrorCode};
+use wrapt_core::wire::Code;
 
 /// A validation, authorization, availability or delivery failure.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EmailError {
     /// An input violated a field's rule. Neither member contains the input value.
     #[error("invalid {field}: {rule}")]
     Invalid {
         /// The invalid field's name.
-        field: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        field: Code,
         /// The rule it violated.
-        rule: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        rule: Code,
     },
     /// A key already belongs to different content or the other delivery mode.
     #[error("idempotency key reused")]
@@ -22,7 +27,8 @@ pub enum EmailError {
     #[error("transient delivery failure: {code}")]
     Transient {
         /// A stable delivery code from [`crate::codes`].
-        code: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        code: Code,
     },
     /// Another attempt holds the message's live lease; snooze before retrying.
     #[error("delivery in flight")]
@@ -34,7 +40,8 @@ pub enum EmailError {
     #[error("delivery rejected: {code}")]
     Rejected {
         /// A stable delivery code from [`crate::codes`].
-        code: &'static str,
+        #[serde(deserialize_with = "wrapt_core::wire::code")]
+        code: Code,
     },
     /// The actor cannot call the mail service directly.
     #[error("email forbidden")]
@@ -47,7 +54,7 @@ pub enum EmailError {
     Disabled,
     /// The named dependency is unavailable; the static name contains no error text.
     #[error("email dependency unavailable: {0}")]
-    Unavailable(&'static str),
+    Unavailable(#[serde(deserialize_with = "wrapt_core::wire::code")] Code),
 }
 
 impl HasErrorCode for EmailError {
