@@ -555,7 +555,7 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     }
     let id = &m.plugin.id;
     match m.plugin.tier {
-        Tier::Native => {}
+        Tier::Native | Tier::Process => {}
         Tier::Service
             if d.identifier_kinds.is_empty() && d.sections.is_empty() && d.sources.is_empty() => {}
         Tier::Service => {

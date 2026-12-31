@@ -10376,8 +10376,10 @@ name = "wrapt-plugin-sdk"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "hmac 0.12.1",
  "jsonschema",
+ "pg_query",
  "semver",
  "serde",
  "serde_json",
@@ -10385,6 +10387,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.1.8+spec-1.1.0",
+ "zip",
 ]
 
 [[package]]

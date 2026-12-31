@@ -67,6 +67,19 @@ pub struct MarketplaceMeta {
     pub keys: Vec<String>,
 }
 
+/// One archive of a process plugin's version: the package for one platform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArchiveEntry {
+    /// One of [`PLATFORMS`](crate::process::PLATFORMS).
+    pub platform: String,
+    /// Where it is downloaded from: an `https` URL, or a `file` URL where local sources are
+    /// allowed.
+    pub url: String,
+    /// SHA-256 of the archive: 64 lower-case hex.
+    pub sha256: String,
+}
+
 /// One version of a plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -78,8 +91,14 @@ pub struct VersionEntry {
     pub tag: Option<String>,
     /// The immutable pin: 40 lower-case hex.
     pub commit: String,
-    /// SHA-256 of the `git archive` of the commit and subdir: 64 lower-case hex.
+    /// SHA-256 of the `git archive` of the commit and subdir: 64 lower-case hex. Empty for a
+    /// process plugin, whose `archives` carry their own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
+    /// The packages of a process plugin, one per platform. `commit` then says which source they
+    /// were built from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub archives: Vec<ArchiveEntry>,
     /// Compatibility, the manifest's shape.
     pub compat: Compat,
     /// A yanked version stays installed but cannot be newly chosen.
@@ -128,6 +147,22 @@ pub struct Marketplace {
     pub marketplace: MarketplaceMeta,
     /// The plugins.
     pub plugins: Vec<PluginEntry>,
+}
+
+impl VersionEntry {
+    /// The archive for `platform`.
+    ///
+    /// # Errors
+    /// [`Refusal::PlatformUnsupported`] when the version has none for it.
+    pub fn archive(&self, platform: Option<&str>) -> Result<&ArchiveEntry, Refusal> {
+        self.archives
+            .iter()
+            .find(|a| Some(a.platform.as_str()) == platform)
+            .ok_or_else(|| Refusal::PlatformUnsupported {
+                version: self.version.to_string(),
+                platform: platform.unwrap_or("this platform").to_owned(),
+            })
+    }
 }
 
 impl Marketplace {
@@ -302,10 +337,17 @@ fn validate(m: &Marketplace) -> Result<(), Refusal> {
                     "must be 40 lower-case hex digits",
                 ));
             }
-            if !valid_hex(&v.sha256, 64) {
+            if p.tier == Tier::Process {
+                validate_archives(v, &vat)?;
+            } else if !valid_hex(&v.sha256, 64) {
                 return Err(Refusal::invalid(
                     vat("sha256"),
                     "must be 64 lower-case hex digits",
+                ));
+            } else if !v.archives.is_empty() {
+                return Err(Refusal::invalid(
+                    vat("archives"),
+                    "only a plugin of tier process has archives",
                 ));
             }
             let api = &v.compat.plugin_api;
@@ -315,6 +357,47 @@ fn validate(m: &Marketplace) -> Result<(), Refusal> {
                     "use the SDK major, a whole number",
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn validate_archives(v: &VersionEntry, at: &dyn Fn(&str) -> String) -> Result<(), Refusal> {
+    if !v.sha256.is_empty() {
+        return Err(Refusal::invalid(
+            at("sha256"),
+            "a plugin of tier process has a hash per archive",
+        ));
+    }
+    if v.archives.is_empty() {
+        return Err(Refusal::invalid(
+            at("archives"),
+            "a plugin of tier process needs an archive per platform",
+        ));
+    }
+    let mut platforms = BTreeSet::new();
+    for (k, a) in v.archives.iter().enumerate() {
+        let field = |name: &str| at(&format!("archives/{k}/{name}"));
+        if !crate::process::PLATFORMS.contains(&a.platform.as_str()) {
+            return Err(Refusal::invalid(
+                field("platform"),
+                format!("use one of {}", crate::process::PLATFORMS.join(", ")),
+            ));
+        }
+        if !platforms.insert(&a.platform) {
+            return Err(Refusal::invalid(
+                field("platform"),
+                format!("{} has two archives", a.platform),
+            ));
+        }
+        if !a.url.starts_with("https://") && !a.url.starts_with("file:///") {
+            return Err(Refusal::invalid(field("url"), "use an https URL"));
+        }
+        if !valid_hex(&a.sha256, 64) {
+            return Err(Refusal::invalid(
+                field("sha256"),
+                "must be 64 lower-case hex digits",
+            ));
         }
     }
     Ok(())

@@ -96,6 +96,28 @@ pub enum Refusal {
     /// No version is compatible with this core and plugin API.
     #[error("no compatible version: {0}")]
     VersionIncompatible(String),
+    /// The version has no archive for the platform this server runs on.
+    #[error("version {version} has no package for {platform}")]
+    PlatformUnsupported {
+        /// The version.
+        version: String,
+        /// The server's platform.
+        platform: String,
+    },
+    /// The package is not what a package must be.
+    #[error("invalid package: {0}")]
+    PackageInvalid(String),
+    /// The program speaks another version of the contract than this Wrapt.
+    #[error("the plugin speaks protocol {plugin}, this Wrapt speaks {wrapt}")]
+    ProtocolUnsupported {
+        /// What the manifest says.
+        plugin: u32,
+        /// What this Wrapt speaks.
+        wrapt: u32,
+    },
+    /// A public path of the plugin is taken by Wrapt or by another plugin.
+    #[error("the path {0:?} is taken")]
+    PathTaken(String),
     /// A recorded version was republished with other bytes.
     #[error("version {0} was republished with different bytes")]
     VersionRepublished(String),
@@ -200,6 +222,10 @@ impl Refusal {
             Refusal::VersionNotFound(_) => "version_not_found",
             Refusal::VersionYanked(_) => "version_yanked",
             Refusal::VersionIncompatible(_) => "version_incompatible",
+            Refusal::PlatformUnsupported { .. } => "platform_unsupported",
+            Refusal::PackageInvalid(_) => "package_invalid",
+            Refusal::ProtocolUnsupported { .. } => "protocol_unsupported",
+            Refusal::PathTaken(_) => "path_taken",
             Refusal::VersionRepublished(_) => "version_republished",
             Refusal::PluginDependencyMissing(_) => "plugin_dependency_missing",
             Refusal::PluginDependencyIncompatible(_) => "plugin_dependency_incompatible",

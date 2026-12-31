@@ -46,7 +46,8 @@
           "enum": [
             "native",
             "service",
-            "content"
+            "content",
+            "process"
           ]
         },
         "license": {
@@ -233,6 +234,9 @@
         },
         "directory": {
           "$ref": "#/$defs/providesDirectory"
+        },
+        "contracts": {
+          "$ref": "#/$defs/contracts"
         }
       }
     },
@@ -329,6 +333,70 @@
       "required": [
         "endpoint"
       ]
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tier process: a program that Wrapt installs, starts and updates.",
+      "required": [
+        "program",
+        "protocol"
+      ],
+      "properties": {
+        "program": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]*$",
+          "description": "A file name in the package's bin/."
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The major version of the contract the program speaks."
+        },
+        "paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^/api/v1/[a-z0-9][a-z0-9-]*$"
+          },
+          "description": "The public paths the plugin owns, each with everything under it."
+        }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tier process: the plugin's own schema.",
+      "required": [
+        "oldest_program"
+      ],
+      "properties": {
+        "oldest_program": {
+          "type": "string",
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+          "description": "The oldest version of the plugin that can run on the schema of this version."
+        },
+        "key_prefixes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{1,4}$"
+          }
+        }
+      }
+    },
+    "uses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contracts": {
+          "$ref": "#/$defs/contracts"
+        }
+      }
     },
     "runner": {
       "type": "object",
@@ -435,14 +503,27 @@
           "type": "array",
           "items": {
             "oneOf": [
-              { "type": "string", "minLength": 1 },
+              {
+                "type": "string",
+                "minLength": 1
+              },
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name"],
+                "required": [
+                  "name"
+                ],
                 "properties": {
-                  "name": { "type": "string", "minLength": 1 },
-                  "access": { "enum": ["read", "write"] }
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "access": {
+                    "enum": [
+                      "read",
+                      "write"
+                    ]
+                  }
                 }
               }
             ]
@@ -710,6 +791,98 @@
               "tier"
             ]
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "plugin": {
+            "properties": {
+              "tier": {
+                "const": "process"
+              }
+            },
+            "required": [
+              "tier"
+            ]
+          }
+        },
+        "required": [
+          "plugin"
+        ]
+      },
+      "then": {
+        "required": [
+          "process",
+          "database"
+        ],
+        "properties": {
+          "plugin": {
+            "properties": {
+              "id": {
+                "maxLength": 46,
+                "pattern": "^[a-z]"
+              },
+              "kind": {
+                "enum": [
+                  "module",
+                  "connector",
+                  "provider"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "process"
+              ]
+            },
+            {
+              "required": [
+                "database"
+              ]
+            },
+            {
+              "required": [
+                "uses"
+              ],
+              "properties": {
+                "uses": {
+                  "required": [
+                    "contracts"
+                  ],
+                  "properties": {
+                    "contracts": {
+                      "minProperties": 1
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "required": [
+                "provides"
+              ],
+              "properties": {
+                "provides": {
+                  "required": [
+                    "contracts"
+                  ],
+                  "properties": {
+                    "contracts": {
+                      "minProperties": 1
+                    }
+                  }
+                }
+              }
+            }
+          ]
         }
       }
     }
@@ -1362,6 +1535,17 @@
           "type": "string",
           "pattern": "^[^/\\s]+(/[^/\\s]+)*$"
         }
+      }
+    },
+    "contracts": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 4294967295
       }
     }
   }

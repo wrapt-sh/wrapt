@@ -10,6 +10,7 @@ use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
 use crate::directory::{DirectoryRule, ProvidesDirectory};
+use crate::process::{Database, Process, ProcessRule};
 
 /// The file name of a manifest in a plugin repository.
 pub const FILE_NAME: &str = "wrapt-plugin.json";
@@ -169,6 +170,14 @@ pub enum ManifestError {
     /// A `permissions.data_collections` entry that is invalid or repeated.
     #[error("invalid permissions.data_collections entry: {0}")]
     BadDataCollection(String),
+    /// The manifest of a process plugin breaks one of the tier's rules.
+    #[error("invalid {pointer}: {rule}")]
+    Process {
+        /// JSON pointer of the value.
+        pointer: String,
+        /// The rule.
+        rule: ProcessRule,
+    },
     /// `kind = harness` on a tier other than content.
     #[error("a plugin of kind harness must have tier content, not {0}")]
     HarnessKindTier(Tier),
@@ -261,6 +270,8 @@ pub enum Tier {
     Service,
     /// Data only.
     Content,
+    /// A program that Wrapt installs, starts and updates on the server itself.
+    Process,
 }
 
 impl std::fmt::Display for Tier {
@@ -269,6 +280,7 @@ impl std::fmt::Display for Tier {
             Tier::Native => "native",
             Tier::Service => "service",
             Tier::Content => "content",
+            Tier::Process => "process",
         })
     }
 }
@@ -376,6 +388,26 @@ pub struct Provides {
     /// What the plugin adds to people, organizations and accounts.
     #[serde(default, skip_serializing_if = "ProvidesDirectory::is_empty")]
     pub directory: ProvidesDirectory,
+    /// Contracts between plugins this plugin answers, by name and major version (tier process).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contracts: BTreeMap<String, u32>,
+}
+
+/// The `uses` table.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Uses {
+    /// Contracts of other plugins this plugin calls, by name and major version (tier process).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contracts: BTreeMap<String, u32>,
+}
+
+impl Uses {
+    /// True when the plugin calls no contract.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.contracts.is_empty()
+    }
 }
 
 /// The `native` table (tier native only).
@@ -929,6 +961,15 @@ pub struct Manifest {
     /// The `service` table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<Service>,
+    /// The `process` table (tier process only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<Process>,
+    /// The `database` table (tier process only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Database>,
+    /// The `uses` table (tier process only).
+    #[serde(default, skip_serializing_if = "Uses::is_empty")]
+    pub uses: Uses,
     /// The `runner` table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner: Option<Runner>,
@@ -998,7 +1039,7 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn valid_key_prefix(p: &str) -> bool {
+pub(crate) fn valid_key_prefix(p: &str) -> bool {
     (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_uppercase())
 }
 
@@ -1049,6 +1090,7 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
             tier: p.tier,
         });
     }
+    crate::process::validate(m)?;
     if let Some(runner) = &m.runner {
         validate_runner(runner, p.kind, p.tier)?;
     }
