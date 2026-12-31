@@ -474,19 +474,19 @@ fn micros_of(rows: &[(String, i64)], name: &str) -> i64 {
     rows.iter().find(|(n, _)| n == name).unwrap().1
 }
 
-/// How many captured statements are heartbeat `UPDATE`s of `jobs.singleton`.
+/// How many captured statements are heartbeats of `jobs.singleton`.
 fn heartbeats(statements: &[String]) -> usize {
     statements
         .iter()
-        .filter(|s| s.trim_start().starts_with("UPDATE jobs.singleton"))
+        .filter(|s| s.contains("singleton_heartbeat("))
         .count()
 }
 
-/// How many captured statements are acquire `INSERT`s into `jobs.singleton`.
+/// How many captured statements acquire rows of `jobs.singleton`.
 fn acquires(statements: &[String]) -> usize {
     statements
         .iter()
-        .filter(|s| s.contains("INSERT INTO jobs.singleton"))
+        .filter(|s| s.contains("singleton_acquire("))
         .count()
 }
 
@@ -897,12 +897,12 @@ async fn a_stale_token_does_not_unregister_a_newer_lease_of_the_same_name() {
     assert_eq!(test_rows(&test).await, vec![("a".to_owned(), 2)]);
 }
 
-/// How many heartbeat `UPDATE`s of `jobs.singleton` are active in the database, and how many of
+/// How many heartbeats of `jobs.singleton` are active in the database, and how many of
 /// them wait for a lock.
 async fn active_heartbeats(test: &TestDb, waiting_only: bool) -> i64 {
     sqlx::query_scalar(
         "SELECT count(*) FROM pg_stat_activity \
-         WHERE query LIKE 'UPDATE jobs.singleton%' AND state = 'active' \
+         WHERE query LIKE '%singleton_heartbeat(%' AND state = 'active' \
            AND pid <> pg_backend_pid() AND ($1 = false OR wait_event_type = 'Lock')",
     )
     .bind(waiting_only)

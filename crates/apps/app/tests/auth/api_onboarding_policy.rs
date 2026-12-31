@@ -107,6 +107,7 @@ async fn invited_member_is_gated(api: &Api, email: &str, sub: &str) -> bool {
     invite_member(api, email, sub).await.0
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_fresh_instance_has_every_step_optional_and_an_invited_member_is_created_onboarded() {
     let api = Api::new(&[]).await;
@@ -148,6 +149,7 @@ async fn a_fresh_instance_has_every_step_optional_and_an_invited_member_is_creat
     assert_eq!(res.status(), 200);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn with_google_required_the_same_invite_is_created_pending() {
     let api = Api::new(&[]).await;
@@ -155,6 +157,7 @@ async fn with_google_required_the_same_invite_is_created_pending() {
     assert!(invited_member_is_gated(&api, "ada@wrapt.example", "sub-ada").await);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_required_step_of_an_enabled_module_gates_a_new_member() {
     let api = Api::new(&[]).await;
@@ -162,6 +165,7 @@ async fn a_required_step_of_an_enabled_module_gates_a_new_member() {
     assert!(invited_member_is_gated(&api, "ada@wrapt.example", "sub-ada").await);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_backfill_requires_google_only_when_people_exist_and_only_once() {
     // People exist (Maya and Tom): the first call writes the company defaults.
@@ -244,6 +248,7 @@ async fn two_concurrent_backfills_write_the_defaults_once() {
     assert_eq!(markers, 1);
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn the_admin_list_shows_the_registry_and_a_patch_changes_one_policy_with_one_audit_row() {
     let api = keyed().await;
@@ -407,6 +412,7 @@ async fn a_stale_session_and_a_token_cannot_write_the_policy() {
     assert!(audit_rows(&api).await.is_empty());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_required_granola_blocks_until_ticked_and_a_disabled_meetings_hides_it() {
     let api = Api::new(&[]).await;
@@ -435,6 +441,7 @@ async fn a_required_granola_blocks_until_ticked_and_a_disabled_meetings_hides_it
         .await;
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_unconfigured_provider_stays_unavailable_when_required() {
     // No integrations key: Google is not configured.
@@ -469,6 +476,7 @@ async fn a_failed_backfill_surfaces_an_error_and_writes_nothing() {
     assert!(policy_rows(&api).await.is_empty());
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn two_concurrent_first_writes_leave_the_audit_consistent_with_the_stored_policy() {
     let api = keyed().await;

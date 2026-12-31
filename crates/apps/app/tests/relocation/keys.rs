@@ -11,6 +11,7 @@ use wrapt_threads::seats::{AesSeatSecrets, SeatSecrets};
 use wrapt_threads_api::CredentialType;
 
 use crate::fx::World;
+use crate::support::build::{in_this_build, of_this_build};
 
 fn store<'a>(report: &'a KeysReport, name: &str) -> &'a wrapt_app::relocation::keys::StoreReport {
     report
@@ -39,7 +40,7 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
     let names: Vec<&str> = REGISTRY.iter().map(|k| k.name).collect();
     assert_eq!(
         names,
-        [
+        of_this_build(&[
             "privacy_pepper",
             "provider_secret_key",
             "revenue_archive_key",
@@ -49,7 +50,7 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
             "ticket_signing_key",
             "console_ssh_ca_key",
             "analytics_email_pepper",
-        ]
+        ])
     );
     let stores = |name: &str| -> Vec<&str> {
         REGISTRY
@@ -66,7 +67,9 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
         stores("provider_secret_key"),
         ["identity.auth_provider_secret"]
     );
-    assert_eq!(stores("revenue_archive_key"), ["revenue.pii_key"]);
+    if cfg!(feature = "bundled-plugins") {
+        assert_eq!(stores("revenue_archive_key"), ["revenue.pii_key"]);
+    }
     assert_eq!(
         stores("integrations_master_key"),
         [
@@ -82,7 +85,10 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
         "ticket_signing_key",
         "console_ssh_ca_key",
         "analytics_email_pepper",
-    ] {
+    ]
+    .into_iter()
+    .filter(|name| in_this_build(name))
+    {
         assert!(stores(none).is_empty(), "{none}");
     }
     // Every key has its setting named for the docs and a setter for the overlay.
@@ -91,7 +97,14 @@ fn the_registry_lists_every_key_of_the_plan_with_its_stores() {
 
 #[tokio::test]
 async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys() {
-    let w = World::new().await;
+    let w = World::with(&[
+        ("WRAPT__THREADS__SEAT_KEY", &crate::mv::seat_key(7)),
+        (
+            "WRAPT__IDENTITY__PROVIDER_SECRET_KEY",
+            &crate::mv::seat_key(8),
+        ),
+    ])
+    .await;
     let report = w.t.app.platform.key_report().await.unwrap();
     assert!(report.passes(), "{:?}", report.failures());
     assert!(
@@ -102,21 +115,17 @@ async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys(
             .all(|s| !s.has_rows)
     );
     // Check values are 32 hex characters, differ per key, and never equal the key.
-    let analytics = report
-        .keys
-        .iter()
-        .find(|k| k.name == "analytics_email_pepper")
-        .unwrap();
-    assert!(analytics.configured);
-    let check = analytics.check.clone().unwrap();
+    let [one, other] = if cfg!(feature = "bundled-plugins") {
+        ["analytics_email_pepper", "revenue_archive_key"]
+    } else {
+        ["threads_seat_key", "provider_secret_key"]
+    }
+    .map(|name| report.keys.iter().find(|k| k.name == name).unwrap());
+    assert!(one.configured && other.configured);
+    let check = one.check.clone().unwrap();
     assert_eq!(check.len(), 32);
     assert!(!check.contains("development-email-pepper"));
-    let revenue = report
-        .keys
-        .iter()
-        .find(|k| k.name == "revenue_archive_key")
-        .unwrap();
-    assert_ne!(revenue.check, analytics.check);
+    assert_ne!(other.check, one.check);
     // A key that is not configured has no check value and is said not to be configured.
     let ca = report
         .keys
@@ -127,15 +136,18 @@ async fn an_instance_with_empty_stores_passes_and_reports_check_values_not_keys(
     // The manifest entries carry the same.
     let keys = report.manifest_keys();
     assert_eq!(keys.len(), REGISTRY.len());
-    assert!(
-        keys.iter()
-            .any(|k| k.name == "analytics_email_pepper" && k.check == check)
-    );
+    assert!(keys.iter().any(|k| k.name == one.name && k.check == check));
     assert!(
         keys.iter()
             .any(|k| k.name == "console_ssh_ca_key" && !k.configured && k.check.is_empty())
     );
-    assert_eq!(report.manifest_stores().len(), 7);
+    // One of the stores is of the Revenue plugin.
+    let stores = if cfg!(feature = "bundled-plugins") {
+        7
+    } else {
+        6
+    };
+    assert_eq!(report.manifest_stores().len(), stores);
 }
 
 #[tokio::test]

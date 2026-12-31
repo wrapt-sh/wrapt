@@ -27,6 +27,7 @@ fn is_grant_notice(frame: &Value) -> bool {
     frame["t"] == "notify" && frame["sub"] == "u" && frame["kind"] == "identity.grant.changed"
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn an_activity_entry_for_a_task_notifies_its_activity_topic() {
     let listen = free_addr();

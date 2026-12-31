@@ -14,14 +14,14 @@ use axum::http::{Request, StatusCode};
 use serde_json::{Value, json};
 use wrapt_jobs::JobDraft;
 
-use crate::mv::{pg_bin, task};
+use crate::mv::{ROWS, pg_bin, row, row_body};
 use crate::proof::{Tool, differing, digest, tools};
 use crate::rig::Rig;
 use crate::support::{WIDGETS, body_json, send};
 
-/// What the source has before the move: a task and a mail waiting in the queue.
+/// What the source has before the move: a row and a mail waiting in the queue.
 async fn seed(rig: &Rig) -> BTreeMap<String, String> {
-    task(&rig.w, "Written before the move").await;
+    row(&rig.w, "Written before the move").await;
     wrapt_app::send_test_email(&rig.w.t.app, "ada@recipient.example")
         .await
         .unwrap();
@@ -95,9 +95,7 @@ async fn assert_source_intact_and_open(rig: &Rig, before: &BTreeMap<String, Stri
         1,
         "{what}: the send held during the freeze goes out after Cancel"
     );
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "after the cancel"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("after the cancel"))).await;
     assert_eq!(status, StatusCode::CREATED, "{what}: {body}");
 }
 
@@ -114,9 +112,7 @@ async fn retry_and_cancel_are_offered(rig: &Rig, step: &str, what: &str) -> Valu
     );
     assert_eq!(view["mode"], "moving", "{what}: the source stays frozen");
     // Writes are refused while it is.
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "during the freeze"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("during the freeze"))).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{what}: {body}");
     target_serves_nothing(rig).await;
 
@@ -225,9 +221,7 @@ async fn a_restart_of_either_side_while_ready_keeps_the_move_ready_and_cancel_op
     assert_eq!(rig.dst.mode().await, "receiving");
     target_serves_nothing(&rig).await;
     assert_eq!(rig.state().await, "ready");
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "during the freeze"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("during the freeze"))).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
 
     let (status, body) = rig.post("/api/v1/admin/move:cancel", None).await;
@@ -292,9 +286,7 @@ async fn cancel_during_the_freeze_drops_it_and_undoes_it_exactly() {
     wrapt_app::send_test_email(&rig.w.t.app, "ada@recipient.example")
         .await
         .unwrap();
-    let (status, _) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "during the freeze"})))
-        .await;
+    let (status, _) = rig.post(ROWS, Some(row_body("during the freeze"))).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 
     let (status, body) = rig.post("/api/v1/admin/move:cancel", None).await;
@@ -325,9 +317,7 @@ async fn cancel_during_the_freeze_drops_it_and_undoes_it_exactly() {
     // The held send went out, writes are accepted.
     rig.w.drain().await;
     assert_eq!(rig.w.capture.count(), 1);
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "after the cancel"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("after the cancel"))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(rig.dst.receive().await.0, "released");
 }
@@ -342,7 +332,7 @@ async fn an_upload_resumes_after_the_target_restarts_without_a_duplicate_or_a_ga
     })
     .await;
     // A few parts: some objects of a size that makes the bundle more than two parts of 256 KiB.
-    task(&rig.w, "Written before the move").await;
+    row(&rig.w, "Written before the move").await;
     for i in 0..3 {
         rig.w
             .t

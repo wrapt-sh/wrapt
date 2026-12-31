@@ -123,7 +123,7 @@ impl Running {
 fn probes(statements: &[String]) -> usize {
     statements
         .iter()
-        .filter(|s| s.contains("jobs.queue q"))
+        .filter(|s| s.contains("job_next_due("))
         .count()
 }
 

@@ -15,16 +15,15 @@
 //! 5. move user mentions and aliases, add the loser's key as an alias, repoint the entities that
 //!    were merged into the loser, and turn the loser into a `merged` tombstone.
 
-use sqlx::{query, query_as, query_scalar};
+use serde::Deserialize;
+use sqlx::types::Json;
+use sqlx::{query_as, query_scalar};
 use uuid::Uuid;
-use wrapt_core::Timestamp;
 use wrapt_core::refs::HumanKey;
 use wrapt_db::Tx;
 
-use crate::entity::{EntityRow, Lock, lock_entities_after_mention_sources, lock_entity};
-use crate::{
-    EntityState, Graph, GraphError, GraphEvent, MergeTrail, TrailLink, TrailMention, TrailRepointed,
-};
+use crate::entity::{IN_USE, Lock};
+use crate::{EntityState, Graph, GraphError, GraphEvent, MergeTrail};
 
 /// Why an alias exists. `merged` is written by [`Graph::merge`] only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -64,28 +63,16 @@ pub struct MergeRecorded {
     pub trail: crate::MergeTrail,
 }
 
-fn is_gone(s: EntityState) -> bool {
-    matches!(s, EntityState::Erased | EntityState::Purged)
+/// What `entity_merge` returns.
+#[derive(Deserialize)]
+struct Merged {
+    #[serde(flatten)]
+    trail: MergeTrail,
+    /// How many of the removed links came from the loser's own columns and texts.
+    derived: u64,
 }
 
 impl Graph {
-    async fn emit_deleted(&self, tx: &mut Tx, links: &[TrailLink]) -> Result<(), GraphError> {
-        for l in links {
-            self.emit(
-                tx,
-                GraphEvent::LinkDeleted {
-                    link_id: l.id,
-                    from: l.from_id,
-                    to: l.to_id,
-                    kind: l.kind.clone(),
-                    source: l.source.clone(),
-                },
-            )
-            .await?;
-        }
-        Ok(())
-    }
-
     /// Merges `loser` into `winner`: both owned by the transaction's module, of one entity type,
     /// the winner active or archived, the loser active, archived or deleted and without child
     /// entities. Links, user mentions and aliases move to the winner, the loser's outgoing
@@ -128,189 +115,62 @@ impl Graph {
                 "an entity cannot merge into itself".into(),
             ));
         }
-        let rows = lock_entities_after_mention_sources(tx, &[loser, winner], &[loser]).await?;
-        let find = |id: Uuid| -> Result<&EntityRow, GraphError> {
-            rows.iter().find(|r| r.id == id).ok_or(GraphError::NotFound)
-        };
-        let (l, w) = (find(loser)?, find(winner)?);
-        self.require_row_owner(tx, l)?;
-        self.require_row_owner(tx, w)?;
-        if !w.state.is_live() {
-            return Err(GraphError::InvalidState(format!(
-                "winner {winner} is {}",
-                w.state.as_str()
-            )));
-        }
-        if !matches!(
-            l.state,
-            EntityState::Active | EntityState::Archived | EntityState::Deleted
-        ) {
-            return Err(GraphError::InvalidState(format!(
-                "loser {loser} is {}",
-                l.state.as_str()
-            )));
-        }
-        if l.entity_type != w.entity_type {
+        self.hold(tx, &[loser, winner], &[loser]).await?;
+        self.lock_own(tx, &[loser, winner], Lock::None, &IN_USE, "")
+            .await?;
+        self.lock_own(
+            tx,
+            &[winner],
+            Lock::None,
+            &[EntityState::Active, EntityState::Archived],
+            " and cannot win a merge",
+        )
+        .await?;
+        let types: Vec<(String, bool)> = query_as(
+            "SELECT e.entity_type, EXISTS (SELECT 1 FROM wrapt_api_v1.my_entity c \
+             WHERE c.parent_id = e.id AND e.id = $1) \
+             FROM wrapt_api_v1.source_resolve(ARRAY[$1, $2], 'none') e",
+        )
+        .bind(loser)
+        .bind(winner)
+        .fetch_all(&mut **tx)
+        .await?;
+        if types.iter().any(|t| t.0 != types[0].0) {
             return Err(GraphError::Invalid(format!(
                 "entities {loser} and {winner} have different entity types"
             )));
         }
-        let has_children = query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM graph.entity WHERE parent_id = $1) AS "has!""#,
-            loser
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-        if has_children {
+        if types.iter().any(|t| t.1) {
             return Err(GraphError::MergeHasChildren(loser));
         }
-        let loser_key = match (&l.prefix, l.number) {
-            (Some(p), Some(n)) => Some(format!("{p}-{n}")),
-            _ => None,
-        };
-
-        let mut trail = MergeTrail {
-            loser_state: l.state.as_str().to_owned(),
-            loser_title: l.title.clone(),
-            loser_chip_state: l.chip_state.clone(),
-            merged_alias: loser_key.clone(),
-            ..MergeTrail::default()
-        };
-
-        // 2. the loser's derived links mirror its own columns and text: deleted, not repointed
-        let derived: Vec<TrailLink> = query_as(
-            "DELETE FROM graph.link WHERE from_id = $1 \
-             AND (source LIKE 'fk:%' OR source LIKE 'mention:%') \
-             RETURNING id, from_id, to_id, kind, source, anchor, anchor_key, created_by, created_via, created_at",
-        )
-        .bind(loser)
-        .fetch_all(&mut **tx)
-        .await?;
-        let deleted = derived.len() as u64;
-        self.emit_deleted(tx, &derived).await?;
-        trail.removed_links.extend(derived);
-
-        // 3. links that would become self-links or duplicates are dropped
-        let dropped_rows: Vec<TrailLink> = query_as(
-            "WITH moved AS ( \
-               SELECT l.id, l.kind, l.source, l.anchor_key, k.\"symmetric\" AS sym, \
-                      CASE WHEN l.from_id = $1 THEN $2 ELSE l.from_id END AS f, \
-                      CASE WHEN l.to_id = $1 THEN $2 ELSE l.to_id END AS t \
-               FROM graph.link l JOIN graph.link_kind k ON k.kind = l.kind \
-               WHERE l.from_id = $1 OR l.to_id = $1 \
-             ), oriented AS ( \
-               SELECT id, kind, source, anchor_key, \
-                      CASE WHEN sym AND f > t THEN t ELSE f END AS nf, \
-                      CASE WHEN sym AND f > t THEN f ELSE t END AS nt \
-               FROM moved \
-             ) \
-             DELETE FROM graph.link WHERE id IN ( \
-               SELECT o.id FROM oriented o WHERE o.nf = o.nt OR EXISTS ( \
-                 SELECT 1 FROM graph.link x WHERE x.from_id = o.nf AND x.to_id = o.nt \
-                 AND x.kind = o.kind AND x.source = o.source AND x.anchor_key = o.anchor_key \
-                 AND x.id <> o.id)) \
-             RETURNING id, from_id, to_id, kind, source, anchor, anchor_key, created_by, created_via, created_at",
-        )
-        .bind(loser)
-        .bind(winner)
-        .fetch_all(&mut **tx)
-        .await?;
-        let dropped = dropped_rows.len() as u64;
-        self.emit_deleted(tx, &dropped_rows).await?;
-        trail.removed_links.extend(dropped_rows);
-
-        // 4. repoint what is left, keeping ids; symmetric kinds are re-ordered
-        // `o` is read from the snapshot before the update, so it holds the ends before the merge
-        let moved_rows: Vec<TrailRepointed> = query_as(
-            "WITH moved AS ( \
-               SELECT l.id, k.\"symmetric\" AS sym, \
-                      CASE WHEN l.from_id = $1 THEN $2 ELSE l.from_id END AS f, \
-                      CASE WHEN l.to_id = $1 THEN $2 ELSE l.to_id END AS t \
-               FROM graph.link l JOIN graph.link_kind k ON k.kind = l.kind \
-               WHERE l.from_id = $1 OR l.to_id = $1 \
-             ) \
-             UPDATE graph.link l SET \
-               from_id = CASE WHEN m.sym AND m.f > m.t THEN m.t ELSE m.f END, \
-               to_id = CASE WHEN m.sym AND m.f > m.t THEN m.f ELSE m.t END \
-             FROM moved m, graph.link o WHERE l.id = m.id AND o.id = l.id \
-             RETURNING l.id, o.from_id AS from_before, o.to_id AS to_before, \
-                       l.from_id AS from_after, l.to_id AS to_after",
-        )
-        .bind(loser)
-        .bind(winner)
-        .fetch_all(&mut **tx)
-        .await?;
-        let moved = moved_rows.len() as u64;
-        trail.repointed = moved_rows;
-
-        // 5. user mentions, aliases, earlier merges, the loser itself
-        let mentions: Vec<(Uuid, String, Timestamp)> = query_as(
-            "DELETE FROM graph.user_mention WHERE entity_id = $1 \
-             RETURNING user_id, field, created_at",
-        )
-        .bind(loser)
-        .fetch_all(&mut **tx)
-        .await?;
-        for (user_id, field, created_at) in mentions {
-            let copied = query(
-                "INSERT INTO graph.user_mention (entity_id, user_id, field, created_at) \
-                 VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-            )
+        let merged: Json<Merged> = query_scalar("SELECT wrapt_api_v1.entity_merge($1, $2, $3)")
+            .bind(loser)
             .bind(winner)
-            .bind(user_id)
-            .bind(&field)
-            .bind(created_at)
-            .execute(&mut **tx)
-            .await?
-            .rows_affected()
-                == 1;
-            trail.user_mentions.push(TrailMention {
-                user_id,
-                field,
-                created_at,
-                copied,
-            });
-        }
-        trail.moved_aliases = query_scalar(
-            "UPDATE graph.alias SET entity_id = $2 WHERE entity_id = $1 RETURNING alias",
-        )
-        .bind(loser)
-        .bind(winner)
-        .fetch_all(&mut **tx)
-        .await?;
-        if let Some(alias) = &loser_key {
-            query!(
-                "INSERT INTO graph.alias (alias, entity_id, reason) VALUES ($1, $2, 'merged')",
-                alias,
-                winner
+            .bind(self.origin_if_told(tx)?)
+            .fetch_one(&mut **tx)
+            .await?;
+        let Merged { trail, derived } = merged.0;
+        for l in &trail.removed_links {
+            self.emit(
+                tx,
+                GraphEvent::LinkDeleted {
+                    link_id: l.id,
+                    from: l.from_id,
+                    to: l.to_id,
+                    kind: l.kind.clone(),
+                    source: l.source.clone(),
+                },
             )
-            .execute(&mut **tx)
             .await?;
         }
-        trail.redirected = query_scalar(
-            "UPDATE graph.entity SET merged_into = $2, updated_at = now() \
-             WHERE merged_into = $1 RETURNING id",
-        )
-        .bind(loser)
-        .bind(winner)
-        .fetch_all(&mut **tx)
-        .await?;
-        query!(
-            "UPDATE graph.entity SET state = 'merged', merged_into = $2, title = '', \
-             chip_state = NULL, updated_at = now() WHERE id = $1",
-            loser,
-            winner
-        )
-        .execute(&mut **tx)
-        .await?;
         self.emit(tx, GraphEvent::EntityMerged { loser, winner })
             .await?;
         let outcome = MergeOutcome {
-            moved,
-            dropped,
-            deleted,
+            moved: trail.repointed.len() as u64,
+            dropped: trail.removed_links.len() as u64 - derived,
+            deleted: derived,
         };
-        tracing::debug!(moved, dropped, deleted, "entities merged");
+        tracing::debug!(?outcome, "entities merged");
         Ok(MergeRecorded { outcome, trail })
     }
 
@@ -336,28 +196,21 @@ impl Graph {
                 alias.prefix()
             )));
         }
-        let row = lock_entity(tx, entity, Lock::Update)
-            .await?
-            .ok_or(GraphError::NotFound)?;
-        self.require_row_owner(tx, &row)?;
-        if is_gone(row.state) || row.state == EntityState::Merged {
-            return Err(GraphError::InvalidState(format!(
-                "entity {entity} is {} and takes no aliases",
-                row.state.as_str()
-            )));
-        }
-        let text = alias.to_string();
-        let reason = reason.as_str();
-        let created = query_scalar!(
-            "INSERT INTO graph.alias (alias, entity_id, reason) VALUES ($1, $2, $3) \
-             ON CONFLICT DO NOTHING RETURNING alias",
-            text,
-            entity,
-            reason
+        self.lock_own(
+            tx,
+            &[entity],
+            Lock::Update,
+            &IN_USE,
+            " and takes no aliases",
         )
-        .fetch_optional(&mut **tx)
         .await?;
-        if created.is_none() {
+        let AliasReason::Imported = reason;
+        let created: bool = query_scalar("SELECT wrapt_api_v1.alias_add($1, $2)")
+            .bind(alias.to_string())
+            .bind(entity)
+            .fetch_one(&mut **tx)
+            .await?;
+        if !created {
             return Err(GraphError::Conflict(format!(
                 "alias {alias} already exists"
             )));

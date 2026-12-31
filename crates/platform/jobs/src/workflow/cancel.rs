@@ -1,11 +1,12 @@
 //! Workflow cancellation (SV9 D7).
 
+use serde_json::{Value, json};
 use wrapt_core::Ctx;
 use wrapt_core::time::Timestamp;
 use wrapt_db::{Db, RetryPolicy, Tx, retry_tx};
 
 use super::transition::{
-    ResolvedJob, Run, apply, cancel_jobs, fence, insert_step_job, lock_run, record,
+    ResolvedJob, Run, apply, cancel_jobs, change, fence, insert_step_job, lock_run, record,
 };
 use super::{RunId, Workflows};
 use crate::wake::JobNotifier;
@@ -107,29 +108,20 @@ pub(crate) async fn cancel_locked(
         .transpose()
         .map_err(|_| JobsError::Invalid("workflow compensation cannot be decoded".into()))?;
     cancel_jobs(tx, &run, true, now).await?;
-    let (seq, step, current, finished_at) = if let Some(job) = compensate {
+    let mut end = json!({"state": "cancelled", "error": reason});
+    if let Some(job) = compensate {
         let seq = run
             .seq
             .checked_add(1)
             .ok_or_else(|| JobsError::Invalid("workflow sequence is exhausted".into()))?;
         let id = insert_step_job(tx, notifier, &run, seq, &job, now, now).await?;
-        (seq, job.step, Some(id.as_uuid()), None)
+        end["seq"] = json!(seq);
+        end["step"] = json!(job.step);
+        end["current_job_id"] = json!(id);
     } else {
-        (run.seq, run.step.clone(), None, Some(now))
-    };
-    sqlx::query!(
-        "UPDATE jobs.workflow_run SET state='cancelled', error=$2, seq=$3, step=$4, \
-         current_job_id=$5, finished_at=$6, updated_at=$7, waiting_for=NULL, timeout_step=NULL, \
-         wake_at=NULL, resume=NULL WHERE id=$1",
-        run.id,
-        reason,
-        seq,
-        step,
-        current,
-        finished_at,
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+        end["current_job_id"] = Value::Null;
+        end["finished"] = json!(true);
+    }
+    change(tx, run.id, end, now).await?;
     Ok(WorkflowCancel::Cancelled)
 }

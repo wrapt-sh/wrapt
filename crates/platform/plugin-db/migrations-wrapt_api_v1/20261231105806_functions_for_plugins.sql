@@ -132,7 +132,7 @@ CREATE FUNCTION wrapt_api_v1.consumer_open(p_consumer text, p_from_now boolean) 
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.consumer_open(NULL, $1, $2) $$;
 
-CREATE FUNCTION wrapt_api_v1.consumer_batch(p_consumer text, p_types text[], p_modules text[], p_limit bigint) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[], scanned bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
+CREATE FUNCTION wrapt_api_v1.consumer_batch(p_consumer text, p_types text[], p_modules text[], p_limit bigint) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[], scanned bigint, blocking bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT * FROM wrapt_foundation_v1.consumer_batch(NULL, $1, $2, $3, $4) $$;
 
@@ -160,9 +160,9 @@ CREATE FUNCTION wrapt_api_v1.consumer_gap(p_consumer text, p_from bigint, p_thro
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.consumer_gap(NULL, $1, $2, $3, $4) $$;
 
-CREATE FUNCTION wrapt_api_v1.consumer_parked(p_consumer text, p_reason text) RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
+CREATE FUNCTION wrapt_api_v1.consumer_parked(p_consumer text, p_reason text, p_id uuid) RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2) $$;
+AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2, $3) $$;
 
 CREATE FUNCTION wrapt_api_v1.consumer_retried(p_id uuid, p_reason text, p_error text, p_attempts bigint) RETURNS boolean
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -199,6 +199,10 @@ AS $$ SELECT * FROM wrapt_foundation_v1.job_cancel(NULL, $1, $2) $$;
 CREATE FUNCTION wrapt_api_v1.job_cancel_mine(p_now timestamptz) RETURNS TABLE (cancelled bigint, running bigint)
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT * FROM wrapt_foundation_v1.job_cancel_mine(NULL, $1) $$;
+
+CREATE FUNCTION wrapt_api_v1.plugin_job_kinds() RETURNS text[]
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.plugin_job_kinds(NULL) $$;
 
 CREATE FUNCTION wrapt_api_v1.singleton_acquire(p_names text[], p_holder text, p_until timestamptz, p_now timestamptz) RETURNS TABLE (name text, epoch bigint)
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -283,7 +287,7 @@ WHERE (SELECT wrapt_api_v1.my_rights('prefix')) IS NULL
 CREATE VIEW wrapt_api_v1.my_job WITH (security_barrier) AS
 SELECT j.id, j.queue, j.kind, j.args, j.state, j.priority, j.attempt, j.max_attempts, j.run_at,
     j.unique_key, j.ordering_key, j.schedule_name, j.progress, j.cancel_requested, j.actor,
-    j.correlation_id, j.errors, j.created_at, j.updated_at, j.finished_at
+    j.correlation_id, j.errors, j.workflow_run_id, j.step, j.created_at, j.updated_at, j.finished_at
 FROM jobs.job j
 WHERE (SELECT wrapt_api_v1.my_rights('job')) IS NULL
     OR j.kind = ANY ((SELECT wrapt_api_v1.my_rights('job'))::text[]);
@@ -330,11 +334,12 @@ GRANT EXECUTE ON FUNCTION
     wrapt_foundation_v1.job_claim, wrapt_foundation_v1.job_heartbeat,
     wrapt_foundation_v1.job_progress, wrapt_foundation_v1.job_finish,
     wrapt_foundation_v1.job_cancel, wrapt_foundation_v1.job_cancel_mine,
-    wrapt_foundation_v1.singleton_acquire, wrapt_foundation_v1.singleton_heartbeat,
-    wrapt_foundation_v1.singleton_release, wrapt_foundation_v1.workflow_start,
-    wrapt_foundation_v1.workflow_lock, wrapt_foundation_v1.workflow_set,
-    wrapt_foundation_v1.workflow_step, wrapt_foundation_v1.workflow_step_add,
-    wrapt_foundation_v1.workflow_step_applied, wrapt_foundation_v1.workflow_job_add,
-    wrapt_foundation_v1.workflow_jobs_cancel, wrapt_foundation_v1.workflow_signal_add,
-    wrapt_foundation_v1.workflow_signal_take, wrapt_foundation_v1.workflow_signal
+    wrapt_foundation_v1.plugin_job_kinds, wrapt_foundation_v1.singleton_acquire,
+    wrapt_foundation_v1.singleton_heartbeat, wrapt_foundation_v1.singleton_release,
+    wrapt_foundation_v1.workflow_start, wrapt_foundation_v1.workflow_lock,
+    wrapt_foundation_v1.workflow_set, wrapt_foundation_v1.workflow_step,
+    wrapt_foundation_v1.workflow_step_add, wrapt_foundation_v1.workflow_step_applied,
+    wrapt_foundation_v1.workflow_job_add, wrapt_foundation_v1.workflow_jobs_cancel,
+    wrapt_foundation_v1.workflow_signal_add, wrapt_foundation_v1.workflow_signal_take,
+    wrapt_foundation_v1.workflow_signal
     TO wrapt_foundation;

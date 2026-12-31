@@ -53,7 +53,7 @@ async fn a_service_plugins_read_tool_is_neither_offered_to_ask_nor_callable_by_i
     let w = world_with_settings(
         "/mcp",
         json!({
-            "scopes": ["tasks:read"],
+            "scopes": ["threads:read"],
             "data_classes": [],
             "mcp_tools": [{"name": "acme-sync.look", "access": "read"}],
         }),

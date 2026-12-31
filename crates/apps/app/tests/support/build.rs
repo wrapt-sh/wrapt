@@ -40,20 +40,30 @@ pub fn absent_modules() -> Vec<String> {
         .collect()
 }
 
-/// Whether `name` (`module` or `module.rest`) is not of a plugin that this build lacks.
+/// Whether `name` (`module`, `module.rest` or `module_rest`) is not of a plugin that this build lacks.
 pub fn in_this_build(name: &str) -> bool {
     !of_this_build(&[name]).is_empty()
 }
 
-/// `names` (`module` or `module.rest`) without those of the plugins that are not in this build.
+/// `names` (`module`, `module.rest` or `module_rest`) without those of the plugins that are not in this build.
 pub fn of_this_build<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let absent = absent_modules();
     names
         .iter()
         .filter(|name| {
-            let module = name.split('.').next().unwrap();
-            !absent.iter().any(|a| a == module)
+            !absent.iter().any(|a| {
+                name.strip_prefix(a.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '_', ':']))
+            })
         })
         .copied()
         .collect()
+}
+
+/// The members of the JSON object `all` whose names are not of a plugin that this build lacks.
+pub fn members_of_this_build(mut all: serde_json::Value) -> serde_json::Value {
+    all.as_object_mut()
+        .unwrap()
+        .retain(|name, _| in_this_build(name));
+    all
 }

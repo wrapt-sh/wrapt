@@ -1,5 +1,5 @@
-//! An idle worker poll costs one statement in one transaction (performance plan PF-04): no
-//! advisory lock and no claim `UPDATE` when nothing is due. Needs `WRAPT_TEST_DATABASE_URL`.
+//! An idle worker poll costs one statement in one transaction (performance plan PF-04): no claim
+//! (its advisory lock and its `UPDATE`) when nothing is due. Needs `WRAPT_TEST_DATABASE_URL`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -26,12 +26,7 @@ async fn an_idle_poll_of_an_empty_queue_is_one_statement() {
     assert_eq!(report.claimed, 0);
     assert_eq!(statements.len(), 2, "{statements:#?}"); // the probe and its COMMIT
     assert_eq!(begin_count(&statements), 1, "{statements:#?}");
-    assert!(
-        statements
-            .iter()
-            .all(|s| !s.contains("pg_advisory_xact_lock")),
-        "{statements:#?}"
-    );
+    assert!(statements[0].contains("job_next_due("), "{statements:#?}");
 }
 
 /// A due job is still claimed (the probe only skips empty polls).

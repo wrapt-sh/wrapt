@@ -14,6 +14,7 @@ mod idle_poll;
 mod module_schedules;
 mod ordering;
 mod outcomes;
+mod plugin_schedules;
 mod privacy;
 mod purge;
 mod queue_wake;

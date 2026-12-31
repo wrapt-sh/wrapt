@@ -460,14 +460,12 @@ async fn statements_of(g: &GraphDb, refs: &[&str]) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_batch_issues_one_statement_per_lookup_kind_whatever_its_size() {
+async fn a_batch_issues_two_statements_whatever_its_size() {
     let g = graph_db().await;
     let base = mixed_fixture(&g).await;
     let small = statements_of(&g, &base).await;
-    assert!(
-        (4..=9).contains(&small.len()),
-        "unexpected statements: {small:#?}"
-    );
+    // one finds the entities, one reads what the viewer may see of them
+    assert_eq!(small.len(), 2, "unexpected statements: {small:#?}");
     let big: Vec<&str> = (0..300).map(|i| base[i % base.len()]).collect();
     let large = statements_of(&g, &big).await;
     assert_eq!(

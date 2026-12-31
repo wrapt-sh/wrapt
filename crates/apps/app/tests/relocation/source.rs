@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use serde_json::json;
 use wrapt_relocation_api::ReceiveState;
 
-use crate::mv::{pg_bin, task};
+use crate::mv::{ROWS, pg_bin, row, row_body};
 use crate::rig::Rig;
 use crate::support::{body_json, send};
 
@@ -16,7 +16,7 @@ const CHECKS: &str = "/api/v1/admin/move/checks";
 async fn the_full_move_through_the_admin_routes() {
     let Some(bin) = pg_bin() else { return };
     let rig = Rig::new(&bin).await;
-    task(&rig.w, "Plan the move").await;
+    row(&rig.w, "Plan the move").await;
     rig.tom_needs_a_link().await;
 
     // No attempt yet.
@@ -106,7 +106,7 @@ async fn the_full_move_through_the_admin_routes() {
     assert_eq!(rig.dst.receive().await.0, ReceiveState::Committed.as_str());
     assert_eq!(rig.dst.mode().await, "normal");
     let titles: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM tasks.task WHERE title = 'Plan the move'")
+        sqlx::query_scalar("SELECT count(*) FROM shell.saved_view WHERE name = 'Plan the move'")
             .fetch_one(rig.dst.t.test.admin())
             .await
             .unwrap();
@@ -114,9 +114,7 @@ async fn the_full_move_through_the_admin_routes() {
 
     // The source says it moved: every write and bootstrap answer 410 with where, until when the
     // copy is kept and that the new server confirmed.
-    let (status, body) = rig
-        .post("/api/v1/tasks", Some(json!({"title": "too late"})))
-        .await;
+    let (status, body) = rig.post(ROWS, Some(row_body("too late"))).await;
     assert_eq!(status, StatusCode::GONE, "{body}");
     assert_eq!(body["code"], "moved");
     assert_eq!(body["moved_to"], rig.target_origin());

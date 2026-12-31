@@ -1,12 +1,13 @@
 //! `unmerge`: reverses a merge from its trail (ADR-0008 as amended by ADR-0126).
 
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, query, query_scalar};
+use sqlx::types::Json;
+use sqlx::{FromRow, query_scalar};
 use uuid::Uuid;
 use wrapt_core::Timestamp;
 use wrapt_db::Tx;
 
-use crate::entity::{EntityRow, lock_entities_after_mention_sources};
+use crate::entity::{EntityRow, Lock, read_entities};
 use crate::{EntityState, Graph, GraphError, GraphEvent};
 
 /// A link the merge repointed: its id and its ends before and after the merge.
@@ -162,7 +163,7 @@ impl Graph {
         if closed {
             return Err(GraphError::UnmergeWindowClosed);
         }
-        let state = EntityState::parse(&trail.loser_state)
+        EntityState::parse(&trail.loser_state)
             .filter(|s| {
                 !matches!(
                     s,
@@ -172,166 +173,52 @@ impl Graph {
             .ok_or_else(|| {
                 GraphError::Invalid(format!("trail has state `{}`", trail.loser_state))
             })?;
-        let rows = lock_entities_after_mention_sources(tx, &[loser, winner], &[winner]).await?;
+        self.hold(tx, &[loser, winner], &[winner]).await?;
+        let rows = read_entities(tx, &[loser, winner], Lock::None).await?;
         let find = |id: Uuid| -> Result<&EntityRow, GraphError> {
             rows.iter().find(|r| r.id == id).ok_or(GraphError::NotFound)
         };
         let (l, w) = (find(loser)?, find(winner)?);
         self.require_row_owner(tx, l)?;
         self.require_row_owner(tx, w)?;
-        let merged_into: Option<Uuid> =
-            query_scalar("SELECT merged_into FROM graph.entity WHERE id = $1")
-                .bind(loser)
-                .fetch_one(&mut **tx)
-                .await?;
-        if l.state != EntityState::Merged || merged_into != Some(winner) {
+        if l.state()? != EntityState::Merged || l.merged_into != Some(winner) {
             return Err(GraphError::UnmergeConflict(format!(
                 "{loser} is not merged into {winner}"
             )));
         }
-        if !w.state.is_live() {
+        if !w.state()?.is_live() {
             return Err(GraphError::UnmergeConflict(format!(
                 "{winner} is {}; undo the later merge first",
-                w.state.as_str()
+                w.state()?.as_str()
             )));
         }
-        let mut out = UnmergeOutcome::default();
-
-        // the loser, its aliases and the tombstones that were redirected
-        query(
-            "UPDATE graph.entity SET state = $2, title = $3, chip_state = $4, merged_into = NULL, \
-             updated_at = now() WHERE id = $1",
-        )
-        .bind(loser)
-        .bind(state.as_str())
-        .bind(&trail.loser_title)
-        .bind(&trail.loser_chip_state)
-        .execute(&mut **tx)
-        .await?;
-        if let Some(alias) = &trail.merged_alias {
-            out.merged_alias_removed = query(
-                "DELETE FROM graph.alias WHERE alias = $1 AND entity_id = $2 AND reason = 'merged'",
-            )
-            .bind(alias)
-            .bind(winner)
-            .execute(&mut **tx)
-            .await?
-            .rows_affected()
-                == 1;
-        }
-        out.aliases = query_scalar(
-            "UPDATE graph.alias SET entity_id = $1 WHERE alias = ANY($3) AND entity_id = $2 \
-             RETURNING alias",
-        )
-        .bind(loser)
-        .bind(winner)
-        .bind(&trail.moved_aliases)
-        .fetch_all(&mut **tx)
-        .await?;
-        query(
-            "UPDATE graph.entity SET merged_into = $1, updated_at = now() \
-             WHERE id = ANY($3) AND merged_into = $2",
-        )
-        .bind(loser)
-        .bind(winner)
-        .bind(&trail.redirected)
-        .execute(&mut **tx)
-        .await?;
-
-        // links that were repointed move back while they are as the merge left them
-        for r in &trail.repointed {
-            let moved: Option<Uuid> = query_scalar(
-                "UPDATE graph.link l SET from_id = $2, to_id = $3 \
-                 WHERE l.id = $1 AND l.from_id = $4 AND l.to_id = $5 AND $2 <> $3 \
-                 AND NOT EXISTS (SELECT 1 FROM graph.link x WHERE x.from_id = $2 \
-                   AND x.to_id = $3 AND x.kind = l.kind AND x.source = l.source \
-                   AND x.anchor_key = l.anchor_key AND x.id <> l.id) \
-                 RETURNING l.id",
-            )
-            .bind(r.id)
-            .bind(r.from_before)
-            .bind(r.to_before)
-            .bind(r.from_after)
-            .bind(r.to_after)
-            .fetch_optional(&mut **tx)
-            .await?;
-            if moved.is_some() {
-                out.restored_links.push(r.id);
-            } else {
-                out.kept_links.push(r.id);
-                let exists: bool =
-                    query_scalar("SELECT EXISTS (SELECT 1 FROM graph.link WHERE id = $1)")
-                        .bind(r.id)
-                        .fetch_one(&mut **tx)
-                        .await?;
-                if !exists {
-                    out.kept_deleted.push(r.id);
-                }
-            }
-        }
-
-        // links the merge deleted or dropped come back unless their id or key is taken
-        let mut created = Vec::new();
-        for l in &trail.removed_links {
-            let inserted: Option<Uuid> = query_scalar(
-                "INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor, anchor_key, \
-                 created_by, created_via, created_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
-                 ON CONFLICT DO NOTHING RETURNING id",
-            )
-            .bind(l.id)
-            .bind(l.from_id)
-            .bind(l.to_id)
-            .bind(&l.kind)
-            .bind(&l.source)
-            .bind(&l.anchor)
-            .bind(&l.anchor_key)
-            .bind(l.created_by)
-            .bind(&l.created_via)
-            .bind(l.created_at)
-            .fetch_optional(&mut **tx)
-            .await?;
-            if inserted.is_some() {
-                out.recreated_links.push(l.id);
-                created.push(GraphEvent::LinkCreated {
-                    link_id: l.id,
-                    from: l.from_id,
-                    to: l.to_id,
-                    kind: l.kind.clone(),
-                    source: l.source.clone(),
-                });
-            } else {
-                out.kept_links.push(l.id);
-            }
-        }
-
-        // user mentions: only the copies the merge inserted leave the winner
-        for m in &trail.user_mentions {
-            if m.copied {
-                query(
-                    "DELETE FROM graph.user_mention \
-                     WHERE entity_id = $1 AND user_id = $2 AND field = $3",
-                )
+        let out: Json<UnmergeOutcome> =
+            query_scalar("SELECT wrapt_api_v1.entity_unmerge($1, $2, $3, $4, $5)")
+                .bind(loser)
                 .bind(winner)
-                .bind(m.user_id)
-                .bind(&m.field)
-                .execute(&mut **tx)
+                .bind(Json(trail))
+                .bind(req.undo_until)
+                .bind(self.origin_if_told(tx)?)
+                .fetch_one(&mut **tx)
+                .await?;
+        let out = out.0;
+        for l in &trail.removed_links {
+            if out.recreated_links.contains(&l.id) {
+                self.emit(
+                    tx,
+                    GraphEvent::LinkCreated {
+                        link_id: l.id,
+                        from: l.from_id,
+                        to: l.to_id,
+                        kind: l.kind.clone(),
+                        source: l.source.clone(),
+                    },
+                )
                 .await?;
             }
-            query(
-                "INSERT INTO graph.user_mention (entity_id, user_id, field, created_at) \
-                 VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-            )
-            .bind(loser)
-            .bind(m.user_id)
-            .bind(&m.field)
-            .bind(m.created_at)
-            .execute(&mut **tx)
-            .await?;
         }
-
-        created.push(GraphEvent::EntityUnmerged { loser, winner });
-        self.emit_many(tx, created).await?;
+        self.emit(tx, GraphEvent::EntityUnmerged { loser, winner })
+            .await?;
         tracing::debug!(
             restored = out.restored_links.len(),
             recreated = out.recreated_links.len(),

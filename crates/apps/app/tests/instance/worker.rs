@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use schemars::JsonSchema;
 use serde::Serialize;
+use support::build::in_this_build;
 use support::{TestApp, WIDGET_CREATED, WIDGETS, app_with, widgets};
 use tokio_util::sync::CancellationToken;
 use wrapt_app::supervise::{SuperviseError, Task, supervise};
@@ -126,7 +127,7 @@ struct Created {
 #[tokio::test]
 async fn the_worker_leads_every_singleton_and_cancelling_releases_every_lease() {
     let t = ready().await;
-    let expected = [
+    let expected: Vec<&str> = [
         "events.consumer.ab.meetings",
         "events.consumer.ab.metrics",
         "events.consumer.ab.tasks",
@@ -195,7 +196,10 @@ async fn the_worker_leads_every_singleton_and_cancelling_releases_every_lease() 
         "events.publisher",
         "jobs.reaper",
         "jobs.scheduler",
-    ];
+    ]
+    .into_iter()
+    .filter(|name| in_this_build(name.strip_prefix("events.consumer.").unwrap_or(name)))
+    .collect();
     let (result, took) = run_with(&t, options(), |_| async {
         wait_until("every singleton", || async {
             singleton_names(&t).await == expected
@@ -560,7 +564,7 @@ async fn an_idle_worker_does_not_probe_and_an_enqueue_wakes_it() {
     let probes = |statements: &[String]| {
         statements
             .iter()
-            .filter(|s| s.contains("jobs.queue q"))
+            .filter(|s| s.contains("job_next_due("))
             .count()
     };
     let (result, _) = run_with(&t, options(), |_| async {

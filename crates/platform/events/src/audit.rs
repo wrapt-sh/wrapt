@@ -321,32 +321,39 @@ pub async fn record_as(
     if draft.category == AuditCategory::AgentCall {
         return Err(EventsError::AuditAgentCall);
     }
+    let entry = document(tx, actor, draft)?;
+    let id = sqlx::query_scalar("SELECT wrapt_api_v1.audit_append($1)")
+        .bind(entry)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(AuditId::from_uuid(id))
+}
+
+/// `draft` by the transaction's actor, as the database functions take it.
+pub(crate) fn entry(tx: &Tx, draft: AuditDraft) -> Result<Value, EventsError> {
+    let actor = tx.actor().ok_or(EventsError::NoActor)?;
+    document(tx, actor, draft)
+}
+
+fn document(tx: &Tx, actor: &Actor, draft: AuditDraft) -> Result<Value, EventsError> {
     let correlation = tx.correlation_id().map(|c| c.as_uuid());
     let row = Row::new(draft, actor, correlation, None)?;
-    sqlx::query!(
-        "INSERT INTO audit.entry (id, category, action, actor, actor_user_id, agent_ref, \
-         subject_ref, subject_id, outcome, ip, user_agent, request_id, correlation_id, event_id, \
-         details) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::inet, $11, $12, $13, $14, $15)",
-        row.id,
-        row.category.as_str(),
-        row.action,
-        row.actor,
-        row.actor_user_id,
-        row.agent_ref,
-        row.subject_ref,
-        row.subject_id,
-        row.outcome.as_str(),
-        row.ip,
-        row.user_agent,
-        row.request_id,
-        row.correlation_id,
-        row.event_id,
-        row.details,
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(AuditId::from_uuid(row.id))
+    Ok(serde_json::json!({
+        "category": row.category.as_str(),
+        "action": row.action,
+        "actor": row.actor,
+        "actor_user_id": row.actor_user_id,
+        "agent_ref": row.agent_ref,
+        "subject_ref": row.subject_ref,
+        "subject_id": row.subject_id,
+        "outcome": row.outcome.as_str(),
+        "ip": row.ip,
+        "user_agent": row.user_agent,
+        "request_id": row.request_id,
+        "correlation_id": row.correlation_id,
+        "event_id": row.event_id,
+        "details": row.details,
+    }))
 }
 
 // ---------------------------------------------------------------- the asynchronous writer

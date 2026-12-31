@@ -248,26 +248,17 @@ impl Jobs {
     /// # Errors
     /// A missing job, invalid state or database failure.
     pub async fn cancel_in(&self, tx: &mut Tx, id: JobId) -> Result<JobState, JobsError> {
-        let row = sqlx::query!(
-            "SELECT state, workflow_run_id FROM jobs.job WHERE id = $1 FOR UPDATE",
-            id.as_uuid()
-        )
-        .fetch_optional(&mut **tx)
-        .await?
-        .ok_or(JobsError::NotFound)?;
-        let state = state_of(&row.state)?;
         let now = self.clock.now();
-        match state {
-            JobState::Available | JobState::Retryable => {
-                sqlx::query!(
-                    "UPDATE jobs.job SET state = 'cancelled', finished_at = $2, \
-                               updated_at = $2 WHERE id = $1",
-                    id.as_uuid(),
-                    now,
-                )
-                .execute(&mut **tx)
+        let found: Option<(String, Option<uuid::Uuid>)> =
+            sqlx::query_as("SELECT state, workflow_run_id FROM wrapt_api_v1.job_cancel($1, $2)")
+                .bind(id.as_uuid())
+                .bind(now)
+                .fetch_optional(&mut **tx)
                 .await?;
-                if let Some(run_id) = row.workflow_run_id {
+        let (was, workflow_run) = found.ok_or(JobsError::NotFound)?;
+        match state_of(&was)? {
+            JobState::Available | JobState::Retryable => {
+                if let Some(run_id) = workflow_run {
                     crate::workflow::transition::job_ended(
                         tx,
                         &self.notifier,
@@ -281,17 +272,7 @@ impl Jobs {
                 }
                 Ok(JobState::Cancelled)
             }
-            JobState::Running => {
-                sqlx::query!(
-                    "UPDATE jobs.job SET cancel_requested = true, updated_at = $2 \
-                             WHERE id = $1",
-                    id.as_uuid(),
-                    now,
-                )
-                .execute(&mut **tx)
-                .await?;
-                Ok(JobState::Running)
-            }
+            JobState::Running => Ok(JobState::Running),
             state => Err(JobsError::InvalidState { state }),
         }
     }
@@ -553,7 +534,7 @@ impl Jobs {
             let (kinds, states) = (kinds.clone(), states.clone());
             Box::pin(async move {
                 let found: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM jobs.job \
+                    "SELECT EXISTS (SELECT 1 FROM wrapt_api_v1.my_job \
                      WHERE kind = ANY($1) AND state = ANY($2))",
                 )
                 .bind(kinds)
