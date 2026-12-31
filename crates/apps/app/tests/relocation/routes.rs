@@ -166,8 +166,8 @@ async fn has_plugin(admin: &sqlx::PgPool, state: &str) {
            (id, marketplace_id, tier, kind, installed_version, state) \
          VALUES ('counters', 'first-party', 'process', 'module', '1.0.0', $1) \
          ON CONFLICT (id) DO UPDATE SET state = $1",
-        "INSERT INTO plugins.plugin_version (plugin_id, version, manifest, compat) \
-         SELECT 'counters', '1.0.0', '{\"plugin\": {\"name\": \"Counters\"}}', '{}' \
+        "INSERT INTO plugins.plugin_version (plugin_id, version, sha256, manifest, compat) \
+         SELECT 'counters', '1.0.0', repeat('0', 64), '{\"plugin\": {\"name\": \"Counters\"}}', '{}' \
          WHERE $1 <> '' ON CONFLICT DO NOTHING",
     ] {
         sqlx::query(sql).bind(state).execute(admin).await.unwrap();
