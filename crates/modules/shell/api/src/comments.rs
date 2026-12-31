@@ -120,31 +120,19 @@ impl Serialize for CommentAnchor {
 
 impl<'de> Deserialize<'de> for CommentAnchor {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        use serde::de::Error;
-        const SHAPE: &str = "an anchor is {\"item\": \"<id>\"} or {\"x\": n, \"y\": n}";
-        let serde_json::Value::Object(map) = serde_json::Value::deserialize(deserializer)? else {
-            return Err(D::Error::custom(SHAPE));
-        };
-        if map.len() == 1
-            && let Some(id) = map.get("item")
-        {
-            return id
-                .as_str()
-                .map(|id| Self::Item(id.to_owned()))
-                .ok_or_else(|| D::Error::custom(SHAPE));
+        #[derive(Deserialize)]
+        #[serde(untagged, deny_unknown_fields)]
+        enum Shape {
+            Item { item: String },
+            Point { x: f64, y: f64 },
         }
-        if map.len() != 2 {
-            return Err(D::Error::custom(SHAPE));
+        match Shape::deserialize(deserializer) {
+            Ok(Shape::Item { item }) => Ok(Self::Item(item)),
+            Ok(Shape::Point { x, y }) => Ok(Self::Point { x, y }),
+            Err(_) => Err(serde::de::Error::custom(
+                "an anchor is {\"item\": \"<id>\"} or {\"x\": n, \"y\": n}",
+            )),
         }
-        let coordinate = |name: &str| {
-            map.get(name)
-                .and_then(serde_json::Value::as_f64)
-                .ok_or_else(|| D::Error::custom(SHAPE))
-        };
-        Ok(Self::Point {
-            x: coordinate("x")?,
-            y: coordinate("y")?,
-        })
     }
 }
 
@@ -250,5 +238,51 @@ pub trait CommentPolicy: Send + Sync {
         _subject: &Target,
     ) -> Result<Vec<UserId>, ShellError> {
         Ok(Vec::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::CommentAnchor;
+
+    #[test]
+    fn the_generated_test_makes_anchors() {
+        let made = wrapt_core::samples::samples::<Option<CommentAnchor>>().unwrap();
+        let item = |a: &Option<_>| matches!(a, Some(CommentAnchor::Item(_)));
+        let point = |a: &Option<_>| matches!(a, Some(CommentAnchor::Point { .. }));
+        assert!(made.iter().any(item) && made.iter().any(point), "{made:?}");
+    }
+
+    #[test]
+    fn an_anchor_of_a_newer_program_is_read_and_rest_stays_strict() {
+        let item = CommentAnchor::Item("card-1".to_owned());
+        let point = CommentAnchor::Point { x: 1.5, y: -2.0 };
+        for (sent, anchor) in [
+            (json!({"item": "card-1", "side": "left"}), item),
+            (json!({"x": 1.5, "y": -2, "z": 3, "page": 1}), point),
+        ] {
+            let read = wrapt_core::wire::from_value::<CommentAnchor>(sent.clone());
+            assert_eq!(read.unwrap(), anchor, "{sent}");
+            let error = serde_json::from_value::<CommentAnchor>(sent).unwrap_err();
+            assert!(error.to_string().starts_with("an anchor is"), "{error}");
+            let own = anchor.to_value();
+            assert_eq!(
+                serde_json::from_value::<CommentAnchor>(own).unwrap(),
+                anchor
+            );
+        }
+        for wrong in [
+            json!("card-1"),
+            json!({}),
+            json!({"item": 1}),
+            json!({"x": 1}),
+            json!({"x": 1, "y": "2"}),
+            json!({"item": "a", "x": 1, "y": 2}),
+        ] {
+            let error = serde_json::from_value::<CommentAnchor>(wrong).unwrap_err();
+            assert!(error.to_string().starts_with("an anchor is"), "{error}");
+        }
     }
 }

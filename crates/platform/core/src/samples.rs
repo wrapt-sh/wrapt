@@ -15,7 +15,9 @@ use serde::de::{
     self, DeserializeOwned, DeserializeSeed, Deserializer, EnumAccess, IntoDeserializer, MapAccess,
     SeqAccess, VariantAccess, Visitor,
 };
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+
+use crate::wire::object;
 
 /// Texts to try where a text is wanted: a plain one, then one for each grammar of the contracts.
 const TEXTS: &[&str] = &[
@@ -24,16 +26,20 @@ const TEXTS: &[&str] = &[
     "2026-12-31T10:00:00Z",
     "2026-12-31",
     "T-1",
+    "C-1",
     "L-1/run-1",
     "1.5",
     "7",
     "tasks",
     "tasks:read",
     "tasks.task.created",
+    "restricted",
     "maya@wrapt.example",
     "@maya",
     "https://wrapt.example/a",
     "wrapt.example",
+    "192.0.2.1",
+    "crm.pii",
     "block:a",
     "Europe/Berlin",
     "USD",
@@ -49,11 +55,18 @@ const TEXTS: &[&str] = &[
 ];
 
 /// The kinds of values that a buffer may start with: a text, a number, a boolean, a list, an
-/// object. Each round starts with another one.
+/// object.
 const KINDS: usize = 5;
 
 /// How deep a value may be. Below that, what may be left out is left out.
-const DEPTH: usize = 8;
+const DEPTH: usize = 12;
+
+/// How many values the maker makes at most, and how many without anything new in them.
+const ROUNDS: usize = 500;
+const STALE: usize = 2 * KINDS;
+
+/// How often the maker starts with a possibility that never leads to a value.
+const TRIES: usize = 2;
 
 /// How often one sample may fail before the maker gives up.
 const ATTEMPTS: usize = 3_000;
@@ -81,21 +94,33 @@ pub fn check_all<T: Serialize + DeserializeOwned>(place: &str, made: Vec<T>) {
             Err(e) => panic!("{place}: {name} cannot be written: {e}"),
         };
         same::<T>(&sent, serde_json::from_value(sent.clone()), place);
-        for object in 0.. {
+        for number in 0.. {
             let mut newer = sent.clone();
-            if !with_new_field(&mut newer, &mut { object }) {
+            let Some(object) = object(&mut newer, &mut { number }) else {
                 break;
-            }
-            // In a map the new field is one more entry, which a value may or may not fit.
+            };
+            object.insert(NEW.to_owned(), json!({"a": 1}));
             match crate::wire::from_value::<T>(newer.clone()) {
-                Err(e) if e.to_string().starts_with("unknown field") => {
-                    panic!("{place}: {name} refuses a field of a newer version: {e}\n{newer}")
+                Ok(read) => {
+                    // A map, or a field that is any JSON, keeps it; everything else is as it was.
+                    let mut again = serde_json::to_value(&read).unwrap_or_default();
+                    remove_new(&mut again);
+                    assert!(
+                        again == sent,
+                        "{place}: {name} changes when a newer version adds a field:\n{newer}\n{again}"
+                    );
                 }
-                _ => {}
+                Err(e) => assert!(
+                    has_names::<T>(&sent, number),
+                    "{place}: {name} refuses a field of a newer version: {e}\n{newer}"
+                ),
             }
         }
     }
 }
+
+/// The field that a newer version adds.
+const NEW: &str = "field_of_a_newer_version";
 
 fn same<T: Serialize>(sent: &Value, read: Result<T, serde_json::Error>, place: &str) {
     let name = std::any::type_name::<T>();
@@ -107,43 +132,103 @@ fn same<T: Serialize>(sent: &Value, read: Result<T, serde_json::Error>, place: &
     );
 }
 
-/// Adds a field to the object number `at`; false when there are fewer objects.
-fn with_new_field(value: &mut Value, at: &mut usize) -> bool {
+fn remove_new(value: &mut Value) {
     match value {
-        Value::Array(items) => items.iter_mut().any(|v| with_new_field(v, at)),
+        Value::Array(items) => items.iter_mut().for_each(remove_new),
         Value::Object(map) => {
-            if *at == 0 {
-                map.insert("field_of_a_newer_version".to_owned(), json!({"a": 1}));
-                return true;
-            }
-            *at -= 1;
-            map.values_mut().any(|v| with_new_field(v, at))
+            map.remove(NEW);
+            map.values_mut().for_each(remove_new);
         }
-        _ => false,
+        _ => {}
     }
 }
 
+/// Whether the object of this number has names where a struct has fields, so that a newer version
+/// does not add a field to it: a map whose keys or values have a form, or a variant with its
+/// content. The proof: its name is refused as a variant's, or it takes one more entry.
+fn has_names<T: Serialize + DeserializeOwned>(sent: &Value, number: usize) -> bool {
+    let with = |change: &dyn Fn(&mut Map<String, Value>)| {
+        let mut value = sent.clone();
+        if let Some(object) = object(&mut value, &mut { number }) {
+            change(object);
+        }
+        value
+    };
+    let first = object(&mut sent.clone(), &mut { number })
+        .and_then(|object| object.iter().next().map(|(k, v)| (k.clone(), v.clone())));
+    // An empty map does not tell what fits in it, and has nothing to lose.
+    let Some((name, content)) = first else {
+        return true;
+    };
+    let renamed = with(&|object| {
+        object.remove(&name);
+        object.insert(NEW.to_owned(), content.clone());
+    });
+    if crate::wire::is_refused_variant::<T>(&renamed, NEW, &name) {
+        return true;
+    }
+    // Its own name with another end has the same form.
+    let start: String = name.chars().take(name.chars().count().max(1) - 1).collect();
+    let near = ["0", "2", "b"].map(|end| format!("{start}{end}"));
+    let keys = near
+        .into_iter()
+        .chain(TEXTS.iter().map(ToString::to_string));
+    keys.into_iter().any(|key| {
+        let more = with(&|object| {
+            object.insert(key.clone(), content.clone());
+        });
+        more != *sent
+            && crate::wire::from_value::<T>(more.clone())
+                .is_ok_and(|read| serde_json::to_value(&read).is_ok_and(|again| again == more))
+    })
+}
+
 /// Some values of `T`: with and without what is optional, and with every variant of its enums.
+///
+/// One thing is missing: an optional field in a type that serde reads from a buffer (in an enum
+/// with the tag inside or without one, or beside a flattened field) is left out, since no error
+/// tells its name. Values written by hand can have it ([`check_all`]).
 ///
 /// # Errors
 /// The maker cannot make a `T`.
 pub fn samples<T: DeserializeOwned>() -> Result<Vec<T>, String> {
     let mut out = Vec::new();
-    let mut round = 0;
-    let mut rounds = 4;
-    while round < rounds {
-        let mut plan = Plan::new(round);
-        let made = plan.make::<T>();
-        rounds = rounds.max((2 * plan.widest).min(120));
-        round += 1;
-        match made {
-            Ok(sample) => out.push(sample),
+    let mut turns = Turns::default();
+    let mut failed = None;
+    let mut progress = 0;
+    let mut stale = 0;
+    for _ in 0..ROUNDS {
+        let mut plan = Plan::new(turns);
+        match plan.make::<T>() {
+            Ok(sample) => {
+                out.push(sample);
+                let taken = plan.taken();
+                plan.turns.made(&taken);
+            }
             // A variant that nobody can make must not hide that the others are fine.
-            Err(e) if out.is_empty() && round == rounds => return Err(e.to_string()),
-            Err(_) => {}
+            Err(e) => {
+                failed = Some(e.to_string());
+                plan.turns.failed();
+            }
+        }
+        turns = plan.turns;
+        let now = turns.progress();
+        stale = if now == progress { stale + 1 } else { 0 };
+        progress = now;
+        if stale == STALE || (!out.is_empty() && !turns.any_new()) {
+            break;
         }
     }
-    Ok(out)
+    match failed {
+        Some(error) if out.is_empty() => Err(error),
+        _ => Ok(out),
+    }
+}
+
+/// Whether `path` is `above` or something in it.
+fn is_in(path: &str, above: &str) -> bool {
+    let rest = path.strip_prefix(above);
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// How many steps a path has.
@@ -160,27 +245,156 @@ struct Choice {
     age: usize,
     /// The last attempt that met it.
     attempt: usize,
+    turns: Option<Turning>,
+}
+
+impl Choice {
+    /// Which possibility that is among those that take turns.
+    fn n(&self) -> usize {
+        match &self.turns {
+            Some(turning) if turning.texts > 0 => (self.taken + 1).saturating_sub(turning.texts),
+            _ => self.taken,
+        }
+    }
+}
+
+/// A decision whose possibilities should all be in some value, for example the variants of an
+/// enum. The others are guesses, for example which text fits.
+#[derive(Clone)]
+struct Turning {
+    at: At,
+    /// The path above everything that depends on it.
+    scope: String,
+    /// The first possibilities belong together: they are all texts.
+    texts: usize,
+}
+
+/// The path of a decision, its number there and its possibilities.
+type At = (String, usize, usize);
+
+/// What the values made so far have in them. Each decision takes its turns alone: were they to
+/// follow the number of the round, every second variant would meet the rounds without a value.
+#[derive(Default)]
+struct Turns {
+    seen: BTreeMap<At, Turn>,
+    /// What each decision starts with in this round.
+    first: BTreeMap<At, usize>,
+}
+
+#[derive(Default)]
+struct Turn {
+    /// By possibility: how often it was the first, whether it was in a value, and which decisions
+    /// were below it there.
+    tries: Vec<usize>,
+    made: Vec<bool>,
+    below: Vec<BTreeSet<At>>,
+}
+
+impl Turn {
+    fn is_new(&self, n: usize) -> bool {
+        !self.made[n] && self.tries[n] < TRIES
+    }
+
+    fn any_new(&self) -> bool {
+        (0..self.made.len()).any(|n| self.is_new(n)) && self.made.contains(&true)
+    }
+}
+
+impl Turns {
+    /// What the decision starts with: what was never in a value, then what has such decisions
+    /// below it, then what had the fewest turns.
+    fn first(&mut self, at: &At) -> usize {
+        if let Some(first) = self.first.get(at) {
+            return *first;
+        }
+        let first = self.seen.get(at).map_or(0, |turn| {
+            let has_new = |below: &At| self.seen.get(below).is_some_and(Turn::any_new);
+            let rank = |n: usize| {
+                if turn.is_new(n) {
+                    0
+                } else if turn.below[n].iter().any(has_new) {
+                    1
+                } else {
+                    2 + usize::from(!turn.made[n])
+                }
+            };
+            (0..at.2)
+                .min_by_key(|n| (rank(*n), turn.tries[*n]))
+                .unwrap_or(0)
+        });
+        self.first.insert(at.clone(), first);
+        first
+    }
+
+    fn turn(&mut self, at: &At) -> &mut Turn {
+        self.seen.entry(at.clone()).or_insert_with(|| Turn {
+            tries: vec![0; at.2],
+            made: vec![false; at.2],
+            below: vec![BTreeSet::new(); at.2],
+        })
+    }
+
+    /// Ends a round with a value that has these decisions in it.
+    fn made(&mut self, taken: &[(Turning, usize)]) {
+        // Also what a failure took out of the value again had its turn.
+        self.failed();
+        for (turning, n) in taken {
+            let below = taken
+                .iter()
+                .filter(|(other, _)| other.at != turning.at && is_in(&other.at.0, &turning.scope));
+            let below: Vec<At> = below.map(|(other, _)| other.at.clone()).collect();
+            let turn = self.turn(&turning.at);
+            if let Some(made) = turn.made.get_mut(*n) {
+                *made = true;
+                turn.below[*n].extend(below);
+            }
+        }
+    }
+
+    /// Ends a round without a value.
+    fn failed(&mut self) {
+        for (at, first) in std::mem::take(&mut self.first) {
+            self.turn(&at).tries[first] += 1;
+        }
+    }
+
+    fn any_new(&self) -> bool {
+        self.seen.values().any(Turn::any_new)
+    }
+
+    /// How many possibilities were in a value.
+    fn progress(&self) -> usize {
+        let made = self.seen.values().flat_map(|turn| &turn.made);
+        made.filter(|made| **made).count()
+    }
 }
 
 /// What the maker decided and learned so far. The same decisions make the same value, so after a
 /// failure it changes the newest one and starts again.
 struct Plan {
-    round: usize,
+    turns: Turns,
     attempt: usize,
     /// The decisions, by the path of the value and their number there.
     choices: BTreeMap<(String, usize), Choice>,
     /// How many decisions this attempt met at a path.
     met: BTreeMap<String, usize>,
     made: usize,
-    widest: usize,
     /// The fields of an object whose names only the errors tell, by the path of the object.
     fields: BTreeMap<String, Vec<String>>,
     /// The fields that an object does not have, as the path of the field.
     refused: BTreeSet<String>,
+    /// The object that got a name last, and the names that did not help where they were first.
+    given: Option<(String, &'static str)>,
+    taken_back: BTreeSet<String>,
     /// Where the value of this attempt has such an object.
     objects: BTreeSet<String>,
+    /// Which variant of an enum without a tag it listens to in this round, by the path and the kind
+    /// of what is in the buffer.
+    listened: BTreeMap<(String, usize), (Turning, usize)>,
     /// The names to choose from at a path, once an error has listed them.
     names: BTreeMap<String, &'static [&'static str]>,
+    /// The variants that have content, as the path and the name.
+    contents: BTreeSet<String>,
     /// Other names of a field that is there already.
     aliases: BTreeSet<String>,
     /// Where the maker last filled a buffer, and the last path it gave a value for.
@@ -189,18 +403,21 @@ struct Plan {
 }
 
 impl Plan {
-    fn new(round: usize) -> Self {
+    fn new(turns: Turns) -> Self {
         Self {
-            round,
+            turns,
             attempt: 0,
             choices: BTreeMap::new(),
             met: BTreeMap::new(),
             made: 0,
-            widest: 0,
             fields: BTreeMap::new(),
             refused: BTreeSet::new(),
+            given: None,
+            taken_back: BTreeSet::new(),
             objects: BTreeSet::new(),
+            listened: BTreeMap::new(),
             names: BTreeMap::new(),
+            contents: BTreeSet::new(),
             aliases: BTreeSet::new(),
             buffer: None,
             last: String::new(),
@@ -216,6 +433,8 @@ impl Plan {
                 plan: self,
                 path: String::new(),
                 depth: 0,
+                types: vec![std::any::type_name::<T>()],
+                again: false,
             }) {
                 Ok(value) => return Ok(value),
                 Err(error) => error,
@@ -230,43 +449,121 @@ impl Plan {
         }
     }
 
+    /// What was decided in this attempt about what should be in some value.
+    fn taken(&self) -> Vec<(Turning, usize)> {
+        let met = self.choices.values().filter(|c| c.attempt == self.attempt);
+        let chosen = met.filter_map(|choice| Some((choice.turns.clone()?, choice.n())));
+        let listened = self
+            .listened
+            .iter()
+            .filter(|((buffer, kind), _)| self.kind_of(buffer) == *kind)
+            .map(|(_, turn)| turn.clone());
+        chosen.chain(listened).collect()
+    }
+
+    /// The kind of the value in a buffer; an object where nothing else is possible.
+    fn kind_of(&self, buffer: &str) -> usize {
+        // An option around it was decided at the same path.
+        let here = (buffer.to_owned(), 0)..=(buffer.to_owned(), usize::MAX);
+        let mut choices = self.choices.range(here).map(|(_, choice)| choice);
+        choices
+            .find(|c| c.turns.as_ref().is_some_and(|turning| turning.texts > 0))
+            .map_or(KINDS - 1, Choice::n)
+    }
+
     /// An enum without a tag tries its variants one by one, and its error does not say what each
-    /// one lacked. The variants reported it. Of the rounds that start with an object, each listens
-    /// to another variant.
+    /// one lacked. The variants reported it. Each round listens to another one.
     fn untagged(&mut self) -> Option<Wrong> {
         let mut heard = REPORTED.with_borrow_mut(std::mem::take);
-        // The last one is the error of the enum itself.
-        heard.pop();
-        self.widest = self.widest.max((KINDS * heard.len()).div_ceil(2));
-        let turn = (self.round / KINDS).checked_rem(heard.len())?;
-        heard.into_iter().nth(turn)
+        // The error of the enum itself is the last one, unless its owner says it in other words.
+        let own = heard.iter().rposition(|wrong| {
+            matches!(wrong, Wrong::Other(text) if text.contains("did not match any variant of untagged enum"))
+        })?;
+        heard.truncate(own);
+        if heard.is_empty() {
+            return None;
+        }
+        // To a text they say something else than to an object.
+        let scope = self.buffer.clone().unwrap_or_default();
+        let key = (scope.clone(), self.kind_of(&scope));
+        let turns = &mut self.turns;
+        let (_, n) = self.listened.entry(key).or_insert_with_key(|(_, kind)| {
+            let at = (format!("{scope}/?{kind}"), 0, heard.len());
+            let texts = 0;
+            let n = turns.first(&at);
+            (Turning { at, scope, texts }, n)
+        });
+        let n = *n % heard.len();
+        heard.into_iter().nth(n)
     }
 
     /// Notes that the visitor reads `path` into a buffer; one inside another belongs to it.
     fn enter(&mut self, path: &str) {
         REPORTED.with_borrow_mut(Vec::clear);
-        let inside = |buffer: &String| path.starts_with(buffer.as_str());
+        let inside = |buffer: &String| is_in(path, buffer);
         if !self.buffer.as_ref().is_some_and(inside) {
             self.buffer = Some(path.to_owned());
         }
         path.clone_into(&mut self.last);
     }
 
-    /// Takes the next decision at `path`: `first` at first, others after failures.
-    fn choose(&mut self, path: &str, of: usize, first: usize) -> usize {
+    /// Takes the next decision at `path`: a guess, the first possibility at first and others after
+    /// failures.
+    fn guess(&mut self, path: &str, of: usize) -> usize {
+        self.choose(path, of, |_, _| (0, None))
+    }
+
+    /// Takes the next decision at `path`, one whose possibilities should all be in some value.
+    fn turn(&mut self, path: &str, of: usize, scope: &str) -> usize {
+        self.choose(path, of, |turns, number| {
+            let turning = Turning {
+                at: (path.to_owned(), number, of),
+                scope: scope.to_owned(),
+                texts: 0,
+            };
+            (turns.first(&turning.at), Some(turning))
+        })
+    }
+
+    /// Takes the next decision at `path`: the kind of a value, and which text it is. The texts are
+    /// the first possibilities, and the other kinds follow.
+    fn kind(&mut self, path: &str) -> usize {
+        // Two more than the kinds that take turns: nothing, and a broken number.
+        self.choose(path, TEXTS.len() + KINDS + 1, |turns, number| {
+            let turning = Turning {
+                at: (path.to_owned(), number, KINDS),
+                scope: path.to_owned(),
+                texts: TEXTS.len(),
+            };
+            let kind = turns.first(&turning.at);
+            let first = if kind == 0 { 0 } else { TEXTS.len() + kind - 1 };
+            (first, Some(turning))
+        })
+    }
+
+    fn choose(
+        &mut self,
+        path: &str,
+        of: usize,
+        first: impl FnOnce(&mut Turns, usize) -> (usize, Option<Turning>),
+    ) -> usize {
         REPORTED.with_borrow_mut(Vec::clear);
         let met = self.met.entry(path.to_owned()).or_default();
         let key = (path.to_owned(), *met);
         *met += 1;
         self.made += 1;
-        let new = Choice {
-            taken: first % of,
-            of,
-            tried: 1,
-            age: self.made,
-            attempt: 0,
-        };
-        let choice = self.choices.entry(key).or_insert(new);
+        let (turns, age) = (&mut self.turns, self.made);
+        let choice = self.choices.entry(key).or_insert_with_key(|(_, number)| {
+            let (taken, turning) = first(turns, *number);
+            Choice {
+                taken,
+                of,
+                tried: 1,
+                age,
+                attempt: 0,
+                turns: turning,
+            }
+        });
         choice.attempt = self.attempt;
         choice.taken
     }
@@ -297,22 +594,33 @@ impl Plan {
         match error {
             Wrong::Duplicate => self.aliases.insert(self.last.clone()),
             Wrong::Missing(field) => {
-                // The error does not say which object lacks it. Try the outer ones first.
+                // The error does not say which object lacks it. Try the outer ones first, and take it
+                // back once if that did not help: it would only be one more value to guess.
+                if let Some((at, given)) = self.given.take()
+                    && given == *field
+                    && self.taken_back.insert(format!("{at}/{given}"))
+                    && let Some(known) = self.fields.get_mut(&at)
+                {
+                    known.retain(|known| known != field);
+                    self.given = Some((at, given));
+                }
                 let Some(buffer) = self.buffer.clone() else {
                     return false;
                 };
                 let mut objects: Vec<&String> = self
                     .objects
                     .iter()
-                    .filter(|at| at.starts_with(&buffer) && depth(at) < DEPTH)
+                    .filter(|at| is_in(at, &buffer) && depth(at) < DEPTH)
                     .collect();
                 objects.sort_by_key(|at| depth(at));
-                for at in objects {
+                let tried = self.given.take().map(|(at, _)| at);
+                for at in objects.into_iter().filter(|at| Some(*at) != tried.as_ref()) {
                     let known = self.fields.entry(at.clone()).or_default();
                     if !known.iter().any(|f| f == field)
                         && !self.refused.contains(&format!("{at}/{field}"))
                     {
                         known.push((*field).to_owned());
+                        self.given = Some((at.clone(), field));
                         return true;
                     }
                 }
@@ -333,7 +641,6 @@ impl Plan {
                 false
             }
             Wrong::Variant(names) => {
-                self.widest = self.widest.max(names.len());
                 let newest = self.choices.iter().max_by_key(|(_, choice)| choice.age);
                 let Some(((at, _), _)) = newest else {
                     return false;
@@ -343,10 +650,17 @@ impl Plan {
                 self.choices.retain(|(other, _), _| *other != at);
                 !names.is_empty() && self.names.insert(at, names).is_none()
             }
-            Wrong::Other(text) if text.contains("did not match any variant of untagged enum") => {
-                self.untagged().is_some_and(|wrong| self.learn(&wrong))
+            // A name alone is not enough for this variant.
+            Wrong::Other(text) if text.starts_with("invalid type: unit variant, expected ") => {
+                let named = |at: &(String, usize)| self.names.contains_key(&at.0);
+                let newest = self.choices.iter().filter(|(at, _)| named(at));
+                let Some(((at, _), choice)) = newest.max_by_key(|(_, choice)| choice.age) else {
+                    return false;
+                };
+                let name = self.names[at].get(choice.taken);
+                name.is_some_and(|name| self.contents.insert(format!("{at}/{name}")))
             }
-            Wrong::Other(_) => false,
+            Wrong::Other(_) => self.untagged().is_some_and(|wrong| self.learn(&wrong)),
         }
     }
 }
@@ -408,6 +722,10 @@ struct Maker<'p> {
     plan: &'p mut Plan,
     path: String,
     depth: usize,
+    /// The types around this value.
+    types: Vec<&'static str>,
+    /// Whether it is inside a value of its own type. The outer one has had every variant.
+    again: bool,
 }
 
 /// What the visitor says it wants, such as `struct Task` or `any valid JSON value`.
@@ -422,27 +740,49 @@ fn wanted<'de, V: Visitor<'de>>(visitor: &V) -> String {
 }
 
 impl Maker<'_> {
-    fn inner(&mut self, name: &str) -> Maker<'_> {
+    fn inner<T>(&mut self, name: &str) -> Maker<'_> {
+        let ty = std::any::type_name::<T>();
+        // Everything in one of serde's buffers has the type of the buffer.
+        let again = self.types.contains(&ty) && !ty.contains("private");
+        let mut types = self.types.clone();
+        types.push(ty);
         Maker {
             path: format!("{}/{name}", self.path),
             depth: self.depth + 1,
+            again: self.again || again,
+            types,
             plan: self.plan,
+        }
+    }
+
+    /// One of `of` possibilities that should all be in some value.
+    fn turn(&mut self, of: usize) -> usize {
+        if self.again {
+            self.plan.guess(&self.path, of)
+        } else {
+            self.plan.turn(&self.path, of, &self.path)
         }
     }
 
     /// Whether to give what may be left out; never deep inside a type that contains itself.
     fn some(&mut self) -> bool {
-        let round = self.plan.round;
-        self.depth < DEPTH && self.plan.choose(&self.path, 2, round) == 1
+        self.depth < DEPTH && self.turn(2) == 1
     }
 
-    fn text<'de, V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Wrong> {
+    fn text<'de, V: Visitor<'de>>(mut self, visitor: V) -> Result<V::Value, Wrong> {
         self.plan.last.clone_from(&self.path);
-        if let Some(names) = self.plan.names.get(&self.path).copied() {
-            let round = self.plan.round;
-            return visitor.visit_str(names[self.plan.choose(&self.path, names.len(), round)]);
+        match self.name() {
+            Some(name) => visitor.visit_str(name),
+            None => visitor.visit_str(TEXTS[self.plan.guess(&self.path, TEXTS.len())]),
         }
-        visitor.visit_str(TEXTS[self.plan.choose(&self.path, TEXTS.len(), 0)])
+    }
+
+    /// A name of a variant, where an error has listed them.
+    fn name(&mut self) -> Option<&'static str> {
+        let names = self.plan.names.get(&self.path).copied()?;
+        // The variant decides about the fields beside its name.
+        let object = self.path.rsplit_once('/').map_or("", |(object, _)| object);
+        Some(names[self.plan.turn(&self.path, names.len(), object)])
     }
 
     /// An object whose fields the errors tell. What may be left out is left out: no error tells it.
@@ -468,7 +808,7 @@ macro_rules! numbers {
         fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Wrong> {
             self.plan.last.clone_from(&self.path);
             let numbers = [$($n),+];
-            visitor.$visit(numbers[self.plan.choose(&self.path, numbers.len(), 0)])
+            visitor.$visit(numbers[self.plan.guess(&self.path, numbers.len())])
         }
     )*};
 }
@@ -498,24 +838,35 @@ impl<'de> Deserializer<'de> for Maker<'_> {
         }
         if wanted == "any valid JSON value" {
             let json = [json!({"a": 1}), json!("a"), json!(null), json!([true])];
-            let taken = self.plan.choose(&self.path, json.len(), 0);
+            let taken = self.plan.guess(&self.path, json.len());
             return json[taken]
                 .clone()
                 .deserialize_any(visitor)
                 .map_err(|e| Wrong::Other(e.to_string()));
         }
         self.plan.enter(&self.path);
-        if self.plan.names.contains_key(&self.path) {
-            return self.text(visitor);
+        let mut maker = self;
+        if let Some(name) = maker.name() {
+            maker.plan.last.clone_from(&maker.path);
+            if !maker
+                .plan
+                .contents
+                .contains(&format!("{}/{name}", maker.path))
+            {
+                return visitor.visit_str(name);
+            }
+            return visitor.visit_map(Entries {
+                names: std::iter::once(name.to_owned()),
+                maker: &mut maker,
+                name: None,
+            });
         }
-        self.plan.widest = self.plan.widest.max(KINDS);
-        let round = self.plan.round;
-        match self.plan.choose(&self.path, TEXTS.len() + 6, round % KINDS) {
-            0 => visitor.visit_str(TEXTS[0]),
-            1 => visitor.visit_u64(1),
-            2 => visitor.visit_bool(true),
-            3 => {
-                let mut maker = self;
+        let taken = maker.plan.kind(&maker.path);
+        match taken.checked_sub(TEXTS.len()) {
+            None => visitor.visit_str(TEXTS[taken]),
+            Some(0) => visitor.visit_u64(1),
+            Some(1) => visitor.visit_bool(true),
+            Some(2) => {
                 // Not a list in a list in a list: the maker would try them all.
                 let left = usize::from(!maker.path.ends_with("/0") && maker.some());
                 visitor.visit_seq(Items {
@@ -523,16 +874,14 @@ impl<'de> Deserializer<'de> for Maker<'_> {
                     maker: &mut maker,
                 })
             }
-            4 => self.learned(visitor),
-            5 => visitor.visit_unit(),
-            6 => visitor.visit_f64(0.5),
-            n => visitor.visit_str(TEXTS[n - 6]),
+            Some(3) => maker.learned(visitor),
+            Some(4) => visitor.visit_unit(),
+            Some(_) => visitor.visit_f64(0.5),
         }
     }
 
-    fn deserialize_bool<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Wrong> {
-        let round = self.plan.round;
-        visitor.visit_bool(self.plan.choose(&self.path, 2, round) == 1)
+    fn deserialize_bool<V: Visitor<'de>>(mut self, visitor: V) -> Result<V::Value, Wrong> {
+        visitor.visit_bool(self.turn(2) == 1)
     }
 
     fn deserialize_char<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Wrong> {
@@ -646,7 +995,7 @@ impl<'de> Deserializer<'de> for Maker<'_> {
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
-        self,
+        mut self,
         _: &'static str,
         names: &'static [&'static str],
         visitor: V,
@@ -654,9 +1003,10 @@ impl<'de> Deserializer<'de> for Maker<'_> {
         if names.is_empty() {
             return Err(Wrong::Other("an enum without variants".to_owned()));
         }
-        self.plan.widest = self.plan.widest.max(names.len());
-        let round = self.plan.round;
-        let name = names[self.plan.choose(&self.path, names.len(), round)];
+        if self.depth > 2 * DEPTH {
+            return Err(Wrong::Other("a value without an end".to_owned()));
+        }
+        let name = names[self.turn(names.len())];
         visitor.visit_enum(Variant { name, maker: self })
     }
 }
@@ -678,7 +1028,8 @@ impl<'de> SeqAccess<'de> for Items<'_, '_> {
         }
         self.left -= 1;
         let name = self.left.to_string();
-        seed.deserialize(self.maker.inner(&name)).map(Some)
+        seed.deserialize(self.maker.inner::<T::Value>(&name))
+            .map(Some)
     }
 }
 
@@ -704,7 +1055,7 @@ impl<'de, I: Iterator<Item = String>> MapAccess<'de> for Entries<'_, '_, I> {
             self.maker.plan.last = path;
             self.name = Some(name.clone());
             return if name.is_empty() {
-                seed.deserialize(self.maker.inner("key"))
+                seed.deserialize(self.maker.inner::<K::Value>("key"))
             } else {
                 seed.deserialize(name.into_deserializer())
             }
@@ -715,7 +1066,7 @@ impl<'de, I: Iterator<Item = String>> MapAccess<'de> for Entries<'_, '_, I> {
 
     fn next_value_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<T::Value, Wrong> {
         let name = self.name.take().unwrap_or_default();
-        seed.deserialize(self.maker.inner(&name))
+        seed.deserialize(self.maker.inner::<T::Value>(&name))
     }
 }
 
@@ -734,6 +1085,7 @@ impl<'de, 'p> EnumAccess<'de> for Variant<'p> {
     ) -> Result<(S::Value, Maker<'p>), Wrong> {
         let name = seed.deserialize(self.name.into_deserializer())?;
         self.maker.path = format!("{}/{}", self.maker.path, self.name);
+        self.maker.depth += 1;
         Ok((name, self.maker))
     }
 }
@@ -881,9 +1233,145 @@ mod tests {
         assert!(tasks.iter().any(|t| t.due.is_some() && !t.parts.is_empty()));
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Level {
+        Low,
+        Middle,
+        High,
+        Top,
+    }
+
+    // As many as two divides: it takes turns with the option around it.
+    const LEVELS: [Level; 4] = [Level::Low, Level::Middle, Level::High, Level::Top];
+
+    #[test]
+    fn every_variant_gets_a_value_behind_an_option_and_in_a_list() {
+        let made = samples::<Option<Level>>().unwrap();
+        assert!(made.contains(&None));
+        for level in LEVELS {
+            assert!(made.contains(&Some(level)), "{level:?}: {made:?}");
+        }
+
+        let made = samples::<Vec<Level>>().unwrap();
+        assert!(made.contains(&Vec::new()));
+        for level in LEVELS {
+            assert!(made.contains(&vec![level]), "{level:?}: {made:?}");
+        }
+
+        /// The same deeper, next to others that take the same turns.
+        #[derive(Debug, Deserialize)]
+        struct Filter {
+            levels: Option<Vec<Option<Level>>>,
+            by_level: Option<BTreeMap<Level, Option<bool>>>,
+            edit: Option<Edit>,
+            range: Option<Range>,
+        }
+        let made = samples::<Filter>().unwrap();
+        for level in LEVELS {
+            let listed = Some(vec![Some(level)]);
+            assert!(made.iter().any(|f| f.levels == listed), "{level:?}");
+            for on in [None, Some(false), Some(true)] {
+                let mapped = |f: &Filter| f.by_level.as_ref()?.values().next().copied();
+                assert!(made.iter().any(|f| mapped(f) == Some(on)), "{on:?}");
+            }
+            let key = |f: &Filter| f.by_level.as_ref()?.keys().next().copied();
+            assert!(made.iter().any(|f| key(f) == Some(level)), "{level:?}");
+        }
+        for (name, is) in [
+            ("no list", |f| f.levels.is_none()),
+            ("an empty list", |f| f.levels == Some(Vec::new())),
+            ("a list of nothing", |f| f.levels == Some(vec![None])),
+            ("no edit", |f| f.edit.is_none()),
+            ("rename", |f| matches!(f.edit, Some(Edit::Rename { .. }))),
+            ("move", |f| {
+                matches!(f.edit, Some(Edit::Move { before: None, .. }))
+            }),
+            (
+                "move to a blocked place",
+                |f| matches!(&f.edit, Some(Edit::Move { to, .. }) if matches!(to.status, Status::Blocked { .. })),
+            ),
+            ("clear", |f| matches!(f.edit, Some(Edit::Clear))),
+            ("between", |f| {
+                matches!(f.range, Some(Range::Between { .. }))
+            }),
+            ("days", |f| matches!(f.range, Some(Range::Days(_)))),
+            ("last", |f| matches!(f.range, Some(Range::Last { .. }))),
+        ] as [(&str, fn(&Filter) -> bool); 11]
+        {
+            assert!(made.iter().any(is), "{name}: {made:#?}");
+        }
+    }
+
     fn refused<T: Serialize + serde::de::DeserializeOwned>() -> String {
-        let failed = std::panic::catch_unwind(|| check::<T>("Tasks::list")).unwrap_err();
+        failure(|| check::<T>("Tasks::list"))
+    }
+
+    fn failure(checks: impl FnOnce() + std::panic::UnwindSafe) -> String {
+        let failed = std::panic::catch_unwind(checks).unwrap_err();
         failed.downcast_ref::<String>().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_type_that_cannot_take_a_field_of_a_newer_version_is_found() {
+        /// Refuses it in its own words.
+        #[derive(Clone, Serialize, Deserialize)]
+        #[serde(try_from = "BTreeMap<String, Value>", into = "BTreeMap<String, u32>")]
+        struct Point {
+            x: u32,
+        }
+        impl TryFrom<BTreeMap<String, Value>> for Point {
+            type Error = String;
+            fn try_from(fields: BTreeMap<String, Value>) -> Result<Self, String> {
+                let x = fields.get("x").and_then(Value::as_u64);
+                match x.and_then(|x| u32::try_from(x).ok()) {
+                    Some(x) if fields.len() == 1 => Ok(Self { x }),
+                    _ => Err("a point has x and nothing else".to_owned()),
+                }
+            }
+        }
+        impl From<Point> for BTreeMap<String, u32> {
+            fn from(point: Point) -> Self {
+                Self::from([("x".to_owned(), point.x)])
+            }
+        }
+        /// Takes it for something else.
+        #[derive(Clone, Serialize, Deserialize)]
+        #[serde(from = "BTreeMap<String, Value>", into = "BTreeMap<String, Value>")]
+        struct Last(Option<(String, Value)>);
+        impl From<BTreeMap<String, Value>> for Last {
+            fn from(mut fields: BTreeMap<String, Value>) -> Self {
+                Self(fields.pop_last())
+            }
+        }
+        impl From<Last> for BTreeMap<String, Value> {
+            fn from(last: Last) -> Self {
+                last.0.into_iter().collect()
+            }
+        }
+        let text = failure(|| super::check_all("Tasks::list", vec![Point { x: 1 }]));
+        assert!(
+            text.contains("Point refuses a field of a newer version")
+                && text.contains("nothing else"),
+            "{text}"
+        );
+        let text = refused::<Last>();
+        assert!(text.contains("Last changes when a newer version"), "{text}");
+    }
+
+    #[test]
+    fn a_map_and_a_variant_have_names_and_no_fields() {
+        #[derive(Serialize, Deserialize)]
+        #[serde(untagged)]
+        enum Named {
+            Text(String),
+            Places(BTreeMap<uuid::Uuid, Place>),
+        }
+        check::<BTreeMap<uuid::Uuid, Place>>("a map with keys of a form");
+        check::<BTreeMap<Level, Vec<Status>>>("a map with the names of an enum");
+        check::<Vec<Named>>("a map in a buffer");
+        check::<Option<Status>>("a variant with fields");
+        check::<BTreeMap<String, BTreeMap<String, Status>>>("a map of maps");
     }
 
     #[test]

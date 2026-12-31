@@ -215,3 +215,24 @@ wire_enum! {
         All => "all",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use wrapt_core::samples::samples;
+
+    use super::{TaskStatus, TaskVisibility};
+
+    /// The generated test sees a value of every kind that a task can have.
+    #[test]
+    fn the_generated_test_makes_every_visibility_and_status() {
+        let made = samples::<Option<TaskVisibility>>().unwrap();
+        assert!(made.contains(&None), "{made:?}");
+        for visibility in TaskVisibility::ALL {
+            assert!(made.contains(&Some(*visibility)), "{made:?}");
+        }
+        let made = samples::<Vec<TaskStatus>>().unwrap();
+        for status in TaskStatus::ALL {
+            assert!(made.contains(&vec![*status]), "{made:?}");
+        }
+    }
+}

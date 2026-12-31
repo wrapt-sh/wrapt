@@ -234,8 +234,25 @@ fn is_unknown<T: DeserializeOwned>(value: &mut Value, place: usize, name: &str) 
     })
 }
 
+/// Whether `value` is not a `T` because `name` is no variant of an enum that has `other`.
+#[cfg(any(test, feature = "samples"))]
+pub(crate) fn is_refused_variant<T: DeserializeOwned>(
+    value: &Value,
+    name: &str,
+    other: &str,
+) -> bool {
+    read::<T>(value).is_err()
+        && REFUSED.with_borrow(|refused| {
+            let mut variants = refused.iter().filter(|r| r.variant && r.name == name);
+            variants.any(|r| r.known.contains(&other))
+        })
+}
+
 /// The object number `place` in `value`, counted in the order in which they are read.
-fn object<'v>(value: &'v mut Value, place: &mut usize) -> Option<&'v mut Map<String, Value>> {
+pub(crate) fn object<'v>(
+    value: &'v mut Value,
+    place: &mut usize,
+) -> Option<&'v mut Map<String, Value>> {
     match value {
         Value::Array(items) => items.iter_mut().find_map(|v| object(v, place)),
         Value::Object(map) => {
@@ -350,7 +367,7 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Tolerant<D> {
 macro_rules! visit {
     ($($method:ident($t:ty))*) => {$(
         fn $method<E: de::Error>(self, v: $t) -> Result<V::Value, E> {
-            self.0.$method(v)
+            self.0.$method(v).map_err(|e: Unread| E::custom(e))
         }
     )*};
 }
@@ -371,11 +388,11 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for Tolerant<V> {
     }
 
     fn visit_none<E: de::Error>(self) -> Result<V::Value, E> {
-        self.0.visit_none()
+        self.0.visit_none().map_err(|e: Unread| E::custom(e))
     }
 
     fn visit_unit<E: de::Error>(self) -> Result<V::Value, E> {
-        self.0.visit_unit()
+        self.0.visit_unit().map_err(|e: Unread| E::custom(e))
     }
 
     fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<V::Value, D::Error> {
