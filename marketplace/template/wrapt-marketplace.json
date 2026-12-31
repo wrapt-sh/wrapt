@@ -1,5 +1,5 @@
 {
-  "$schema": "https://marketplace.example/schema/wrapt-marketplace.schema.json",
+  "$schema": "https://wrapt.sh/schemas/wrapt-marketplace.schema.json",
   "marketplace": {
     "id": "example-marketplace",
     "name": "Example Marketplace",

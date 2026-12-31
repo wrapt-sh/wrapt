@@ -5,8 +5,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use serde_json::Value;
-use wrapt_plugin_sdk::SCHEMA_JSON;
 use wrapt_plugin_sdk::manifest::{self, Options};
+use wrapt_plugin_sdk::{MARKETPLACE_SCHEMA_JSON, SCHEMA_JSON};
 
 fn dir(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -77,6 +77,30 @@ fn the_schema_is_draft_2020_12_and_closed() {
     )
     .unwrap();
     assert_eq!(on_disk, SCHEMA_JSON);
+}
+
+/// Editors load the schemas from these addresses, so the template must point to the same ones.
+#[test]
+fn the_schemas_and_the_template_name_the_published_addresses() {
+    let template = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../marketplace/template");
+    for (schema, address, file) in [
+        (
+            SCHEMA_JSON,
+            "https://wrapt.sh/schemas/wrapt-plugin.schema.json",
+            "plugins/sample-pack/wrapt-plugin.json",
+        ),
+        (
+            MARKETPLACE_SCHEMA_JSON,
+            "https://wrapt.sh/schemas/wrapt-marketplace.schema.json",
+            "wrapt-marketplace.json",
+        ),
+    ] {
+        let schema: Value = serde_json::from_str(schema).unwrap();
+        assert_eq!(schema["$id"], address);
+        let text = fs::read_to_string(template.join(file)).unwrap();
+        let doc: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["$schema"], address, "{file}");
+    }
 }
 
 #[test]

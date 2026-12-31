@@ -27,7 +27,7 @@ The files are Apache-2.0 (see `LICENSE`).
 
    ```sh
    git config gpg.format ssh
-   git config user.signingkey marketplace-key.pub
+   git config user.signingkey marketplace-key
    git tag -s v0.1.0 -m 'v0.1.0'
    git push origin v0.1.0
    ```
