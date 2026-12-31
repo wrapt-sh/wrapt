@@ -639,13 +639,12 @@ impl PluginPrefsStore for IdentityPrefs {
 
 /// The version a plugin's `compat.wrapt` is compared with: the one of the release (`[release]
 /// version`, which the archives and the images carry and the server reports). A build without one
-/// (`dev`) counts as the version in `Cargo.toml`. A test version such as `0.2.0-rc.1` counts as the
-/// `0.2.0` it is made for; by the rules of SemVer a range such as `>=0.2, <0.3` would leave it out.
+/// (`dev`) counts as the version in `Cargo.toml`. `Compat::fits_wrapt` has the rule for a test
+/// version such as `0.2.0-rc.1`.
 fn core_version(release: &str) -> semver::Version {
-    let version = semver::Version::parse(release)
+    semver::Version::parse(release)
         .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
-        .unwrap_or_else(|_| semver::Version::new(0, 0, 0));
-    semver::Version::new(version.major, version.minor, version.patch)
+        .unwrap_or_else(|_| semver::Version::new(0, 0, 0))
 }
 
 /// Builds the service over the database and the first-party catalog, with the purge handler
@@ -915,9 +914,11 @@ mod tests {
     #[test]
     fn a_plugins_range_is_compared_with_the_version_of_the_release() {
         let fits = |range: &str, release: &str| {
-            semver::VersionReq::parse(range)
-                .unwrap()
-                .matches(&core_version(release))
+            wrapt_plugin_sdk::manifest::Compat {
+                wrapt: semver::VersionReq::parse(range).unwrap(),
+                plugin_api: "1".to_owned(),
+            }
+            .fits_wrapt(&core_version(release))
         };
         assert!(fits(">=0.7, <0.8", "0.7.2"));
         assert!(!fits(">=0.7, <0.8", "0.8.0"));
@@ -925,6 +926,11 @@ mod tests {
         // A test version is judged like the version it is made for.
         assert!(fits(">=0.7, <0.8", "0.7.0-rc.1"));
         assert!(!fits(">=0.7, <0.8", "0.8.0-rc.1"));
+        // A range that names a test version of this release means exactly that.
+        assert!(fits("=0.7.0-rc.1", "0.7.0-rc.1"));
+        assert!(!fits(">=0.7.0-rc.2, <0.8.0", "0.7.0-rc.1"));
+        assert!(fits(">=0.7.0-rc.2, <0.8.0", "0.7.0-rc.3"));
+        assert!(fits(">=0.7.0-rc.2, <0.8.0", "0.7.1-rc.1"));
         // A build that is no release has the version of the source code.
         for unstamped in ["dev", ""] {
             assert_eq!(

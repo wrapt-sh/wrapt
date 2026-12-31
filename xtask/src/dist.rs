@@ -659,7 +659,9 @@ fn check_contents(
         let bytes = fs::read(top.join(kind.id))?;
         release_contents::check_program(kind.id, &bytes, &plugins, report)?;
         if kind.server_side {
-            release_contents::check_web(&top.join("dist"), &plugins, report)?;
+            let dist = top.join("dist");
+            let files = release_contents::files_below(&dist, "")?;
+            release_contents::check_web(&dist, &files, &plugins, report)?;
         }
     }
 

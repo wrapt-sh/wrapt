@@ -921,6 +921,51 @@ fn check_refuses_the_screens_of_a_plugin_and_a_web_app_without_its_list() {
     assert!(e.contains("cannot be checked"), "{e}");
 }
 
+/// The page of a web app whose import map names one shared library.
+const PAGE_WITH_A_LIBRARY: &str = r#"<html><script type="importmap">{"imports":{"react":"/assets/shared-react-0a1b.js"}}</script></html>"#;
+/// The list of a web app with one page, its style and a font.
+const LIST_WITH_FILES: &str = r#"{"src/modules/threads/Page.tsx":{"file":"assets/Page-1.js","css":["assets/Page-1.css"],"assets":["assets/font-1.woff2"]}}"#;
+
+/// The list alone does not say what is there: every file has to be an output of the build.
+#[test]
+fn check_refuses_a_web_file_that_the_build_did_not_make() {
+    let fx = Fx::new(true);
+    let with = |page: &str, extra: &[&str]| {
+        let a = fx.build("wrapt-server");
+        repack(&a, "wrapt-server", |t| {
+            let dist = t.join("dist");
+            write(&dist.join("index.html"), page);
+            write(&dist.join(".vite/manifest.json"), LIST_WITH_FILES);
+            for file in [
+                "assets/Page-1.js",
+                "assets/Page-1.css",
+                "assets/font-1.woff2",
+                "sw.js",
+            ] {
+                write(&dist.join(file), "x");
+            }
+            for file in extra {
+                write(&dist.join(file), "x");
+            }
+        });
+        check(&a, None, fx.root())
+    };
+    let library = "assets/shared-react-0a1b.js";
+    with(PAGE_WITH_A_LIBRARY, &[library]).expect("the build and a library its page names");
+    for (page, file) in [
+        (PAGE_WITH_A_LIBRARY, "analytics.js"),
+        (PAGE_WITH_A_LIBRARY, "_hx/flags.js"),
+        (PAGE_WITH_A_LIBRARY, "assets/tracker-1.js"),
+        ("<html></html>", library),
+    ] {
+        let e = err_text(with(page, &[file]));
+        assert!(
+            e.contains(&format!("the web app has {file}")),
+            "{file}: {e}"
+        );
+    }
+}
+
 #[test]
 fn check_refuses_every_file_that_is_not_part_of_a_release() {
     let fx = Fx::new(true);
@@ -1045,6 +1090,14 @@ fn image_check_reads_the_list_of_the_web_app() {
         r#"{"src/modules/threads/Page.tsx":{},"src/modules/tasks/Board.tsx":{}}"#,
     ));
     assert!(e.contains("the web app contains the plugin `tasks`"), "{e}");
+    let with = |file| {
+        let mut files = web(r#"{"src/modules/threads/Page.tsx":{}}"#).to_vec();
+        files.push((file, "x"));
+        run_image_check("wrapt-web", &image_tar(&fx, &files), fx.root())
+    };
+    with("etc/hosts").expect("Docker adds it to every container");
+    let e = err_text(with("analytics.js"));
+    assert!(e.contains("the web app has analytics.js"), "{e}");
 }
 
 /// The list comes from the manifests of this repository: a plugin is on it as soon as it has one.

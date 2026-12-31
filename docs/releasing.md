@@ -8,7 +8,7 @@ Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 sect
 - **`main` is always releasable.** What is not finished stays on its branch or behind a setting.
 - **A release is made when something useful has been merged**, when the maintainers say so. There is no fixed date.
 - **A security fix is released alone**, as a patch of the newest version, and at once.
-- **Wrapt only.** A release contains no plugin (ADR-0135). Each plugin has its own releases and versions, and names the versions of Wrapt it works with (`compat.wrapt` in its manifest). The server compares that with the version of its release; a test version such as `0.2.0-rc.1` counts as `0.2.0`.
+- **Wrapt only.** A release contains no plugin (ADR-0135). Each plugin has its own releases and versions, and names the versions of Wrapt it works with (`compat.wrapt` in its manifest). The server compares that with the version of its release; a test version such as `0.2.0-rc.1` counts as `0.2.0`, unless the range names a test version of `0.2.0` itself (`>=0.2.0-rc.2`).
 
 ## Making a release: the checklist
 
@@ -50,7 +50,15 @@ The same steps, with these differences. Nobody gets it by accident: it is marked
    ```
 
 8. Create the first administrator, connect an AI account and a runner, run a thread and a loop, and look at Admin, Plugins: no plugin is installed.
-9. When something is wrong, fix it on `main` and make `v0.1.0-rc.2`. Upgrade the same machine to it (`wrapt server upgrade`), which is the first real upgrade.
+9. When something is wrong, fix it on `main` and make `v0.1.0-rc.2`. Upgrade the same machine to it, which is the first real upgrade. A server is upgraded to the version of the `wrapt` that runs the command, so the command line comes first, from the address of the new version:
+
+   ```sh
+   export WRAPT_INSTALL_BASE_URL=https://github.com/wrapt-sh/wrapt/releases/download/v0.1.0-rc.2
+   curl -fsSL "$WRAPT_INSTALL_BASE_URL/install.sh" | sh -s -- --cli
+   wrapt --version      # wrapt 0.1.0-rc.2
+   wrapt server upgrade
+   ```
+
 10. When it is right, make `v0.1.0` from the same commit, or from one after it.
 
 **Taking a bad release back.** What people already installed stays, and a database never goes back to an older version, so the usual way is forward: fix it and release the next patch version. Until that is out:

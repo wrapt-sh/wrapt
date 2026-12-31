@@ -9,7 +9,8 @@
 //!   compiled in. Its `api_crate` is allowed: that is the contract the core speaks, without any
 //!   behaviour. The manifest of a plugin, embedded as text, is refused as well.
 //! * **The web app.** Vite writes the source file of every page and part it splits off to
-//!   `.vite/manifest.json`. A file in the `web` folder of a plugin is refused.
+//!   `.vite/manifest.json`. A file in the `web` folder of a plugin is refused, and so is a file that
+//!   is neither an output in this list, nor a library the page itself names, nor in [`WEB_FILES`].
 //! * **Texts for agents.** Only the toolchain has any. The skill of a plugin comes with that plugin,
 //!   so a text that the repository does not give to every server is refused.
 //! * **Everything else.** Only the files listed here belong to a release, so an extra program, a
@@ -87,6 +88,37 @@ const DEBIAN_TOP: &[&str] = &[
     "usr",
     "var",
     ".dockerenv",
+];
+
+/// What the web app has besides the outputs in Vite's list and the libraries its page names.
+const WEB_FILES: &[&str] = &[
+    ".vite/manifest.json",
+    "THIRD_PARTY_NOTICES.txt",
+    "apple-touch-icon.png",
+    "favicon-32.png",
+    "favicon.svg",
+    "icon-192.png",
+    "icon-512.png",
+    "icon-maskable-512.png",
+    "index.html",
+    "manifest.webmanifest",
+    "security-headers.json",
+    "sw.js",
+];
+/// The libraries that the app shares with the screens of plugins. The build writes them itself, so
+/// they are not in Vite's list; the import map of the page names them.
+const WEB_LIBRARIES: &str = "assets/shared-";
+/// What the image `wrapt-web` has besides the web app: our licence, and what Docker adds to a
+/// container.
+const WEB_IMAGE_FILES: &[&str] = &[
+    "licenses/LICENSE",
+    "licenses/NOTICE",
+    ".dockerenv",
+    "dev/console",
+    "etc/hostname",
+    "etc/hosts",
+    "etc/mtab",
+    "etc/resolv.conf",
 ];
 
 /// The images of a release.
@@ -274,11 +306,35 @@ pub fn check_program(
     Ok(())
 }
 
-/// Looks at the list of parts of the built web app in `dist`.
+/// The libraries that the import map of the page names, as files of the web app.
+fn libraries_of(page: &str) -> Result<BTreeSet<String>> {
+    let Some((_, rest)) = page.split_once("<script type=\"importmap\">") else {
+        return Ok(BTreeSet::new());
+    };
+    let map = rest.split_once("</script>").map_or(rest, |(map, _)| map);
+    let doc: serde_json::Value =
+        serde_json::from_str(map).context("parse the import map of the web app")?;
+    Ok(doc["imports"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, file)| file.as_str()?.strip_prefix('/'))
+        .filter(|file| file.starts_with(WEB_LIBRARIES))
+        .map(str::to_owned)
+        .collect())
+}
+
+/// Looks at the built web app in `dist`: at the list of its parts, and at `files`, everything that
+/// is there, relative to `dist`.
 ///
 /// # Errors
-/// When the list is not JSON.
-pub fn check_web(dist: &Path, plugins: &[Optional], report: &mut Report) -> Result<()> {
+/// When the list or the import map of the page is not JSON.
+pub fn check_web(
+    dist: &Path,
+    files: &[String],
+    plugins: &[Optional],
+    report: &mut Report,
+) -> Result<()> {
     let list = dist.join(".vite/manifest.json");
     let Ok(text) = fs::read_to_string(&list) else {
         report.problems.push(
@@ -288,8 +344,14 @@ pub fn check_web(dist: &Path, plugins: &[Optional], report: &mut Report) -> Resu
     };
     let doc: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&text).with_context(|| format!("parse {}", list.display()))?;
+    let page = fs::read_to_string(dist.join("index.html")).unwrap_or_default();
+    let mut outputs = libraries_of(&page)?;
     let mut sources: BTreeSet<String> = BTreeSet::new();
     for (key, entry) in &doc {
+        let more = ["css", "assets"].map(|kind| entry[kind].as_array().into_iter().flatten());
+        for file in more.into_iter().flatten().chain([&entry["file"]]) {
+            outputs.extend(file.as_str().map(str::to_owned));
+        }
         for source in [Some(key.as_str()), entry["src"].as_str()]
             .into_iter()
             .flatten()
@@ -316,13 +378,21 @@ pub fn check_web(dist: &Path, plugins: &[Optional], report: &mut Report) -> Resu
             ));
         }
     }
+    for file in files {
+        if !outputs.contains(file) && !WEB_FILES.contains(&file.as_str()) {
+            report.problems.push(format!(
+                "the web app has {file}, which its build did not make"
+            ));
+        }
+    }
     if folders.is_empty() {
         report.problems.push(
             "the web app names no file of any module, so its contents cannot be checked".to_owned(),
         );
     }
     report.contents.push(format!(
-        "the web app, with {}",
+        "the web app, {} files, with {}",
+        files.len(),
         folders.into_iter().collect::<Vec<_>>().join(", ")
     ));
     Ok(())
@@ -371,8 +441,9 @@ pub fn check_agent_texts(bundle: &Path, root: &Path, report: &mut Report) -> Res
     Ok(())
 }
 
-/// The files below `folder` in `top`, relative to `top`; none when there is no such folder.
-fn files_below(top: &Path, folder: &str) -> Result<Vec<String>> {
+/// The files below `folder` in `top` (all of `top` when it is empty), relative to `top`; none when
+/// there is no such folder.
+pub(crate) fn files_below(top: &Path, folder: &str) -> Result<Vec<String>> {
     let mut out = Vec::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(folder) = folders.pop() {
@@ -382,7 +453,12 @@ fn files_below(top: &Path, folder: &str) -> Result<Vec<String>> {
         }
         for entry in fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))? {
             let entry = entry?;
-            let rel = format!("{folder}/{}", entry.file_name().to_string_lossy());
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if folder.is_empty() {
+                name
+            } else {
+                format!("{folder}/{name}")
+            };
             if entry.file_type()?.is_dir() {
                 folders.push(rel);
             } else {
@@ -473,7 +549,12 @@ pub fn check_image(image: &str, tar: &Path, root: &Path, scratch: &Path) -> Resu
         }
         "wrapt-web" => {
             extract(tar, &entries, scratch)?;
-            check_web(scratch, &plugins, &mut report)?;
+            let files: Vec<String> = entries
+                .iter()
+                .map(|e| plain(e))
+                .filter(|f| !WEB_IMAGE_FILES.contains(&f.as_str()))
+                .collect();
+            check_web(scratch, &files, &plugins, &mut report)?;
             for name in ["index.html", "licenses/LICENSE", "licenses/NOTICE"] {
                 if !entries.iter().any(|e| plain(e) == name) {
                     report.problems.push(format!("/{name} is missing"));
