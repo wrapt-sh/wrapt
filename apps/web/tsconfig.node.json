@@ -15,6 +15,7 @@
     "vite.config.ts",
     "vite.app.config.ts",
     "router-generator.config.ts",
+    "vite-core-only.ts",
     "vite-font-preload.ts",
     "vite-security-headers.ts",
     "vite-pwa.ts",

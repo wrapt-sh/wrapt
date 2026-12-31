@@ -1,0 +1,34 @@
+{
+  // The core build (vite.config.ts): what src/main.tsx reaches with the module list and the route
+  // tree of `.core/`, so a link from the core to a page of a plugin does not compile.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    // Not composite: that would ask for a list of every file, and the list is the point here.
+    "composite": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.core.tsbuildinfo",
+    "outDir": "./node_modules/.tmp/core-out",
+    "paths": {
+      "@/modules": ["./.core/modules.gen.ts"],
+      "@/routeTree.gen": ["./.core/routeTree.gen.ts"],
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    ".core",
+    "src/main.tsx",
+    "src/vite-env.d.ts",
+    "src/shell/routes/static-data.ts",
+    "src/**/*.core.test.tsx"
+  ],
+  // `extends` leaves these out.
+  "references": [
+    { "path": "../../packages/api-client/tsconfig.lib.json" },
+    { "path": "../../packages/ui/tsconfig.lib.json" },
+    { "path": "../../packages/editor/tsconfig.lib.json" },
+    { "path": "../../packages/board-engine/tsconfig.lib.json" },
+    { "path": "../../packages/plugin-panel-sdk/tsconfig.lib.json" }
+  ]
+}

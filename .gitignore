@@ -11,6 +11,10 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+# The module list and routes of the core build (pnpm --filter web routes:gen:core), and its output
+apps/web/.core/
+apps/web/dist-core/
+apps/web/dist-visual-core/
 apps/web/reports/
 packages/api-client/reports/
 packages/ui/reports/

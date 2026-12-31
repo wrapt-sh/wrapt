@@ -103,7 +103,8 @@ export const refRouteOptions = {
     );
     // With projects on, the server decides where a ref lives (its project), so the loader asks.
     // It also decides whether the CRM or the panel opens a contact.
-    if (routed.kind === 'redirect' && !getProjectsState().enabled && !isContactRef(splat))
+    const contact = !__WRAPT_CORE__ && isContactRef(splat);
+    if (routed.kind === 'redirect' && !getProjectsState().enabled && !contact)
       throwReplaceRedirect({ ...routed, search: withOAuthReturn(routed.search, location.search) });
   },
   // `t` travels to the followed route, so a change of `?t=` alone must run the loader again.

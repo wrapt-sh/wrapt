@@ -193,10 +193,13 @@ export default function Palette({ onClose, container }: PaletteProps) {
     }),
   );
   const lookup = useSyncExternalStore(lookups.subscribe, lookups.getSnapshot);
-  /** What entity search asks for: the kinds of the visible modules, and contacts always. */
+  /** What entity search asks for: the kinds of the visible modules, and contacts with the Directory. */
   const allowedKinds = useMemo(
     () => [
-      ...new Set([...visibleKinds(entityModules, { role: user.role, features }), ...CONTACT_KINDS]),
+      ...new Set([
+        ...visibleKinds(entityModules, { role: user.role, features }),
+        ...(__WRAPT_CORE__ ? [] : CONTACT_KINDS),
+      ]),
     ],
     [entityModules, user.role, features],
   );
