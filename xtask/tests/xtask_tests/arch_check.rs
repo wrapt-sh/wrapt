@@ -1114,6 +1114,34 @@ fn a_module_that_opens_a_transaction_with_another_role_is_refused() {
 }
 
 #[test]
+fn a_role_that_has_to_go_before_its_module_moves_is_a_note() {
+    let f = Fixture::new();
+    f.write(
+        "crates/modules/threads/impl/src/sweeps.rs",
+        "async fn drop_old() { let tx = begin_bounded(pool, timeout).await; }\n",
+    );
+    let report = f.arch();
+    assert_eq!(report.violations, Vec::<String>::new());
+    assert_eq!(report.notes, Vec::<String>::new(), "Threads stays");
+
+    let borrowed = "async fn give() { let tx = Tx::begin(db, source.schema.clone(), cx).await; }\n";
+    f.write("crates/modules/directory/impl/src/backfill.rs", borrowed);
+    let report = f.arch();
+    assert_eq!(report.violations, Vec::<String>::new());
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    assert!(
+        report.notes[0].starts_with("note: crates/modules/directory/impl/src/backfill.rs: ")
+            && report.notes[0].contains("before the module directory becomes a program of its own"),
+        "{}",
+        report.notes[0]
+    );
+
+    f.write("crates/modules/directory/impl/src/other.rs", borrowed);
+    let v = f.arch().violations;
+    assert_eq!(v.len(), 1, "the exception is for one file: {v:?}");
+}
+
+#[test]
 fn a_public_trait_of_an_api_crate_without_the_contract_attribute_is_refused() {
     let f = Fixture::new();
     f.write(

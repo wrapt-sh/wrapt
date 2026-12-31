@@ -25,14 +25,8 @@ pub struct RoleException {
     pub reason: &'static str,
 }
 
-/// The exceptions. Only parts that stay in the core may be here.
+/// The exceptions that stay. Only parts that stay in the core may be here.
 pub const ROLE_EXCEPTIONS: &[RoleException] = &[
-    RoleException {
-        file: "crates/modules/directory/impl/src/backfill.rs",
-        finding: "Tx::begin(.., source.schema.clone(), ..)",
-        reason: "The Directory creates a record for the plugin whose data it comes from, in that \
-                 plugin's role. The composition root hands over the schema",
-    },
     RoleException {
         file: "crates/modules/threads/impl/src/sweeps.rs",
         finding: "begin_bounded(..)",
@@ -45,9 +39,27 @@ pub const ROLE_EXCEPTIONS: &[RoleException] = &[
     },
 ];
 
-/// The violations in the workspace.
-pub(crate) fn check(ws: &Workspace) -> Vec<String> {
-    let mut out = Vec::new();
+/// The exceptions of modules that move out of the server later. Each one must be gone before its
+/// module moves: a program of its own has no other role. The check prints them as notes.
+pub const EXCEPTIONS_UNTIL_THE_MOVE: &[RoleException] = &[RoleException {
+    file: "crates/modules/directory/impl/src/backfill.rs",
+    finding: "Tx::begin(.., source.schema.clone(), ..)",
+    reason: "The backfill creates a record for the plugin whose data it comes from, in that \
+             plugin's role. The composition root hands over the schema",
+}];
+
+/// What the rule found.
+#[derive(Debug, Default)]
+pub(crate) struct Found {
+    /// The violations.
+    pub errors: Vec<String>,
+    /// The uses of [`EXCEPTIONS_UNTIL_THE_MOVE`].
+    pub notes: Vec<String>,
+}
+
+/// The violations and notes of the workspace.
+pub(crate) fn check(ws: &Workspace) -> Found {
+    let mut out = Found::default();
     let mut files = Vec::new();
     module_sources(&ws.root, &mut files);
     for (module, rel) in files {
@@ -55,13 +67,21 @@ pub(crate) fn check(ws: &Workspace) -> Vec<String> {
             continue;
         };
         for finding in findings(&module, &text) {
-            if ROLE_EXCEPTIONS
-                .iter()
-                .any(|e| e.file == rel && e.finding == finding)
-            {
+            let listed = |list: &'static [RoleException]| {
+                list.iter().find(|e| e.file == rel && e.finding == finding)
+            };
+            if listed(ROLE_EXCEPTIONS).is_some() {
                 continue;
             }
-            out.push(format!(
+            if let Some(exception) = listed(EXCEPTIONS_UNTIL_THE_MOVE) {
+                out.notes.push(format!(
+                    "note: {rel}: {finding} (arch rule own-role) must be gone before the module \
+                     {module} becomes a program of its own. {}.",
+                    exception.reason
+                ));
+                continue;
+            }
+            out.errors.push(format!(
                 "error: {rel}: {finding} (arch rule own-role). A module opens transactions only \
                  with its own SCHEMA. Call a function of the crate that owns the other schema, in \
                  your own transaction or in one it opens itself."

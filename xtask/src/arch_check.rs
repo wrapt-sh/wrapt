@@ -367,11 +367,13 @@ pub fn classify(dir: &str, name: &str) -> Result<Class, String> {
     }
 }
 
-/// Result of a run: sorted violation lines and the number of crates checked.
+/// Result of a run: sorted violation lines, notes and the number of crates checked.
 #[derive(Debug, Clone)]
 pub struct Report {
     /// One `error: ...` line per violation, sorted and deduplicated.
     pub violations: Vec<String>,
+    /// One `note: ...` line per exception that has to go one day. A note is not a violation.
+    pub notes: Vec<String>,
     /// Number of workspace members examined.
     pub crates_checked: usize,
 }
@@ -975,7 +977,8 @@ pub fn check(ws: &Workspace, rules: &Rules<'_>) -> Report {
     }
 
     out.extend(delegation_scope(ws));
-    out.extend(crate::own_role::check(ws));
+    let own_role = crate::own_role::check(ws);
+    out.extend(own_role.errors);
     let api_dirs: Vec<&str> = ws
         .members
         .iter()
@@ -989,6 +992,7 @@ pub fn check(ws: &Workspace, rules: &Rules<'_>) -> Report {
 
     Report {
         violations: out.into_iter().collect(),
+        notes: own_role.notes,
         crates_checked: ws.members.len(),
     }
 }
@@ -1146,7 +1150,7 @@ fn api_cycles(ws: &Workspace, classes: &BTreeMap<&str, Class>) -> Vec<Vec<String
 pub fn run(manifest_path: Option<&Path>) -> Result<i32> {
     let ws = metadata::load(manifest_path)?;
     let report = check(&ws, &Rules::default());
-    for line in &report.violations {
+    for line in report.notes.iter().chain(&report.violations) {
         println!("{line}");
     }
     println!("{}", report.summary());
