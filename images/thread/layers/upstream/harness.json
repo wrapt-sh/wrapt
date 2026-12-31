@@ -1,0 +1,41 @@
+{
+  "name": "upstream",
+  "version": "0.1.0",
+  "description": "Programs that an image we publish does not contain, because passing them on would mean passing on the source of copyleft parts inside them: OpenCode, cargo-binstall and, through post-install.sh, Bun. Each comes from its maker.",
+  "harness": {
+    "tools": [
+      {
+        "id": "opencode",
+        "version": "2.4.6",
+        "arch": "arm64",
+        "command": "opencode",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-linux-arm64.tar.gz",
+        "sha256": "80cc40d5e38bdd55b70582cb640b94a2f66d336868d3683d1265304119df65b1"
+      },
+      {
+        "id": "opencode",
+        "version": "2.4.6",
+        "arch": "amd64",
+        "command": "opencode",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v2.4.6/opencode-linux-x64.tar.gz",
+        "sha256": "fea03236fe825c9fcdebe879dc227d88031580656769fb38742ccdd7cce90fa9"
+      },
+      {
+        "id": "cargo-binstall",
+        "version": "1.26.1",
+        "arch": "arm64",
+        "command": "cargo-binstall",
+        "url": "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.26.1/cargo-binstall-aarch64-unknown-linux-gnu.tgz",
+        "sha256": "5e1413cda21a619b9eb66477c9a78904aadc70e724855d2b3572209ed12f67c3"
+      },
+      {
+        "id": "cargo-binstall",
+        "version": "1.26.1",
+        "arch": "amd64",
+        "command": "cargo-binstall",
+        "url": "https://github.com/cargo-bins/cargo-binstall/releases/download/v1.26.1/cargo-binstall-x86_64-unknown-linux-gnu.tgz",
+        "sha256": "97d3fe139df2eb0947e9db09c129e4381847440a4622d2a94fc38ce4bd52f378"
+      }
+    ]
+  }
+}

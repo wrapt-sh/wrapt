@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# 40-agents: Codex and OpenCode as pinned native binaries in /usr/local/bin (root-owned, so the dev user
-# cannot replace them and no updater can write), and /opt/wrapt/agent-driver with the Codex SDK and the
-# driver sources installed
-# from a committed lockfile. Claude Code and the Claude Agent SDK are not here: they are the optional
-# anthropic fragment (layers/anthropic, installed by 50-harness-tools.sh, OS7d-3b). Nothing here
-# updates itself: DISABLE_AUTOUPDATER=1 reaches every process (Dockerfile ENV, /etc/environment,
+# 40-agents: Codex as a pinned native binary in /usr/local/bin (root-owned, so the dev user cannot
+# replace it and no updater can write), and /opt/wrapt/agent-driver with the Codex SDK and the driver
+# sources installed from a committed lockfile. The other agents are layers, installed by
+# 50-harness-tools.sh: Claude Code and its SDK (layers/anthropic) and OpenCode (layers/upstream). No
+# agent updates itself: DISABLE_AUTOUPDATER=1 reaches every process (Dockerfile ENV, /etc/environment,
 # login shells).
 set -euo pipefail
 # shellcheck source=../lib/common.sh
@@ -21,15 +20,6 @@ fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-${tri
 install -d "$work/codex"
 tar -xzf "$work/codex.tgz" -C "$work/codex"
 install -m 0755 -o root -g root "$work/codex/codex-${triple}" /usr/local/bin/codex
-
-# OpenCode (ADR-0118 OS5c-1): GitHub release v<version> of anomalyco/opencode, a tarball holding one
-# glibc binary named `opencode`. The driver speaks to it over ACP (`opencode acp`); no SDK.
-oc="$(version tools.opencode.version)"
-case "$a" in arm64) oc_asset=opencode-linux-arm64.tar.gz ;; amd64) oc_asset=opencode-linux-x64.tar.gz ;; esac
-fetch "https://github.com/anomalyco/opencode/releases/download/v${oc}/${oc_asset}" "$(tool_sha256 opencode)" "$work/opencode.tgz"
-install -d "$work/opencode"
-tar -xzf "$work/opencode.tgz" -C "$work/opencode"
-install -m 0755 -o root -g root "$work/opencode/opencode" /usr/local/bin/opencode
 
 # No updaters, for every kind of process (OpenCode has its own switch).
 env_base_set DISABLE_AUTOUPDATER 1
@@ -58,18 +48,13 @@ node --input-type=module -e 'await import("/opt/wrapt/agent-driver/src/protocol.
 
 # Self-checks, from the build's environment.
 [ "$(codex --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" = "$cx" ] || die "codex --version is $(codex --version)"
-# `opencode --version` prints `opencode v<version>`; HOME is a scratch directory so nothing is written
-# into root's home.
-oc_seen="$(HOME="$work" XDG_DATA_HOME="$work/d" XDG_CONFIG_HOME="$work/c" XDG_STATE_HOME="$work/s" XDG_CACHE_HOME="$work/k" \
-  OPENCODE_DISABLE_AUTOUPDATE=1 opencode --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-[ "$oc_seen" = "$oc" ] || die "opencode --version is $oc_seen"
 sdk_codex="$(jq -r .version "$drv/node_modules/@openai/codex-sdk/package.json")"
 [ "$sdk_codex" = "$(version agents.codex_sdk)" ] || die "codex-sdk is $sdk_codex"
 (cd "$drv" && node --input-type=module -e 'await import("@openai/codex-sdk")')
 
 # shellcheck disable=SC2016  # jq variables, not shell
-image_fragment 40-agents '{tools: {codex: $cx, codex_sdk: $sx, opencode: $oc}}' \
-  --arg cx "$cx" --arg sx "$sdk_codex" --arg oc "$oc"
+image_fragment 40-agents '{tools: {codex: $cx, codex_sdk: $sx}}' \
+  --arg cx "$cx" --arg sx "$sdk_codex"
 
 rm -rf /root/.cache /root/.npm /root/.claude /root/.codex
 log finished

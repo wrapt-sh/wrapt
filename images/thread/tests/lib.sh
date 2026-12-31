@@ -64,8 +64,8 @@ t_skip() {
   printf '  SKIP - %s\n' "$1"
   exit 77
 }
-# image_has_tool <id>: whether image.json of $IMAGE lists the harness tool (the anthropic fragment installs `claude`;
-# OS7d-3).
+# image_has_tool <id>: whether image.json of $IMAGE lists the harness tool (the anthropic layer installs `claude`, the
+# upstream layer `opencode` and `cargo-binstall`, with Bun).
 image_has_tool() {
   [ "$(docker run --rm --pull=never --entrypoint jq "$IMAGE" --arg t "$1" '[(.harness_tools // [])[] | select(.id == $t)] | length' /etc/wrapt/image.json 2>/dev/null)" != 0 ]
 }
@@ -76,6 +76,7 @@ layer_pin() {
   arch="$(docker run --rm --pull=never --entrypoint jq "$IMAGE" -r .arch /etc/wrapt/image.json)"
   jq -r --arg id "$2" --arg a "$arch" '[.harness.tools[] | select(.id == $id and .arch == $a)][0].version' "$TESTS_DIR/../layers/$1/harness.json"
 }
+require_opencode() { image_has_tool opencode || t_skip "the image has no opencode (no upstream layer)"; }
 t_done() {
   printf '  (%s passed, %s failed)\n' "$T_PASS" "$T_FAIL"
   [ "$T_FAIL" -eq 0 ]

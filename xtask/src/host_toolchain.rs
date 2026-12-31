@@ -226,39 +226,40 @@ fn json_string(doc: &serde_json::Value, path: &[&str]) -> Option<String> {
 }
 
 /// The `agents/package.json` text: the Claude Code, Codex and OpenCode CLIs at the exact versions
-/// the thread image installs (`layers/anthropic/harness.json`, `versions.toml` `tools.codex` and
-/// `tools.opencode`). OpenCode's package places its platform binary in its install script, which
-/// `npm ci` runs.
+/// the thread image installs (`layers/anthropic/harness.json`, `versions.toml` `tools.codex`,
+/// `layers/upstream/harness.json`). OpenCode's package places its platform binary in its install
+/// script, which `npm ci` runs.
 ///
 /// # Errors
 /// A pin is missing from the image sources.
 pub fn agents_package_json(repo_root: &Path) -> Result<String> {
     let image = repo_root.join("images/thread");
-    let harness = image.join("layers/anthropic/harness.json");
-    let doc: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(&harness).with_context(|| format!("read {}", harness.display()))?,
-    )?;
-    let claude = doc["harness"]["tools"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|t| t["id"] == "claude")
-        .and_then(|t| json_string(t, &["version"]))
-        .ok_or_else(|| anyhow!("{} pins no claude version", harness.display()))?;
+    let layer_tool = |layer: &str, tool: &str| -> Result<String> {
+        let harness = image.join("layers").join(layer).join("harness.json");
+        let doc: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(&harness).with_context(|| format!("read {}", harness.display()))?,
+        )?;
+        doc["harness"]["tools"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|t| t["id"] == tool)
+            .and_then(|t| json_string(t, &["version"]))
+            .ok_or_else(|| anyhow!("{} pins no {tool} version", harness.display()))
+    };
+    let claude = layer_tool("anthropic", "claude")?;
+    let opencode = layer_tool("upstream", "opencode")?;
     let versions = image.join("versions.toml");
     let doc: toml::Table = fs::read_to_string(&versions)
         .with_context(|| format!("read {}", versions.display()))?
         .parse()
         .with_context(|| format!("parse {}", versions.display()))?;
-    let tool = |name: &str| {
-        doc.get("tools")
-            .and_then(|t| t.get(name))
-            .and_then(|c| c.get("version"))
-            .and_then(toml::Value::as_str)
-            .ok_or_else(|| anyhow!("{} pins no tools.{name} version", versions.display()))
-    };
-    let codex = tool("codex")?;
-    let opencode = tool("opencode")?;
+    let codex = doc
+        .get("tools")
+        .and_then(|t| t.get("codex"))
+        .and_then(|c| c.get("version"))
+        .and_then(toml::Value::as_str)
+        .ok_or_else(|| anyhow!("{} pins no tools.codex version", versions.display()))?;
     let text = serde_json::to_string_pretty(&serde_json::json!({
         "name": "wrapt-host-agents",
         "version": "0.0.0",
@@ -1001,17 +1002,21 @@ mod tests {
         let deps = doc["dependencies"].as_object().unwrap();
         assert_eq!(deps.len(), 3, "{deps:?}");
         let image = repo_root().join("images/thread");
-        let harness: serde_json::Value = serde_json::from_str(
-            &fs::read_to_string(image.join("layers/anthropic/harness.json")).unwrap(),
-        )
-        .unwrap();
-        let claude = harness["harness"]["tools"][0]["version"].as_str().unwrap();
+        let first_tool = |layer: &str| {
+            let path = image.join("layers").join(layer).join("harness.json");
+            let harness: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+            harness["harness"]["tools"][0]["version"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let (claude, opencode) = (first_tool("anthropic"), first_tool("upstream"));
         let versions: toml::Table = fs::read_to_string(image.join("versions.toml"))
             .unwrap()
             .parse()
             .unwrap();
         let codex = versions["tools"]["codex"]["version"].as_str().unwrap();
-        let opencode = versions["tools"]["opencode"]["version"].as_str().unwrap();
         assert_eq!(deps["@anthropic-ai/claude-code"], claude);
         assert_eq!(deps["@openai/codex"], codex);
         assert_eq!(deps["@opencode/cli"], opencode);
