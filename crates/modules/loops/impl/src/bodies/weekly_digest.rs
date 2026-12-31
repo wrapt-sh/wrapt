@@ -268,7 +268,7 @@ impl RunBody for WeeklyDigest {
         // the two reads stops the second one.
         // Notes is the digest's required neighbour; Tasks is optional (PL7-0).
         let Some(notes_service) = cx.deps.notes.get() else {
-            return Err(RunError::module_unavailable("notes", "Notes"));
+            return Err(cx.deps.module_unavailable("notes", "Notes"));
         };
         if let Some(tasks_service) = cx.deps.tasks.get() {
             let agent = cx.agent_cx().await?;
@@ -314,7 +314,7 @@ async fn collect(cx: &mut RunCx<'_>) -> Result<BodyNext, RunError> {
     let until = cx.now();
     let from = since(cx, p.period_days);
     let Some(notes_service) = cx.deps.notes.get() else {
-        return Err(RunError::module_unavailable("notes", "Notes"));
+        return Err(cx.deps.module_unavailable("notes", "Notes"));
     };
     // Tasks is optional: without it the tasks sections are left out of the note.
     let tasks_service = cx.deps.tasks.get();

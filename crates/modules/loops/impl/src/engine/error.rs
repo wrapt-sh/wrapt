@@ -65,8 +65,8 @@ impl RunError {
     /// A neighbour module that is not enabled (ADR-0115): permanent, so no retry. The message
     /// starts with the code (`tasks_unavailable`, `notes_unavailable`).
     #[must_use]
-    pub fn module_unavailable(module: &str, name: &str) -> Self {
-        Self::ExecutorError(format!("{module}_unavailable: {name} is not enabled."))
+    pub fn module_unavailable(module: &str, name: &str, state: &str) -> Self {
+        Self::ExecutorError(format!("{module}_unavailable: {name} is {state}."))
     }
 
     /// A store failure: logs `error` and keeps it out of the run.

@@ -188,6 +188,68 @@ async fn starting_a_run_of_a_template_whose_module_is_off_is_refused() {
     );
 }
 
+// ----- A server that does not contain a plugin ---------------------------------------------------
+
+/// The server of the core alone: Tasks, Notes, Campaigns and Mail are not on it.
+async fn core_alone() -> Fx {
+    let modules = ["tasks", "notes", "campaigns", "outreach"];
+    let f = Fx::with_caps(wrapt_loops::Capabilities {
+        not_installed: modules.map(str::to_owned).into(),
+        ..super::support::all_caps()
+    })
+    .await;
+    for module in modules {
+        f.probe.set(module, false);
+    }
+    f
+}
+
+#[tokio::test]
+async fn templates_that_need_a_plugin_that_is_not_on_the_server_are_not_listed() {
+    let f = core_alone().await;
+    let listed = f.service.templates(&f.cx(member(1))).await.unwrap();
+    // Every shipped template needs one of the four. The template of a plugin that somebody
+    // installed stays, and says what it lacks.
+    let ids: Vec<&str> = listed.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, [TRIAGE]);
+    assert!(!listed[0].available);
+    assert_eq!(listed[0].missing, ["module tasks"]);
+}
+
+#[tokio::test]
+async fn a_loop_whose_plugin_is_not_on_the_server_is_refused_with_the_reason() {
+    let f = core_alone().await;
+    let created = f.create("Fictional digest", real_digest_def(SPACE)).await;
+    let refused = f
+        .publish_as(&f.cx(member(1)), &created.loop_.key)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&refused, LoopsError::ClassUnavailable(reason)
+            if reason.contains("not installed on this server: notes")),
+        "{refused:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_run_that_needs_a_plugin_that_is_not_on_the_server_says_so() {
+    let f = core_alone().await;
+    // The loop and its run come from a server that had the plugins.
+    f.probe.set("tasks", true);
+    f.probe.set("notes", true);
+    let key = digest(&f).await;
+    f.script.then([Act::Writes(vec![Op::task("a")])]);
+    let n = run_now(&f, &key).await.number;
+    f.probe.set("tasks", false);
+    f.probe.set("notes", false);
+    f.drain().await;
+    assert_eq!(status(&f, &key, n).await, "failed");
+    assert_eq!(
+        col(&f, &key, n, "error_message").await,
+        "tasks_unavailable: Tasks is not installed on this server."
+    );
+}
+
 // ----- Mail (PL7 Mail, M2) ---------------------------------------------------------------------
 
 mod mail {
