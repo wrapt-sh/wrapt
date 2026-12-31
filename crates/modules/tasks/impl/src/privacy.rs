@@ -323,7 +323,7 @@ impl TasksPrivacy {
         let settings = self.service.deps.settings.get(&GITHUB);
         links::logins(
             &settings,
-            &self.service.deps.identity,
+            self.service.deps.people.as_ref(),
             self.service.deps.github.as_ref(),
             &cx.ctx,
             s,

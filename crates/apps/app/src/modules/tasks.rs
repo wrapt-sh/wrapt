@@ -1,5 +1,7 @@
 //! The root-owned Tasks adapter (module author guide §1, plan D1).
 
+use std::sync::Arc;
+
 use wrapt_realtime::CollectionSpec;
 use wrapt_tasks::TasksDeps;
 
@@ -10,15 +12,15 @@ pub(super) fn deps(p: &Platform) -> TasksDeps {
         db: p.db.clone(),
         graph: p.graph.clone(),
         events: p.events.clone(),
-        identity: p.identity.clone(),
+        people: Arc::new(p.identity.clone()),
         zones: wrapt_shell::time_zones(p.db.clone(), p.identity.clone(), p.zone_cache.clone()),
         files: wrapt_files::service(p.files_deps()),
         settings: p.settings.clone(),
         clock: p.clock.clone(),
         github: p.github_api(),
-        directory: std::sync::Arc::new(p.projects.clone()),
+        directory: Arc::new(p.projects.clone()),
         // Whether a merge is already undone: the merge path skips one that is (DR5c part 2).
-        directory_reads: Some(std::sync::Arc::new(wrapt_directory::DirectoryReader::new(
+        directory_reads: Some(Arc::new(wrapt_directory::DirectoryReader::new(
             p.db.clone(),
         ))),
     }

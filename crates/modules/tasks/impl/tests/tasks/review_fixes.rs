@@ -6,7 +6,6 @@ use wrapt_identity::SeedUser;
 
 async fn another_guest(api: &Api) {
     api.fx
-        .deps
         .identity
         .seed_users(&[SeedUser {
             id: user(10),

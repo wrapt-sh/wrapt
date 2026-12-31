@@ -17,7 +17,7 @@ async fn provider_declares_all_task_events_and_no_relation_events() {
         .events
         .iter()
         .filter(|e| e.event_type.starts_with("tasks.task."))
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     assert_eq!(p.triggers(), expected);
 }

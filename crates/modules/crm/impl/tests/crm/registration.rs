@@ -66,7 +66,7 @@ fn the_events_register_with_activity_on_the_write_events_only() {
     let activity: Vec<&str> = mine
         .iter()
         .filter(|e| e.activity)
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     assert_eq!(
         activity,

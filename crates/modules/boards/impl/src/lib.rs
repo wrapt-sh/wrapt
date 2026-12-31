@@ -87,7 +87,7 @@ use wrapt_db::{Db, Schema};
 use wrapt_events::Events;
 use wrapt_graph::{Graph, LinkKindSpec, ModuleGraph, PrefixSpec, RegistrySource};
 use wrapt_http::ApiRouter;
-use wrapt_identity::Identity;
+use wrapt_identity::People;
 use wrapt_settings::Settings;
 
 /// The schema this crate owns.
@@ -147,7 +147,7 @@ pub struct BoardsDeps {
     /// The events handle every write emits through.
     pub events: Events,
     /// User lookup.
-    pub identity: Identity,
+    pub people: Arc<dyn People>,
     /// Runtime values and the kill switch.
     pub settings: Settings,
     /// The clock every time comes from.

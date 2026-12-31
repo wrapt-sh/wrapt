@@ -77,7 +77,14 @@ async fn stamp(t: &TestApp) {
     let cx = Ctx::system("test", platform.clock.clone());
     platform
         .graph
-        .backfill_project(&platform.db, &cx, DEFAULT_PROJECT_ID, &[], 0)
+        .backfill_project(
+            &platform.db,
+            wrapt_graph::SCHEMA,
+            &cx,
+            DEFAULT_PROJECT_ID,
+            &[],
+            0,
+        )
         .await
         .unwrap();
 }

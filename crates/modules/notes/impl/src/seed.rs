@@ -127,7 +127,7 @@ async fn find_or_create_space(
 async fn fresh(deps: &NotesDeps, cx: &Ctx) -> Result<Ctx, NotesError> {
     let user = cx.principal().user_id;
     let principal = deps
-        .identity
+        .people
         .principal_for(user, PrincipalKind::Session)
         .await
         .map_err(crate::service::unavailable)?

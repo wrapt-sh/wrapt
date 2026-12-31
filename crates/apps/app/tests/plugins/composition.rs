@@ -1419,7 +1419,7 @@ async fn the_ab_module_registers_its_contract_before_the_shell() {
     let mut types: Vec<&str> = catalog
         .iter()
         .filter(|e| e.module == "ab")
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     types.sort_unstable();
     assert_eq!(
@@ -1533,7 +1533,7 @@ async fn the_analytics_module_registers_the_metric_prefix_events_and_settings() 
     let mut types: Vec<&str> = catalog
         .iter()
         .filter(|e| e.module == "analytics")
-        .map(|e| e.event_type)
+        .map(|e| &*e.event_type)
         .collect();
     types.sort_unstable();
     assert_eq!(

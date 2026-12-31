@@ -730,6 +730,22 @@ impl AgentGrants<'_> {
         Ok(grant)
     }
 
+    /// [`issue`](Self::issue) in a transaction of its own, for a caller that records the grant
+    /// later: a grant that is never recorded has no token and expires.
+    ///
+    /// # Errors
+    /// As for [`issue`](Self::issue); nothing is stored then.
+    pub async fn issue_now(
+        &self,
+        cx: &Ctx,
+        new: NewAgentGrant,
+    ) -> Result<AgentGrant, IdentityError> {
+        let mut tx = Tx::begin(self.identity.db(), SCHEMA, cx).await?;
+        let grant = self.issue(&mut tx, cx, new).await?;
+        tx.commit().await?;
+        Ok(grant)
+    }
+
     /// A grant as stored. The on-behalf-of user, an admin or the system may read it; anyone else
     /// sees `not_found`.
     ///

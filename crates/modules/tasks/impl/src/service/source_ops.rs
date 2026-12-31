@@ -230,7 +230,7 @@ impl Service {
         // rights: a task they cannot write stays open and is reported as such.
         let principal = self
             .deps
-            .identity
+            .people
             .principal_for(actor, PrincipalKind::Session)
             .await
             .map_err(unavailable)?

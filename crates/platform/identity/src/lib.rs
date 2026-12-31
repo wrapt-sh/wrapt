@@ -55,6 +55,7 @@ pub mod move_provider_test;
 mod onboarding;
 pub mod passkey;
 pub mod password;
+mod people;
 mod plugin_accounts;
 mod plugin_prefs;
 mod principal;
@@ -114,6 +115,7 @@ pub use model::{
     VerifiedGoogleIdentity, VerifiedIdentity,
 };
 pub use onboarding::{OnboardingFacts, OnboardingRequirement, OnboardingState};
+pub use people::{People, PeopleError, Person};
 pub use plugin_accounts::{CreatedPluginAccount, PluginAccountSpec, PluginAccounts};
 pub use plugin_prefs::{PLUGIN_PREF_KEY_MAX, PLUGIN_PREF_VALUE_MAX, PluginPref};
 pub use profile::ProfilePatch;

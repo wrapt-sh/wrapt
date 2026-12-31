@@ -71,7 +71,7 @@ async fn comments(
     let reference = key.parse().map_err(|_| shape::internal())?;
     let page = reader.list(&call.cx, &reference, None, 20).await?;
     let names = shape::names(
-        &s.deps.identity,
+        s.deps.people.as_ref(),
         s.deps.clock.clone(),
         page.comments.iter().map(|c| c.author_user_id),
     )
@@ -155,7 +155,7 @@ pub(super) async fn get(
         .map_err(shape::error)?
         .content;
     let note = s.get(&call.cx, &input.key).await?;
-    let owner = s.deps.identity.user(note.owner_id).await?;
+    let owner = s.deps.people.person(note.owner_id).await?;
     let mut tx = Tx::begin(&s.deps.db, crate::SCHEMA, &call.cx).await?;
     let mut acls = s
         .deps

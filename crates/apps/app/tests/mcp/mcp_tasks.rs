@@ -65,7 +65,7 @@ impl World {
             db: p.db.clone(),
             graph: p.graph.clone(),
             events: p.events.clone(),
-            identity: p.identity.clone(),
+            people: Arc::new(p.identity.clone()),
             zones: wrapt_shell::time_zones(p.db.clone(), p.identity.clone(), p.zone_cache.clone()),
             files: Arc::new(files::TestFiles::default()),
             settings: p.settings.clone(),

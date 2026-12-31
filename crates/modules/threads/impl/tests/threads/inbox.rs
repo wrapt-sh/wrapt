@@ -86,7 +86,8 @@ fn every_resolve_on_and_describer_event_is_a_registered_threads_event() {
         .module(wrapt_threads::module_events())
         .build()
         .unwrap();
-    let known: Vec<_> = catalog.catalog().iter().map(|e| e.event_type).collect();
+    let catalog = catalog.catalog();
+    let known: Vec<_> = catalog.iter().map(|e| &*e.event_type).collect();
     for s in wrapt_threads::inbox_types() {
         for event in s.resolve_on {
             assert!(known.contains(event), "{} resolves on {event}", s.id);

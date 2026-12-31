@@ -1,6 +1,7 @@
 //! The event registry (plan D5): what each module may emit, the consumers, and the build-time
 //! validation that makes a bad registration a startup failure.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -64,7 +65,7 @@ impl std::fmt::Debug for VersionSpec {
 #[derive(Debug, Clone)]
 pub struct EventSpec {
     /// `module.entity.verb`.
-    pub event_type: &'static str,
+    pub event_type: Cow<'static, str>,
     /// The payload versions, `1..=n` in order.
     pub versions: Vec<VersionSpec>,
     /// Whether the activity consumer describes this type.
@@ -74,11 +75,12 @@ pub struct EventSpec {
 }
 
 impl EventSpec {
-    /// A spec with no versions yet, not activity and not webhook-public.
+    /// A spec with no versions yet, not activity and not webhook-public. The type is a constant
+    /// of the module, or an owned text when a plugin describes its events to the server.
     #[must_use]
-    pub fn new(event_type: &'static str) -> Self {
+    pub fn new(event_type: impl Into<Cow<'static, str>>) -> Self {
         Self {
-            event_type,
+            event_type: event_type.into(),
             versions: Vec::new(),
             activity: false,
             webhook_public: false,
@@ -172,7 +174,7 @@ pub struct VersionInfo {
 #[derive(Debug, Clone)]
 pub struct EventTypeInfo {
     /// The type.
-    pub event_type: &'static str,
+    pub event_type: Cow<'static, str>,
     /// The owning module.
     pub module: &'static str,
     /// Who emits it.
@@ -202,7 +204,7 @@ impl TypeEntry {
 }
 
 pub(crate) struct Registry {
-    pub(crate) types: HashMap<&'static str, TypeEntry>,
+    pub(crate) types: HashMap<Cow<'static, str>, TypeEntry>,
     pub(crate) modules: Vec<ModuleEvents>,
     pub(crate) consumers: Vec<ConsumerSpec>,
     pub(crate) notifier: Arc<dyn ActivityNotifier>,
@@ -263,7 +265,7 @@ impl Events {
             .types
             .values()
             .map(|t| EventTypeInfo {
-                event_type: t.spec.event_type,
+                event_type: t.spec.event_type.clone(),
                 module: t.module,
                 emitter: t.emitter,
                 newest_version: t.newest(),
@@ -280,7 +282,7 @@ impl Events {
                 webhook_public: t.spec.webhook_public,
             })
             .collect();
-        out.sort_by_key(|t| t.event_type);
+        out.sort_by(|a, b| a.event_type.cmp(&b.event_type));
         out
     }
 
@@ -402,7 +404,7 @@ impl EventsBuilder {
             ];
             self.consumers.splice(0..0, platform);
         }
-        let mut types: HashMap<&'static str, TypeEntry> = HashMap::new();
+        let mut types: HashMap<Cow<'static, str>, TypeEntry> = HashMap::new();
         let mut module_names: HashSet<&'static str> = HashSet::new();
         for m in &self.modules {
             if !is_segment(m.module) {
@@ -419,9 +421,9 @@ impl EventsBuilder {
                     emitter: m.emitter,
                     spec: spec.clone(),
                 };
-                if let Some(first) = types.insert(spec.event_type, entry) {
+                if let Some(first) = types.insert(spec.event_type.clone(), entry) {
                     return Err(RegistryError::DuplicateType {
-                        event_type: spec.event_type.to_owned(),
+                        event_type: spec.event_type.to_string(),
                         first: first.module.to_owned(),
                         second: m.module.to_owned(),
                     });
@@ -473,7 +475,7 @@ impl EventsBuilder {
 }
 
 fn check_type(m: &ModuleEvents, spec: &EventSpec) -> Result<(), RegistryError> {
-    let t = spec.event_type;
+    let t = spec.event_type.as_ref();
     let parts: Vec<&str> = t.split('.').collect();
     if parts.len() != 3 || !parts.iter().all(|p| is_segment(p)) {
         return Err(RegistryError::BadTypeName {
@@ -610,6 +612,20 @@ mod tests {
             events.consumer_names(),
             ["activity", "audit.domain_writes", "widgets.tally"]
         );
+    }
+
+    #[test]
+    fn a_type_may_be_an_owned_text_from_a_description() {
+        let named = |text: &str| EventSpec::new(text.to_owned()).version::<P1>(1);
+        let events = build(module(
+            "widgets",
+            "widgets",
+            vec![named("widgets.widget.created")],
+        ))
+        .unwrap();
+        assert!(events.knows("widgets.widget.created", 1));
+        let e = err(build(module("widgets", "widgets", vec![named("created")])));
+        assert!(matches!(e, RegistryError::BadTypeName { .. }));
     }
 
     #[test]

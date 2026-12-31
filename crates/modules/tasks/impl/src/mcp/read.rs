@@ -271,7 +271,7 @@ pub(super) async fn search(deps: &Deps, call: ToolCall) -> Result<ToolOutput, To
             .filter(|task| matches.contains(&task.id.as_uuid()))
             .collect();
         let names = shape::names(
-            &deps.service.deps.identity,
+            deps.service.deps.people.as_ref(),
             deps.service.deps.clock.clone(),
             shown.iter().filter_map(|task| task.assignee_id),
         )
@@ -336,7 +336,7 @@ async fn children(
 pub(super) async fn get(service: &Service, call: ToolCall) -> Result<ToolOutput, ToolError> {
     let input: args::Get = parse(&call)?;
     let task = service.get(&call.cx, &input.key).await?;
-    let mut value = shape::task(&service.deps.identity, &task).await?;
+    let mut value = shape::task(service.deps.people.as_ref(), &task).await?;
     value["sub_tasks"] = json!(children(service, &call.cx, &task.key).await?);
     let (relations, _) = service
         .relations_list(&call.cx, &task.key)
@@ -351,7 +351,7 @@ pub(super) async fn get(service: &Service, call: ToolCall) -> Result<ToolOutput,
     value["code_links"] = json!(rows);
     value["code_links_truncated"] = json!(more);
     // fence-ok: a read of links.
-    let mut tx = Tx::begin(&service.deps.db, wrapt_graph::SCHEMA, &call.cx).await?;
+    let mut tx = Tx::begin(&service.deps.db, SCHEMA, &call.cx).await?;
     let links = service
         .deps
         .graph

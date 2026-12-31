@@ -239,7 +239,7 @@ impl Class {
 /// Layer of a platform crate directory name (ADR-0002 order).
 fn platform_layer(p: &str) -> Option<Layer> {
     let level = match p {
-        "core" | "authz" | "doc-format" | "identifiers" => 0,
+        "contract-macros" | "core" | "authz" | "doc-format" | "identifiers" => 0,
         "config" | "telemetry" => 1,
         "db" | "clickhouse" => 2,
         "jobs" => 3,
@@ -975,6 +975,14 @@ pub fn check(ws: &Workspace, rules: &Rules<'_>) -> Report {
     }
 
     out.extend(delegation_scope(ws));
+    out.extend(crate::own_role::check(ws));
+    let api_dirs: Vec<&str> = ws
+        .members
+        .iter()
+        .filter(|m| classes.get(m.name.as_str()).is_some_and(Class::is_api))
+        .map(|m| m.dir.as_str())
+        .collect();
+    out.extend(crate::contracts::check(ws, &api_dirs));
     out.extend(crate::migrations::check(ws, &classes));
     out.extend(crate::clickhouse_lint::check(ws));
     out.extend(crate::project_tables::check(ws));
@@ -990,7 +998,7 @@ const DELEGATION_ISSUE_ROOTS: [&str; 2] = ["crates/apps/app/src/", "crates/platf
 
 /// Every `.rs` file under `dir` (relative to `root`, `/`-separated) outside `tests`, `benches`,
 /// `target` and hidden directories: test files are exempt from the delegation rules.
-fn production_sources(root: &Path, dir: &Path, out: &mut Vec<String>) {
+pub(crate) fn production_sources(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

@@ -240,7 +240,7 @@ async fn t4_a_purged_tombstone_with_no_proposal_row_is_covered() {
     let graph = &fx.deps.graph;
     assert_eq!(
         graph
-            .count_unscoped_in(&fx.deps.db, &cx, "review")
+            .count_unscoped_in(&fx.deps.db, wrapt_shell::SCHEMA, &cx, "review")
             .await
             .unwrap(),
         1
@@ -248,7 +248,7 @@ async fn t4_a_purged_tombstone_with_no_proposal_row_is_covered() {
     job(&fx, 5000).backfill(&cx, || false).await.unwrap();
     assert_eq!(
         graph
-            .count_unscoped_in(&fx.deps.db, &cx, "review")
+            .count_unscoped_in(&fx.deps.db, wrapt_shell::SCHEMA, &cx, "review")
             .await
             .unwrap(),
         0

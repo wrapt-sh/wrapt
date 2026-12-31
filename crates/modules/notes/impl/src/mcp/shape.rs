@@ -6,7 +6,7 @@ use crate::service::Failure;
 use schemars::{Schema, json_schema};
 use serde_json::{Value, json};
 use wrapt_core::{Ctx, ErrorCode, id::UserId, time::Clock};
-use wrapt_identity::Identity;
+use wrapt_identity::People;
 use wrapt_mcp_api::{ToolError, untrusted};
 
 pub(super) const BUDGET: usize = 24_000;
@@ -36,14 +36,14 @@ pub(super) type Names = HashMap<UserId, String>;
 /// the single-user lookup, who the caller may see does not change a name. Unknown users are
 /// absent.
 pub(super) async fn names(
-    identity: &Identity,
+    people: &dyn People,
     clock: Arc<dyn Clock>,
     ids: impl IntoIterator<Item = UserId>,
 ) -> Result<Names, ToolError> {
     let ids: Vec<UserId> = ids.into_iter().collect();
     let cx = Ctx::system("mcp.notes", clock);
-    Ok(identity
-        .display_names(&cx, &ids)
+    Ok(people
+        .names(&cx, &ids)
         .await?
         .into_iter()
         .map(|(id, person)| (id, person.display_name))

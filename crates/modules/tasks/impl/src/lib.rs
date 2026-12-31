@@ -89,7 +89,7 @@ use wrapt_db::{Db, Schema, migrate::MigratorSpec};
 use wrapt_events::{Emitter, EventSpec, Events, ModuleEvents};
 use wrapt_graph::{Graph, LinkKindSpec, ModuleGraph, PrefixSpec, RegistrySource};
 use wrapt_http::ApiRouter;
-use wrapt_identity::Identity;
+use wrapt_identity::People;
 use wrapt_settings::Settings;
 use wrapt_tasks_api::{
     CodeLinkAddedV1, CodeLinkAttentionClearedV1, CodeLinkRemovedV1, CodeLinkStateChangedV1,
@@ -241,7 +241,7 @@ pub struct TasksDeps {
     /// Events emitted inside Tasks transactions.
     pub events: Events,
     /// User lookup.
-    pub identity: Identity,
+    pub people: Arc<dyn People>,
     /// Effective user time zones, including shell preferences and the identity/UTC fallbacks.
     pub zones: Arc<dyn wrapt_shell_api::TimeZones>,
     /// Viewer-authorized attachment listings, loaded only after Tasks HTTP operations complete.

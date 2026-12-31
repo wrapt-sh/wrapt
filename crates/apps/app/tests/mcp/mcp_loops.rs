@@ -17,7 +17,9 @@ use support::{
 use wrapt_app::ProcessRole;
 use wrapt_core::actor::{Actor, AgentInfo, AgentKind};
 use wrapt_core::id::GrantId;
-use wrapt_core::principal::{AgentScope, Principal, PrincipalKind, Role, Scope, ScopeSet};
+use wrapt_core::principal::{
+    AgentScope, Principal, PrincipalKind, Role, Scope, ScopeLevel, ScopeSet,
+};
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_testkit::TestDb;
@@ -291,11 +293,7 @@ async fn the_loops_directory_is_registered_and_a_subject_without_a_live_run_has_
 /// The context of a grant issued with exactly what `prepare` puts in a run's grant
 /// (`grant_parts`), resolved from its token the way the sandbox listener resolves it.
 async fn run_grant_cx(t: &TestApp, subject: &str, sandbox: &str) -> Ctx {
-    use wrapt_core::auth::{Authenticator, Authorization, Credentials, Listener};
-    use wrapt_core::time::Timestamp;
-    use wrapt_db::Tx;
-    use wrapt_identity::{Binding, NewAgentGrant};
-    use wrapt_loops_api::{LoopClass, LoopDefinition, ReadsDecl, RunMode};
+    use wrapt_loops_api::{LoopClass, LoopDefinition, ReadsDecl};
 
     let def = LoopDefinition {
         class: Some(LoopClass::Sandbox),
@@ -306,12 +304,34 @@ async fn run_grant_cx(t: &TestApp, subject: &str, sandbox: &str) -> Ctx {
     let allowed: Vec<String> = ["toolset:core", "toolset:tasks", "tool:loops.report_run"]
         .map(str::to_owned)
         .to_vec();
-    let (scopes, toolsets, policies) = wrapt_loops::grant_parts(
+    grant_cx_of(
+        t,
+        subject,
+        sandbox,
         &def,
         &allowed,
-        RunMode::Normal,
         &json!({"*": {"mode": "deny"}}),
-    );
+    )
+    .await
+}
+
+/// As [`run_grant_cx`], for the run of a loop with this definition, tool list and policies.
+async fn grant_cx_of(
+    t: &TestApp,
+    subject: &str,
+    sandbox: &str,
+    def: &wrapt_loops_api::LoopDefinition,
+    allowed: &[String],
+    policies: &Value,
+) -> Ctx {
+    use wrapt_core::auth::{Authenticator, Authorization, Credentials, Listener};
+    use wrapt_core::time::Timestamp;
+    use wrapt_db::Tx;
+    use wrapt_identity::{Binding, NewAgentGrant};
+    use wrapt_loops_api::RunMode;
+
+    let (scopes, toolsets, policies) =
+        wrapt_loops::grant_parts(def, allowed, RunMode::Normal, policies);
     let cx = support::session_cx(t, MAYA, Role::Admin, 60);
     let expires_at = Timestamp::from_jiff(
         t.clock
@@ -485,4 +505,118 @@ async fn a_run_grant_as_the_engine_issues_it_reports_its_own_run_and_nothing_els
         .unwrap_err();
     assert_eq!(refused.code, ErrorCode::Forbidden);
     assert_eq!(run_summary(&t).await.as_deref(), Some("Triaged 3 errors."));
+}
+
+/// Two loops of Maya with one run each, and their references.
+async fn two_runs(t: &TestApp) -> [String; 2] {
+    let sys = Ctx::system("loops.composed.tests", t.clock.clone());
+    t.app
+        .platform
+        .graph
+        .sync_registry(&t.app.platform.db, &sys)
+        .await
+        .unwrap();
+    t.app
+        .jobs
+        .sync(&t.app.platform.db, &sys, wrapt_jobs::Generation(1))
+        .await
+        .unwrap();
+    let maya = pat_cx(
+        t,
+        &[
+            "loops:read",
+            "loops:write",
+            "tasks:read",
+            "notes:read",
+            "notes:write",
+        ],
+    );
+    let tools = &t.app.platform.tools;
+    let mut runs = Vec::new();
+    for n in 1..=2 {
+        let made = tools
+            .call(
+                &maya,
+                "loops_create",
+                json!({"idempotency_key": format!("c{n}"), "name": format!("Fictional loop {n}"),
+                       "definition": {"instructions": "Triage the open errors."}}),
+            )
+            .await
+            .unwrap();
+        let started = tools
+            .call(
+                &maya,
+                "loops_run",
+                json!({"idempotency_key": format!("r{n}"), "ref": made.value["ref"],
+                       "mode": "test"}),
+            )
+            .await
+            .unwrap();
+        runs.push(started.value["ref"].as_str().unwrap().to_owned());
+    }
+    runs.try_into().unwrap()
+}
+
+/// A run writes tasks with itself as the source (`RunWriter::suggest_task`). Its grant holds no
+/// right to read loops, and Tasks refused every such task: "the source is unavailable".
+#[tokio::test]
+async fn a_run_makes_a_task_with_itself_as_the_source_and_reads_no_loop() {
+    use wrapt_loops_api::{LoopClass, LoopDefinition, OutputPolicyMode};
+
+    let t = app(ProcessRole::Server).await;
+    let [own, other] = two_runs(&t).await;
+    let mut def = LoopDefinition {
+        class: Some(LoopClass::Agent),
+        instructions: "Make a task of every open error.".to_owned(),
+        writes: vec!["tasks.create_task".to_owned()],
+        ..LoopDefinition::default()
+    };
+    def.output.policy = OutputPolicyMode::Direct;
+    let run = grant_cx_of(
+        &t,
+        &own,
+        "sbx-task",
+        &def,
+        &wrapt_loops::frozen_allowed_tools(&def),
+        &wrapt_loops::frozen_policies(&def),
+    )
+    .await;
+    let tools = &t.app.platform.tools;
+    let task = |key: &str, source: &str| {
+        json!({"idempotency_key": key, "title": "Look at the fictional error",
+               "mode": "suggest", "source": {"ref": source}})
+    };
+
+    let made = tools
+        .call(&run, "tasks_create_task", task("t1", &own))
+        .await
+        .unwrap();
+    let (reference, linked): (String, String) = sqlx::query_as(
+        "SELECT t.source_ref, 'L-' || p.number || '/run-' || e.child_number \
+         FROM tasks.task t \
+         JOIN graph.link l ON l.from_id = t.id AND l.kind = 'created_from' \
+         JOIN graph.entity e ON e.id = l.to_id \
+         JOIN graph.entity p ON p.id = e.parent_id",
+    )
+    .fetch_one(t.test.admin())
+    .await
+    .unwrap_or_else(|e| panic!("{e}: {}", made.value));
+    assert_eq!(
+        (reference.as_str(), linked.as_str()),
+        (own.as_str(), own.as_str())
+    );
+
+    // The run of another loop, and the run's own loop, stay as closed as before.
+    let own_loop = own.split('/').next().unwrap();
+    for (key, source) in [("t2", other.as_str()), ("t3", own_loop)] {
+        let refused = tools
+            .call(&run, "tasks_create_task", task(key, source))
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::ValidationFailed, "{source}");
+        assert!(refused.message.contains("source"), "{refused:?}");
+    }
+    let loops = "loops".parse().unwrap();
+    let scopes = run.principal().scopes.as_ref().unwrap();
+    assert!(!scopes.grants_module(loops, ScopeLevel::Read));
 }
