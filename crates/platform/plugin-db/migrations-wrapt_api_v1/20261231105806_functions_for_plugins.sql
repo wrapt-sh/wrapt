@@ -126,6 +126,136 @@ CREATE FUNCTION wrapt_api_v1.entity_unmerge(p_loser uuid, p_winner uuid, p_trail
 LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT wrapt_foundation_v1.entity_unmerge(NULL, $1, $2, $3, $4, $5) $$;
 
+-- ---- Consumers, jobs and workflows ---------------------------------------------------------
+
+CREATE FUNCTION wrapt_api_v1.consumer_open(p_consumer text, p_from_now boolean) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_open(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_batch(p_consumer text, p_types text[], p_modules text[], p_limit bigint) RETURNS TABLE (last_feed_seq bigint, state text, blocked_reason text, head bigint, seqs bigint[], scanned bigint, gap_from bigint, gap_through bigint, gap_reported boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.consumer_batch(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_events(p_seqs bigint[]) RETURNS TABLE (id uuid, occurred_at timestamptz, event_type text, schema_version smallint, actor jsonb, subject_ref text, subject_id uuid, subject_version bigint, payload jsonb, acl jsonb, causation_id uuid, facets jsonb, client_key text, traceparent text, correlation_id uuid, feed_seq bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.consumer_events(NULL, $1) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_done(p_consumer text, p_from bigint, p_to bigint) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_done(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_park(p_consumer text, p_from bigint, p_seq bigint, p_event uuid, p_reason text, p_error text, p_attempts bigint) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_park(NULL, $1, $2, $3, $4, $5, $6, $7) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_block(p_consumer text, p_from bigint, p_to bigint, p_reason text, p_error text) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_block(NULL, $1, $2, $3, $4, $5) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_resume(p_consumer text, p_from bigint, p_blocking bigint) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_resume(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_gap(p_consumer text, p_from bigint, p_through bigint, p_entry jsonb) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_gap(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_parked(p_consumer text, p_reason text) RETURNS TABLE (id uuid, event_id uuid, feed_seq bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.consumer_parked(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.consumer_retried(p_id uuid, p_reason text, p_error text, p_attempts bigint) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.consumer_retried(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_enqueue(p_job jsonb, p_run_at timestamptz, p_now timestamptz) RETURNS TABLE (id uuid, created boolean)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.job_enqueue(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_next_due(p_queue text, p_kinds text[]) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.job_next_due(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_claim(p_queue text, p_kinds text[], p_limit bigint, p_worker text, p_until timestamptz, p_now timestamptz) RETURNS TABLE (id uuid, queue text, kind text, args jsonb, attempt bigint, max_attempts bigint, actor jsonb, correlation_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.job_claim(NULL, $1, $2, $3, $4, $5, $6) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_heartbeat(p_id uuid, p_worker text, p_attempt bigint, p_until timestamptz, p_now timestamptz) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.job_heartbeat(NULL, $1, $2, $3, $4, $5) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_progress(p_id uuid, p_worker text, p_attempt bigint, p_progress jsonb, p_now timestamptz) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.job_progress(NULL, $1, $2, $3, $4, $5) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_finish(p_id uuid, p_worker text, p_attempt bigint, p_state text, p_next_attempt bigint, p_run_at timestamptz, p_finished boolean, p_errors jsonb, p_now timestamptz) RETURNS TABLE (state text, workflow_run_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.job_finish(NULL, $1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_cancel(p_id uuid, p_now timestamptz) RETURNS TABLE (state text, workflow_run_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.job_cancel(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.job_cancel_mine(p_now timestamptz) RETURNS TABLE (cancelled bigint, running bigint)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.job_cancel_mine(NULL, $1) $$;
+
+CREATE FUNCTION wrapt_api_v1.singleton_acquire(p_names text[], p_holder text, p_until timestamptz, p_now timestamptz) RETURNS TABLE (name text, epoch bigint)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.singleton_acquire(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.singleton_heartbeat(p_holder text, p_names text[], p_epochs bigint[], p_until timestamptz, p_now timestamptz) RETURNS TABLE (name text, epoch bigint)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.singleton_heartbeat(NULL, $1, $2, $3, $4, $5) $$;
+
+CREATE FUNCTION wrapt_api_v1.singleton_release(p_name text, p_holder text, p_epoch bigint, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.singleton_release(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_start(p_run jsonb, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_start(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_lock(p_run uuid) RETURNS TABLE (id uuid, kind text, version bigint, subject_ref text, state text, step text, seq bigint, data jsonb, waiting_for text, resume jsonb, deadline timestamptz, current_job_id uuid, actor jsonb, correlation_id uuid, error text, finished_at timestamptz, compensate jsonb)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.workflow_lock(NULL, $1) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_set(p_run uuid, p_patch jsonb, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_set(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_step(p_run uuid, p_seq bigint) RETURNS TABLE (state text, outcome jsonb, job_id uuid, applied_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.workflow_step(NULL, $1, $2) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_step_add(p_run uuid, p_seq bigint, p_step jsonb, p_now timestamptz) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_step_add(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_step_applied(p_run uuid, p_seq bigint, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_step_applied(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_job_add(p_job jsonb, p_run_at timestamptz, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_job_add(NULL, $1, $2, $3) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_jobs_cancel(p_run uuid, p_job uuid, p_running boolean, p_now timestamptz) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_jobs_cancel(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_signal_add(p_id uuid, p_run uuid, p_name text, p_payload jsonb, p_actor jsonb, p_now timestamptz) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_signal_add(NULL, $1, $2, $3, $4, $5, $6) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_signal_take(p_run uuid, p_name text, p_seq bigint, p_now timestamptz) RETURNS boolean
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT wrapt_foundation_v1.workflow_signal_take(NULL, $1, $2, $3, $4) $$;
+
+CREATE FUNCTION wrapt_api_v1.workflow_signal(p_run uuid, p_seq bigint) RETURNS TABLE (name text, payload jsonb, received_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $$ SELECT * FROM wrapt_foundation_v1.workflow_signal(NULL, $1, $2) $$;
+
 -- ---- What a plugin may read ------------------------------------------------------------------
 
 -- Its records, with their titles.
@@ -149,14 +279,31 @@ WHERE (SELECT wrapt_api_v1.my_rights('prefix')) IS NULL
     OR EXISTS (SELECT 1 FROM wrapt_api_v1.my_entity e WHERE e.id = l.from_id)
     OR EXISTS (SELECT 1 FROM wrapt_api_v1.my_entity e WHERE e.id = l.to_id);
 
+-- Its jobs.
+CREATE VIEW wrapt_api_v1.my_job WITH (security_barrier) AS
+SELECT j.id, j.queue, j.kind, j.args, j.state, j.priority, j.attempt, j.max_attempts, j.run_at,
+    j.unique_key, j.ordering_key, j.schedule_name, j.progress, j.cancel_requested, j.actor,
+    j.correlation_id, j.errors, j.created_at, j.updated_at, j.finished_at
+FROM jobs.job j
+WHERE (SELECT wrapt_api_v1.my_rights('job')) IS NULL
+    OR j.kind = ANY ((SELECT wrapt_api_v1.my_rights('job'))::text[]);
+
+-- What happened to its records. The server writes these lines.
+CREATE VIEW wrapt_api_v1.my_activity WITH (security_barrier) AS
+SELECT a.id, a.event_id, a.occurred_at, a.subject_id, a.subject_ref, a.actor, a.actor_user_id,
+    a.kind, a.data, a.summary, a.notable, a.visibility, a.acl_principals, a.data_class
+FROM events.activity a
+WHERE (SELECT wrapt_api_v1.my_rights('prefix')) IS NULL
+    OR EXISTS (SELECT 1 FROM wrapt_api_v1.my_entity e WHERE e.id = a.subject_id);
+
 -- ---- Rights ----------------------------------------------------------------------------------
 
 -- A migration that adds a function repeats these for it; a test finds one that everybody may call.
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA wrapt_foundation_v1, wrapt_api_v1 FROM PUBLIC;
 GRANT USAGE ON SCHEMA wrapt_api_v1 TO wrapt_api_user;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA wrapt_api_v1 TO wrapt_api_user;
-REVOKE INSERT, UPDATE, DELETE ON wrapt_api_v1.my_entity, wrapt_api_v1.my_link FROM harness_wrapt_api_v1;
-GRANT SELECT ON wrapt_api_v1.my_entity, wrapt_api_v1.my_link TO wrapt_api_user;
+REVOKE INSERT, UPDATE, DELETE ON wrapt_api_v1.my_entity, wrapt_api_v1.my_link, wrapt_api_v1.my_job, wrapt_api_v1.my_activity FROM harness_wrapt_api_v1;
+GRANT SELECT ON wrapt_api_v1.my_entity, wrapt_api_v1.my_link, wrapt_api_v1.my_job, wrapt_api_v1.my_activity TO wrapt_api_user;
 
 GRANT USAGE ON SCHEMA wrapt_foundation_v1 TO wrapt_foundation;
 GRANT EXECUTE ON FUNCTION
@@ -173,5 +320,21 @@ GRANT EXECUTE ON FUNCTION
     wrapt_foundation_v1.link_add, wrapt_foundation_v1.link_remove,
     wrapt_foundation_v1.link_remove_between, wrapt_foundation_v1.link_fk_set,
     wrapt_foundation_v1.mention_set, wrapt_foundation_v1.user_mention_set,
-    wrapt_foundation_v1.entity_merge, wrapt_foundation_v1.entity_unmerge
+    wrapt_foundation_v1.entity_merge, wrapt_foundation_v1.entity_unmerge,
+    wrapt_foundation_v1.consumer_open, wrapt_foundation_v1.consumer_batch,
+    wrapt_foundation_v1.consumer_events, wrapt_foundation_v1.consumer_done,
+    wrapt_foundation_v1.consumer_park, wrapt_foundation_v1.consumer_block,
+    wrapt_foundation_v1.consumer_resume, wrapt_foundation_v1.consumer_gap,
+    wrapt_foundation_v1.consumer_parked, wrapt_foundation_v1.consumer_retried,
+    wrapt_foundation_v1.job_enqueue, wrapt_foundation_v1.job_next_due,
+    wrapt_foundation_v1.job_claim, wrapt_foundation_v1.job_heartbeat,
+    wrapt_foundation_v1.job_progress, wrapt_foundation_v1.job_finish,
+    wrapt_foundation_v1.job_cancel, wrapt_foundation_v1.job_cancel_mine,
+    wrapt_foundation_v1.singleton_acquire, wrapt_foundation_v1.singleton_heartbeat,
+    wrapt_foundation_v1.singleton_release, wrapt_foundation_v1.workflow_start,
+    wrapt_foundation_v1.workflow_lock, wrapt_foundation_v1.workflow_set,
+    wrapt_foundation_v1.workflow_step, wrapt_foundation_v1.workflow_step_add,
+    wrapt_foundation_v1.workflow_step_applied, wrapt_foundation_v1.workflow_job_add,
+    wrapt_foundation_v1.workflow_jobs_cancel, wrapt_foundation_v1.workflow_signal_add,
+    wrapt_foundation_v1.workflow_signal_take, wrapt_foundation_v1.workflow_signal
     TO wrapt_foundation;
