@@ -177,6 +177,38 @@ test('the parts inside every program were reviewed for the pinned versions', () 
   }
 });
 
+// Whoever passes a program on passes on the licence of every part: its text, and not only its name.
+const partsFiles = components.filter((c) => !c.partsTexts).map((c) => [c.id, readFileSync(join(thirdParty, c.id, 'PARTS.txt'), 'utf8')]);
+// The file has a title, what it was reviewed for, the list with one part in a line, and the texts.
+const listedParts = (text) => text.split('\n\n')[2].split('\n');
+
+test('every part inside every program has a licence text', () => {
+  const without = partsFiles.flatMap(([id, text]) => {
+    const numbers = new Set([...text.matchAll(/^======== text (\d+) ========$/gm)].map((m) => m[1]));
+    assert.ok(numbers.size > 0, id);
+    return listedParts(text)
+      .filter((l) => {
+        const texts = [...(/: ((?:text \d+(?:, )?)+)(?: \(.+\))?$/.exec(l)?.[1] ?? '').matchAll(/\d+/g)].map((m) => m[0]);
+        return texts.length === 0 || texts.some((n) => !numbers.has(n));
+      })
+      .map((l) => `${id}: ${l}`);
+  });
+  assert.deepEqual(without, []);
+});
+
+test('the reviewed list of texts has an address and a checksum for each, and nothing that no program needs', () => {
+  const { texts } = JSON.parse(readFileSync(join(here, 'parts-texts.json'), 'utf8'));
+  for (const { parts, from } of texts) {
+    assert.ok(from.length > 0, parts.join(', '));
+    for (const f of from) {
+      assert.match(f.url, /^https:\/\//, parts.join(', '));
+      assert.match(f.sha256, /^[0-9a-f]{64}$/, f.url);
+      assert.equal(Boolean(f.standard), Boolean(f.authors), `${f.url}: a standard text names the authors`);
+    }
+    for (const p of parts) assert.ok(partsFiles.some(([, text]) => text.includes(`\n${p}, `)), `${p} is in no program`);
+  }
+});
+
 test('every part has a version, a licence text, and a source that is checked', () => {
   const parts = components.flatMap((c) => (c.parts ?? []).map((p) => ({ ...p, of: c.id })));
   assert.ok(parts.length > 40);

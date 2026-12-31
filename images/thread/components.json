@@ -126,6 +126,13 @@
           "sha256": "b6c05489bf11a28c81cf38119782284c859d6c2d193b811d3f0117592eb31fcb",
           "text": "licences/MPL-2.0.txt"
         }
+      ],
+      "partsAlso": [
+        {
+          "name": "Go's standard library",
+          "version": "(any)",
+          "licence": "BSD-3-Clause"
+        }
       ]
     },
     {
@@ -163,6 +170,13 @@
           "sha256": "30e419ebb4658e789be8ef1f5629faccc15d6571c6914a51afdcbaf74a5862b8",
           "text": "licences/MPL-2.0.txt"
         }
+      ],
+      "partsAlso": [
+        {
+          "name": "Go's standard library",
+          "version": "(any)",
+          "licence": "BSD-3-Clause"
+        }
       ]
     },
     {
@@ -199,6 +213,13 @@
           "sha256": "983c3197df7ce636127e4300c285782eaa0f70b55ae421c6885684c2321b85c2",
           "text": "licences/MPL-2.0.txt"
         }
+      ],
+      "partsAlso": [
+        {
+          "name": "Go's standard library",
+          "version": "(any)",
+          "licence": "BSD-3-Clause"
+        }
       ]
     },
     {
@@ -223,7 +244,11 @@
           "url": "https://raw.githubusercontent.com/casey/just/{version}/Cargo.lock",
           "roots": [
             "just"
-          ]
+          ],
+          "source": {
+            "url": "https://codeload.github.com/casey/just/tar.gz/refs/tags/{version}",
+            "manifest": "Cargo.toml"
+          }
         }
       ],
       "parts": [
@@ -237,6 +262,18 @@
           "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
           "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
           "text": "licences/MPL-2.0.txt"
+        }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "musl",
+          "version": "(any)",
+          "licence": "MIT"
         }
       ]
     },
@@ -262,21 +299,14 @@
           "url": "https://raw.githubusercontent.com/jdx/mise/v{version}/Cargo.lock",
           "roots": [
             "mise"
-          ]
+          ],
+          "source": {
+            "url": "https://codeload.github.com/jdx/mise/tar.gz/refs/tags/v{version}",
+            "manifest": "Cargo.toml"
+          }
         }
       ],
       "parts": [
-        {
-          "name": "contracts",
-          "version": "0.6.11",
-          "licence": "MPL-2.0",
-          "in": [
-            "mise"
-          ],
-          "url": "https://static.crates.io/crates/contracts/contracts-0.6.11.crate",
-          "sha256": "5e0d8b18fa2c4dfe29a97ef84c5f8117f4feffbc735da9885497e46a0f85bf32",
-          "text": "licences/MPL-2.0.txt"
-        },
         {
           "name": "nucleo-matcher",
           "version": "0.3.1",
@@ -321,6 +351,13 @@
           "sha256": "7c8a2469e56e6e5095c82ccd3afb98dad95f7af7929aab6d8ba8d6e0f73657da",
           "text": "licences/MPL-2.0.txt"
         }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
+        }
       ]
     },
     {
@@ -346,7 +383,18 @@
           "url": "https://raw.githubusercontent.com/rust-lang/rustup/{version}/Cargo.lock",
           "roots": [
             "rustup"
-          ]
+          ],
+          "source": {
+            "url": "https://codeload.github.com/rust-lang/rustup/tar.gz/refs/tags/{version}",
+            "manifest": "Cargo.toml"
+          }
+        }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
         }
       ]
     },
@@ -614,11 +662,18 @@
           "byHand": true,
           "note": "docker-init is tini linked statically with glibc. With the source of both a person can build it again with another glibc."
         }
+      ],
+      "partsAlso": [
+        {
+          "name": "Go's standard library",
+          "version": "(any)",
+          "licence": "BSD-3-Clause"
+        }
       ]
     },
     {
       "id": "codex",
-      "name": "OpenAI Codex CLI",
+      "name": "OpenAI Codex CLI (with codex-code-mode-host)",
       "versionKey": "tools.codex.version",
       "licence": "Apache-2.0",
       "copyleft": "none",
@@ -638,8 +693,13 @@
           "versionKey": "tools.codex.version",
           "url": "https://raw.githubusercontent.com/openai/codex/rust-v{version}/codex-rs/Cargo.lock",
           "roots": [
-            "codex-cli"
-          ]
+            "codex-cli",
+            "codex-code-mode-host"
+          ],
+          "source": {
+            "url": "https://codeload.github.com/openai/codex/tar.gz/refs/tags/rust-v{version}",
+            "manifest": "codex-rs/Cargo.toml"
+          }
         }
       ],
       "parts": [
@@ -774,6 +834,18 @@
           "url": "https://static.crates.io/crates/symphonia-metadata/symphonia-metadata-0.6.0.crate",
           "sha256": "a31acf5cd623398a6208e2225d18f4b20f761c55098a796a5247ad516a4a8681",
           "text": "licences/MPL-2.0.txt"
+        }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
+        },
+        {
+          "name": "musl",
+          "version": "(any)",
+          "licence": "MIT"
         }
       ]
     },
@@ -919,7 +991,11 @@
           "url": "https://raw.githubusercontent.com/astral-sh/uv/{version}/Cargo.lock",
           "roots": [
             "uv"
-          ]
+          ],
+          "source": {
+            "url": "https://codeload.github.com/astral-sh/uv/tar.gz/refs/tags/{version}",
+            "manifest": "Cargo.toml"
+          }
         }
       ],
       "parts": [
@@ -966,6 +1042,13 @@
           "url": "https://static.crates.io/crates/priority-queue/priority-queue-2.7.0.crate",
           "sha256": "93980406f12d9f8140ed5abe7155acb10bb1e69ea55c88960b9c2f117445ef96",
           "text": "licences/MPL-2.0.txt"
+        }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
         }
       ]
     },
@@ -1116,7 +1199,18 @@
           "file": "Cargo.lock",
           "roots": [
             "sqlx-cli"
-          ]
+          ],
+          "source": {
+            "url": "https://static.crates.io/crates/sqlx-cli/sqlx-cli-{version}.crate",
+            "manifest": "Cargo.toml"
+          }
+        }
+      ],
+      "partsAlso": [
+        {
+          "name": "Rust's standard library",
+          "version": "(any)",
+          "licence": "MIT OR Apache-2.0"
         }
       ]
     },

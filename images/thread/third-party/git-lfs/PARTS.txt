@@ -1,50 +1,81 @@
 The parts inside Git LFS, and their licences
 
 Reviewed for: tools.git-lfs.version 3.8.1
-Written by dev/licences/parts.mjs from the lock files of the program. They can also name a part
-that is only in its tests or only on another system.
+Written by dev/licences/parts.mjs from what the makers say that the program is built from. The list can
+name a part that this build leaves out.
 
-github.com/alexbrainman/sspi v0.0.0-20210105120005-909beea2cc74, BSD-3-Clause: text 1
-github.com/avast/retry-go v3.0.0+incompatible, MIT: text 2
-github.com/davecgh/go-spew v1.1.1, ISC: text 3
-github.com/dpotapov/go-spnego v0.0.0-20210315154721-298b63a54430, MIT: text 4
-github.com/git-lfs/gitobj/v2 v2.1.1, MIT: text 5
-github.com/git-lfs/go-netrc v0.0.0-20250218165306-ba0029b43d11, MIT: text 6
-github.com/git-lfs/pktline v0.0.0-20210330133718-06e9096e2825, MIT: text 7
-github.com/git-lfs/wildmatch/v2 v2.0.1, MIT: text 8
-github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8, Apache-2.0: text 9, text 10
-github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510, Apache-2.0: text 11, text 12
-github.com/hashicorp/go-uuid v1.0.2, MPL-2.0: text 13
-github.com/inconshreveable/mousetrap v1.1.0, Apache-2.0: text 11, text 14
-github.com/jcmturner/aescts/v2 v2.0.0, Apache-2.0: text 11, text 15
-github.com/jcmturner/dnsutils/v2 v2.0.0, Apache-2.0: text 11, text 12
-github.com/jcmturner/gofork v1.0.0, BSD-3-Clause: text 16
-github.com/jcmturner/goidentity/v6 v6.0.1, Apache-2.0: text 11, text 15
-github.com/jcmturner/gokrb5/v8 v8.4.2, Apache-2.0: text 11, text 15
-github.com/jcmturner/rpc/v2 v2.0.3, Apache-2.0: text 11, text 12
-github.com/jmhodges/clock v1.2.0, MIT: text 17
-github.com/klauspost/compress v1.19.1, BSD-3-Clause AND Apache-2.0 AND MIT: text 18, text 19
-github.com/leonelquinteros/gotext v1.7.2, MIT AND BSD-3-Clause: text 20
-github.com/mattn/go-isatty v0.0.24, MIT: text 21
-github.com/olekukonko/ts v0.0.0-20171002115256-78ecb04241c0, MIT: text 22
-github.com/pkg/errors v0.9.1, BSD-2-Clause: text 23
-github.com/pmezard/go-difflib v1.0.0, BSD-3-Clause: text 24
-github.com/rubyist/tracerx v0.0.0-20170927163412-787959303086, MIT: text 25
-github.com/spf13/cobra v1.10.2, Apache-2.0: text 26
-github.com/spf13/pflag v1.0.9, BSD-3-Clause: text 27
-github.com/ssgelm/cookiejarparser v1.0.1, MIT: text 28
-github.com/stretchr/testify v1.11.1, MIT: text 29
-github.com/xeipuuv/gojsonpointer v0.0.0-20180127040702-4e3ac2762d5f, Apache-2.0: text 11, text 30
-github.com/xeipuuv/gojsonreference v0.0.0-20180127040603-bd5ef7bd5415, Apache-2.0: text 11, text 30
-github.com/xeipuuv/gojsonschema v1.2.0, Apache-2.0: text 11, text 30
-golang.org/x/crypto v0.54.0, BSD-3-Clause: text 31
-golang.org/x/net v0.57.0, BSD-3-Clause: text 31
-golang.org/x/sync v0.22.0, BSD-3-Clause: text 31
-golang.org/x/sys v0.47.0, BSD-3-Clause: text 31
-golang.org/x/text v0.40.0, BSD-3-Clause: text 31
+Go's standard library (any), BSD-3-Clause: text 1 (the version is the maker's choice)
+github.com/alexbrainman/sspi v0.0.0-20210105120005-909beea2cc74, BSD-3-Clause: text 2
+github.com/avast/retry-go v3.0.0+incompatible, MIT: text 3
+github.com/davecgh/go-spew v1.1.1, ISC: text 4
+github.com/dpotapov/go-spnego v0.0.0-20210315154721-298b63a54430, MIT: text 5
+github.com/git-lfs/gitobj/v2 v2.1.1, MIT: text 6
+github.com/git-lfs/go-netrc v0.0.0-20250218165306-ba0029b43d11, MIT: text 7
+github.com/git-lfs/pktline v0.0.0-20210330133718-06e9096e2825, MIT: text 8
+github.com/git-lfs/wildmatch/v2 v2.0.1, MIT: text 9
+github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8, Apache-2.0: text 10, text 11
+github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510, Apache-2.0: text 12, text 13
+github.com/hashicorp/go-uuid v1.0.2, MPL-2.0: text 14
+github.com/inconshreveable/mousetrap v1.1.0, Apache-2.0: text 12, text 15
+github.com/jcmturner/aescts/v2 v2.0.0, Apache-2.0: text 12, text 16
+github.com/jcmturner/dnsutils/v2 v2.0.0, Apache-2.0: text 12, text 13
+github.com/jcmturner/gofork v1.0.0, BSD-3-Clause: text 17
+github.com/jcmturner/goidentity/v6 v6.0.1, Apache-2.0: text 12, text 16
+github.com/jcmturner/gokrb5/v8 v8.4.2, Apache-2.0: text 12, text 16
+github.com/jcmturner/rpc/v2 v2.0.3, Apache-2.0: text 12, text 13
+github.com/jmhodges/clock v1.2.0, MIT: text 18
+github.com/klauspost/compress v1.19.1, BSD-3-Clause AND Apache-2.0 AND MIT: text 19, text 20
+github.com/leonelquinteros/gotext v1.7.2, MIT AND BSD-3-Clause: text 21
+github.com/mattn/go-isatty v0.0.24, MIT: text 22
+github.com/olekukonko/ts v0.0.0-20171002115256-78ecb04241c0, MIT: text 23
+github.com/pkg/errors v0.9.1, BSD-2-Clause: text 24
+github.com/pmezard/go-difflib v1.0.0, BSD-3-Clause: text 25
+github.com/rubyist/tracerx v0.0.0-20170927163412-787959303086, MIT: text 26
+github.com/spf13/cobra v1.10.2, Apache-2.0: text 27
+github.com/spf13/pflag v1.0.9, BSD-3-Clause: text 28
+github.com/ssgelm/cookiejarparser v1.0.1, MIT: text 29
+github.com/stretchr/testify v1.11.1, MIT: text 30
+github.com/xeipuuv/gojsonpointer v0.0.0-20180127040702-4e3ac2762d5f, Apache-2.0: text 12, text 31
+github.com/xeipuuv/gojsonreference v0.0.0-20180127040603-bd5ef7bd5415, Apache-2.0: text 12, text 31
+github.com/xeipuuv/gojsonschema v1.2.0, Apache-2.0: text 12, text 31
+golang.org/x/crypto v0.54.0, BSD-3-Clause: text 1
+golang.org/x/net v0.57.0, BSD-3-Clause: text 1
+golang.org/x/sync v0.22.0, BSD-3-Clause: text 1
+golang.org/x/sys v0.47.0, BSD-3-Clause: text 1
+golang.org/x/text v0.40.0, BSD-3-Clause: text 1
 gopkg.in/yaml.v3 v3.0.1, MIT AND Apache-2.0: text 32, text 33
 
 ======== text 1 ========
+
+Copyright 2009 The Go Authors.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+======== text 2 ========
 
 Copyright (c) 2012 The Go Authors. All rights reserved.
 
@@ -74,7 +105,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 2 ========
+======== text 3 ========
 
 MIT License
 
@@ -98,7 +129,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 3 ========
+======== text 4 ========
 
 ISC License
 
@@ -116,7 +147,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-======== text 4 ========
+======== text 5 ========
 
 MIT License
 
@@ -140,7 +171,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 5 ========
+======== text 6 ========
 
 MIT License
 
@@ -164,7 +195,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 6 ========
+======== text 7 ========
 
 Original version Copyright © 2010 Fazlul Shahriar <fshahriar@gmail.com>. Newer
 portions Copyright © 2014 Blake Gentry <blakesgentry@gmail.com>.
@@ -187,7 +218,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-======== text 7 ========
+======== text 8 ========
 
 MIT License
 
@@ -214,7 +245,7 @@ SOFTWARE.
 Note that Git LFS uses components from other Go modules (included in `vendor/`)
 which are under different licenses.  See those LICENSE files for details.
 
-======== text 8 ========
+======== text 9 ========
 
 MIT License
 
@@ -238,7 +269,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 9 ========
+======== text 10 ========
 
 Apache License
 Version 2.0, January 2004
@@ -408,7 +439,7 @@ accepting any such warranty or additional liability.
 
 END OF TERMS AND CONDITIONS
 
-======== text 10 ========
+======== text 11 ========
 
 APPENDIX: How to apply the Apache License to your work
 
@@ -434,7 +465,7 @@ third-party archives.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-======== text 11 ========
+======== text 12 ========
 
                                  Apache License
                            Version 2.0, January 2004
@@ -613,7 +644,7 @@ third-party archives.
 
    END OF TERMS AND CONDITIONS
 
-======== text 12 ========
+======== text 13 ========
 
    APPENDIX: How to apply the Apache License to your work.
 
@@ -640,7 +671,7 @@ third-party archives.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-======== text 13 ========
+======== text 14 ========
 
 Mozilla Public License, version 2.0
 
@@ -1005,7 +1036,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
       With Secondary Licenses", as defined by
       the Mozilla Public License, v. 2.0.
 
-======== text 14 ========
+======== text 15 ========
 
    APPENDIX: How to apply the Apache License to your work.
 
@@ -1032,7 +1063,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
    See the License for the specific language governing permissions and
    limitations under the License.
 
-======== text 15 ========
+======== text 16 ========
 
    APPENDIX: How to apply the Apache License to your work.
 
@@ -1059,7 +1090,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
    See the License for the specific language governing permissions and
    limitations under the License.
 
-======== text 16 ========
+======== text 17 ========
 
 Copyright (c) 2009 The Go Authors. All rights reserved.
 
@@ -1089,7 +1120,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 17 ========
+======== text 18 ========
 
 The MIT License (MIT)
 Copyright © 2014 Jeff Hodges <jeff@somethingsimilar.com>
@@ -1112,7 +1143,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-======== text 18 ========
+======== text 19 ========
 
 Copyright (c) 2012 The Go Authors. All rights reserved.
 Copyright (c) 2019 Klaus Post. All rights reserved.
@@ -1324,7 +1355,7 @@ Files: gzhttp/*
 
    END OF TERMS AND CONDITIONS
 
-======== text 19 ========
+======== text 20 ========
 
    APPENDIX: How to apply the Apache License to your work.
 
@@ -1421,7 +1452,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-======== text 20 ========
+======== text 21 ========
 
 The MIT License (MIT)
 
@@ -1479,7 +1510,7 @@ License:
     (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
     SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 21 ========
+======== text 22 ========
 
 Copyright (c) Yasuhiro MATSUMOTO <mattn.jp@gmail.com>
 
@@ -1491,7 +1522,7 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-======== text 22 ========
+======== text 23 ========
 
 Copyright (C) 2014 by Oleku Konko
 
@@ -1513,7 +1544,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-======== text 23 ========
+======== text 24 ========
 
 Copyright (c) 2015, Dave Cheney <dave@cheney.net>
 All rights reserved.
@@ -1539,7 +1570,7 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 24 ========
+======== text 25 ========
 
 Copyright (c) 2013, Patrick Mezard
 All rights reserved.
@@ -1569,7 +1600,7 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 25 ========
+======== text 26 ========
 
 (The MIT License)
 
@@ -1594,7 +1625,7 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-======== text 26 ========
+======== text 27 ========
 
                                 Apache License
                            Version 2.0, January 2004
@@ -1771,7 +1802,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
 
-======== text 27 ========
+======== text 28 ========
 
 Copyright (c) 2012 Alex Ogier. All rights reserved.
 Copyright (c) 2012 The Go Authors. All rights reserved.
@@ -1802,7 +1833,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-======== text 28 ========
+======== text 29 ========
 
 MIT License
 
@@ -1826,7 +1857,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 29 ========
+======== text 30 ========
 
 MIT License
 
@@ -1850,7 +1881,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-======== text 30 ========
+======== text 31 ========
 
    APPENDIX: How to apply the Apache License to your work.
 
@@ -1876,36 +1907,6 @@ SOFTWARE.
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
-
-======== text 31 ========
-
-Copyright 2009 The Go Authors.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * Neither the name of Google LLC nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ======== text 32 ========
 

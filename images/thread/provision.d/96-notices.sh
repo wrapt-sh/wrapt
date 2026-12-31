@@ -67,9 +67,8 @@ version and licences. COMPONENTS.md lists Docker and what does not come from a
 package (tools, toolchains, agents) with its licence and where its source is.
 Some of these programs contain parts under the MPL, the LGPL or a similar
 licence. COMPONENTS.md names each part, its version, its licence and the
-address of its source. The licence texts are in licences/ and components/,
-or where COMPONENTS.md says. For a part without a text of its own there is its
-name, its licence and its address.
+address of its source. The licence texts of these and of all other parts are in
+licences/ and components/, or where COMPONENTS.md says.
 
 The corresponding source of the GPL, LGPL and other copyleft packages, and of
 these parts (in the directory parts/), is published next to the image, under

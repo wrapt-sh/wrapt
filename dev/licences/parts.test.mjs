@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { cargoParts, collect, goModules, isFree, licenceTexts, pnpmParts, review, textsFile, yarnParts } from './parts.mjs';
+import { cargoParts, cargoTree, collect, goModules, isFree, licenceTexts, makersPlace, pnpmParts, review, reviewedTexts, textsFile, yarnParts } from './parts.mjs';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const names = (list) => list.map((p) => `${p.name} ${p.version}`);
@@ -90,7 +90,7 @@ test('pnpm: the packages that the comments in its bundle name', () => {
   assert.equal(parts[0].url, 'https://registry.npmjs.org/@scope/pkg/-/pkg-2.0.0.tgz');
 });
 
-test('yarn.lock: what the package itself needs, through the packages of the project', () => {
+test('yarn.lock: what the package itself needs when it runs, through the packages of the project', async () => {
   const lock = `__metadata:
   version: 8
 
@@ -100,12 +100,13 @@ test('yarn.lock: what the package itself needs, through the packages of the proj
   dependencies:
     "@x/core": "workspace:^"
     both: "npm:^2.0.0"
+    only-for-tests: "npm:^1.0.0"
   languageName: unknown
 
 "@x/core@workspace:^, @x/core@workspace:packages/core":
   resolution: "@x/core@workspace:packages/core"
   dependencies:
-    patched: "patch:patched@npm%3A1.0.0#~/a.patch"
+    patched: "npm:^1.0.0"
 
 "both@npm:^1.0.0":
   resolution: "both@npm:1.5.0"
@@ -123,8 +124,50 @@ test('yarn.lock: what the package itself needs, through the packages of the proj
 
 "deep@npm:^3.0.0":
   resolution: "deep@npm:3.0.1"
+
+"only-for-tests@npm:^1.0.0":
+  resolution: "only-for-tests@npm:1.0.0"
 `;
-  assert.deepEqual(names(yarnParts(lock, '@x/cli')), ['both 2.3.0', 'deep 3.0.1', 'patched 1.0.0']);
+  const manifests = {
+    '.': { resolutions: { 'patched@^1.0.0': 'patch:patched@npm%3A1.0.0#~/a.patch' } },
+    'packages/cli': { dependencies: { '@x/core': 'workspace:^', both: '^2.0.0' }, devDependencies: { 'only-for-tests': '^1.0.0' } },
+    'packages/core': { dependencies: { patched: '^1.0.0' } },
+  };
+  assert.deepEqual(names(await yarnParts(lock, '@x/cli', async (dir) => manifests[dir])), ['both 2.3.0', 'deep 3.0.1', 'patched 1.0.0']);
+  // Nothing is left out in silence.
+  await assert.rejects(yarnParts(lock.replace('"deep@npm:^3.0.0":', '"deep@npm:^4.0.0":'), '@x/cli', async (dir) => manifests[dir]), /deep@npm:\^3\.0\.0/);
+});
+
+test('licence texts: a crate that brings C code along has the licences of that code too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'parts-'));
+  mkdirSync(join(dir, 'x-1.0.0/vendor/lib'), { recursive: true });
+  writeFileSync(join(dir, 'x-1.0.0/LICENSE'), 'the wrapper');
+  writeFileSync(join(dir, 'x-1.0.0/vendor/lib/COPYING'), 'the library');
+  execFileSync('tar', ['-czf', 'x.tgz', '-C', '.', 'x-1.0.0'], { cwd: dir });
+  const bytes = readFileSync(join(dir, 'x.tgz'));
+  assert.deepEqual(licenceTexts(bytes, 'https://x.example/x.crate'), ['the wrapper']);
+  assert.deepEqual(licenceTexts(bytes, 'https://x.example/x.crate', undefined, true), ['the wrapper', 'the library']);
+});
+
+test('the place at the maker: the repository and the commit that a package names', () => {
+  const crate = { 'Cargo.toml': 'repository = "https://github.com/example/forked/tree/main/sub"\n', '.cargo_vcs_info.json': '{"git":{"sha1":"abc123"},"path_in_vcs":"sub"}' };
+  assert.deepEqual(makersPlace(crate), { repo: 'example/forked', commit: 'abc123', dir: 'sub' });
+  assert.deepEqual(makersPlace({ 'package.json': '{"repository":{"url":"git+https://github.com/example/pkg.git","directory":"packages/a"}}' }, 'def456'), { repo: 'example/pkg', commit: 'def456', dir: 'packages/a' });
+  assert.equal(makersPlace({ 'package.json': '{"repository":"https://git.example/pkg"}' }, 'def456'), null);
+  assert.equal(makersPlace({ 'Cargo.toml': 'repository = "https://github.com/example/forked"\n' }), null);
+});
+
+test('a text from the reviewed list: the bytes have to be the reviewed ones', async () => {
+  const pages = { 'https://x.example/LICENSE': 'the text', 'https://x.example/README.md': '# A\nabout\n## License\nthe terms\n### More\nstill the terms\n## Next\nother\n', 'https://x.example/MIT.txt': 'MIT License\n\nCopyright (c) <year> <copyright holders>\n\nPermission is granted\n' };
+  const bytes = async (url) => Buffer.from(pages[url]);
+  const from = (url) => ({ url, sha256: sha(pages[url]) });
+  assert.deepEqual(await reviewedTexts({ from: [from('https://x.example/LICENSE')] }, { bytes }), ['the text']);
+  assert.deepEqual(await reviewedTexts({ from: [{ ...from('https://x.example/README.md'), heading: 'License' }] }, { bytes }), ['## License\nthe terms\n### More\nstill the terms\n']);
+  // The standard text says that it is one, and names the authors.
+  const [standard] = await reviewedTexts({ from: [{ ...from('https://x.example/MIT.txt'), standard: 'MIT', authors: 'Maya Lind' }] }, { bytes });
+  assert.match(standard, /no text .* standard text of MIT.*Maya Lind/s);
+  assert.match(standard, /Copyright \(c\) Maya Lind\n/);
+  await assert.rejects(reviewedTexts({ from: [{ url: 'https://x.example/LICENSE', sha256: 'a'.repeat(64) }] }, { bytes }), /checksum/);
 });
 
 test('licence texts: the files at the top of an archive, tar and zip', () => {
@@ -138,14 +181,20 @@ test('licence texts: the files at the top of an archive, tar and zip', () => {
   assert.deepEqual(licenceTexts(readFileSync(join(dir, 'm.tgz')), 'https://x.example/m.tgz'), ['the licence', 'the notice']);
 });
 
-test('the file of a program: every part, a text that is the same only once, an address when there is none', () => {
+test('cargo tree: the crates in the program, not what only builds it', () => {
+  const list = 'tool v1.0.0 (/work/tool)\nboth v2.0.0\nforked v0.5.0 (https://github.com/example/forked.git?rev=abc#abcdef01)\nmacros v1.0.0 (proc-macro)\nboth v2.0.0 (*)\n';
+  assert.deepEqual([...cargoTree(list)], ['both 2.0.0', 'forked 0.5.0']);
+});
+
+test('the file of a program: every part, a text that is the same only once, and none without a text', () => {
   const part = (name, texts) => ({ name, version: '1.0', licence: 'MIT', in: ['tool'], url: `https://x.example/${name}`, texts });
-  const text = textsFile({ name: 'Tool', partsReviewed: { 'tools.tool.version': '1.0.0' } }, [part('a', ['MIT text\n']), part('b', ['MIT text  \r\n', 'notice']), part('c', [])]);
+  const text = textsFile({ name: 'Tool', partsReviewed: { 'tools.tool.version': '1.0.0' } }, [part('a', ['MIT text\n']), part('b', ['MIT text  \r\n', 'notice']), { ...part('c', ['notice']), note: 'the version itself has none' }]);
   assert.match(text, /Tool/);
   assert.match(text, /tools\.tool\.version 1\.0\.0/);
   assert.match(text, /^a 1\.0, MIT: text 1$/m);
   assert.match(text, /^b 1\.0, MIT: text 1, text 2$/m);
-  assert.match(text, /^c 1\.0, MIT: no text of its own, https:\/\/x\.example\/c$/m);
+  assert.match(text, /^c 1\.0, MIT: text 2 \(the version itself has none\)$/m);
+  assert.throws(() => textsFile({ name: 'Tool', partsReviewed: {} }, [part('d', [])]), /d 1\.0/);
   assert.equal(text.match(/MIT text/g).length, 1);
   // The Apache licence ends with a copyright line of each project: the long part is there once.
   const apache = (who) => `Apache License\n  many terms\nEND OF TERMS AND CONDITIONS\n\nCopyright ${who}\n`;
@@ -170,6 +219,8 @@ const net = (over = {}) => ({
   },
   licence: async (kind, name) => ({ ...LICENCES, ...over })[name] ?? 'unknown',
   bytes: async (url) => archive(url),
+  own: async (p) => ({ texts: [`the licence of ${p.name}`], place: null }),
+  atMaker: async () => [],
 });
 // An empty zip archive behind the address, so that every download has other bytes.
 const archive = (url) => Buffer.concat([Buffer.from(url), Buffer.from('504b0506', 'hex'), Buffer.alloc(18)]);
@@ -185,6 +236,7 @@ const VERSIONS = { 'tools.tool.version': '1.0.0' };
 test('review: a list that is right gives no finding', async () => {
   const doc = { components: [component()] };
   assert.deepEqual((await review(doc, VERSIONS, net())).problems, []);
+  assert.deepEqual((await review(doc, VERSIONS, net(), { write: true })).problems, []);
 });
 
 test('review: a part that is not listed, one that is gone and an old review are findings', async () => {
@@ -201,11 +253,8 @@ test('review --write: adds what has an MPL licence, drops what is gone and recor
   const r = await review(doc, VERSIONS, net(), { write: true });
   assert.deepEqual(r.problems, []);
   assert.deepEqual(doc.components[0], component());
-  // The licence texts are written when the version moves or the file is missing, and not otherwise.
   assert.match(r.texts.get('tool'), /tools\.tool\.version 1\.0\.0/);
-  assert.match(r.texts.get('tool'), /^github\.com\/Example\/Indirect\/v2 v2\.0\.0, MIT: no text of its own, https:/m);
-  assert.equal((await review(doc, VERSIONS, net(), { write: true })).texts.size, 0);
-  assert.equal((await review(doc, VERSIONS, net(), { write: true, hasTexts: () => false })).texts.size, 1);
+  assert.match(r.texts.get('tool'), /^github\.com\/Example\/Indirect\/v2 v2\.0\.0, MIT: text 1$/m);
 });
 
 test('review --write: a licence that asks for more is a decision for a person, and nothing is recorded', async () => {
@@ -228,6 +277,64 @@ test('review: a part that was cleared with a reason is no finding, in the named 
 test('review: a part that was entered by hand is not missing when the lock file names it too', async () => {
   const doc = { components: [component({ parts: [{ ...FORK, licence: 'LGPL-3.0-or-later', byHand: true }] })] };
   assert.deepEqual((await review(doc, VERSIONS, net({ 'github.com/example/fork': 'LGPL-3.0+' }))).problems, []);
+});
+
+const NO_TEXT = 'github.com/Example/Indirect/v2';
+const withoutText = (over = {}) => ({ ...net(), own: async (p) => ({ texts: p.name === NO_TEXT ? [] : ['its text'], place: { repo: 'example/indirect', commit: 'abc', dir: '' } }), ...over });
+const LICENCE = { url: 'https://raw.example/indirect/abc/LICENSE', sha256: sha('from the maker') };
+const reads = { bytes: async (url) => (url === LICENCE.url ? Buffer.from('from the maker') : archive(url)) };
+
+test('review: a part without a licence text is a finding, and no file is written for its program', async () => {
+  const r = await review({ components: [component()] }, VERSIONS, withoutText(), { write: true });
+  assert.match(r.problems.join('\n'), /tool: no licence text: github\.com\/Example\/Indirect\/v2 v2\.0\.0 \(MIT\).*example\/indirect.*parts-texts\.json/);
+  assert.equal(r.texts.size, 0);
+});
+
+test('review: a text from the reviewed list, for this version only', async () => {
+  const list = [{ parts: [`${NO_TEXT} v2.0.0`], from: [LICENCE], note: 'added to the repository later' }];
+  const r = await review({ components: [component()] }, VERSIONS, withoutText(reads), { write: true, list });
+  assert.deepEqual(r.problems, []);
+  assert.match(r.texts.get('tool'), /v2 v2\.0\.0, MIT: text \d \(added to the repository later\)$/m);
+  assert.match(r.texts.get('tool'), /^from the maker$/m);
+  // What a person wrote down for another version is not taken over, and nothing is looked up instead.
+  const old = [{ ...list[0], parts: [`${NO_TEXT} v1.0.0`] }];
+  const r2 = await review({ components: [component()] }, VERSIONS, withoutText({ ...reads, atMaker: async () => [LICENCE] }), { write: true, list: old });
+  assert.match(r2.problems.join('\n'), /no licence text: .*v2\.0\.0.*for v1\.0\.0: added to the repository later/);
+  assert.deepEqual(r2.list, old);
+});
+
+test('review --write: looks at the maker, at the commit of the version, and writes down address and checksum', async () => {
+  const net2 = withoutText({ ...reads, atMaker: async (place) => (place.commit === 'abc' ? [LICENCE] : []) });
+  const r = await review({ components: [component()] }, VERSIONS, net2, { write: true, list: [{ parts: ['gone 1.0.0'], from: [LICENCE] }] });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.list, [{ parts: [`${NO_TEXT} v2.0.0`], from: [LICENCE] }]);
+  // Without --write it is a finding: the list is reviewed by a person who reads the diff.
+  assert.match((await review({ components: [component()] }, VERSIONS, net2)).problems.join('\n'), /no licence text/);
+});
+
+test("review: the language's own library, which no lock file names", async () => {
+  const doc = { components: [component({ partsAlso: [{ name: "Go's standard library", version: '(any)', licence: 'BSD-3-Clause' }] })] };
+  const r = await review(doc, VERSIONS, { ...net(), bytes: reads.bytes }, { write: true, list: [{ parts: ["Go's standard library (any)"], from: [LICENCE], note: 'the version is the choice of the maker' }] });
+  assert.deepEqual(r.problems, []);
+  assert.match(r.texts.get('tool'), /^Go's standard library \(any\), BSD-3-Clause: text \d \(the version/m);
+});
+
+test('review: the committed file with the texts has to be the current one', async () => {
+  const doc = { components: [component()] };
+  const text = (await review(doc, VERSIONS, net(), { write: true })).texts.get('tool');
+  assert.deepEqual((await review(doc, VERSIONS, net(), { current: () => text })).problems, []);
+  assert.match((await review(doc, VERSIONS, net(), { current: () => null })).problems.join('\n'), /tool: PARTS\.txt/);
+});
+
+test('review: a crate that is only in the lock file is not in the program', async () => {
+  const from = { in: 'tool', kind: 'cargo', versionKey: 'tools.tool.version', url: 'https://raw.example/tool/v{version}/Cargo.lock', roots: ['tool'], source: { url: 'https://raw.example/tool/v{version}.tar.gz', manifest: 'Cargo.toml' } };
+  const doc = { components: [component({ parts: [], partsFrom: [from] })] };
+  const cargo = (crates) => ({ ...net(), text: async () => LOCK, crates: async () => new Set(crates) });
+  const r = await review(doc, VERSIONS, cargo(['both 2.0.0']), { write: true });
+  assert.match(r.texts.get('tool'), /^both 2\.0\.0, MIT: text 1$/m);
+  assert.doesNotMatch(r.texts.get('tool'), /helper|forked/);
+  // A crate that the lock file does not have means that the two are not of the same version.
+  await assert.rejects(review(doc, VERSIONS, cargo(['both 2.0.0', 'other 1.0.0'])), /other 1\.0\.0/);
 });
 
 test('review: what a person looked at by hand is due again when the version moves, also with --write', async () => {
