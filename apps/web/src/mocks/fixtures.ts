@@ -20,33 +20,37 @@ export const MOCK_ENVIRONMENT: Bootstrap['environment'] = {
   name: 'development',
   data_mode: 'sample',
 };
-export const MOCK_MODULES: string[] = [
-  'tasks',
-  'notes',
-  'boards',
-  'threads',
-  'loops',
-  'meetings',
-  'web',
-  'product',
-  'revenue',
-  'ab',
-  'crm',
-  'campaigns',
-];
+export const MOCK_MODULES: string[] = __WRAPT_CORE__
+  ? ['threads', 'loops']
+  : [
+      'tasks',
+      'notes',
+      'boards',
+      'threads',
+      'loops',
+      'meetings',
+      'web',
+      'product',
+      'revenue',
+      'ab',
+      'crm',
+      'campaigns',
+    ];
 /** Feature flags that are on in mock mode (a module's `gate.feature`). */
-export const MOCK_FEATURES: string[] = [
-  'notes.enabled',
-  'boards.enabled',
-  'threads.enabled',
-  'loops.enabled',
-  'meetings.enabled',
-  'crm.enabled',
-  'web.enabled',
-  'product.enabled',
-  'ab.enabled',
-  'campaigns.enabled',
-];
+export const MOCK_FEATURES: string[] = __WRAPT_CORE__
+  ? ['threads.enabled', 'loops.enabled']
+  : [
+      'notes.enabled',
+      'boards.enabled',
+      'threads.enabled',
+      'loops.enabled',
+      'meetings.enabled',
+      'crm.enabled',
+      'web.enabled',
+      'product.enabled',
+      'ab.enabled',
+      'campaigns.enabled',
+    ];
 
 export interface MockUser {
   user: UserView;

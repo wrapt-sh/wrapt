@@ -34,8 +34,8 @@ function project(name: string) {
 const JOURNEY = 'src/test/journeys/peek-history.browser.test.tsx';
 
 describe('Vitest projects collect the right files', () => {
-  it('declares node, dom and browser projects with include lists', () => {
-    expect(projects.map((p) => p.test?.name)).toEqual(['node', 'dom', 'browser']);
+  it('declares node, dom, core and browser projects with include lists', () => {
+    expect(projects.map((p) => p.test?.name)).toEqual(['node', 'dom', 'core', 'browser']);
   });
 
   it('keeps journey files out of the dom project and unit tests out of the browser project', () => {
@@ -45,6 +45,13 @@ describe('Vitest projects collect the right files', () => {
     expect(project('dom').matches('src/shell/frame/focus.test.tsx')).toBe(true);
     expect(project('browser').matches('src/shell/registry.test.ts')).toBe(false);
     expect(project('browser').matches('src/shell/frame/focus.test.tsx')).toBe(false);
+  });
+
+  it('runs the tests of the core only against the core', () => {
+    const test = 'src/shell/home/Home.core.test.tsx';
+    expect(project('core').matches(test)).toBe(true);
+    expect(project('dom').matches(test)).toBe(false);
+    expect(project('core').matches('src/shell/frame/focus.test.tsx')).toBe(false);
   });
 
   it('collects no *.browser.test.tsx file in dom and only those in browser (real files)', () => {

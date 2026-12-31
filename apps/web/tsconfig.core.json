@@ -21,6 +21,7 @@
     "src/main.tsx",
     "src/vite-env.d.ts",
     "src/shell/routes/static-data.ts",
+    "src/test/setup.ts",
     "src/**/*.core.test.tsx"
   ],
   // `extends` leaves these out.
