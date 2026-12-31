@@ -40,13 +40,31 @@ pub(crate) struct World {
     pub test: TestDb,
     pub packages: TempDir,
     entries: Vec<Value>,
+    /// The other plugins of the marketplace.
+    beside: Vec<Value>,
     /// The plugin's id in the marketplace.
     pub(crate) id: &'static str,
     /// The prefixes that the index gives the plugin.
     pub(crate) prefixes: Vec<&'static str>,
     files: Arc<wrapt_files::store::memory::MemoryStore>,
     server: Option<Server>,
+    apart: Apart,
     _turn: PgConnection,
+}
+
+/// The name of a server's connections in the database.
+const SERVER: &str = "the server of a test";
+
+/// What a server runs on that ends like one whose computer goes off.
+#[derive(Default)]
+struct Apart(Option<tokio::runtime::Runtime>);
+
+impl Drop for Apart {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
 }
 
 pub(crate) struct Server {
@@ -116,6 +134,8 @@ pub(crate) struct Version<'a> {
     pub oldest: &'a str,
     /// One more migration.
     pub migration: Option<&'a str>,
+    /// One that the pack command would refuse: it is put into the finished archive.
+    pub smuggled: Option<&'a str>,
     /// A program of its own instead of the real one, as a shell script.
     pub script: Option<&'a str>,
     /// Changes the manifest.
@@ -128,6 +148,7 @@ impl Default for Version<'_> {
             number: "1.0.0",
             oldest: "1.0.0",
             migration: None,
+            smuggled: None,
             script: None,
             manifest: |_| {},
         }
@@ -146,6 +167,23 @@ fn store() -> (TempDir, PathBuf) {
     let mut path: PathBuf = here.components().skip(shared).map(|_| "..").collect();
     path.extend(store.path().components().skip(shared));
     (store, path)
+}
+
+/// Adds a file to a finished archive and gives its new hash.
+fn smuggle(archive: &Path, name: &str, text: &str) -> String {
+    use std::io::Write as _;
+    let new = archive.with_extension("new");
+    let mut from = zip::ZipArchive::new(std::fs::File::open(archive).unwrap()).unwrap();
+    let mut to = zip::ZipWriter::new(std::fs::File::create(&new).unwrap());
+    for index in 0..from.len() {
+        to.raw_copy_file(from.by_index(index).unwrap()).unwrap();
+    }
+    to.start_file(name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    to.write_all(text.as_bytes()).unwrap();
+    to.finish().unwrap();
+    std::fs::rename(new, archive).unwrap();
+    package::sha256(archive).unwrap()
 }
 
 fn copy_folder(from: &Path, to: &Path) {
@@ -186,10 +224,12 @@ impl World {
             test,
             packages: tempfile::tempdir().unwrap(),
             entries: Vec::new(),
+            beside: Vec::new(),
             id: ID,
             prefixes: vec!["CNT"],
             files: Arc::new(wrapt_files::store::memory::MemoryStore::new()),
             server: None,
+            apart: Apart::default(),
             _turn: turn,
         };
         for (key, value) in [
@@ -245,7 +285,7 @@ impl World {
                     Ok(())
                 })
             })
-            .connect_lazy_with(self.test.connect_options());
+            .connect_lazy_with(self.test.connect_options().application_name(SERVER));
         let db = wrapt_db::Db::from_pool(pool, self.test.db().statement_timeout());
         Box::pin(build_with(
             config,
@@ -325,6 +365,43 @@ impl World {
     /// Stops the server and starts it again on the same database and store.
     pub(crate) async fn restart(&mut self) {
         self.server.take().unwrap().stop().await;
+        self.server = Some(self.serve(false).await);
+    }
+
+    /// Starts the server again so that [`crash`](Self::crash) can end it.
+    pub(crate) async fn restart_apart(&mut self) {
+        self.server.take().unwrap().stop().await;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let server = {
+            let _inside = runtime.enter();
+            self.serve(false).await
+        };
+        self.server = Some(server);
+        self.apart = Apart(Some(runtime));
+    }
+
+    /// The server ends without a word, whatever it was doing.
+    pub(crate) async fn crash(&mut self) {
+        self.apart = Apart::default();
+        self.server = None;
+        // With a process its connections end. A statement that runs goes on in the database.
+        let gone = format!(
+            "SELECT count(pg_terminate_backend(pid)) = 0 FROM pg_stat_activity \
+             WHERE datname = current_database() AND application_name = '{SERVER}' \
+               AND state <> 'active'"
+        );
+        self.until("the connections end", async || {
+            self.is(&gone).await.then_some(())
+        })
+        .await;
+    }
+
+    /// The next server starts.
+    pub(crate) async fn start(&mut self) {
+        assert!(self.server.is_none());
         self.server = Some(self.serve(false).await);
     }
 
@@ -512,15 +589,20 @@ impl World {
     /// Packs a version and gives its entry for the index.
     pub(crate) fn pack(&self, version: &Version<'_>) -> Value {
         let platform = wrapt_plugin_sdk::process::platform().expect("a platform with packages");
+        let options = Options {
+            first_party: self.id != ID,
+        };
         let packed = package::pack(
             &self.folder(version),
             platform,
             self.packages.path(),
-            &Options { first_party: false },
+            &options,
         )
         .unwrap();
-        let manifest =
-            package::read_manifest(&packed.path, &Options { first_party: false }).unwrap();
+        let manifest = package::read_manifest(&packed.path, &options).unwrap();
+        let sha256 = version.smuggled.map_or(packed.sha256, |sql| {
+            smuggle(&packed.path, "migrations/20261231140000_other.sql", sql)
+        });
         json!({
             "version": version.number,
             "commit": "0123456789abcdef0123456789abcdef01234567",
@@ -531,7 +613,7 @@ impl World {
             "archives": [{
                 "platform": platform,
                 "url": format!("file://{}", packed.path.display()),
-                "sha256": packed.sha256,
+                "sha256": sha256,
             }],
         })
     }
@@ -553,16 +635,28 @@ impl World {
     }
 
     pub(crate) fn publish_index(&self, options: &IndexOpts) {
-        let plugin = json!({
-            "id": self.id,
+        let mut plugins = self.beside.clone();
+        plugins.push(self.entry(self.id, &self.prefixes, &self.entries));
+        self.market.publish(options, plugins);
+    }
+
+    /// What the index says about a plugin.
+    fn entry(&self, id: &str, prefixes: &[&str], versions: &[Value]) -> Value {
+        json!({
+            "id": id,
             "repository": self.market.plugin_url(),
             "kind": "module",
             "tier": "process",
             "license": "Apache-2.0",
-            "prefixes": self.prefixes,
-            "versions": self.entries,
-        });
-        self.market.publish(options, vec![plugin]);
+            "prefixes": prefixes,
+            "versions": versions,
+        })
+    }
+
+    /// Adds another plugin to the index; the next [`publish`](Self::publish) shows it.
+    pub(crate) fn publish_beside(&mut self, id: &str, prefix: &str, version: &Version<'_>) {
+        let entry = self.pack(version);
+        self.beside.push(self.entry(id, &[prefix], &[entry]));
     }
 
     async fn read_index(&self) {
@@ -586,23 +680,31 @@ impl World {
     // ------------------------------------------------------------ the plugin
 
     pub(crate) async fn plan(&self, version: &str) -> (u16, Value) {
+        self.plan_of(self.id, version).await
+    }
+
+    async fn plan_of(&self, id: &str, version: &str) -> (u16, Value) {
         self.call(
             Method::POST,
             "/plugins:plan",
-            json!({"marketplace": MARKET, "id": self.id, "version": version}),
+            json!({"marketplace": MARKET, "id": id, "version": version}),
         )
         .await
     }
 
     /// Installs a version with what its plan asks for approved.
     pub(crate) async fn install(&self, version: &str) -> (u16, Value) {
-        let (status, plan) = self.plan(version).await;
+        self.install_of(self.id, version).await
+    }
+
+    pub(crate) async fn install_of(&self, id: &str, version: &str) -> (u16, Value) {
+        let (status, plan) = self.plan_of(id, version).await;
         assert_eq!(status, 200, "{plan}");
         self.call(
             Method::POST,
             "/plugins:install",
             json!({
-                "marketplace": MARKET, "id": self.id, "version": version,
+                "marketplace": MARKET, "id": id, "version": version,
                 "approve": plan["plan_digest"],
             }),
         )

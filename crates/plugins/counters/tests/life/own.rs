@@ -130,8 +130,12 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
     let mut world = World::new().await;
     world.id = "tasks";
     world.prefixes = vec!["T"];
+    // The program waits until the test lets it start.
+    let gate = world.store.path().join("gate");
     let script = format!(
-        "exec '{}' --exact own::a_plugin_named_tasks --ignored --nocapture",
+        "until [ -e '{}' ]; do sleep 0.1; done; \
+         exec '{}' --exact own::a_plugin_named_tasks --ignored --nocapture",
+        gate.display(),
         std::env::current_exe().unwrap().display(),
     );
     let version = |number, script| Version {
@@ -152,6 +156,13 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
     let ours = ("first-party".into(), "0.1.0".into(), "enabled".into());
     assert_eq!(row(&world).await, ours);
 
+    // Not from a marketplace that an administrator added, whoever signs it.
+    world.is_refused("0.1.0").await;
+    world.trusts("first-party").await;
+    let refresh = format!("/marketplaces/{MARKET}:refresh");
+    let refreshed = world.post(&refresh, json!({})).await;
+    assert_eq!(refreshed["trust"], "first-party", "{refreshed}");
+
     let (status, plan) = world.plan("0.1.0").await;
     if is_listed(&world).await {
         // This build has the plugin.
@@ -167,6 +178,35 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
         "the tests of the core build run with WRAPT_TEST_CORE_ONLY=1"
     );
     is_absent(&world).await;
+
+    // What was planned from a marketplace of ours is not installed from another.
+    world.trusts("verified").await;
+    let install = json!({
+        "marketplace": MARKET, "id": "tasks", "version": "0.1.0", "approve": plan["plan_digest"],
+    });
+    let (status, refused) = world.call(Method::POST, "/plugins:install", install).await;
+    assert_eq!(status, 409, "{refused}");
+    assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
+    world.trusts("first-party").await;
+
+    // The same when the marketplace becomes another during the installation.
+    let other = async {
+        world
+            .until("the installation is under way", async || {
+                world
+                    .is("SELECT EXISTS (SELECT 1 FROM plugins.program WHERE plugin_id = 'tasks')")
+                    .await
+                    .then_some(())
+            })
+            .await;
+        world.trusts("verified").await;
+        std::fs::write(&gate, "").unwrap();
+    };
+    let ((status, refused), ()) = tokio::join!(world.install("0.1.0"), other);
+    assert_eq!(status, 409, "{refused}");
+    assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
+    assert_eq!(row(&world).await, ours);
+    world.trusts("first-party").await;
 
     // An installation that does not work leaves everything as it was.
     let (status, failed) = world.install("0.2.0").await;
@@ -239,6 +279,25 @@ async fn works(world: &World) {
     assert_eq!(usual_scopes(world).await, ["tasks:read", "tasks:write"]);
     assert_eq!(world.plugin().await["state"], "enabled");
     assert!(is_listed(world).await);
+}
+
+impl World {
+    /// What the server thinks of the marketplace. Only a release of Wrapt itself can bring one that
+    /// may have our own plugins.
+    async fn trusts(&self, trust: &str) {
+        sqlx::query("UPDATE plugins.marketplace SET trust = $2 WHERE id = $1")
+            .bind(MARKET)
+            .bind(trust)
+            .execute(self.test.admin())
+            .await
+            .unwrap();
+    }
+
+    async fn is_refused(&self, version: &str) {
+        let (status, refused) = self.plan(version).await;
+        assert_eq!(status, 409, "{refused}");
+        assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
+    }
 }
 
 /// The paths that are kept for a plugin of ours are for no other plugin.

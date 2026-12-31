@@ -53,6 +53,34 @@ pub(crate) async fn admin(url: &Secret) -> Result<PgConnection, Problem> {
     Ok(conn)
 }
 
+/// Why the migrations of a package did not run.
+#[derive(Debug)]
+pub(crate) struct NotMigrated {
+    pub problem: Problem,
+    /// Whether it is certain that nothing of them is in the database.
+    pub nothing_saved: bool,
+}
+
+impl From<Problem> for NotMigrated {
+    fn from(problem: Problem) -> Self {
+        Self {
+            problem,
+            nothing_saved: true,
+        }
+    }
+}
+
+/// A word that nobody can guess.
+fn random() -> Result<String, Problem> {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers: {e}"))?;
+    Ok(bytes.iter().fold(String::new(), |mut text, b| {
+        use std::fmt::Write as _;
+        let _ = write!(text, "{b:02x}");
+        text
+    }))
+}
+
 async fn run(conn: &mut PgConnection, sql: impl Into<String>) -> Result<(), sqlx::Error> {
     sqlx::raw_sql(AssertSqlSafe(sql.into()))
         .execute(conn)
@@ -277,13 +305,7 @@ impl Area {
         migrator: &Secret,
     ) -> Result<Secret, Problem> {
         self.end_sessions(conn).await?;
-        let mut bytes = [0_u8; 32];
-        getrandom::fill(&mut bytes).map_err(|e| format!("no random numbers: {e}"))?;
-        let password = bytes.iter().fold(String::new(), |mut text, b| {
-            use std::fmt::Write as _;
-            let _ = write!(text, "{b:02x}");
-            text
-        });
+        let password = random()?;
         run(
             conn,
             format!("ALTER ROLE \"{}\" LOGIN PASSWORD '{password}'", self.login),
@@ -367,36 +389,12 @@ impl Area {
         }
     }
 
-    /// The versions of the migrations the schema has.
-    pub(crate) async fn applied(&self, conn: &mut PgConnection) -> Result<Vec<i64>, Problem> {
-        let doing = "reading the plugin's migrations";
-        let mut tx = conn.begin().await.map_err(failed(doing))?;
-        run(&mut tx, format!("SET LOCAL ROLE \"{}\"", self.owner))
-            .await
-            .map_err(failed(doing))?;
-        let table = format!("\"{}\"._sqlx_migrations", self.schema);
-        let exists: bool = sqlx::query_scalar("SELECT to_regclass($1) IS NOT NULL")
-            .bind(&table)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(failed(doing))?;
-        if !exists {
-            return Ok(Vec::new());
-        }
-        sqlx::query_scalar(AssertSqlSafe(format!(
-            "SELECT version FROM {table} WHERE success ORDER BY version"
-        )))
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(failed(doing))
-    }
-
     /// Applies the package's new migrations, all of them or none.
     pub(crate) async fn migrate(
         &self,
         plugin: &Secret,
         package: &std::path::Path,
-    ) -> Result<(), Problem> {
+    ) -> Result<(), NotMigrated> {
         let folder = package.join("migrations");
         if !folder.is_dir() {
             return Ok(());
@@ -418,20 +416,38 @@ impl Area {
             .map_err(|_| "the plugin's database address is not usable".to_owned())?;
         let mut conn = options.connect().await.map_err(failed(doing))?;
         let mut tx = conn.begin().await.map_err(failed(doing))?;
+        // Only this transaction knows the mark. If a migration ended it, although the check of the
+        // package should have found that, the mark is gone, and a part of the work is saved.
+        let mark = format!("mark_{}", &random()?[..16]);
         run(
             &mut tx,
             format!(
-                "SET LOCAL ROLE \"{}\"; SET LOCAL lock_timeout = '10s'",
+                "SET LOCAL ROLE \"{}\"; SET LOCAL lock_timeout = '10s'; SAVEPOINT {mark}",
                 self.owner
             ),
         )
         .await
         .map_err(failed(doing))?;
-        migrator
-            .run_direct(None, &mut *tx, false)
-            .await
-            .map_err(|e| format!("{doing} failed: {e}"))?;
-        tx.commit().await.map_err(failed(doing))
+        let ran = migrator.run_direct(None, &mut *tx, false).await;
+        let to = if ran.is_ok() {
+            "RELEASE"
+        } else {
+            "ROLLBACK TO"
+        };
+        let whole = run(&mut tx, format!("{to} SAVEPOINT {mark}")).await;
+        let saved = |problem| NotMigrated {
+            problem,
+            nothing_saved: false,
+        };
+        match (ran, whole) {
+            (Ok(()), Ok(())) => tx.commit().await.map_err(|e| saved(failed(doing)(e))),
+            (Err(e), Ok(())) => {
+                let _ = tx.rollback().await;
+                Err(format!("{doing} failed: {e}").into())
+            }
+            (Err(e), Err(_)) => Err(saved(format!("{doing} failed: {e}"))),
+            (Ok(()), Err(e)) => Err(saved(format!("{doing} ended the transaction: {e}"))),
+        }
     }
 
     /// Empties the area before a dump is restored into it.
@@ -547,6 +563,49 @@ mod tests {
             address("postgres://maya@%2Frun%2Fpostgres/wrapt?dbname=the%20other&sslmode=disable"),
             "postgres://LOGIN:new@%2Frun%2Fpostgres:5432/the%20other?sslmode=disable"
         );
+    }
+
+    /// Runs one migration as it is, without the check that its package has passed.
+    async fn migrate(place: &mut Place, sql: &str) -> Result<(), NotMigrated> {
+        let address = place.open().await.unwrap();
+        let package = tempfile::tempdir().unwrap();
+        let folder = package.path().join("migrations");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("20270101120000_a_table.sql"), sql).unwrap();
+        place.area.migrate(&address, package.path()).await
+    }
+
+    async fn has_table(place: &Place) -> bool {
+        sqlx::query_scalar("SELECT to_regclass('area_migrate.thing') IS NOT NULL")
+            .fetch_one(place.test.admin())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn it_is_known_whether_a_failed_migration_saved_something() {
+        let mut place = Place::new("area-migrate").await;
+        let table = "CREATE TABLE area_migrate.thing (id integer);";
+        for (sql, saved) in [
+            (format!("{table} SELECT 1 / 0;"), false),
+            (format!("{table} ROLLBACK;"), false),
+            (format!("{table} COMMIT; SELECT 1 / 0;"), true),
+            (format!("{table} COMMIT;"), true),
+            // The same as before, and a new transaction for whoever asks afterwards.
+            (format!("{table} COMMIT; BEGIN;"), true),
+            (format!("{table} COMMIT; BEGIN; SAVEPOINT mark;"), true),
+        ] {
+            let failed = migrate(&mut place, &sql).await.unwrap_err();
+            assert_eq!(has_table(&place).await, saved, "{sql}: {failed:?}");
+            // Only one side of a mistake is harmless: then the data is put back for nothing.
+            assert!(!(failed.nothing_saved && saved), "{sql}: {failed:?}");
+            place.area.empty(&mut place.conn).await.unwrap();
+        }
+        let failed = migrate(&mut place, "SELECT 1 / 0;").await.unwrap_err();
+        assert!(failed.nothing_saved, "{failed:?}");
+        migrate(&mut place, table).await.unwrap();
+        assert!(has_table(&place).await);
+        place.leave().await;
     }
 
     #[tokio::test]

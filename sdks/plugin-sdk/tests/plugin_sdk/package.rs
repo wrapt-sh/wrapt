@@ -224,3 +224,51 @@ fn screens_that_cannot_work_are_named() {
         );
     }
 }
+
+/// An archive with one migration, as it comes from somewhere else than [`package::pack`].
+#[cfg(feature = "sql")]
+fn with_migration(name: &str, sql: &str) -> Result<(), Refusal> {
+    let manifest = wrapt_plugin_sdk::manifest::parse_with(MANIFEST, &Options::default()).unwrap();
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("package.zip");
+    let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    zip.start_file(name, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(sql.as_bytes()).unwrap();
+    zip.finish().unwrap();
+    let archive = package::check_migrations(&path, &manifest);
+    // What is on the disk afterwards gives the same answer.
+    if name.starts_with("migrations/") {
+        let into = TempDir::new().unwrap();
+        package::unpack(&path, into.path()).unwrap();
+        let folder = package::check_unpacked_migrations(into.path(), &manifest);
+        assert_eq!(folder, archive);
+    }
+    archive
+}
+
+#[cfg(feature = "sql")]
+#[test]
+fn who_installs_a_package_checks_its_migrations_too() {
+    let good = "CREATE TABLE acme_counters.counter (id uuid PRIMARY KEY);";
+    let name = "migrations/20270101120000_create_counters.sql";
+    assert_eq!(with_migration(name, good), Ok(()));
+    let refused = |name: &str, sql: &str| match with_migration(name, sql) {
+        Err(Refusal::PackageInvalid(why)) => why,
+        other => panic!("{name}, {sql}: {other:?}"),
+    };
+    for end in ["COMMIT", "ROLLBACK", "END", "ABORT", "SAVEPOINT a", "BEGIN"] {
+        let why = refused(
+            name,
+            &format!("{good} {end}; DROP TABLE acme_counters.counter;"),
+        );
+        assert!(why.contains("BEGIN and COMMIT is not allowed"), "{why}");
+    }
+    let why = refused(name, "DELETE FROM identity.person;");
+    assert!(why.contains("outside the schema"), "{why}");
+    let why = refused("migrations/first.sql", good);
+    assert!(why.contains("14 digits"), "{why}");
+    // On most Macs this is the same folder as `migrations`.
+    let why = refused("Migrations/20270101120000_create_counters.sql", good);
+    assert!(why.contains("Migrations/"), "{why}");
+}

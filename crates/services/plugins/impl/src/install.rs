@@ -35,7 +35,7 @@ use crate::catalog::PluginCatalog;
 use crate::content::{self, Effective};
 use crate::error::{db, internal, refusal, refusal_with, sqlx_err};
 use crate::fetch::{self, Pins, Release, Staged, Verified};
-use crate::process::repo::{self as programs, Step};
+use crate::process::repo::{self as programs, Before, Step};
 use crate::process::{Fetched, to_the_end};
 use crate::repo::{self, MarketRow, PluginRow, VersionWrite};
 use crate::service::{Plugins, gate};
@@ -410,6 +410,27 @@ impl Plugins {
         Ok(InstallOutcome::Installed { plugin })
     }
 
+    /// An id of ours stays ours. Only a marketplace of ours may offer it, as a package, to a build
+    /// without the plugin. What the build itself has comes from no marketplace.
+    fn may_offer(
+        &self,
+        market: &repo::MarketRow,
+        id: &str,
+        entry: Option<&PluginEntry>,
+        installed: Option<&PluginRow>,
+    ) -> Result<(), PluginsError> {
+        let absent = self.deps.catalog.is_absent(id);
+        let ours = absent || manifest::RESERVED_IDS.contains(&id);
+        let package = entry.is_some_and(|e| e.tier == Tier::Process);
+        if market.id == FIRST_PARTY
+            || installed.is_some_and(|r| r.marketplace_id == FIRST_PARTY)
+            || (ours && !(absent && package && market.trust == FIRST_PARTY))
+        {
+            return Err(refusal(&Refusal::FirstPartyManaged));
+        }
+        Ok(())
+    }
+
     /// Reads, fetches, verifies and plans. Nothing is written.
     async fn resolve(
         &self,
@@ -447,20 +468,8 @@ impl Plugins {
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
-        // An id of ours stays ours. Only in a build without the plugin may a package of the plugin
-        // itself have it.
         let entry = stored_entry(&market, id);
-        let absent = self.deps.catalog.is_absent(id);
-        let process = entry.as_ref().is_some_and(|e| e.tier == Tier::Process);
-        let ours = absent || manifest::RESERVED_IDS.contains(&id);
-        if market.trust == FIRST_PARTY
-            || (ours && !(absent && process))
-            || existing
-                .as_ref()
-                .is_some_and(|r| r.marketplace_id == FIRST_PARTY)
-        {
-            return Err(refusal(&Refusal::FirstPartyManaged));
-        }
+        self.may_offer(&market, id, entry.as_ref(), existing.as_ref())?;
         match (mode, &existing) {
             (Mode::Install, Some(_)) => {
                 return Err(refusal(&Refusal::PluginIdTaken(id.to_owned())));
@@ -520,7 +529,8 @@ impl Plugins {
         let mut package = None;
         let mut verified = None;
         let (release, parsed) = if entry.tier == Tier::Process {
-            let (release, fetched) = self.fetch_package(&version).await?;
+            let ours = market.trust == FIRST_PARTY;
+            let (release, fetched) = self.fetch_package(&version, ours).await?;
             let parsed = fetched.manifest.clone();
             package = Some(Arc::new(fetched));
             (release, parsed)
@@ -779,6 +789,8 @@ impl Plugins {
             return Err(refusal(&Refusal::MarketplaceKeysChanged));
         }
         let fresh = stored_entry(&market, id).ok_or(PluginsError::InvalidState("changed"))?;
+        let now = rows.iter().find(|p| p.id == *id);
+        self.may_offer(&market, id, Some(&fresh), now)?;
         // Re-resolve against the index as it is now, whatever revision it is at: the version
         // must still be installable (not yanked, compatible).
         let requested = r.version.version.to_string();
@@ -815,7 +827,6 @@ impl Plugins {
                 r.plan.version
             ))));
         }
-        let now = rows.iter().find(|p| p.id == *id);
         let unchanged = match (&r.installed, now) {
             (None, None) => true,
             (Some(v), Some(p)) => {
@@ -861,9 +872,11 @@ impl Plugins {
 
     /// Downloads and checks the package of a process plugin for the platform of this server.
     /// Nothing is unpacked.
+    /// `first_party`: from a marketplace of ours, so the plugin may be one of ours.
     async fn fetch_package(
         &self,
         version: &VersionEntry,
+        first_party: bool,
     ) -> Result<(Release, Fetched), PluginsError> {
         let archive = version.archive(platform()).map_err(|r| refusal(&r))?;
         let folder =
@@ -877,7 +890,8 @@ impl Plugins {
         .map_err(|r| refusal(&r))?;
         let read = path.clone();
         let (manifest, web) = tokio::task::spawn_blocking(move || {
-            let manifest = package::read_manifest(&read, &Options { first_party: false })?;
+            let manifest = package::read_manifest(&read, &Options { first_party })?;
+            package::check_migrations(&read, &manifest)?;
             Ok((manifest, package::read_web(&read)?))
         })
         .await
@@ -977,17 +991,20 @@ impl Plugins {
     }
 
     /// Checks everything again and writes down that the change of a process plugin begins.
-    pub(crate) async fn begin_program(
-        &self,
-        cx: &Ctx,
-        r: &Resolved,
-        schema_before: &[i64],
-    ) -> Result<(), PluginsError> {
+    pub(crate) async fn begin_program(&self, cx: &Ctx, r: &Resolved) -> Result<(), PluginsError> {
         let (mut tx, _rows, _catalog) = self.locked(cx, r).await?;
         let id = &r.plan.plugin_id;
         let row = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
         if row.as_ref().is_some_and(|p| p.step() != Step::Ready) {
             return Err(PluginsError::InvalidState("being changed"));
+        }
+        // Another plugin with the same path may be on its way since the plan was made.
+        let paths = programs::paths(&r.manifest);
+        if let Some(path) = programs::taken_path(&mut tx, id, paths)
+            .await
+            .map_err(sqlx_err)?
+        {
+            return Err(refusal(&Refusal::PathTaken(path)));
         }
         let step = if r.installed.is_some() {
             Step::Updating
@@ -999,7 +1016,7 @@ impl Plugins {
             id,
             step,
             Some(&r.plan.version),
-            Some(schema_before),
+            paths,
             &oldest_program(r, row.as_ref()),
         )
         .await
@@ -1071,7 +1088,12 @@ impl Plugins {
         if let Some(described) = described {
             let program = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
             let oldest = oldest_program(r, program.as_ref());
-            programs::changed(&mut tx, id, &oldest, described)
+            let before = r.installed.clone().zip(program).map(|(version, p)| Before {
+                version,
+                oldest_program: p.oldest_program,
+                described: p.described,
+            });
+            programs::installed(&mut tx, id, &oldest, described, before.as_ref())
                 .await
                 .map_err(sqlx_err)?;
         }

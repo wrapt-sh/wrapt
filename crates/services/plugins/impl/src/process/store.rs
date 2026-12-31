@@ -86,6 +86,11 @@ impl Folder {
         self.0.join("before-update.dump")
     }
 
+    /// The dump while it is being written. The other name says that it is complete.
+    pub(crate) fn dump_part(&self) -> PathBuf {
+        self.dump().with_extension("part")
+    }
+
     /// Unpacks a checked archive. The folder of the version appears when it is complete.
     pub(crate) fn unpack(&self, archive: &Path, version: &str) -> Result<(), Refusal> {
         private_folder(&self.0).map_err(|e| disk(&e))?;
@@ -133,6 +138,7 @@ impl Folder {
     }
 
     pub(crate) fn remove_dump(&self) -> io::Result<()> {
+        gone(std::fs::remove_file(self.dump_part()))?;
         gone(std::fs::remove_file(self.dump()))
     }
 

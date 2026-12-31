@@ -113,25 +113,33 @@ fn reserved_ids_are_refused_for_third_parties() {
     assert_eq!(m.plugin.id, "notes");
 }
 
-/// One of our plugins may come as a package of its own; Wrapt itself never does.
+/// One of our plugins may come as a package of its own, from us; Wrapt itself never does.
 #[test]
-fn a_package_may_have_the_id_of_one_of_our_plugins() {
-    let named = |id: &str| {
+fn only_a_package_of_ours_may_have_the_id_of_one_of_our_plugins() {
+    let named = |id: &str, first_party: bool, core: bool| {
         let mut m: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../crates/plugins/counters/package/wrapt-plugin.json"
         ))
         .unwrap();
         m["plugin"]["id"] = id.into();
+        m["plugin"]["core"] = core.into();
         m["permissions"] = serde_json::json!({});
-        manifest::parse(&m.to_string())
+        manifest::parse_with(&m.to_string(), &Options { first_party })
     };
-    assert_eq!(named("tasks").unwrap().plugin.id, "tasks");
-    for id in manifest::CORE_IDS {
+    assert_eq!(named("tasks", true, false).unwrap().plugin.id, "tasks");
+    for (id, first_party) in
+        std::iter::once(("tasks", false)).chain(manifest::CORE_IDS.iter().map(|id| (*id, true)))
+    {
         assert!(
-            matches!(named(id), Err(ManifestError::ReservedId(_))),
+            matches!(
+                named(id, first_party, false),
+                Err(ManifestError::ReservedId(_))
+            ),
             "{id}"
         );
     }
+    let core = named("tasks", true, true);
+    assert!(matches!(core, Err(ManifestError::CoreNotAllowed)));
 }
 
 #[test]

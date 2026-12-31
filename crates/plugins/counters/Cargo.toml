@@ -48,8 +48,9 @@ jiff.workspace = true
 reqwest.workspace = true
 semver.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
 tokio-util.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

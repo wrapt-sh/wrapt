@@ -10419,6 +10419,7 @@ dependencies = [
  "wrapt-realtime",
  "wrapt-settings",
  "wrapt-testkit",
+ "zip",
 ]
 
 [[package]]

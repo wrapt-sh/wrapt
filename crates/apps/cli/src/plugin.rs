@@ -164,6 +164,10 @@ pub struct PackArgs {
     /// Where the package goes.
     #[arg(long, value_name = "FOLDER", default_value = ".")]
     pub out: std::path::PathBuf,
+    /// The plugin is one of Wrapt's own: its id may be one that is kept for them. A server takes
+    /// such a package only from Wrapt's own marketplace.
+    #[arg(long)]
+    pub first_party: bool,
 }
 
 /// Checks and packs. The answer has what the marketplace index says about the archive.
@@ -183,7 +187,9 @@ pub(crate) fn pack(args: &PackArgs) -> Result<Value, CliError> {
         &args.folder,
         platform,
         &args.out,
-        &Options { first_party: false },
+        &Options {
+            first_party: args.first_party,
+        },
     )
     .map_err(|problems| CliError::usage(format!("nothing was packed:\n{}", problems.join("\n"))))?;
     Ok(json!({

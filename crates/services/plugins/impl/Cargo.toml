@@ -15,7 +15,7 @@ wrapt-authz = { path = "../../../platform/authz" }
 wrapt-events = { path = "../../../platform/events" }
 wrapt-http = { path = "../../../platform/http" }
 wrapt-plugin-link = { path = "../../../platform/plugin-link" }
-wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk" }
+wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk", features = ["sql"] }
 wrapt-settings = { path = "../../../platform/settings" }
 wrapt-egress-api = { path = "../../egress/api" }
 wrapt-mcp-api = { path = "../../mcp/api" }

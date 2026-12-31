@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::between::{Between, Fate};
 use crate::market::IndexOpts;
 use crate::world::{ID, MARKET, Version, World};
 
@@ -144,4 +145,106 @@ async fn a_program_that_does_more_than_was_approved_leaves_nothing_behind() {
     let (status, installed) = world.install("1.0.2").await;
     assert_eq!(status, 200, "{installed}");
     assert_eq!(world.plugin().await["id"], ID);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_migration_that_no_package_may_have_is_refused_before_the_approval() {
+    let mut world = World::new().await;
+    for (number, sql, word) in [
+        (
+            "1.0.0",
+            "COMMIT; DROP TABLE counters.change;",
+            "BEGIN and COMMIT",
+        ),
+        (
+            "1.0.1",
+            "DELETE FROM identity.person;",
+            "outside the schema",
+        ),
+    ] {
+        world
+            .publish(&[Version {
+                number,
+                smuggled: Some(sql),
+                ..Version::default()
+            }])
+            .await;
+        let (status, problem) = world.plan(number).await;
+        assert_eq!(status, 409, "{problem}");
+        assert_eq!(problem["module_code"], "package_invalid", "{problem}");
+        assert!(problem.to_string().contains(word), "{problem}");
+        nothing_is_there(&world).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_version_that_cannot_begin_its_work_leaves_nothing_behind() {
+    const RESUME: &str = "/_wrapt/v0/resume";
+    let between = Between::new();
+    let mut world = World::new().await;
+    world
+        .publish(&[Version {
+            script: Some(&between.script()),
+            ..Version::default()
+        }])
+        .await;
+    between.next(1000, RESUME, Fate::Dropped);
+    let (status, problem) = world.install("1.0.0").await;
+    assert!((400..600).contains(&status), "{status} {problem}");
+    assert_eq!(problem["module_code"], "program_failed", "{problem}");
+    // The registry remembers the version that was approved, as after a purge.
+    assert_eq!(world.plugin().await["state"], "purged");
+    sqlx::raw_sql(
+        "DELETE FROM plugins.approval WHERE plugin_id = 'counters'; \
+         DELETE FROM plugins.plugin_version WHERE plugin_id = 'counters'; \
+         DELETE FROM plugins.plugin WHERE id = 'counters'",
+    )
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    nothing_is_there(&world).await;
+
+    between.next(0, RESUME, Fate::Dropped);
+    let (status, installed) = world.install("1.0.0").await;
+    assert_eq!(status, 200, "{installed}");
+    world.running().await;
+}
+
+/// Two plugins that want the same path, at the same moment: the first one is not over yet.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_path_belongs_to_the_first_who_asks_for_it() {
+    let mut world = World::new().await;
+    world.publish_beside(
+        "tally",
+        "TLY",
+        &Version {
+            script: Some("exec sleep 600"),
+            manifest: |m| {
+                m["plugin"]["id"] = json!("tally");
+                m["database"]["key_prefixes"] = json!(["TLY"]);
+                m["permissions"] = json!({"scopes": ["tally:read"]});
+                m["uses"] = json!({});
+            },
+            ..Version::default()
+        },
+    );
+    world.publish(&[Version::default()]).await;
+    let first = world.install_of("tally", "1.0.0");
+    let second = async {
+        world
+            .until("the first one is under way", async || {
+                world
+                    .is("SELECT EXISTS (SELECT 1 FROM plugins.program WHERE plugin_id = 'tally')")
+                    .await
+                    .then_some(())
+            })
+            .await;
+        world.install("1.0.0").await
+    };
+    let (status, refused) = tokio::select! {
+        first = first => panic!("{first:?}"),
+        second = second => second,
+    };
+    assert_eq!(status, 409, "{refused}");
+    assert_eq!(refused["module_code"], "path_taken", "{refused}");
 }

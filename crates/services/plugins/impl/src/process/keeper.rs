@@ -18,6 +18,7 @@ use wrapt_plugin_link::{Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
 use super::area::{self, Problem};
+use super::change::NotActive;
 use super::program::{Launch, Program};
 use super::repo::{self as rows, Step};
 use super::store::Folder;
@@ -56,9 +57,24 @@ pub(crate) struct Slot {
     care: AtomicU32,
 }
 
+/// What a change has done to the plugin's data so far, as this server saw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Data {
+    /// Not known: the server that did it stopped, or a migration saved a part of its work.
+    #[default]
+    Unknown,
+    Untouched,
+    /// All migrations of the new version are there.
+    Migrated,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     pub(super) program: Option<Program>,
+    /// Says something only while a change is under way.
+    pub(super) data: Data,
+    /// Whether this server has deleted what a finished change may have left.
+    tidy: bool,
     lock: Option<CompatLock>,
     failures: u32,
     not_before: Option<Instant>,
@@ -283,17 +299,31 @@ impl Programs {
                 .await;
         }
         match self.step(&slot.id).await {
-            Ok(Step::Ready) => {}
+            Ok(Step::Ready) => {
+                // An update that a crash ended right after its last word left the dump.
+                if !state.tidy {
+                    state.tidy = self.folder(&slot.id).remove_dump().is_ok();
+                }
+            }
             Ok(step) => {
                 // A crash or a failure left a change half done, or a purge is asked for.
                 if state.not_before.is_some_and(|t| t > Instant::now()) {
                     return state.pause_left();
                 }
-                let done = if step == Step::Purging {
-                    self.finish_purge(slot, state).await
-                } else {
-                    self.take_back(&slot.id, state, None).await
+                let done = match step {
+                    Step::Purging => self.finish_purge(slot, state).await,
+                    Step::Activating => match self.activate(slot, state).await {
+                        Ok(()) => Ok(()),
+                        Err(NotActive::Yet(problem)) => Err(problem),
+                        Err(NotActive::Never(why)) => {
+                            self.take_back(&slot.id, state, Some(&why)).await
+                        }
+                    },
+                    _ => self.take_back(&slot.id, state, None).await,
                 };
+                if self.0.stop.is_cancelled() {
+                    return Duration::ZERO;
+                }
                 if let Err(problem) = done {
                     tracing::error!(plugin = slot.id, problem, "a change is still unfinished");
                     state.failed(self.0.deps.first_pause);
@@ -421,7 +451,7 @@ impl Programs {
         }
     }
 
-    async fn step(&self, id: &str) -> Result<Step, Problem> {
+    pub(super) async fn step(&self, id: &str) -> Result<Step, Problem> {
         let mut tx = self.begin().await?;
         let row = rows::one(&mut tx, id).await.map_err(|e| e.to_string())?;
         Ok(row.map_or(Step::Ready, |r| r.step()))

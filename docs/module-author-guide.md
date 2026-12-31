@@ -675,7 +675,7 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 | `migrations/<14 digits>_<name>.sql` | Your schema. Its name is the plugin's id with `-` as `_` |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Required |
 
-`wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform.
+`wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform. Wrapt checks the folder again when it installs the package. The ids of the plugins that Wrapt's authors publish are reserved; pack one of those with `--first-party`, and Wrapt installs it only from our own marketplace.
 
 **Screens.** The start data of the app names every plugin that is on, and Wrapt serves the files of `web/` below `/plugins/<id>/<version>/`. A browser keeps them for a year, so a file never changes within a version. After an update the files of the version before stay until the next one, for pages that are still open. The pages begin with the path in the plugin's web manifest, such as `/counters`; Wrapt refuses the installation while a project has the plugin's id or that path as its address.
 
@@ -683,7 +683,7 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 **Going back.** `database.oldest_program` is the oldest version of your program that works on this version's tables. When an update fails and the old version is not older than that, it starts again on the new tables. Otherwise Wrapt first restores the data from before the update. Raise it only when you must: what people wrote is safe in both cases, but a restore takes time.
 
-**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
+**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A request or a tool call that writes comes again with the same key when its answer got lost; the runtime keeps the first answers in your schema (table `wrapt_reply`) and gives them again, so your handler runs once. A consumer works as the plugin, not as the person whose action it hears of: ask `Host::core.resolve` before you do something in a person's name. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
 
 **Being purged.** Wrapt drops your schema and everything it holds for you. Register `purge_with` only when something lies elsewhere, such as files at another service. Answer `Purged::More` after a part of the work and Wrapt asks again, also after a restart, until you answer `Purged::Done`.
 

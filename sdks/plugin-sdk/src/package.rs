@@ -36,6 +36,8 @@ pub const MAX_UNPACKED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_FILES: usize = 20_000;
 /// The most that is read of the manifest, and of the description of the screens.
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
+/// The most that is read of one migration.
+const MAX_MIGRATION_BYTES: u64 = 16 * 1024 * 1024;
 /// The files every package has besides the manifest and the program.
 const REQUIRED: [&str; 2] = ["LICENSE", "THIRD_PARTY_NOTICES.md"];
 
@@ -218,6 +220,114 @@ pub fn migrations(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
+/// The name of a migration's file, and its text or why it has none.
+type Migration = (String, io::Result<String>);
+
+/// The text of a migration; one that is too long is refused and never cut.
+fn migration_text(from: impl Read) -> io::Result<String> {
+    let mut text = String::new();
+    from.take(MAX_MIGRATION_BYTES + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_MIGRATION_BYTES {
+        return Err(io::Error::other(format!(
+            "it has more than {MAX_MIGRATION_BYTES} bytes"
+        )));
+    }
+    Ok(text)
+}
+
+/// The migrations in the folder of a package.
+fn migrations_of_folder(dir: &Path) -> io::Result<Vec<Migration>> {
+    let read = |path: PathBuf| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let text = File::open(&path).and_then(migration_text);
+        (name.into_owned(), text)
+    };
+    Ok(migrations(dir)?.into_iter().map(read).collect())
+}
+
+/// The problems of a package's migrations: their names, their numbers and what they do. The author
+/// hears of them when the package is built, and the server asks again before it runs one.
+fn migration_problems(manifest: &Manifest, files: Vec<Migration>) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut versions = BTreeSet::new();
+    for (name, text) in files {
+        if !migration_name(&name) {
+            problems.push(format!(
+                "migrations/{name}: name it <14 digits>_<name>.sql, for example \
+                 20270101120000_create_counters.sql"
+            ));
+            continue;
+        }
+        if !versions.insert(name[..14].to_owned()) {
+            problems.push(format!(
+                "migrations/{name}: another migration has the same number"
+            ));
+        }
+        match text {
+            Err(e) => problems.push(format!("migrations/{name}: {e}")),
+            #[cfg(feature = "sql")]
+            Ok(sql) => problems.extend(
+                crate::sql::check_migration(&manifest.namespace(), &sql)
+                    .into_iter()
+                    .map(|problem| format!("migrations/{name}: {problem}")),
+            ),
+            #[cfg(not(feature = "sql"))]
+            Ok(_) => {
+                let _ = manifest;
+            }
+        }
+    }
+    problems
+}
+
+#[cfg(feature = "sql")]
+fn no_problems(problems: &[String]) -> Result<(), Refusal> {
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(invalid(problems.join("; ")))
+    }
+}
+
+/// Checks the migrations in an archive without unpacking it, as [`check`] does for a folder. An
+/// archive need not come from [`pack`], so who installs it asks here.
+///
+/// # Errors
+/// [`Refusal::PackageInvalid`] with every problem.
+#[cfg(feature = "sql")]
+pub fn check_migrations(archive: &Path, manifest: &Manifest) -> Result<(), Refusal> {
+    let mut zip = open(archive)?;
+    let mut files = Vec::new();
+    for index in 0..zip.len() {
+        let entry = zip.by_index(index).map_err(invalid)?;
+        let name = entry.name().map_err(invalid)?.into_owned();
+        let Some((folder, file)) = name.split_once('/') else {
+            continue;
+        };
+        if !folder.eq_ignore_ascii_case("migrations") || file.is_empty() {
+            continue;
+        }
+        if folder != "migrations" {
+            return Err(invalid(format!("{name}: name the folder migrations")));
+        }
+        files.push((file.to_owned(), migration_text(entry)));
+    }
+    no_problems(&migration_problems(manifest, files))
+}
+
+/// Checks the migrations of an unpacked archive: what is on the disk is what runs, also where the
+/// disk takes two names for the same one.
+///
+/// # Errors
+/// [`Refusal::PackageInvalid`] with every problem.
+#[cfg(feature = "sql")]
+pub fn check_unpacked_migrations(dir: &Path, manifest: &Manifest) -> Result<(), Refusal> {
+    let files = migrations_of_folder(dir)
+        .map_err(|e| invalid(format!("migrations/ cannot be read: {e}")))?;
+    no_problems(&migration_problems(manifest, files))
+}
+
 /// Checks what a package folder contains. Every problem is one line for people.
 ///
 /// # Errors
@@ -251,41 +361,9 @@ pub fn check(dir: &Path, options: &Options) -> Result<Manifest, Vec<String>> {
             },
         }
     }
-    match migrations(dir) {
+    match migrations_of_folder(dir) {
         Err(e) => problems.push(format!("migrations/ cannot be read: {e}")),
-        Ok(files) => {
-            let mut versions = BTreeSet::new();
-            for file in files {
-                let name = file
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into_owned();
-                if !migration_name(&name) {
-                    problems.push(format!(
-                        "migrations/{name}: name it <14 digits>_<name>.sql, for example \
-                         20270101120000_create_counters.sql"
-                    ));
-                    continue;
-                }
-                if !versions.insert(name[..14].to_owned()) {
-                    problems.push(format!(
-                        "migrations/{name}: another migration has the same number"
-                    ));
-                }
-                match fs::read_to_string(&file) {
-                    Err(e) => problems.push(format!("migrations/{name}: {e}")),
-                    #[cfg(feature = "sql")]
-                    Ok(sql) => problems.extend(
-                        crate::sql::check_migration(&manifest.namespace(), &sql)
-                            .into_iter()
-                            .map(|problem| format!("migrations/{name}: {problem}")),
-                    ),
-                    #[cfg(not(feature = "sql"))]
-                    Ok(_) => {}
-                }
-            }
-        }
+        Ok(files) => problems.extend(migration_problems(&manifest, files)),
     }
     if problems.is_empty() {
         Ok(manifest)

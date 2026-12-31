@@ -23,9 +23,9 @@ pub const LEGACY_FILE_NAME: &str = "workplace-plugin.json"; // legacy (ADR-0124)
 pub const LOOKUP_FILE_NAMES: [&str; 2] = [FILE_NAME, LEGACY_FILE_NAME];
 
 /// Ids reserved for the platform and the first-party plugins (ADR-0115 section 1). Only a
-/// validator started with [`Options::first_party`] accepts them, except in a package of tier
-/// `process`: one of our plugins may come as a package of its own ([`CORE_IDS`] may not), and the
-/// server that is asked to install it knows whether it contains the plugin already.
+/// validator started with [`Options::first_party`] accepts them. One of our plugins may come as a
+/// package of its own ([`CORE_IDS`] may not): from a marketplace of ours, into a server that does
+/// not contain the plugin.
 pub const RESERVED_IDS: &[&str] = &[
     "wrapt",
     // legacy (ADR-0124): the id before the Wrapt rename stays reserved; removed in WR3
@@ -1021,7 +1021,8 @@ pub struct Manifest {
 /// Validator options.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Accept the reserved first-party ids (the repository's own manifests).
+    /// Accept the reserved first-party ids: the repository's own manifests, and packages from a
+    /// marketplace of ours.
     pub first_party: bool,
 }
 
@@ -1083,11 +1084,13 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
     if !valid_id(&p.id) {
         return Err(ManifestError::InvalidId(p.id.clone()));
     }
-    let own_package = p.tier == Tier::Process && !CORE_IDS.contains(&p.id.as_str());
-    if !options.first_party && RESERVED_IDS.contains(&p.id.as_str()) && !own_package {
+    let id = p.id.as_str();
+    // Whoever offers it: Wrapt itself does not come as a package.
+    let package = p.tier == Tier::Process;
+    if (!options.first_party && RESERVED_IDS.contains(&id)) || (package && CORE_IDS.contains(&id)) {
         return Err(ManifestError::ReservedId(p.id.clone()));
     }
-    if !options.first_party && p.core {
+    if p.core && (package || !options.first_party) {
         return Err(ManifestError::CoreNotAllowed);
     }
     if p.opt_in && (p.kind != Kind::Connector || p.core) {

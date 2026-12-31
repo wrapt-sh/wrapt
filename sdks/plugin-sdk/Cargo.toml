@@ -8,8 +8,8 @@ license = "Apache-2.0"
 publish = false
 
 [features]
-# The check of a package's migrations with PostgreSQL's own parser. `wrapt plugin pack` has it; a
-# server does not need it, because the database itself keeps a plugin inside its schema.
+# The check of a package's migrations with PostgreSQL's own parser, for who builds a package and for
+# the server that installs one. Its build needs libclang.
 sql = ["dep:pg_query"]
 # The types that a server passes on in its own API, in the API document.
 utoipa = ["dep:utoipa"]
