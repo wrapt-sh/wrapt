@@ -15,7 +15,7 @@ use wrapt_db::Tx;
 use wrapt_events::{
     AclSnapshot, AuditCategory, AuditDraft, AuditOutcome, EventDraft, Subject, audit,
 };
-use wrapt_settings::SettingPatch;
+use wrapt_settings::{SettingPatch, SettingsError};
 use wrapt_threads_api::{
     AllowedFor, EnableRunner, ProjectRunnerDefault, RunnerCapabilities, RunnerChangedV1,
     RunnerDefault, RunnerInput, RunnerList, RunnerPatch, RunnerProfile, RunnerSecretNames,
@@ -663,7 +663,6 @@ impl ThreadsRunnerAdmin for Service {
     ) -> Result<RunnerDefault, ThreadsError> {
         self.runner_admin(cx)?;
         require_step_up(cx.principal(), cx.now()).map_err(denied)?;
-        let by = cx.principal().user_id.as_uuid();
         if let Some(name) = &input.name {
             let row = self.runner_row(cx, name).await.map_err(|e| match e {
                 ThreadsError::NotFound => invalid("/name", "Unknown runner profile."),
@@ -671,37 +670,7 @@ impl ThreadsRunnerAdmin for Service {
             })?;
             refuse_closed_default(&row)?;
         }
-        // An explicit "none" is the empty string and wins over the `default` profile.
-        let value = input.name.clone().unwrap_or_default();
-        self.deps
-            .settings
-            .update(
-                cx,
-                crate::settings::DEFAULT_RUNNER.name(),
-                SettingPatch::Merge(Value::String(value)),
-                None,
-            )
-            .await
-            .map_err(unavailable)?;
-        let (service, name) = (self.clone(), input.name.clone());
-        self.run(cx, move |tx| {
-            let (service, name) = (service.clone(), name.clone());
-            Box::pin(async move {
-                let mut payload = changed("default_set", name.as_deref(), None, by);
-                payload.scope = Some("instance".to_owned());
-                service
-                    .record_runner(
-                        tx,
-                        INSTANCE,
-                        None,
-                        json!({"runner": name, "scope": "instance"}),
-                        &payload,
-                    )
-                    .await?;
-                Ok::<_, Failure>(())
-            })
-        })
-        .await?;
+        self.write_default(cx, input.name.clone(), None).await?;
         Ok(RunnerDefault { name: input.name })
     }
 
@@ -782,24 +751,76 @@ impl ThreadsRunnerAdmin for Service {
 }
 
 impl Service {
+    /// Writes the instance default, audits and announces it. With `expected` it writes only while
+    /// the stored setting still has that version; `false`: it was changed since, nothing is written.
+    async fn write_default(
+        &self,
+        cx: &Ctx,
+        name: Option<String>,
+        expected: Option<Version>,
+    ) -> Result<bool, ThreadsError> {
+        // An explicit "none" is the empty string and wins over the `default` profile.
+        let value = name.clone().unwrap_or_default();
+        let written = self
+            .deps
+            .settings
+            .update(
+                cx,
+                crate::settings::DEFAULT_RUNNER.name(),
+                SettingPatch::Merge(Value::String(value)),
+                expected,
+            )
+            .await;
+        match written {
+            Ok(_) => {}
+            Err(SettingsError::VersionConflict { .. }) => return Ok(false),
+            Err(error) => return Err(unavailable(error)),
+        }
+        let by = cx.principal().user_id.as_uuid();
+        let service = self.clone();
+        self.run(cx, move |tx| {
+            let (service, name) = (service.clone(), name.clone());
+            Box::pin(async move {
+                let mut payload = changed("default_set", name.as_deref(), None, by);
+                payload.scope = Some("instance".to_owned());
+                service
+                    .record_runner(
+                        tx,
+                        INSTANCE,
+                        None,
+                        json!({"runner": name, "scope": "instance"}),
+                        &payload,
+                    )
+                    .await?;
+                Ok::<_, Failure>(())
+            })
+        })
+        .await?;
+        Ok(true)
+    }
+
     /// Makes the runner just enabled the instance default while there is none and nobody ever
     /// chose: a loop has nobody to ask for a runner. An explicit "none" stays, and a temporary
-    /// runner is no default.
+    /// runner is no default. What somebody chooses in the meantime stays too.
     async fn default_when_never_chosen(
         &self,
         cx: &Ctx,
         profile: RunnerProfile,
     ) -> Result<RunnerProfile, ThreadsError> {
-        let deps = self.deps.clone();
-        let temporary = profile.server.as_ref().is_some_and(|s| s.burst);
-        if temporary
-            || deps
-                .settings
-                .get(&crate::settings::DEFAULT_RUNNER)
-                .is_some()
-        {
+        if profile.server.as_ref().is_some_and(|s| s.burst) {
             return Ok(profile);
         }
+        // The stored setting and not the cached one: its version is the condition of the write.
+        let stored = self
+            .deps
+            .settings
+            .view(cx, crate::settings::DEFAULT_RUNNER.name())
+            .await
+            .map_err(unavailable)?;
+        if stored.value.is_some_and(|value| !value.is_null()) {
+            return Ok(profile);
+        }
+        let deps = self.deps.clone();
         let default = self
             .run(cx, move |tx| {
                 let deps = deps.clone();
@@ -809,8 +830,7 @@ impl Service {
         if default.is_some() {
             return Ok(profile);
         }
-        let name = Some(profile.name.clone());
-        self.set_default_runner(cx, SetDefaultRunner { name })
+        self.write_default(cx, Some(profile.name.clone()), Some(stored.version))
             .await?;
         self.runner_view(cx, &profile.name).await
     }

@@ -1,6 +1,8 @@
 //! OV4e group A: draining a runner (plan D3 to D6): who may drain, what no new thread may do
 //! afterwards, what threads already pinned keep doing, the way back, and step-up on enabling.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use wrapt_core::Ctx;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
@@ -446,46 +448,48 @@ async fn enabling_needs_a_recent_sign_in_for_every_runner_and_disabling_clears_t
     );
 }
 
+/// Two disabled runners, `lima` and `cloud`, and a default nobody ever chose.
+async fn two_runners_and_no_default() -> Fx {
+    let fx = Fx::new().await;
+    // The second statement is what the settings service needs to write its audit entry.
+    sqlx::raw_sql(
+        "DELETE FROM threads.runner_profile; \
+         GRANT USAGE ON SCHEMA audit TO harness_settings; \
+         GRANT INSERT ON audit.entry TO harness_settings",
+    )
+    .execute(fx.test.admin())
+    .await
+    .unwrap();
+    for name in ["lima", "cloud"] {
+        announce(&fx, name, "k8s", json!({})).await;
+        admin_service(&fx)
+            .disable_runner(&fx.admin_cx(), name)
+            .await
+            .unwrap();
+    }
+    fx
+}
+
+async fn default_of(fx: &Fx) -> Option<String> {
+    admin_service(fx)
+        .list_runners(&fx.admin_cx())
+        .await
+        .unwrap()
+        .instance_default
+}
+
+async fn enable(fx: &Fx, name: &str) -> wrapt_threads_api::RunnerProfile {
+    admin_service(fx)
+        .enable_runner(&fx.admin_cx(), name, EnableRunner::default())
+        .await
+        .unwrap()
+}
+
 /// Threads and loops need a default to run without a choice, and a loop has nobody to ask. The
 /// first runner somebody enables becomes it; what an administrator chose, "none" too, stays.
 #[tokio::test]
 async fn the_first_enabled_runner_becomes_the_default_unless_somebody_chose() {
-    async fn world() -> Fx {
-        let fx = Fx::new().await;
-        // The second statement is what the settings service needs to write its audit entry.
-        sqlx::raw_sql(
-            "DELETE FROM threads.runner_profile; \
-             GRANT USAGE ON SCHEMA audit TO harness_settings; \
-             GRANT INSERT ON audit.entry TO harness_settings",
-        )
-        .execute(fx.test.admin())
-        .await
-        .unwrap();
-        announce(&fx, "lima", "k8s", json!({})).await;
-        announce(&fx, "cloud", "k8s", json!({})).await;
-        for name in ["lima", "cloud"] {
-            admin_service(&fx)
-                .disable_runner(&fx.admin_cx(), name)
-                .await
-                .unwrap();
-        }
-        fx
-    }
-    let default_of = async |fx: &Fx| {
-        admin_service(fx)
-            .list_runners(&fx.admin_cx())
-            .await
-            .unwrap()
-            .instance_default
-    };
-    let enable = async |fx: &Fx, name: &str| {
-        admin_service(fx)
-            .enable_runner(&fx.admin_cx(), name, EnableRunner::default())
-            .await
-            .unwrap()
-    };
-
-    let fx = world().await;
+    let fx = two_runners_and_no_default().await;
     assert_eq!(default_of(&fx).await, None);
     assert!(enable(&fx, "lima").await.is_default);
     assert_eq!(default_of(&fx).await.as_deref(), Some("lima"));
@@ -493,7 +497,7 @@ async fn the_first_enabled_runner_becomes_the_default_unless_somebody_chose() {
     assert_eq!(default_of(&fx).await.as_deref(), Some("lima"));
 
     for chosen in ["", "cloud"] {
-        let fx = world().await;
+        let fx = two_runners_and_no_default().await;
         fx.set("threads.default_runner", json!(chosen)).await;
         assert!(!enable(&fx, "lima").await.is_default);
         assert_eq!(
@@ -502,6 +506,96 @@ async fn the_first_enabled_runner_becomes_the_default_unless_somebody_chose() {
             "an administrator chose"
         );
     }
+}
+
+/// Holds the write of the default open with `sql` until `runners` are being enabled and all wait
+/// for it, so each of them has seen that nobody chose yet. Then ends it with `finish`.
+async fn enable_while_the_default_is_written(
+    fx: &Fx,
+    runners: &[&str],
+    sql: &str,
+    finish: &str,
+) -> Vec<wrapt_threads_api::RunnerProfile> {
+    let mut held = fx.test.admin().acquire().await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("BEGIN; {sql}")))
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let enabling: Vec<_> = runners
+        .iter()
+        .map(|name| {
+            let (svc, cx, name) = (admin_service(fx), fx.admin_cx(), (*name).to_owned());
+            tokio::spawn(
+                async move { svc.enable_runner(&cx, &name, EnableRunner::default()).await },
+            )
+        })
+        .collect();
+    let all_wait = async {
+        loop {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE wait_event_type = 'Lock' AND datname = current_database()
+                   AND query LIKE '%settings.value%'",
+            )
+            .fetch_one(fx.test.admin())
+            .await
+            .unwrap();
+            if usize::try_from(waiting).unwrap() == runners.len() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), all_wait)
+        .await
+        .expect("every runner waits to write the default");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(finish.to_owned()))
+        .execute(&mut *held)
+        .await
+        .unwrap();
+    let mut out = Vec::new();
+    for task in enabling {
+        out.push(task.await.unwrap().expect("the runner is enabled"));
+    }
+    out
+}
+
+const UNTOUCHED: &str = "INSERT INTO settings.value (key, value, version, updated_at)
+     VALUES ('threads.default_runner', NULL, 1, now())";
+
+#[tokio::test]
+async fn two_runners_enabled_at_once_make_one_of_them_the_default() {
+    let fx = two_runners_and_no_default().await;
+    let enabled =
+        enable_while_the_default_is_written(&fx, &["lima", "cloud"], UNTOUCHED, "ROLLBACK").await;
+    assert!(enabled.iter().all(|r| r.enabled));
+
+    // One of them was written, and the other left it alone.
+    let written: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit.entry WHERE action = 'threads.runner_default_set'",
+    )
+    .fetch_one(fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(written, 1);
+    fx.deps.settings.load().await.unwrap();
+    let default = default_of(&fx).await.expect("a default");
+    assert!(["lima", "cloud"].contains(&default.as_str()), "{default}");
+}
+
+#[tokio::test]
+async fn a_none_chosen_while_a_runner_is_enabled_stays() {
+    let fx = two_runners_and_no_default().await;
+    let none = UNTOUCHED.replace("NULL, 1", "'\"\"', 2");
+    let enabled = enable_while_the_default_is_written(&fx, &["lima"], &none, "COMMIT").await;
+    assert!(enabled[0].enabled);
+    assert!(!enabled[0].is_default);
+    let stored: Value =
+        sqlx::query_scalar("SELECT value FROM settings.value WHERE key = 'threads.default_runner'")
+            .fetch_one(fx.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(stored, json!(""));
 }
 
 #[tokio::test]
