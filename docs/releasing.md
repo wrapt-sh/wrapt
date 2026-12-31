@@ -141,7 +141,7 @@ All are unset or false by default. Publication needs a tag `v<version>`: the `re
 
 **The version in `Cargo.toml`** does not have to match. `wrapt` and the server report the version of the release, and a plugin's range is compared with it. Only a build without a version, from source, uses the one in `Cargo.toml`.
 
-The thread image is not part of a release yet. Its base may be published: it contains nothing proprietary, no browser, and no copyleft code other than packages of Ubuntu, whose source can be collected (`images/thread/README.md`).
+The thread image is not part of a release yet. Its base may be published: it contains nothing proprietary and no browser, and the source of everything in it that asks for this can be collected (`images/thread/README.md`).
 
 ## Checking the pipeline without publishing
 

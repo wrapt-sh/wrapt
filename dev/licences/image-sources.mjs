@@ -43,6 +43,7 @@ export function loadConfig(path) {
       seen.add(entry.source);
       if (typeof entry.class !== 'string' || !entry.class) throw new UsageError(`${label} needs a class`);
       if (typeof entry.note !== 'string' || !entry.note.trim()) throw new UsageError(`${label} needs a note`);
+      if (Boolean(entry.component) !== Boolean(entry.versionKey)) throw new UsageError(`${label} needs both component and versionKey, or neither`);
       if (entry.denyOverride === true && (typeof entry.reason !== 'string' || !entry.reason.trim())) {
         throw new UsageError(`${label} has denyOverride but no reason`);
       }
@@ -102,13 +103,21 @@ function readInventory(path, img = null) {
   return rows;
 }
 
-// Flagged source packages over inventories [{label, rows}]: copyleft, unknown or denied licences.
-function flaggedSources(inventories, cfg) {
+const REVIEWED_PERMISSIVE = 'permissive-unrecognised-format';
+const allowlistOf = (img) => new Map((img.allowlist ?? []).map((e) => [e.source, e]));
+
+// Flagged source packages over inventories [{label, rows}]: copyleft, unknown or denied licences, and every package
+// that the review found to carry an obligation, whatever the package says about itself.
+function flaggedSources(inventories, cfg, allow) {
   const map = new Map();
   for (const { label, rows } of inventories) {
     for (const r of rows) {
       const c = classifyLicences(r.licences, cfg);
-      if (c.kind === 'permissive') continue;
+      if (c.kind === 'permissive') {
+        const entry = allow.get(r.source);
+        if (!entry || entry.class === REVIEWED_PERMISSIVE) continue;
+        c.kind = 'copyleft';
+      }
       let s = map.get(r.source);
       if (!s) {
         s = { source: r.source, versions: new Set(), packages: new Set(), licences: new Set(), arches: new Set(), kinds: new Set(), specs: new Map() };
@@ -161,8 +170,8 @@ function checkInventory(opts) {
   const img = imageOf(cfg, opts.image);
   if (opts.inventory.length === 0) throw new UsageError('--inventory is required');
   const inventories = opts.inventory.map((p) => ({ label: p, rows: readInventory(p, img) }));
-  const flagged = flaggedSources(inventories, cfg);
-  const allow = new Map((img.allowlist ?? []).map((e) => [e.source, e]));
+  const allow = allowlistOf(img);
+  const flagged = flaggedSources(inventories, cfg, allow);
   const err = [];
   const unreviewed = [];
   const denied = [];
@@ -239,20 +248,23 @@ function planSources(opts) {
     if (eq <= 0) throw new UsageError(`--inventory needs <arch>=<tsv>, got "${spec}"`);
     return { label: spec.slice(0, eq), rows: readInventory(spec.slice(eq + 1), img) };
   });
+  const components = opts.components ? readComponents(opts.components) : null;
   // What the review found permissive needs no source, as long as no licence in it says otherwise. A package with a
-  // `vendor` does not come from the distribution, so apt has no source of it: one that needs it stops the plan.
-  const allow = new Map((img.allowlist ?? []).map((e) => [e.source, e]));
+  // `vendor` does not come from the distribution, so apt has no source of it: one that needs it stops the plan, unless
+  // the review of its `component` names the parts with an obligation, for exactly the installed version.
+  const allow = allowlistOf(img);
   const apt = [];
   const notNeeded = [];
   const unresolved = [];
-  for (const s of flaggedSources(inventories, cfg).values()) {
+  for (const s of flaggedSources(inventories, cfg, allow).values()) {
     const entry = allow.get(s.source);
-    if (entry?.class === 'permissive-unrecognised-format' && !s.kinds.has('copyleft') && !s.kinds.has('deny')) {
+    if (entry?.class === REVIEWED_PERMISSIVE && !s.kinds.has('copyleft') && !s.kinds.has('deny')) {
       notNeeded.push(s.source);
       continue;
     }
     if (entry?.vendor) {
-      unresolved.push(`source package ${s.source} comes from ${entry.vendor}, not from the distribution, and its licence needs its source: ${sorted(s.licences).join('; ')}`);
+      const problem = uncovered(entry, s, components);
+      if (problem) unresolved.push(`source package ${s.source} comes from ${entry.vendor}, not from the distribution, and its licence needs its source (${sorted(s.licences).join('; ')}): ${problem}`);
       continue;
     }
     for (const [version, v] of s.specs) {
@@ -260,26 +272,58 @@ function planSources(opts) {
     }
   }
   if (unresolved.length > 0) return { code: 1, stdout: '', stderr: `${sorted(unresolved).join('\n')}\n` };
+  // The parts with an obligation inside the programs: an archive from their makers, or a package of the distribution.
+  const files = new Map();
+  for (const c of components ?? []) {
+    for (const p of c.parts ?? []) {
+      if (p.apt) {
+        if (!apt.some((x) => x.spec === p.apt)) apt.push({ source: p.name, version: p.version, spec: p.apt, arches: sorted(inventories.map((i) => i.label)), packages: p.in, licences: [p.licence] });
+        continue;
+      }
+      if (!files.has(p.url)) files.set(p.url, { file: partFile(p), url: p.url, sha256: p.sha256, parts: new Set(), components: new Set() });
+      const f = files.get(p.url);
+      if (f.sha256 !== p.sha256) throw new UsageError(`${opts.components}: ${p.url} has two checksums`);
+      f.parts.add(`${p.name} ${p.version} (${p.licence})`);
+      f.components.add(c.id);
+    }
+  }
   apt.sort((a, b) => byText(a.source, b.source) || byText(a.version, b.version));
   const other = [];
-  if (opts.components) {
-    let data;
-    try {
-      data = JSON.parse(readFileSync(opts.components, 'utf8'));
-    } catch (error) {
-      throw new UsageError(`cannot read ${opts.components}: ${error.message}`);
-    }
-    const list = Array.isArray(data) ? data : (data.components ?? []);
-    const nonCopyleft = new Set(['', 'none', 'permissive', 'no']);
-    for (const c of list) {
-      const cls = String(c.copyleft ?? '').toLowerCase();
-      if (nonCopyleft.has(cls) || cls.startsWith('proprietary')) continue;
-      other.push({ id: c.id ?? c.name, version: c.version ?? null, licence: c.licence ?? null, copyleft: c.copyleft, source: c.source ?? c.sourceTemplate ?? null });
-    }
-    other.sort((a, b) => byText(String(a.id), String(b.id)));
+  const nonCopyleft = new Set(['', 'none', 'permissive', 'no']);
+  for (const c of components ?? []) {
+    const cls = String(c.copyleft ?? '').toLowerCase();
+    if (nonCopyleft.has(cls) || cls.startsWith('proprietary')) continue;
+    other.push({ id: c.id ?? c.name, version: c.version ?? null, licence: c.licence ?? null, copyleft: c.copyleft, source: c.source ?? c.sourceTemplate ?? null });
   }
-  return { code: 0, stdout: `${JSON.stringify({ image: opts.image, apt, other }, null, 2)}\n`, stderr: notNeeded.length > 0 ? `reviewed as permissive, no source needed: ${sorted(notNeeded).join(', ')}\n` : '' };
+  other.sort((a, b) => byText(String(a.id), String(b.id)));
+  const plan = { image: opts.image, apt, files: [...files.values()].map((f) => ({ ...f, parts: sorted(f.parts), components: sorted(f.components) })).sort((a, b) => byText(a.file, b.file)), other };
+  return { code: 0, stdout: `${JSON.stringify(plan, null, 2)}\n`, stderr: notNeeded.length > 0 ? `reviewed as permissive, no source needed: ${sorted(notNeeded).join(', ')}\n` : '' };
 }
+
+function readComponents(path) {
+  try {
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    return Array.isArray(data) ? data : (data.components ?? []);
+  } catch (error) {
+    throw new UsageError(`cannot read ${path}: ${error.message}`);
+  }
+}
+
+// 5:29.9.2-1~ubuntu.24.04~noble -> 29.9.2
+const upstreamVersion = (v) => v.replace(/^\d+:/, '').replace(/-[^-]*$/, '');
+
+// Why the parts of a vendor package are not covered; '' when they are.
+function uncovered(entry, s, components) {
+  if (!entry.component) return 'no component names what is inside';
+  if (!components) return `its parts are in the component ${entry.component}; pass --components`;
+  const component = components.find((c) => c.id === entry.component);
+  if (!component?.parts?.length) return `the component ${entry.component} names no parts`;
+  const reviewed = component.partsReviewed?.[entry.versionKey];
+  const installed = sorted(s.versions).map(upstreamVersion).filter((v) => v !== reviewed);
+  return installed.length > 0 ? `the image has ${installed.join(', ')}, the parts were reviewed for ${reviewed} (node dev/licences/parts.mjs review)` : '';
+}
+
+const partFile = (p) => `parts/${`${p.name}-${p.version}`.replace(/[^A-Za-z0-9._-]+/g, '-')}${/\.(zip|crate|tgz|tar\.[a-z0-9]+)$/.exec(p.url)?.[0] ?? '.tar.gz'}`;
 
 // ---- dockerignore --------------------------------------------------------------------------------
 

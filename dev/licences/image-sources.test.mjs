@@ -217,7 +217,7 @@ test('plan-sources: skips non-flagged packages and works without components', ()
   const inv = write(join(dir, 'i.tsv'), tsv([row('zlib1g', 'Zlib'), row('x', 'MIT')]));
   const r = cli(['plan-sources', '--config', cfg, '--image', 'img', '--inventory', `amd64=${inv}`]);
   assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(r.stdout), { image: 'img', apt: [], other: [] });
+  assert.deepEqual(JSON.parse(r.stdout), { image: 'img', apt: [], files: [], other: [] });
 });
 
 // Ubuntu's own packages and packages of Docker's repository, which has no source packages.
@@ -261,10 +261,67 @@ test('plan-sources: a copyleft package that is not from the distribution fails, 
   assert.match(reviewed.stderr, /docker-ce.*download\.docker\.com/);
 });
 
+// The packages say Apache-2.0 about themselves; the review found parts under other licences inside.
+const reviewedDocker = (over = {}) => entry('docker-ce', { class: 'copyleft', vendor: 'download.docker.com', component: 'docker', versionKey: 'docker.engine', ...over });
+const dockerRow = (version = '5:29.9.2-1~ubuntu.24.04~noble') => row('docker-ce', 'Apache-2.0', { version });
+const PART = { name: 'github.com/example/mpl', version: 'v1.0.0', licence: 'MPL-2.0', in: ['dockerd'], url: 'https://proxy.example/mpl/v1.0.0.zip', sha256: 'a'.repeat(64) };
+const planDocker = (allowlist, rows, component) => {
+  const dir = tmp();
+  const cfg = writeConfig(dir, { img: image({ allowlist }) });
+  const inv = write(join(dir, 'i.tsv'), tsv(rows));
+  const args = ['plan-sources', '--config', cfg, '--image', 'img', '--inventory', `amd64=${inv}`];
+  if (component) args.push('--components', write(join(dir, 'components.json'), JSON.stringify({ components: [component] })));
+  const r = cli(args);
+  return { ...r, plan: r.stdout ? JSON.parse(r.stdout) : null };
+};
+const dockerComponent = (over = {}) => ({ id: 'docker', copyleft: 'none', partsReviewed: { 'docker.engine': '29.9.2' }, parts: [PART], ...over });
+
+test('plan-sources: what the review found copyleft stays, also when the package calls itself permissive', () => {
+  const own = planDocker([entry('tool', { class: 'copyleft' })], [row('tool', 'MIT', { version: '1-1' })]);
+  assert.deepEqual(own.plan.apt.map((x) => x.spec), ['tool=1-1']);
+  const vendor = planDocker([reviewedDocker({ component: undefined, versionKey: undefined })], [dockerRow()]);
+  assert.equal(vendor.code, 1);
+  assert.equal(vendor.stdout, '');
+  assert.match(vendor.stderr, /docker-ce.*download\.docker\.com/);
+  const listed = checkInventory([row('tool', 'MIT')], [entry('tool', { class: 'copyleft' })]);
+  assert.doesNotMatch(listed.stderr, /stale/);
+});
+
+test('plan-sources: a vendor package is covered by the reviewed parts of its component, for the installed version only', () => {
+  const ok = planDocker([reviewedDocker()], [dockerRow()], dockerComponent());
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.deepEqual(ok.plan.apt, []);
+  assert.deepEqual(ok.plan.files, [{ file: 'parts/github.com-example-mpl-v1.0.0.zip', url: PART.url, sha256: PART.sha256, parts: ['github.com/example/mpl v1.0.0 (MPL-2.0)'], components: ['docker'] }]);
+  const without = planDocker([reviewedDocker()], [dockerRow()]);
+  assert.equal(without.code, 1);
+  assert.match(without.stderr, /docker-ce.*--components/);
+  const newer = planDocker([reviewedDocker()], [dockerRow('5:29.9.3-1~ubuntu.24.04~noble')], dockerComponent());
+  assert.equal(newer.code, 1);
+  assert.match(newer.stderr, /docker-ce.*29\.9\.3.*29\.9\.2/);
+  const empty = planDocker([reviewedDocker()], [dockerRow()], dockerComponent({ parts: [] }));
+  assert.equal(empty.code, 1);
+});
+
+test('plan-sources: a part from Ubuntu joins the packages, and one archive serves several programs', () => {
+  const glibc = { name: 'glibc', version: '2.39-0ubuntu8.9', licence: 'LGPL-2.1-or-later', in: ['docker-init'], apt: 'glibc=2.39-0ubuntu8.9' };
+  const same = row('libc6', 'LGPL-2.1', { source: 'glibc', version: '2.39-0ubuntu8.9' });
+  const component = dockerComponent({ parts: [PART, { ...PART, name: 'github.com/example/mpl/sub' }, glibc] });
+  const both = planDocker([entry('glibc'), reviewedDocker()], [dockerRow(), same], component);
+  assert.deepEqual(both.plan.apt.map((x) => x.spec), ['glibc=2.39-0ubuntu8.9']);
+  assert.equal(both.plan.files.length, 1);
+  assert.equal(both.plan.files[0].parts.length, 2);
+  const other = planDocker([entry('glibc'), reviewedDocker()], [dockerRow(), row('libc6', 'LGPL-2.1', { source: 'glibc', version: '2.39-0ubuntu8.12' })], component);
+  assert.deepEqual(other.plan.apt.map((x) => x.spec), ['glibc=2.39-0ubuntu8.12', 'glibc=2.39-0ubuntu8.9']);
+});
+
 test('repository: the packages of Docker in the thread image are marked as not from Ubuntu', () => {
   const { allowlist } = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8')).images['wrapt-thread'];
-  for (const e of allowlist.filter((x) => /^(docker-|containerd)/.test(x.source))) {
+  const docker = allowlist.filter((x) => /^(docker-|containerd)/.test(x.source));
+  assert.deepEqual(docker.map((e) => e.source), ['containerd.io', 'docker-buildx-plugin', 'docker-ce', 'docker-compose-plugin']);
+  for (const e of docker) {
     assert.equal(e.vendor, 'download.docker.com', e.source);
+    assert.equal(e.class, 'copyleft', e.source);
+    assert.equal(e.component, 'docker', e.source);
     assert.doesNotMatch(e.note, /Ubuntu package/, e.source);
   }
 });
