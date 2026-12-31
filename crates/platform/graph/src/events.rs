@@ -81,27 +81,18 @@ pub enum GraphEvent {
 
 /// Receives graph events inside the writing transaction.
 pub trait GraphEventSink: Send + Sync {
+    /// Whether the events go to the outbox. Then the database functions write them together with
+    /// the change, and the graph gives this sink nothing.
+    fn in_database(&self) -> bool {
+        false
+    }
+
     /// Records `event` in `tx`. An error aborts the write.
     fn record<'a>(
         &'a self,
         tx: &'a mut Tx,
         event: GraphEvent,
     ) -> BoxFuture<'a, Result<(), GraphError>>;
-
-    /// Records `events`, in order, in `tx`. The default records them one by one; a sink that can
-    /// write them together does.
-    fn record_many<'a>(
-        &'a self,
-        tx: &'a mut Tx,
-        events: Vec<GraphEvent>,
-    ) -> BoxFuture<'a, Result<(), GraphError>> {
-        Box::pin(async move {
-            for event in events {
-                self.record(tx, event).await?;
-            }
-            Ok(())
-        })
-    }
 }
 
 /// The default sink: logs the event at debug level and records nothing.

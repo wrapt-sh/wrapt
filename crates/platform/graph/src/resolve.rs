@@ -1,6 +1,6 @@
 //! Ref resolution for chips (plan D7, "Resolve"; ADR-0008 "Reading").
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::Serialize;
 use sqlx::{FromRow, Postgres, QueryBuilder};
@@ -9,7 +9,7 @@ use wrapt_core::refs::{ChildKey, HumanKey, KeyRef, Prefix, Ref};
 use wrapt_db::Tx;
 
 use crate::entity_acl::openers_of;
-use crate::lookup::{Found, find_entities, follow_merges};
+use crate::lookup::{Found, find_entities};
 use crate::registry::GraphRegistry;
 use crate::sql::push_visible;
 use crate::{EntityState, Graph, GraphError};
@@ -251,7 +251,6 @@ fn map_one(
     viewer: &Principal,
     reference: &Ref,
     found: Option<Found>,
-    survivors: &HashMap<Uuid, Uuid>,
     rows: &HashMap<Uuid, Row>,
 ) -> Result<Resolution, GraphError> {
     let Some(found) = found else {
@@ -266,7 +265,7 @@ fn map_one(
         if !named.can_exist {
             return Ok(unavailable(reference));
         }
-        let Some(survivor) = survivors.get(&named.id).and_then(|s| rows.get(s)) else {
+        let Some(survivor) = found.survivor.and_then(|s| rows.get(&s)) else {
             return Ok(unavailable(reference));
         };
         (survivor, true)
@@ -349,22 +348,17 @@ impl Graph {
         refs: &[Ref],
     ) -> Result<Vec<Resolution>, GraphError> {
         let found = find_entities(tx, refs).await?;
-        let named: Vec<Uuid> = found
+        let mut ids: Vec<Uuid> = found
             .iter()
             .flatten()
-            .map(|f| f.id)
-            .collect::<HashSet<_>>()
-            .into_iter()
+            .flat_map(|f| std::iter::once(f.id).chain(f.survivor))
             .collect();
-        let survivors = follow_merges(tx, &named).await?;
-        let mut ids = named;
-        ids.extend(survivors.values().copied());
         ids.sort_unstable();
         ids.dedup();
         let rows = fetch_rows(tx, viewer, &ids).await?;
         refs.iter()
             .zip(found)
-            .map(|(r, f)| map_one(self.registry(), viewer, r, f, &survivors, &rows))
+            .map(|(r, f)| map_one(self.registry(), viewer, r, f, &rows))
             .collect()
     }
 

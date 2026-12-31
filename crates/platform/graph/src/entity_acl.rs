@@ -11,6 +11,7 @@ use wrapt_core::principal::{DataClass, DataClassSet, Opener, Principal};
 use wrapt_db::Tx;
 use wrapt_events::AclSnapshot;
 
+use crate::entity::{Lock, read_entity};
 use crate::sql::push_visible;
 use crate::{Acl, EntityState, Graph, GraphError, Visibility};
 
@@ -188,12 +189,7 @@ impl Graph {
     /// [`GraphError::Db`] for a database failure.
     #[tracing::instrument(skip_all)]
     pub async fn lock_entity_row(&self, tx: &mut Tx, id: Uuid) -> Result<Option<Uuid>, GraphError> {
-        Ok(
-            sqlx::query_scalar::<_, Uuid>("SELECT id FROM graph.entity WHERE id = $1 FOR UPDATE")
-                .bind(id)
-                .fetch_optional(&mut **tx)
-                .await?,
-        )
+        Ok(read_entity(tx, id, Lock::Update).await?.map(|row| row.id))
     }
 
     /// Locks the entity row `id` `FOR SHARE` in the caller's transaction, to its end, and returns
@@ -212,18 +208,9 @@ impl Graph {
         tx: &mut Tx,
         id: Uuid,
     ) -> Result<Option<EntityState>, GraphError> {
-        let state = sqlx::query_scalar::<_, String>(
-            "SELECT state FROM graph.entity WHERE id = $1 FOR SHARE",
-        )
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?;
-        state
-            .map(|s| {
-                EntityState::parse(&s).ok_or_else(|| {
-                    GraphError::Registry(format!("entity {id} has an unknown state"))
-                })
-            })
+        read_entity(tx, id, Lock::Share)
+            .await?
+            .map(|row| row.state())
             .transpose()
     }
 
