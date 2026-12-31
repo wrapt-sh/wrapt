@@ -114,6 +114,16 @@ impl Manifest {
         self.plugin.id.replace('-', "_")
     }
 
+    /// The prefixes of the plugin's record keys, whatever its tier.
+    #[must_use]
+    pub fn key_prefixes(&self) -> &[String] {
+        match (&self.native, &self.database) {
+            (Some(native), _) => &native.key_prefixes,
+            (None, Some(database)) => &database.key_prefixes,
+            (None, None) => &[],
+        }
+    }
+
     /// The `process` and `database` blocks of a process plugin; `None` for every other tier.
     #[must_use]
     pub fn process_blocks(&self) -> Option<(&Process, &Database)> {

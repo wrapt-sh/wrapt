@@ -118,6 +118,9 @@ pub enum Refusal {
     /// A public path of the plugin is taken by Wrapt or by another plugin.
     #[error("the path {0:?} is taken")]
     PathTaken(String),
+    /// The plugin's program, its migrations or its place in the database did not work.
+    #[error("{0}")]
+    ProgramFailed(String),
     /// A recorded version was republished with other bytes.
     #[error("version {0} was republished with different bytes")]
     VersionRepublished(String),
@@ -226,6 +229,7 @@ impl Refusal {
             Refusal::PackageInvalid(_) => "package_invalid",
             Refusal::ProtocolUnsupported { .. } => "protocol_unsupported",
             Refusal::PathTaken(_) => "path_taken",
+            Refusal::ProgramFailed(_) => "program_failed",
             Refusal::VersionRepublished(_) => "version_republished",
             Refusal::PluginDependencyMissing(_) => "plugin_dependency_missing",
             Refusal::PluginDependencyIncompatible(_) => "plugin_dependency_incompatible",

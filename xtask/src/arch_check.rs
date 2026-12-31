@@ -236,6 +236,10 @@ impl Class {
                  on a wrapt-* platform, service or module crate; move what the SDK needs \
                  into the SDK, or make the other crate depend on the SDK."
             }
+            Class::Plugin => {
+                "A plugin that is a program of its own may depend on platform crates and -api \
+                 crates; reach the server through the link (wrapt-app is a dev-dependency only)."
+            }
             Class::App | Class::Exempt => "",
         }
     }

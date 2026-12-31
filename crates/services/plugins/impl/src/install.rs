@@ -20,6 +20,8 @@ use wrapt_plugin_sdk::directory::{changed_keys, removed_keys};
 use wrapt_plugin_sdk::git::Source;
 use wrapt_plugin_sdk::manifest::{self, Manifest, Options, Permissions, Tier};
 use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry, VersionEntry};
+use wrapt_plugin_sdk::package;
+use wrapt_plugin_sdk::process::{PROTOCOL, platform};
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugins_api::{
     DataCollectionView, DependencyCheck, EndpointChangeView, InstallOutcome, InstallPlan,
@@ -32,7 +34,9 @@ use crate::audit;
 use crate::catalog::PluginCatalog;
 use crate::content::{self, Effective};
 use crate::error::{db, internal, refusal, refusal_with, sqlx_err};
-use crate::fetch::{self, Pins, Staged, Verified};
+use crate::fetch::{self, Pins, Release, Staged, Verified};
+use crate::process::repo::{self as programs, Step};
+use crate::process::{Fetched, to_the_end};
 use crate::repo::{self, MarketRow, PluginRow, VersionWrite};
 use crate::service::{Plugins, gate};
 use crate::service_tier::repo as tier_repo;
@@ -48,7 +52,7 @@ enum Mode {
 }
 
 /// Everything one run learned before it touches the database for writing.
-struct Resolved {
+pub(crate) struct Resolved {
     market: String,
     /// The approved signer keys the verification above used (empty for an unsigned marketplace).
     keys: BTreeSet<String>,
@@ -56,11 +60,13 @@ struct Resolved {
     version: VersionEntry,
     manifest: Manifest,
     manifest_json: serde_json::Value,
-    verified: Arc<Verified>,
+    release: Release,
+    /// The checked archive of a process plugin; unpacked after approval.
+    package: Option<Arc<Fetched>>,
     /// The validated content extracted to staging (content tier only); published after approval.
     staged: Option<Arc<Staged>>,
     /// The installed version when the plugin already exists (an upgrade).
-    installed: Option<String>,
+    pub(crate) installed: Option<String>,
     plan: InstallPlan,
 }
 
@@ -88,6 +94,21 @@ fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
         .and_then(|i| i.plugins.into_iter().find(|p| p.id == id))
 }
 
+/// Whether the index pins these bytes for the version: one hash, or one for each platform.
+fn pins(v: &VersionEntry, sha256: &str) -> bool {
+    v.sha256 == sha256 || v.archives.iter().any(|a| a.sha256 == sha256)
+}
+
+/// The oldest version that can run on the schema once `r` is installed. A schema never becomes
+/// older: a repair may install an older program on it.
+fn oldest_program(r: &Resolved, now: Option<&programs::ProgramRow>) -> String {
+    let new = r.manifest.database.as_ref().map(|d| &d.oldest_program);
+    let now = now.and_then(|p| semver::Version::parse(&p.oldest_program).ok());
+    now.as_ref()
+        .max(new)
+        .map_or_else(|| r.plan.version.clone(), ToString::to_string)
+}
+
 /// The manifest must say what the index says (D8), naming the first field that differs.
 fn compare_manifest(entry: &PluginEntry, v: &VersionEntry, m: &Manifest) -> Result<(), Refusal> {
     let mismatch = |field: &str| Err(Refusal::ManifestMismatch(field.to_owned()));
@@ -109,14 +130,14 @@ fn compare_manifest(entry: &PluginEntry, v: &VersionEntry, m: &Manifest) -> Resu
     if m.compat.plugin_api != v.compat.plugin_api {
         return mismatch("compat.plugin_api");
     }
-    let declared: BTreeSet<&String> = m
-        .native
-        .as_ref()
-        .map(|n| n.key_prefixes.iter().collect())
-        .unwrap_or_default();
+    let declared: BTreeSet<&String> = m.key_prefixes().iter().collect();
     let listed: BTreeSet<&String> = entry.prefixes.iter().collect();
     if declared != listed {
-        return mismatch("native.key_prefixes");
+        return mismatch(if m.database.is_some() {
+            "database.key_prefixes"
+        } else {
+            "native.key_prefixes"
+        });
     }
     Ok(())
 }
@@ -224,20 +245,18 @@ fn check_state(
     if !existing && (rows.iter().any(|r| r.id == *id) || first_party_ids.contains(id)) {
         return Err(Refusal::PluginIdTaken(id.clone()));
     }
-    if let Some(native) = &m.native {
-        for prefix in &native.key_prefixes {
-            if catalog
-                .entries()
-                .any(|e| e.id != *id && e.key_prefixes.contains(prefix))
-            {
-                return Err(Refusal::KeyPrefixTaken(prefix.clone()));
-            }
+    for prefix in m.key_prefixes() {
+        if catalog
+            .entries()
+            .any(|e| e.id != *id && e.key_prefixes.contains(prefix))
+        {
+            return Err(Refusal::KeyPrefixTaken(prefix.clone()));
         }
     }
     if let Some(path) = dependency_cycle(m, rows, catalog) {
         return Err(Refusal::PluginDependencyCycle(path));
     }
-    if enforce_deps && matches!(tier, Tier::Content | Tier::Service) {
+    if enforce_deps && tier != Tier::Native {
         let deps = dependency_plan(m, rows, catalog);
         let missing: Vec<String> = deps
             .iter()
@@ -406,8 +425,10 @@ impl Plugins {
             .map_err(sqlx_err)?
             .filter(|r| r.removed_at.is_none())
             .ok_or(PluginsError::NotFound)?;
-        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
+        let mut rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
+        rows.retain(|r| !(r.id == id && r.is_purged_program()));
         let catalog = self.catalog(&mut tx).await?;
+        let program = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
         let existing = rows.iter().find(|r| r.id == id).cloned();
         let old_manifest = match &existing {
             Some(row) => repo::version_manifest(&mut tx, id, &row.installed_version)
@@ -448,7 +469,9 @@ impl Plugins {
         }
         if let Some(row) = &existing {
             match PluginState::parse(&row.state) {
-                Some(PluginState::Maintenance) => {
+                // The way out when the program that is kept for privacy work does not start: a
+                // version that works.
+                Some(PluginState::Maintenance) if row.tier != "process" => {
                     return Err(PluginsError::InvalidState("maintenance"));
                 }
                 Some(PluginState::Purged) => return Err(PluginsError::InvalidState("purged")),
@@ -470,6 +493,9 @@ impl Plugins {
         if let Some(row) = &existing
             && semver::Version::parse(&row.installed_version)
                 .is_ok_and(|have| version.version <= have)
+            && !program
+                .as_ref()
+                .is_some_and(|p| p.is_repaired_by(&version.version))
         {
             return Err(PluginsError::InvalidState("up_to_date"));
         }
@@ -479,33 +505,33 @@ impl Plugins {
             .map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
         if let Some(sha) = sha
-            && sha != version.sha256
+            && !pins(&version, &sha)
         {
             return Err(refusal(&Refusal::VersionRepublished(format!(
                 "{id} {}",
                 version.version
             ))));
         }
-        let source = Source::parse(&entry.repository, self.deps.policy.allow_local_sources())
-            .map_err(|r| refusal(&r))?;
         let keys = stored_keys(&market);
-        let pins = Pins {
-            subdir: entry.subdir.clone(),
-            tag: version.tag.clone(),
-            commit: version.commit.clone(),
-            sha256: version.sha256.clone(),
+        let mut package = None;
+        let mut verified = None;
+        let (release, parsed) = if entry.tier == Tier::Process {
+            let (release, fetched) = self.fetch_package(&version).await?;
+            let parsed = fetched.manifest.clone();
+            package = Some(Arc::new(fetched));
+            (release, parsed)
+        } else {
+            let got = self.fetch_source(&entry, &version, &keys).await?;
+            let parsed = manifest::parse_with(&got.manifest_text, &Options { first_party: false })
+                .map_err(|e| refusal(&Refusal::from_manifest_error(&e)))?;
+            let release = Release {
+                commit: got.commit.clone(),
+                sha256: got.sha256.clone(),
+                tag_verified: got.tag_verified,
+            };
+            verified = Some(got);
+            (release, parsed)
         };
-        let verified = {
-            let keys = keys.clone();
-            Arc::new(
-                tokio::task::spawn_blocking(move || fetch::fetch_release(&source, &pins, &keys))
-                    .await
-                    .map_err(|e| internal(&e))?
-                    .map_err(|r| refusal(&r))?,
-            )
-        };
-        let parsed = manifest::parse_with(&verified.manifest_text, &Options { first_party: false })
-            .map_err(|e| refusal(&Refusal::from_manifest_error(&e)))?;
         compare_manifest(&entry, &version, &parsed).map_err(|r| refusal(&r))?;
         // The values the installed version stored keep their type (ADR-0126 section 7).
         let new_directory_keys = parsed.provides.directory.key_types();
@@ -539,6 +565,7 @@ impl Plugins {
             mode != Mode::Plan,
         )
         .map_err(|r| refusal(&r))?;
+        self.check_paths(&parsed)?;
 
         // The endpoint of a service plugin is part of what the admin approves (A6): it is in the
         // diff, so any change widens, and in the digest.
@@ -546,25 +573,25 @@ impl Plugins {
         // A content plugin is extracted and validated here, before anything is published: a bad
         // file refuses the plan, and what the content brings (hooks in files, MCP servers, the
         // harness block) joins the permissions the admin reviews (PL6, A7, A8).
-        let (staged, validated) = if entry.tier == Tier::Content {
-            let store = self.deps.policy.store_dir();
-            let subdir = entry.subdir.clone();
-            let verified = verified.clone();
-            let manifest = parsed.clone();
-            let validator = self.deps.template_validator.clone();
-            let (staged, validated) = tokio::task::spawn_blocking(move || {
-                let staged = fetch::stage_content(&verified, &subdir, &store)?;
-                let validated =
-                    content::validate_staged(&manifest, &staged.tree, validator.as_ref())?;
-                Ok::<_, Refusal>((staged, validated))
-            })
-            .await
-            .map_err(|e| internal(&e))?
-            .map_err(|r| content::content_error(&r))?;
-            (Some(Arc::new(staged)), Some(validated))
-        } else {
-            (None, None)
-        };
+        let (staged, validated) =
+            if let Some(verified) = verified.filter(|_| entry.tier == Tier::Content) {
+                let store = self.deps.policy.store_dir();
+                let subdir = entry.subdir.clone();
+                let manifest = parsed.clone();
+                let validator = self.deps.template_validator.clone();
+                let (staged, validated) = tokio::task::spawn_blocking(move || {
+                    let staged = fetch::stage_content(&verified, &subdir, &store)?;
+                    let validated =
+                        content::validate_staged(&manifest, &staged.tree, validator.as_ref())?;
+                    Ok::<_, Refusal>((staged, validated))
+                })
+                .await
+                .map_err(|e| internal(&e))?
+                .map_err(|r| content::content_error(&r))?;
+                (Some(Arc::new(staged)), Some(validated))
+            } else {
+                (None, None)
+            };
         let new_eff = content::effective(&parsed, validated.as_ref());
         let old_eff = match &existing {
             Some(row) if row.tier == "content" => {
@@ -610,14 +637,14 @@ impl Plugins {
             plugin_id: id.to_owned(),
             name: parsed.plugin.name.clone(),
             version: version_text.clone(),
-            commit: verified.commit.clone(),
-            sha256: verified.sha256.clone(),
+            commit: release.commit.clone(),
+            sha256: release.sha256.clone(),
             tier: kebab(&parsed.plugin.tier),
             kind: kebab(&parsed.plugin.kind),
             signature: SignatureStatus {
                 marketplace_signed: !keys.is_empty(),
                 tag: version.tag.clone(),
-                tag_signature_verified: verified.tag_verified,
+                tag_signature_verified: release.tag_verified,
             },
             permissions: new_eff.to_json(),
             dependencies: dependency_plan(&parsed, &rows, &catalog),
@@ -628,8 +655,8 @@ impl Plugins {
             plan_digest: idx::plan_digest_with_endpoint(
                 id,
                 &version_text,
-                &verified.commit,
-                &verified.sha256,
+                &release.commit,
+                &release.sha256,
                 &new_eff.digest_permissions(),
                 new_endpoint,
             ),
@@ -651,8 +678,8 @@ impl Plugins {
             build_steps: if entry.tier == Tier::Native {
                 build_instructions(
                     id,
-                    &verified.commit,
-                    &verified.sha256,
+                    &release.commit,
+                    &release.sha256,
                     &entry.repository,
                     &entry.subdir,
                 )
@@ -669,7 +696,8 @@ impl Plugins {
             version,
             manifest: parsed,
             manifest_json,
-            verified,
+            release,
+            package,
             staged,
             plan,
         })
@@ -698,9 +726,18 @@ impl Plugins {
     ) -> Result<InstallOutcome, PluginsError> {
         let r = self.resolve(cx, market_id, id, requested, mode).await?;
         let approved = Self::approval(&r.plan, approve)?;
+        if let Some(package) = r.package.clone() {
+            // Taking a change back halfway is worse than finishing it, so it does not end with
+            // the request.
+            let (plugins, cx) = (self.clone(), cx.clone());
+            return to_the_end(
+                async move { plugins.change_program(&cx, &r, &package, approved).await },
+            )
+            .await;
+        }
         if r.plan.outcome == PlanOutcome::Installable {
             let store = self.deps.policy.store_dir();
-            let sha = r.verified.sha256.clone();
+            let sha = r.release.sha256.clone();
             if let Some(staged) = r.staged.clone() {
                 tokio::task::spawn_blocking(move || fetch::publish_staged(&staged, &sha, &store))
                     .await
@@ -721,8 +758,9 @@ impl Plugins {
     ) -> Result<(Tx, Vec<PluginRow>, PluginCatalog), PluginsError> {
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        let rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         let id = &r.plan.plugin_id;
+        let mut rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
+        rows.retain(|p| !(p.id == *id && p.is_purged_program()));
         let market = repo::market(&mut tx, &r.market)
             .await
             .map_err(sqlx_err)?
@@ -751,7 +789,7 @@ impl Plugins {
             .find(|v| v.version == r.version.version)
             .is_some_and(|v| {
                 v.commit == r.version.commit
-                    && v.sha256 == r.version.sha256
+                    && pins(v, &r.release.sha256)
                     && v.tag == r.version.tag
                     && !v.yanked
             })
@@ -763,7 +801,7 @@ impl Plugins {
         if let Some(sha) = repo::recorded_sha(&mut tx, id, &r.plan.version)
             .await
             .map_err(sqlx_err)?
-            && sha != r.version.sha256
+            && !pins(&r.version, &sha)
         {
             return Err(refusal(&Refusal::VersionRepublished(format!(
                 "{id} {}",
@@ -776,7 +814,8 @@ impl Plugins {
             (Some(v), Some(p)) => {
                 p.installed_version == *v
                     && p.marketplace_id == r.market
-                    && !matches!(p.state.as_str(), "maintenance" | "purged")
+                    && (p.state != "maintenance" || p.tier == "process")
+                    && p.state != "purged"
             }
             _ => false,
         };
@@ -805,15 +844,139 @@ impl Plugins {
         VersionWrite {
             id: &r.plan.plugin_id,
             version: &r.plan.version,
-            commit: &r.verified.commit,
-            sha256: &r.verified.sha256,
+            commit: &r.release.commit,
+            sha256: &r.release.sha256,
             manifest: &r.manifest_json,
             compat,
             permissions: &r.plan.permissions,
         }
     }
 
-    async fn commit_install(
+    /// Downloads and checks the package of a process plugin for the platform of this server.
+    /// Nothing is unpacked.
+    async fn fetch_package(
+        &self,
+        version: &VersionEntry,
+    ) -> Result<(Release, Fetched), PluginsError> {
+        let archive = version.archive(platform()).map_err(|r| refusal(&r))?;
+        let folder =
+            crate::process::staging(&self.deps.policy.store_dir()).map_err(|r| refusal(&r))?;
+        let path = fetch::fetch_archive(
+            archive,
+            self.deps.policy.allow_local_sources(),
+            folder.path(),
+        )
+        .await
+        .map_err(|r| refusal(&r))?;
+        let read = path.clone();
+        let manifest = tokio::task::spawn_blocking(move || {
+            package::read_manifest(&read, &Options { first_party: false })
+        })
+        .await
+        .map_err(|e| internal(&e))?
+        .map_err(|r| refusal(&r))?;
+        if let Some(process) = &manifest.process
+            && process.protocol != PROTOCOL
+        {
+            return Err(refusal(&Refusal::ProtocolUnsupported {
+                plugin: process.protocol,
+                wrapt: PROTOCOL,
+            }));
+        }
+        Ok((
+            Release {
+                commit: version.commit.clone(),
+                sha256: archive.sha256.clone(),
+                tag_verified: false,
+            },
+            Fetched {
+                manifest,
+                archive: path,
+                _folder: folder,
+            },
+        ))
+    }
+
+    async fn fetch_source(
+        &self,
+        entry: &PluginEntry,
+        version: &VersionEntry,
+        keys: &[String],
+    ) -> Result<Arc<Verified>, PluginsError> {
+        let source = Source::parse(&entry.repository, self.deps.policy.allow_local_sources())
+            .map_err(|r| refusal(&r))?;
+        let pins = Pins {
+            subdir: entry.subdir.clone(),
+            tag: version.tag.clone(),
+            commit: version.commit.clone(),
+            sha256: version.sha256.clone(),
+        };
+        let keys = keys.to_vec();
+        tokio::task::spawn_blocking(move || fetch::fetch_release(&source, &pins, &keys))
+            .await
+            .map_err(|e| internal(&e))?
+            .map(Arc::new)
+            .map_err(|r| refusal(&r))
+    }
+
+    /// The public paths of a process plugin must be free: neither the server's own nor those of
+    /// another plugin.
+    fn check_paths(&self, m: &Manifest) -> Result<(), PluginsError> {
+        let Some(process) = &m.process else {
+            return Ok(());
+        };
+        let core = self.core_paths.get().cloned().unwrap_or_default();
+        let others = self
+            .programs
+            .get()
+            .map(crate::process::Programs::offers)
+            .unwrap_or_default();
+        let taken = process.paths.iter().find(|path| {
+            core.contains(path)
+                || others
+                    .iter()
+                    .filter(|o| o.id != m.plugin.id)
+                    .filter_map(|o| o.manifest.process.as_ref())
+                    .any(|p| p.paths.contains(path))
+        });
+        match taken {
+            Some(path) => Err(refusal(&Refusal::PathTaken(path.clone()))),
+            None => Ok(()),
+        }
+    }
+
+    /// Checks everything again and writes down that the change of a process plugin begins.
+    pub(crate) async fn begin_program(
+        &self,
+        cx: &Ctx,
+        r: &Resolved,
+        schema_before: &[i64],
+    ) -> Result<(), PluginsError> {
+        let (mut tx, _rows, _catalog) = self.locked(cx, r).await?;
+        let id = &r.plan.plugin_id;
+        let row = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
+        if row.as_ref().is_some_and(|p| p.step() != Step::Ready) {
+            return Err(PluginsError::InvalidState("being changed"));
+        }
+        let step = if r.installed.is_some() {
+            Step::Updating
+        } else {
+            Step::Installing
+        };
+        programs::begin(
+            &mut tx,
+            id,
+            step,
+            Some(&r.plan.version),
+            Some(schema_before),
+            &oldest_program(r, row.as_ref()),
+        )
+        .await
+        .map_err(sqlx_err)?;
+        tx.commit().await.map_err(|e| db(&e))
+    }
+
+    pub(crate) async fn commit_install(
         &self,
         cx: &Ctx,
         r: &Resolved,
@@ -869,6 +1032,12 @@ impl Plugins {
                 }),
             )
             .await?;
+        }
+        if r.package.is_some() {
+            let program = programs::one(&mut tx, id).await.map_err(sqlx_err)?;
+            programs::ready(&mut tx, id, &oldest_program(r, program.as_ref()), None)
+                .await
+                .map_err(sqlx_err)?;
         }
         let catalog = self.catalog(&mut tx).await?;
         let mut plugin = Self::view(&catalog, &row);

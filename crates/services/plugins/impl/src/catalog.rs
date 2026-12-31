@@ -47,11 +47,7 @@ impl CatalogEntry {
             core: m.plugin.core,
             requires: m.dependencies.requires.keys().cloned().collect(),
             ranges: m.dependencies.requires.clone(),
-            key_prefixes: m
-                .native
-                .as_ref()
-                .map(|n| n.key_prefixes.iter().cloned().collect())
-                .unwrap_or_default(),
+            key_prefixes: m.key_prefixes().iter().cloned().collect(),
             opt_in: m.plugin.opt_in,
             manifest: if m.plugin.opt_in {
                 serde_json::to_value(m).ok()

@@ -1,0 +1,270 @@
+//! Plugins that are programs of their own (tier `process`): installing, starting, watching,
+//! updating, taking back and removing them.
+//!
+//! * [`store`]: the packages on disk, one folder for each version;
+//! * [`area`]: the plugin's schema, its roles and its migrations;
+//! * [`program`]: one run of the program;
+//! * [`keeper`]: which program must run now, and starting it again when it stops;
+//! * [`change`]: install, update, the way back and purge, each safe to interrupt;
+//! * [`check`]: whether a program offers what its approved manifest says;
+//! * [`calls`]: what the rest of the server asks of a running plugin.
+
+mod area;
+mod calls;
+mod change;
+mod check;
+mod keeper;
+mod program;
+pub(crate) mod repo;
+mod store;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use sqlx::PgConnection;
+use wrapt_config::Secret;
+use wrapt_core::{Clock, Ctx};
+use wrapt_db::{Db, Tx};
+use wrapt_plugin_link::wire::Describe;
+use wrapt_plugin_link::{Link, Mode, Sealer};
+use wrapt_plugin_sdk::manifest::Manifest;
+
+pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes};
+pub(crate) use change::{Fetched, to_the_end};
+use keeper::Slot;
+
+use crate::PluginsPolicy;
+
+/// Saves and restores one schema of the server's database.
+#[async_trait]
+pub trait SchemaDumps: Send + Sync {
+    /// Writes the schema with its data to the new file `to`.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn dump(&self, schema: &str, owner: &str, to: &Path) -> Result<(), String>;
+
+    /// Fills the empty schema from such a file, as `owner`. All of it or nothing.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn restore(&self, schema: &str, owner: &str, from: &Path) -> Result<(), String>;
+}
+
+/// What a plugin owns and may use in the tables all modules share.
+#[async_trait]
+pub trait SharedData: Send + Sync {
+    /// Writes the plugin's names and rights: its prefixes, its events, jobs and queues, and what
+    /// it may read of others. Replaces what was there. `conn` acts as the migrator, in a
+    /// transaction; `login` and `owner` are the plugin's roles.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words: also a name that belongs to somebody else.
+    async fn register(
+        &self,
+        conn: &mut PgConnection,
+        manifest: &Manifest,
+        describe: &Describe,
+        login: &str,
+        owner: &str,
+    ) -> Result<(), String>;
+
+    /// Takes the plugin's rights away again. `conn` acts as the migrator. Safe to repeat.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn forget(&self, conn: &mut PgConnection, plugin: &str) -> Result<(), String>;
+
+    /// Removes what the plugin has there, by the rules of a purge. Safe to repeat.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn purge(&self, cx: &Ctx, manifest: &Manifest, describe: &Describe)
+    -> Result<(), String>;
+}
+
+/// What a plugin may ask of the server.
+pub trait CoreSide: Send + Sync {
+    /// The routes below `/_core/v0` for this plugin. `sealer` makes the callers it gets back.
+    fn router(&self, plugin: &str, sealer: &Sealer) -> axum::Router;
+}
+
+/// Told when what the installed programs offer has changed.
+pub type OffersHook = Arc<dyn Fn() + Send + Sync>;
+
+/// What the programs need from the server.
+pub struct ProgramsDeps {
+    /// The server's pool.
+    pub db: Db,
+    /// The login that may create roles and schemas. A server without one cannot run programs.
+    pub migrator_url: Secret,
+    /// The clock.
+    pub clock: Arc<dyn Clock>,
+    /// Saves a schema before an update.
+    pub dumps: Arc<dyn SchemaDumps>,
+    /// The tables all modules share.
+    pub shared: Arc<dyn SharedData>,
+    /// What a plugin may ask of the server.
+    pub core: Arc<dyn CoreSide>,
+    /// The address people use for this instance.
+    pub origin: String,
+    /// The release of the server.
+    pub wrapt: String,
+    /// The pause before the first new start of a program that stopped; it doubles each time.
+    pub first_pause: Duration,
+    /// Called after a program answered `describe` with something new, and after a purge.
+    pub on_offers: Option<OffersHook>,
+}
+
+impl std::fmt::Debug for ProgramsDeps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProgramsDeps").finish_non_exhaustive()
+    }
+}
+
+/// A running program, for the parts of the server that call it.
+#[derive(Debug, Clone)]
+pub(crate) struct Live {
+    pub link: Link,
+    pub sealer: Sealer,
+    pub mode: Mode,
+    pub version: String,
+}
+
+/// An installed process plugin as the server knows it, also while its program does not run.
+#[derive(Debug, Clone)]
+pub struct Offer {
+    /// The plugin's id.
+    pub id: String,
+    /// The approved manifest of the installed version.
+    pub manifest: Arc<Manifest>,
+    /// What its program offers.
+    pub describe: Arc<Describe>,
+    /// Whether the plugin is on.
+    pub enabled: bool,
+}
+
+pub(crate) struct Inner {
+    deps: ProgramsDeps,
+    policy: Arc<dyn PluginsPolicy>,
+    slots: RwLock<BTreeMap<String, Arc<Slot>>>,
+    offers: RwLock<Arc<Vec<Offer>>>,
+    /// Runs until the server stops; every keeper hangs on it.
+    keepers: tokio_util::task::TaskTracker,
+    stop: tokio_util::sync::CancellationToken,
+    running: std::sync::atomic::AtomicBool,
+}
+
+/// The programs of the installed process plugins. Cheap to clone.
+#[derive(Clone)]
+pub struct Programs(Arc<Inner>);
+
+impl std::fmt::Debug for Programs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Programs").finish_non_exhaustive()
+    }
+}
+
+/// A folder for a download that is not checked yet.
+pub(crate) fn staging(
+    store: &Path,
+) -> Result<tempfile::TempDir, wrapt_plugin_sdk::refusal::Refusal> {
+    store::Folder::staging(store).map_err(|e| {
+        wrapt_plugin_sdk::refusal::Refusal::FetchFailed(format!(
+            "the plugin store cannot be written: {e}"
+        ))
+    })
+}
+
+impl Programs {
+    /// Nothing runs until [`run`](Self::run) is called.
+    #[must_use]
+    pub fn new(deps: ProgramsDeps, policy: Arc<dyn PluginsPolicy>) -> Self {
+        Self(Arc::new(Inner {
+            deps,
+            policy,
+            slots: RwLock::default(),
+            offers: RwLock::default(),
+            keepers: tokio_util::task::TaskTracker::new(),
+            stop: tokio_util::sync::CancellationToken::new(),
+            running: std::sync::atomic::AtomicBool::new(false),
+        }))
+    }
+
+    fn cx(&self) -> Ctx {
+        Ctx::system("plugins.programs", self.0.deps.clock.clone())
+    }
+
+    async fn begin(&self) -> Result<Tx, String> {
+        Tx::begin(&self.0.deps.db, crate::SCHEMA, &self.cx())
+            .await
+            .map_err(|e| format!("the database cannot be reached: {e}"))
+    }
+
+    /// The installed process plugins with what they offer, by id.
+    #[must_use]
+    pub fn offers(&self) -> Arc<Vec<Offer>> {
+        self.0
+            .offers
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Reads the offers again; tells the hook when they changed.
+    pub async fn load_offers(&self) -> Result<(), String> {
+        let sql = |e: sqlx::Error| format!("the installed plugins cannot be read: {e}");
+        let mut tx = self.begin().await?;
+        let rows: Vec<(String, String, serde_json::Value, serde_json::Value)> = sqlx::query_as(
+            "SELECT p.id, p.state, v.manifest, g.described FROM plugins.plugin p \
+             JOIN plugins.plugin_version v \
+               ON v.plugin_id = p.id AND v.version = p.installed_version \
+             JOIN plugins.program g ON g.plugin_id = p.id \
+             WHERE p.tier = 'process' AND p.state <> 'purged' AND g.described IS NOT NULL \
+             ORDER BY p.id",
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(sql)?;
+        let _ = tx.rollback().await;
+        let mut offers = Vec::with_capacity(rows.len());
+        for (id, state, manifest, described) in rows {
+            match (
+                serde_json::from_value(manifest),
+                serde_json::from_value(described),
+            ) {
+                (Ok(manifest), Ok(describe)) => offers.push(Offer {
+                    id,
+                    manifest: Arc::new(manifest),
+                    describe: Arc::new(describe),
+                    enabled: state == "enabled",
+                }),
+                _ => tracing::error!(plugin = id, "a stored manifest cannot be read"),
+            }
+        }
+        let same = |a: &Offer, b: &Offer| {
+            a.id == b.id
+                && a.enabled == b.enabled
+                && a.manifest == b.manifest
+                && a.describe == b.describe
+        };
+        let changed = {
+            let mut now = self
+                .0
+                .offers
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let changed = now.len() != offers.len()
+                || !now.iter().zip(&offers).all(|(old, new)| same(old, new));
+            *now = Arc::new(offers);
+            changed
+        };
+        if changed && let Some(hook) = &self.0.deps.on_offers {
+            hook();
+        }
+        Ok(())
+    }
+}

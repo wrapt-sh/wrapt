@@ -8,7 +8,6 @@ use std::fmt;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::sign::StartKey;
 
@@ -53,8 +52,6 @@ pub struct Start {
     pub key: StartKey,
     /// The plugin's own login to the instance's database.
     pub database_url: String,
-    /// The instance.
-    pub instance: Uuid,
     /// The address people open, such as `https://wrapt.example`.
     pub origin: String,
     /// The version of Wrapt.
@@ -71,7 +68,6 @@ impl fmt::Debug for Start {
             .field("package", &self.package)
             .field("plugin_socket", &self.plugin_socket)
             .field("core_socket", &self.core_socket)
-            .field("instance", &self.instance)
             .field("origin", &self.origin)
             .field("wrapt", &self.wrapt)
             .field("mode", &self.mode)
@@ -93,7 +89,6 @@ mod tests {
             core_socket: "/run/c.sock".into(),
             key: StartKey::generate(),
             database_url: "postgres://login:hidden@db.example/wrapt".to_owned(),
-            instance: Uuid::nil(),
             origin: "https://wrapt.example".to_owned(),
             wrapt: "1.0.0".to_owned(),
             mode: Mode::Maintenance,

@@ -1,0 +1,487 @@
+//! Install, update, the way back and purge of a plugin that is its own program.
+//!
+//! Each change is written down in `plugins.program` before it begins and again when it is over.
+//! Whatever interrupts it, a failure or the end of the server, the same steps take it back:
+//! [`Programs::take_back`] looks at what is there, not at how far the change came.
+
+use serde_json::json;
+use wrapt_core::Ctx;
+use wrapt_plugin_link::wire::{Describe, PLUGIN};
+use wrapt_plugin_link::{Call, Caller, Mode};
+use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_plugin_sdk::refusal::Refusal;
+use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
+
+use super::Programs;
+use super::area::{self, Area, Problem};
+use super::keeper::{Slot, State, publish};
+use super::repo::{self as rows, Step};
+use crate::audit;
+use crate::error::{db, internal, refusal, sqlx_err};
+use crate::install::Resolved;
+use crate::repo;
+use crate::service::Plugins;
+
+/// How a note about an update that did not work begins.
+pub(super) const TAKEN_BACK: &str = "The update to ";
+
+/// How long the plugin's own part of a purge may take.
+const PURGE: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// A package that was downloaded and checked, and not unpacked yet.
+#[derive(Debug)]
+pub(crate) struct Fetched {
+    pub manifest: Manifest,
+    pub archive: std::path::PathBuf,
+    /// Deletes the download.
+    pub _folder: tempfile::TempDir,
+}
+
+fn text(e: &sqlx::Error) -> Problem {
+    format!("the plugin's state cannot be saved: {e}")
+}
+
+fn failed(problem: Problem) -> PluginsError {
+    refusal(&Refusal::ProgramFailed(problem))
+}
+
+impl Programs {
+    /// The part of an installation before the plugin is installed: package, place in the
+    /// database, migrations, and the program, paused, with its rights.
+    async fn set_up(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
+        let area = Area::of(&new.manifest.plugin.id);
+        let mut conn = area::admin(&self.0.deps.migrator_url).await?;
+        self.unpack(new).await?;
+        area.create(&mut conn).await?;
+        drop(conn);
+        self.migrate_and_start(state, new).await
+    }
+
+    /// The part of an update before the new version is installed.
+    async fn change_over(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
+        let id = &new.manifest.plugin.id;
+        let area = Area::of(&new.manifest.plugin.id);
+        self.unpack(new).await?;
+        if let Some(program) = state.program.as_mut() {
+            program.pause().await?;
+        }
+        let folder = self.folder(id);
+        let dump = folder.dump();
+        // The name says that it is complete.
+        let part = dump.with_extension("part");
+        let _ = tokio::fs::remove_file(&part).await;
+        self.0
+            .deps
+            .dumps
+            .dump(area.schema(), area.owner(), &part)
+            .await?;
+        tokio::fs::rename(&part, &dump)
+            .await
+            .map_err(|e| format!("the plugin's data cannot be saved before the update: {e}"))?;
+        state.stop().await;
+        self.migrate_and_start(state, new).await
+    }
+
+    async fn unpack(&self, new: &Fetched) -> Result<(), Problem> {
+        let folder = self.folder(&new.manifest.plugin.id);
+        let archive = new.archive.clone();
+        let version = new.manifest.plugin.version.to_string();
+        tokio::task::spawn_blocking(move || folder.unpack(&archive, &version))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
+    }
+
+    async fn migrate_and_start(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
+        let manifest = &new.manifest;
+        let area = Area::of(&manifest.plugin.id);
+        let url = &self.0.deps.migrator_url;
+        let login = {
+            let mut conn = area::admin(url).await?;
+            area.open(&mut conn, url).await?
+        };
+        let package = self
+            .folder(&manifest.plugin.id)
+            .package(&manifest.plugin.version.to_string());
+        area.migrate(&login, &package).await?;
+        let program = self.start(manifest).await?;
+        program.health().await?;
+        state.program = Some(program);
+        Ok(())
+    }
+
+    /// Ends a change that did not work, whatever it left. Afterwards the plugin is as before: not
+    /// there, or the old version with its data.
+    pub(super) async fn take_back(
+        &self,
+        id: &str,
+        state: &mut State,
+        why: Option<&str>,
+    ) -> Result<(), Problem> {
+        let mut tx = self.begin().await?;
+        let row = rows::one(&mut tx, id).await.map_err(|e| text(&e))?;
+        let installed: Option<serde_json::Value> = sqlx::query_scalar(
+            "SELECT v.manifest FROM plugins.plugin p JOIN plugins.plugin_version v \
+               ON v.plugin_id = p.id AND v.version = p.installed_version \
+             WHERE p.id = $1 AND p.state <> 'purged'",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| text(&e))?;
+        let _ = tx.rollback().await;
+        let Some(row) = row else { return Ok(()) };
+        let folder = self.folder(id);
+        let next = row.next_version.clone().unwrap_or_default();
+        match row.step() {
+            Step::Ready | Step::Purging => Ok(()),
+            Step::Installing => {
+                state.stop().await;
+                self.drop_area(id).await?;
+                folder
+                    .remove()
+                    .map_err(|e| format!("the package cannot be deleted: {e}"))?;
+                let mut tx = self.begin().await?;
+                rows::forget(&mut tx, id).await.map_err(|e| text(&e))?;
+                tx.commit().await.map_err(|e| e.to_string())
+            }
+            Step::Updating => {
+                let old: Manifest = installed
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .ok_or_else(|| "the installed version is not known".to_owned())?;
+                let old_version = old.plugin.version.to_string();
+                if state
+                    .program
+                    .as_ref()
+                    .is_some_and(|p| p.version == next || p.ended().is_some())
+                {
+                    state.stop().await;
+                }
+                let oldest = self
+                    .restore_if_needed(&old, &row, &next, state)
+                    .await
+                    .map_err(|e| format!("{TAKEN_BACK}{next} cannot be taken back: {e}"))?;
+                let why = why.unwrap_or("the server stopped in the middle of it");
+                let problem = format!("{TAKEN_BACK}{next} did not work and was taken back: {why}");
+                let mut tx = self.begin().await?;
+                rows::ready(&mut tx, id, &oldest, Some(&problem))
+                    .await
+                    .map_err(|e| text(&e))?;
+                tx.commit().await.map_err(|e| e.to_string())?;
+                tracing::warn!(plugin = id, problem, "an update was taken back");
+                let _ = folder.remove_dump();
+                if next != old_version {
+                    let _ = folder.remove_package(&next);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Puts the data back when the old version cannot run on what the new one made of it. Answers
+    /// the oldest version that runs on the schema afterwards.
+    async fn restore_if_needed(
+        &self,
+        old: &Manifest,
+        row: &rows::ProgramRow,
+        next: &str,
+        state: &mut State,
+    ) -> Result<String, Problem> {
+        let area = Area::of(&old.plugin.id);
+        let mut conn = area::admin(&self.0.deps.migrator_url).await?;
+        let before = row.schema_before.clone().unwrap_or_default();
+        let folder = self.folder(&row.plugin_id);
+        let dump = folder.dump();
+        // Without a complete dump the migrations never began.
+        if !dump.is_file() || area.applied(&mut conn).await? == before {
+            return Ok(row.oldest_program.clone());
+        }
+        let new: Option<Manifest> = std::fs::read(folder.package(next).join("wrapt-plugin.json"))
+            .ok()
+            .and_then(|text| serde_json::from_slice(&text).ok());
+        let oldest = new
+            .as_ref()
+            .and_then(|m| m.database.as_ref())
+            .map(|d| d.oldest_program.clone());
+        if let Some(oldest) = oldest
+            && old.plugin.version >= oldest
+        {
+            tracing::info!(
+                plugin = row.plugin_id,
+                "the old version runs on the new schema"
+            );
+            return Ok(oldest.to_string());
+        }
+        state.stop().await;
+        area.end_sessions(&mut conn).await?;
+        area.empty(&mut conn).await?;
+        self.0
+            .deps
+            .dumps
+            .restore(area.schema(), area.owner(), &dump)
+            .await?;
+        tracing::info!(plugin = row.plugin_id, "the plugin's data was restored");
+        Ok(row.oldest_program.clone())
+    }
+
+    /// Removes the plugin's place in the database and what the shared tables say it may use.
+    async fn drop_area(&self, id: &str) -> Result<(), Problem> {
+        let mut conn = area::admin(&self.0.deps.migrator_url).await?;
+        Area::of(id).drop(&mut conn).await?;
+        self.0.deps.shared.forget(&mut conn, id).await
+    }
+
+    /// After the rows of an install or an update were saved: deletes what is not needed any more
+    /// and lets the new program work.
+    async fn settle_in(&self, slot: &Slot, state: &mut State, new: &Manifest, enabled: bool) {
+        let folder = self.folder(&slot.id);
+        // It holds people's data and has done its work.
+        if let Err(error) = folder.remove_dump() {
+            tracing::error!(plugin = slot.id, %error, "the dump of an update cannot be deleted");
+        }
+        folder.keep_only(&new.plugin.version.to_string());
+        if enabled {
+            match self.begin_work(&slot.id, state, Mode::Normal).await {
+                Ok(()) => publish(slot, state),
+                // The keeper tries again.
+                Err(problem) => {
+                    tracing::error!(plugin = slot.id, problem, "a new version does not work yet");
+                    state.stop().await;
+                }
+            }
+        } else {
+            if let Err(problem) = self.keep_offer(&slot.id, state).await {
+                tracing::error!(
+                    plugin = slot.id,
+                    problem,
+                    "the plugin's state cannot be saved"
+                );
+            }
+            state.stop().await;
+        }
+    }
+
+    /// The plugin's own part of a purge: its program runs once more, for `purge/run`.
+    async fn purge_by_program(
+        &self,
+        manifest: &Manifest,
+        state: &mut State,
+    ) -> Result<(), Problem> {
+        if state.program.is_none() {
+            state.program = Some(self.start(manifest).await?);
+        }
+        let Some(program) = state.program.as_mut() else {
+            return Err("the program is not running".to_owned());
+        };
+        if program.mode != Mode::Maintenance {
+            program.resume(Mode::Maintenance).await?;
+        }
+        let caller = program
+            .sealer
+            .seal(&Caller::of(&self.cx()), self.0.deps.clock.now());
+        let answer = program
+            .link
+            .send(
+                Call::post(&format!("{PLUGIN}/purge/run"), &json!({}))
+                    .caller(Some(&caller))
+                    .timeout(PURGE),
+            )
+            .await
+            .map_err(|e| format!("the plugin could not delete its data: {e}"))?;
+        if answer.status.is_success() {
+            return Ok(());
+        }
+        let why = answer
+            .json::<serde_json::Value>()
+            .err()
+            .map_or_else(String::new, |e| e.to_string());
+        Err(format!("the plugin could not delete its data: {why}"))
+    }
+}
+
+impl Plugins {
+    /// The programs of this server.
+    pub(crate) fn programs(&self) -> Result<&Programs, PluginsError> {
+        self.programs
+            .get()
+            .ok_or_else(|| failed("this server cannot run programs of plugins".to_owned()))
+    }
+
+    /// Installs or updates a process plugin whose package is checked and whose permissions are
+    /// approved.
+    pub(crate) async fn change_program(
+        &self,
+        cx: &Ctx,
+        r: &Resolved,
+        new: &Fetched,
+        approved: bool,
+    ) -> Result<InstallOutcome, PluginsError> {
+        let programs = self.programs()?;
+        let id = &new.manifest.plugin.id;
+        let slot = programs.slot(id);
+        let mut state = slot.state.lock().await;
+        if !programs.hold_lock(id, &mut state).await {
+            return Err(failed("another server runs this plugin".to_owned()));
+        }
+        let update = r.installed.is_some();
+        let before = if update {
+            let mut conn = area::admin(&programs.0.deps.migrator_url)
+                .await
+                .map_err(failed)?;
+            Area::of(id).applied(&mut conn).await.map_err(failed)?
+        } else {
+            Vec::new()
+        };
+        self.begin_program(cx, r, &before).await?;
+        let prepared = if update {
+            programs.change_over(&mut state, new).await
+        } else {
+            programs.set_up(&mut state, new).await
+        };
+        let done = match prepared {
+            Ok(()) => self.commit_install(cx, r, approved, &[]).await,
+            Err(problem) => Err(failed(problem)),
+        };
+        match done {
+            Ok(outcome) => {
+                let enabled = match &outcome {
+                    InstallOutcome::Installed { plugin } => plugin.state == PluginState::Enabled,
+                    InstallOutcome::NeedsAdminBuild { .. } => false,
+                };
+                programs
+                    .settle_in(&slot, &mut state, &new.manifest, enabled)
+                    .await;
+                drop(state);
+                programs.wake(id);
+                Ok(outcome)
+            }
+            Err(error) => {
+                let back = programs
+                    .take_back(id, &mut state, Some(&error.to_string()))
+                    .await;
+                drop(state);
+                // The keeper starts the old version, or tries again to take the change back.
+                programs.wake(id);
+                match back {
+                    Ok(()) => Err(error),
+                    Err(problem) => Err(failed(format!("{error}; and {problem}"))),
+                }
+            }
+        }
+    }
+
+    /// Purges a removed process plugin: its own part, the shared tables, its place in the
+    /// database and its packages. Safe to repeat after a failure or a crash.
+    pub(crate) async fn purge_program(&self, cx: &Ctx, id: &str) -> Result<(), PluginsError> {
+        let programs = self.programs()?;
+        let slot = programs.slot(id);
+        let mut state = slot.state.lock().await;
+        if !programs.hold_lock(id, &mut state).await {
+            return Err(failed("another server runs this plugin".to_owned()));
+        }
+        // From here on nothing can switch the plugin on again or bring in new requests.
+        let mut tx = self.begin(cx).await?;
+        repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
+        let plugins = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
+        let plugin = plugins
+            .iter()
+            .find(|r| r.id == id)
+            .ok_or(PluginsError::NotFound)?;
+        if plugin.state != PluginState::Maintenance.as_str() {
+            return Err(PluginsError::NotInMaintenance);
+        }
+        let blockers = self.deps.safeguards.blockers(cx, id).await?;
+        if !blockers.is_empty() {
+            return Err(PluginsError::PurgeBlocked(blockers));
+        }
+        let manifest: Manifest = repo::version_manifest(&mut tx, id, &plugin.installed_version)
+            .await
+            .map_err(sqlx_err)?
+            .and_then(|v| serde_json::from_value(v).ok())
+            .ok_or_else(|| internal(&"the installed manifest is missing"))?;
+        let row = rows::one(&mut tx, id).await.map_err(sqlx_err)?;
+        if row
+            .as_ref()
+            .is_some_and(|r| matches!(r.step(), Step::Installing | Step::Updating))
+        {
+            return Err(PluginsError::InvalidState("changing"));
+        }
+        let oldest = row
+            .as_ref()
+            .map_or_else(|| "0.0.0".to_owned(), |r| r.oldest_program.clone());
+        rows::begin(&mut tx, id, Step::Purging, None, None, &oldest)
+            .await
+            .map_err(sqlx_err)?;
+        tx.commit().await.map_err(|e| db(&e))?;
+
+        // A repeat after the plugin's schema was deleted has nothing to ask the program.
+        let mut conn = area::admin(&programs.0.deps.migrator_url)
+            .await
+            .map_err(failed)?;
+        let there = Area::of(id).exists(&mut conn).await.map_err(failed)?;
+        drop(conn);
+        if there && let Err(problem) = programs.purge_by_program(&manifest, &mut state).await {
+            state.stop().await;
+            let mut tx = self.begin(cx).await?;
+            rows::ready(&mut tx, id, &oldest, Some(&problem))
+                .await
+                .map_err(sqlx_err)?;
+            tx.commit().await.map_err(|e| db(&e))?;
+            return Err(failed(problem));
+        }
+        state.stop().await;
+        let describe: Describe = row
+            .and_then(|r| r.described)
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        let deleted = async {
+            programs
+                .0
+                .deps
+                .shared
+                .purge(cx, &manifest, &describe)
+                .await?;
+            programs.drop_area(id).await?;
+            programs
+                .folder(id)
+                .remove()
+                .map_err(|e| format!("the packages cannot be deleted: {e}"))
+        }
+        .await;
+        if let Err(problem) = deleted {
+            tracing::error!(plugin = id, problem, "a purge is not finished");
+            let mut tx = self.begin(cx).await?;
+            rows::set_problem(&mut tx, id, Some(&problem))
+                .await
+                .map_err(sqlx_err)?;
+            tx.commit().await.map_err(|e| db(&e))?;
+            return Err(failed(problem));
+        }
+        let mut tx = self.begin(cx).await?;
+        repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
+        rows::forget(&mut tx, id).await.map_err(sqlx_err)?;
+        let updated = repo::set_state(&mut tx, id, PluginState::Purged.as_str())
+            .await
+            .map_err(sqlx_err)?;
+        audit::record(
+            &mut tx,
+            cx,
+            "purge",
+            id,
+            PluginState::Maintenance.as_str(),
+            PluginState::Purged.as_str(),
+        )
+        .await?;
+        tx.commit().await.map_err(|e| db(&e))?;
+        drop(state);
+        self.changed(&updated);
+        Ok(())
+    }
+}
+
+/// Runs a change to its end, also when the request that asked for it is given up.
+pub(crate) async fn to_the_end<T: Send + 'static>(
+    change: impl Future<Output = Result<T, PluginsError>> + Send + 'static,
+) -> Result<T, PluginsError> {
+    tokio::spawn(change).await.map_err(|e| internal(&e))?
+}

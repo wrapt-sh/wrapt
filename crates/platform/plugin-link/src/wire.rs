@@ -167,6 +167,9 @@ pub struct Retention {
     /// After which time `privacy/expire` deletes it. `None`: Wrapt has nothing to enforce, a job of
     /// the plugin does it or the data stays until somebody deletes it.
     pub after: Option<Period>,
+    /// Why the rule also applies to a record under a legal hold; `None`: it does not.
+    #[serde(default)]
+    pub hold_exempt: Option<String>,
 }
 
 /// A length of time.

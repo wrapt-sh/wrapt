@@ -314,6 +314,7 @@ fn described_privacy(entry: &PrivacyEntry) -> Privacy {
                 rule: r.key.to_owned(),
                 category: r.category.as_str().to_owned(),
                 covers: r.data.to_owned(),
+                hold_exempt: r.hold_exempt_reason.map(str::to_owned),
                 after: match r.default {
                     _ if r.enforcement != wrapt_privacy_api::Enforcement::Sweeper => None,
                     wrapt_privacy_api::Retention::Hours(n) => Some(Period::Hours(n)),

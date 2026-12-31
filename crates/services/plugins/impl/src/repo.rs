@@ -19,6 +19,13 @@ pub(crate) struct PluginRow {
     pub cascade_from: Option<String>,
 }
 
+impl PluginRow {
+    /// A process plugin that was purged: nothing of it is left, so it can be installed again.
+    pub(crate) fn is_purged_program(&self) -> bool {
+        self.tier == "process" && self.state == "purged"
+    }
+}
+
 const COLUMNS: &str =
     "id, marketplace_id, tier, kind, installed_version, state, updated_at, cascade_from";
 
@@ -358,7 +365,7 @@ pub(crate) struct VersionWrite<'a> {
     pub permissions: &'a serde_json::Value,
 }
 
-/// Inserts a new plugin row, enabled.
+/// Inserts a new plugin row, enabled. A process plugin that was purged takes its old row again.
 pub(crate) async fn insert_plugin(
     tx: &mut Tx,
     market: &str,
@@ -369,7 +376,12 @@ pub(crate) async fn insert_plugin(
 ) -> Result<PluginRow, sqlx::Error> {
     let sql = format!(
         "INSERT INTO plugins.plugin (id, marketplace_id, tier, kind, installed_version, state, \
-           installed_by) VALUES ($1, $2, $3, $4, $5, 'enabled', $6) RETURNING {COLUMNS}"
+           installed_by) VALUES ($1, $2, $3, $4, $5, 'enabled', $6) \
+         ON CONFLICT (id) DO UPDATE SET marketplace_id = EXCLUDED.marketplace_id, \
+           kind = EXCLUDED.kind, installed_version = EXCLUDED.installed_version, \
+           state = 'enabled', installed_by = EXCLUDED.installed_by, installed_at = now(), \
+           updated_at = now() \
+         WHERE plugin.tier = 'process' AND plugin.state = 'purged' RETURNING {COLUMNS}"
     );
     sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(w.id)

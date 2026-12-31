@@ -79,6 +79,11 @@ pub struct Plugins {
     /// The Directory's purge counts for the purge preview, bound by the composition root. Until
     /// it is bound a preview of a plugin that needs it is `Unavailable` (fails closed).
     pub(crate) previews: Arc<std::sync::OnceLock<Arc<dyn wrapt_plugins_api::PurgePreviews>>>,
+    /// The programs of process plugins, bound by the process that serves. Without them such a
+    /// plugin cannot be installed.
+    pub(crate) programs: Arc<std::sync::OnceLock<crate::process::Programs>>,
+    /// The first parts of the server's own paths (`/api/v1/threads`): no plugin may own one.
+    pub(crate) core_paths: Arc<std::sync::OnceLock<Vec<String>>>,
     /// Parsed content by hash. The files are immutable by hash, so this is only a speed-up: state
     /// (enabled, removed, purged) is read from the database on every call.
     pub(crate) cache: Arc<Mutex<HashMap<String, Arc<Validated>>>>,
@@ -235,6 +240,8 @@ impl Plugins {
             proposals: Arc::new(std::sync::OnceLock::new()),
             projects: Arc::new(std::sync::OnceLock::new()),
             previews: Arc::new(std::sync::OnceLock::new()),
+            programs: Arc::new(std::sync::OnceLock::new()),
+            core_paths: Arc::new(std::sync::OnceLock::new()),
             cache: Arc::default(),
         }
     }
@@ -275,6 +282,11 @@ impl Plugins {
         if let (Some(hook), Some(state)) = (&self.deps.on_change, PluginState::parse(&row.state)) {
             hook(&row.id, state);
         }
+        if row.tier == "process"
+            && let Some(programs) = self.programs.get()
+        {
+            programs.changed(&row.id);
+        }
     }
 
     /// Fails with `NotFound` unless a plugin with this id is installed (any state).
@@ -301,6 +313,17 @@ impl Plugins {
     /// bound it.
     pub fn bind_purge_previews(&self, previews: Arc<dyn wrapt_plugins_api::PurgePreviews>) -> bool {
         self.previews.set(previews).is_ok()
+    }
+
+    /// Binds the programs of process plugins (the first binding wins); returns whether this call
+    /// bound them.
+    pub fn bind_programs(&self, programs: crate::process::Programs) -> bool {
+        self.programs.set(programs).is_ok()
+    }
+
+    /// Tells the service which paths the server answers itself, each as `/api/v1/<name>`.
+    pub fn bind_core_paths(&self, paths: Vec<String>) -> bool {
+        self.core_paths.set(paths).is_ok()
     }
 
     pub(crate) async fn begin(&self, cx: &Ctx) -> Result<Tx, PluginsError> {
@@ -452,6 +475,14 @@ impl Plugins {
             options.cascade.is_some() || options.restore.is_some_and(|ids| !ids.is_empty());
         if wants_cascade && !entry.foundation {
             return Err(PluginsError::CascadeUnsupported);
+        }
+        if row.tier == "process"
+            && crate::process::repo::one(&mut tx, id)
+                .await
+                .map_err(sqlx_err)?
+                .is_some_and(|p| p.step() == crate::process::repo::Step::Purging)
+        {
+            return Err(PluginsError::InvalidState("being purged"));
         }
         let from = PluginState::parse(&row.state).ok_or_else(|| internal(&"unknown state"))?;
         let to = match (action, from) {
@@ -837,6 +868,16 @@ impl PluginsService for Plugins {
         let blockers = self.deps.safeguards.blockers(cx, id).await?;
         if !blockers.is_empty() {
             return Err(PluginsError::PurgeBlocked(blockers));
+        }
+        if tier == "process" {
+            tx.rollback().await.map_err(|e| db(&e))?;
+            let plugins = self.clone();
+            let (cx, id) = (cx.clone(), id.to_owned());
+            return crate::process::to_the_end(async move {
+                plugins.purge_program(&cx, &id).await?;
+                plugins.get(&cx, &id).await
+            })
+            .await;
         }
         let run = async |handler: &dyn wrapt_plugins_api::PluginPurge| {
             handler

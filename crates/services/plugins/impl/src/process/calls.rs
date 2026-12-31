@@ -1,0 +1,510 @@
+//! What the rest of the server asks of a plugin that is its own program: public routes, agent
+//! tools and privacy work.
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{HeaderMap, HeaderName, header};
+use axum::response::Response;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use wrapt_authz::{WriteDecision, agent_write_policy};
+use wrapt_core::principal::{Scope, ScopeLevel};
+use wrapt_core::{Ctx, ErrorCode};
+use wrapt_http::{ApiError, Authentication, RequestInfo};
+use wrapt_mcp_api::{Access, ProxyCall, ProxyResult, ProxyTool, ToolError, Toolset};
+use wrapt_plugin_link::wire::{self, PLUGIN, Period, ToolAnswer};
+use wrapt_plugin_link::{Call, Caller, LinkError, MAX_BODY};
+use wrapt_plugin_sdk::manifest::ToolAccess;
+use wrapt_privacy_api::wire::{Operation, PrivacyCall};
+use wrapt_privacy_api::{
+    Category, CategoryUse, Cutoffs, Enforcement, EraseMode, EraseReport, ExpireReport,
+    ExportBundle, Finding, LegalBasis, PrivacyCtx, PrivacyEntry, PrivacyError, PrivacyHandler,
+    Retention, RetentionRule, SubjectIdentifiers,
+};
+
+use super::check::owns;
+use super::{Live, Offer, Programs};
+use crate::service_tier::tools::required_of;
+
+/// How long a call waits for a program that is starting or being updated.
+const PATIENCE: Duration = Duration::from_secs(3);
+/// How long one privacy operation may take.
+const PRIVACY: Duration = Duration::from_secs(120);
+
+/// What came of a request for a path that may belong to a plugin.
+#[derive(Debug)]
+pub enum PluginCall {
+    /// No installed plugin owns the path.
+    NotMine,
+    /// The plugin that owns it, by id, is switched off.
+    Off(String),
+    /// The plugin's answer, or why there is none.
+    Answer(Response),
+}
+
+/// Why the program of a plugin gave no answer.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CallError {
+    /// It does not run now.
+    #[error("the plugin is not running")]
+    NotRunning,
+    /// The call failed.
+    #[error(transparent)]
+    Link(#[from] LinkError),
+}
+
+/// Headers that belong to one connection, or that only the server may set.
+fn passes(name: &HeaderName) -> bool {
+    !matches!(
+        name.as_str(),
+        "connection"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+            | "content-length"
+            | "host"
+            | "set-cookie"
+            | "strict-transport-security"
+            | "content-security-policy"
+    )
+}
+
+/// The request headers a plugin gets: what describes the content and the wish of the caller. No
+/// cookie, no token, no address: who is calling travels in the signed caller.
+const REQUEST_HEADERS: [HeaderName; 6] = [
+    header::CONTENT_TYPE,
+    header::ACCEPT,
+    header::ACCEPT_LANGUAGE,
+    header::IF_MATCH,
+    header::IF_NONE_MATCH,
+    header::RANGE,
+];
+
+impl Programs {
+    /// The installed plugin that owns `path`.
+    fn owner_of(&self, path: &str) -> Option<Offer> {
+        self.offers()
+            .iter()
+            .find(|offer| {
+                offer
+                    .manifest
+                    .process
+                    .as_ref()
+                    .is_some_and(|p| p.paths.iter().any(|owned| owns(owned, path)))
+            })
+            .cloned()
+    }
+
+    async fn running(&self, id: &str) -> Result<Arc<Live>, CallError> {
+        self.live(id, PATIENCE).await.ok_or(CallError::NotRunning)
+    }
+
+    fn seal(&self, live: &Live, caller: &Caller) -> String {
+        live.sealer.seal(caller, self.0.deps.clock.now())
+    }
+}
+
+/// Passes a request on to the plugin that owns its path. The server has already checked the
+/// sign-in, the origin, the rate limits and a repeated idempotency key.
+pub async fn forward_routes(programs: &Programs, request: Request) -> PluginCall {
+    let Some(offer) = programs.owner_of(request.uri().path()) else {
+        return PluginCall::NotMine;
+    };
+    if !offer.enabled {
+        return PluginCall::Off(offer.id);
+    }
+    PluginCall::Answer(
+        forward(programs, &offer.id, request)
+            .await
+            .unwrap_or_else(axum::response::IntoResponse::into_response),
+    )
+}
+
+async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Response, ApiError> {
+    let live = programs
+        .running(id)
+        .await
+        .map_err(|e| unreachable(id, &e))?;
+    let who = match request.extensions().get::<Authentication>() {
+        Some(Authentication::Authenticated(who)) => Some(who.clone()),
+        _ => None,
+    };
+    let caller = who
+        .as_ref()
+        .zip(request.extensions().get::<RequestInfo>())
+        .map(|(who, info)| Caller::of_request(who, info.request_id));
+    let sealed = caller.as_ref().map(|c| programs.seal(&live, c));
+    let (parts, body) = request.into_parts();
+    let body = axum::body::to_bytes(body, MAX_BODY)
+        .await
+        .map_err(|_| ApiError::from_code(ErrorCode::PayloadTooLarge))?;
+    let target = parts
+        .uri
+        .path_and_query()
+        .map_or_else(|| parts.uri.path().to_owned(), ToString::to_string);
+    let mut headers = HeaderMap::new();
+    for name in REQUEST_HEADERS {
+        if let Some(value) = parts.headers.get(&name) {
+            headers.insert(name, value.clone());
+        }
+    }
+    // The key of one person's request must not answer another's.
+    let key = (!parts.method.is_safe()).then(|| {
+        let own = parts
+            .headers
+            .get("idempotency-key")
+            .and_then(|v| v.to_str().ok());
+        match (own, &who) {
+            (Some(key), Some(who)) => format!("{}:{key}", who.credential_id),
+            _ => uuid::Uuid::new_v4().to_string(),
+        }
+    });
+    let mut call = Call::new(parts.method, &target).caller(sealed.as_deref());
+    call.idempotency = key.as_deref();
+    call.headers = headers;
+    call.body = body;
+    let answer = live.link.send(call).await.map_err(|e| {
+        let e = CallError::from(e);
+        unreachable(id, &e)
+    })?;
+    let mut response = Response::new(Body::from(answer.body));
+    *response.status_mut() = answer.status;
+    for (name, value) in &answer.headers {
+        if passes(name) {
+            response.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    Ok(response)
+}
+
+fn unreachable(id: &str, error: &CallError) -> ApiError {
+    tracing::warn!(plugin = id, %error, "a call to a plugin failed");
+    let mut answer = ApiError::from_code(match error {
+        CallError::Link(LinkError::TooLarge) => ErrorCode::PayloadTooLarge,
+        _ => ErrorCode::ServiceUnavailable,
+    });
+    if matches!(error, CallError::NotRunning) {
+        answer = answer.with_detail("The plugin is not running. Try again in a moment.");
+    }
+    answer
+}
+
+/// The agent tools of the running plugins.
+#[derive(Debug, Clone)]
+pub struct ProcessTools(pub Programs);
+
+impl ProcessTools {
+    /// The tools of the enabled process plugins, classified by their approved manifests.
+    #[must_use]
+    pub fn tools(&self) -> Vec<ProxyTool> {
+        let mut out = Vec::new();
+        for offer in self.0.offers().iter().filter(|o| o.enabled) {
+            let Some((modules, data_classes)) = required_of(&offer.manifest) else {
+                continue;
+            };
+            for tool in &offer.describe.tools {
+                let Some(entry) = offer
+                    .manifest
+                    .permissions
+                    .mcp_tools
+                    .iter()
+                    .find(|e| e.name == tool.name)
+                else {
+                    continue;
+                };
+                let read = entry.access == ToolAccess::Read;
+                // A read tool asks for the reading half of the plugin's own module only.
+                let own = offer.manifest.namespace();
+                let scopes = modules
+                    .iter()
+                    .filter(|(module, level)| {
+                        !(read && module.as_str() == own && *level != ScopeLevel::Read)
+                    })
+                    .map(|(module, level)| {
+                        Scope::Module {
+                            module: *module,
+                            level: *level,
+                        }
+                        .to_string()
+                    })
+                    .collect();
+                let toolset = format!("{}.{}", offer.id, if read { "read" } else { "write" });
+                out.push(ProxyTool {
+                    name: tool.name.clone(),
+                    plugin: offer.id.clone(),
+                    title: tool.title.clone(),
+                    description: tool.description.clone(),
+                    input_schema: tool.input_schema.clone(),
+                    toolset: wrapt_core::agent::register_plugin_toolset(&toolset)
+                        .ok()
+                        .and_then(|_| Toolset::parse(&toolset)),
+                    access: if read { Access::Read } else { Access::Write },
+                    scopes,
+                    data_classes: data_classes.clone(),
+                });
+            }
+        }
+        out
+    }
+
+    /// Whether `tool` is one of these.
+    #[must_use]
+    pub fn has(&self, tool: &ProxyTool) -> bool {
+        self.0
+            .offers()
+            .iter()
+            .any(|o| o.id == tool.plugin && o.enabled)
+    }
+
+    /// Runs a call the gateway admitted.
+    ///
+    /// # Errors
+    /// The plugin does not run, or its own answer is an error.
+    pub async fn call(&self, tool: &ProxyTool, call: ProxyCall) -> Result<ProxyResult, ToolError> {
+        if tool.access != Access::Read {
+            may_write(tool, &call.cx)?;
+        }
+        let unavailable = |e: CallError| {
+            tracing::warn!(plugin = tool.plugin, tool = tool.name, error = %e, "a tool call failed");
+            ToolError::new(ErrorCode::ServiceUnavailable, "the plugin is not available")
+                .with_hint("try again in a moment")
+        };
+        let live = self.0.running(&tool.plugin).await.map_err(unavailable)?;
+        let sealed = self.0.seal(&live, &Caller::of(&call.cx));
+        let input = wire::ToolCall {
+            tool: tool.name.clone(),
+            args: call.args,
+        };
+        let path = format!("{PLUGIN}/tool");
+        let key = uuid::Uuid::new_v4().to_string();
+        let answer = live
+            .link
+            .send(
+                Call::post(&path, &input)
+                    .caller(Some(&sealed))
+                    .idempotency(&key),
+            )
+            .await
+            .map_err(|e| unavailable(e.into()))?;
+        // An error the plugin names travels with a 503 when a repeat may help.
+        match serde_json::from_slice::<ToolAnswer>(&answer.body) {
+            Ok(ToolAnswer::Ok(value)) => Ok(ProxyResult::Forwarded {
+                text: value.to_string(),
+            }),
+            Ok(ToolAnswer::Error { code, message }) => Err(ToolError::new(
+                code.parse().unwrap_or(ErrorCode::ServiceUnavailable),
+                message,
+            )),
+            Err(_) => Err(unavailable(
+                answer
+                    .json::<Value>()
+                    .err()
+                    .unwrap_or_else(|| LinkError::Unreadable("not a tool's answer".to_owned()))
+                    .into(),
+            )),
+        }
+    }
+}
+
+/// An agent whose writes a person must review cannot use a write tool of a process plugin yet:
+/// the contract's review calls come later.
+fn may_write(tool: &ProxyTool, cx: &Ctx) -> Result<(), ToolError> {
+    let scope = tool
+        .scopes
+        .iter()
+        .find(|s| s.ends_with(":write"))
+        .and_then(|s| s.parse::<Scope>().ok());
+    let direct = match scope {
+        Some(scope) => matches!(
+            agent_write_policy(cx.principal(), scope),
+            WriteDecision::Apply
+        ),
+        None => cx.principal().agent.is_none(),
+    };
+    if direct {
+        return Ok(());
+    }
+    Err(ToolError::new(
+        ErrorCode::Forbidden,
+        "changes by this agent need a review, and this plugin does not support reviews yet",
+    )
+    .with_hint("ask a person to make the change, or to allow direct writes for the plugin"))
+}
+
+/// The privacy handler of a plugin that is its own program. It also works while the plugin is off
+/// or removed: then its program starts for this one piece of work.
+#[derive(Debug)]
+pub struct ProcessPrivacy {
+    programs: Programs,
+    plugin: String,
+    module: &'static str,
+}
+
+impl ProcessPrivacy {
+    /// What the installed plugin holds about people, for the privacy register. `None` for a
+    /// plugin that says it holds nothing.
+    #[must_use]
+    pub fn entry(programs: &Programs, offer: &Offer) -> Option<PrivacyEntry> {
+        let held = offer.describe.privacy.as_ref()?;
+        let module = lasting(&offer.manifest.namespace());
+        let category = |name: &str| Category::ALL.into_iter().find(|c| c.as_str() == name);
+        let mut entry = PrivacyEntry::new(module).handler(Arc::new(Self {
+            programs: programs.clone(),
+            plugin: offer.id.clone(),
+            module,
+        }));
+        for used in &held.categories {
+            let basis = [
+                LegalBasis::Contract,
+                LegalBasis::LegitimateInterest,
+                LegalBasis::LegalObligation,
+                LegalBasis::Consent,
+            ]
+            .into_iter()
+            .find(|b| b.as_str() == used.legal_basis);
+            let (Some(category), Some(basis)) = (category(&used.category), basis) else {
+                tracing::error!(plugin = offer.id, category = used.category, "unknown data");
+                continue;
+            };
+            let stores: Vec<&'static str> = used.stores.iter().map(|s| lasting(s)).collect();
+            entry = entry.category(CategoryUse::new(
+                category,
+                lasting(&used.purpose),
+                basis,
+                &stores,
+            ));
+        }
+        let not_personal: Vec<&'static str> =
+            held.not_personal.iter().map(|s| lasting(s)).collect();
+        entry = entry.not_personal(&not_personal);
+        for rule in &held.retention {
+            let Some(category) = category(&rule.category) else {
+                tracing::error!(plugin = offer.id, category = rule.category, "unknown data");
+                continue;
+            };
+            let (default, enforcement) = match rule.after {
+                Some(Period::Hours(n)) => (Retention::Hours(n), Enforcement::Sweeper),
+                Some(Period::Days(n)) => (Retention::Days(n), Enforcement::Sweeper),
+                Some(Period::Months(n)) => (Retention::Months(n), Enforcement::Sweeper),
+                Some(Period::Years(n)) => (Retention::Years(n), Enforcement::Sweeper),
+                None => (
+                    Retention::Indefinite,
+                    Enforcement::ModuleJob("the plugin's own"),
+                ),
+            };
+            let mut made = RetentionRule::new(
+                lasting(&rule.rule),
+                category,
+                lasting(&rule.covers),
+                default,
+                enforcement,
+            );
+            if let Some(reason) = &rule.hold_exempt {
+                made = made.hold_exempt(lasting(reason));
+            }
+            entry = entry.rule(made);
+        }
+        Some(entry)
+    }
+
+    async fn ask<T: DeserializeOwned>(
+        &self,
+        cx: &PrivacyCtx,
+        operation: Operation,
+    ) -> Result<T, PrivacyError> {
+        if !cx.ctx.principal().is_system() {
+            return Err(PrivacyError::Forbidden);
+        }
+        let care = self
+            .programs
+            .care(&self.plugin)
+            .await
+            .map_err(PrivacyError::Unavailable)?;
+        let sealed = self.programs.seal(&care.live, &Caller::of(&cx.ctx));
+        let path = format!("{PLUGIN}/{}", operation.path());
+        let input = PrivacyCall {
+            holds: cx.holds.clone(),
+            request: cx.request,
+            operation,
+        };
+        care.live
+            .link
+            .json(
+                Call::post(&path, &input)
+                    .caller(Some(&sealed))
+                    .timeout(PRIVACY),
+            )
+            .await
+            .map_err(|e| match e {
+                LinkError::Refused { status: 403, .. } => PrivacyError::Forbidden,
+                LinkError::Refused {
+                    status: 422,
+                    detail,
+                    ..
+                } => PrivacyError::Invalid(detail),
+                other => PrivacyError::Unavailable(other.to_string()),
+            })
+    }
+}
+
+#[async_trait]
+impl PrivacyHandler for ProcessPrivacy {
+    fn module(&self) -> &'static str {
+        self.module
+    }
+
+    async fn find(
+        &self,
+        cx: &PrivacyCtx,
+        s: &SubjectIdentifiers,
+    ) -> Result<Vec<Finding>, PrivacyError> {
+        self.ask(cx, Operation::Find(s.clone())).await
+    }
+
+    async fn export(
+        &self,
+        cx: &PrivacyCtx,
+        s: &SubjectIdentifiers,
+    ) -> Result<ExportBundle, PrivacyError> {
+        self.ask(cx, Operation::Export(s.clone())).await
+    }
+
+    async fn erase(
+        &self,
+        cx: &PrivacyCtx,
+        s: &SubjectIdentifiers,
+        mode: EraseMode,
+    ) -> Result<EraseReport, PrivacyError> {
+        self.ask(cx, Operation::Erase(s.clone(), mode)).await
+    }
+
+    async fn expire(
+        &self,
+        cx: &PrivacyCtx,
+        cutoffs: &Cutoffs,
+    ) -> Result<ExpireReport, PrivacyError> {
+        self.ask(cx, Operation::Expire(cutoffs.clone())).await
+    }
+}
+
+/// The text as a value that lives as long as the server, which the register asks for. Every text
+/// is kept once, so an update that changes nothing adds nothing.
+fn lasting(text: &str) -> &'static str {
+    static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = kept.get(text) {
+        return known;
+    }
+    let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    kept.insert(new);
+    new
+}

@@ -8,11 +8,13 @@ license.workspace = true
 
 [dependencies]
 wrapt-plugins-api = { path = "../api" }
+wrapt-config = { path = "../../../platform/config" }
 wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
 wrapt-db = { path = "../../../platform/db" }
 wrapt-authz = { path = "../../../platform/authz" }
 wrapt-events = { path = "../../../platform/events" }
 wrapt-http = { path = "../../../platform/http" }
+wrapt-plugin-link = { path = "../../../platform/plugin-link" }
 wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk" }
 wrapt-egress-api = { path = "../../egress/api" }
 wrapt-mcp-api = { path = "../../mcp/api" }
@@ -36,7 +38,8 @@ serde_json.workspace = true
 sqlx.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process"] }
+tokio-util = { workspace = true, features = ["rt"] }
 uuid.workspace = true
 tracing.workspace = true
 utoipa.workspace = true
