@@ -85,9 +85,11 @@ export function ReviewScreen({
           <Row icon="agents" label="Agents work">
             On computers you add after setup
           </Row>
-          <Row icon="puzzle" label="Includes" onChange={change('plugins')}>
-            {pluginCountText(plan.plugins) || 'No plugins yet'}
-          </Row>
+          {flow.includes('plugins') ? (
+            <Row icon="puzzle" label="Includes" onChange={change('plugins')}>
+              {pluginCountText(plan.plugins) || 'No plugins yet'}
+            </Row>
+          ) : null}
           <Row icon="link" label="AI accounts" onChange={change('ai')}>
             {ai.join(' · ')}
           </Row>

@@ -1,6 +1,8 @@
 import type { AdminGrant, DataClass } from '@wrapt/api-client/platform';
 import { unwrap } from '@wrapt/api-client/query';
 import type { PlatformApi } from '@/data/api';
+import { FIRST_PARTY_PLUGINS } from '@/shell/plugins/first-party.gen';
+import { usePluginCheck } from '@/shell/plugins/use-plugin-enabled';
 
 /**
  * The built-in data classes in the server's order, with the words Admin > Grants shows (mockup
@@ -35,6 +37,23 @@ export const GRANT_CLASSES: readonly { id: DataClass; label: string; description
 ];
 
 export type GrantClass = (typeof GRANT_CLASSES)[number];
+
+/**
+ * The classes the screen shows. A build without plugins leaves out a class of data that only
+ * missing plugins keep, unless somebody still holds a grant of it.
+ */
+export function useGrantClasses(grants: readonly AdminGrant[]): readonly GrantClass[] {
+  const isOn = usePluginCheck();
+  if (!__WRAPT_CORE__) return GRANT_CLASSES;
+  return GRANT_CLASSES.filter(({ id }) => {
+    const owners = FIRST_PARTY_PLUGINS.filter((plugin) => plugin.dataClasses.includes(id));
+    return (
+      owners.length === 0 ||
+      owners.some((plugin) => isOn(plugin.id)) ||
+      grants.some((grant) => grant.data_class === id)
+    );
+  });
+}
 
 /** The active grant of one person and class, if any. */
 export function findGrant(

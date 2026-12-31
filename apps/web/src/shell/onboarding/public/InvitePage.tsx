@@ -244,7 +244,9 @@ function InviteChoice({ api, location, token, preview, onRefusal }: InviteChoice
     }
   };
 
-  let lead = "Wrapt keeps the company's work, meetings, customers and agents in one place.";
+  let lead = __WRAPT_CORE__
+    ? "Wrapt keeps the company's work with agents in one place."
+    : "Wrapt keeps the company's work, meetings, customers and agents in one place.";
   if (methods !== undefined) {
     if (hasPassword && providers.length > 0) lead = 'Choose how you join.';
     else if (hasPassword) lead = 'Choose a password to join.';

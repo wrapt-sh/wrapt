@@ -15,6 +15,8 @@
 #   WRAPT_E2E_PW_ARGS              extra Playwright arguments, for example a spec file (local runs)
 #   WRAPT_TEST_CLICKHOUSE_URL, _USER, _PASSWORD   a ClickHouse for the analytics journeys
 #                                    (dev/e2e-analytics.sh); without it they are left out
+#   WRAPT_E2E_CORE=1               the web app and the server have no plugins (WRAPT_SERVER_BIN names such a
+#                                    server): the journeys of the core run
 #   WRAPT_E2E_CLI=1                also run the keychain CLI journey (CI; it writes to the OS keychain)
 #   WRAPT_E2E_CHECK_PROXY_LOG=0    skip the check of the Vite log for proxy errors (on by default). Any HTTP proxy
 #                                    error fails; a WebSocket reset fails unless the proxy recorder
@@ -61,15 +63,9 @@ done
 
 # --- binaries ---------------------------------------------------------------------------------
 
-SERVER_BIN="${WRAPT_SERVER_BIN:-}"
-CLI_BIN="${WRAPT_CLI_BIN:-}"
-if [ -z "$SERVER_BIN" ] || [ -z "$CLI_BIN" ]; then
-  echo "== building wrapt-server and wrapt-cli"
-  cargo build --locked -p wrapt-server -p wrapt-cli
-  target="${CARGO_TARGET_DIR:-$root/target}"
-  [ -n "$SERVER_BIN" ] || SERVER_BIN="$target/debug/wrapt-server"
-  [ -n "$CLI_BIN" ] || CLI_BIN="$target/debug/wrapt"
-fi
+# shellcheck source=lib/e2e-binaries.sh
+. "$root/dev/lib/e2e-binaries.sh"
+e2e_binaries
 [ -x "$SERVER_BIN" ] || fail "server binary not executable: $SERVER_BIN"
 [ -x "$CLI_BIN" ] || fail "CLI binary not executable: $CLI_BIN"
 
@@ -83,7 +79,7 @@ fi
 # The setups of Web and Product analytics need a server with ClickHouse and the collector, and the
 # journeys below one without, so they have a server of their own too. Without the address of a
 # ClickHouse they are left out, except under CI. WRAPT_E2E_SKIP_ANALYTICS=1 skips them.
-if [ "${WRAPT_E2E_SKIP_ANALYTICS:-}" != "1" ]; then
+if [ "${WRAPT_E2E_SKIP_ANALYTICS:-}" != "1" ] && [ "${WRAPT_E2E_CORE:-}" != "1" ]; then
   echo "== analytics journeys (own server, database and Vite)"
   WRAPT_SERVER_BIN="$SERVER_BIN" "$root/dev/e2e-analytics.sh" || fail "the analytics journeys failed"
 fi
@@ -169,6 +165,10 @@ WRAPT__AI__ANTHROPIC__API_KEY="$(printf 'fictional-e2e-ai-key' | base64)" \
 server_pid=$!
 pids+=("$server_pid")
 
+if [ "${WRAPT_E2E_CORE:-}" = "1" ]; then
+  export WRAPT_WEB_CORE=1
+  pnpm --filter web routes:gen:core
+fi
 rm -f "$logs/vite-proxy-ws.jsonl"
 WRAPT_WEB_PORT="$WEB" WRAPT_API_URL="http://localhost:$API" \
   WRAPT_E2E_PROXY_RECORD="$logs/vite-proxy-ws.jsonl" \
@@ -253,6 +253,12 @@ cli_checks() {
   if [ "$rc" -ne 0 ]; then
     echo "FAIL: wrapt tools list exited $rc: $(head -c 400 "$err")" >&2
     return 1
+  fi
+  if [ "${WRAPT_E2E_CORE:-}" = "1" ]; then
+    jq -e '([.tools[].name | sub("_.*"; "")] | unique) == ["comments", "inbox", "internet", "links", "loops", "plugins", "review", "search", "threads", "wrapt"]' "$out" >/dev/null \
+      || { echo "FAIL: the tools of a Wrapt without plugins are not the tools of the core: $(jq -c '[.tools[].name]' "$out" 2>/dev/null)" >&2; return 1; }
+    echo "ok: wrapt tools list names only tools of the core"
+    return 0
   fi
   jq -e '([.tools[].name] | sort) == ["ab_get_experiment", "ab_get_flags", "ab_get_results", "ab_plan_sample", "ab_propose_change", "ab_propose_experiment", "ab_search_experiments", "ab_submit_review", "boards_add_items", "boards_arrange_items", "boards_create_board", "boards_find", "boards_fit_frame", "boards_get", "boards_list", "boards_place_item", "boards_read_items", "boards_revert_edit", "boards_update_items", "campaigns_add_task", "campaigns_create", "campaigns_create_link", "campaigns_get", "campaigns_import_attendees", "campaigns_launch", "campaigns_leads", "campaigns_link_lead", "campaigns_list", "campaigns_log_feedback", "campaigns_partners", "campaigns_performance", "campaigns_propose_access", "campaigns_record_readout", "campaigns_record_spend", "campaigns_spend", "campaigns_stop", "campaigns_unlink_lead", "campaigns_update", "campaigns_upsert_partner", "comments_create", "comments_list", "crm_acknowledge_signal", "crm_add_contact", "crm_get_company", "crm_propose_field", "crm_propose_merge", "crm_search", "crm_set_next_action", "crm_timeline", "crm_update_stage", "crm_upsert_company", "inbox_list", "inbox_notify", "inbox_resolve", "internet_fetch", "internet_search", "links_list", "loops_create", "loops_get", "loops_get_run", "loops_list", "loops_list_runs", "loops_report_run", "loops_run", "loops_update", "meetings_add_draft", "meetings_get", "meetings_get_transcript", "meetings_list", "meetings_list_action_items", "meetings_list_decisions", "meetings_search", "meetings_set_recording", "meetings_share", "notes_attach", "notes_create", "notes_edit", "notes_get", "notes_list", "notes_revert_edit", "notes_search", "outreach_draft", "outreach_drafts", "plugins_list", "product_account_usage", "product_create_annotation", "product_describe", "product_funnel", "product_impact", "product_propose_event", "product_query", "product_query_metric", "product_retention", "product_user_activity", "revenue_get_cashflow", "revenue_get_cohorts", "revenue_get_customer", "revenue_get_summary", "revenue_list_movements", "revenue_propose_change", "revenue_search_customers", "review_feedback", "review_get", "review_propose", "search_query", "tasks_branch_name", "tasks_create", "tasks_edit_description", "tasks_get", "tasks_link", "tasks_search", "tasks_update", "threads_add_context", "threads_get", "threads_get_context", "threads_link_pr", "threads_post_message", "threads_request_approval", "threads_search", "web_attribution", "web_company_visits", "web_define_event", "web_define_goal", "web_describe", "web_funnel", "web_query", "web_realtime", "web_visitor_journey", "wrapt_get", "wrapt_whoami"]' "$out" >/dev/null \
     || { echo "FAIL: tools list is not exactly the core tools, internet_fetch and internet_search (AI is configured), the eight Loops tools, the ten CRM tools, the eight A/B Tests tools, the nine Meetings tools (six reads and three writes), the 22 MCP2 Tasks, Notes, Comments, Inbox and Review tools, the seven Threads tools, the ten Product tools (eight reads and two writes), the eight Web tools, the seven Revenue tools the eleven Boards tools and the twenty Campaigns tools (CM5b adds the five partner tools) and the two Outreach tools (ML1b) and the plugins_list tool (PL1b): $(jq -c '[.tools[].name]' "$out" 2>/dev/null)" >&2; return 1; }

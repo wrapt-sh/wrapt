@@ -42,7 +42,7 @@ export function ProposalRecords({ proposal: p }: { proposal: Proposal }) {
           ) : (
             <p className="whitespace-pre-wrap break-words">{p.error.message}</p>
           )}
-          {p.error.code === OUTCOME_UNKNOWN && (
+          {!__WRAPT_CORE__ && p.error.code === OUTCOME_UNKNOWN && (
             <p className="font-medium text-fg">{MAIL_COPY.unknownOutcome}</p>
           )}
         </section>

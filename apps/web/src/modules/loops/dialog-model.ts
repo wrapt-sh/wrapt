@@ -37,17 +37,20 @@ export function eventTypesOf(state: DialogState): string[] {
 }
 
 /** What a custom loop may write in v0 (the output policy then governs each write). */
-export const WRITE_TOOLS: readonly { id: string; label: string }[] = [
-  { id: 'notes.create', label: 'Notes' },
-  { id: 'tasks.create', label: 'Tasks' },
+export const WRITE_TOOLS: readonly { id: string; label: string; plugin: 'notes' | 'tasks' }[] = [
+  { id: 'notes.create', label: 'Notes', plugin: 'notes' },
+  { id: 'tasks.create', label: 'Tasks', plugin: 'tasks' },
 ];
 
 /**
- * The write options the dialog offers: with Tasks off (PL7) `tasks.create` is not offered. A loop
- * that already has it keeps it in the dialog's list (the extras of `state.writes`).
+ * The write options the dialog offers: those of a plugin that is off are left out (PL7). A loop that
+ * already has one keeps it in the dialog's list (the extras of `state.writes`).
  */
-export function writeTools(tasksEnabled: boolean): readonly { id: string; label: string }[] {
-  return tasksEnabled ? WRITE_TOOLS : WRITE_TOOLS.filter((t) => t.id !== 'tasks.create');
+export function writeTools(on: {
+  notes: boolean;
+  tasks: boolean;
+}): readonly { id: string; label: string }[] {
+  return WRITE_TOOLS.filter((tool) => on[tool.plugin]);
 }
 
 export const POLICIES: readonly { id: OutputPolicy; label: string }[] = [

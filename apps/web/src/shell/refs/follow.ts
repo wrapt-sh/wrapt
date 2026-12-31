@@ -89,7 +89,7 @@ export async function followRef({
   let shortcut = undefined as RefOutcome | undefined;
   const route = (at: RefLocationInput) => {
     const first = resolveRefRoute(at, shell.registry, viewer);
-    const contact = isContactRef(at.splat);
+    const contact = !__WRAPT_CORE__ && isContactRef(at.splat);
     if ((!projectsOn && !contact) || first.kind !== 'redirect') return first;
     const parsed = parseRef(at.splat);
     if (!parsed.ok) return first;
@@ -143,7 +143,9 @@ export async function followRef({
 
     if (readable) {
       const inPanel =
-        isContactRef(ref) && contactHome(resolved, crmVisible(shell.registry, viewer)) === 'panel';
+        !__WRAPT_CORE__ &&
+        isContactRef(ref) &&
+        contactHome(resolved, crmVisible(shell.registry, viewer)) === 'panel';
       const url = safeAppUrl(inPanel ? `/?peek=${ref}` : resolved.url, origin);
       if (url) {
         const search: Record<string, string | number> = Object.fromEntries(url.searchParams);

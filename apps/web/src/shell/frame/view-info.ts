@@ -2,7 +2,9 @@ import { useMatches, useRouterState } from '@tanstack/react-router';
 import { useNavModel } from '@/shell/nav/use-nav';
 import type { NavTab } from '@/shell/nav/model';
 import { useInboxCounts } from './use-inbox-counts';
+import { missingPluginAt } from '@/shell/plugins/missing';
 import { INBOX_TABS } from '@/shell/routes/search-params';
+import { useShellServices } from '@/shell/services';
 
 export interface ViewInfo {
   title: string;
@@ -23,6 +25,7 @@ const FALLBACK_TITLE = 'Not found';
 export function useViewInfo(): ViewInfo {
   const counts = useInboxCounts();
   const nav = useNavModel();
+  const { registry } = useShellServices();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const staticData = useMatches({
     select: (matches) => [...matches].reverse().find((m) => m.staticData.title)?.staticData,
@@ -46,5 +49,12 @@ export function useViewInfo(): ViewInfo {
   if (view) {
     return { title: view.title, icon: view.icon, tabs: view.tabs, activeTab: view.activeTab };
   }
-  return { title: FALLBACK_TITLE, icon: undefined, tabs: [], activeTab: undefined };
+  // An old link to a plugin that is not installed: the page says so, under the plugin's name.
+  const missing = missingPluginAt(pathname, registry);
+  return {
+    title: missing?.name ?? FALLBACK_TITLE,
+    icon: undefined,
+    tabs: [],
+    activeTab: undefined,
+  };
 }

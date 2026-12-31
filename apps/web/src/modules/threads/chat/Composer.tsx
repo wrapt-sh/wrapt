@@ -9,7 +9,8 @@ import {
   DictationGhost,
   useCurrentUser,
   useDictation,
-  usePluginEnabled,
+  useThings,
+  anyOf,
   useRefPicker,
   useShortcut,
 } from '@/shell/sdk';
@@ -136,7 +137,7 @@ export function Composer({
 }) {
   const viewer = useCurrentUser();
   const queryClient = useQueryClient();
-  const meetings = usePluginEnabled('meetings');
+  const things = anyOf(useThings(['tasks', 'notes', 'meetings', 'directory']));
   const { key } = thread;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -443,7 +444,7 @@ export function Composer({
             rows={1}
             {...refs.aria}
             aria-label={`Message ${name}`}
-            placeholder={`Ask for a follow-up. [[ to mention a task, note, ${meetings ? 'meeting ' : ''}or company`}
+            placeholder={`Ask for a follow-up. [[ to mention ${things}`}
             value={text}
             disabled={disabled}
             aria-describedby={notReady ? readyHint : undefined}

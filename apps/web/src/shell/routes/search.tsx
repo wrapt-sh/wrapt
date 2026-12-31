@@ -1,5 +1,6 @@
 import { getRouteApi, stripSearchParams } from '@tanstack/react-router';
 import { z } from 'zod';
+import { listed, useThings } from '@/shell/plugins/things';
 import { PlaceholderPage } from './placeholder';
 
 export const SEARCH_KINDS = [
@@ -33,10 +34,13 @@ const searchApi = getRouteApi('/search');
 
 function SearchPage() {
   const { q, kind } = searchApi.useSearch();
+  const things = useThings(['meetings', 'notes']).map((thing) => thing.many);
   return (
     <PlaceholderPage>
       <p>
-        {q ? `Results for “${q}”` : 'Type in the search box to find work, meetings and notes.'}
+        {q
+          ? `Results for “${q}”`
+          : `Type in the search box to find ${listed(['work', ...things], 'and')}.`}
         {kind === 'all' ? '' : ` in ${kind}`}
       </p>
       <p>The full results page arrives with the search service.</p>

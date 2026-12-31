@@ -207,7 +207,7 @@ describe('Home: Needs you (SHL-FR-144)', () => {
 
   it.each([
     ['reply', '/tasks/T-205', 'comments'],
-    ['review', '/inbox/review', ''],
+    ['review', '/tasks/T-205', ''],
   ] as const)('N2 opens the target of the %s action', async (primary_action, pathname, hash) => {
     seed({ title: 'Follow up', subject_ref: 'T-205', primary_action });
     const { router } = await openHome();

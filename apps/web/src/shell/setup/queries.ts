@@ -20,10 +20,19 @@ export const setupStepsQuery = (api: PlatformApi) => ({
   ...auxQueryOptions<SetupStepList>({
     module: 'shell',
     name: 'setup-steps',
-    fetch: (signal) => fetchSetupSteps(api, signal),
+    fetch: async (signal) => withoutPluginStep(await fetchSetupSteps(api, signal)),
   }),
   staleTime: 0,
 });
+
+/** Choosing plugins is no step of a build without plugins: setup does not ask for them there. */
+function withoutPluginStep(answer: Awaited<ReturnType<typeof fetchSetupSteps>>): typeof answer {
+  if (!__WRAPT_CORE__ || answer.data === undefined) return answer;
+  return {
+    ...answer,
+    data: { ...answer.data, items: answer.data.items.filter((step) => step.id !== 'plugins') },
+  };
+}
 
 export const setupInstanceQuery = (api: PlatformApi) => ({
   ...auxQueryOptions<InstanceView>({

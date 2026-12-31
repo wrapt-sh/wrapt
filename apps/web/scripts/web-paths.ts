@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
  * and tsconfig.app.json all resolve the same two places.
  */
 
+/** Where `route-gen --core` writes the files of a Wrapt without plugins (git-ignored). */
+export const CORE_DIR = '.core';
+
 /** `<repo>/plugins.lock` for the web app at `root` (`<repo>/apps/web`). */
 export const defaultLockFile = (root: string): string => resolve(root, '../../plugins.lock');
 
