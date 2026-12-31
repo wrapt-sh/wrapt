@@ -1,0 +1,29 @@
+name: thread-image
+on:
+  workflow_dispatch:
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo plan
+  image:
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Build, and push by digest
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/thread/Dockerfile
+          target: image
+          outputs: ${{ needs.plan.outputs.publish == 'true' && 'type=image,name=x,push-by-digest=true,name-canonical=true,push=true' || 'type=docker,name=y' }}
+  sources:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo sources
+  tag:
+    needs: [plan, image, sources]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo tag

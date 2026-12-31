@@ -141,14 +141,29 @@ All are unset or false by default. Publication needs a tag `v<version>`: the `re
 
 **The version in `Cargo.toml`** does not have to match. `wrapt` and the server report the version of the release, and a plugin's range is compared with it. Only a build without a version, from source, uses the one in `Cargo.toml`.
 
-The thread image is not part of a release yet. Its base may be published: it contains nothing proprietary, no browser, and no copyleft code other than packages of Ubuntu, whose source can be collected (`images/thread/README.md`).
+The thread image is not part of a release. It has its own workflow, see below.
+
+## The thread image
+
+`.github/workflows/thread-image.yml` publishes the image that threads run in, as `ghcr.io/wrapt-sh/wrapt-thread:<day>.<number of the run>`. It is started by hand, because the image changes less often than Wrapt. **Publishing is off:** without the repository variable `RELEASE_THREAD_IMAGE_ENABLED` = `true`, and on any branch but `main`, a run does the same work and pushes nothing. Coding agents never turn it on.
+
+What is published is the plain base: nothing proprietary, no browser, and no copyleft code but packages of Ubuntu (`images/thread/README.md`). The computer that runs the threads adds Claude Code, OpenCode, Bun and `cargo-binstall` itself, from their makers.
+
+The run builds the image for both processors and pushes each without a tag. On exactly these images it runs the contract tests, with and without the added agents, checks that every licence was reviewed and that no part of a plugin is inside, lists the contents (SBOM), and stops at a critical vulnerability that has a fix. Then it collects the source of the copyleft packages and pushes it as `<version>-source`. The version tag comes last.
+
+1. Run it once with publishing off: `gh workflow run thread-image.yml`. Every job but `tag` is green, `tag` is skipped.
+2. Set `RELEASE_THREAD_IMAGE_ENABLED` = `true` (Settings, Secrets and variables, Actions, Variables), and run it on `main`.
+3. After the first time: the package `wrapt-thread` starts **private**. Make it public, as in step 6 of the checklist.
+4. The summary of the run has the line for `config/default.toml`. It goes into a pull request of its own, and the next release uses the image.
+
+When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times.
 
 ## Checking the pipeline without publishing
 
 - `release-dry-run.yml` runs on pull requests that touch the release files. It builds `wrapt` for the runner, runs `cargo xtask dist` and `cargo xtask dist-check`, and lints the workflows. It uploads nothing.
 - It also runs the installers' offline tests, renders the cask from fixture checksums and bundles the shell as a `.deb` and an NSIS installer.
 - `dev/release-rehearsal.sh` installs and upgrades a server the way a stranger does, on a machine that knows only a local copy of the release (see its header).
-- `dev/image-check.sh wrapt <image>` looks for parts of plugins in an image; `PULL=0` takes one you built.
+- `dev/image-check.sh wrapt <image>` looks for parts of plugins in an image (also `wrapt-web` and `wrapt-thread`); `PULL=0` takes one you built.
 - Locally: `cargo xtask dist wrapt --bin-path target/release/wrapt --target <triple> --version 0.0.0-test --out /tmp/release-out`, then `cargo xtask dist-check /tmp/release-out/wrapt-0.0.0-test-<triple>.tar.gz --kind wrapt`.
 
 The `selfhost-boot` workflow (OS3d-2) builds the server image and the web image (targets `harness` and `harness-web`) from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. Its job `upgrade` installs the newest published release and upgrades it to the pull request's build (`dev/upgrade-check.sh`). It runs for a change of a migration, of the server or of packaging. The image `wrapt-dbt` of the Revenue plugin is built and tested by `revenue-dbt.yml`.

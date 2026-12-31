@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Lists what is inside an image of a release and fails when a part of a plugin is in it (ADR-0135):
+# Lists what is inside an image we publish and fails when a part of a plugin is in it (ADR-0135):
 # the files of a container that is never started go to `cargo xtask image-check`.
-# Usage: dev/image-check.sh <wrapt|wrapt-web> <image reference>...
+# Usage: dev/image-check.sh <wrapt|wrapt-web|wrapt-thread> <image reference>...
 # Each reference is checked for every processor it has; an image that is only on this computer has
 # one. PULL=0 does not ask a registry.
 set -euo pipefail
 
-name="${1:?usage: dev/image-check.sh <wrapt|wrapt-web> <image reference>...}"
+name="${1:?usage: dev/image-check.sh <wrapt|wrapt-web|wrapt-thread> <image reference>...}"
 shift
-[ "$#" -gt 0 ] || { echo "usage: dev/image-check.sh <wrapt|wrapt-web> <image reference>..." >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "usage: dev/image-check.sh <wrapt|wrapt-web|wrapt-thread> <image reference>..." >&2; exit 2; }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"

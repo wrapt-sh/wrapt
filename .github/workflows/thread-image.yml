@@ -1,0 +1,244 @@
+name: thread-image
+
+# Publishes the thread image (ADR-0051): the plain base, which has nothing in it that we may not pass on
+# (images/thread/README.md). Started by hand. It publishes only on main and only with the repository
+# variable RELEASE_THREAD_IMAGE_ENABLED set to `true`. Without it a run does the same and pushes nothing.
+#   plan     the version: the day and the number of the run
+#   image    for each processor: builds the image and pushes it by digest, without a tag. On exactly that
+#            image: the cases of the base, the whole suite with the layers that people add on their own
+#            computer (add-layers.sh), the licences, the search for parts of plugins, and the scan
+#   sources  the source of the copyleft Ubuntu packages, as the image <version>-source
+#   tag      gives both digests the version. Last, so that nothing with a version lacks its source
+# `image-sources.mjs check-config` checks this order.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thread-image
+  cancel-in-progress: false
+
+env:
+  PUBLISH: ${{ vars.RELEASE_THREAD_IMAGE_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+      image: ${{ steps.plan.outputs.image }}
+    steps:
+      - name: The version, and whether this run publishes
+        id: plan
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          version="$(date -u +%Y.%m.%d).$GITHUB_RUN_NUMBER"
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/wrapt-thread"
+          {
+            echo "publish=$PUBLISH"
+            echo "version=$version"
+            echo "image=$image"
+          } | tee -a "$GITHUB_OUTPUT"
+          if [ "$PUBLISH" = true ]; then
+            echo "Publishes $image:$version." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Publishes nothing: that needs the branch main and the variable RELEASE_THREAD_IMAGE_ENABLED = true." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  image:
+    name: image (${{ matrix.arch }})
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    # As images-thread.yml: the packages come from snapshot.ubuntu.com, which is slow at times.
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: amd64, runner: ubuntu-24.04 }
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free runner disk (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Build, and push by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/thread/Dockerfile
+          target: image
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            IMAGE_VERSION=wrapt-${{ needs.plan.outputs.version }}
+            CHANNEL=stable
+            COMMIT=${{ github.sha }}
+          outputs: ${{ needs.plan.outputs.publish == 'true' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', needs.plan.outputs.image) || 'type=docker,name=wrapt-thread:base' }}
+      # Everything below runs on what was pushed, not on another build of it.
+      - name: Take the pushed image
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull -q "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" wrapt-thread:base
+          mkdir -p out/digests
+          touch "out/digests/${DIGEST#sha256:}"
+          # The digest names a list: the image, and a note on how it was built.
+          inner="$(docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" | jq -r '[.manifests[]? | select(.platform.os != "unknown")][0].digest // empty')"
+          size="$(docker buildx imagetools inspect --raw "$IMAGE@${inner:-$DIGEST}" | jq '[.layers[].size] | add')"
+          echo "Download ($ARCH): $((size / 1000000)) MB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Free the builder's disk
+        run: |
+          docker buildx prune -af >/dev/null
+          df -h /
+      - name: Contract tests of the base
+        run: >-
+          WRAPT_EXPECT_LAYERS=none WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:base
+          --only u-47-agent-fragment,u-48-browsers,u-52-notices,u-57-add-layers
+      # What people run: the agents are added on their computer, the way the runner's installer does it.
+      - name: Contract tests with the layers that people add
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint cat wrapt-thread:base /usr/local/lib/wrapt/add-layers.sh > "$RUNNER_TEMP/add-layers.sh"
+          bash "$RUNNER_TEMP/add-layers.sh" --from wrapt-thread:base --tag wrapt-thread:stable
+          WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:stable
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Every licence in the image was reviewed
+        run: |
+          set -euo pipefail
+          mkdir -p "out/$ARCH"
+          docker run --rm --network none --entrypoint cat wrapt-thread:base /usr/share/doc/wrapt/image-inventory.tsv > "out/$ARCH/inventory.tsv"
+          docker run --rm --network none --entrypoint tar wrapt-thread:base -C /etc/apt -cf - sources.list.d/ubuntu.sources apt.conf.d/90-wrapt > "out/$ARCH/apt.tar"
+          node dev/licences/image-sources.mjs check-inventory --image wrapt-thread --inventory "out/$ARCH/inventory.tsv"
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: No part of a plugin is in the image
+        run: PULL=0 dev/image-check.sh wrapt-thread wrapt-thread:base
+      - name: SBOM and vulnerability gate (Syft, Grype)
+        uses: ./.github/actions/thread-image-scan
+        with:
+          image: wrapt-thread:base
+          arch: ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thread-image-${{ matrix.arch }}
+          path: out
+          retention-days: 1
+          if-no-files-found: error
+
+  # The corresponding source of the copyleft packages (ADR-0114), once for both processors: unmodified Ubuntu
+  # packages, from the same snapshot that the image was built from.
+  sources:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: thread-image-*
+          merge-multiple: true
+          path: work
+      - name: Collect the source of both processors' packages
+        run: images/thread/collect-sources.sh work
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Make the source image
+        run: |
+          set -euo pipefail
+          output=(--output type=cacheonly)
+          if [ "$PUBLISH" = true ]; then output=(--push); fi
+          printf 'FROM scratch\nCOPY . /\n' | docker buildx build --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.title=Source of the packages in wrapt-thread $VERSION" \
+            --tag "$IMAGE:$VERSION-source" "${output[@]}" -f - work/sources
+
+  tag:
+    if: needs.plan.outputs.publish == 'true'
+    needs: [plan, image, sources]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: thread-image-*
+          merge-multiple: true
+          path: work
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: Give the image its version
+        run: |
+          set -euo pipefail
+          # A version is never filled a second time: computers that have it would keep the old image.
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:$VERSION exists already"
+            exit 1
+          fi
+          refs=()
+          for d in work/digests/*; do refs+=("$IMAGE@sha256:$(basename "$d")"); done
+          [ "${#refs[@]}" = 2 ] || { echo "::error::expected two processors, got ${#refs[@]}"; exit 1; }
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "${refs[@]}"
+          digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE:$VERSION")"
+          {
+            echo "Published. The line for \`config/default.toml\`:"
+            echo '```'
+            echo "thread_image = \"$IMAGE:$VERSION@$digest\""
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
