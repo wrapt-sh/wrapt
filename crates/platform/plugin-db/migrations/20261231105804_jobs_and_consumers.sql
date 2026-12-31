@@ -482,6 +482,18 @@ BEGIN
 END
 $$;
 
+-- The job kinds of all installed plugins: the server's scheduler fires their schedules too.
+CREATE FUNCTION wrapt_foundation_v1.plugin_job_kinds(p_owner text) RETURNS text[]
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    IF NOT wrapt_foundation_v1._trusted(wrapt_foundation_v1._enter(p_owner)) THEN
+        PERFORM wrapt_foundation_v1._refuse('list the jobs of all plugins');
+    END IF;
+    RETURN (SELECT COALESCE(array_agg(r.value ORDER BY r.value), '{}')
+        FROM wrapt_foundation_v1.plugin_right r WHERE r.kind = 'job');
+END
+$$;
+
 -- ---- leader locks ----------------------------------------------------------------------------
 
 -- `events.consumer.<name>` is the lock of a consumer: the name of the consumer decides.
@@ -574,10 +586,10 @@ BEGIN
     PERFORM wrapt_foundation_v1._own_kinds(wrapt_foundation_v1._enter(p_owner), ARRAY[p_run->>'kind']);
     INSERT INTO jobs.workflow_run (id, kind, version, subject_ref, state, step, seq, data, deadline,
         current_job_id, actor, correlation_id, started_at, updated_at, compensate)
-    SELECT d.id, d.kind, d.version, d.subject_ref, 'running', d.step, 1, d.data, d.deadline, d.job_id,
+    SELECT d.id, d.kind, d.version, d.subject_ref, 'running', d.step, 1, p_run->'data', d.deadline, d.job_id,
         d.actor, d.correlation_id, p_now, p_now, NULLIF(d.compensate, 'null')
     FROM jsonb_to_record(p_run) AS d(id uuid, kind text, version bigint, subject_ref text, step text,
-        data jsonb, deadline timestamptz, job_id uuid, actor jsonb, correlation_id uuid, compensate jsonb);
+        deadline timestamptz, job_id uuid, actor jsonb, correlation_id uuid, compensate jsonb);
 END
 $$;
 
@@ -667,7 +679,7 @@ $$;
 
 -- Queues a job of a run: {"id", "kind", "queue", "priority", "max_attempts", "run_id", "step",
 -- "args", "actor", "correlation_id"}. `args` names the run in "run_id", and so does the field, which
--- signals and deadlines leave out. `kind` is a kind of the plugin or one of the two of the server.
+-- a signal leaves out. `kind` is a kind of the plugin or one of the two of the server.
 CREATE FUNCTION wrapt_foundation_v1.workflow_job_add(
     p_owner text, p_job jsonb, p_run_at timestamptz, p_now timestamptz
 ) RETURNS void
@@ -728,6 +740,9 @@ BEGIN
     INSERT INTO jobs.workflow_signal (id, run_id, name, payload, actor, received_at)
     VALUES (p_id, p_run, p_name, p_payload, p_actor, p_now);
     RETURN true;
+EXCEPTION WHEN foreign_key_violation THEN
+    -- The run was purged in this moment. The caller's transaction goes on.
+    RETURN false;
 END
 $$;
 

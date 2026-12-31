@@ -606,7 +606,7 @@ pub struct SyncReport {
     pub schedules_created: Vec<String>,
     /// Schedules whose definition changed (or that were enabled again).
     pub schedules_updated: Vec<String>,
-    /// Static schedules this version does not register, now disabled.
+    /// Static schedules that neither this version nor an installed plugin has, now disabled.
     pub schedules_disabled: Vec<String>,
 }
 
@@ -844,12 +844,14 @@ impl Jobs {
             .iter()
             .map(|s| s.def.name.to_owned())
             .collect();
-        report.schedules_disabled = sqlx::query_scalar!(
+        // The schedules of installed plugins stay: their kinds are not in this binary.
+        report.schedules_disabled = sqlx::query_scalar(
             "UPDATE jobs.schedule SET enabled = false, updated_at = $1 \
-             WHERE source = 'static' AND enabled AND name <> ALL($2) RETURNING name",
-            now,
-            &registered,
+             WHERE source = 'static' AND enabled AND name <> ALL($2) \
+               AND kind <> ALL((SELECT wrapt_api_v1.plugin_job_kinds())::text[]) RETURNING name",
         )
+        .bind(now)
+        .bind(&registered)
         .fetch_all(&mut **tx)
         .await
         .map_err(DbError::from_sqlx)?;

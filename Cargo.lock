@@ -9982,6 +9982,7 @@ dependencies = [
  "wrapt-db",
  "wrapt-fixture-gadgets",
  "wrapt-fixture-widgets",
+ "wrapt-plugin-db",
  "wrapt-testkit",
 ]
 

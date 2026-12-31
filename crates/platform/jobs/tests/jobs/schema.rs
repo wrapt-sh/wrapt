@@ -419,6 +419,10 @@ async fn the_database_functions_take_this_crates_advisory_locks() {
         .await
         .unwrap();
         let lock = format!("pg_advisory_xact_lock({namespace}, hashtext(");
-        assert_eq!(body.matches(&lock).count(), 1, "{function} does not take {lock}");
+        assert_eq!(
+            body.matches(&lock).count(),
+            1,
+            "{function} does not take {lock}"
+        );
     }
 }

@@ -4,7 +4,6 @@ use std::any::TypeId;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::Acquire;
 use wrapt_core::Actor;
 use wrapt_core::id::CorrelationId;
 use wrapt_core::principal::SYSTEM_USER_ID;
@@ -72,33 +71,20 @@ impl Workflows<'_> {
             .ok_or_else(|| JobsError::UnknownKind(SIGNAL_SPEC.kind.into()))?;
         let id = SignalId::new();
         let now = self.jobs.clock.now();
-        // A nested sqlx transaction is a savepoint on the caller's connection. In particular,
-        // a foreign-key violation must not abort the caller's domain transaction (D5).
-        let mut savepoint = (&mut **tx).begin().await?;
-        let inserted = sqlx::query!(
-            "INSERT INTO jobs.workflow_signal (id,run_id,name,payload,actor,received_at) \
-             VALUES ($1,$2,$3,$4,$5,$6)",
-            id.as_uuid(),
-            run_id.as_uuid(),
-            name,
-            payload,
-            actor,
-            now,
-        )
-        .execute(&mut *savepoint)
-        .await;
-        if let Err(error) = inserted {
-            let unknown_run = error
-                .as_database_error()
-                .is_some_and(sqlx::error::DatabaseError::is_foreign_key_violation);
-            savepoint.rollback().await?;
-            return Err(if unknown_run {
-                JobsError::NotFound
-            } else {
-                error.into()
-            });
+        // An unknown run does not abort the caller's domain transaction (D5).
+        let kept: bool =
+            sqlx::query_scalar("SELECT wrapt_api_v1.workflow_signal_add($1, $2, $3, $4, $5, $6)")
+                .bind(id.as_uuid())
+                .bind(run_id.as_uuid())
+                .bind(name)
+                .bind(payload)
+                .bind(actor)
+                .bind(now)
+                .fetch_one(&mut **tx)
+                .await?;
+        if !kept {
+            return Err(JobsError::NotFound);
         }
-        savepoint.commit().await?;
         // Delivery is an engine operation, independent of the signaller's continued validity.
         // It is not the current step, so it keeps no workflow_run_id link (D4-D6).
         insert_job(
@@ -192,26 +178,24 @@ impl Workflows<'_> {
             })
             .transpose()
             .map_err(|_| JobsError::Invalid("workflow compensation cannot be encoded".into()))?;
-        sqlx::query!(
-            "INSERT INTO jobs.workflow_run \
-               (id, kind, version, subject_ref, state, step, seq, data, deadline, current_job_id, \
-                actor, correlation_id, started_at, updated_at, compensate) \
-             VALUES ($1, $2, $3, $4, 'running', $5, 1, $6, $7, $8, $9, $10, $11, $11, $12)",
-            run_id.as_uuid(),
-            entry.kind,
-            i64::from(entry.version),
-            subject_ref,
-            entry.start,
-            data,
-            options.deadline,
-            job_id.as_uuid(),
-            actor,
-            correlation_id.as_uuid(),
-            now,
-            compensate,
-        )
-        .execute(&mut **tx)
-        .await?;
+        let run = json!({
+            "id": run_id,
+            "kind": entry.kind,
+            "version": entry.version,
+            "subject_ref": subject_ref,
+            "step": entry.start,
+            "data": data,
+            "deadline": options.deadline,
+            "job_id": job_id,
+            "actor": actor,
+            "correlation_id": correlation_id,
+            "compensate": compensate,
+        });
+        sqlx::query("SELECT wrapt_api_v1.workflow_start($1, $2)")
+            .bind(run)
+            .bind(now)
+            .execute(&mut **tx)
+            .await?;
         insert_job(
             tx,
             &self.jobs.notifier,
@@ -276,26 +260,24 @@ pub(crate) async fn insert_job(
     job: WorkflowJob<'_>,
     now: Timestamp,
 ) -> Result<(), JobsError> {
-    sqlx::query!(
-        "INSERT INTO jobs.job \
-           (id, queue, kind, args, state, priority, attempt, max_attempts, run_at, \
-            workflow_run_id, step, actor, correlation_id, created_at, updated_at) \
-         VALUES ($1, $2, $3, $4, 'available', $5, 0, $6, $7, $8, $9, $10, $11, $12, $12)",
-        job.id.as_uuid(),
-        job.queue,
-        job.kind,
-        job.args,
-        i16::from(DEFAULT_PRIORITY),
-        i64::from(job.max_attempts),
-        job.run_at,
-        job.run_id.map(|run_id| run_id.as_uuid()),
-        job.step,
-        job.actor,
-        job.correlation_id.as_uuid(),
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+    let row = json!({
+        "id": job.id,
+        "queue": job.queue,
+        "kind": job.kind,
+        "args": job.args,
+        "priority": DEFAULT_PRIORITY,
+        "max_attempts": job.max_attempts,
+        "run_id": job.run_id,
+        "step": job.step,
+        "actor": job.actor,
+        "correlation_id": job.correlation_id,
+    });
+    sqlx::query("SELECT wrapt_api_v1.workflow_job_add($1, $2, $3)")
+        .bind(row)
+        .bind(job.run_at)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
     notifier.notify_after_commit(tx, job.queue);
     Ok(())
 }
