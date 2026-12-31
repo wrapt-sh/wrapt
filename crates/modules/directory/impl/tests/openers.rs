@@ -65,11 +65,18 @@ async fn openers(
     found
 }
 
+/// The sources, the class of the record, what plugins stated with which class, and the openers.
+type Case<'a> = (
+    &'a [&'a str],
+    Option<&'a str>,
+    &'a [(&'a str, Option<&'a str>)],
+    &'a [&'a str],
+);
+
 #[tokio::test]
 async fn each_source_gives_its_modules_and_the_classes_it_stated() {
     let fx = Fx::new().await;
-    type Stated<'a> = &'a [(&'a str, Option<&'a str>)];
-    let cases: [(&[&str], Option<&str>, Stated<'_>, &[&str]); 7] = [
+    let cases: [Case<'_>; 7] = [
         (&["crm"], None, &[], &["crm/crm/"]),
         (
             &["crm"],

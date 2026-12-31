@@ -1186,9 +1186,6 @@ async fn generated(seed: u64, steps: u64) {
         }
         world.sound(&mut seen, &context).await;
     }
-    if std::env::var_os("DIRECTORY_TRACE").is_some() {
-        println!("seed {seed}\n{}", trace.join("\n"));
-    }
 }
 
 /// `DIRECTORY_SEEDS=<n>` runs that many seeds in each of the four tests, `DIRECTORY_SEED=<n>`

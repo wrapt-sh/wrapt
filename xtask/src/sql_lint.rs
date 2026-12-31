@@ -203,7 +203,7 @@ pub const PURGE_FENCE_MIGRATIONS: &[(&str, &str)] = &[
 /// The only migration files that may fill a schema of functions that other plugins call (the `api`
 /// key of `migrators.toml`), with that schema: `CREATE FUNCTION`, the `REVOKE` that takes every
 /// function from `PUBLIC`, and the `DO` block that grants them to the plugins in the database. The
-/// lint cannot see the bodies; the crate's tests compare them with the rules they hold.
+/// lint cannot see the bodies; the crate's tests run them.
 pub const API_MIGRATIONS: &[(&str, &str, &str)] = &[
     (
         "wrapt-directory",
@@ -2102,6 +2102,27 @@ mod tests {
         let ex = exceptions_for_file("wrapt-tasks", named);
         let sql = format!("{HEADER}DO $$ BEGIN END $$;");
         assert!(!lint_migration(&sql, "wrapt-tasks", "tasks", &ex).is_empty());
+    }
+
+    #[test]
+    fn functions_for_other_plugins_are_allowed_only_in_the_named_migrations() {
+        const FUNC: &str =
+            "CREATE FUNCTION directory_api_v1.touch() RETURNS void LANGUAGE sql AS $$ SELECT $$;";
+        let named = "20261231104758_directory_api_writes.sql";
+        let ex = exceptions_for_file("wrapt-directory", named);
+        let lint = |stmt: &str, ex: &[StatementException]| {
+            lint_migration(
+                &format!("{HEADER}{stmt}"),
+                "wrapt-directory",
+                "directory",
+                ex,
+            )
+        };
+        assert_eq!(lint(FUNC, &ex), Vec::<String>::new());
+        let other = exceptions_for_file("wrapt-directory", "20261231104759_other.sql");
+        assert!(!lint(FUNC, &other).is_empty());
+        // The file still changes no table of another plugin.
+        assert!(!lint("ALTER TABLE crm.person ADD COLUMN x int;", &ex).is_empty());
     }
 
     #[test]
