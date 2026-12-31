@@ -8,7 +8,7 @@
 # Where the pinned agents come from:
 #   default       a throwaway node:24-bookworm container downloads them at the pinned versions and checks them with
 #                 the image's own helpers (images/thread/lib/common.sh `fetch`: curl, then sha256sum -c):
-#                   Codex     GitHub release rust-v<tools.codex.version>, codex-<triple>.tar.gz, sha256 = versions.toml
+#                   Codex     GitHub release rust-v<tools.codex.version>, codex-package-<triple>.tar.gz, sha256 = versions.toml
 #                   Claude    the url of layers/anthropic/harness.json for the architecture, sha256 = the same entry
 #                   OpenCode  the same with layers/upstream/harness.json
 #                 and the Claude Agent SDK is `npm ci --ignore-scripts --omit=optional` of layers/anthropic/sdk, whose
@@ -75,8 +75,8 @@ a="$(arch)"
 install -d -m 0755 /w/bin /w/dl
 cx="$(version tools.codex.version)"
 case "$a" in arm64) triple=aarch64-unknown-linux-musl ;; amd64) triple=x86_64-unknown-linux-musl ;; esac
-fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-${triple}.tar.gz" "$(tool_sha256 codex)" /w/dl/codex.tgz
-tar -xzf /w/dl/codex.tgz -C /w/dl && install -m 0755 "/w/dl/codex-${triple}" /w/bin/codex
+fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-package-${triple}.tar.gz" "$(tool_sha256 codex)" /w/dl/codex.tgz
+tar -xzf /w/dl/codex.tgz -C /w/dl bin/codex && install -m 0755 /w/dl/bin/codex /w/bin/codex
 layer_tool() { # layer_tool <layer> <tool id> <file>: download the tool's file for this architecture
   local url sha
   read -r url sha < <(node -e '
