@@ -237,6 +237,9 @@ async fn an_instance_with_a_plugin_that_is_a_program_does_not_move() {
         .await
         .unwrap();
     assert_eq!(copied, None);
+    let (status, body) = rig.post("/api/v1/admin/move:cancel", None).await;
+    assert!(status.is_success(), "{body}");
+    assert_eq!(rig.w.mode().await, "normal", "people work here again");
 }
 
 #[tokio::test]
