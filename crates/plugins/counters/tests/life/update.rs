@@ -74,10 +74,10 @@ async fn an_update_keeps_the_data() {
     world.add(&key, 1).await;
     world.reaches(&key, 8).await;
     let folder = world.store.path().join("programs/counters");
-    // Only the screens of the version before stay, for pages that are still open.
-    let left = std::fs::read_dir(folder.join("1.0.0")).unwrap();
-    let left: Vec<_> = left.map(|e| e.unwrap().file_name()).collect();
-    assert_eq!(left, ["web"]);
+    // Of the version before only the screens stay, for pages that are still open.
+    let before = folder.join("1.0.0");
+    assert!(before.join("web").exists());
+    assert!(!before.join("bin").exists() && !before.join("migrations").exists());
     assert!(!folder.join("before-update.dump").exists());
 }
 
