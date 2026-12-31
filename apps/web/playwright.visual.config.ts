@@ -5,6 +5,8 @@ const baseURL = `http://127.0.0.1:${String(port)}`;
 /** The build without plugins (`visual/serve.ts core`), for `core.visual.ts`. */
 const coreURL = `http://127.0.0.1:${String(port + 1)}`;
 const CORE_SPEC = 'core.visual.ts';
+/** Two builds against each other, without saved pictures: `playwright.plugins.config.ts`. */
+const PLUGIN_SPECS = '**/visual/plugins/**';
 
 /** UI4 D39: generate and compare baselines only in the pinned Linux Playwright image. */
 export default defineConfig({
@@ -41,7 +43,7 @@ export default defineConfig({
     launchOptions: { args: ['--disable-blink-features=OnDeviceWebSpeechAvailable'] },
   },
   projects: [
-    { name: 'chromium', testIgnore: CORE_SPEC, use: { browserName: 'chromium' } },
+    { name: 'chromium', testIgnore: [CORE_SPEC, PLUGIN_SPECS], use: { browserName: 'chromium' } },
     { name: 'core', testMatch: CORE_SPEC, use: { browserName: 'chromium', baseURL: coreURL } },
   ],
   webServer: [

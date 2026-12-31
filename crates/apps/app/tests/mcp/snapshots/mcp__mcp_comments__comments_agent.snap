@@ -17,7 +17,7 @@ expression: tools
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as T-205 or N-4, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request.",
+    "description": "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as TH-14 or L-3, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

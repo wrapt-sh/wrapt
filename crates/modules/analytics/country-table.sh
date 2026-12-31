@@ -1,5 +1,6 @@
 #!/bin/sh
-# The country table of the server image (ADR-0133): fetches "IP to Country Lite" by DB-IP
+# The country table of the visits collector (ADR-0133), a part of Web Analytics: no release of Wrapt
+# contains it, and it goes with that plugin (ADR-0135). The script fetches "IP to Country Lite" by DB-IP
 # (https://db-ip.com, CC BY 4.0, renewed monthly) and puts it into a folder as country.mmdb, a
 # file in MaxMind format. The table of a month appears on its first days: until then the table of
 # the month before is taken.

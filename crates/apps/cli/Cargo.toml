@@ -11,6 +11,11 @@ repository = "https://github.com/wrapt-sh/wrapt"
 [package.metadata.dist]
 dist = true
 
+[features]
+default = ["plugin-commands"]
+# The help lists the commands of our plugins. A release leaves it out, as for the server.
+plugin-commands = []
+
 [[bin]]
 name = "wrapt"
 path = "src/main.rs"

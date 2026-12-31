@@ -12,12 +12,31 @@ const contentTypes: Readonly<Record<string, string>> = {
   '.png': 'image/png',
 };
 
-/** No Vite or other runtime dependencies: the container only serves the host's mock build. */
-export function createVisualServer(directory = resolve(import.meta.dirname, '../dist-visual')) {
+/** The headers of a build, as the server makes them of its `security-headers.json`. */
+function securityHeaders(file: string): Record<string, string> {
+  const { content_security_policy: policy, headers } = JSON.parse(readFileSync(file, 'utf8')) as {
+    content_security_policy: Record<string, string[]>;
+    headers: Record<string, string>;
+  };
+  const directives = Object.entries(policy).map(([name, from]) => [name, ...from].join(' '));
+  return { ...headers, 'Content-Security-Policy': directives.join('; ') };
+}
+
+/**
+ * No Vite or other runtime dependencies: the container only serves the host's mock build. With
+ * `policy` it sends the build's own security headers, as the server does.
+ */
+export function createVisualServer(
+  directory = resolve(import.meta.dirname, '../dist-visual'),
+  { policy = false }: { policy?: boolean } = {},
+) {
   const root = realpathSync(directory);
   const insideRoot = (file: string) => file === root || file.startsWith(`${root}${sep}`);
 
+  const headers = policy ? securityHeaders(resolve(root, 'security-headers.json')) : {};
+
   return createServer((request, response) => {
+    for (const [name, value] of Object.entries(headers)) response.setHeader(name, value);
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
@@ -71,11 +90,19 @@ export function createVisualServer(directory = resolve(import.meta.dirname, '../
 }
 
 if (import.meta.main) {
-  // `serve.ts core`: the build without plugins, one port up.
-  const core = process.argv[2] === 'core';
-  const port = Number(process.env.WRAPT_VISUAL_PORT ?? '4710') + (core ? 1 : 0);
-  const directory = resolve(import.meta.dirname, core ? '../dist-visual-core' : '../dist-visual');
-  createVisualServer(directory).listen(port, '127.0.0.1', () => {
-    console.log(`Visual mock build: http://127.0.0.1:${String(port)}`);
-  });
+  // `serve.ts core`: the build without plugins, one port up; then the two of `plugins/build.ts`.
+  const builds = ['', 'core', 'plugins/run-time', 'plugins/built-in'];
+  const name = process.argv[2] ?? '';
+  const port = Number(process.env.WRAPT_VISUAL_PORT ?? '4710') + builds.indexOf(name);
+  const directory = resolve(
+    import.meta.dirname,
+    name === '' ? '../dist-visual' : `../dist-visual-${name}`,
+  );
+  createVisualServer(directory, { policy: name.startsWith('plugins/') }).listen(
+    port,
+    '127.0.0.1',
+    () => {
+      console.log(`Visual mock build: http://127.0.0.1:${String(port)}`);
+    },
+  );
 }

@@ -1,0 +1,11 @@
+/* Forced dark and System dark. Components do not use dark:; the tokens change, the classes don't. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme='light']) *) {
+      @slot;
+    }
+  }
+}

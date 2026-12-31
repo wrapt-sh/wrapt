@@ -439,10 +439,14 @@ jobs:
           fi
 
       - name: CSP hash of the built page
-        run: pnpm --filter web csp:check --dist
+        run: |
+          pnpm --filter web csp:check --dist
+          pnpm --filter web csp:check --dist dist-core
 
       - name: Bundle budgets
-        run: pnpm --filter web budgets
+        run: |
+          pnpm --filter web budgets
+          pnpm --filter web budgets --core
 
       - name: Upload reports
         if: always()

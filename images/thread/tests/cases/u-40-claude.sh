@@ -39,7 +39,8 @@ t_eq "init: Claude Code version" "$(layer_pin anthropic claude)" "$(jq -r .claud
 t_eq "init: bypassPermissions, cwd /data/workspace" "bypassPermissions /data/workspace" "$(jq -r '"\(.permissionMode) \(.cwd)"' <<<"$init")"
 t_eq "init: the Wrapt MCP server is connected" "connected" "$(jq -r '.mcp_servers[] | select(.name | test("wrapt")) | .status' <<<"$init")"
 t_eq "init: the Wrapt MCP server is the only one" "1" "$(jq '.mcp_servers | length' <<<"$init")"
-t_eq "init: the Wrapt skills are loaded" "3" "$(jq '[.skills[] | select(test("^wrapt:"))] | length' <<<"$init")"
+t_eq "init: the Wrapt skills are loaded, and none of a plugin" "wrapt:wrapt-context,wrapt:wrapt-writes" \
+  "$(jq -r '[.skills[] | select(test("^wrapt:"))] | sort | join(",")' <<<"$init")"
 t_eq "init: only the Wrapt plugin is enabled from the local marketplace" "wrapt@wrapt" \
   "$(jq -r '[.plugins[].source | select(endswith("@wrapt"))] | sort | join(" ")' <<<"$init")"
 t_eq "init: no WebFetch tool" "0" "$(jq '[.tools[] | select(. == "WebFetch")] | length' <<<"$init")"

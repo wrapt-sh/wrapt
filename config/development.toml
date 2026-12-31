@@ -51,12 +51,50 @@ gateway_url = "ws://localhost:8090"
 preview_domain = "preview.localhost:8090"
 preview_scheme = "http"
 
+# The sections below belong to plugins (ADR-0135): only a server that has them reads these settings.
 [analytics]
 # A public, fictional development value (no real secret); other environments set
 # WRAPT__ANALYTICS__EMAIL_PEPPER (shared with CRM, ADR-0082).
 email_pepper = "development-email-pepper-is-public-0001"
+# Service-account ids (not token ids) of the ingestion edge. Each must also hold web:admin.
+# Empty denies the internal snapshot route.
+# collect_accounts = []
+# Free-mail domains that never identify a company (ADR-0066); replaces the built-in list when set.
+# free_mail_domains = ["gmail.com", "outlook.com"]
+
+# [analytics.collector]
+# The collector inside the server (ADR-0133): it receives the visits of this installation's sites,
+# which forward their /_hx/ here. It needs [clickhouse] and a files store.
+# enabled = false
+# The key that signs /_hx/policy: 32 random bytes as base64. Never commit a real value.
+# policy_signing_key = ""
+# policy_key_id = "policy-1"
+# The built scripts of the tracker and of the flags SDK.
+# scripts_dir = "sdks/analytics-web/dist"
+# flags_dir = "sdks/flags-web/dist"
+# A MaxMind-format table that gives the country of an address
+# (crates/modules/analytics/country-table.sh fetches one).
+# country_db = "geo/country.mmdb"
+# The most bytes of events that wait to be written; more are dropped and counted.
+# queue_bytes = 33554432
 
 [revenue.archive]
 # A public, fictional development value (no real secret); other environments set
 # WRAPT__REVENUE__ARCHIVE__MASTER_KEY (32 random bytes as base64).
 master_key = "RFQ3Yy1kZXYtcHVibGljLWFyY2hpdmUta2V5LTAwMDE=" # gitleaks:allow (public, fictional)
+
+# [revenue.dbt]
+# The dbt runner of revenue builds (plan DT7c D12). `none` (the default) means builds cannot start:
+# POST /revenue/builds answers 503 runner_unavailable and the status reports builds not configured.
+# `service` asks the wrapt-dbt service next to the server (images/dbt/service) with `url` and `token`;
+# the token is never written here.
+# `docker` runs the wrapt-dbt image through the docker CLI (local development; ECS is GO1). The
+# ClickHouse password is read from the environment variable `password_env` names and passed to the
+# container by name; it is never written here.
+# runner = "docker"
+# image = "wrapt-dbt:<tag>"
+# network = "harness_default"
+# host = "clickhouse"
+# port = 8123
+# user = "revenue_build"
+# password_env = "WRAPT_REVENUE_DBT_CH_PASSWORD"

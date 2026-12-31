@@ -13,6 +13,8 @@ on:
       - .github/workflows/release.yml
       - .github/workflows/release-dry-run.yml
       - xtask/src/dist.rs
+      - xtask/src/release_contents.rs
+      - dev/image-check.sh
       - xtask/tests/xtask_tests/dist.rs
       - dev/licences/notices.json
       - dev/licences/image-sources.mjs
@@ -154,7 +156,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --filter web...
-          pnpm --filter web build:app
+          WRAPT_WEB_CORE=1 pnpm --filter web build:app
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
       # A placeholder resources directory proves the release configuration bundles, without
@@ -201,7 +203,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm install --frozen-lockfile --filter web...
-          pnpm --filter web build:app
+          WRAPT_WEB_CORE=1 pnpm --filter web build:app
       - name: Install the Tauri CLI
         run: cargo install tauri-cli --version 2.13.0 --locked
       # The same command as the release job's Windows bundle: the shell alone, no xtask.

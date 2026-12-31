@@ -42,15 +42,21 @@ export function pluginDisabledModules(
  * off and on again moves its modules out of and back into the shell without a remount.
  */
 export function usePluginStates(): PluginStates {
+  return usePluginAnswer().states;
+}
+
+/** {@link usePluginStates}, and whether the server has answered or failed to (`asked`). */
+export function usePluginAnswer(): { states: PluginStates; asked: boolean } {
   const { api } = useShellServices();
   // The data layer's client, not the nearest provider: the shell hooks that read this one also
   // render in tests and stories that bring no `QueryClientProvider`.
   const query = useQuery(pluginAvailabilityQuery(api), availabilityClient());
   const items = query.data?.items;
-  return useMemo(
+  const states = useMemo(
     () => (items === undefined ? NO_STATES : new Map(items.map((i) => [i.id, i.state]))),
     [items],
   );
+  return { states, asked: !query.isPending };
 }
 
 /** The ids of the modules whose plugin is not enabled right now, reactive. */

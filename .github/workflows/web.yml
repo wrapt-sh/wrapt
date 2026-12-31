@@ -225,6 +225,25 @@ jobs:
             npx playwright test -c /workspace/apps/web/playwright.visual.config.ts \
               --shard=${{ matrix.shard }}/4
 
+      # Tasks loaded by the page against Tasks in the build: under a minute, so in one of the shards.
+      - name: Build the plugins and the app for them
+        if: matrix.shard == 1
+        run: pnpm --filter web visual:build:plugins
+
+      # The example plugin, built from the packed SDK in a folder of its own.
+      - name: Packed SDK
+        if: matrix.shard == 1
+        run: pnpm --filter @wrapt/plugin-web-sdk pack:try
+
+      - name: Visual comparison of plugins
+        if: matrix.shard == 1
+        run: |
+          docker run --rm --platform linux/amd64 --ipc=host \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI -e WRAPT_VISUAL_PORT \
+            --volume "$PWD:/workspace" --workdir /workspace/apps/web \
+            mcr.microsoft.com/playwright:v1.64.1-noble \
+            npx playwright test -c /workspace/apps/web/playwright.plugins.config.ts
+
       - name: Upload visual report and diffs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

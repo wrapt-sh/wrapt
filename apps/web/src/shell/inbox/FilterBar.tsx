@@ -12,12 +12,27 @@ import { useShortcutScope } from '@/shell/keyboard/hooks';
 import { SavedViewMenu } from '@/shell/views/SavedViewMenu';
 import type { SavedView } from '@/shell/views/api';
 import { moduleIsHere } from '@/shell/plugins/missing';
+import type { ModuleRegistry } from '@/shell/registry';
 import { INBOX_MODULES } from '@/shell/routes/search-params';
 import { useShellServices } from '@/shell/services';
 import type { InboxFilters } from './filters';
 import { filtersToQuery } from './filters';
 import { classLabels, severityLabels } from './labels';
 import type { InboxTab } from './api';
+
+/** The filter's modules by id: those the core names, then those of the other plugins. */
+function moduleOptions(registry: ModuleRegistry): Record<string, string> {
+  const known: readonly string[] = INBOX_MODULES;
+  return Object.fromEntries([
+    ...known
+      .filter((id) => moduleIsHere(id, registry))
+      .map((id): [string, string] => [id, id.charAt(0).toUpperCase() + id.slice(1)]),
+    ...registry.modules
+      .filter((m) => !known.includes(m.id))
+      .map((m): [string, string] => [m.id, m.label]),
+  ]);
+}
+
 function FilterPicker({
   label,
   searchLabel,
@@ -124,12 +139,7 @@ export function FilterBar({
       <FilterPicker
         label="Module"
         searchLabel="Filter modules"
-        options={Object.fromEntries(
-          INBOX_MODULES.filter((id) => moduleIsHere(id, registry)).map((id) => [
-            id,
-            id.charAt(0).toUpperCase() + id.slice(1),
-          ]),
-        )}
+        options={moduleOptions(registry)}
         values={filters.modules}
         onChange={(modules) => {
           onChange({ ...filters, modules });
