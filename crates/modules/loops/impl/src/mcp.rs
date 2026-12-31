@@ -151,7 +151,7 @@ fn create_input() -> Schema {
         "properties": write_properties(json!({
             "name": {"type": "string", "minLength": 1, "maxLength": 200, "description": "The loop's name."},
             "project": {"type": "string", "description": "The project slug or id to create the loop in. Absent: your only project."},
-            "task_ref": {"type": ["string", "null"], "maxLength": 64, "description": "The task this loop is linked to, such as T-41."},
+            "task_ref": {"type": ["string", "null"], "maxLength": 64, "description": "The key of the task this loop is linked to."},
             "definition": {"type": "object", "description": "The draft definition: instructions, class, template, triggers, reads, writes, output, limits. Same shape as the REST API."}
         })),
         "required": ["idempotency_key", "name", "definition"],

@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Boot check of a self-hosted stack (OS3d-2, plan D7): first-admin setup through the link that
-# `wrapt server up` printed, a task, a file upload and download through the files origin, and the
-# origin, CSP and CORS facts that make browser uploads work. With the analytics parts also a site,
-# one visit to it the way the site's host forwards it, and that visit in the reports.
+# `wrapt server up` printed, a loop, a thread, a file upload and download through the files origin, the
+# origin, CSP and CORS facts that make browser uploads work, and that no plugin is there (ADR-0135).
 # Usage: dev/selfhost-boot-check.sh <up-output-file> <local|garage> [app-url]
 #   app-url defaults to http://localhost:8080. Fictional data only; the password is generated per run.
 #   FILES_ORIGIN: where the stack serves files, when not at http://localhost:8090 (local) or :3900.
 #   CURL_CA_BUNDLE: read by curl; the authority of a stack with a certificate of its own.
 #   SESSION_FILE: where to leave the session of the administrator it makes, for a check that follows.
-#   EXPECT_ANALYTICS=1: the stack was started with --with-analytics, so its parts must be ready;
-#   without it the server must take no visits.
+#   KEPT_FILE: where to write down the loop, the thread and the file it makes, for
+#   dev/selfhost-kept-check.sh.
+#   STACK_HOME: the folder of the installation (WRAPT_SERVER_HOME). A thread needs a computer that
+#   runs it, and a fresh installation has none: the check writes one into the database of the stack,
+#   which no real computer is behind. Without STACK_HOME it makes no thread and uploads no file.
 set -euo pipefail
 
 up_output="${1:-}"
@@ -127,93 +129,58 @@ req exchange_done 404 "${origin[@]}" "${json[@]}" \
   -X POST --data "$(jq -n --arg t "$token" '{token:$t}')" "$base/auth/setup/exchange"
 echo "ok: the setup link is dead once setup is complete (404)"
 
-# The server parts of the analytics plugins (ADR-0133): the store and the revenue service answer
-# the server, with its own keys, and the server itself takes visits. The collector may need a
-# moment after the start.
-want=missing
-collector=off
-[ "${EXPECT_ANALYTICS:-}" = 1 ] && want=ready && collector=ready
-for _ in $(seq 1 30); do
-  req parts 200 "${api[@]}" "$base/api/v1/analytics/parts"
-  jq -e --arg w "$want" --arg c "$collector" \
-    '.store == $w and .revenue == $w and .collector == $c' "$tmp/parts.body" >/dev/null && break
-  sleep 2
-done
-jq -e --arg w "$want" '.store == $w and .revenue == $w' "$tmp/parts.body" >/dev/null \
-  || fail "the analytics parts are not $want: $(trim "$tmp/parts.body")"
-jq -e --arg c "$collector" '.collector == $c' "$tmp/parts.body" >/dev/null \
-  || fail "the collector is not $collector: $(trim "$tmp/parts.body")"
-echo "ok: GET /api/v1/analytics/parts 200 (store and revenue $want, collector $collector)"
+# An installation is Wrapt itself: it has no plugin, and says so for what one would do.
+req plugins 200 "${api[@]}" "$base/api/v1/plugins"
+jq -e '[.items[] | select(.core == false)] | length == 0' "$tmp/plugins.body" >/dev/null \
+  || fail "the installation has a plugin: $(jq -c '[.items[] | select(.core == false) | .id]' "$tmp/plugins.body")"
+req no_tasks 404 "${api[@]}" "$base/api/v1/tasks"
+jq -e '.module_code == "plugin_unavailable"' "$tmp/no_tasks.body" >/dev/null \
+  || fail "GET /api/v1/tasks does not say that the plugin is missing: $(trim "$tmp/no_tasks.body")"
+req no_visits 404 -X POST -H 'Content-Type: text/plain' --data '{}' "$base/_hx/e"
+echo "ok: the installation has no plugin"
 
-if [ "$collector" = off ]; then
-  req visit_off 404 -X POST -H 'Content-Type: text/plain' --data '{}' "$base/_hx/e"
-  req script_off 404 -H 'X-Wrapt-Site-Host: www.shop.example' "$base/_hx/s.js"
-  echo "ok: without the analytics parts the server takes no visits (404)"
-else
-  # A site, and a visit that its host forwards: the rule there names the site and the visitor.
-  # The address belongs to a public DNS service in the United States, not to a person.
-  namespace="shop-$run"
-  site="www.shop-$run.example"
-  visitor=(-H "X-Wrapt-Site-Host: $site" -H 'X-Wrapt-Visitor-Address: 8.8.8.8' -H "Origin: https://$site"
-    -A 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')
-  req property 201 "${api[@]}" -X POST --data "$(jq -n --arg n "$namespace" --arg h "$site" \
-    '{slug:$n, name:"Example shop", kind:"web", hosts:[{host:$h}]}')" "$base/api/v1/analytics/properties"
-  site_key="$(jq -r '.property.browser_keys[0].key // empty' "$tmp/property.body")"
-  [ -n "$site_key" ] || fail "the new site has no browser key"
-  echo "ok: POST /api/v1/analytics/properties 201 ($site)"
+req loop 201 "${api[@]}" -X POST \
+  --data '{"name":"Boot check loop","definition":{"instructions":"Say that the boot check ran."}}' "$base/api/v1/loops"
+loop="$(jq -r '.loop.key // empty' "$tmp/loop.body")"
+[ -n "$loop" ] || fail "the new loop has no key: $(trim "$tmp/loop.body")"
+req loop_again 200 "${api[@]}" "$base/api/v1/loops/$loop"
+echo "ok: POST /api/v1/loops 201 ($loop)"
 
-  # The collector hears of a new site after a few seconds; a host that is no site's gets nothing.
-  for _ in $(seq 1 45); do
-    code="$(curl -sS -o "$tmp/script.body" -w '%{http_code}' "${visitor[@]}" "$base/_hx/s.js" || true)"
-    [ "$code" = 200 ] && break
-    sleep 2
-  done
-  [ "$code" = 200 ] || fail "GET /_hx/s.js returned ${code:-none} for the new site: $(trim "$tmp/script.body")"
-  [ -s "$tmp/script.body" ] || fail "GET /_hx/s.js is empty"
-  req no_site 404 -H 'X-Wrapt-Site-Host: www.unknown.example' "$base/_hx/s.js"
-  echo "ok: GET /_hx/s.js 200 for the site, 404 for a host that is none"
-
-  # The visitor agreed to be counted, so the visit counts in every country, and without a table.
-  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  jq -cn --arg k "$site_key" --arg now "$now" --arg id "visit-$run" --arg who "visitor-$run" --arg site "$site" \
-    '{writeKey:$k, sentAt:$now, batch:[{type:"page", messageId:$id, timestamp:$now, anonymousId:$who,
-      context:{library:{name:"boot-check", version:"1"}, consent:{analytics:"granted"},
-        page:{path:"/pricing", url:("https://" + $site + "/pricing"), title:"Pricing"}}}]}' > "$tmp/visit.json"
-  req visit 202 "${visitor[@]}" -X POST -H 'Content-Type: text/plain' --data-binary "@$tmp/visit.json" "$base/_hx/e"
-  echo "ok: POST /_hx/e 202 the way the site's host forwards it"
-
-  for _ in $(seq 1 45); do
-    req live 200 "${api[@]}" -X POST --data "$(jq -n --arg n "$namespace" '{kind:"live", namespace:$n}')" \
-      "$base/api/v1/analytics:query"
-    [ "$(jq '.events | length' "$tmp/live.body")" != 0 ] && break
-    sleep 2
-  done
-  jq -e '[.events[] | select(.path == "/pricing")] | length == 1' "$tmp/live.body" >/dev/null \
-    || fail "the visit is not among the latest events: $(trim "$tmp/live.body")"
-  # The answer of this report is kept for a while, so it is asked for once the visit is stored.
-  # The range is explicit: `last` ends at the last full five minutes, before this visit.
-  req report 200 "${api[@]}" -X POST --data "$(jq -n --arg n "$namespace" \
-    '{kind:"web_stats", namespace:$n, range:{from:(now - 86400 | floor | todate), to:(now + 86400 | floor | todate)}}')" \
-    "$base/api/v1/analytics:query"
-  jq -e '([.series[].pageviews] | add) == 1 and ([.series[].visitors] | add) == 1' "$tmp/report.body" >/dev/null \
-    || fail "the report does not count one visitor and one page view: $(trim "$tmp/report.body")"
-  echo "ok: the visit is in the latest events and in the report of the site"
-
-  # The country comes from the table in the image. Only a release has to have one.
-  case "$(jq -r '.country // empty' "$tmp/parts.body")" in
-    table)
-      jq -e '.events[0].country == "US"' "$tmp/live.body" >/dev/null \
-        || fail "the visit is not from US: $(jq -c '.events[0].country' "$tmp/live.body")"
-      echo "ok: the country of the visitor is known (US)" ;;
-    none) echo "NOTE: this image has no country table; the visit's country was not checked" ;;
-    *) fail "the parts do not say whether there is a country table: $(trim "$tmp/parts.body")" ;;
-  esac
+if [ -z "${STACK_HOME:-}" ]; then
+  echo "NOTE: STACK_HOME is not set, so no thread was made and no file uploaded"
+  echo "ok: selfhost boot check ($storage) passed"
+  exit 0
 fi
 
-req task 201 "${api[@]}" -X POST --data '{"title":"Boot check task","type":"dev"}' "$base/api/v1/tasks"
-key="$(jq -r '.key // empty' "$tmp/task.body")"
-[ -n "$key" ] || fail "task response has no key: $(trim "$tmp/task.body")"
-echo "ok: POST /api/v1/tasks 201 ($key)"
+# The help of the command line names no command of a plugin that is not here.
+docker compose --project-directory "$STACK_HOME" -f "$STACK_HOME/compose.selfhost.yaml" --env-file "$STACK_HOME/.env" \
+  exec -T server wrapt --help > "$tmp/help.txt" || fail "wrapt --help does not run in the server's container"
+grep -qE '^  threads ' "$tmp/help.txt" || fail "wrapt --help does not list threads: $(trim "$tmp/help.txt")"
+listed="$(grep -oE '^  (ab|boards|campaigns|crm|mail|meetings|notes|product|revenue|seed|tasks|web) ' "$tmp/help.txt" | tr -d '\n')" || true
+[ -z "$listed" ] || fail "wrapt --help lists commands of plugins:$listed"
+echo "ok: the command line lists no command of a plugin"
+
+# What a real computer announces to the server, and an account of a made-up person.
+docker compose --project-directory "$STACK_HOME" -f "$STACK_HOME/compose.selfhost.yaml" --env-file "$STACK_HOME/.env" \
+  exec -T postgres psql -q -v ON_ERROR_STOP=1 -U workplace -d workplace <<'SQL' || fail "no computer for the thread"
+INSERT INTO threads.runner_binding (profile, account) VALUES ('default', 'control-plane') ON CONFLICT DO NOTHING;
+INSERT INTO threads.runner_profile (name, kind, enabled, implicit, backend_identity)
+  VALUES ('default', 'k8s', true, true, 'k8s:boot-check/default') ON CONFLICT DO NOTHING;
+INSERT INTO threads.runner_lease (profile, owner_id, epoch, fenced, expires_at, renewed_at)
+  VALUES ('default', 'legacy:control-plane', 1, false, now() + interval '1 day', now()) ON CONFLICT DO NOTHING;
+SQL
+me="$(jq -r '.user.id' "$tmp/bootstrap.body")"
+req bucket 201 "${api[@]}" -X POST --data "$(jq -n --arg me "$me" \
+  '{label:"boot-check", provider:"anthropic", sharing:"personal", holder_id:$me, plan:"Claude Max", slots:1}')" \
+  "$base/api/v1/threads/pool/buckets"
+req credential 200 "${api[@]}" -X POST \
+  --data "$(jq -n --arg s "sk-ant-oat01-boot-check-$(openssl rand -hex 24)" '{credential_type:"claude_oauth_token", secret:$s}')" \
+  "$base/api/v1/threads/pool/buckets/$(jq -r .id "$tmp/bucket.body")/credential"
+req thread 201 "${api[@]}" -X POST --data '{"goal":"Say that the boot check ran."}' "$base/api/v1/threads"
+key="$(jq -r '.key // empty' "$tmp/thread.body")"
+[ -n "$key" ] || fail "the new thread has no key: $(trim "$tmp/thread.body")"
+req thread_again 200 "${api[@]}" "$base/api/v1/threads/$key"
+echo "ok: POST /api/v1/threads 201 ($key)"
 
 # A 150-byte PNG-looking file: the signature is enough for the content sniffer.
 file="$tmp/logo.png"
@@ -276,5 +243,6 @@ code="$(curl -sS -L -o "$tmp/download.png" -w '%{http_code}' "$location" || true
 [ "$code" = "200" ] || fail "GET of the content URL returned ${code:-none}"
 cmp -s "$file" "$tmp/download.png" || fail "the downloaded bytes differ from the uploaded bytes"
 echo "ok: GET /api/v1/files/{id}/content 302 then 200 with identical bytes"
+if [ -n "${KEPT_FILE:-}" ]; then printf '%s\n' "$loop" "$key" "$upload_id" "$sha" > "$KEPT_FILE"; fi
 
 echo "ok: selfhost boot check ($storage) passed"

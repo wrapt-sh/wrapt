@@ -551,7 +551,7 @@ impl Plugins {
         {
             return Err(refusal(&Refusal::DirectoryKeyRemoved(key)));
         }
-        if !parsed.compat.wrapt.matches(&core)
+        if !parsed.compat.fits_wrapt(&core)
             || parsed.compat.plugin_api.parse::<u64>().ok() != Some(PLUGIN_API)
         {
             return Err(refusal(&Refusal::VersionIncompatible(format!(

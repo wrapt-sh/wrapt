@@ -106,14 +106,11 @@ pub(crate) struct SettingsPolicy {
 }
 
 impl SettingsPolicy {
-    /// `release` is the version this server was released as. A build that no release stamped
-    /// (`dev`) counts as the version in its source.
+    /// `release` is the version of this build (`[release] version`).
     pub(crate) fn new(settings: Settings, release: &str) -> Self {
         Self {
             settings,
-            core_version: semver::Version::parse(release)
-                .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
-                .unwrap_or_else(|_| semver::Version::new(0, 0, 0)),
+            core_version: core_version(release),
         }
     }
 }
@@ -649,6 +646,16 @@ impl PluginPrefsStore for IdentityPrefs {
     }
 }
 
+/// The version a plugin's `compat.wrapt` is compared with: the one of the release (`[release]
+/// version`, which the archives and the images carry and the server reports). A build without one
+/// (`dev`) counts as the version in `Cargo.toml`. `Compat::fits_wrapt` has the rule for a test
+/// version such as `0.2.0-rc.1`.
+fn core_version(release: &str) -> semver::Version {
+    semver::Version::parse(release)
+        .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
+        .unwrap_or_else(|_| semver::Version::new(0, 0, 0))
+}
+
 /// Builds the service over the database and the first-party catalog, with the purge handler
 /// registry modules register into.
 pub(crate) fn build(
@@ -724,10 +731,7 @@ fn core_inputs() -> wrapt_plugins_api::CoreInputs {
             .iter()
             .map(|s| s.id.to_owned())
             .collect(),
-        skill_names:
-            wrapt_threads::builtin_skill_names(&crate::modules::threads::company_modules())
-                .into_iter()
-                .collect(),
+        skill_names: wrapt_threads::builtin_skill_names().into_iter().collect(),
         satisfied_providers: connector_providers(),
     }
 }
@@ -916,6 +920,36 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_plugins_range_is_compared_with_the_version_of_the_release() {
+        let fits = |range: &str, release: &str| {
+            wrapt_plugin_sdk::manifest::Compat {
+                wrapt: semver::VersionReq::parse(range).unwrap(),
+                plugin_api: "1".to_owned(),
+            }
+            .fits_wrapt(&core_version(release))
+        };
+        assert!(fits(">=0.7, <0.8", "0.7.2"));
+        assert!(!fits(">=0.7, <0.8", "0.8.0"));
+        assert!(!fits(">=0.7, <0.8", "0.6.9"));
+        // A test version is judged like the version it is made for.
+        assert!(fits(">=0.7, <0.8", "0.7.0-rc.1"));
+        assert!(!fits(">=0.7, <0.8", "0.8.0-rc.1"));
+        // A range that names a test version of this release means exactly that.
+        assert!(fits("=0.7.0-rc.1", "0.7.0-rc.1"));
+        assert!(!fits(">=0.7.0-rc.2, <0.8.0", "0.7.0-rc.1"));
+        assert!(fits(">=0.7.0-rc.2, <0.8.0", "0.7.0-rc.3"));
+        assert!(fits(">=0.7.0-rc.2, <0.8.0", "0.7.1-rc.1"));
+        // A build that is no release has the version of the source code.
+        for unstamped in ["dev", ""] {
+            assert_eq!(
+                core_version(unstamped).to_string(),
+                env!("CARGO_PKG_VERSION"),
+                "{unstamped:?}"
+            );
+        }
+    }
 
     #[test]
     fn the_store_directory_is_read_newest_spelling_first() {

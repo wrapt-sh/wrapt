@@ -42,6 +42,9 @@ rm -rf "$market"
 install -d -m 0755 -o root -g root /opt/wrapt "$market" "$market/wrapt"
 cp -R "$market_src/." "$market/"
 cp -R "$plugin_src/." "$market/wrapt/"
+# What a plugin of Wrapt tells an agent is in folders called `plugins` (sdks/agent-plugin/README.md).
+# It comes with that plugin, never with the image.
+find "$market/wrapt" -mindepth 1 -type d -name plugins -prune -exec rm -rf {} +
 # Only the installed image copy uses threadd's loopback MCP forwarder, which holds and refreshes
 # the bearer in memory. Agents send no Wrapt auth headers; the laptop plugin stays unchanged.
 mcp="$market/wrapt/.mcp.json"
@@ -89,7 +92,7 @@ add_skills() {
   done
 }
 install -d -m 0755 -o root -g root /etc/codex/skills /etc/claude-code/.claude/skills
-add_skills "$plugin_src/skills" /etc/codex/skills
+add_skills "$market/wrapt/skills" /etc/codex/skills
 if [ -d "$skills_src" ]; then add_skills "$skills_src" /etc/codex/skills /etc/claude-code/.claude/skills; fi
 for root in /etc/codex/skills /etc/claude-code/.claude/skills; do
   chown -R root:root "$root"

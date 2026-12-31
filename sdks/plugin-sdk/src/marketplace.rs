@@ -415,7 +415,7 @@ pub fn choose_version<'a>(
     requested: Option<&str>,
 ) -> Result<&'a VersionEntry, Refusal> {
     let compatible = |v: &VersionEntry| {
-        v.compat.wrapt.matches(core_version)
+        v.compat.fits_wrapt(core_version)
             && v.compat.plugin_api.parse::<u64>().ok() == Some(plugin_api)
     };
     if let Some(wanted) = requested {

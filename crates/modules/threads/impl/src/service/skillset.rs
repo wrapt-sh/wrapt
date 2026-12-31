@@ -261,7 +261,6 @@ pub(crate) async fn set_skillset(
 /// built-ins when the thread lists them.
 pub(crate) async fn thread_views(
     tx: &mut Tx,
-    modules: &[crate::grants::CompanyModule],
     thread: Uuid,
 ) -> Result<Vec<ThreadSkillView>, ThreadsError> {
     let rows = sqlx::query(
@@ -287,7 +286,7 @@ pub(crate) async fn thread_views(
             .map_err(unavailable)?;
     if builtins {
         out.extend(
-            builtin_skills::summaries(modules)
+            builtin_skills::summaries()
                 .into_iter()
                 .map(|b| ThreadSkillView {
                     name: b.name,

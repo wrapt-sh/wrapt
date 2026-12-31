@@ -9,6 +9,7 @@ use std::process::Command;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use xtask::dist::{DistArgs, GateInput, assemble, check, release_gate};
+use xtask::release_contents::{optional_plugins, run_image_check};
 
 const TARGET: &str = "x86_64-unknown-linux-gnu";
 const VERSION: &str = "1.2.3";
@@ -16,11 +17,15 @@ const VERSION: &str = "1.2.3";
 const KINDS: &[(&str, &str)] = &[
     ("wrapt-server", "crates/apps/server"),
     ("wrapt-worker", "crates/apps/worker"),
-    ("wrapt-collect", "crates/apps/collect"),
     ("wrapt", "crates/apps/cli"),
     ("wrapt-sandbox", "crates/sandbox/sandbox"),
     ("wrapt-threadd", "crates/sandbox/threadd"),
+    ("wrapt-gateway", "crates/sandbox/gateway"),
 ];
+
+/// What the check reads in a program of the core: the paths of its source files, one after the other.
+const CORE_PROGRAM: &str =
+    "#!/bin/sh\n# crates/modules/threads/impl/src/lib.rscrates/modules/tasks/api/src/lib.rs\n";
 
 fn write(path: &Path, text: &str) {
     fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
@@ -67,15 +72,18 @@ impl Fx {
             &r.join("config/collect/default.toml"),
             "[collect]\nlisten = \"y\"\n",
         );
-        for s in ["analytics-web", "flags-web"] {
-            write(&r.join(format!("sdks/{s}/dist/a.js")), "js\n");
-            write(
-                &r.join(format!("sdks/{s}/THIRD_PARTY_NOTICES.md")),
-                &format!("notices of {s}\n"),
-            );
-        }
         write(&r.join("fake-web/index.html"), "<html></html>\n");
-        write(&r.join("fake-bin"), "#!/bin/sh\necho hi\n");
+        write(
+            &r.join("fake-web/.vite/manifest.json"),
+            r#"{"index.html":{"src":"index.html"},"src/modules/threads/Page.tsx":{"src":"src/modules/threads/Page.tsx"}}"#,
+        );
+        write(&r.join("fake-bin"), CORE_PROGRAM);
+        // One plugin of the core and two that are not, with their real manifests.
+        for path in ["threads", "tasks", "analytics"] {
+            let file = format!("crates/modules/{path}/wrapt-plugin.json");
+            let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(&file);
+            write(&r.join(&file), &fs::read_to_string(real).expect("manifest"));
+        }
         // The output of `host-toolchain --with-deps`, reduced to what `dist toolchain` requires.
         let tc = r.join("fake-toolchain");
         for exe in ["bin/wrapt", "node/bin/node"] {
@@ -253,7 +261,7 @@ fn server_archive_carries_dist_config_and_optional_compose() {
     let f = files(&a, "wrapt-server");
     assert!(f.contains(&"dist/index.html".to_string()));
     assert!(f.contains(&"config/default.toml".to_string()));
-    assert!(f.contains(&"config/collect/default.toml".to_string()));
+    assert!(!f.iter().any(|f| f.starts_with("config/collect")), "{f:?}");
     assert!(!f.contains(&"compose.selfhost.yaml".to_string()));
 
     let fx = Fx::new(true);
@@ -426,6 +434,59 @@ fn toolchain_check_rejects_missing_parts_and_a_non_executable_node() {
     fs::write(sha_path(&a), format!("{}  {name}.tar.gz\n", sha_of(&a))).expect("sha");
     let e = err_text(check(&a, None, fx.root()));
     assert!(e.contains("executable") && e.contains("node"), "{e}");
+}
+
+/// The toolchain is the one archive with texts for agents: the skills of the core belong there, and
+/// what the repository keeps in a folder called `plugins` does not, under whatever name it arrives.
+#[test]
+fn toolchain_check_refuses_the_skills_of_plugins() {
+    let fx = Fx::new(true);
+    let target = "x86_64-unknown-linux-gnu";
+    let source = fx.root().join("sdks/agent-plugin");
+    for file in [
+        ".mcp.json",
+        "skills/wrapt-writes/SKILL.md",
+        "skills/wrapt-writes/plugins/tasks.md",
+        "plugins/campaigns/campaigns-plan/SKILL.md",
+    ] {
+        write(&source.join(file), "x\n");
+    }
+    write(
+        &fx.root()
+            .join("images/thread/skills/release-notes/SKILL.md"),
+        "x\n",
+    );
+    let bundle = fx.root().join("fake-toolchain");
+    for file in [
+        "plugins/.claude-plugin/marketplace.json",
+        "plugins/wrapt/.mcp.json",
+        "plugins/wrapt/skills/wrapt-writes/SKILL.md",
+        "skills/codex/wrapt-writes/SKILL.md",
+        "skills/codex/release-notes/SKILL.md",
+        "skills/claude/release-notes/SKILL.md",
+    ] {
+        write(&bundle.join(file), "x\n");
+    }
+    let a = assemble(&toolchain_args(&fx, target)).expect("assemble");
+    check(&a, None, fx.root()).expect("the skills of the core");
+
+    for file in [
+        "plugins/wrapt/skills/wrapt-writes/plugins/tasks.md",
+        "plugins/wrapt/skills/campaigns-plan/SKILL.md",
+        "plugins/wrapt/plugins/campaigns/campaigns-plan/SKILL.md",
+        "plugins/campaigns/SKILL.md",
+        "skills/codex/campaigns-plan/SKILL.md",
+        "skills/claude/wrapt-writes/plugins/tasks.md",
+    ] {
+        write(&bundle.join(file), "x\n");
+        let a = assemble(&toolchain_args(&fx, target)).expect("assemble");
+        let e = err_text(check(&a, None, fx.root()));
+        assert!(
+            e.contains(&format!("toolchain/{file} is not a text of the core")),
+            "{file}: {e}"
+        );
+        fs::remove_file(bundle.join(file)).expect("rm");
+    }
 }
 
 #[test]
@@ -613,35 +674,6 @@ fn an_existing_web_table_is_an_error_for_server() {
 }
 
 #[test]
-fn collector_carries_the_sdk_bundles_and_check_requires_them() {
-    let fx = Fx::new(true);
-    let a = fx.build("wrapt-collect");
-    let f = files(&a, "wrapt-collect");
-    for want in [
-        "sdks/analytics-web/dist/a.js",
-        "sdks/flags-web/dist/a.js",
-        "sdks/analytics-web/THIRD_PARTY_NOTICES.md",
-        "sdks/flags-web/THIRD_PARTY_NOTICES.md",
-        "config/collect/default.toml",
-        "dist/index.html",
-    ] {
-        assert!(f.contains(&want.to_string()), "{want} in {f:?}");
-    }
-    check(&a, None, fx.root()).expect("good");
-    repack(&a, "wrapt-collect", |t| {
-        fs::remove_dir_all(t.join("sdks/flags-web/dist")).expect("rm");
-    });
-    assert!(err_text(check(&a, None, fx.root())).contains("sdks/flags-web/dist"));
-}
-
-#[test]
-fn collector_without_the_repo_bundle_is_an_error_naming_the_path() {
-    let fx = Fx::new(true);
-    fs::remove_dir_all(fx.root().join("sdks/analytics-web/dist")).expect("rm");
-    assert!(err_text(assemble(&fx.args("wrapt-collect"))).contains("sdks/analytics-web/dist"));
-}
-
-#[test]
 fn check_rejects_an_unstamped_server_config() {
     let fx = Fx::new(true);
     let a = fx.build("wrapt-server");
@@ -785,6 +817,304 @@ fn harness_image_keeps_the_legacy_binary_names_as_links() {
     }
 }
 
+// ---- what a release contains (ADR-0135) ----
+
+/// A program of the core with `extra` in it.
+fn program_with(extra: &str) -> String {
+    format!("{CORE_PROGRAM}{extra}\n")
+}
+
+#[test]
+fn check_refuses_a_program_with_a_plugin_and_names_it() {
+    let fx = Fx::new(true);
+    for kind in ["wrapt-server", "wrapt-worker"] {
+        let a = fx.build(kind);
+        repack(&a, kind, |t| {
+            let text = program_with(
+                "crates/modules/tasks/impl/src/service.rscrates/modules/tasks/impl/src/store.rs",
+            );
+            fs::write(t.join(kind), text).expect("w");
+        });
+        let e = err_text(check(&a, None, fx.root()));
+        assert!(
+            e.contains(&format!(
+                "the program {kind} contains the plugin `tasks`: 2 source files"
+            )) && e.contains("crates/modules/tasks/impl/src/service.rs")
+                && !e.contains("`analytics`")
+                && !e.contains("threads"),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn a_crate_of_a_plugin_beside_its_contract_is_the_plugin_too() {
+    // The collector of visits is `crates/modules/analytics/ingest`, neither `api` nor `impl`.
+    let fx = Fx::new(true);
+    let a = fx.build("wrapt-gateway");
+    check(&a, None, fx.root()).expect("a program without modules");
+    repack(&a, "wrapt-gateway", |t| {
+        let text = "crates/modules/analytics/ingest/src/lib.rs\n";
+        fs::write(t.join("wrapt-gateway"), text).expect("w");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(e.contains("the plugin `analytics`"), "{e}");
+}
+
+#[test]
+fn check_refuses_the_embedded_manifest_of_a_plugin_but_not_one_of_the_core() {
+    let fx = Fx::new(true);
+    for (path, refused) in [("threads", false), ("tasks", true)] {
+        let manifest = fs::read_to_string(
+            fx.root()
+                .join(format!("crates/modules/{path}/wrapt-plugin.json")),
+        )
+        .expect("manifest");
+        let a = fx.build("wrapt-server");
+        repack(&a, "wrapt-server", |t| {
+            fs::write(t.join("wrapt-server"), program_with(&manifest)).expect("w");
+        });
+        let result = check(&a, None, fx.root());
+        if refused {
+            let e = err_text(result);
+            assert!(e.contains("the manifest of the plugin `tasks`"), "{e}");
+        } else {
+            result.expect("the core");
+        }
+    }
+}
+
+#[test]
+fn check_refuses_a_server_whose_modules_it_cannot_see() {
+    let fx = Fx::new(true);
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        fs::write(t.join("wrapt-server"), "#!/bin/sh\n").expect("w");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(e.contains("cannot be checked"), "{e}");
+}
+
+#[test]
+fn check_refuses_the_screens_of_a_plugin_and_a_web_app_without_its_list() {
+    let fx = Fx::new(true);
+    let list = |t: &Path| t.join("dist/.vite/manifest.json");
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        fs::write(
+            list(t),
+            r#"{"src/modules/threads/Page.tsx":{},"src/modules/tasks/Board.tsx":{"src":"src/modules/tasks/Board.tsx"}}"#,
+        )
+        .expect("w");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(
+        e.contains("the web app contains the plugin `tasks`")
+            && e.contains("apps/web/src/modules/tasks/Board.tsx"),
+        "{e}"
+    );
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        fs::remove_file(list(t)).expect("rm");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(e.contains("cannot be checked"), "{e}");
+}
+
+/// The page of a web app whose import map names one shared library.
+const PAGE_WITH_A_LIBRARY: &str = r#"<html><script type="importmap">{"imports":{"react":"/assets/shared-react-0a1b.js"}}</script></html>"#;
+/// The list of a web app with one page, its style and a font.
+const LIST_WITH_FILES: &str = r#"{"src/modules/threads/Page.tsx":{"file":"assets/Page-1.js","css":["assets/Page-1.css"],"assets":["assets/font-1.woff2"]}}"#;
+
+/// The list alone does not say what is there: every file has to be an output of the build.
+#[test]
+fn check_refuses_a_web_file_that_the_build_did_not_make() {
+    let fx = Fx::new(true);
+    let with = |page: &str, extra: &[&str]| {
+        let a = fx.build("wrapt-server");
+        repack(&a, "wrapt-server", |t| {
+            let dist = t.join("dist");
+            write(&dist.join("index.html"), page);
+            write(&dist.join(".vite/manifest.json"), LIST_WITH_FILES);
+            for file in [
+                "assets/Page-1.js",
+                "assets/Page-1.css",
+                "assets/font-1.woff2",
+                "sw.js",
+            ] {
+                write(&dist.join(file), "x");
+            }
+            for file in extra {
+                write(&dist.join(file), "x");
+            }
+        });
+        check(&a, None, fx.root())
+    };
+    let library = "assets/shared-react-0a1b.js";
+    with(PAGE_WITH_A_LIBRARY, &[library]).expect("the build and a library its page names");
+    for (page, file) in [
+        (PAGE_WITH_A_LIBRARY, "analytics.js"),
+        (PAGE_WITH_A_LIBRARY, "_hx/flags.js"),
+        (PAGE_WITH_A_LIBRARY, "assets/tracker-1.js"),
+        ("<html></html>", library),
+    ] {
+        let e = err_text(with(page, &[file]));
+        assert!(
+            e.contains(&format!("the web app has {file}")),
+            "{file}: {e}"
+        );
+    }
+}
+
+#[test]
+fn check_refuses_every_file_that_is_not_part_of_a_release() {
+    let fx = Fx::new(true);
+    for (kind, extra) in [
+        ("wrapt-server", "sdks/analytics-web/dist/a.js"),
+        ("wrapt-server", "geo/country.mmdb"),
+        ("wrapt-server", "config/collect/default.toml"),
+        ("wrapt-server", "wrapt-collect"),
+        ("wrapt", "dist/index.html"),
+        ("wrapt", "config/default.toml"),
+    ] {
+        let a = fx.build(kind);
+        repack(&a, kind, |t| write(&t.join(extra), "x\n"));
+        let e = err_text(check(&a, None, fx.root()));
+        assert!(
+            e.contains(&format!("{extra} is not a file")),
+            "{extra}: {e}"
+        );
+    }
+}
+
+/// The files of an image as `docker export` writes them.
+fn image_tar(fx: &Fx, files: &[(&str, &str)]) -> PathBuf {
+    let from = TempDir::new().expect("tmp");
+    for (path, text) in files {
+        write(&from.path().join(path), text);
+    }
+    let tar = fx.root().join("image.tar");
+    let s = Command::new("tar")
+        .arg("-cf")
+        .arg(&tar)
+        .arg("-C")
+        .arg(from.path())
+        .args(
+            fs::read_dir(from.path())
+                .expect("dir")
+                .map(|e| e.expect("entry").file_name()),
+        )
+        .status()
+        .expect("tar");
+    assert!(s.success());
+    tar
+}
+
+const SERVER_IMAGE: &[(&str, &str)] = &[
+    ("usr/local/bin/wrapt-server", CORE_PROGRAM),
+    ("usr/local/bin/wrapt-worker", CORE_PROGRAM),
+    ("usr/local/bin/wrapt-sandbox", "x"),
+    ("usr/local/bin/wrapt", "x"),
+    ("usr/local/bin/harness-server", "x"),
+    ("usr/local/bin/workplace-worker", "x"),
+    ("app/config/default.toml", "x"),
+    ("app/config/selfhost.toml", "x"),
+    ("usr/share/doc/workplace/notices/server.md", "x"),
+    ("usr/local/man", "a link of Debian"),
+    ("usr/share/doc/ffmpeg/copyright", "x"),
+    ("etc/passwd", "x"),
+];
+
+#[test]
+fn image_check_accepts_the_core_and_refuses_every_part_of_a_plugin() {
+    let fx = Fx::new(true);
+    let run = |files: &[(&str, &str)]| run_image_check("wrapt", &image_tar(&fx, files), fx.root());
+    run(SERVER_IMAGE).expect("the core");
+    for (path, says) in [
+        (
+            "usr/local/bin/wrapt-collect",
+            "/usr/local/bin/wrapt-collect",
+        ),
+        (
+            "usr/local/bin/harness-collect",
+            "/usr/local/bin/harness-collect",
+        ),
+        ("app/sdks/analytics-web/dist/a.js", "/app/sdks/"),
+        ("app/geo/country.mmdb", "/app/geo/country.mmdb"),
+        ("app/config/collect/default.toml", "/app/config/collect/"),
+        (
+            "usr/share/doc/workplace/notices/collect.md",
+            "notices/collect.md",
+        ),
+        ("opt/wrapt-dbt/service.py", "/opt/wrapt-dbt/service.py"),
+        ("data/table.bin", "/data/table.bin"),
+        (
+            "app/skills/campaigns-plan/SKILL.md",
+            "/app/skills/campaigns-plan/SKILL.md",
+        ),
+    ] {
+        let mut files = SERVER_IMAGE.to_vec();
+        files.push((path, "x"));
+        let e = err_text(run(&files));
+        assert!(e.contains(says), "{path}: {e}");
+    }
+    let with_a_plugin = program_with("crates/modules/tasks/impl/src/service.rs");
+    let mut files = SERVER_IMAGE.to_vec();
+    files[1].1 = &with_a_plugin;
+    let e = err_text(run(&files));
+    assert!(
+        e.contains("wrapt-worker contains the plugin `tasks`"),
+        "{e}"
+    );
+    let e = err_text(run(&SERVER_IMAGE[1..]));
+    assert!(e.contains("/usr/local/bin/wrapt-server is missing"), "{e}");
+    let tar = image_tar(&fx, SERVER_IMAGE);
+    let e = err_text(run_image_check("wrapt-dbt", &tar, fx.root()));
+    assert!(e.contains("wrapt, wrapt-web"), "{e}");
+}
+
+#[test]
+fn image_check_reads_the_list_of_the_web_app() {
+    let fx = Fx::new(true);
+    let web = |list| {
+        [
+            ("index.html", "x"),
+            (".vite/manifest.json", list),
+            ("licenses/LICENSE", "x"),
+            ("licenses/NOTICE", "x"),
+        ]
+    };
+    let run = |list| run_image_check("wrapt-web", &image_tar(&fx, &web(list)), fx.root());
+    run(r#"{"src/modules/threads/Page.tsx":{}}"#).expect("the core");
+    let e = err_text(run(
+        r#"{"src/modules/threads/Page.tsx":{},"src/modules/tasks/Board.tsx":{}}"#,
+    ));
+    assert!(e.contains("the web app contains the plugin `tasks`"), "{e}");
+    let with = |file| {
+        let mut files = web(r#"{"src/modules/threads/Page.tsx":{}}"#).to_vec();
+        files.push((file, "x"));
+        run_image_check("wrapt-web", &image_tar(&fx, &files), fx.root())
+    };
+    with("etc/hosts").expect("Docker adds it to every container");
+    let e = err_text(with("analytics.js"));
+    assert!(e.contains("the web app has analytics.js"), "{e}");
+}
+
+/// The list comes from the manifests of this repository: a plugin is on it as soon as it has one.
+#[test]
+fn the_plugins_that_are_not_wrapt_come_from_their_manifests() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let plugins = optional_plugins(&root).expect("plugins");
+    let ids: Vec<&str> = plugins.iter().map(|p| p.id.as_str()).collect();
+    for core in ["threads", "loops", "shell"] {
+        assert!(!ids.contains(&core), "{core} is Wrapt itself: {ids:?}");
+    }
+    let all = xtask::plugin_check::discover(&root)
+        .expect("manifests")
+        .len();
+    assert_eq!(ids.len(), all - 3, "{ids:?}");
+}
+
 // ---- the local integrations key ----
 
 /// What a development server leaves in `config/`: its integrations key, and a temporary file a
@@ -807,7 +1137,7 @@ fn server_side_archives_leave_out_the_local_integrations_key() {
             );
         }
     }
-    for binary in ["wrapt-server", "wrapt-worker", "wrapt-collect"] {
+    for binary in ["wrapt-server", "wrapt-worker"] {
         let f = files(&fx.build(binary), binary);
         assert!(f.contains(&"config/default.toml".to_string()), "{f:?}");
         let leaked: Vec<&String> = f
@@ -877,7 +1207,7 @@ fn copies_config(dockerfile: &str) -> bool {
         paths.split_last().is_some_and(|(_, sources)| {
             sources
                 .iter()
-                .any(|s| matches!(*s, "config/" | "config" | "." | "./"))
+                .any(|s| s.starts_with("config/") || matches!(*s, "config" | "." | "./"))
         })
     })
 }
@@ -1195,8 +1525,9 @@ fn release_runs_only_on_tags_and_dispatch() {
 fn release_publishing_jobs_are_gated_by_the_plan() {
     let text = workflow("release.yml");
     for (name, body) in jobs(&text) {
+        // `images-check` signs in too, and may only read.
         let publishes = body.contains("gh release")
-            || body.contains("docker login")
+            || (body.contains("docker login") && !body.contains("packages: read"))
             || body.contains("push: true")
             || body.contains("push=true");
         let writes = body.contains("contents: write") || body.contains("packages: write");
@@ -1339,7 +1670,9 @@ fn release_builds_for_intel_macs_on_the_arm_mac() {
         "{body}"
     );
     assert!(body.contains("rustup target add \"$TARGET\"\n"), "{body}");
-    assert!(body.contains("cargo build --release --locked --target \"$TARGET\" "));
+    assert!(
+        body.contains("cargo build --release --locked --no-default-features --target \"$TARGET\" ")
+    );
     assert!(body.contains("--bin-path \"target/$TARGET/release/$kind\""));
     assert!(!body.contains(" target/release/") && !body.contains("\"target/release/"));
 }
@@ -1361,6 +1694,7 @@ fn release_jobs_behind_the_desktop_job_run_without_it_and_stop_after_a_failure()
             "cask",
             "publish",
             "images",
+            "images-check",
             "sources",
             "images-manifest"
         ]
@@ -1421,6 +1755,63 @@ fn release_publishes_the_web_image_for_both_processors() {
         step.contains("platforms: linux/amd64,linux/arm64\n"),
         "{step}"
     );
+}
+
+/// A release is Wrapt itself (ADR-0135): it builds the server and the web app without the plugins,
+/// looks into every archive and image, and gives an image its version only after that.
+#[test]
+fn release_builds_no_plugin_and_looks_into_what_it_built() {
+    let text = workflow("release.yml");
+    let jobs = jobs(&text);
+    let body = |name: &str| &jobs.iter().find(|(n, _)| n == name).expect(name).1;
+    assert!(body("web").contains("run: pnpm --filter web build:core\n"));
+    assert!(body("web").contains("path: apps/web/dist-core\n"));
+    assert!(body("desktop").contains("WRAPT_WEB_CORE=1 pnpm --filter web build:app\n"));
+    assert!(body("web").contains("include-hidden-files: true\n"));
+    assert!(
+        body("archives")
+            .contains("cargo xtask dist-check \"release-out/$kind-$VERSION-$TARGET.tar.gz\"")
+    );
+    for line in text.lines().filter(|l| !l.trim_start().starts_with('#')) {
+        if line.contains("cargo build") && line.contains("wrapt-server") {
+            assert!(line.contains(" --no-default-features "), "{line}");
+        }
+        for part in [
+            "wrapt-collect",
+            "dbt",
+            "COUNTRY_TABLE",
+            "analytics-web",
+            "flags-web",
+        ] {
+            assert!(!line.contains(part), "{line}");
+        }
+    }
+    let dockerfile = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../images/harness/Dockerfile"),
+    )
+    .expect("Dockerfile");
+    let steps = dockerfile.replace("\\\n", " ");
+    let builds: Vec<&str> = steps
+        .lines()
+        .filter(|l| l.contains("cargo chef cook") || l.contains("cargo build"))
+        .collect();
+    assert_eq!(builds.len(), 2, "{builds:?}");
+    assert!(
+        builds.iter().all(|l| l.contains(" --no-default-features ")),
+        "{builds:?}"
+    );
+    assert!(steps.contains("pnpm --filter web build:core\n"));
+
+    assert!(!body("images").contains("tags:"), "pushed by digest only");
+    let check = body("images-check");
+    assert!(check.contains("dev/image-check.sh \"$image\" "), "{check}");
+    assert!(needs(body("images-manifest")).contains(&"images-check".to_string()));
+    let tagged: Vec<&str> = jobs
+        .iter()
+        .filter(|(_, b)| b.contains("imagetools create"))
+        .map(|(n, _)| n.as_str())
+        .collect();
+    assert_eq!(tagged, ["images-manifest"]);
 }
 
 #[test]

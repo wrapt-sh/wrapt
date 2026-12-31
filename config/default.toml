@@ -40,54 +40,6 @@ gateway_accounts = []
 # Empty refuses everyone. Environment variable: WRAPT__SANDBOX__EGRESS_ACCOUNTS (comma-separated).
 # egress_accounts = []
 
-# [analytics]
-# Service-account ids (not token ids) of the ingestion edge. Each must also hold web:admin.
-# Empty denies the internal snapshot route.
-# collect_accounts = []
-# The HMAC key of persons.email_hmac, shared with CRM (ADR-0082). Unset leaves email_hmac empty.
-# Set WRAPT__ANALYTICS__EMAIL_PEPPER outside development; never commit a real value.
-# email_pepper = ""
-# Free-mail domains that never identify a company (ADR-0066); replaces the built-in list when set.
-# free_mail_domains = ["gmail.com", "outlook.com"]
-
-# [analytics.collector]
-# The collector inside the server (ADR-0133): it receives the visits of this installation's sites,
-# which forward their /_hx/ here. `wrapt server up --with-analytics` switches it on and makes the
-# key. It needs [clickhouse] and a files store.
-# enabled = false
-# The key that signs /_hx/policy: 32 random bytes as base64. Never commit a real value.
-# policy_signing_key = ""
-# policy_key_id = "policy-1"
-# The built scripts of the tracker and of the flags SDK.
-# scripts_dir = "sdks/analytics-web/dist"
-# flags_dir = "sdks/flags-web/dist"
-# A MaxMind-format table that gives the country of an address; the server's image has one.
-# country_db = "geo/country.mmdb"
-# The most bytes of events that wait to be written; more are dropped and counted.
-# queue_bytes = 33554432
-
-# [revenue.archive]
-# The master key that wraps the per-customer data keys of the raw Stripe archive (plan DT7c D8):
-# 32 random bytes as base64. Set WRAPT__REVENUE__ARCHIVE__MASTER_KEY outside development;
-# never commit a real value. Unset: writes that need a data key are refused.
-# master_key = ""
-
-# [revenue.dbt]
-# The dbt runner of revenue builds (plan DT7c D12). `none` (the default) means builds cannot start:
-# POST /revenue/builds answers 503 runner_unavailable and the status reports builds not configured.
-# `service` asks the wrapt-dbt service next to the server (images/dbt/service): `url` and `token`,
-# both written by `wrapt server up --with-analytics` (analytics.env); the token is never written here.
-# `docker` runs the wrapt-dbt image through the docker CLI (local development; ECS is GO1). The
-# ClickHouse password is read from the environment variable `password_env` names and passed to the
-# container by name; it is never written here.
-# runner = "docker"
-# image = "wrapt-dbt:<tag>"
-# network = "harness_default"
-# host = "clickhouse"
-# port = 8123
-# user = "revenue_build"
-# password_env = "WRAPT_REVENUE_DBT_CH_PASSWORD"
-
 [retention]
 # How many days each growth table keeps its rows (retention plan D1 to D6). 0 keeps the rows
 # for good, and so does a key a file leaves out. Each module's housekeeping job deletes in small batches; user-written content and

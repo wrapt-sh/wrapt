@@ -291,6 +291,55 @@ async fn an_agent_tool_of_a_plugin_that_is_not_there_says_plugin_unavailable() {
     }
 }
 
+/// The keys in `text` that belong to one of `prefixes`: `T-205` for `T`, but not `PC-3` for `C`.
+fn keys_of(prefixes: &[String], text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for prefix in prefixes {
+        let start = format!("{prefix}-");
+        for (at, _) in text.match_indices(&start) {
+            let number: String = text[at + start.len()..]
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            let begins = !text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '-');
+            if begins && !number.is_empty() {
+                found.push(format!("{start}{number}"));
+            }
+        }
+    }
+    found
+}
+
+/// What a tool of the core says about itself has examples of the core: an agent on this server
+/// would look for a task `T-205` that cannot be there.
+#[tokio::test]
+async fn the_tools_of_the_core_give_no_key_of_a_plugin_as_an_example() {
+    let theirs: Vec<String> = manifests()
+        .into_iter()
+        .filter(|m| !m.plugin.core)
+        .filter_map(|m| m.native)
+        .flat_map(|native| native.key_prefixes)
+        .collect();
+    assert!(theirs.contains(&"T".to_owned()), "{theirs:?}");
+    let sample = keys_of(&theirs, "T-205, PC-3 and TH-14: see (N-7).");
+    assert_eq!(
+        BTreeSet::from_iter(sample),
+        ["N-7", "T-205"].map(String::from).into()
+    );
+
+    let r = wrapt_app::plugin_registrations::static_registrations()
+        .await
+        .unwrap();
+    assert!(r.tool_texts.len() > 20, "{}", r.tool_texts.len());
+    let found: Vec<(String, Vec<String>)> = r
+        .tool_texts
+        .iter()
+        .map(|(name, text)| (name.clone(), keys_of(&theirs, text)))
+        .filter(|(_, keys)| !keys.is_empty())
+        .collect();
+    assert!(found.is_empty(), "{found:#?}");
+}
+
 /// A process over the core has no job, schedule, setting, event, consumer, search provider,
 /// review handler, Inbox type or key prefix of an absent plugin.
 #[tokio::test]

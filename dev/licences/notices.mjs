@@ -292,23 +292,6 @@ export function renderRoot(config, vendored) {
           `| ${cell(f.name)} | ${cell(f.package ?? '')} ${cell(f.version)} | ${cell(f.licence)} | ${cell(f.source)} | [${cell(f.text)}](${f.text}) |`,
       ),
   ];
-  // Data that an image build fetches: it is in the image and not in this repository.
-  const data = config.data ?? [];
-  if (data.length > 0) {
-    lines.push(
-      '',
-      '## Data in our images',
-      '',
-      '| Data | Licence | Source | Attribution | Image | Path |',
-      '|---|---|---|---|---|---|',
-      ...[...data]
-        .sort((a, b) => byText(a.name, b.name))
-        .map(
-          (d) =>
-            `| ${cell(d.name)} | [${cell(d.licence)}](${d.licenceUrl}) | ${cell(d.source)} | ${cell(d.attribution)} | ${cell(d.image)} | \`${d.path}\` |`,
-        ),
-    );
-  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -475,7 +458,8 @@ function gather(artifacts, repoRoot) {
       );
     } else if (a.ecosystem === 'rust' && !inputs.cargo) {
       inputs.cargo = JSON.parse(
-        run('cargo', ['metadata', '--locked', '--offline', '--format-version', '1'], repoRoot),
+        // A release is built without the plugins (ADR-0135), so its notices leave out what only they use.
+        run('cargo', ['metadata', '--locked', '--offline', '--format-version', '1', '--no-default-features'], repoRoot),
       );
     } else if (a.ecosystem === 'js') {
       inputs.pnpm[a.filter] = parsePnpmJson(

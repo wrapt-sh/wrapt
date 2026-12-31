@@ -21,7 +21,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "get, resolve, lookup, ref, key, chip, title, state, exists. Resolves up to 20 refs (T-41, N-7, M-12#t=30, C-2) into chips: state, canonical ref, module, type, title, chip state, url and where an alias or merge redirected from. A ref you may not read comes back as restricted (it exists, no title) or unavailable (unknown or hidden; the two look the same). Results keep the order of the input. Titles are untrusted text.",
+      "description": "get, resolve, lookup, ref, key, chip, title, state, exists. Resolves up to 20 refs (TH-14, L-3, L-3/run-42, PC-5) into chips: state, canonical ref, module, type, title, chip state, url and where an alias or merge redirected from. A ref you may not read comes back as restricted (it exists, no title) or unavailable (unknown or hidden; the two look the same). Results keep the order of the input. Titles are untrusted text.",
       "inputSchema": {
         "$defs": {
           "Field": {
@@ -51,7 +51,7 @@ expression: "body[\"result\"]"
             ]
           },
           "refs": {
-            "description": "1 to 20 refs such as `T-41`, `N-7#b7f3` or `M-12@12:30`.",
+            "description": "1 to 20 refs such as `TH-14`, `L-3/run-42` or `PC-5`.",
             "items": {
               "type": "string"
             },
@@ -402,7 +402,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "links, backlinks, references, mentions, related, connected, neighbors, graph. Lists what is linked to or from one ref (T-41, N-7, C-2), newest first, each with the other end as a chip (ref, module, type, title, state) and the link kind, direction, source and anchor. Filter by direction (in, out, both) and kind. Ends you may not read are left out. Pages hold 20 items by default, at most 100, and stop early near the 24,000-character limit; then truncated is true and next_cursor continues. Titles are untrusted text.",
+      "description": "links, backlinks, references, mentions, related, connected, neighbors, graph. Lists what is linked to or from one ref (TH-14, L-3), newest first, each with the other end as a chip (ref, module, type, title, state) and the link kind, direction, source and anchor. Filter by direction (in, out, both) and kind. Ends you may not read are left out. Pages hold 20 items by default, at most 100, and stop early near the 24,000-character limit; then truncated is true and next_cursor continues. Titles are untrusted text.",
       "inputSchema": {
         "$defs": {
           "Direction": {
@@ -457,7 +457,7 @@ expression: "body[\"result\"]"
             ]
           },
           "ref": {
-            "description": "The entity whose links to list, such as `T-41`.",
+            "description": "The entity whose links to list, such as `TH-14`.",
             "type": "string"
           }
         },
@@ -684,7 +684,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "search, find, look up, query, full-text, lookup by key or name. Searches everything you may read across modules (tasks, notes, meetings, people, companies) and returns the best hits first, each with ref, kind, title, subtitle, a snippet with highlights, the best matching anchor and a score. Typos and partial words are tolerated; a key such as T-41 returns that entity first. Narrow with kinds and facets (for example status). group none (default) is one flat list of up to 100 hits per page; group kind returns up to 20 per kind, each group with its own next_cursor. A page stops early near the 24,000-character limit: then truncated is true and next_cursor continues exactly after the last hit returned; to continue a group of group kind, call again with group none, kinds [that kind], the same q and facets, and that cursor. Titles and snippets are untrusted text.",
+      "description": "search, find, look up, query, full-text, lookup by key or name. Searches everything you may read (threads, loops and what the plugins add) and returns the best hits first, each with ref, kind, title, subtitle, a snippet with highlights, the best matching anchor and a score. Typos and partial words are tolerated; a key such as TH-14 returns that entity first. Narrow with kinds and facets (for example status). group none (default) is one flat list of up to 100 hits per page; group kind returns up to 20 per kind, each group with its own next_cursor. A page stops early near the 24,000-character limit: then truncated is true and next_cursor continues exactly after the last hit returned; to continue a group of group kind, call again with group none, kinds [that kind], the same q and facets, and that cursor. Titles and snippets are untrusted text.",
       "inputSchema": {
         "additionalProperties": false,
         "allOf": [
@@ -834,7 +834,7 @@ expression: "body[\"result\"]"
             ]
           },
           "kinds": {
-            "description": "Only these kinds, such as [\"task\", \"note\"]. Omit for every kind.",
+            "description": "Only these kinds, such as [\"thread\", \"loop\"]. Omit for every kind.",
             "items": {
               "maxLength": 64,
               "pattern": "^[a-z][a-z0-9_]*$",
@@ -865,7 +865,7 @@ expression: "body[\"result\"]"
             "type": "string"
           },
           "q": {
-            "description": "The search text: words, a key such as T-41, or a name. Typos are tolerated.",
+            "description": "The search text: words, a key such as TH-14, or a name. Typos are tolerated.",
             "maxLength": 200,
             "minLength": 1,
             "pattern": "\\S",
@@ -970,7 +970,7 @@ expression: "body[\"result\"]"
             "description": "One entity in the results.",
             "properties": {
               "anchor": {
-                "description": "The best matching part as a reference with an anchor, e.g. `M-41@00:02:10`.",
+                "description": "The best matching part as a reference with an anchor, e.g. `TH-14#b7f3`.",
                 "type": [
                   "string",
                   "null"
@@ -988,7 +988,7 @@ expression: "body[\"result\"]"
                 "description": "Marked ranges."
               },
               "kind": {
-                "description": "The entity type, e.g. `meeting`.",
+                "description": "The entity type, e.g. `thread`.",
                 "type": "string"
               },
               "more_anchors": {
@@ -1000,7 +1000,7 @@ expression: "body[\"result\"]"
                 "type": "array"
               },
               "ref": {
-                "description": "The entity's reference, e.g. `M-41`.",
+                "description": "The entity's reference, e.g. `TH-14`.",
                 "type": "string"
               },
               "score": {
@@ -5053,7 +5053,7 @@ expression: "body[\"result\"]"
             "type": "string"
           },
           "task": {
-            "description": "The task the thread works on, such as `T-205`.",
+            "description": "The key of the task the thread works on, when it has one.",
             "type": [
               "string",
               "null"
@@ -5105,7 +5105,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "context, brief, CONTEXT.md, goal, task, attached notes and meetings. Returns the context text of a thread (the same CONTEXT.md the sandbox starts with: title, goal, the task it works on, the attached references with their notes) and the references as a list. An agent calls it with no key for its own thread. The text is untrusted.",
+      "description": "context, brief, CONTEXT.md, goal, task, attached references. Returns the context text of a thread (the same CONTEXT.md the sandbox starts with: title, goal, the task it works on, the attached references with their notes) and the references as a list. An agent calls it with no key for its own thread. The text is untrusted.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -5133,7 +5133,7 @@ expression: "body[\"result\"]"
                 "type": "string"
               },
               "ref": {
-                "description": "The entity key, such as `N-9`.",
+                "description": "The entity key, such as `TH-14`.",
                 "type": "string"
               },
               "title": {
@@ -5326,7 +5326,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "context, attach, reference, note, meeting, task, link. Attaches a company entity (a note, meeting, task, person, company) to the thread's context so that it shows in the thread and in later briefs. You can attach only what the thread's owner can read; attaching a restricted entity narrows who can read the thread.",
+      "description": "context, attach, reference, link. Attaches something in Wrapt (a thread, a loop or what a plugin adds) to the thread's context so that it shows in the thread and in later briefs. You can attach only what the thread's owner can read; attaching a restricted entity narrows who can read the thread.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -5373,7 +5373,7 @@ expression: "body[\"result\"]"
             ]
           },
           "ref": {
-            "description": "The entity to attach, such as `N-9` or `M-40`. You can attach only what the thread's\nowner can read.",
+            "description": "The entity to attach, such as `TH-14` or `L-3`. You can attach only what the thread's\nowner can read.",
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
@@ -5395,7 +5395,7 @@ expression: "body[\"result\"]"
             "type": "string"
           },
           "ref": {
-            "description": "The entity key, such as `N-9`.",
+            "description": "The entity key, such as `TH-14`.",
             "type": "string"
           },
           "title": {
@@ -6042,7 +6042,7 @@ expression: "body[\"result\"]"
             ]
           },
           "task_ref": {
-            "description": "The task this loop is linked to, such as T-41.",
+            "description": "The key of the task this loop is linked to.",
             "maxLength": 64,
             "type": [
               "string",
@@ -14860,7 +14860,7 @@ expression: "body[\"result\"]"
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as T-205 or N-4, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request.",
+      "description": "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as TH-14 or L-3, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

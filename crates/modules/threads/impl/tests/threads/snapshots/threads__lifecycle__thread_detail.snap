@@ -117,11 +117,6 @@ expression: json
       "builtin": true,
       "name": "wrapt-writes",
       "version": null
-    },
-    {
-      "builtin": true,
-      "name": "campaigns-plan",
-      "version": null
     }
   ],
   "status": "provisioning",

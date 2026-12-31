@@ -1,6 +1,5 @@
 ---
 source: crates/apps/app/tests/mcp/mcp_loops.rs
-assertion_line: 107
 expression: loops_tools(&body)
 ---
 [
@@ -297,7 +296,7 @@ expression: loops_tools(&body)
           ]
         },
         "task_ref": {
-          "description": "The task this loop is linked to, such as T-41.",
+          "description": "The key of the task this loop is linked to.",
           "maxLength": 64,
           "type": [
             "string",
