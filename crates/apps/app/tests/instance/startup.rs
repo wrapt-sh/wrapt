@@ -61,6 +61,9 @@ async fn a_database_migrated_by_the_deploy_step_passes_with_the_tasks_module() {
     let t = build_on(test, cfg, ProcessRole::Server, vec![]).await;
     wrapt_app::migrate::run(&t.app, Some(1)).await.unwrap();
     t.app.startup_checks(None).await.unwrap();
+    if cfg!(not(feature = "bundled-plugins")) {
+        return;
+    }
 
     let sequence = wrapt_core::refs::keyseq::sequence_name(wrapt_tasks_api::PREFIX);
     let (schema, name) = sequence.split_once('.').unwrap();

@@ -162,6 +162,68 @@ async fn the_coverage_check_names_an_uncovered_table_a_double_listing_and_a_typo
     assert!(problems[0].contains("two"));
 }
 
+fn the_rules_of_contacts_meetings_and_campaigns(registry: &PrivacyRegistry) {
+    // The Directory's merge snapshots hold personal fields: they expire 90 days after the merge,
+    // in the sweeper (so legal holds apply), like the CRM's own records.
+    let directory = registry
+        .entries()
+        .iter()
+        .find(|e| e.module == "directory")
+        .unwrap();
+    let rule = directory
+        .retention
+        .iter()
+        .find(|r| r.key == "directory.merge_record")
+        .expect("the merge snapshot retention rule");
+    assert_eq!(rule.enforcement, Enforcement::Sweeper);
+    assert_eq!(rule.default, Retention::Days(90));
+    // Meetings' six transcript and video rules are sweeper rules (CC3 D9); only the unmatched
+    // recordings' metadata stays with the recordings sweep, which has no meeting to hold.
+    let meetings = registry
+        .entries()
+        .iter()
+        .find(|e| e.module == "meetings")
+        .unwrap();
+    assert!(meetings.handler.is_some());
+    let enforcement = |key: &str| {
+        meetings
+            .retention
+            .iter()
+            .find(|r| r.key == key)
+            .unwrap_or_else(|| panic!("no rule `{key}`"))
+            .enforcement
+    };
+    for key in [
+        "meetings.transcripts",
+        "meetings.private_transcripts",
+        "meetings.candidate_transcripts",
+        "meetings.recordings",
+        "meetings.private_recordings",
+        "meetings.candidate_recordings",
+        "meetings.participant_after_purge",
+        "meetings.calendar_event",
+    ] {
+        assert_eq!(enforcement(key), Enforcement::Sweeper, "{key}");
+    }
+    assert_eq!(
+        enforcement("meetings.unmatched_recordings"),
+        Enforcement::ModuleJob("meetings.recordings_sweep")
+    );
+    // Campaigns sweeps the unmapped self-reported answers it queues (CM3a decision 17).
+    let campaigns = registry
+        .entries()
+        .iter()
+        .find(|e| e.module == "campaigns")
+        .unwrap();
+    assert!(campaigns.handler.is_some());
+    let rule = campaigns
+        .retention
+        .iter()
+        .find(|r| r.key == "campaigns.self_report_unmapped")
+        .expect("the unmapped-answer retention rule");
+    assert_eq!(rule.enforcement, Enforcement::Sweeper);
+}
+
 #[tokio::test]
 async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_module() {
     let t = app_with(vec![]).await;
@@ -232,65 +294,9 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
         assert_eq!(rule.enforcement, Enforcement::Sweeper, "`{key}`");
         assert_eq!(rule.default, Retention::Days(30), "`{key}`");
     }
-    // The Directory's merge snapshots hold personal fields: they expire 90 days after the merge,
-    // in the sweeper (so legal holds apply), like the CRM's own records.
-    let directory = registry
-        .entries()
-        .iter()
-        .find(|e| e.module == "directory")
-        .unwrap();
-    let rule = directory
-        .retention
-        .iter()
-        .find(|r| r.key == "directory.merge_record")
-        .expect("the merge snapshot retention rule");
-    assert_eq!(rule.enforcement, Enforcement::Sweeper);
-    assert_eq!(rule.default, Retention::Days(90));
-    // Meetings' six transcript and video rules are sweeper rules (CC3 D9); only the unmatched
-    // recordings' metadata stays with the recordings sweep, which has no meeting to hold.
-    let meetings = registry
-        .entries()
-        .iter()
-        .find(|e| e.module == "meetings")
-        .unwrap();
-    assert!(meetings.handler.is_some());
-    let enforcement = |key: &str| {
-        meetings
-            .retention
-            .iter()
-            .find(|r| r.key == key)
-            .unwrap_or_else(|| panic!("no rule `{key}`"))
-            .enforcement
-    };
-    for key in [
-        "meetings.transcripts",
-        "meetings.private_transcripts",
-        "meetings.candidate_transcripts",
-        "meetings.recordings",
-        "meetings.private_recordings",
-        "meetings.candidate_recordings",
-        "meetings.participant_after_purge",
-        "meetings.calendar_event",
-    ] {
-        assert_eq!(enforcement(key), Enforcement::Sweeper, "{key}");
+    if cfg!(feature = "bundled-plugins") {
+        the_rules_of_contacts_meetings_and_campaigns(registry);
     }
-    assert_eq!(
-        enforcement("meetings.unmatched_recordings"),
-        Enforcement::ModuleJob("meetings.recordings_sweep")
-    );
-    // Campaigns sweeps the unmapped self-reported answers it queues (CM3a decision 17).
-    let campaigns = registry
-        .entries()
-        .iter()
-        .find(|e| e.module == "campaigns")
-        .unwrap();
-    assert!(campaigns.handler.is_some());
-    let rule = campaigns
-        .retention
-        .iter()
-        .find(|r| r.key == "campaigns.self_report_unmapped")
-        .expect("the unmapped-answer retention rule");
-    assert_eq!(rule.enforcement, Enforcement::Sweeper);
     // Finished loop runs, page versions, detached inbox occurrences, old A/B snapshots and payloads and superseded ad rows expire through their modules' sweepers.
     for (module, key) in [
         ("loops", "loops.run"),
@@ -300,7 +306,10 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
         ("ab", "ab.payload"),
         ("campaigns", "campaigns.ad_spend_day"),
         ("campaigns", "campaigns.ad_reach_window"),
-    ] {
+    ]
+    .into_iter()
+    .filter(|(module, _)| in_this_build(module))
+    {
         let entry = registry
             .entries()
             .iter()

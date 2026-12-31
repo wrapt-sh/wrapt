@@ -284,6 +284,7 @@ fn upgrade(path: &str, cookie: &str) -> Request<Body> {
         .unwrap()
 }
 
+#[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn collaboration_upgrades_are_refused_while_moving() {
     let w = World::new().await;

@@ -28,8 +28,8 @@ async fn read_only_refuses_writes_allows_reads_and_can_be_ended_by_an_admin() {
         with_header(
             api.maya.request(
                 "POST",
-                "/api/v1/tasks",
-                Some(json!({"title": "Before maintenance"})),
+                "/api/v1/loops",
+                Some(json!({"name": "Before maintenance", "definition": {"instructions": "Say hello."}})),
             ),
             "content-type",
             "application/json",
@@ -37,8 +37,11 @@ async fn read_only_refuses_writes_allows_reads_and_can_be_ended_by_an_admin() {
     };
     let created = send(&api.app, create(), None).await;
     assert_eq!(created.status(), 201);
-    let key = body_json(created).await["key"].as_str().unwrap().to_owned();
-    let path = format!("/api/v1/tasks/{key}");
+    let key = body_json(created).await["loop"]["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/api/v1/loops/{key}");
     api.check(
         api.maya.request(
             "PATCH",
@@ -52,7 +55,7 @@ async fn read_only_refuses_writes_allows_reads_and_can_be_ended_by_an_admin() {
     for request in [
         create(),
         api.maya
-            .request("PATCH", &path, Some(json!({"title": "Refused change"}))),
+            .request("PATCH", &path, Some(json!({"name": "Refused change"}))),
     ] {
         let response = send(&api.app, request, None).await;
         assert_eq!(response.status(), 503);
@@ -66,13 +69,13 @@ async fn read_only_refuses_writes_allows_reads_and_can_be_ended_by_an_admin() {
         assert_eq!(problem["detail"], "Read-only maintenance");
         assert!(problem["request_id"].is_string());
     }
-    for path in ["/api/v1/tasks", "/api/v1/bootstrap"] {
+    for path in ["/api/v1/loops", "/api/v1/bootstrap"] {
         let response = send(&api.app, api.maya.request("GET", path, None), None).await;
         assert_eq!(response.status(), 200);
     }
-    let task = body_json(send(&api.app, api.maya.request("GET", &path, None), None).await).await;
-    assert_eq!(task["title"], "Before maintenance");
-    assert_eq!(task["version"], 1);
+    let kept = body_json(send(&api.app, api.maya.request("GET", &path, None), None).await).await;
+    assert_eq!(kept["loop"]["name"], "Before maintenance");
+    assert_eq!(kept["loop"]["version"], 1);
     api.check(
         api.maya.request(
             "PATCH",
@@ -86,13 +89,17 @@ async fn read_only_refuses_writes_allows_reads_and_can_be_ended_by_an_admin() {
     assert_eq!(response.status(), 201);
     let response = send(
         &api.app,
-        api.maya
-            .request("PATCH", &path, Some(json!({"title": "After maintenance"}))),
+        with_header(
+            api.maya
+                .request("PATCH", &path, Some(json!({"name": "After maintenance"}))),
+            "if-match",
+            "\"1\"",
+        ),
         None,
     )
     .await;
     assert_eq!(response.status(), 200);
-    assert_eq!(body_json(response).await["title"], "After maintenance");
+    assert_eq!(body_json(response).await["name"], "After maintenance");
 }
 
 fn request(

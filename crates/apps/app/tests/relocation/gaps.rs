@@ -96,18 +96,39 @@ async fn draft_loop(rig: &Rig, name: &str, instructions: &str) {
     assert_eq!(status, StatusCode::CREATED, "{body}");
 }
 
-/// A file row of a loop, with its bytes in the store; returns the file id and its key.
-async fn seed_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
+/// What owns the file of these tests: a task, or a loop on a build without our plugins. A loop
+/// takes no files, so nobody may download from it.
+async fn file_owner(rig: &Rig) -> (Uuid, String, String) {
     let name = "Plan the move";
-    draft_loop(rig, name, "Collect the reports.").await;
-    let (owner, owner_key): (Uuid, String) =
-        sqlx::query_as("SELECT id, 'L-' || number::text FROM loops.loop WHERE name = $1")
+    if cfg!(not(feature = "bundled-plugins")) {
+        draft_loop(rig, name, "Collect the reports.").await;
+        let (id, key): (Uuid, String) =
+            sqlx::query_as("SELECT id, 'L-' || number::text FROM loops.loop WHERE name = $1")
+                .bind(name)
+                .fetch_one(rig.w.t.test.admin())
+                .await
+                .unwrap();
+        return (id, key, format!("loops/loop/{id}/"));
+    }
+    let maya = rig.maya_again().await;
+    let (status, body) = rig
+        .call_as(&maya, "POST", "/api/v1/tasks", Some(json!({"title": name})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (id, key): (Uuid, String) =
+        sqlx::query_as("SELECT id, 'T-' || number::text FROM tasks.task WHERE title = $1")
             .bind(name)
             .fetch_one(rig.w.t.test.admin())
             .await
             .unwrap();
+    (id, key, format!("tasks/task/{id}/"))
+}
+
+/// A file row, with its bytes in the store; returns the file id and its key.
+async fn seed_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
+    let (owner, owner_key, prefix) = file_owner(rig).await;
     let file = Uuid::now_v7();
-    let key = format!("loops/loop/{owner}/{file}/v1");
+    let key = format!("{prefix}{file}/v1");
     rig.w
         .t
         .app
@@ -128,7 +149,7 @@ async fn seed_file(rig: &Rig, bytes: &[u8]) -> (Uuid, String) {
     .bind(&key)
     .bind(owner_key)
     .bind(owner)
-    .bind(format!("loops/loop/{owner}/"))
+    .bind(prefix)
     .bind(i64::try_from(bytes.len()).unwrap())
     .bind(MAYA.as_uuid())
     .execute(rig.w.t.test.admin())
@@ -194,23 +215,26 @@ async fn a_moved_file_downloads_on_the_target_and_the_files_cleanup_runs_there()
     rig.switch(true).await;
     wait_serving(&rig).await;
 
-    // Download through the files service's route on the target: a redirect to the store with the
-    // row's content type, and the bytes the target holds are the file's.
-    let http = rig.dst.wire.0.lock().unwrap().clone();
-    let maya = crate::fx::browser(&rig.dst.t, &http, MAYA).await;
-    let response = send(
-        &http,
-        maya.req("GET", &format!("/api/v1/files/{file}/content"), None),
-        Some("203.0.113.5"),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::FOUND);
-    let location = response.headers()["location"].to_str().unwrap().to_owned();
-    assert!(location.contains(&key), "{location}");
-    assert!(
-        location.contains("response-content-type=application/pdf"),
-        "{location}"
-    );
+    if cfg!(feature = "bundled-plugins") {
+        // Download through the files service's route on the target: a redirect to the store with
+        // the row's content type.
+        let http = rig.dst.wire.0.lock().unwrap().clone();
+        let maya = crate::fx::browser(&rig.dst.t, &http, MAYA).await;
+        let response = send(
+            &http,
+            maya.req("GET", &format!("/api/v1/files/{file}/content"), None),
+            Some("203.0.113.5"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        let location = response.headers()["location"].to_str().unwrap().to_owned();
+        assert!(location.contains(&key), "{location}");
+        assert!(
+            location.contains("response-content-type=application/pdf"),
+            "{location}"
+        );
+    }
+    // The bytes the target holds are the file's.
     let held = rig
         .dst
         .store
