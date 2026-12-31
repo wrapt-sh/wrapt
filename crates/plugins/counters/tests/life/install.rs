@@ -110,10 +110,14 @@ async fn it_is_installed_after_approval_and_everything_it_brings_works() {
                 .unwrap()
         })
         .await;
-    assert_eq!(
-        lines,
-        format!("Added 3 to [[{key}]], which is now 3; Added 4 to [[{key}]], which is now 7")
-    );
+    // The two jobs may run in either order.
+    for amount in [3, 4] {
+        assert!(
+            lines.contains(&format!("Added {amount} to [[{key}]]")),
+            "{lines}"
+        );
+    }
+    assert!(lines.ends_with("which is now 7"), "{lines}");
 
     // The event it reads: a new project gets a counter.
     let project = new_project(&world, 1).await;

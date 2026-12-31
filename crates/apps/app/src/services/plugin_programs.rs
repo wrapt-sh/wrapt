@@ -20,6 +20,7 @@ use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_files_api::FilesService;
+use wrapt_graph::Graph;
 use wrapt_http::ApiError;
 use wrapt_jobs::{
     ActorGuard as _, ActorRejection, JobActor, LateJobs, Misfire, ModuleSchedule, Overlap,
@@ -98,6 +99,7 @@ impl SchemaDumps for Dumps {
 /// The plugin's part of the tables all modules share.
 struct Shared {
     db: Db,
+    graph: Graph,
     events: Events,
     jobs: LateJobs,
     files: Arc<dyn FilesService>,
@@ -125,55 +127,21 @@ impl Shared {
             .map_err(text)
     }
 
-    /// Takes every record of the module to its last state: the title and the links go, the key
-    /// stays taken, so an old `T-12` never means something else.
+    /// Takes every record of the module to its last state.
     async fn purge_records(&self, cx: &Ctx, module: &str) -> Result<(), String> {
-        let origin = json!({
-            "actor": cx.actor(),
-            "user_id": cx.principal().user_id,
-            "correlation_id": cx.correlation_id(),
-        });
         let mut after = Uuid::nil();
         loop {
             let mut tx = self.records_tx(cx).await?;
-            let page: Vec<(Uuid, String)> = sqlx::query_as(
-                "SELECT id, state::text FROM wrapt_api_v1.my_entity \
-                 WHERE module = $1 AND id > $2 AND state NOT IN ('purged', 'erased') \
-                 ORDER BY id LIMIT $3",
-            )
-            .bind(module)
-            .bind(after)
-            .bind(PAGE)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(text)?;
-            let Some((last, _)) = page.last() else {
-                return Ok(());
-            };
-            after = *last;
-            let ids = |keep: &dyn Fn(&str) -> bool| -> Vec<Uuid> {
-                page.iter()
-                    .filter(|(_, state)| keep(state))
-                    .map(|(id, _)| *id)
-                    .collect()
-            };
-            // A record that was merged into another keeps no key of its own.
-            for (chosen, state) in [
-                (ids(&|s| matches!(s, "active" | "archived")), "deleted"),
-                (ids(&|s| s != "merged"), "purged"),
-                (ids(&|s| s == "merged"), "erased"),
-            ] {
-                if !chosen.is_empty() {
-                    sqlx::query("SELECT count(*) FROM wrapt_api_v1.entity_state($1, $2, $3)")
-                        .bind(chosen)
-                        .bind(state)
-                        .bind(&origin)
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(text)?;
-                }
-            }
+            let last = self
+                .graph
+                .purge_plugin_page(&mut tx, module, after, PAGE)
+                .await
+                .map_err(text)?;
             tx.commit().await.map_err(text)?;
+            match last {
+                Some(last) => after = last,
+                None => return Ok(()),
+            }
         }
     }
 }
@@ -515,6 +483,7 @@ pub(crate) fn build(
 ) -> Programs {
     let shared = Shared {
         db: platform.db.clone(),
+        graph: platform.graph.clone(),
         events: platform.events.clone(),
         jobs: platform.late_jobs.clone(),
         files: wrapt_files::service(platform.files_deps()),

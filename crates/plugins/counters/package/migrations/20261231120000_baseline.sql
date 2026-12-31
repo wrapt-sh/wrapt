@@ -1,5 +1,8 @@
 -- The tables of Counters. Wrapt runs this file in the plugin's own schema, as a role that may
 -- touch nothing else. The two foreign keys are the only way out of it that a plugin has.
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
 CREATE TABLE counters.counter (
     id uuid PRIMARY KEY,
     -- The key people see, such as CNT-3. Wrapt gives the number.

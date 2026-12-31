@@ -238,7 +238,8 @@ impl Class {
             }
             Class::Plugin => {
                 "A plugin that is a program of its own may depend on platform crates and -api \
-                 crates; reach the server through the link (wrapt-app is a dev-dependency only)."
+                 crates (wrapt-app and service crates as dev-dependencies, for tests); reach the \
+                 server through the link."
             }
             Class::App | Class::Exempt => "",
         }
@@ -428,7 +429,8 @@ fn edge_allowed(
             Class::Plugin,
             Class::Platform(_) | Class::ServiceApi | Class::ModuleApi(_) | Class::Plugin,
         ) => true,
-        (Class::Plugin, Class::App) => kind == DepKind::Dev,
+        // The tests run a real server.
+        (Class::Plugin, Class::App | Class::ServiceImpl) => kind == DepKind::Dev,
         (Class::Platform(Layer::Level(n)), Class::Platform(Layer::Level(m))) => m <= n,
         (Class::Platform(_), _) => false,
         (Class::ServiceImpl, Class::Platform(_) | Class::ServiceApi) => true,

@@ -527,14 +527,14 @@ impl World {
         self.get(&format!("/plugins/{ID}")).await
     }
 
-    /// Waits until the program runs again and gives its process id.
+    /// Waits until the program runs again and gives its process id. Just after a crash the server
+    /// may not know of it yet, so there must be a process too.
     pub(crate) async fn running(&self) -> u32 {
         self.until("the program runs", async || {
             let plugin = self.plugin().await;
-            (plugin["program"]["state"] == "running").then_some(())
+            (plugin["program"]["state"] == "running").then(|| self.pid())?
         })
-        .await;
-        self.pid().expect("a process")
+        .await
     }
 
     /// The process id of the plugin's program.

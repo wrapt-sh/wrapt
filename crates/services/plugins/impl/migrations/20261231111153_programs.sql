@@ -7,9 +7,13 @@
 SET lock_timeout = '5s';
 SET statement_timeout = '60s';
 
+-- The new check allows one tier more.
+-- squawk-ignore ban-drop-constraint
 ALTER TABLE plugins.plugin DROP CONSTRAINT plugin_tier_check;
 ALTER TABLE plugins.plugin ADD CONSTRAINT plugin_tier_check
     CHECK (tier IN ('native', 'service', 'content', 'process')) NOT VALID;
+-- The table has a row for each plugin, so the check takes no time.
+-- squawk-ignore constraint-missing-not-valid
 ALTER TABLE plugins.plugin VALIDATE CONSTRAINT plugin_tier_check;
 
 CREATE TABLE plugins.program (

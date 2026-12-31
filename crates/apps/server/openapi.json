@@ -35293,6 +35293,51 @@
         }
       }
     },
+    "/api/v1/plugins/{id}/log": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "The last lines that the program of a process plugin wrote. A workspace admin; an agent is\nrefused (`403`); a plugin without a program is `404`.",
+        "operationId": "plugins_log",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The plugin id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lines",
+            "in": "query",
+            "description": "How many lines: 200 when left out, at most 1,000.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The end of the log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginLog"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/plugins/{id}/panel-data/{collection}": {
       "get": {
         "tags": [
@@ -94958,6 +95003,22 @@
           }
         }
       },
+      "PluginLog": {
+        "type": "object",
+        "description": "`GET /plugins/{id}/log`.",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The last lines, oldest first."
+          }
+        }
+      },
       "PluginOutcome": {
         "type": "object",
         "description": "One plugin's outcome in a preset application.",
@@ -95057,6 +95118,40 @@
               "$ref": "#/components/schemas/PluginPref"
             },
             "description": "The caller's preferences for the plugin, by key."
+          }
+        }
+      },
+      "PluginProgram": {
+        "type": "object",
+        "description": "What is known about the program of a process plugin.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "changing_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version of an installation or update that is under way."
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it does not run, or why the last update was taken back. Only for administrators."
+          },
+          "state": {
+            "type": "string",
+            "description": "`running`, `starting`, `stopped`, `failed` (it starts again after a pause), `paused` (an\nupdate is under way), `maintenance` (the plugin is off and the program works on its\ndata: a privacy request, retention) or `purging` (its data is being deleted)."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version that runs."
           }
         }
       },
@@ -95273,6 +95368,17 @@
             },
             "description": "The plugins this one uses when they are installed (`dependencies.optional`). Left out of\nthe JSON when empty."
           },
+          "program": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginProgram",
+                "description": "The program of a plugin that is a program of its own (`process`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "removable": {
             "type": "boolean",
             "description": "Whether the manifest allows removal."
@@ -95290,7 +95396,7 @@
           },
           "tier": {
             "type": "string",
-            "description": "`native`, `service` or `content`."
+            "description": "`native`, `service`, `content` or `process`."
           },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp",

@@ -9410,6 +9410,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plugins/{id}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The last lines that the program of a process plugin wrote. A workspace admin; an agent is
+     *     refused (`403`); a plugin without a program is `404`.
+     */
+    get: operations['plugins_log'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plugins/{id}/panel-data/{collection}': {
     parameters: {
       query?: never;
@@ -30176,6 +30196,11 @@ export interface components {
       /** @description Every plugin, by id. */
       items: components['schemas']['PluginView'][];
     };
+    /** @description `GET /plugins/{id}/log`. */
+    PluginLog: {
+      /** @description The last lines, oldest first. */
+      lines: string[];
+    };
     /** @description One plugin's outcome in a preset application. */
     PluginOutcome: {
       /** @description The plugin id. */
@@ -30212,6 +30237,21 @@ export interface components {
     PluginPrefList: {
       /** @description The caller's preferences for the plugin, by key. */
       items: components['schemas']['PluginPref'][];
+    };
+    /** @description What is known about the program of a process plugin. */
+    PluginProgram: {
+      /** @description The version of an installation or update that is under way. */
+      changing_to?: string | null;
+      /** @description Why it does not run, or why the last update was taken back. Only for administrators. */
+      problem?: string | null;
+      /**
+       * @description `running`, `starting`, `stopped`, `failed` (it starts again after a pause), `paused` (an
+       *     update is under way), `maintenance` (the plugin is off and the program works on its
+       *     data: a privacy request, retention) or `purging` (its data is being deleted).
+       */
+      state: string;
+      /** @description The version that runs. */
+      version?: string | null;
     };
     /** @description `POST /plugins/{id}:purge`. */
     PluginPurgeBody: {
@@ -30294,13 +30334,14 @@ export interface components {
        *     the JSON when empty.
        */
       optional?: string[];
+      program?: components['schemas']['PluginProgram'] | null;
       /** @description Whether the manifest allows removal. */
       removable: boolean;
       /** @description The plugins this one requires (ids). */
       requires: string[];
       /** @description The current state. */
       state: components['schemas']['PluginState'];
-      /** @description `native`, `service` or `content`. */
+      /** @description `native`, `service`, `content` or `process`. */
       tier: string;
       /** @description The last state change. */
       updated_at: components['schemas']['Timestamp'];
@@ -60180,6 +60221,33 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublishedEvent'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  plugins_log: {
+    parameters: {
+      query?: {
+        /** @description How many lines: 200 when left out, at most 1,000. */
+        lines?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The plugin id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The end of the log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PluginLog'];
         };
       };
       default: components['responses']['Problem'];
