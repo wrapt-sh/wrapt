@@ -1,5 +1,5 @@
-//! What installed plugins add to the registers of the server: their records and links, and the
-//! lists that browsers watch.
+//! What installed plugins add to the registers of the server: their records and links, the lists
+//! that browsers watch, their kinds of proposal and their types of Inbox item.
 //!
 //! Every process of the server sets them from the offers it reads, so one that did not install
 //! the plugin knows them too. A plugin that is off or removed keeps its entries: its records are
@@ -11,8 +11,9 @@ use wrapt_core::refs::Prefix;
 use wrapt_db::Schema;
 use wrapt_graph::{ChildSpec, Graph, GraphRegistry, LinkKindSpec, ModuleGraph, PrefixSpec};
 use wrapt_plugin_link::wire::{Describe, LinkKind, Record};
-use wrapt_plugins::{Offer, lasting};
+use wrapt_plugins::{Offer, Programs, ShellParts, lasting};
 use wrapt_realtime::{CollectionSpec, RealtimeRegistry};
+use wrapt_shell::ShellRegistry;
 
 /// Sets the records and kinds of link of the installed plugins.
 pub(super) fn set_records(registry: &GraphRegistry, offers: &[Offer]) {
@@ -43,6 +44,38 @@ pub(crate) fn set_collections(registry: &RealtimeRegistry, graph: &Graph, offers
     });
     for problem in registry.set_plugins(graph.registry(), specs) {
         tracing::error!(%problem, "a live collection of a plugin is left out");
+    }
+}
+
+/// Sets the kinds of proposal and the types of Inbox item of the installed plugins.
+pub(super) fn set_shell(registry: &ShellRegistry, programs: &Programs, offers: &[Offer]) {
+    let mut plugins = Vec::with_capacity(offers.len());
+    for offer in offers {
+        match ShellParts::of(programs, offer) {
+            Ok(parts) => {
+                let mut builder = ShellRegistry::builder();
+                for spec in parts.inbox_types {
+                    builder = builder.inbox_type(spec);
+                }
+                for (kind, check) in parts.conditions {
+                    builder = builder.condition(kind, check);
+                }
+                for handler in parts.handlers {
+                    builder = builder.apply_handler(handler);
+                }
+                plugins.push((parts.module, builder));
+            }
+            Err(problem) => {
+                tracing::error!(
+                    plugin = offer.id,
+                    problem,
+                    "its Inbox and review are left out"
+                );
+            }
+        }
+    }
+    for problem in registry.set_plugins(plugins) {
+        tracing::error!(%problem, "the Inbox and review of a plugin are left out");
     }
 }
 

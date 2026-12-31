@@ -11,10 +11,12 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::routing::post;
 use axum::{Json, Router};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::refs::Prefix;
+use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::{Db, Tx};
@@ -34,12 +36,15 @@ use wrapt_plugins::{
     CoreSide, Offer, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData,
 };
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
+use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
 use wrapt_relocation::pgtools::{PgConn, PgTools};
 use wrapt_search_api::SearchService;
 use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
+use wrapt_shell::ShellRegistry;
 
 use crate::Platform;
 use crate::actor::IdentityActorGuard;
+use crate::supervise::Task;
 
 /// The pause before the first new start of a program that stopped.
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
@@ -275,6 +280,21 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
+    async fn owns_record(&self, module: &str, id: Uuid, reference: &Ref) -> Result<bool, String> {
+        let named = match reference {
+            Ref::Key(key) => self.graph.registry().prefix(&key.key.prefix()),
+            Ref::External(_) => None,
+        };
+        if named.is_none_or(|spec| spec.module != module) {
+            return Ok(false);
+        }
+        let mut tx = self.records_tx(&self.system()).await?;
+        let kinds = self.graph.entity_kinds_any(&mut tx, &[id]).await;
+        tx.rollback().await.map_err(text)?;
+        let kinds = kinds.map_err(text)?;
+        Ok(kinds.get(&id).is_some_and(|(owner, _)| owner == module))
+    }
+
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String> {
         self.jobs()?
             .plugin_work_waits(&self.db, &self.system(), kinds)
@@ -475,13 +495,15 @@ fn copy(secret: &Secret) -> Secret {
 }
 
 /// Builds the programs of process plugins and binds them to the plugins service. `privacy` are
-/// the entries of the compiled-in modules.
+/// the entries of the compiled-in modules, `shell` is the register of the Inbox and the review
+/// queue.
 pub(crate) fn build(
     platform: &Platform,
     jobs: &wrapt_jobs::Jobs,
     migrator: &Secret,
     privacy: Vec<PrivacyEntry>,
     modules: Vec<String>,
+    shell: Option<Arc<ShellRegistry>>,
 ) -> Programs {
     let shared = Shared {
         db: platform.db.clone(),
@@ -535,6 +557,9 @@ pub(crate) fn build(
             let _ = wrapt_core::principal::register_plugin_module(&offer.manifest.namespace());
         }
         super::plugin_registers::set_records(graph.registry(), offers);
+        if let Some(shell) = &shell {
+            super::plugin_registers::set_shell(shell, programs, offers);
+        }
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());
         }
@@ -560,6 +585,29 @@ pub(crate) fn build(
     }));
     platform.plugins.bind_programs(programs.clone());
     programs
+}
+
+/// Tells the programs whose rights may have changed, as the browsers' sockets hear it.
+pub(crate) fn recheck_task(programs: Programs, bus: &RecheckBus) -> Task {
+    let mut changes = bus.subscribe();
+    Task::new(
+        "plugin-rechecks",
+        move |token: CancellationToken| async move {
+            loop {
+                let target = tokio::select! {
+                    () = token.cancelled() => break,
+                    target = changes.recv() => target,
+                };
+                programs.recheck(match target {
+                    Ok(RecheckTarget::User(id)) => Some(id),
+                    Ok(RecheckTarget::All) | Err(RecvError::Lagged(_)) => None,
+                    Err(RecvError::Closed) => break,
+                });
+            }
+            token.cancelled().await;
+            Ok::<(), String>(())
+        },
+    )
 }
 
 /// The settings of the plugins. The check of a new version found them usable; one that is not is

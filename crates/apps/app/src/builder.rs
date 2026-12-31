@@ -196,6 +196,8 @@ pub struct AppBuilder {
     /// The proposal kinds the shell's registry holds handlers for (read-only, for the
     /// registrations report).
     pub(crate) review_kinds: Vec<&'static str>,
+    /// The register of the Inbox and the review queue, to which installed plugins add.
+    pub(crate) shell: Option<Arc<wrapt_shell::ShellRegistry>>,
     /// What the projects registry needs from the registrations (ADR-0112).
     pub(crate) projects: crate::services::projects::Registration,
 }
@@ -258,6 +260,7 @@ impl AppBuilder {
             problems: Vec::new(),
             platform_hooks: Vec::new(),
             review_kinds: Vec::new(),
+            shell: None,
             projects: crate::services::projects::Registration::default(),
         }
     }

@@ -13,7 +13,7 @@ use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wrapt_authz::{WriteDecision, agent_write_policy};
-use wrapt_core::principal::{Scope, ScopeLevel};
+use wrapt_core::principal::{PolicyMode, Scope, ScopeLevel};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_http::idempotency::{KeptAnswer, NotAdmitted, OmitStoredBody};
 use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources, is_read_class};
@@ -165,7 +165,7 @@ impl Programs {
     /// after the plugin did its work, when the program stops in that moment. The plugin keeps every
     /// answer, so the same call is sent again until its answer comes: that changes nothing a second
     /// time. Also answers whether it was sent more than once.
-    async fn ask(
+    pub(super) async fn ask(
         &self,
         id: &str,
         caller: Option<&Caller>,
@@ -200,6 +200,21 @@ impl Programs {
             again = true;
             tokio::time::sleep(REPEAT_PAUSE).await;
         }
+    }
+}
+
+impl Programs {
+    /// Asks the program of plugin `id` once, for `cx`, if it runs at this moment.
+    pub(super) async fn question<T: DeserializeOwned>(
+        &self,
+        id: &str,
+        cx: &Ctx,
+        call: Call<'_>,
+    ) -> Result<T, CallError> {
+        let live = self.live(id, Duration::ZERO).await;
+        let live = live.ok_or(CallError::NotRunning)?;
+        let sealed = self.seal(&live, &Caller::of(cx));
+        Ok(live.link.json(call.caller(Some(&sealed))).await?)
     }
 }
 
@@ -398,13 +413,26 @@ impl ProcessTools {
             .any(|o| o.id == tool.plugin && o.enabled)
     }
 
+    /// Whether the plugin says that `tool` files a proposal when a change needs a review. Only
+    /// a plugin that an administrator approved with kinds of proposal can say so.
+    fn asks_review(&self, tool: &ProxyTool) -> bool {
+        self.0.offers().iter().any(|o| {
+            o.id == tool.plugin
+                && !o.manifest.permissions.review_handlers.is_empty()
+                && o.describe
+                    .tools
+                    .iter()
+                    .any(|t| t.name == tool.name && t.asks_review)
+        })
+    }
+
     /// Runs a call the gateway admitted.
     ///
     /// # Errors
     /// The plugin does not run, or its own answer is an error.
     pub async fn call(&self, tool: &ProxyTool, call: ProxyCall) -> Result<ProxyResult, ToolError> {
         if tool.access != Access::Read {
-            may_write(tool, &call.cx)?;
+            may_write(tool, &call.cx, self.asks_review(tool))?;
         }
         let unavailable = |e: CallError| {
             tracing::warn!(plugin = tool.plugin, tool = tool.name, error = %e, "a tool call failed");
@@ -454,29 +482,29 @@ impl ProcessTools {
     }
 }
 
-/// An agent whose writes a person must review cannot use a write tool of a process plugin yet:
-/// the contract's review calls come later.
-fn may_write(tool: &ProxyTool, cx: &Ctx) -> Result<(), ToolError> {
+/// Whether this agent may use a tool that writes. One whose changes need a review may only use a
+/// tool that files a proposal by itself: Wrapt cannot tell a proposal from a change.
+fn may_write(tool: &ProxyTool, cx: &Ctx, asks_review: bool) -> Result<(), ToolError> {
     let scope = tool
         .scopes
         .iter()
         .find(|s| s.ends_with(":write"))
         .and_then(|s| s.parse::<Scope>().ok());
-    let direct = match scope {
-        Some(scope) => matches!(
-            agent_write_policy(cx.principal(), scope),
-            WriteDecision::Apply
-        ),
-        None => cx.principal().agent.is_none(),
+    let decision = match scope {
+        Some(scope) => agent_write_policy(cx.principal(), scope),
+        None if cx.principal().agent.is_none() => WriteDecision::Apply,
+        None => WriteDecision::Gate(PolicyMode::Review),
     };
-    if direct {
-        return Ok(());
-    }
-    Err(ToolError::new(
-        ErrorCode::Forbidden,
-        "changes by this agent need a review, and this plugin does not support reviews yet",
-    )
-    .with_hint("ask a person to make the change, or to allow direct writes for the plugin"))
+    let refused = match decision {
+        WriteDecision::Apply => return Ok(()),
+        WriteDecision::Gate(_) if asks_review => return Ok(()),
+        WriteDecision::Deny => "this agent may not make changes here",
+        WriteDecision::Gate(_) => {
+            "changes by this agent need a review, and this tool does not support reviews"
+        }
+    };
+    Err(ToolError::new(ErrorCode::Forbidden, refused)
+        .with_hint("ask a person to make the change, or to allow direct writes for the plugin"))
 }
 
 /// The privacy handler of a plugin that is its own program. It also works while the plugin is off

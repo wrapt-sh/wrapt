@@ -162,6 +162,9 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
             ),
         );
     }
+    for problem in super::shell::problems(manifest, d) {
+        check(false, problem);
+    }
     let kinds: BTreeSet<&String> = d.jobs.iter().map(|j| &j.kind).collect();
     for queue in d
         .jobs

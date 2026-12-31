@@ -1,6 +1,6 @@
 //! From the start values to a running plugin.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +29,7 @@ use crate::core::Core;
 use crate::gate::{Gate, Work};
 use crate::replies::Replies;
 use crate::serve::{self, Served};
+use crate::shell::Shell;
 use crate::work::{self, Gated};
 
 /// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
@@ -191,12 +192,17 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     );
     let public = layers::apply_behind_server(api.router, &api.routes, Arc::new(http));
 
-    let tools: BTreeMap<_, _> = plugin
-        .tools
-        .drain(..)
-        .map(|t| t(&host))
-        .map(|t| (t.name.to_owned(), t))
-        .collect();
+    let mut tools = BTreeMap::new();
+    let mut asks_review = BTreeSet::new();
+    for tool in plugin.tools.drain(..).map(|t| t(&host)) {
+        tools.insert(tool.name.to_owned(), tool);
+    }
+    for tool in plugin.reviewed_tools.drain(..).map(|t| t(&host)) {
+        asks_review.insert(tool.name);
+        tools.insert(tool.name.to_owned(), tool);
+    }
+    let shell = Shell::of(&mut plugin, &host)?;
+    let enable = plugin.enable.take().map(|e| e(&host));
     let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
     let mut consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
     for consumer in &mut consumers {
@@ -227,6 +233,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
                     .as_object()
                     .cloned()
                     .unwrap_or_default(),
+                asks_review: asks_review.contains(t.name),
             })
             .collect(),
         jobs: jobs
@@ -298,6 +305,8 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
                 child: c.child_kind.clone(),
             })
             .collect(),
+        review_kinds: shell.review_kinds.clone(),
+        inbox_types: shell.inbox_types.clone(),
         openapi: serde_json::json!({
             "paths": paths,
             "components": serde_json::to_value(&api.openapi.components)?,
@@ -322,8 +331,13 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         } else {
             Work::Write
         };
-        let gate = gate.clone();
-        queue = queue.job_kind(spec, Arc::new(Gated { gate, work, inner }));
+        let gated = Gated {
+            gate: gate.clone(),
+            core: host.core.clone(),
+            work,
+            inner,
+        };
+        queue = queue.job_kind(spec, Arc::new(gated));
     }
     let queue = queue.build()?;
     host.jobs.bind(&queue);
@@ -347,6 +361,8 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         tools,
         privacy: privacy.and_then(|p| p.handler),
         purge,
+        shell,
+        enable,
         public,
         replies,
         consuming: consuming.clone(),

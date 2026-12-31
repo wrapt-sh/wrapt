@@ -13,8 +13,8 @@ use sha2::Digest as _;
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::time::Instant;
 use wrapt_db::lease::{AdvisoryKey, CompatLock};
-use wrapt_plugin_link::wire::{Describe, SettingValue};
-use wrapt_plugin_link::{Mode, Sealer};
+use wrapt_plugin_link::wire::{Describe, PLUGIN, Recheck, SettingValue};
+use wrapt_plugin_link::{Call, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
 use super::area::{self, Problem};
@@ -649,6 +649,28 @@ impl Programs {
             if reads.any(|key| keys.contains(key)) {
                 self.wake(&offer.id);
             }
+        }
+    }
+
+    /// Somebody signed out or may do more or less than before (`None`: it may be anybody): the
+    /// running programs hear of it, each by itself. One that is not reached looks after a minute
+    /// anyway.
+    pub fn recheck(&self, user: Option<uuid::Uuid>) {
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let slots = self.0.slots.read();
+        let slots = slots.unwrap_or_else(std::sync::PoisonError::into_inner);
+        for slot in slots.values() {
+            let Status::Running(live) = slot.status.borrow().clone() else {
+                continue;
+            };
+            let id = slot.id.clone();
+            tokio::spawn(async move {
+                let path = format!("{PLUGIN}/recheck");
+                let call = Call::post(&path, &Recheck { user }).timeout(PATIENCE);
+                if let Err(error) = live.link.send(call).await {
+                    tracing::warn!(plugin = id, %error, "a plugin did not hear of changed rights");
+                }
+            });
         }
     }
 

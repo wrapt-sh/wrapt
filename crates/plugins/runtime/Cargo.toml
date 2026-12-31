@@ -20,6 +20,7 @@ wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-realtime = { path = "../../platform/realtime" }
 wrapt-settings = { path = "../../platform/settings" }
+wrapt-shell-api = { path = "../../modules/shell/api" }
 axum.workspace = true
 futures-util.workspace = true
 http.workspace = true

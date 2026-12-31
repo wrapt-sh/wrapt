@@ -3,12 +3,18 @@
 //! The key of the start proves which program asks. For whom it asks, only Wrapt can say: every
 //! caller came from Wrapt with a sealed text, and [`Core`] hands that text back with each question.
 //! Plugin code passes the [`Ctx`] it works with and never sees the text.
+//!
+//! Rights can change while the plugin works for somebody. Wrapt says so with `recheck`: from then on
+//! no text is used that is older, and a job looks whether it may go on.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::broadcast;
+use uuid::Uuid;
 use wrapt_core::id::{CorrelationId, RequestId};
 use wrapt_core::time::Timestamp;
 use wrapt_core::{Actor, Ctx};
@@ -20,6 +26,8 @@ use wrapt_plugin_link::{Call, CallerOf, Link, LinkError, caller};
 const MARGIN_SECONDS: i64 = 10;
 /// How long the caller of a job is known after its last use.
 const FORGOTTEN_SECONDS: i64 = 3600;
+/// How often a job looks whether its actor still has the same rights when nobody tells it to.
+const LOOK: Duration = Duration::from_secs(60);
 
 /// The client for Wrapt. Cheap to clone.
 #[derive(Debug, Clone)]
@@ -28,12 +36,17 @@ pub struct Core {
     plugin: String,
     /// The sealed texts of the callers the plugin works for now, by the id of their request.
     callers: Arc<Mutex<HashMap<RequestId, Held>>>,
+    /// Whose rights may have changed; `None`: everybody's.
+    changes: broadcast::Sender<Option<Uuid>>,
 }
 
 #[derive(Debug, Clone)]
 struct Held {
+    user: Uuid,
     text: String,
     since: Timestamp,
+    /// The rights may have changed since.
+    stale: bool,
     /// What to ask for a fresh text; `None`: the text itself.
     stored: Option<ResolveActor>,
     /// The requests that work with it; the caller of a job has none.
@@ -97,6 +110,7 @@ impl Core {
             link,
             plugin,
             callers: Arc::default(),
+            changes: broadcast::channel(64).0,
         }
     }
 
@@ -144,7 +158,8 @@ impl Core {
                 ))
             };
         };
-        if seconds_between(held.since, self.now()) < VALID_SECONDS - MARGIN_SECONDS {
+        let age = seconds_between(held.since, self.now());
+        if !held.stale && age < VALID_SECONDS - MARGIN_SECONDS {
             return Ok(Some(held.text));
         }
         let question = held.stored.unwrap_or(ResolveActor::Again(held.text));
@@ -152,6 +167,7 @@ impl Core {
         if let Some(held) = self.callers().get_mut(&id) {
             held.text.clone_from(&text);
             held.since = self.now();
+            held.stale = false;
         }
         Ok(Some(text))
     }
@@ -178,20 +194,18 @@ impl Core {
             actor: actor.clone(),
             correlation_id,
         };
-        let text = self.exchange(&question).await?;
-        let clock = self.link.clock().clone();
-        let now = clock.now();
-        let cx = caller::read(&text, &self.plugin, now)
-            .and_then(|c| c.ctx(clock))
-            .map_err(|e| LinkError::Unreadable(e.to_string()))?;
+        let (text, cx) = self.present(&question).await?;
+        let now = self.now();
         let mut callers = self.callers();
         callers
             .retain(|_, h| h.stored.is_none() || seconds_between(h.since, now) < FORGOTTEN_SECONDS);
         callers.insert(
             cx.request_id(),
             Held {
+                user: cx.principal().user_id.as_uuid(),
                 text,
                 since: now,
+                stale: false,
                 stored: Some(question),
                 requests: 0,
             },
@@ -199,19 +213,73 @@ impl Core {
         Ok(cx)
     }
 
+    /// The sealed text of an actor and its context, as they are now.
+    async fn present(&self, question: &ResolveActor) -> Result<(String, Ctx), ActorError> {
+        let text = self.exchange(question).await?;
+        let clock = self.link.clock().clone();
+        let cx = caller::read(&text, &self.plugin, clock.now())
+            .and_then(|c| c.ctx(clock))
+            .map_err(|e| LinkError::Unreadable(e.to_string()))?;
+        Ok((text, cx))
+    }
+
+    /// The rights of `user` may have changed, or everybody's.
+    pub(crate) fn recheck(&self, user: Option<Uuid>) {
+        for held in self.callers().values_mut() {
+            held.stale |= user.is_none_or(|user| user == held.user);
+        }
+        // Nobody listens while no job runs.
+        let _ = self.changes.send(user);
+    }
+
+    /// Ends when the actor of a job may not act any more or has other rights than `cx`. Never for
+    /// the plugin's own work.
+    pub(crate) async fn rights_changed(&self, cx: &Ctx) {
+        if cx.principal().is_system() {
+            return std::future::pending().await;
+        }
+        let user = cx.principal().user_id.as_uuid();
+        let question = ResolveActor::Stored {
+            actor: cx.actor().clone(),
+            correlation_id: Some(cx.correlation_id()),
+        };
+        let mut changes = self.changes.subscribe();
+        loop {
+            let told = async {
+                // Whoever missed a change looks as well.
+                while let Ok(Some(other)) = changes.recv().await {
+                    if other == user {
+                        break;
+                    }
+                }
+            };
+            let _ = tokio::time::timeout(LOOK, told).await;
+            match self.present(&question).await {
+                Ok((_, now)) if now.principal() == cx.principal() => {}
+                Ok(_) | Err(ActorError::Refused { .. }) => return,
+                Err(ActorError::Link(error)) => {
+                    tracing::warn!(%error, "the rights behind a job cannot be checked now");
+                }
+            }
+        }
+    }
+
     /// Remembers the caller of a request while the plugin works for it.
     pub(crate) fn hold(&self, who: &CallerOf) -> Holding {
         let id = who.caller.request_id;
         let mut callers = self.callers();
         let held = callers.entry(id).or_insert_with(|| Held {
+            user: who.caller.principal.user_id.as_uuid(),
             text: String::new(),
             since: self.now(),
+            stale: false,
             stored: None,
             requests: 0,
         });
         // Two calls of one request, such as an erasure and its export: the later text lasts longer.
         held.text.clone_from(&who.sealed);
         held.since = self.now();
+        held.stale = false;
         held.requests += 1;
         drop(callers);
         Holding {
@@ -245,6 +313,8 @@ mod tests {
         sealer: Sealer,
         clock: Arc<ManualClock>,
         exchanged: Arc<AtomicU32>,
+        /// What the next answers say about everybody.
+        role: Arc<Mutex<Option<Role>>>,
         _dir: SocketDir,
     }
 
@@ -255,17 +325,25 @@ mod tests {
         let key = StartKey::generate();
         let sealer = Sealer::new("counters");
         let exchanged = Arc::new(AtomicU32::new(0));
+        let role = Arc::new(Mutex::new(Some(Role::Member)));
         let who = |who: Option<CallerOf>| async move {
             Json(who.map(|w| w.caller.principal.user_id.to_string()))
         };
         let again = {
             let (sealer, clock, count) = (sealer.clone(), shared.clone(), exchanged.clone());
+            let role = role.clone();
             move |Json(question): Json<ResolveActor>| async move {
+                count.fetch_add(1, Ordering::SeqCst);
+                let Some(role) = *role.lock().unwrap() else {
+                    return Json(ResolvedActor::Refused {
+                        code: "actor_inactive".to_owned(),
+                        message: "gone".to_owned(),
+                    });
+                };
                 let caller = match question {
                     ResolveActor::Again(text) => sealer.open_to_renew(&text, clock.now()).unwrap(),
-                    ResolveActor::Stored { actor, .. } => person(&actor, &clock),
+                    ResolveActor::Stored { actor, .. } => person(&actor, role, &clock),
                 };
-                count.fetch_add(1, Ordering::SeqCst);
                 Json(ResolvedActor::Active(sealer.seal(&caller, clock.now())))
             }
         };
@@ -284,15 +362,16 @@ mod tests {
             sealer,
             clock,
             exchanged,
+            role,
             _dir: dir,
         }
     }
 
-    fn person(actor: &Actor, clock: &Arc<dyn Clock>) -> Caller {
+    fn person(actor: &Actor, role: Role, clock: &Arc<dyn Clock>) -> Caller {
         let Actor::User { user_id } = actor else {
             panic!("not a person")
         };
-        let who = Principal::new(*user_id, Role::Member, PrincipalKind::Session);
+        let who = Principal::new(*user_id, role, PrincipalKind::Session);
         Caller::of(
             &Ctx::builder(actor.clone(), who, clock.clone())
                 .build()
@@ -305,7 +384,7 @@ mod tests {
         let s = server();
         let clock: Arc<dyn Clock> = s.clock.clone();
         let user_id = wrapt_core::id::UserId::new();
-        let caller = person(&Actor::User { user_id }, &clock);
+        let caller = person(&Actor::User { user_id }, Role::Member, &clock);
         let who = CallerOf {
             sealed: s.sealer.seal(&caller, clock.now()),
             caller,
@@ -354,5 +433,61 @@ mod tests {
         assert_eq!(who, None);
         let who: Option<String> = s.core.ask(None, "who", &()).await.unwrap();
         assert_eq!(who, None);
+    }
+
+    #[tokio::test]
+    async fn after_a_recheck_no_older_text_is_used() {
+        let s = server();
+        let actor = || Actor::User {
+            user_id: wrapt_core::id::UserId::new(),
+        };
+        let cx = s.core.resolve(&actor(), None).await.unwrap();
+        let ask = || s.core.ask::<Option<String>>(Some(&cx), "who", &());
+        ask().await.unwrap();
+        s.core.recheck(Some(Uuid::new_v4()));
+        ask().await.unwrap();
+        assert_eq!(s.exchanged.load(Ordering::SeqCst), 1);
+
+        s.core.recheck(Some(cx.principal().user_id.as_uuid()));
+        ask().await.unwrap();
+        ask().await.unwrap();
+        assert_eq!(s.exchanged.load(Ordering::SeqCst), 2);
+
+        *s.role.lock().unwrap() = None;
+        s.core.recheck(None);
+        let error = ask().await.unwrap_err();
+        assert!(
+            matches!(&error, LinkError::Refused { code, .. } if code == "actor_inactive"),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_job_hears_when_its_rights_change_and_not_when_they_stay() {
+        let s = server();
+        let user_id = wrapt_core::id::UserId::new();
+        for next in [Some(Role::Admin), None] {
+            *s.role.lock().unwrap() = Some(Role::Member);
+            let cx = s.core.resolve(&Actor::User { user_id }, None).await;
+            let cx = cx.unwrap();
+            let changed = s.core.rights_changed(&cx);
+            tokio::pin!(changed);
+            let mut soon =
+                async |wait| tokio::time::timeout(Duration::from_millis(wait), &mut changed).await;
+            // It listens from here on.
+            assert!(soon(10).await.is_err());
+            s.core.recheck(Some(user_id.as_uuid()));
+            assert!(soon(200).await.is_err(), "the same rights");
+            *s.role.lock().unwrap() = next;
+            s.core.recheck(Some(Uuid::new_v4()));
+            assert!(soon(200).await.is_err(), "somebody else");
+            s.core.recheck(None);
+            soon(5000).await.expect("it hears of it");
+        }
+        // The plugin's own work belongs to nobody.
+        let own = Ctx::system("counters.tidy", s.clock.clone());
+        let own = tokio::time::timeout(Duration::from_millis(50), s.core.rights_changed(&own));
+        s.core.recheck(None);
+        assert!(own.await.is_err());
     }
 }

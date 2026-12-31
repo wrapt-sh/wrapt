@@ -175,6 +175,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     };
 
     app.review_kinds = registry.apply_handler_kinds();
+    app.shell = Some(Arc::clone(&registry));
     {
         // A kind of a plugin that is not enabled is neither creatable nor applied (ADR-0115 A6).
         let gate = app.plugin_gate.clone();

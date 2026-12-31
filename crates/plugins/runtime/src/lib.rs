@@ -21,10 +21,11 @@ mod core;
 mod gate;
 mod replies;
 mod serve;
+mod shell;
 mod start;
 mod work;
 
-pub use builder::{Host, PluginBuilder, PurgeHandler};
+pub use builder::{EnableStep, Host, PluginBuilder, PurgeHandler};
 pub use core::{ActorError, Core};
 pub use start::run;
 pub use wrapt_plugin_link::LinkError;

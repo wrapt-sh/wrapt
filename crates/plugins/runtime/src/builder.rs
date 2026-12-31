@@ -13,6 +13,7 @@ use wrapt_plugin_link::wire::Purged;
 use wrapt_privacy_api::PrivacyEntry;
 use wrapt_realtime::CollectionSpec;
 use wrapt_settings::{SettingSpec, Settings};
+use wrapt_shell_api::{ApplyHandler, ConditionCheck, InboxTypeSpec};
 
 use crate::core::Core;
 
@@ -59,6 +60,16 @@ pub type PurgeHandler = Arc<
         + Sync,
 >;
 
+/// What a plugin restores when it begins to work: see [`PluginBuilder::on_enable_with`].
+pub type EnableStep = Arc<
+    dyn Fn(wrapt_core::Ctx) -> futures_util::future::BoxFuture<'static, Result<(), String>>
+        + Send
+        + Sync,
+>;
+
+/// The check of a type of Inbox item with a condition.
+type Condition = (&'static str, Arc<dyn ConditionCheck>);
+
 type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
 
 /// Collects what a plugin registers. The calls are the ones a module of the server has.
@@ -66,6 +77,11 @@ type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
 pub struct PluginBuilder {
     pub(crate) routes: Vec<Factory<ApiRouter>>,
     pub(crate) tools: Vec<Factory<ToolSpec>>,
+    pub(crate) reviewed_tools: Vec<Factory<ToolSpec>>,
+    pub(crate) apply_handlers: Vec<Factory<Vec<Arc<dyn ApplyHandler>>>>,
+    pub(crate) inbox_types: Vec<InboxTypeSpec>,
+    pub(crate) conditions: Vec<Factory<Vec<Condition>>>,
+    pub(crate) enable: Option<Factory<EnableStep>>,
     pub(crate) queues: Vec<QueueSpec>,
     pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
     pub(crate) schedules: Vec<StaticSchedule>,
@@ -100,6 +116,56 @@ impl PluginBuilder {
         factory: impl FnOnce(&Host) -> ToolSpec + 'static,
     ) -> &mut Self {
         self.tools.push(Box::new(factory));
+        self
+    }
+
+    /// Registers an agent tool that writes and files a proposal by itself when the changes of the
+    /// agent need a review. Wrapt refuses such an agent every other tool that writes. The manifest
+    /// also lists the kinds of proposal (`permissions.review_handlers`).
+    pub fn reviewed_tool_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> ToolSpec + 'static,
+    ) -> &mut Self {
+        self.reviewed_tools.push(Box::new(factory));
+        self
+    }
+
+    /// Registers the handlers of the plugin's kinds of proposal. Their names are in the manifest
+    /// (`permissions.review_handlers`). Wrapt keeps the proposals and asks a person or a policy;
+    /// the handler makes the change.
+    pub fn apply_handlers_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> Vec<Arc<dyn ApplyHandler>> + 'static,
+    ) -> &mut Self {
+        self.apply_handlers.push(Box::new(factory));
+        self
+    }
+
+    /// Registers a type of Inbox item. The plugin raises items of its own types only.
+    pub fn inbox_type(&mut self, spec: InboxTypeSpec) -> &mut Self {
+        self.inbox_types.push(spec);
+        self
+    }
+
+    /// Registers the checks of the types with a condition, one for each. Wrapt asks when a
+    /// person's snooze of an item ends.
+    pub fn conditions_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> Vec<(&'static str, Arc<dyn ConditionCheck>)> + 'static,
+    ) -> &mut Self {
+        self.conditions.push(Box::new(factory));
+        self
+    }
+
+    /// Registers what the plugin restores when it is switched on, such as records it always has.
+    /// It runs before the first request, job and event of every start that is not for care only, so
+    /// it must be quick and change nothing when nothing is missing. When it fails the plugin works
+    /// all the same.
+    pub fn on_enable_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> EnableStep + 'static,
+    ) -> &mut Self {
+        self.enable = Some(Box::new(factory));
         self
     }
 

@@ -7,7 +7,8 @@
 //! * [`keeper`]: which program must run now, and starting it again when it stops;
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
 //! * [`check`]: whether a program offers what its approved manifest says;
-//! * [`calls`]: what the rest of the server asks of a running plugin.
+//! * [`calls`]: what the rest of the server asks of a running plugin;
+//! * [`shell`]: the same for the review queue and the Inbox.
 
 mod area;
 mod calls;
@@ -16,6 +17,7 @@ mod check;
 mod keeper;
 mod program;
 pub(crate) mod repo;
+mod shell;
 mod store;
 
 use std::collections::BTreeMap;
@@ -37,6 +39,7 @@ pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_rou
 pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
 use keeper::Slot;
+pub use shell::ShellParts;
 
 use crate::PluginsPolicy;
 
@@ -79,6 +82,17 @@ pub trait SharedData: Send + Sync {
     /// # Errors
     /// What went wrong, in plain words.
     async fn forget(&self, conn: &mut PgConnection, plugin: &str) -> Result<(), String>;
+
+    /// Whether the record `id` belongs to `module`, and so do the records `reference` names.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn owns_record(
+        &self,
+        module: &str,
+        id: uuid::Uuid,
+        reference: &wrapt_core::refs::Ref,
+    ) -> Result<bool, String>;
 
     /// Whether a job of one of these kinds waits or runs.
     ///

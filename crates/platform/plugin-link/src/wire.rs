@@ -64,6 +64,10 @@ pub struct Describe {
     pub uses_settings: Vec<String>,
     /// The collections browsers can watch.
     pub live: Vec<Live>,
+    /// The kinds of proposal it applies.
+    pub review_kinds: Vec<ReviewKind>,
+    /// The types of Inbox item it raises.
+    pub inbox_types: Vec<InboxType>,
     /// Its part of the OpenAPI document: `paths` and `components`.
     pub openapi: Value,
 }
@@ -114,6 +118,42 @@ pub struct Live {
     pub child: Option<String>,
 }
 
+/// A kind of proposal. Wrapt keeps the proposals and asks who decides; the plugin makes the change,
+/// through the paths `review/<step>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewKind {
+    /// `<namespace>.<name>`.
+    pub kind: String,
+    /// `entity_patch`, `entity_create`, `long_text` or `outbound_action`.
+    pub class: String,
+    /// After which time an undecided proposal ends; `None`: Wrapt's usual time.
+    pub expires_after_seconds: Option<u64>,
+    /// Whether the person an outbound action is sent for may edit it.
+    pub editable: bool,
+}
+
+/// A type of Inbox item. The plugin raises items of its types and of no other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboxType {
+    /// `<namespace>.<type>`.
+    pub id: String,
+    /// `assignment`, `mention`, `review_request`, `action_item`, `decision_due` or `alert`.
+    pub class: String,
+    /// `info`, `warn` or `bad`.
+    pub severity: String,
+    /// `event`: it ends when somebody has seen to it. `condition`: also when it does not hold any
+    /// more, which Wrapt asks with `inbox/check`.
+    pub lifecycle: String,
+    /// Open items with the same text are shown as one; it may name values of the item.
+    pub group_key: Option<String>,
+    /// Where it arrives unless a person wants it otherwise, such as `in_app`.
+    pub channels: Vec<String>,
+    /// The most of them one person gets in an hour.
+    pub rate_limit_per_hour: u32,
+    /// Whether a person may mark it as done.
+    pub done_allowed: bool,
+}
+
 /// A public route.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Route {
@@ -134,6 +174,10 @@ pub struct Tool {
     pub description: String,
     /// The JSON Schema of the input.
     pub input_schema: Map<String, Value>,
+    /// Whether a tool that writes files a proposal by itself when the agent's changes need a
+    /// review. Wrapt refuses such an agent every other tool that writes.
+    #[serde(default)]
+    pub asks_review: bool,
 }
 
 /// A job kind.
@@ -357,6 +401,14 @@ pub enum ResolveActor {
     /// Work that takes longer than its caller is valid: the sealed text it came with. The fresh
     /// one has the same limits, and there is none when the session, token or grant ended.
     Again(String),
+}
+
+/// The input of `recheck`: somebody signed out, or may do more or less than a moment ago. What the
+/// plugin does in their name asks for their present rights before it goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recheck {
+    /// Who; `None`: it may be anybody.
+    pub user: Option<uuid::Uuid>,
 }
 
 /// The answer of `actor/resolve`.

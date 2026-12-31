@@ -764,6 +764,7 @@ async fn compose(
         platform_hooks,
         mut problems,
         review_kinds,
+        shell,
         projects: projects_registration,
         ..
     } = builder;
@@ -1393,6 +1394,7 @@ async fn compose(
         &migrator_url,
         own_privacy,
         own_modules.collect(),
+        shell,
     );
 
     let plan = MigrationPlan::declared(migrations)?;
