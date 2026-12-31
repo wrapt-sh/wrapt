@@ -1,7 +1,7 @@
 //! The providers that only our own plugins read (ADR-0015): Granola and Zoom for Meetings, Stripe
 //! for Revenue, and the ad networks of the opt-in connector plugins for Campaigns. A build without
-//! the plugins has none of them; GitHub, Google and DigitalOcean belong to the core
-//! ([`super::integrations`]).
+//! the plugins has none of them. GitHub and DigitalOcean belong to the core, and so does Google,
+//! which such a build does not offer ([`super::integrations`]).
 
 use std::sync::Arc;
 
