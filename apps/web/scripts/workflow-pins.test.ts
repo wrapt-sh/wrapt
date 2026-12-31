@@ -285,8 +285,12 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
       expect(steps[build]?.env?.HARNESS_RELEASE).toBe('${{ github.sha }}');
       const core = at(steps, 'pnpm --filter web build:core');
       const tree = treeCheck(steps);
-      const csp = at(steps, 'pnpm --filter web csp:check --dist');
-      const budgets = at(steps, 'pnpm --filter web budgets');
+      // Both web apps: the one with our plugins and the one of a release.
+      const csp = at(
+        steps,
+        'pnpm --filter web csp:check --dist\npnpm --filter web csp:check --dist dist-core',
+      );
+      const budgets = at(steps, 'pnpm --filter web budgets\npnpm --filter web budgets --core');
       expect(build).toBeLessThan(core);
       expect(core).toBeLessThan(tree);
       expect(tree).toBeLessThan(csp);

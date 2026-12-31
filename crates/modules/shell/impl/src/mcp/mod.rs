@@ -21,7 +21,7 @@ pub fn mcp_tools(late: LateDeps) -> Vec<ToolSpec> {
             name: if write { "comments.create" } else { "comments.list" },
             title: if write { "Create comment" } else { "List comments" },
             description: if write {
-                "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as T-205 or N-4, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request."
+                "comment, reply, discussion, mention, post. Post Markdown on a readable subject such as TH-14 or L-3, with the same mentions, Inbox notifications and activity as REST. Agent authors retain their source and on-behalf-of person. Agents need a direct comments:write policy; record_only records without writing. Other review policies require a person to post. Reuse idempotency_key only with the identical request."
             } else {
                 "comments, discussion, replies, read, list. Read a subject's comment thread, oldest first, with named authors and untrusted bodies. The caller must be able to read the subject. limit defaults to 20, maximum 100. Follow next_cursor to continue after the last returned comment. Complete JSON fits 24,000 characters."
             },

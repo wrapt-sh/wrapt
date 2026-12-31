@@ -29,7 +29,7 @@ function recordedHashes(file: string): string[] {
   return list;
 }
 
-/** The hashes in the policy that a build sends (`dist/security-headers.json`). */
+/** The hashes in the policy that a build sends (`security-headers.json` in its folder). */
 function sentHashes(file: string): string[] {
   const parsed = JSON.parse(readFileSync(file, 'utf8')) as {
     content_security_policy?: { 'script-src'?: unknown };
@@ -39,18 +39,22 @@ function sentHashes(file: string): string[] {
   return list.filter((x): x is string => typeof x === 'string' && x.startsWith("'sha256-"));
 }
 
-/** CLI body. `root` holds index.html, csp.json and dist/. Returns the exit code. */
+/**
+ * CLI body. `root` holds index.html, csp.json and the built app: `dist/`, or the folder named after
+ * `--dist`. Returns the exit code.
+ */
 export function main(
   args: string[],
   root: string,
   log: (line: string) => void = console.log,
 ): number {
   if (!args.includes('--check')) {
-    log('usage: csp-hash.ts --check [--dist]');
+    log('usage: csp-hash.ts --check [--dist [folder]]');
     return 1;
   }
-  const dist = args.includes('--dist');
-  const htmlFile = dist ? join(root, 'dist', 'index.html') : join(root, 'index.html');
+  const at = args.indexOf('--dist');
+  const dist = at === -1 ? undefined : join(root, args[at + 1] ?? 'dist');
+  const htmlFile = join(dist ?? root, 'index.html');
   const cspFile = join(root, 'csp.json');
   if (!existsSync(htmlFile)) {
     log(`csp: ${htmlFile} not found`);
@@ -73,7 +77,7 @@ export function main(
     }
   }
   if (dist) {
-    const headersFile = join(root, 'dist', 'security-headers.json');
+    const headersFile = join(dist, 'security-headers.json');
     const sent = sentHashes(headersFile);
     const all = bodies.map(hashOf);
     for (const hash of all.filter((h) => !sent.includes(h))) {

@@ -2,6 +2,14 @@
 
 Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 section 4). **Publishing is off.** A run builds and checks every archive and keeps them as workflow artifacts for 14 days. It attaches nothing to a GitHub Release and pushes no image until a maintainer turns the switches below on. Coding agents never turn them on, never create tags and never publish a release.
 
+## When there is a release
+
+- **Versions** follow [semver](https://semver.org). As long as they start with `0.`, a new minor version (`0.2` to `0.3`) may change something in a way that breaks what people have. Its notes then say what, and what to do. A patch version (`0.2.1`) never does.
+- **`main` is always releasable.** What is not finished stays on its branch or behind a setting.
+- **A release is made when something useful has been merged**, when the maintainers say so. There is no fixed date.
+- **A security fix is released alone**, as a patch of the newest version, and at once.
+- **Wrapt only.** A release contains no plugin (ADR-0135). Each plugin has its own releases and versions, and names the versions of Wrapt it works with (`compat.wrapt` in its manifest). The server compares that with the version of its release; a test version such as `0.2.0-rc.1` counts as `0.2.0`, unless the range names a test version of `0.2.0` itself (`>=0.2.0-rc.2`).
+
 ## Making a release: the checklist
 
 One time, before the first release:
@@ -11,15 +19,47 @@ One time, before the first release:
 
 For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, which is marked as a test version and never becomes "latest"):
 
-1. Choose a commit on `main` whose `licences`, `selfhost-boot` (with its `notices` job) and `revenue-dbt` runs are green. Move "Unreleased" in `CHANGELOG.md` under the version.
+1. Choose a commit on `main` whose `CI` and `licences` runs are green, and `selfhost-boot` with its jobs `notices` and `upgrade`. (`upgrade` takes a server of the newest release to this commit. Until the first release it passes and says that there is nothing to upgrade from.) Move "Unreleased" in `CHANGELOG.md` under the version.
 2. Tag that commit and push the tag: `git tag -a v0.2.0 -m "Wrapt 0.2.0" <commit> && git push origin v0.2.0`.
-3. Wait for the `release` run, up to three hours. If a job fails, run the failed jobs again. The country table and the Debian packages come from other people's servers.
-4. Open the **draft** release. It has **67 files**: 28 archives (7 for each of 4 targets), 4 `…-source.tar` files, a `.sha256` for each of these 32, `SHA256SUMS`, `install.sh` and `install.ps1`. There is **nothing named `wrapt-desktop-…` or `toolchain-…` and no `wrapt.rb`**. Count them with `gh release view v0.2.0 --json assets --jq '.assets | length'`. In the run, the jobs `desktop` and `cask` are skipped and every other job is green.
+3. Wait for the `release` run, up to three hours. If a job fails, run the failed jobs again: the Debian packages come from other people's servers. When `images-check` or "Check the archives" fails with "parts that are not Wrapt itself", do not run it again. Something of a plugin got into the build, and the message names it.
+4. Open the **draft** release. It has **55 files**: 24 archives (6 for each of 4 targets), 2 `…-source.tar` files, a `.sha256` for each of these 26, `SHA256SUMS`, `install.sh` and `install.ps1`. There is **nothing named `wrapt-collect-…`, `wrapt-dbt-…`, `wrapt-desktop-…` or `toolchain-…` and no `wrapt.rb`**. Count them with `gh release view v0.2.0 --json assets --jq '.assets | length'`. In the run, the jobs `desktop` and `cask` are skipped and every other job is green.
 5. Rewrite the generated notes for people who run a server. Name anything they have to do, and a "migration barrier" if there is one.
-6. After the first release that pushes images: the packages `wrapt`, `wrapt-web` and `wrapt-dbt` start **private**. Make each of them public (its page on GitHub, Package settings, Change visibility).
-7. Check the images without being signed in: `docker logout ghcr.io`, then `docker buildx imagetools inspect ghcr.io/wrapt-sh/wrapt:0.2.0`, and the same for `wrapt-web` and `wrapt-dbt`. Each names `linux/amd64` and `linux/arm64`.
+6. After the first release that pushes images: the packages `wrapt` and `wrapt-web` start **private**. Make both public (its page on GitHub, Package settings, Change visibility).
+7. Check the images without being signed in: `docker logout ghcr.io`, then `docker buildx imagetools inspect ghcr.io/wrapt-sh/wrapt:0.2.0`, and the same for `wrapt-web`. Each names `linux/amd64` and `linux/arm64`.
 8. Publish: `gh release edit v0.2.0 --draft=false`. From this moment the installers' "latest" address leads to it (not for a test version).
 9. On a clean machine, follow "Install and start" of `docs/self-hosting.md` word for word, and upgrade a server of the version before.
+
+### The first test release: `v0.1.0-rc.1`
+
+The same steps, with these differences. Nobody gets it by accident: it is marked as a test version, and "latest" does not lead to it.
+
+1. Do the two settings under "One time" first.
+2. Leave "Unreleased" in `CHANGELOG.md` as it is. It becomes `0.1.0` with the real release.
+3. `git tag -a v0.1.0-rc.1 -m "Wrapt 0.1.0-rc.1" <commit> && git push origin v0.1.0-rc.1`.
+4. Wait for the run and count the 55 files. The draft has the label "Pre-release".
+5. Make the packages `wrapt` and `wrapt-web` public, and check both images signed out (steps 6 and 7 above, with `0.1.0-rc.1`).
+6. `gh release edit v0.1.0-rc.1 --draft=false`.
+7. On a clean Linux machine (Ubuntu 24.04 with Docker), and on a Mac, install it by its own address, because "latest" finds nothing yet:
+
+   ```sh
+   export WRAPT_INSTALL_BASE_URL=https://github.com/wrapt-sh/wrapt/releases/download/v0.1.0-rc.1
+   curl -fsSL "$WRAPT_INSTALL_BASE_URL/install.sh" | sh -s -- --cli
+   export PATH="$HOME/.local/bin:$PATH"
+   wrapt --version      # wrapt 0.1.0-rc.1
+   wrapt server up
+   ```
+
+8. Create the first administrator, connect an AI account and a runner, run a thread and a loop, and look at Admin, Plugins: no plugin is installed.
+9. When something is wrong, fix it on `main` and make `v0.1.0-rc.2`. Upgrade the same machine to it, which is the first real upgrade. A server is upgraded to the version of the `wrapt` that runs the command, so the command line comes first, from the address of the new version:
+
+   ```sh
+   export WRAPT_INSTALL_BASE_URL=https://github.com/wrapt-sh/wrapt/releases/download/v0.1.0-rc.2
+   curl -fsSL "$WRAPT_INSTALL_BASE_URL/install.sh" | sh -s -- --cli
+   wrapt --version      # wrapt 0.1.0-rc.2
+   wrapt server upgrade
+   ```
+
+10. When it is right, make `v0.1.0` from the same commit, or from one after it.
 
 **Taking a bad release back.** What people already installed stays, and a database never goes back to an older version, so the usual way is forward: fix it and release the next patch version. Until that is out:
 
@@ -36,11 +76,12 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 |---|---|---|
 | `wrapt-server` | all four | `config/`, `dist/` (the web app; `[web] dir = "dist"` is stamped into `config/default.toml`), `compose.selfhost.yaml` (OS3d; `docs/self-hosting.md`) |
 | `wrapt-worker` | all four | `config/`, `dist/` |
-| `wrapt-collect` | all four | `config/`, `dist/`, `sdks/analytics-web/dist/`, `sdks/flags-web/dist/` |
 | `wrapt` | all four | none |
 | `wrapt-sandbox`, `wrapt-threadd` | all four | none |
 | `wrapt-gateway` | all four (the desktop's local Wrapt runs it beside the managed local runner, LC1) | none |
 | `toolchain` | all four, **only with the desktop switch** | no binary of ours: Node, the agent driver and the other tools the local runner starts, in `toolchain/`. It contains Anthropic's Agent SDK, whose terms do not let us pass it on |
+
+**No plugin is inside.** The programs are built without the Cargo feature `bundled-plugins` (`--no-default-features`), and the web app is `pnpm --filter web build:core`. `cargo xtask dist-check` (archives) and `cargo xtask image-check` (images) list what the finished files contain and fail when something of a plugin is there: its code in a program, its screens in the web app, or a file that does not belong. Both read the plugins from their manifests (`"core": false` in `wrapt-plugin.json`), so a new plugin is covered without a change here. The collector for visits (`wrapt-collect`), its browser scripts, the country table and the image `wrapt-dbt` belong to the analytics and revenue plugins and will be released with them.
 
 Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTICES.md`. The version is stamped into `config/default.toml` (`[release] version`), so the running server reports it, and into the `wrapt` program (`WRAPT_RELEASE` when it is built), because `wrapt server up` starts the images of its own version. The `wrapt-egress` archive, a second installer of `wrapt` alone (cargo-dist's `dist-workspace.toml` has no CI wiring and stays as it is) and Windows binaries are not built (see ADR-0116 "OS3a as built").
 
@@ -48,19 +89,16 @@ Every archive carries `LICENSE`, `NOTICE` and the binary's own `THIRD_PARTY_NOTI
 
 **Which Linux they start on.** The archives are built on Ubuntu 24.04 and need its C library (glibc 2.39) or a newer one: Ubuntu 24.04, Debian 13, Fedora 40. Checked with `wrapt`: it does not start on Debian 12 or Ubuntu 22.04, and `install.sh` then installs nothing and says so. The images bring their own system and run wherever Docker does.
 
-**The images.** `images/harness/Dockerfile` and `images/dbt/Dockerfile` build three, and they are pushed only when the image switch is on. Each has the tag `<version>`, without a `v`, for `linux/amd64` and `linux/arm64`. There is no `latest` tag.
+**The images.** `images/harness/Dockerfile` builds two, and they are pushed only when the image switch is on. Each has the tag `<version>`, without a `v`, for `linux/amd64` and `linux/arm64`. There is no `latest` tag.
 
 | Dockerfile target | Published as | What it is |
 |---|---|---|
-| `harness` | `ghcr.io/wrapt-sh/wrapt` | The server, with the worker and the collector |
+| `harness` | `ghcr.io/wrapt-sh/wrapt` | The server, with the worker, the sandbox program and the `wrapt` command line |
 | `harness-web` | `ghcr.io/wrapt-sh/wrapt-web` | The web app, only files |
-| `image` (`images/dbt`) | `ghcr.io/wrapt-sh/wrapt-dbt` | Calculates revenue (`wrapt server up --with-analytics`) |
 
-`compose.selfhost.yaml` names the same three. A fork's workflow pushes to its own owner's packages, and `WRAPT_IMAGE`, `WRAPT_WEB_IMAGE` and `WRAPT_DBT_IMAGE` point a server at them.
+`compose.selfhost.yaml` names the same two. A fork's workflow pushes to its own owner's packages, and `WRAPT_IMAGE` and `WRAPT_WEB_IMAGE` point a server at them.
 
-Image notices: the server image carries `LICENSE`, `NOTICE`, the root and per-binary `THIRD_PARTY_NOTICES`, `image-inventory.tsv` and `SOURCE-NOTICE.txt` in `/usr/share/doc/workplace/`; the web image carries `LICENSE` and `NOTICE` in `/licenses/`, and `wrapt-dbt` has its own in `/usr/share/doc/wrapt/`. With images on, the `sources` job collects the Debian source packages of the exact installed versions of `wrapt` and `wrapt-dbt` for each platform from the pushed digests, uploads `wrapt-server-<version>-<arch>-source.tar` and `wrapt-dbt-<version>-<arch>-source.tar` to the draft release, and only then does `images-manifest` create the version tags. A pinned package that has left the Debian archive fails that job; move the pin.
-
-The server image also fetches the country table of the month from DB-IP (`images/harness/country-table.sh`), or the one of the month before while the new one is not out yet. When neither can be fetched the `images` job fails: run it again. Nothing else renews the table of an installation, so a release each month keeps it fresh.
+Image notices: the server image carries `LICENSE`, `NOTICE`, the root and per-binary `THIRD_PARTY_NOTICES`, `image-inventory.tsv` and `SOURCE-NOTICE.txt` in `/usr/share/doc/workplace/`; the web image carries `LICENSE` and `NOTICE` in `/licenses/`. With images on, both are pushed by digest first, without a tag. The `images-check` job looks into them for parts of plugins. The `sources` job collects the Debian source packages of the exact installed versions of `wrapt` for each platform and uploads `wrapt-server-<version>-<arch>-source.tar` to the draft release. Only then does `images-manifest` create the version tags. A pinned package that has left the Debian archive fails that job; move the pin.
 
 ## The desktop app and the installers (OV3)
 
@@ -101,7 +139,7 @@ All are unset or false by default. Publication needs a tag `v<version>`: the `re
 
 **Why a draft.** The archives are ready up to two hours before the images, and the first images are private. A release that is public earlier sends people to a `wrapt` whose server cannot start.
 
-**The version in `Cargo.toml`** does not have to match. `wrapt` and the server report the version of the release. Only the check whether a plugin fits this version of Wrapt still reads `Cargo.toml`, so raise it when a plugin has to tell versions apart.
+**The version in `Cargo.toml`** does not have to match. `wrapt` and the server report the version of the release, and a plugin's range is compared with it. Only a build without a version, from source, uses the one in `Cargo.toml`.
 
 The thread image is not part of a release yet.
 
@@ -110,6 +148,7 @@ The thread image is not part of a release yet.
 - `release-dry-run.yml` runs on pull requests that touch the release files. It builds `wrapt` for the runner, runs `cargo xtask dist` and `cargo xtask dist-check`, and lints the workflows. It uploads nothing.
 - It also runs the installers' offline tests, renders the cask from fixture checksums and bundles the shell as a `.deb` and an NSIS installer.
 - `dev/release-rehearsal.sh` installs and upgrades a server the way a stranger does, on a machine that knows only a local copy of the release (see its header).
+- `dev/image-check.sh wrapt <image>` looks for parts of plugins in an image; `PULL=0` takes one you built.
 - Locally: `cargo xtask dist wrapt --bin-path target/release/wrapt --target <triple> --version 0.0.0-test --out /tmp/release-out`, then `cargo xtask dist-check /tmp/release-out/wrapt-0.0.0-test-<triple>.tar.gz --kind wrapt`.
 
-The `selfhost-boot` workflow (OS3d-2) builds the server image and the web image (targets `harness` and `harness-web`) from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. The third released image, `wrapt-dbt`, is built and tested by `revenue-dbt.yml`.
+The `selfhost-boot` workflow (OS3d-2) builds the server image and the web image (targets `harness` and `harness-web`) from the pull request without publishing them and boots `compose.selfhost.yaml` from them; it logs in to ghcr.io with the workflow's `GITHUB_TOKEN` only to read the Docker layer cache (and, on `main`, to write it); it publishes no image and uses no other secret. Its job `upgrade` installs the newest published release and upgrades it to the pull request's build (`dev/upgrade-check.sh`). It runs for a change of a migration, of the server or of packaging. The image `wrapt-dbt` of the Revenue plugin is built and tested by `revenue-dbt.yml`.

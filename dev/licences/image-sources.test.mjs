@@ -309,7 +309,7 @@ test('check-config: a workflow that pushes no package-based image may have no so
 test('check-config: a package-based public-candidate image pushed without a sources job fails', () => {
   const r = releaseCheck('release-no-sources.yml');
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /image harness, wrapt-dbt is package-based and public-candidate.*no sources job/);
+  assert.match(r.stderr, /image harness is package-based and public-candidate.*no sources job/);
 });
 
 test('check-config: sources needs plan, images and publish; images-manifest needs sources', () => {
@@ -333,8 +333,7 @@ test('repository: images.json describes the five images and the repository is co
   // OS1c-2 and OS1c-4 are done (2026-12-01): no work package blocks it; publishing stays off.
   assert.deepEqual(cfg.images['wrapt-thread'].blockedBy, []);
   assert.equal(cfg.images['wrapt-media'].published, 'none');
-  // Released with the server since `wrapt server up --with-analytics` starts it (ADR-0133).
-  assert.equal(cfg.images['wrapt-dbt'].published, 'public-candidate');
+  assert.equal(cfg.images['wrapt-dbt'].published, 'blocked', 'a release of Wrapt has no image of a plugin');
   const r = cli(['check-config', '--root', repoRoot]);
   assert.equal(r.code, 0, r.stderr);
 });

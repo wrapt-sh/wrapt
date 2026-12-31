@@ -139,7 +139,7 @@ struct GetOut {
     owner_id: String,
     /// Whether only members can see the thread.
     private: bool,
-    /// The task the thread works on, such as `T-205`.
+    /// The key of the task the thread works on, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     task: Option<String>,
     /// The result line, once finished (untrusted text).
@@ -292,7 +292,7 @@ async fn search(service: &Service, call: ToolCall) -> Result<ToolOutput, ToolErr
 
 #[derive(Serialize, JsonSchema)]
 struct RefOut {
-    /// The entity key, such as `N-9`.
+    /// The entity key, such as `TH-14`.
     #[serde(rename = "ref")]
     reference: String,
     /// Its title, when you may read it (untrusted text).
@@ -470,7 +470,7 @@ async fn link_pr(service: &Service, call: ToolCall) -> Result<ToolOutput, ToolEr
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AddIn {
-    /// The entity to attach, such as `N-9` or `M-40`. You can attach only what the thread's
+    /// The entity to attach, such as `TH-14` or `L-3`. You can attach only what the thread's
     /// owner can read.
     #[serde(rename = "ref")]
     #[schemars(length(min = 1, max = 100))]
@@ -706,7 +706,7 @@ fn tools(service: &Provider) -> Vec<ToolSpec> {
             service,
             "threads.get_context",
             "Get the thread context",
-            "context, brief, CONTEXT.md, goal, task, attached notes and meetings. Returns the \
+            "context, brief, CONTEXT.md, goal, task, attached references. Returns the \
              context text of a thread (the same CONTEXT.md the sandbox starts with: title, goal, \
              the task it works on, the attached references with their notes) and the references \
              as a list. An agent calls it with no key for its own thread. The text is untrusted.",
@@ -739,8 +739,8 @@ fn tools(service: &Provider) -> Vec<ToolSpec> {
             service,
             "threads.add_context",
             "Attach context to the thread",
-            "context, attach, reference, note, meeting, task, link. Attaches a company entity \
-             (a note, meeting, task, person, company) to the thread's context so that it shows \
+            "context, attach, reference, link. Attaches something in Wrapt (a thread, a loop or \
+             what a plugin adds) to the thread's context so that it shows \
              in the thread and in later briefs. You can attach only what the thread's owner can \
              read; attaching a restricted entity narrows who can read the thread.",
             true,

@@ -85,7 +85,7 @@ fn plugin_dto(
     let mut versions: Vec<&idx::VersionEntry> = p.versions.iter().collect();
     versions.sort_by(|a, b| b.version.cmp(&a.version));
     let compatible = |v: &idx::VersionEntry| {
-        v.compat.wrapt.matches(core) && v.compat.plugin_api.parse::<u64>().ok() == Some(PLUGIN_API)
+        v.compat.fits_wrapt(core) && v.compat.plugin_api.parse::<u64>().ok() == Some(PLUGIN_API)
     };
     MarketplacePlugin {
         id: p.id.clone(),
