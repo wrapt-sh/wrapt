@@ -712,10 +712,156 @@ async fn domain_writes_records_an_event_of_an_unknown_type_without_parking_it() 
             .await
             .unwrap();
     assert_eq!((action.as_str(), event_id), (THING_HAPPENED, id.as_uuid()));
-    // The activity consumer of the same old binary parks it as unsupported.
+    // Its history line is up to the plugin the module belongs to.
     let out = run(&test, &old, "activity").await;
-    assert_eq!(out.parked, 1);
-    assert_eq!(dead(&test, "activity").await[0].0, "unsupported");
+    assert_eq!((out.handled, out.parked), (1, 0));
+    assert!(dead(&test, "activity").await.is_empty());
+    assert!(entries(&test).await.is_empty());
+    test.close().await.unwrap();
+}
+
+/// A plugin that is a program of its own has a consumer for its history: only its modules, and a
+/// line that another consumer wrote already is not written twice.
+#[tokio::test]
+async fn a_plugin_writes_the_history_of_its_own_modules() {
+    let test = TestDb::new().await.unwrap();
+    let server = registry(false, false, false, None);
+    let widget = emit_widget(&test, &server, "a", 0).await;
+    let plugin = Events::builder()
+        .without_platform_consumers()
+        .module(ModuleEvents {
+            schema: WIDGETS,
+            module: "widgets",
+            emitter: Emitter::Module,
+            events: vec![
+                EventSpec::new(WIDGET_CREATED)
+                    .version::<WidgetCreated>(1)
+                    .activity(),
+            ],
+            describer: Some(Arc::new(Widgets { merge: false })),
+        })
+        .consumer(wrapt_events::history_consumer(
+            "widgets.activity",
+            vec!["widgets"],
+        ))
+        .build()
+        .unwrap();
+    let out = run(&test, &plugin, "widgets.activity").await;
+    assert_eq!((out.handled, out.parked), (1, 0));
+    let all = entries(&test).await;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].event_id, widget.as_uuid());
+    run(&test, &server, "activity").await;
+    assert_eq!(entries(&test).await.len(), 1);
+    test.close().await.unwrap();
+}
+
+const PURGED: &str = "graph.entity.purged";
+
+/// The server beside a plugin that writes the history of the widgets itself: it does not know
+/// them, and purges.
+fn purging() -> Events {
+    Events::builder()
+        .module(ModuleEvents {
+            schema: FXPLAT,
+            module: "graph",
+            emitter: Emitter::Platform,
+            events: vec![EventSpec::new(PURGED).version::<ThingHappened>(1)],
+            describer: None,
+        })
+        .build()
+        .unwrap()
+}
+
+/// The line of a widget event that names the record `RELATED`, written but not committed.
+async fn write_line(tx: &mut sqlx::PgConnection, event: EventId) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM wrapt_api_v1.activity_add($1, $2)")
+        .bind(event.as_uuid())
+        .bind(json!([{"kind": "linked", "summary": "linked", "data": {},
+            "related_ids": [Uuid::from_u128(RELATED)]}]))
+        .fetch_one(tx)
+        .await
+        .unwrap()
+}
+
+/// The line is there but not committed when the purge marks the record and deletes its lines.
+#[tokio::test]
+async fn a_line_that_is_being_written_does_not_survive_the_purge() {
+    let test = TestDb::new().await.unwrap();
+    let widget = emit_widget(&test, &newest(false), "a", 2).await;
+    publish(&test, &newest(false)).await;
+    let mut writer = test.admin().begin().await.unwrap();
+    assert_eq!(write_line(&mut writer, widget).await, 1);
+
+    let mut record = subject();
+    record.id = Uuid::from_u128(RELATED);
+    let draft = EventDraft::new(
+        PURGED,
+        record,
+        &ThingHappened { what: "w".into() },
+        AclSnapshot::org(),
+    )
+    .unwrap();
+    let mut tx = Tx::begin(test.db(), WIDGETS, &ctx()).await.unwrap();
+    purging().emit_platform(&mut tx, draft).await.unwrap();
+    tx.commit().await.unwrap();
+    publish(&test, &purging()).await;
+    let runner = purging()
+        .consumer_runner("activity", test.db().clone(), ctx())
+        .unwrap();
+    let purge = tokio::spawn(async move { runner.run_once().await });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let waited = !purge.is_finished();
+    writer.commit().await.unwrap();
+    let out = timeout(Duration::from_secs(20), purge)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!((out.handled, out.parked), (2, 0));
+    assert!(entries(&test).await.is_empty(), "the line survived");
+    assert!(waited);
+    test.close().await.unwrap();
+}
+
+/// The other way round: the line waits for the purge and finds the mark.
+#[tokio::test]
+async fn a_line_that_waited_for_the_purge_is_not_written() {
+    let test = TestDb::new().await.unwrap();
+    let widget = emit_widget(&test, &newest(false), "a", 2).await;
+    let mut purge = test.admin().begin().await.unwrap();
+    for statement in wrapt_events::activity::CLOSE_HISTORY_SQL {
+        sqlx::query(statement)
+            .bind(Uuid::from_u128(RELATED))
+            .execute(&mut *purge)
+            .await
+            .unwrap();
+    }
+    let pool = test.admin().clone();
+    let writer = tokio::spawn(async move {
+        let mut tx = pool.begin().await.unwrap();
+        let written = write_line(&mut tx, widget).await;
+        tx.commit().await.unwrap();
+        written
+    });
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let waited = !writer.is_finished();
+    purge.commit().await.unwrap();
+    assert_eq!(writer.await.unwrap(), 0);
+    assert!(waited);
+    // A transaction that cannot see the mark must not write at all.
+    let mut fixed = test.admin().begin().await.unwrap();
+    sqlx::raw_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *fixed)
+        .await
+        .unwrap();
+    let tried = sqlx::query("SELECT * FROM wrapt_api_v1.activity_add($1, '[]')")
+        .bind(emit_widget(&test, &newest(false), "b", 1).await.as_uuid())
+        .execute(&mut *fixed)
+        .await
+        .unwrap_err();
+    assert_eq!(tried.as_database_error().unwrap().code().unwrap(), "WP422");
+    drop(fixed);
     test.close().await.unwrap();
 }
 

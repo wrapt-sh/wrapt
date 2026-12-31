@@ -11,9 +11,6 @@ use crate::wake::JobNotifier;
 use crate::workflow::transition;
 use crate::{JobId, JobState, RunId};
 
-/// How many error entries a job keeps.
-pub(crate) const KEPT_ERRORS: i64 = 10;
-
 /// The job and the lease the update is conditional on.
 #[derive(Debug, Clone)]
 pub(crate) struct Lease {
@@ -40,43 +37,27 @@ pub(crate) async fn apply(
         || json!([]),
         |e| json!([{"attempt": lease.attempt, "at": now, "code": e.code, "message": e.message}]),
     );
-    let finished_at = t.finished.then_some(now);
-    let row = sqlx::query!(
-        "UPDATE jobs.job SET \
-           state = CASE WHEN cancel_requested AND $4::text IN ('retryable', 'available') \
-                        THEN 'cancelled' ELSE $4::text END, \
-           attempt = CASE WHEN cancel_requested AND $4::text IN ('retryable', 'available') \
-                        THEN $3::bigint ELSE $5 END, \
-           run_at = COALESCE($6, run_at), \
-           lease_until = NULL, worker_id = NULL, \
-           finished_at = CASE WHEN cancel_requested AND $4::text IN ('retryable', 'available') \
-                        THEN $8::timestamptz ELSE $7 END, \
-           updated_at = $8, \
-           errors = COALESCE(( \
-             SELECT jsonb_agg(s.e ORDER BY s.i) FROM ( \
-               SELECT e, i FROM jsonb_array_elements(jobs.job.errors || $9::jsonb) \
-                 WITH ORDINALITY AS a(e, i) ORDER BY i DESC LIMIT $10) s), '[]'::jsonb) \
-         WHERE id = $1 AND worker_id IS NOT DISTINCT FROM $2 AND attempt = $3 AND state = 'running' \
-         RETURNING state, workflow_run_id",
-        lease.id.as_uuid(),
-        lease.worker_id,
-        i64::from(lease.attempt),
-        t.state.as_str(),
-        i64::from(t.attempt),
-        t.run_at,
-        finished_at,
-        now,
-        entries,
-        KEPT_ERRORS,
+    let row: Option<(String, Option<uuid::Uuid>)> = sqlx::query_as(
+        "SELECT state, workflow_run_id \
+         FROM wrapt_api_v1.job_finish($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
+    .bind(lease.id.as_uuid())
+    .bind(&lease.worker_id)
+    .bind(i64::from(lease.attempt))
+    .bind(t.state.as_str())
+    .bind(i64::from(t.attempt))
+    .bind(t.run_at)
+    .bind(t.finished)
+    .bind(entries)
+    .bind(now)
     .fetch_optional(&mut **tx)
     .await?;
-    let Some(row) = row else {
+    let Some((state, workflow_run)) = row else {
         return Ok(None);
     };
-    let state = JobState::parse(&row.state).unwrap_or(t.state);
+    let state = JobState::parse(&state).unwrap_or(t.state);
     if matches!(state, JobState::Discarded | JobState::Cancelled)
-        && let Some(run_id) = row.workflow_run_id
+        && let Some(run_id) = workflow_run
     {
         let error = t.error.as_ref().map_or_else(
             || "cancelled: the job was cancelled".to_owned(),

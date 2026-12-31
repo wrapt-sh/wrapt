@@ -154,7 +154,8 @@ impl Reaper {
     }
 
     /// Samples queue and live workflow gauges and raises the alert for a stale backlog on
-    /// `default` or `llm`. Returns how many queues were sampled.
+    /// `default` or `llm`. Returns how many queues were sampled. Only jobs this server would run
+    /// count as waiting: those of a plugin wait for the plugin's own workers.
     async fn sample(&self) -> Result<u32, JobsError> {
         let jobs = self.jobs.clone();
         let (now, due, running, workflows) =
@@ -162,11 +163,19 @@ impl Reaper {
                 let jobs = jobs.clone();
                 Box::pin(async move {
                     let now = jobs.clock.now();
+                    let kinds: Vec<String> = jobs
+                        .kinds()
+                        .iter()
+                        .filter(|k| jobs.kind_runs(k.kind))
+                        .map(|k| k.kind.to_owned())
+                        .collect();
                     let due = sqlx::query!(
                         "SELECT queue, count(*) AS \"depth!\", min(run_at) AS oldest \
                          FROM jobs.job WHERE state IN ('available', 'retryable') AND run_at <= $1 \
+                           AND kind = ANY($2) \
                          GROUP BY queue",
                         now,
+                        &kinds,
                     )
                     .fetch_all(&mut **tx)
                     .await?;

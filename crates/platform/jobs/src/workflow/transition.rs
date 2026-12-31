@@ -16,6 +16,7 @@ use crate::wake::JobNotifier;
 use crate::{JobId, JobState, JobsError};
 
 /// The run values shared by Begin, Apply, cancellation and terminal job propagation.
+#[derive(sqlx::FromRow)]
 pub(crate) struct Run {
     pub(crate) id: uuid::Uuid,
     pub(crate) kind: String,
@@ -38,15 +39,28 @@ pub(crate) struct Run {
 
 /// Locks the single point of currency for all workflow operations (D4).
 pub(crate) async fn lock_run(tx: &mut Tx, id: RunId) -> Result<Option<Run>, JobsError> {
-    Ok(sqlx::query_as!(
-        Run,
-        "SELECT id, kind, version, subject_ref, state, step, seq, data, waiting_for, resume, deadline, \
-                current_job_id, actor, correlation_id, error, finished_at, compensate \
-         FROM jobs.workflow_run WHERE id = $1 FOR UPDATE",
-        id.as_uuid(),
+    Ok(
+        sqlx::query_as("SELECT * FROM wrapt_api_v1.workflow_lock($1)")
+            .bind(id.as_uuid())
+            .fetch_optional(&mut **tx)
+            .await?,
     )
-    .fetch_optional(&mut **tx)
-    .await?)
+}
+
+/// Changes a run: the fields of `patch`. What the run waited for is cleared unless `patch` has it.
+pub(crate) async fn change(
+    tx: &mut Tx,
+    run: uuid::Uuid,
+    patch: Value,
+    now: Timestamp,
+) -> Result<(), JobsError> {
+    sqlx::query("SELECT wrapt_api_v1.workflow_set($1, $2, $3)")
+        .bind(run)
+        .bind(patch)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
 }
 
 /// A committed record carries owned step names so an older binary can replay new transitions.
@@ -117,6 +131,7 @@ impl Outcome {
     }
 }
 
+#[derive(sqlx::FromRow)]
 pub(crate) struct Record {
     pub(crate) state: String,
     pub(crate) outcome: Option<Value>,
@@ -130,11 +145,13 @@ pub(crate) async fn record(
     run_id: RunId,
     seq: i64,
 ) -> Result<Option<Record>, JobsError> {
-    Ok(sqlx::query_as!(
-        Record,
-        "SELECT state, outcome, job_id, applied_at FROM jobs.workflow_step WHERE run_id=$1 AND seq=$2",
-        run_id.as_uuid(), seq,
-    ).fetch_optional(&mut **tx).await?)
+    Ok(
+        sqlx::query_as("SELECT * FROM wrapt_api_v1.workflow_step($1, $2)")
+            .bind(run_id.as_uuid())
+            .bind(seq)
+            .fetch_optional(&mut **tx)
+            .await?,
+    )
 }
 
 /// Inserts a resolved job with the run's actor and correlation id, without a registry lookup.
@@ -178,24 +195,12 @@ pub(crate) async fn cancel_jobs(
     request_running: bool,
     now: Timestamp,
 ) -> Result<(), JobsError> {
-    sqlx::query!(
-        "UPDATE jobs.job SET state='cancelled', finished_at=$2, updated_at=$2 \
-         WHERE workflow_run_id=$1 AND state IN ('available','retryable')",
-        run.id,
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
-    if request_running {
-        sqlx::query!(
-            "UPDATE jobs.job SET cancel_requested=true, updated_at=$2 \
-             WHERE workflow_run_id=$1 AND state='running'",
-            run.id,
-            now,
-        )
+    sqlx::query("SELECT wrapt_api_v1.workflow_jobs_cancel($1, NULL, $2, $3)")
+        .bind(run.id)
+        .bind(request_running)
+        .bind(now)
         .execute(&mut **tx)
         .await?;
-    }
     Ok(())
 }
 
@@ -208,11 +213,9 @@ pub(crate) async fn finish(
     data: &Value,
     now: Timestamp,
 ) -> Result<(), JobsError> {
-    sqlx::query!(
-        "UPDATE jobs.workflow_run SET state=$2, error=$3, data=$4, finished_at=$5, updated_at=$5, \
-         current_job_id=NULL, waiting_for=NULL, timeout_step=NULL, wake_at=NULL, resume=NULL WHERE id=$1",
-        run.id, state, error, data, now,
-    ).execute(&mut **tx).await?;
+    let end = json!({"state": state, "error": error, "data": data, "finished": true,
+        "current_job_id": null});
+    change(tx, run.id, end, now).await?;
     cancel_jobs(tx, run, false, now).await
 }
 
@@ -228,20 +231,15 @@ pub(crate) async fn fence(
     let job_id = run
         .current_job_id
         .ok_or_else(|| JobsError::Invalid("workflow has no current job to fence".into()))?;
-    sqlx::query!(
-        "INSERT INTO jobs.workflow_step \
-         (run_id,seq,step,attempt,state,error,job_id,started_at,finished_at) \
-         VALUES ($1,$2,$3,0,$4,$5,$6,$7,$7) ON CONFLICT (run_id,seq) DO NOTHING",
-        run.id,
-        run.seq,
-        run.step,
-        state,
-        error,
-        job_id,
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+    let ended = json!({"step": run.step, "attempt": 0, "state": state, "error": error,
+        "job_id": job_id});
+    sqlx::query("SELECT wrapt_api_v1.workflow_step_add($1, $2, $3, $4)")
+        .bind(run.id)
+        .bind(run.seq)
+        .bind(ended)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -332,14 +330,12 @@ pub(crate) async fn apply(
             next => advance(tx, notifier, &run, &outcome, next, now).await?,
         }
     }
-    sqlx::query!(
-        "UPDATE jobs.workflow_step SET applied_at=$3 WHERE run_id=$1 AND seq=$2",
-        run.id,
-        seq,
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+    sqlx::query("SELECT wrapt_api_v1.workflow_step_applied($1, $2, $3)")
+        .bind(run.id)
+        .bind(seq)
+        .bind(now)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -393,11 +389,10 @@ async fn advance(
         }
     };
     let id = insert_step_job(tx, notifier, run, seq, job, at, now).await?;
-    sqlx::query!(
-        "UPDATE jobs.workflow_run SET state=$2, step=$3, seq=$4, data=$5, \
-         waiting_for=$6, timeout_step=$7, wake_at=$8, resume=$9, current_job_id=$10, updated_at=$11 WHERE id=$1",
-        run.id, state, step, seq, outcome.data, waiting_for, timeout_step, wake_at, resume, id.as_uuid(), now,
-    ).execute(&mut **tx).await?;
+    let next = json!({"state": state, "step": step, "seq": seq, "data": outcome.data,
+        "waiting_for": waiting_for, "timeout_step": timeout_step, "wake_at": wake_at,
+        "resume": resume, "current_job_id": id});
+    change(tx, run.id, next, now).await?;
     Ok(())
 }
 
@@ -409,27 +404,15 @@ async fn consume_signal(
     seq: i64,
     now: Timestamp,
 ) -> Result<bool, JobsError> {
-    let id = sqlx::query_scalar!(
-        "SELECT id FROM jobs.workflow_signal \
-         WHERE run_id=$1 AND name=$2 AND consumed_at IS NULL \
-         ORDER BY received_at,id LIMIT 1 FOR UPDATE",
-        run.id,
-        name,
+    Ok(
+        sqlx::query_scalar("SELECT wrapt_api_v1.workflow_signal_take($1, $2, $3, $4)")
+            .bind(run.id)
+            .bind(name)
+            .bind(seq)
+            .bind(now)
+            .fetch_one(&mut **tx)
+            .await?,
     )
-    .fetch_optional(&mut **tx)
-    .await?;
-    let Some(id) = id else {
-        return Ok(false);
-    };
-    sqlx::query!(
-        "UPDATE jobs.workflow_signal SET consumed_at=$2, consumed_seq=$3 WHERE id=$1",
-        id,
-        now,
-        seq,
-    )
-    .execute(&mut **tx)
-    .await?;
-    Ok(true)
 }
 
 /// Delivers without consulting a workflow definition, including during a rolling deploy (D5).
@@ -469,25 +452,17 @@ pub(crate) async fn deliver_signal(
         return Ok(());
     }
     // A claimed timer is left running: its Begin will see the new current job and do nothing.
-    sqlx::query!(
-        "UPDATE jobs.job SET state='cancelled', finished_at=$2, updated_at=$2 \
-         WHERE id=$1 AND state IN ('available','retryable')",
-        run.current_job_id,
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+    if let Some(timer) = run.current_job_id {
+        sqlx::query("SELECT wrapt_api_v1.workflow_jobs_cancel($1, $2, false, $3)")
+            .bind(run.id)
+            .bind(timer)
+            .bind(now)
+            .execute(&mut **tx)
+            .await?;
+    }
     let id = insert_step_job(tx, notifier, &run, run.seq, &job, now, now).await?;
-    sqlx::query!(
-        "UPDATE jobs.workflow_run SET state='running', step=$2, current_job_id=$3, \
-         waiting_for=NULL, timeout_step=NULL, wake_at=NULL, resume=NULL, updated_at=$4 WHERE id=$1",
-        run.id,
-        job.step,
-        id.as_uuid(),
-        now,
-    )
-    .execute(&mut **tx)
-    .await?;
+    let on = json!({"state": "running", "step": job.step, "current_job_id": id});
+    change(tx, run.id, on, now).await?;
     Ok(())
 }
 

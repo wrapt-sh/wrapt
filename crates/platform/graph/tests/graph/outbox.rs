@@ -548,3 +548,101 @@ async fn payload_keys_are_exactly_the_registered_schema_properties() {
         );
     }
 }
+
+/// The database writes the events of the graph, so it derives who may see them from the records.
+/// That has to be what `AclSnapshot` says, for every shape of a record and for every pair.
+#[tokio::test]
+async fn the_database_derives_the_same_access_as_the_server() {
+    let (g, _events) = outbox_db().await;
+    let mut ids = Vec::new();
+    let nobody: &[Uuid] = &[];
+    // the projects need not be there
+    let mut admin = g.test.admin().acquire().await.unwrap();
+    sqlx::query("SET session_replication_role = replica")
+        .execute(&mut *admin)
+        .await
+        .unwrap();
+    let two = [p(2), p(1)];
+    for (visibility, principals) in [
+        ("org", nobody),
+        ("restricted", nobody),
+        ("restricted", &two),
+    ] {
+        for (class, classes) in [
+            (None, &[][..]),
+            (Some("crm.pii"), &["crm.pii"][..]),
+            (Some("revenue"), &["revenue", "secrets"][..]),
+            // written by a build that knew only the main class
+            (Some("secrets"), &["crm.pii"][..]),
+        ] {
+            for (project, shared) in [
+                (None, &[][..]),
+                (Some(p(11)), &[][..]),
+                (Some(p(12)), &[p(13), p(12), p(11)][..]),
+            ] {
+                for openers in [
+                    None,
+                    Some(&[][..]),
+                    Some(&["crm/crm/crm.pii", "b/tasks/"][..]),
+                ] {
+                    let (id, _) = widget(&g, "Shape").await;
+                    sqlx::query(
+                        "UPDATE graph.entity SET visibility = $2, acl_principals = $3, \
+                         data_class = $4, data_classes = $5, project_id = $6, \
+                         shared_project_ids = $7, openers = $8 WHERE id = $1",
+                    )
+                    .bind(id)
+                    .bind(visibility)
+                    .bind(principals)
+                    .bind(class)
+                    .bind(classes)
+                    .bind(project)
+                    .bind(shared)
+                    .bind(openers)
+                    .execute(&mut *admin)
+                    .await
+                    .unwrap();
+                    ids.push(id);
+                }
+            }
+        }
+    }
+    drop(admin);
+    assert_eq!(ids.len(), 108);
+    let mut tx = widgets_tx(&g, "alice").await;
+    let known = g.graph.entity_acl_any(&mut tx, &ids).await.unwrap();
+    tx.rollback().await.unwrap();
+    let one: Vec<(Uuid, Value)> =
+        sqlx::query_as("SELECT i, (wrapt_foundation_v1._about(i)).acl FROM unnest($1::uuid[]) i")
+            .bind(&ids)
+            .fetch_all(g.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(one.len(), ids.len());
+    for (id, acl) in &one {
+        let expected = serde_json::to_value(known[id].snapshot()).unwrap();
+        assert_eq!(acl, &expected, "{:?}", known[id]);
+    }
+    let both: Vec<(Uuid, Uuid, Value)> = sqlx::query_as(
+        "SELECT a, b, wrapt_foundation_v1._acl_both( \
+             (wrapt_foundation_v1._about(a)).acl, (wrapt_foundation_v1._about(b)).acl) \
+         FROM unnest($1::uuid[]) a, unnest($1::uuid[]) b",
+    )
+    .bind(&ids)
+    .fetch_all(g.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(both.len(), ids.len() * ids.len());
+    for (a, b, acl) in &both {
+        let expected =
+            wrapt_events::AclSnapshot::conjunction(&known[a].snapshot(), &known[b].snapshot());
+        assert_eq!(
+            acl,
+            &serde_json::to_value(expected).unwrap(),
+            "{:?} and {:?}",
+            known[a],
+            known[b]
+        );
+    }
+    g.test.close().await.unwrap();
+}

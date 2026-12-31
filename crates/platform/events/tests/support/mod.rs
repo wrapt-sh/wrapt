@@ -466,7 +466,7 @@ pub mod wired {
     pub fn scans(statements: &[String]) -> usize {
         statements
             .iter()
-            .filter(|s| s.contains("AS head FROM events.outbox"))
+            .filter(|s| s.contains("consumer_batch("))
             .count()
     }
 

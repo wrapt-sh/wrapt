@@ -34,6 +34,9 @@ pub enum IndexError {
     /// store).
     #[error("permanent: {0}")]
     Permanent(String),
+    /// The program that has the documents is not running now.
+    #[error("away: {0}")]
+    Away(String),
 }
 
 impl IndexError {
@@ -55,6 +58,7 @@ impl From<ProviderError> for IndexError {
         match error {
             ProviderError::Retryable(m) => Self::Retryable(format!("provider: {m}")),
             ProviderError::Permanent(m) => Self::Permanent(format!("provider: {m}")),
+            ProviderError::Away(m) => Self::Away(m),
         }
     }
 }
@@ -508,7 +512,7 @@ impl Indexer {
                         .collect(),
                 }),
                 IndexError::Permanent(_) => Ok(TxEnd::Replay { consumed }),
-                retryable @ IndexError::Retryable(_) => Err(retryable),
+                other => Err(other),
             };
         }
         // A hold ended the transaction early: the placeholders of the ids it did not reach go

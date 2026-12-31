@@ -23,6 +23,7 @@ mod merge;
 mod openers;
 mod outbox;
 mod owner_group;
+mod plugin_login;
 mod predicate;
 mod privacy;
 mod project_events;

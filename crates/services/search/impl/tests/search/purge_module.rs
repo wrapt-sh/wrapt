@@ -20,6 +20,15 @@ async fn purging_a_module_deletes_its_documents_and_states_only_and_is_idempoten
         .execute(pool)
         .await
         .unwrap();
+    // Records that wait to be indexed go too.
+    for module in ["tasks", "other"] {
+        sqlx::query("SELECT wrapt_api_v1.search_queue($1, $2)")
+            .bind(module)
+            .bind([uuid::Uuid::now_v7()])
+            .execute(pool)
+            .await
+            .unwrap();
+    }
     let cx = cx_for(alice_p());
 
     let n = w.search.purge_module(&cx, "tasks").await.unwrap();
@@ -29,6 +38,11 @@ async fn purging_a_module_deletes_its_documents_and_states_only_and_is_idempoten
         .await
         .unwrap();
     assert_eq!(docs, [("other".to_owned(),)]);
+    let waiting: Vec<(String,)> = sqlx::query_as("SELECT module FROM search.queue")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(waiting, [("other".to_owned(),)]);
     let states: i64 =
         sqlx::query_scalar("SELECT count(*) FROM search.entity_state WHERE entity_id = $1")
             .bind(gone.id)

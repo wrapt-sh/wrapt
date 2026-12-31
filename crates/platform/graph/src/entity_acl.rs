@@ -11,6 +11,7 @@ use wrapt_core::principal::{DataClass, DataClassSet, Opener, Principal};
 use wrapt_db::Tx;
 use wrapt_events::AclSnapshot;
 
+use crate::entity::{Lock, read_entity};
 use crate::sql::push_visible;
 use crate::{Acl, EntityState, Graph, GraphError, Visibility};
 
@@ -167,10 +168,10 @@ impl Graph {
         }
         let mut qb = QueryBuilder::<Postgres>::new(
             "SELECT e.id, e.module, e.visibility, e.acl_principals, e.data_class, e.data_classes, e.state, e.project_id, e.shared_project_ids, e.openers \
-             FROM graph.entity e WHERE e.id = ANY(",
+             FROM wrapt_api_v1.source_resolve(",
         );
         qb.push_bind(ids.to_vec());
-        qb.push(") AND e.state IN ('active', 'archived') AND ");
+        qb.push(", 'none') e WHERE e.state IN ('active', 'archived') AND ");
         push_visible(&mut qb, viewer, "e", Visible::Content)?;
         let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
         rows.into_iter()
@@ -188,12 +189,7 @@ impl Graph {
     /// [`GraphError::Db`] for a database failure.
     #[tracing::instrument(skip_all)]
     pub async fn lock_entity_row(&self, tx: &mut Tx, id: Uuid) -> Result<Option<Uuid>, GraphError> {
-        Ok(
-            sqlx::query_scalar::<_, Uuid>("SELECT id FROM graph.entity WHERE id = $1 FOR UPDATE")
-                .bind(id)
-                .fetch_optional(&mut **tx)
-                .await?,
-        )
+        Ok(read_entity(tx, id, Lock::Update).await?.map(|row| row.id))
     }
 
     /// Locks the entity row `id` `FOR SHARE` in the caller's transaction, to its end, and returns
@@ -212,18 +208,9 @@ impl Graph {
         tx: &mut Tx,
         id: Uuid,
     ) -> Result<Option<EntityState>, GraphError> {
-        let state = sqlx::query_scalar::<_, String>(
-            "SELECT state FROM graph.entity WHERE id = $1 FOR SHARE",
-        )
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?;
-        state
-            .map(|s| {
-                EntityState::parse(&s).ok_or_else(|| {
-                    GraphError::Registry(format!("entity {id} has an unknown state"))
-                })
-            })
+        read_entity(tx, id, Lock::Share)
+            .await?
+            .map(|row| row.state())
             .transpose()
     }
 
@@ -240,7 +227,7 @@ impl Graph {
         entity_id: Uuid,
     ) -> Result<Option<Uuid>, GraphError> {
         Ok(sqlx::query_scalar::<_, Option<Uuid>>(
-            "SELECT project_id FROM graph.entity WHERE id = $1",
+            "SELECT project_id FROM wrapt_api_v1.source_resolve(ARRAY[$1::uuid], 'none')",
         )
         .bind(entity_id)
         .fetch_optional(&mut **tx)
@@ -263,7 +250,7 @@ impl Graph {
             return Ok(HashMap::new());
         }
         let rows: Vec<(Uuid, Option<Uuid>)> =
-            sqlx::query_as("SELECT id, project_id FROM graph.entity WHERE id = ANY($1)")
+            sqlx::query_as("SELECT id, project_id FROM wrapt_api_v1.source_resolve($1, 'none')")
                 .bind(ids.to_vec())
                 .fetch_all(&mut **tx)
                 .await?;
@@ -283,7 +270,7 @@ impl Graph {
         entity_id: Uuid,
     ) -> Result<Vec<Uuid>, GraphError> {
         Ok(sqlx::query_scalar::<_, Vec<Uuid>>(
-            "SELECT shared_project_ids FROM graph.entity WHERE id = $1",
+            "SELECT shared_project_ids FROM wrapt_api_v1.source_resolve(ARRAY[$1::uuid], 'none')",
         )
         .bind(entity_id)
         .fetch_optional(&mut **tx)
@@ -305,11 +292,12 @@ impl Graph {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let rows: Vec<(Uuid, Vec<Uuid>)> =
-            sqlx::query_as("SELECT id, shared_project_ids FROM graph.entity WHERE id = ANY($1)")
-                .bind(ids.to_vec())
-                .fetch_all(&mut **tx)
-                .await?;
+        let rows: Vec<(Uuid, Vec<Uuid>)> = sqlx::query_as(
+            "SELECT id, shared_project_ids FROM wrapt_api_v1.source_resolve($1, 'none')",
+        )
+        .bind(ids.to_vec())
+        .fetch_all(&mut **tx)
+        .await?;
         Ok(rows.into_iter().collect())
     }
 
@@ -332,7 +320,7 @@ impl Graph {
             return Ok(HashMap::new());
         }
         let rows: Vec<(Uuid, Option<Uuid>, Vec<Uuid>)> = sqlx::query_as(
-            "SELECT id, project_id, shared_project_ids FROM graph.entity WHERE id = ANY($1)",
+            "SELECT id, project_id, shared_project_ids FROM wrapt_api_v1.source_resolve($1, 'none')",
         )
         .bind(ids.to_vec())
         .fetch_all(&mut **tx)
@@ -361,7 +349,7 @@ impl Graph {
         }
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT id, module, visibility, acl_principals, data_class, data_classes, state, project_id, shared_project_ids, openers \
-             FROM graph.entity WHERE id = ANY($1)",
+             FROM wrapt_api_v1.source_resolve($1, 'none')",
         )
         .bind(ids.to_vec())
         .fetch_all(&mut **tx)
@@ -414,11 +402,12 @@ impl Graph {
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
-        let rows: Vec<(Uuid, String, String)> =
-            sqlx::query_as("SELECT id, module, entity_type FROM graph.entity WHERE id = ANY($1)")
-                .bind(ids.to_vec())
-                .fetch_all(&mut **tx)
-                .await?;
+        let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT id, module, entity_type FROM wrapt_api_v1.source_resolve($1, 'none')",
+        )
+        .bind(ids.to_vec())
+        .fetch_all(&mut **tx)
+        .await?;
         Ok(rows.into_iter().map(|(id, m, t)| (id, (m, t))).collect())
     }
 
@@ -439,7 +428,7 @@ impl Graph {
             return Ok(HashMap::new());
         }
         let rows: Vec<(Uuid, String)> =
-            sqlx::query_as("SELECT id, state FROM graph.entity WHERE id = ANY($1)")
+            sqlx::query_as("SELECT id, state FROM wrapt_api_v1.source_resolve($1, 'none')")
                 .bind(ids.to_vec())
                 .fetch_all(&mut **tx)
                 .await?;

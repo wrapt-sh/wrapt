@@ -89,7 +89,7 @@ async fn emit_many_in_tx(test: &TestDb, cx: &wrapt_core::Ctx, n: u128) -> (Vec<U
     let outbox = cap
         .finish()
         .iter()
-        .filter(|s| s.contains("events.outbox"))
+        .filter(|s| s.contains("event_publish("))
         .count();
     tx.commit().await.unwrap();
     (

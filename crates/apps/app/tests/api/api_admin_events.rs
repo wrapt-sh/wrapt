@@ -387,8 +387,7 @@ async fn consumer_actions_skip_retry_and_replay_write_exact_audits_and_roll_back
         1
     );
     assert_eq!(audit_count(&api, "events.dead_letter.retried").await, 2);
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_events")
-        .execute(api.t.test.admin())
+    wrapt_testkit::faults::raise_once(api.t.test.admin(), "audit.entry", "42501")
         .await
         .unwrap();
     let response = support::send(

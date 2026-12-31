@@ -1,10 +1,11 @@
 //! Links: `link`, `unlink`, `unlink_by_id`, `set_fk_link` (plan D6, "Links").
 
-use sqlx::{FromRow, Postgres, QueryBuilder, query, query_scalar};
+use serde_json::json;
+use sqlx::{FromRow, Postgres, QueryBuilder, query_as, query_scalar};
 use uuid::Uuid;
 use wrapt_db::Tx;
 
-use crate::entity::{Lock, actor_columns, lock_entity};
+use crate::entity::{IN_USE, Lock, read_entity};
 use crate::model::{anchor_columns, validate_field};
 use crate::registry::LinkKindSpec;
 use crate::sql::push_visible;
@@ -55,10 +56,9 @@ async fn endpoints_readable(
     from: Uuid,
     to: Uuid,
 ) -> Result<bool, GraphError> {
-    let mut qb =
-        QueryBuilder::<Postgres>::new("SELECT count(*) FROM graph.entity e WHERE e.id = ANY(");
+    let mut qb = QueryBuilder::<Postgres>::new("SELECT count(*) FROM wrapt_api_v1.source_resolve(");
     qb.push_bind(vec![from, to]);
-    qb.push(") AND ");
+    qb.push(", 'none') e WHERE ");
     push_visible(&mut qb, viewer, "e", Visible::Content)?;
     let n: i64 = qb.build_query_scalar().fetch_one(&mut **tx).await?;
     Ok(n == 2)
@@ -93,9 +93,9 @@ async fn lock_readable_endpoints(
             qb.push("true");
         }
     }
-    qb.push(" AS readable FROM graph.entity e WHERE e.id = ANY(");
+    qb.push(" AS readable FROM wrapt_api_v1.source_resolve(");
     qb.push_bind(vec![from, to]);
-    qb.push(") ORDER BY e.id FOR SHARE OF e");
+    qb.push(", 'share') e");
     let rows = qb.build_query_as::<Endpoint>().fetch_all(&mut **tx).await?;
     let (mut f, mut t) = (None, None);
     for r in rows {
@@ -148,6 +148,73 @@ fn orient(symmetric: bool, from: Uuid, to: Uuid) -> (Uuid, Uuid) {
     }
 }
 
+/// A link that the database functions removed.
+#[derive(Debug, FromRow)]
+pub(crate) struct LinkRow {
+    link_id: Uuid,
+    from_id: Uuid,
+    to_id: Uuid,
+    kind: String,
+    source: String,
+}
+
+impl LinkRow {
+    pub(crate) fn deleted(self) -> GraphEvent {
+        GraphEvent::LinkDeleted {
+            link_id: self.link_id,
+            from: self.from_id,
+            to: self.to_id,
+            kind: self.kind,
+            source: self.source,
+        }
+    }
+}
+
+/// What a sync of a column or of a text changed.
+#[derive(Debug, FromRow)]
+pub(crate) struct LinkChange {
+    op: String,
+    link_id: Uuid,
+    to_id: Uuid,
+}
+
+impl LinkChange {
+    pub(crate) fn created(&self) -> bool {
+        self.op == "created"
+    }
+
+    pub(crate) fn event(&self, from: Uuid, kind: &str, source: &str) -> GraphEvent {
+        let (link_id, to, kind, source) =
+            (self.link_id, self.to_id, kind.to_owned(), source.to_owned());
+        if self.created() {
+            GraphEvent::LinkCreated {
+                link_id,
+                from,
+                to,
+                kind,
+                source,
+            }
+        } else {
+            GraphEvent::LinkDeleted {
+                link_id,
+                from,
+                to,
+                kind,
+                source,
+            }
+        }
+    }
+}
+
+async fn read_link(tx: &mut Tx, id: Uuid) -> Result<Option<LinkRow>, GraphError> {
+    Ok(query_as(
+        "SELECT id AS link_id, from_id, to_id, kind, source FROM wrapt_api_v1.my_link WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 impl Graph {
     /// The spec of a kind that user, agent and system links may use.
     fn linkable_kind(&self, kind: &str) -> Result<&LinkKindSpec, GraphError> {
@@ -188,7 +255,7 @@ impl Graph {
                 "an entity cannot link to itself".into(),
             ));
         }
-        let (created_by, created_via) = actor_columns(tx.actor())?;
+        let origin = self.origin(tx)?;
         let (from, to) = lock_endpoints(tx, access, l.from, l.to).await?;
         for e in [&from, &to] {
             if !e.state()?.is_live() {
@@ -202,22 +269,18 @@ impl Graph {
         let (from_id, to_id) = orient(spec.symmetric, l.from, l.to);
         let (anchor, anchor_key) = anchor_columns(l.anchor.as_ref());
         let source = l.source.as_str();
-        let created = query_scalar!(
-            "INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor, anchor_key, \
-             created_by, created_via) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
-             ON CONFLICT DO NOTHING RETURNING id",
-            Uuid::now_v7(),
-            from_id,
-            to_id,
-            l.kind,
-            source,
-            anchor,
-            anchor_key,
-            created_by,
-            created_via,
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
+        let created: Option<Uuid> = query_scalar("SELECT wrapt_api_v1.link_add($1, $2)")
+            .bind(json!({
+                "from": from_id,
+                "to": to_id,
+                "kind": l.kind,
+                "source": source,
+                "anchor": anchor,
+                "anchor_key": anchor_key,
+            }))
+            .bind(origin)
+            .fetch_one(&mut **tx)
+            .await?;
         let Some(link_id) = created else {
             return Ok(false);
         };
@@ -259,17 +322,16 @@ impl Graph {
         let (from_id, to_id) = orient(spec.symmetric, l.from, l.to);
         let (_, anchor_key) = anchor_columns(l.anchor.as_ref());
         let source = l.source.as_str();
-        let deleted = query_scalar!(
-            "DELETE FROM graph.link WHERE from_id = $1 AND to_id = $2 AND kind = $3 \
-             AND source = $4 AND anchor_key = $5 RETURNING id",
-            from_id,
-            to_id,
-            l.kind,
-            source,
-            anchor_key,
-        )
-        .fetch_optional(&mut **tx)
-        .await?;
+        let deleted: Option<Uuid> =
+            query_scalar("SELECT wrapt_api_v1.link_remove_between($1, $2, $3, $4, $5, $6)")
+                .bind(from_id)
+                .bind(to_id)
+                .bind(&l.kind)
+                .bind(source)
+                .bind(&anchor_key)
+                .bind(self.origin_if_told(tx)?)
+                .fetch_one(&mut **tx)
+                .await?;
         let Some(link_id) = deleted else {
             return Ok(false);
         };
@@ -308,24 +370,12 @@ impl Graph {
             // we wait for the locks, so the link is read again once they are held.
             let mut settled = false;
             for _ in 0..MAX_UNLINK_ROUNDS {
-                let Some(found) = query!(
-                    "SELECT from_id, to_id FROM graph.link WHERE id = $1",
-                    link_id
-                )
-                .fetch_optional(&mut **tx)
-                .await?
-                else {
+                let Some(found) = read_link(tx, link_id).await? else {
                     return Ok(false);
                 };
                 let locked =
                     lock_readable_endpoints(tx, access, found.from_id, found.to_id).await?;
-                let again = query!(
-                    "SELECT from_id, to_id FROM graph.link WHERE id = $1",
-                    link_id
-                )
-                .fetch_optional(&mut **tx)
-                .await?;
-                match again {
+                match read_link(tx, link_id).await? {
                     None => return Ok(false),
                     Some(n) if (n.from_id, n.to_id) != (found.from_id, found.to_id) => {}
                     Some(_) if locked.is_none() => return Ok(false),
@@ -341,41 +391,25 @@ impl Graph {
                 )));
             }
         }
-        // Sources never change, so the delete itself can test them.
-        let Some(gone) = query!(
-            "DELETE FROM graph.link WHERE id = $1 \
-             AND source NOT LIKE 'fk:%' AND source NOT LIKE 'mention:%' \
-             RETURNING from_id, to_id, kind, source",
-            link_id
-        )
-        .fetch_optional(&mut **tx)
-        .await?
-        else {
-            let still_there = query_scalar!(
-                r#"SELECT count(*) AS "n!" FROM graph.link WHERE id = $1"#,
-                link_id
-            )
-            .fetch_one(&mut **tx)
-            .await?;
-            return if still_there > 0 {
-                Err(GraphError::ProtectedLink(format!(
+        // Sources never change, so this can be read before.
+        match read_link(tx, link_id).await? {
+            None => return Ok(false),
+            Some(l) if l.source.starts_with("fk:") || l.source.starts_with("mention:") => {
+                return Err(GraphError::ProtectedLink(format!(
                     "link {link_id} mirrors a column or text and changes only with it"
-                )))
-            } else {
-                Ok(false)
-            };
+                )));
+            }
+            Some(_) => {}
+        }
+        let gone: Option<LinkRow> = query_as("SELECT * FROM wrapt_api_v1.link_remove($1, $2)")
+            .bind(link_id)
+            .bind(self.origin_if_told(tx)?)
+            .fetch_optional(&mut **tx)
+            .await?;
+        let Some(gone) = gone else {
+            return Ok(false);
         };
-        self.emit(
-            tx,
-            GraphEvent::LinkDeleted {
-                link_id,
-                from: gone.from_id,
-                to: gone.to_id,
-                kind: gone.kind,
-                source: gone.source,
-            },
-        )
-        .await?;
+        self.emit(tx, gone.deleted()).await?;
         Ok(true)
     }
 
@@ -407,92 +441,42 @@ impl Graph {
         }
         let field = field.strip_prefix("fk:").unwrap_or(field);
         validate_field(field)?;
-        let (created_by, created_via) = actor_columns(tx.actor())?;
+        let origin = self.origin(tx)?;
         if to == Some(from) {
             return Err(GraphError::Invalid(
                 "an entity cannot link to itself".into(),
             ));
         }
-        let owner = lock_entity(tx, from, Lock::Update)
+        let owner = self
+            .lock_own(tx, &[from], Lock::Update, &IN_USE, "")
             .await?
+            .pop()
             .ok_or(GraphError::NotFound)?;
-        self.require_row_owner(tx, &owner)?;
-        if matches!(
-            owner.state,
-            EntityState::Merged | EntityState::Erased | EntityState::Purged
-        ) {
-            return Err(GraphError::InvalidState(format!(
-                "entity {from} is {}",
-                owner.state.as_str()
-            )));
-        }
         if let Some(to) = to {
-            let target = lock_entity(tx, to, Lock::Share)
+            let target = read_entity(tx, to, Lock::Share)
                 .await?
                 .ok_or(GraphError::NotFound)?;
-            if !matches!(
-                target.state,
-                EntityState::Active | EntityState::Archived | EntityState::Deleted
-            ) {
+            let state = target.state()?;
+            if !IN_USE.contains(&state) {
                 return Err(GraphError::InvalidState(format!(
                     "entity {to} is {}",
-                    target.state.as_str()
+                    state.as_str()
                 )));
             }
             check_prefixes(spec, owner.prefix.as_deref(), target.prefix.as_deref())?;
         }
-        let source = format!("fk:{field}");
-        let removed = query!(
-            "DELETE FROM graph.link WHERE from_id = $1 AND kind = $2 AND source = $3 \
-             AND ($4::uuid IS NULL OR to_id <> $4) RETURNING id, to_id",
-            from,
-            kind,
-            source,
-            to,
-        )
-        .fetch_all(&mut **tx)
-        .await?;
-        for r in removed {
-            self.emit(
-                tx,
-                GraphEvent::LinkDeleted {
-                    link_id: r.id,
-                    from,
-                    to: r.to_id,
-                    kind: kind.to_owned(),
-                    source: source.clone(),
-                },
-            )
-            .await?;
-        }
-        if let Some(to) = to {
-            let created = query_scalar!(
-                "INSERT INTO graph.link (id, from_id, to_id, kind, source, anchor_key, \
-                 created_by, created_via) VALUES ($1, $2, $3, $4, $5, '', $6, $7) \
-                 ON CONFLICT DO NOTHING RETURNING id",
-                Uuid::now_v7(),
-                from,
-                to,
-                kind,
-                source,
-                created_by,
-                created_via,
-            )
-            .fetch_optional(&mut **tx)
-            .await?;
-            if let Some(link_id) = created {
-                self.emit(
-                    tx,
-                    GraphEvent::LinkCreated {
-                        link_id,
-                        from,
-                        to,
-                        kind: kind.to_owned(),
-                        source,
-                    },
-                )
+        let changes: Vec<LinkChange> =
+            query_as("SELECT op, link_id, to_id FROM wrapt_api_v1.link_fk_set($1, $2, $3, $4, $5)")
+                .bind(from)
+                .bind(to)
+                .bind(kind)
+                .bind(field)
+                .bind(origin)
+                .fetch_all(&mut **tx)
                 .await?;
-            }
+        let source = format!("fk:{field}");
+        for change in changes {
+            self.emit(tx, change.event(from, kind, &source)).await?;
         }
         Ok(())
     }

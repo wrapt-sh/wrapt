@@ -1,5 +1,5 @@
-//! Registry entries without a handler (plan D11): settings, vendor-held ops data and the test
-//! fixtures.
+//! Registry entries without a handler (plan D11): settings, the rights of plugins, vendor-held
+//! ops data and the test fixtures.
 
 use wrapt_privacy_api::{
     Category, CategoryUse, Enforcement, LegalBasis, PrivacyEntry, Retention, RetentionRule,
@@ -18,6 +18,18 @@ pub(crate) fn register(app: &mut AppBuilder) {
                 &["settings.value"],
             ))
             .no_handler("global keys; updated_by holds an actor id only")
+    });
+    app.privacy_with(|_| {
+        PrivacyEntry::new("plugin_db")
+            .not_personal(&[
+                "wrapt_foundation_v1.plugin",
+                "wrapt_foundation_v1.plugin_right",
+                "wrapt_foundation_v1.fence",
+                "wrapt_foundation_v1.merged",
+            ])
+            .no_handler(
+                "what installed plugins own and may use, and digests of merges; no personal data",
+            )
     });
     app.privacy_with(|_| {
         let ops = |key, data, retention, enforcement| {

@@ -6,103 +6,52 @@
 //! then the state, so a concurrent change is either fully before it or fully after it. Children
 //! do not follow their parent: the owning module changes them in the same transaction.
 
-use sqlx::query;
 use uuid::Uuid;
 use wrapt_db::Tx;
 
-use crate::entity::{
-    EntityRow, Lock, lock_entities_after_mention_sources, lock_entities_for_update, lock_entity,
-};
+use crate::entity::Lock;
+use crate::links::LinkRow;
 use crate::{EntityState, Graph, GraphError, GraphEvent};
 
 impl Graph {
-    /// Locks `id`, checks the owner and that its state is one of `from`.
-    async fn lock_for_transition(
-        &self,
-        tx: &mut Tx,
-        id: Uuid,
-        from: &[EntityState],
-        verb: &str,
-    ) -> Result<EntityRow, GraphError> {
-        let row = lock_entity(tx, id, Lock::Update)
-            .await?
-            .ok_or(GraphError::NotFound)?;
-        self.check_transition(tx, row, id, from, verb)
-    }
-
-    /// As [`lock_for_transition`](Self::lock_for_transition) for a function that deletes the
-    /// entity's links: the source rows of its incoming mention links are locked first, in the
-    /// order `sync_mentions` uses, so a concurrent sync of one of them cannot work on a stale
-    /// view of the links this call removes.
-    async fn lock_for_link_removal(
-        &self,
-        tx: &mut Tx,
-        id: Uuid,
-        from: &[EntityState],
-        verb: &str,
-    ) -> Result<EntityRow, GraphError> {
-        let row = lock_entities_after_mention_sources(tx, &[id], &[id])
-            .await?
-            .into_iter()
-            .next()
-            .ok_or(GraphError::NotFound)?;
-        self.check_transition(tx, row, id, from, verb)
-    }
-
-    fn check_transition(
-        &self,
-        tx: &Tx,
-        row: EntityRow,
-        id: Uuid,
-        from: &[EntityState],
-        verb: &str,
-    ) -> Result<EntityRow, GraphError> {
-        self.require_row_owner(tx, &row)?;
-        if from.contains(&row.state) {
-            Ok(row)
-        } else {
-            Err(GraphError::InvalidState(format!(
-                "entity {id} is {} and cannot be {verb}",
-                row.state.as_str()
-            )))
-        }
-    }
-
-    /// As [`lock_for_transition`](Self::lock_for_transition) for several entities: one statement
-    /// locks them in ascending id order, then each is checked in that order.
-    async fn lock_many_for_transition(
-        &self,
-        tx: &mut Tx,
-        ids: &[Uuid],
-        from: &[EntityState],
-        verb: &str,
-    ) -> Result<Vec<Uuid>, GraphError> {
-        let mut ids = ids.to_vec();
-        ids.sort_unstable();
-        ids.dedup();
-        let rows = lock_entities_for_update(tx, &ids).await?;
-        if rows.len() != ids.len() {
-            return Err(GraphError::NotFound);
-        }
-        for row in rows {
-            let id = row.id;
-            self.check_transition(tx, row, id, from, verb)?;
-        }
-        Ok(ids)
-    }
-
-    async fn set_state_many(
+    /// Moves own records to another state (`entity_state`) and returns how many links went with
+    /// that.
+    async fn set_state(
         &self,
         tx: &mut Tx,
         ids: &[Uuid],
         to: EntityState,
-    ) -> Result<(), GraphError> {
-        sqlx::query("UPDATE graph.entity SET state = $2, updated_at = now() WHERE id = ANY($1)")
-            .bind(ids)
-            .bind(to.as_str())
-            .execute(&mut **tx)
-            .await?;
-        Ok(())
+    ) -> Result<usize, GraphError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        use EntityState::{Active, Archived, Deleted, Erased, Merged, Purged};
+        let (from, refusal): (&[EntityState], _) = match to {
+            Archived => (&[Active], " and cannot be archived"),
+            Deleted => (&[Active, Archived], " and cannot be deleted"),
+            Purged => (&[Deleted], " and cannot be purged"),
+            Erased => (
+                &[Active, Archived, Deleted, Merged],
+                " and cannot be erased",
+            ),
+            Active | Merged => (&[Archived, Deleted], " and cannot be restored"),
+        };
+        if matches!(to, Purged | Erased) {
+            self.hold(tx, ids, ids).await?;
+        }
+        self.lock_own(tx, ids, Lock::Update, from, refusal).await?;
+        let gone: Vec<LinkRow> =
+            sqlx::query_as("SELECT * FROM wrapt_api_v1.entity_state($1, $2, $3)")
+                .bind(ids)
+                .bind(to.as_str())
+                .bind(self.origin_if_told(tx)?)
+                .fetch_all(&mut **tx)
+                .await?;
+        let links = gone.len();
+        for link in gone {
+            self.emit(tx, link.deleted()).await?;
+        }
+        Ok(links)
     }
 
     /// [`delete`](Graph::delete) for many entities with the same validation: the rows are
@@ -113,18 +62,8 @@ impl Graph {
     /// As [`archive`](Graph::archive), for the first entity (in id order) that fails.
     #[tracing::instrument(skip_all, fields(entities = ids.len()))]
     pub async fn delete_many(&self, tx: &mut Tx, ids: &[Uuid]) -> Result<(), GraphError> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let ids = self
-            .lock_many_for_transition(
-                tx,
-                ids,
-                &[EntityState::Active, EntityState::Archived],
-                "deleted",
-            )
-            .await?;
-        self.set_state_many(tx, &ids, EntityState::Deleted).await
+        self.set_state(tx, ids, EntityState::Deleted).await?;
+        Ok(())
     }
 
     /// [`restore`](Graph::restore) for many entities, as [`delete_many`](Graph::delete_many).
@@ -133,57 +72,8 @@ impl Graph {
     /// As [`archive`](Graph::archive), for the first entity (in id order) that fails.
     #[tracing::instrument(skip_all, fields(entities = ids.len()))]
     pub async fn restore_many(&self, tx: &mut Tx, ids: &[Uuid]) -> Result<(), GraphError> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let ids = self
-            .lock_many_for_transition(
-                tx,
-                ids,
-                &[EntityState::Archived, EntityState::Deleted],
-                "restored",
-            )
-            .await?;
-        self.set_state_many(tx, &ids, EntityState::Active).await
-    }
-
-    async fn set_state(&self, tx: &mut Tx, id: Uuid, to: EntityState) -> Result<(), GraphError> {
-        let to = to.as_str();
-        query!(
-            "UPDATE graph.entity SET state = $2, updated_at = now() WHERE id = $1",
-            id,
-            to
-        )
-        .execute(&mut **tx)
-        .await?;
+        self.set_state(tx, ids, EntityState::Active).await?;
         Ok(())
-    }
-
-    /// Deletes every link that touches `id`, in both directions, emitting
-    /// [`GraphEvent::LinkDeleted`] for each. Returns how many.
-    async fn delete_links_of(&self, tx: &mut Tx, id: Uuid) -> Result<usize, GraphError> {
-        let gone = query!(
-            "DELETE FROM graph.link WHERE from_id = $1 OR to_id = $1 \
-             RETURNING id, from_id, to_id, kind, source",
-            id
-        )
-        .fetch_all(&mut **tx)
-        .await?;
-        let n = gone.len();
-        for l in gone {
-            self.emit(
-                tx,
-                GraphEvent::LinkDeleted {
-                    link_id: l.id,
-                    from: l.from_id,
-                    to: l.to_id,
-                    kind: l.kind,
-                    source: l.source,
-                },
-            )
-            .await?;
-        }
-        Ok(n)
     }
 
     /// active to archived.
@@ -192,9 +82,8 @@ impl Graph {
     /// [`GraphError::NotFound`], [`GraphError::NotOwner`], [`GraphError::InvalidState`].
     #[tracing::instrument(skip_all, fields(entity = %id))]
     pub async fn archive(&self, tx: &mut Tx, id: Uuid) -> Result<(), GraphError> {
-        self.lock_for_transition(tx, id, &[EntityState::Active], "archived")
-            .await?;
-        self.set_state(tx, id, EntityState::Archived).await
+        self.set_state(tx, &[id], EntityState::Archived).await?;
+        Ok(())
     }
 
     /// active or archived to deleted. Links are kept (hidden by readers).
@@ -203,14 +92,7 @@ impl Graph {
     /// As [`archive`](Graph::archive).
     #[tracing::instrument(skip_all, fields(entity = %id))]
     pub async fn delete(&self, tx: &mut Tx, id: Uuid) -> Result<(), GraphError> {
-        self.lock_for_transition(
-            tx,
-            id,
-            &[EntityState::Active, EntityState::Archived],
-            "deleted",
-        )
-        .await?;
-        self.set_state(tx, id, EntityState::Deleted).await
+        self.delete_many(tx, &[id]).await
     }
 
     /// archived or deleted to active.
@@ -219,14 +101,7 @@ impl Graph {
     /// As [`archive`](Graph::archive).
     #[tracing::instrument(skip_all, fields(entity = %id))]
     pub async fn restore(&self, tx: &mut Tx, id: Uuid) -> Result<(), GraphError> {
-        self.lock_for_transition(
-            tx,
-            id,
-            &[EntityState::Archived, EntityState::Deleted],
-            "restored",
-        )
-        .await?;
-        self.set_state(tx, id, EntityState::Active).await
+        self.restore_many(tx, &[id]).await
     }
 
     /// deleted to purged: the title and chip state are cleared and the links (both directions)
@@ -238,19 +113,7 @@ impl Graph {
     /// As [`archive`](Graph::archive).
     #[tracing::instrument(skip_all, fields(entity = %id))]
     pub async fn purge(&self, tx: &mut Tx, id: Uuid) -> Result<(), GraphError> {
-        self.lock_for_link_removal(tx, id, &[EntityState::Deleted], "purged")
-            .await?;
-        let links = self.delete_links_of(tx, id).await?;
-        query!("DELETE FROM graph.user_mention WHERE entity_id = $1", id)
-            .execute(&mut **tx)
-            .await?;
-        query!(
-            "UPDATE graph.entity SET state = 'purged', title = '', chip_state = NULL, \
-             updated_at = now() WHERE id = $1",
-            id
-        )
-        .execute(&mut **tx)
-        .await?;
+        let links = self.set_state(tx, &[id], EntityState::Purged).await?;
         self.emit(tx, GraphEvent::EntityPurged { entity_id: id })
             .await?;
         tracing::debug!(links, "entity purged");
@@ -266,32 +129,7 @@ impl Graph {
     /// As [`archive`](Graph::archive).
     #[tracing::instrument(skip_all, fields(entity = %id))]
     pub async fn erase(&self, tx: &mut Tx, id: Uuid) -> Result<(), GraphError> {
-        self.lock_for_link_removal(
-            tx,
-            id,
-            &[
-                EntityState::Active,
-                EntityState::Archived,
-                EntityState::Deleted,
-                EntityState::Merged,
-            ],
-            "erased",
-        )
-        .await?;
-        let links = self.delete_links_of(tx, id).await?;
-        query!("DELETE FROM graph.user_mention WHERE entity_id = $1", id)
-            .execute(&mut **tx)
-            .await?;
-        query!("DELETE FROM graph.alias WHERE entity_id = $1", id)
-            .execute(&mut **tx)
-            .await?;
-        query!(
-            "UPDATE graph.entity SET state = 'erased', merged_into = NULL, title = '', \
-             chip_state = NULL, updated_at = now() WHERE id = $1",
-            id
-        )
-        .execute(&mut **tx)
-        .await?;
+        let links = self.set_state(tx, &[id], EntityState::Erased).await?;
         tracing::debug!(links, "entity erased");
         Ok(())
     }

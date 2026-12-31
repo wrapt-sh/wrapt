@@ -115,34 +115,13 @@ impl AttachmentPolicy for TasksAttachments {
     ) -> Result<(), PolicyDenial> {
         let deps = self.precheck(cx, owner)?;
         // Read, upload and delete are refused while a purge runs (the purge fence).
-        // fence-ok: a read; `authorize_in` holds the upload lock for the Files transaction.
+        // fence-ok: a read. The Files transaction that asks holds off the purge until its file row
+        // is saved (`guard_shared`), and `fence::set` waits for it.
         let mut tx = Tx::begin(&deps.db, crate::SCHEMA, cx)
             .await
             .map_err(|_| PolicyDenial::Forbidden)?;
         let result = check_in(&mut tx, owner).await;
         let _ = tx.rollback().await;
         result
-    }
-
-    /// The Files call's own transaction holds the purge's upload lock (shared, an advisory lock:
-    /// the Files role cannot read Tasks tables) until the file row is committed, so a purge sets
-    /// the fence only after every upload it authorized has landed, and its Files sweep removes
-    /// them. The fence is then read after the lock is held: an upload that waited for a purge
-    /// that was setting it sees it set and is refused (PL7, ADR-0115).
-    #[tracing::instrument(skip_all)]
-    async fn authorize_in(
-        &self,
-        tx: &mut (dyn std::any::Any + Send),
-        cx: &Ctx,
-        owner: &Owner,
-        action: AttachmentAction,
-    ) -> Result<(), PolicyDenial> {
-        if let Some(tx) = tx.downcast_mut::<Tx>() {
-            self.precheck(cx, owner)?;
-            crate::fence::hold_uploads(tx)
-                .await
-                .map_err(|_| PolicyDenial::Forbidden)?;
-        }
-        self.authorize(cx, owner, action).await
     }
 }

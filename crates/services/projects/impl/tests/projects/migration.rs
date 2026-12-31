@@ -25,16 +25,26 @@ const MEETINGS_NEW_FROM: i64 = 20_261_113_000_000;
 const TASKS_NEW_FROM: i64 = 20_261_113_130_000;
 const NOTES_NEW_FROM: i64 = 20_261_113_140_000;
 
+const NOT_ON_MAIN: [&str; 4] = [
+    "projects",
+    "directory",
+    "wrapt_foundation_v1",
+    "wrapt_api_v1",
+];
+
 async fn main_plan() -> MigrationPlan {
     let full = workspace_plan().await.unwrap();
     let text = std::fs::read_to_string(workspace_root().join("crates/platform/db/migrators.toml"))
         .unwrap();
     // Drop the projects entry: main has no such schema. Nor has it the Directory (ADR-0126,
-    // DR3), whose tables reference `projects.project`.
+    // DR3), whose tables reference `projects.project`, or the functions for plugins, which name
+    // the columns that the upgrade adds.
     let text = text
         .split("\n\n")
         .filter(|block| {
-            !block.contains("schema = \"projects\"") && !block.contains("schema = \"directory\"")
+            !NOT_ON_MAIN
+                .iter()
+                .any(|schema| block.contains(&format!("schema = \"{schema}\"")))
         })
         .collect::<Vec<_>>()
         .join("\n\n");
@@ -42,7 +52,7 @@ async fn main_plan() -> MigrationPlan {
     let specs: Vec<MigratorSpec> = full
         .specs()
         .iter()
-        .filter(|s| !matches!(s.schema().name(), "projects" | "directory"))
+        .filter(|s| !NOT_ON_MAIN.contains(&s.schema().name()))
         .map(|s| {
             let keep: Vec<(i64, String)> = s
                 .migrator()

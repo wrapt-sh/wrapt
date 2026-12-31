@@ -22,7 +22,7 @@ use crate::SCHEMA;
 use crate::consumer::{ConsumerSpec, EventFilter, HandlerCtx, HandlerError, OnFailure, StartFrom};
 use crate::envelope::Event;
 use crate::error::EventsError;
-use crate::feed::{self, Payloads, RawEvent};
+use crate::feed::RawEvent;
 use crate::registry::Events;
 use crate::wake::ConsumerWakes;
 
@@ -270,6 +270,8 @@ struct Scan {
     matches: Vec<i64>,
     /// Events in the scanned range, matching or not.
     scanned: i64,
+    /// The position of the event a blocked consumer stopped at.
+    blocking: Option<i64>,
     /// The consumer's `events.consumer_gap` row, if it has one (D8).
     gap: Option<GapRow>,
 }
@@ -288,26 +290,6 @@ struct Seen {
     head: i64,
     cursor: Option<i64>,
 }
-
-/// The one statement of an idle step. The type filter runs here, so events a consumer ignores
-/// never leave the database and no payload is read; `scanned` counts the events of the range the
-/// step covers (to the last match of a full batch, else to the head).
-const SCAN_SQL: &str = "\
-WITH c AS (SELECT last_feed_seq, state, blocked_reason FROM events.consumer WHERE name = $1), \
-h AS (SELECT COALESCE(max(feed_seq), 0) AS head FROM events.outbox), \
-m AS (SELECT COALESCE(array_agg(feed_seq ORDER BY feed_seq), '{}'::bigint[]) AS seqs FROM ( \
-        SELECT o.feed_seq FROM events.outbox o, c \
-        WHERE o.feed_seq > c.last_feed_seq \
-          AND ($2::text[] IS NULL OR o.type = ANY($2)) \
-          AND ($3::text[] IS NULL OR split_part(o.type, '.', 1) = ANY($3)) \
-        ORDER BY o.feed_seq LIMIT $4) q) \
-SELECT c.last_feed_seq, c.state, c.blocked_reason, h.head, m.seqs, \
-       (SELECT count(*) FROM events.outbox o WHERE o.feed_seq > c.last_feed_seq \
-          AND o.feed_seq <= CASE WHEN cardinality(m.seqs) >= $4 THEN m.seqs[cardinality(m.seqs)] \
-                                 ELSE h.head END) AS scanned, \
-       (SELECT ARRAY[g.from_feed_seq, g.through_feed_seq, (g.reported_at IS NOT NULL)::int::bigint] \
-          FROM events.consumer_gap g WHERE g.consumer = $1) AS gap \
-FROM c, h, m";
 
 #[derive(Default)]
 struct Counts {
@@ -443,16 +425,9 @@ impl ConsumerRunner {
     }
 
     async fn head_and_cursor(&self) -> Result<(i64, i64), EventsError> {
-        let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let row = sqlx::query!(
-            r#"SELECT (SELECT max(feed_seq) FROM events.outbox) AS head,
-                      (SELECT last_feed_seq FROM events.consumer WHERE name = $1) AS cursor"#,
-            self.spec.name
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok((row.head.unwrap_or(0), row.cursor.unwrap_or(0)))
+        // Without a cursor yet, nothing has been offered to it: no lag to tell.
+        let scan = self.scan(0).await?;
+        Ok(scan.map_or((0, 0), |scan| (scan.head, scan.cursor)))
     }
 
     /// The one statement of a step: the cursor row, the head, the `feed_seq`s of the next events
@@ -472,13 +447,16 @@ impl ConsumerRunner {
         };
         let limit = i64::from(limit);
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let row = sqlx::query(SCAN_SQL)
-            .bind(self.spec.name)
-            .bind(types)
-            .bind(modules)
-            .bind(limit)
-            .fetch_optional(&mut *tx)
-            .await?;
+        let row = sqlx::query(
+            "SELECT last_feed_seq, state, blocked_reason, head, seqs, scanned, blocking, gap_from, \
+             gap_through, gap_reported FROM wrapt_api_v1.consumer_batch($1, $2, $3, $4)",
+        )
+        .bind(self.spec.name)
+        .bind(types)
+        .bind(modules)
+        .bind(limit)
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
         Ok(row.map(|r| Scan {
             cursor: r.get("last_feed_seq"),
@@ -487,55 +465,13 @@ impl ConsumerRunner {
             head: r.get("head"),
             matches: r.get("seqs"),
             scanned: r.get("scanned"),
-            gap: r
-                .get::<Option<Vec<i64>>, _>("gap")
-                .and_then(|g| match g[..] {
-                    [from, through, reported] => Some(GapRow {
-                        from,
-                        through,
-                        reported: reported != 0,
-                    }),
-                    _ => None,
-                }),
+            blocking: r.get("blocking"),
+            gap: r.get::<Option<i64>, _>("gap_from").map(|from| GapRow {
+                from,
+                through: r.get("gap_through"),
+                reported: r.get("gap_reported"),
+            }),
         }))
-    }
-
-    /// The full rows of the matching events found by [`scan`](Self::scan), in `feed_seq` order.
-    async fn read_matches(&self, seqs: &[i64]) -> Result<Vec<Event>, EventsError> {
-        let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let rows = sqlx::query(
-            r#"SELECT id, occurred_at, type AS event_type, schema_version, actor, subject_ref,
-                      subject_id, subject_version, payload, acl, causation_id, facets, client_key,
-                      traceparent, correlation_id, feed_seq
-               FROM events.outbox WHERE feed_seq = ANY($1) ORDER BY feed_seq"#,
-        )
-        .bind(seqs)
-        .fetch_all(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        rows.iter()
-            .map(|r| {
-                RawEvent {
-                    id: r.get("id"),
-                    occurred_at: r.get("occurred_at"),
-                    event_type: r.get("event_type"),
-                    schema_version: r.get("schema_version"),
-                    actor: r.get("actor"),
-                    subject_ref: r.get("subject_ref"),
-                    subject_id: r.get("subject_id"),
-                    subject_version: r.get("subject_version"),
-                    payload: r.get("payload"),
-                    acl: r.get("acl"),
-                    causation_id: r.get("causation_id"),
-                    facets: r.get("facets"),
-                    client_key: r.get("client_key"),
-                    traceparent: r.get("traceparent"),
-                    correlation_id: r.get("correlation_id"),
-                    feed_seq: r.get("feed_seq"),
-                }
-                .into_event()
-            })
-            .collect()
     }
 
     async fn batch<S: Future<Output = ()>>(
@@ -574,7 +510,7 @@ impl ConsumerRunner {
             if scan.reason.as_deref() != Some("unsupported") || scan.gap.is_some() {
                 return Ok(End::Blocked);
             }
-            let Some(blocking_seq) = self.known_blocking_seq(committed).await? else {
+            let Some(blocking_seq) = self.known_blocking_seq(scan.blocking).await? else {
                 return Ok(End::Blocked);
             };
             // Retention may have deleted the blocking event and recorded a gap since the scan:
@@ -596,7 +532,7 @@ impl ConsumerRunner {
         let batch = if scan.matches.is_empty() {
             Vec::new()
         } else {
-            self.read_matches(&scan.matches).await?
+            read_events(&self.db, &self.cx, &scan.matches).await?
         };
         counts.skipped =
             u32::try_from(scan.scanned - i64::try_from(batch.len()).unwrap_or(0)).unwrap_or(0);
@@ -701,33 +637,24 @@ impl ConsumerRunner {
     /// the scan (retention widened it) is left for the next step.
     async fn report_gap(&self, gap: GapRow) -> Result<(), EventsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let done = sqlx::query(
-            "UPDATE events.consumer_gap SET reported_at = now() \
-             WHERE consumer = $1 AND reported_at IS NULL \
-               AND from_feed_seq = $2 AND through_feed_seq = $3",
-        )
-        .bind(self.spec.name)
-        .bind(gap.from)
-        .bind(gap.through)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if done == 0 {
-            tx.rollback().await?;
-            return Ok(());
-        }
-        let mut draft = crate::AuditDraft::new(
+        let mut entry = crate::AuditDraft::new(
             crate::AuditCategory::Security,
             "events.consumer.gap",
             crate::AuditOutcome::Success,
-        )
-        .details(serde_json::json!({
-            "consumer": self.spec.name,
-            "from_feed_seq": gap.from,
-            "through_feed_seq": gap.through,
-        }));
-        draft.request_id = Some(self.cx.request_id());
-        crate::audit::record(&mut tx, draft).await?;
+        );
+        entry.request_id = Some(self.cx.request_id());
+        let entry = crate::audit::entry(&tx, entry)?;
+        let told: bool = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_gap($1, $2, $3, $4)")
+            .bind(self.spec.name)
+            .bind(gap.from)
+            .bind(gap.through)
+            .bind(entry)
+            .fetch_one(&mut *tx)
+            .await?;
+        if !told {
+            tx.rollback().await?;
+            return Ok(());
+        }
         tx.commit().await?;
         tracing::warn!(
             consumer = self.spec.name,
@@ -742,23 +669,19 @@ impl ConsumerRunner {
     async fn ensure_cursor(&self) -> Result<(), EventsError> {
         let from_head = self.spec.start == StartFrom::Head;
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        sqlx::query!(
-            "INSERT INTO events.consumer (name, last_feed_seq) \
-             VALUES ($1, CASE WHEN $2::bool THEN COALESCE((SELECT max(feed_seq) FROM events.outbox), 0) ELSE 0 END) \
-             ON CONFLICT (name) DO NOTHING",
-            self.spec.name,
-            from_head
-        )
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("SELECT wrapt_api_v1.consumer_open($1, $2)")
+            .bind(self.spec.name)
+            .bind(from_head)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(())
     }
 
-    /// The `feed_seq` of the event after `cursor` (the one a consumer blocked as unsupported is
-    /// stuck on) when it is now known to this binary.
-    async fn known_blocking_seq(&self, cursor: i64) -> Result<Option<i64>, EventsError> {
-        let next = feed::read_after(&self.db, &self.cx, cursor, 1, Payloads::With).await?;
+    /// `blocking`, the position of the event a consumer blocked as unsupported is stuck on, when
+    /// that event is now known to this binary.
+    async fn known_blocking_seq(&self, blocking: Option<i64>) -> Result<Option<i64>, EventsError> {
+        let next = read_events(&self.db, &self.cx, blocking.as_slice()).await?;
         let Some(event) = next.into_iter().next() else {
             return Ok(None);
         };
@@ -781,26 +704,25 @@ impl ConsumerRunner {
         blocking_seq: i64,
     ) -> Result<bool, EventsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let done = sqlx::query(
-            "UPDATE events.consumer SET state = 'active', blocked_reason = NULL, last_error = NULL, \
-             updated_at = now() WHERE name = $1 AND state = 'blocked' AND last_feed_seq = $2 \
-             AND NOT EXISTS (SELECT 1 FROM events.consumer_gap g WHERE g.consumer = $1) \
-             AND EXISTS (SELECT 1 FROM events.outbox o WHERE o.feed_seq = $3)",
-        )
-        .bind(self.spec.name)
-        .bind(cursor)
-        .bind(blocking_seq)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        let resumed = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_resume($1, $2, $3)")
+            .bind(self.spec.name)
+            .bind(cursor)
+            .bind(blocking_seq)
+            .fetch_one(&mut *tx)
+            .await?;
         tx.commit().await?;
-        Ok(done > 0)
+        Ok(resumed)
     }
 
     /// Moves the cursor from `old` to `new`; `false` when someone else moved it first.
     async fn advance(&self, old: i64, new: i64) -> Result<bool, EventsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let done = cas(&mut tx, self.spec.name, old, new).await?;
+        let done = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_done($1, $2, $3)")
+            .bind(self.spec.name)
+            .bind(old)
+            .bind(new)
+            .fetch_one(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(done)
     }
@@ -816,28 +738,19 @@ impl ConsumerRunner {
         attempts: u32,
     ) -> Result<bool, EventsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        if !cas(&mut tx, self.spec.name, old, feed_seq).await? {
-            tx.rollback().await?;
-            return Ok(false);
-        }
-        sqlx::query!(
-            "INSERT INTO events.dead_letter (id, consumer, event_id, feed_seq, reason, error, attempts) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) \
-             ON CONFLICT (consumer, event_id) DO UPDATE SET feed_seq = excluded.feed_seq, \
-             reason = excluded.reason, error = excluded.error, attempts = excluded.attempts, \
-             parked_at = now(), resolved_at = NULL",
-            Uuid::now_v7(),
-            self.spec.name,
-            event_id,
-            feed_seq,
-            reason.as_str(),
-            error,
-            i64::from(attempts)
-        )
-        .execute(&mut *tx)
-        .await?;
+        let parked =
+            sqlx::query_scalar("SELECT wrapt_api_v1.consumer_park($1, $2, $3, $4, $5, $6, $7)")
+                .bind(self.spec.name)
+                .bind(old)
+                .bind(feed_seq)
+                .bind(event_id)
+                .bind(reason.as_str())
+                .bind(error)
+                .bind(i64::from(attempts))
+                .fetch_one(&mut *tx)
+                .await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(parked)
     }
 
     /// Blocks the consumer at the failing event, leaving the cursor at `pos` (before it).
@@ -849,21 +762,16 @@ impl ConsumerRunner {
         error: &str,
     ) -> Result<bool, EventsError> {
         let mut tx = Tx::begin(&self.db, SCHEMA, &self.cx).await?;
-        let done = sqlx::query!(
-            "UPDATE events.consumer SET state = 'blocked', blocked_reason = $4, last_error = $5, \
-             last_feed_seq = $3, updated_at = now() \
-             WHERE name = $1 AND last_feed_seq = $2 AND state = 'active'",
-            self.spec.name,
-            old,
-            pos,
-            reason.as_str(),
-            error
-        )
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+        let blocked = sqlx::query_scalar("SELECT wrapt_api_v1.consumer_block($1, $2, $3, $4, $5)")
+            .bind(self.spec.name)
+            .bind(old)
+            .bind(pos)
+            .bind(reason.as_str())
+            .bind(error)
+            .fetch_one(&mut *tx)
+            .await?;
         tx.commit().await?;
-        Ok(done == 1)
+        Ok(blocked)
     }
 
     /// Runs until `shutdown` resolves.
@@ -1134,17 +1042,17 @@ async fn pause<S: Future<Output = ()>>(
     }
 }
 
-/// `UPDATE … WHERE last_feed_seq = old AND state = 'active'`; `true` when the row moved.
-async fn cas(tx: &mut Tx, name: &str, old: i64, new: i64) -> Result<bool, EventsError> {
-    let done = sqlx::query!(
-        "UPDATE events.consumer SET last_feed_seq = $3, updated_at = now() \
-         WHERE name = $1 AND last_feed_seq = $2 AND state = 'active'",
-        name,
-        old,
-        new
-    )
-    .execute(&mut **tx)
-    .await?
-    .rows_affected();
-    Ok(done == 1)
+/// The events at these positions of the feed, in order; one that has expired is missing.
+pub(crate) async fn read_events(
+    db: &Db,
+    cx: &Ctx,
+    seqs: &[i64],
+) -> Result<Vec<Event>, EventsError> {
+    let mut tx = Tx::begin(db, SCHEMA, cx).await?;
+    let rows: Vec<RawEvent> = sqlx::query_as("SELECT * FROM wrapt_api_v1.consumer_events($1)")
+        .bind(seqs)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    rows.into_iter().map(RawEvent::into_event).collect()
 }

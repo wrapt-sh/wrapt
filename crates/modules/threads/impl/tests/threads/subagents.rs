@@ -255,7 +255,7 @@ async fn an_interrupted_turn_stops_the_running_subagents_and_says_so() {
     let statements = capture.finish();
     // The sweep, and one outbox write for what it announces after the turn's own.
     assert_eq!(with(&statements, "SET status = 'stopped'"), 1);
-    assert_eq!(with(&statements, "events.outbox"), 2);
+    assert_eq!(with(&statements, "wrapt_api_v1.event_publish"), 2);
     let got = rows(&fx).await;
     assert_eq!(got[0].1, "stopped");
     assert_eq!(got[1].1, "done");

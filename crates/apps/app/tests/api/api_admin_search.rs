@@ -116,8 +116,7 @@ async fn search_kind_metadata_default_full_scope_and_enqueue_rollback() {
         403,
     )
     .await;
-    sqlx::raw_sql("REVOKE INSERT ON audit.entry FROM harness_jobs")
-        .execute(api.t.test.admin())
+    wrapt_testkit::faults::raise_once(api.t.test.admin(), "audit.entry", "42501")
         .await
         .unwrap();
     let response = support::send(
@@ -134,10 +133,6 @@ async fn search_kind_metadata_default_full_scope_and_enqueue_rollback() {
             .unwrap();
     assert_eq!(count, 1);
     assert_eq!(audit_count(&api, "search.reindex.requested").await, 1);
-    sqlx::raw_sql("GRANT INSERT ON audit.entry TO harness_jobs")
-        .execute(api.t.test.admin())
-        .await
-        .unwrap();
     support::admin::maintenance(&api).await;
     check(
         &api,
