@@ -4,6 +4,7 @@ What people who use or run Wrapt will notice. The newest change comes first.
 
 ## Unreleased
 
+- **Plugins:** Wrapt can load the screens of a plugin while it runs, without being built again. A plugin that does not fit, does not load or claims what another one has keeps the app running, and Admin → Plugins says why. Authors find the SDK, its command and an example in `packages/plugin-web-sdk`. Installing such a plugin follows.
 - **Inbox:** _Review_ opens what there is to review. The button was off for something new, such as a post a loop drafted, and for an approval a thread asks for it led to a page that was not found.
 - **Security:** an answer of the AI provider that starts with a byte order mark no longer crashes the reader, and the desktop app on Linux uses fixed versions of the libraries for desktop messages (RUSTSEC-2026-0733, -0740, -0741).
 - **Contacts:** a person or a company opens in a side panel when the CRM is off or does not know them. The panel shows the addresses and other identifiers, which parts of Wrapt know the contact and since when, the place of work or the people known, earlier merges and what other plugins add, such as billing. A value you have no permission for is marked as hidden, with the permission it needs. Administrators can merge a possible duplicate there and undo a merge within 90 days. Links to a contact, search (⌘K) and the names in Revenue and Meetings lead to the panel; with the CRM on, everything opens in the CRM as before.
