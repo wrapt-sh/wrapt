@@ -253,6 +253,17 @@ preflight() {
 }
 
 # ---- Docker, as provision.sh does ----
+# start_docker VERB: start or restart. Docker's unit allows three starts in a minute, and on a computer
+# that has just come up its own start and those of the package have used them. A person who has to help
+# needs Docker's own reason, which systemctl does not print.
+start_docker() {
+    systemctl reset-failed docker.service docker.socket || true
+    if ! systemctl "$1" docker.service; then
+        journalctl -u docker.service --no-pager -n 20 -o cat >&2 || true
+        die 'Docker does not start; the lines above are from its log'
+    fi
+}
+
 install_docker() {
     local installed changed=false v c b url distro
     v="5:29.8.2-1~$DOCKER_V_SUFFIX"
@@ -289,9 +300,9 @@ install_docker() {
     systemctl enable docker.service
     if [ "$changed" = true ]; then
         # Only a changed configuration or a fresh install restarts Docker: a repeat run must not kill running threads.
-        systemctl restart docker.service
+        start_docker restart
     else
-        systemctl is-active --quiet docker.service || systemctl start docker.service
+        systemctl is-active --quiet docker.service || start_docker start
     fi
 }
 

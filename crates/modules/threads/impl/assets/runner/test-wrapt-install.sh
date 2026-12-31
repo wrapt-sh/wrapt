@@ -60,7 +60,9 @@ for a in "$@"; do case $a in "${FAKE_RELEASES:-none}"/*) exec cp "$FAKE_RELEASE_
 case "$*" in *sandbox*) printf "%s\n" SANDBOXBIN > "$out" ;; *) echo key > "$out" ;; esac'
 fake systemctl 'case "$*" in
   "enable --now wrapt-runner.service") touch "$WRAPT_INSTALL_TEST_ROOT/var/lib/wrapt-runner/machine_key.pub" ;;
+  "restart docker.service") if [ -n "${FAKE_DOCKER_BROKEN:-}" ]; then echo "Job for docker.service failed." >&2; exit 1; fi ;;
 esac'
+fake journalctl 'echo "dockerd: a fictional reason"'
 # install: drop -o/-g (needs root), keep the rest
 cat > "$FAKES/install" <<'INSTALL'
 #!/usr/bin/env bash
@@ -118,7 +120,7 @@ run_installer() {
     set +e
     ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
-        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
@@ -205,6 +207,11 @@ ok 'writes the unit with the exact ExecStart'
 contains "$ROOT/etc/docker/daemon.json" 'harness.threads-vm=true' 'daemon label'
 contains "$ROOT/etc/docker/daemon.json" '10.210.0.0/16' 'daemon pool'
 ok 'writes the daemon label and address pool'
+
+reset_line=$(grep -n 'reset-failed docker.service docker.socket' "$LOGS/systemctl.log" | head -1 | cut -d: -f1 || true)
+restart_line=$(grep -n 'restart docker.service' "$LOGS/systemctl.log" | cut -d: -f1)
+if [ -z "$reset_line" ] || [ "$reset_line" -ge "$restart_line" ]; then fail 'the starts before ours count against us'; fi
+ok 'Docker may be started although the package has just started it'
 
 contains "$ROOT/etc/wrapt/host-guard.nft" 'elements = { 8081, 8091 }' 'guard ports'
 contains "$ROOT/etc/wrapt/host-guard.nft" 'ip daddr 10.209.255.1 tcp dport @forward_tcp_ports accept' 'guard forward'
@@ -308,6 +315,12 @@ ok 'adds the agents with the step of the image'
 FAKE_LAYERS=ok run_installer layers-without "${BASE[@]}" --without-claude
 [ "$(cat "$LOGS/add-layers.log")" = "--from $IMAGE --tag wrapt-thread:stable --without-claude" ] || fail 'the call without Claude'
 ok '--without-claude reaches the step of the image'
+FAKE_DOCKER_BROKEN=1 run_installer docker-broken "${BASE[@]}"
+[ "$RC" -ne 0 ] || fail 'the installation went on without Docker'
+contains "$OUT" 'dockerd: a fictional reason' "Docker's own words"
+contains "$OUT" 'error: Docker does not start' 'what is wrong'
+[ ! -e "$ROOT/etc/systemd/system/wrapt-runner.service" ] || fail 'a runner without Docker'
+ok "Docker that does not start ends the installation with Docker's own last lines"
 FAKE_LAYERS=fail run_installer layers-fail "${BASE[@]}"
 [ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail 'agents that could not be added stopped the installation'; }
 contains "$OUT" 'Only Codex works on this runner until then' 'the person learns what is missing'
