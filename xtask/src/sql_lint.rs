@@ -80,6 +80,20 @@ pub const LITERAL_SQL_EXCEPTIONS: &[LiteralSqlException] = &[LiteralSqlException
 /// names in both statements.
 pub const STATEMENT_EXCEPTIONS: &[StatementException] = &[
     StatementException {
+        krate: PLUGIN_DB,
+        kind: "CREATE FUNCTION/PROCEDURE",
+        object: None,
+        reason: "the database interface of plugins is made of functions: a plugin's login has no right on the shared tables, and a check in the plugin's own program could be left out",
+        adr: "ADR-0136",
+    },
+    StatementException {
+        krate: PLUGIN_DB,
+        kind: "GRANT/REVOKE",
+        object: None,
+        reason: "the functions are for the group of plugins and the server, and for nobody else",
+        adr: "ADR-0136",
+    },
+    StatementException {
         krate: "wrapt-search",
         kind: "CREATE TEXT SEARCH CONFIGURATION",
         object: None,
@@ -135,6 +149,19 @@ pub const STATEMENT_EXCEPTIONS: &[StatementException] = &[
         reason: "the BEFORE INSERT trigger that calls the function above (expand step, dropped at the contract step)",
         adr: "ADR-0112",
     },
+];
+
+/// The crate of the database interface through which plugins reach the shared tables. Its views and
+/// functions are the one place outside the owning crates that names them.
+pub const PLUGIN_DB: &str = "wrapt-plugin-db";
+
+/// The schemas the views of [`PLUGIN_DB`] read.
+const PLUGIN_DB_SCHEMAS: &[&str] = &[
+    "graph",
+    "events",
+    "jobs",
+    "wrapt_foundation_v1",
+    "wrapt_api_v1",
 ];
 
 /// The name of the one function and the one trigger of `revenue.source` that default
@@ -421,10 +448,13 @@ pub fn lint_migration_with(
         }
     };
 
-    let policy = Policy {
+    let mut policy = Policy {
         allowed: vec![own.to_string()],
         fk_exception: true,
     };
+    if krate == PLUGIN_DB {
+        policy.allowed = PLUGIN_DB_SCHEMAS.iter().map(|s| (*s).to_string()).collect();
+    }
     if no_tx {
         no_transaction_header(sql, &stmts, &mut out);
     } else if let Some(problem) = transactional_header(&stmts) {
