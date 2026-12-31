@@ -26,5 +26,5 @@ mod url;
 pub use ctx::{ctx_for, manual_clock, system_ctx, user_ctx};
 pub use db::TestDb;
 pub use error::TestKitError;
-pub use plan::{workspace_plan, workspace_root};
+pub use plan::{core_plan, workspace_plan, workspace_root};
 pub use url::{ServerUrl, TestEnv};
