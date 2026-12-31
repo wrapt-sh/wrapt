@@ -4,6 +4,9 @@ import { z } from 'zod';
 import { isContactRef } from '@/shell/directory/contact-home';
 import { followRef } from '@/shell/refs/follow';
 import { resolveRefRoute } from '@/shell/refs/resolve-route';
+import type { FirstPartyPlugin } from '@/shell/plugins/first-party';
+import { missingPluginOfRef } from '@/shell/plugins/missing';
+import { NotInstalledRoute } from '@/shell/plugins/NotAvailable';
 import { RefStateView } from '@/shell/refs/RefStateView';
 import type { ResolvedRef } from '@/shell/refs/types';
 import { NoAccess } from '@/shell/projects/states';
@@ -57,12 +60,17 @@ const viewerOf = ({ shell }: RouterContext) => ({
 
 const api = getRouteApi('/r/$');
 
-/** What the loader hands the page: the resolved ref, or the project no-access state (no title). */
-export type RefPageData = ResolvedRef | { noAccessProject: string };
+/**
+ * What the loader hands the page: the resolved ref, the project no-access state (no title), or the
+ * plugin of the ref when it is not installed.
+ */
+export type RefPageData =
+  ResolvedRef | { noAccessProject: string } | { notInstalled: FirstPartyPlugin };
 
 function RefPage() {
   const data = api.useLoaderData();
   if ('noAccessProject' in data) return <NoAccess projectName={data.noAccessProject} />;
+  if ('notInstalled' in data) return <NotInstalledRoute pluginName={data.notInstalled.name} />;
   return <RefStateView resolved={data} />;
 }
 
@@ -118,6 +126,8 @@ export const refRouteOptions = {
     preload = false,
   }: RefLoaderArgs): Promise<RefPageData> => {
     const { t } = deps;
+    const notInstalled = missingPluginOfRef(params._splat ?? '', context.shell.registry);
+    if (notInstalled) return { notInstalled };
     const projects = getProjectsState();
     const outcome = await followRef({
       input: { splat: params._splat ?? '', t, hash: location.hash },

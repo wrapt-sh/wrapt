@@ -90,6 +90,9 @@ export function DemoCard() {
       <Pill variant="draft">Not applied</Pill>
     );
 
+  // Every sample belongs to a plugin: without any there is nothing to add.
+  if (demo.data && modules.length === 0) return null;
+
   const run = (action: Action) => {
     setError(null);
     change.mutate(action, {

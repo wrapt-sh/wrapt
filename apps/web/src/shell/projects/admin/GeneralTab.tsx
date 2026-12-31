@@ -8,6 +8,7 @@ import { refreshProjectData } from './queries';
 import { archiveProject, patchProject } from './requests';
 import { ErrorLine, Panel, SetRow } from './ui';
 import { useProjectWrite } from './use-write';
+import { examplePath } from './labels';
 import { addressProblem, reservedAddresses } from './validate';
 
 /**
@@ -99,7 +100,7 @@ export function GeneralTab({
         </SetRow>
         <SetRow
           label="Address"
-          hint={`Part of every link: /${project.slug}/crm. Old links redirect.`}
+          hint={`Part of every link: ${examplePath(project.slug, registry)}. Old links redirect.`}
           htmlFor={`${ids}-slug`}
         >
           <Input

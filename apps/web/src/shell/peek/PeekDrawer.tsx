@@ -19,6 +19,8 @@ import { useShortcut, useShortcutScope } from '../keyboard/hooks';
 import type { ResolvedRef } from '../refs/types';
 import { resolveRefRoute } from '../refs/resolve-route';
 import type { ExternalRefSpec } from '../sdk/manifest';
+import { missingPluginOfRef } from '../plugins/missing';
+import { notInstalledText } from '../plugins/NotAvailable';
 import { toPublicPath } from '../projects/public-url';
 import { useShellServices } from '../services';
 import { PeekActionsTarget } from './PeekActionsSlot';
@@ -158,6 +160,8 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
     ? registry.modules.find((m) => m.refs?.some((r) => r.prefix === prefix))
     : undefined;
   const ownerVisible = owner ? isModuleVisible(owner, { role: user.role, features }) : false;
+  // A ref in an old address whose plugin this Wrapt does not have.
+  const missing = missingPluginOfRef(peekRef, registry);
   const kind = spec?.kind ?? resolved?.entity_type ?? undefined;
   const moduleLabel = owner?.label;
   // `unavailable` and `merged` echo nothing: not even the ref the caller asked for (SHL-FR-21).
@@ -220,7 +224,7 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
       onFocus={markOpen}
       className="text-[19px] leading-[1.3] font-semibold tracking-[-0.015em] outline-none"
     >
-      {headline(peekRef, resolved)}
+      {missing ? `${missing.name} is not installed` : headline(peekRef, resolved)}
     </DrawerTitle>
   );
   const titleProps = {
@@ -358,7 +362,13 @@ function PrefixPeekDrawer({ peekRef, onClose, onReplace, container }: PeekDrawer
                 </Button>
               </div>
             )}
+            {missing && (
+              <p className="text-md text-fg-2">
+                {notInstalledText(missing.name, user.role === 'admin')}
+              </p>
+            )}
             {resolved &&
+              !missing &&
               (peek ?? (
                 <PlaceholderPeek resolved={resolved} kind={kind} moduleLabel={moduleLabel} />
               ))}

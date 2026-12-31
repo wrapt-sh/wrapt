@@ -12,6 +12,8 @@ import {
   useDictation,
   useEntity,
   usePluginEnabled,
+  useThings,
+  anyOf,
   useRefPicker,
 } from '@/shell/sdk';
 import { invalidateThreadCreated } from '../admin/invalidation';
@@ -104,7 +106,7 @@ function Composer({ options }: { options: ThreadOptions }) {
   const search = useThreadSearch();
   const strip = useStripSearch();
   const tasksOn = usePluginEnabled('tasks');
-  const meetings = usePluginEnabled('meetings');
+  const things = anyOf(useThings(['tasks', 'notes', 'meetings', 'directory']));
   const current = useCurrentProject();
   const projectSlug = current?.slug;
   const { draft, change, replace, reset } = useNewThreadDraft(projectSlug);
@@ -458,7 +460,7 @@ function Composer({ options }: { options: ThreadOptions }) {
               placeholder={
                 task
                   ? `Add details for ${task.ref}, or send to start from the task`
-                  : `Ask anything. [[ to mention a task, note, ${meetings ? 'meeting ' : ''}or company`
+                  : `Ask anything. [[ to mention ${things}`
               }
               value={draft.text}
               className="block max-h-65 min-h-13 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 leading-[1.55] outline-none placeholder:text-fg-3"
