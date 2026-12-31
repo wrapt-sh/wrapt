@@ -14,4 +14,4 @@ write_files:
     permissions: '0600'
     content: {{pairing_token}}
 runcmd:
-  - [bash, /root/wrapt-install.sh, --runner, --server, {{core_url}}, --pairing-token-file, /root/wrapt-pairing-token, --sandbox-url, {{sandbox_url}}, --sandbox-sha256, {{sandbox_sha256}}, --thread-image, {{thread_image}}, --home]
+  - [bash, /root/wrapt-install.sh, --runner, --server, {{core_url}}, --pairing-token-file, /root/wrapt-pairing-token, {{program}}, --thread-image, {{thread_image}}, --home]

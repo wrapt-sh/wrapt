@@ -173,6 +173,11 @@ fn pairing_settings(p: &Platform) -> wrapt_threads::runner::pairing::PairingSett
         core_url: config.core_url.clone(),
         thread_core_url: config.thread_core_url().map(str::to_owned),
         thread_console_addr: config.thread_console_addr(),
+        // Only a release has files to download: `dev` and the commit of an unreleased image are
+        // no versions.
+        release: semver::Version::parse(&p.release.version)
+            .is_ok()
+            .then(|| p.release.version.clone()),
         runner_binary_url: config.runner_binary_url.clone(),
         runner_binary_sha256: config.runner_binary_sha256.clone(),
         thread_image: config.thread_image.clone(),
