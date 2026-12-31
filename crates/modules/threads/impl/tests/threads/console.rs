@@ -474,7 +474,10 @@ async fn a_console_account_whose_recording_failed_is_revoked_and_the_retry_succe
     use wrapt_threads::runner::local::{LOCAL_RUNNER, ensure_console_account};
     let fx = Fx::new().await;
     managed_local(&fx, None, true).await;
-    // Without the audit grant the settings service cannot write: the recording fails.
+    // The settings service cannot write its audit row: the recording fails.
+    wrapt_testkit::faults::raise_once(fx.test.admin(), "audit.entry", "42501")
+        .await
+        .unwrap();
     assert!(matches!(
         ensure_console_account(&fx.deps).await,
         Err(wrapt_threads_api::ThreadsError::Unavailable)
@@ -491,13 +494,6 @@ async fn a_console_account_whose_recording_failed_is_revoked_and_the_retry_succe
         !live.iter().any(|a| a.name == "local-console"),
         "the unrecorded account is revoked"
     );
-    sqlx::raw_sql(
-        "GRANT USAGE ON SCHEMA audit TO harness_settings; \
-         GRANT INSERT ON audit.entry TO harness_settings",
-    )
-    .execute(fx.test.admin())
-    .await
-    .unwrap();
     let id = ensure_console_account(&fx.deps).await.unwrap();
     fx.deps.settings.load().await.unwrap();
     assert_eq!(

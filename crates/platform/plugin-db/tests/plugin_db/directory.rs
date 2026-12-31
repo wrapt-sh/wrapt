@@ -18,9 +18,12 @@ async fn install(w: &World) {
          LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ \
              SELECT wrapt_foundation_v1.entity_add(p_owner, jsonb_build_object('id', p_id, 'prefix', 'P', \
                  'title', 'Dana Fox', 'visibility', 'org', 'module', 'directory', 'entity_type', 'person')) $f$; \
-         REVOKE ALL ON FUNCTION test_directory_api.person_add FROM PUBLIC; \
+         CREATE FUNCTION test_directory_api.person_access(p_id uuid, p_acl jsonb, p_origin jsonb) RETURNS uuid[] \
+         LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$ \
+             SELECT ARRAY(SELECT wrapt_foundation_v1.entity_set('directory', ARRAY[p_id], jsonb_build_object('acl', p_acl), p_origin)) $f$; \
+         REVOKE ALL ON ALL FUNCTIONS IN SCHEMA test_directory_api FROM PUBLIC; \
          GRANT USAGE ON SCHEMA test_directory_api TO wrapt_test_plugin_tasks; \
-         GRANT EXECUTE ON FUNCTION test_directory_api.person_add TO wrapt_test_plugin_tasks; \
+         GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA test_directory_api TO wrapt_test_plugin_tasks; \
          RESET ROLE",
     )
     .execute(w.db.admin())
@@ -62,4 +65,36 @@ async fn the_owner_of_a_foundation_writes_in_the_transaction_of_another_plugin()
         .execute(&w.tasks)
         .await;
     assert_eq!(code(rename), REFUSED);
+}
+
+#[tokio::test]
+async fn only_the_server_may_leave_the_events_of_a_foundation_out() {
+    let w = world().await;
+    install(&w).await;
+    let person = Uuid::now_v7();
+    sqlx::query("SELECT test_directory_api.person_add($1, 'directory')")
+        .bind(person)
+        .execute(&w.tasks)
+        .await
+        .unwrap();
+    let set = async |pool: &sqlx::PgPool, visibility: &str, origin: serde_json::Value| {
+        sqlx::query("SELECT test_directory_api.person_access($1, $2, $3)")
+            .bind(person)
+            .bind(json!({"visibility": visibility, "principals": []}))
+            .bind(origin)
+            .execute(pool)
+            .await
+    };
+    let silent = json!({"silent": true});
+
+    // The login of another plugin: the Directory's function acts for the Directory, but it is the
+    // plugin that asks for silence.
+    assert_eq!(
+        code(set(&w.tasks, "restricted", silent.clone()).await),
+        "WP422"
+    );
+    set(w.db.admin(), "restricted", silent).await.unwrap();
+    assert!(events(&w, "graph.entity.acl_changed").await.is_empty());
+    set(w.db.admin(), "org", origin()).await.unwrap();
+    assert_eq!(events(&w, "graph.entity.acl_changed").await.len(), 1);
 }
