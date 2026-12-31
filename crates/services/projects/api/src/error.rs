@@ -3,6 +3,7 @@
 //! module code otherwise.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::wire::Code;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
@@ -97,6 +98,16 @@ pub enum ProjectsError {
     /// The registry's store is unavailable (503).
     #[error("the projects store is unavailable")]
     Unavailable,
+}
+
+/// The call went to another program and has no answer. Its carrier logs why.
+impl From<Lost> for ProjectsError {
+    fn from(lost: Lost) -> Self {
+        match lost.code() {
+            ErrorCode::Forbidden => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl ProjectsError {

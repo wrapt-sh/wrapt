@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 use crate::media::TOOLCHAIN_UNAVAILABLE;
@@ -30,6 +31,16 @@ pub enum FilesError {
     Unavailable,
     /// An unexpected failure of the service itself (500); the cause is logged, never returned.
     Internal,
+}
+
+/// The call went to another program and has no answer. Its carrier logs why.
+impl From<Lost> for FilesError {
+    fn from(lost: Lost) -> Self {
+        match lost.code() {
+            ErrorCode::Forbidden => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl FilesError {
