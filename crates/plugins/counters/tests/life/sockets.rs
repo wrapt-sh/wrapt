@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wrapt_core::time::SystemClock;
 use wrapt_plugin_link::{Call, Link, LinkError, Side, StartKey};
 
-use crate::world::World;
+use crate::world::{Version, World};
 
 /// The folder of the running program's sockets.
 fn sockets() -> Vec<PathBuf> {
@@ -100,4 +100,26 @@ async fn nobody_else_can_speak_to_the_sockets() {
     let seen = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(!seen.contains("postgres://"), "{seen}");
     assert_ne!(world.get("/counters").await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_gets_nothing_of_the_servers_environment() {
+    let mut world = World::new().await;
+    world
+        .publish(&[Version {
+            script: Some("echo names: $(env | cut -d= -f1) :names; exit 1"),
+            ..Version::default()
+        }])
+        .await;
+    let (status, answer) = world.install("1.0.0").await;
+    assert!(status >= 400, "{answer}");
+    // Its last words are in the answer. The shell adds a few names of its own.
+    let answer = answer.to_string();
+    let names = answer.split("names: ").nth(1).expect("the names");
+    let names = names.split(" :names").next().unwrap();
+    let known = [
+        "PATH", "HOME", "TMPDIR", "TZ", "LANG", "LC_ALL", "PWD", "OLDPWD", "SHLVL", "_",
+    ];
+    let others: Vec<_> = names.split(' ').filter(|n| !known.contains(n)).collect();
+    assert!(names.contains("PATH") && others.is_empty(), "{names}");
 }

@@ -290,12 +290,81 @@ impl Area {
         )
         .await
         .map_err(failed("opening the plugin's database login"))?;
-        let mut url = url::Url::parse(migrator.expose())
-            .map_err(|_| "the database address of the migrator is not a URL".to_owned())?;
-        url.set_username(&self.login)
-            .and_then(|()| url.set_password(Some(&password)))
-            .map_err(|()| "the database address of the migrator has no host".to_owned())?;
+        let address = self.address(migrator, &password)?;
+        if let Err(problem) = self.is_itself(&address).await {
+            self.end_sessions(conn).await?;
+            return Err(problem);
+        }
+        Ok(address)
+    }
+
+    /// The database address of the plugin's login. Of the migrator's address it has only where the
+    /// database is and how to trust the server: the rest of that address can hold the migrator's
+    /// own login, also in its query.
+    fn address(&self, migrator: &Secret, password: &str) -> Result<Secret, Problem> {
+        const AUTHORITY: [&str; 3] = ["sslrootcert", "ssl-root-cert", "ssl-ca"];
+        let unusable = || "the database address of the migrator is not usable".to_owned();
+        let own = url::Url::parse(migrator.expose()).map_err(|_| unusable())?;
+        let options: PgConnectOptions = migrator.expose().parse().map_err(|_| unusable())?;
+        let database = options.get_database().unwrap_or_default().to_owned();
+        let all = options
+            .username(&self.login)
+            .password(password)
+            .to_url_lossy();
+        let mut url = all.clone();
+        url.path_segments_mut()
+            .map_err(|()| unusable())?
+            .clear()
+            .push(&database);
+        url.set_query(None);
+        for (name, value) in all.query_pairs() {
+            if name == "hostaddr" || name == "sslmode" {
+                url.query_pairs_mut().append_pair(&name, &value);
+            }
+        }
+        // `to_url_lossy` does not give this one in a form that can be read again. The server takes
+        // it from its address or its environment, and the program sees neither.
+        let authority = own
+            .query_pairs()
+            .filter(|(name, _)| AUTHORITY.contains(&&**name))
+            .last()
+            .map(|(_, value)| value.into_owned())
+            .or_else(|| std::env::var("PGSSLROOTCERT").ok());
+        if let Some(authority) = authority {
+            // A file, or the certificate itself. The program starts in a folder of its own.
+            let file = (!authority.contains("-----BEGIN"))
+                .then(|| std::path::absolute(&authority).ok())
+                .flatten();
+            let value = file.map_or(authority, |f| f.to_string_lossy().into_owned());
+            url.query_pairs_mut().append_pair("sslrootcert", &value);
+        }
         Ok(Secret::new(String::from(url)))
+    }
+
+    /// Whether who connects with `address` is the plugin's login and nobody else, before a program
+    /// gets it.
+    async fn is_itself(&self, address: &Secret) -> Result<(), Problem> {
+        let doing = "trying the plugin's database login";
+        let options: PgConnectOptions = address
+            .expose()
+            .parse()
+            .map_err(|_| "the plugin's database address is not usable".to_owned())?;
+        let mut conn = options
+            .disable_statement_logging()
+            .connect()
+            .await
+            .map_err(failed(doing))?;
+        let itself: bool = sqlx::query_scalar("SELECT session_user = $1 AND current_user = $1")
+            .bind(&self.login)
+            .fetch_one(&mut conn)
+            .await
+            .map_err(failed(doing))?;
+        let _ = conn.close().await;
+        if itself {
+            Ok(())
+        } else {
+            Err("the database gives the plugin's login another role".to_owned())
+        }
     }
 
     /// The versions of the migrations the schema has.
@@ -378,5 +447,128 @@ impl Area {
         )
         .await
         .map_err(failed("emptying the plugin's schema"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use wrapt_testkit::TestDb;
+
+    use super::*;
+
+    /// A plugin's area in a new database. Roles belong to the whole server, so every test has a
+    /// plugin id of its own.
+    struct Place {
+        test: TestDb,
+        area: Area,
+        migrator: Secret,
+        conn: PgConnection,
+    }
+
+    impl Place {
+        async fn new(id: &str) -> Self {
+            Self::with_query(id, |_| String::new()).await
+        }
+
+        /// `query`: what else the address of the migrator says.
+        async fn with_query(id: &str, query: impl Fn(&url::Url) -> String) -> Self {
+            let test = TestDb::new().await.unwrap();
+            let mut url = url::Url::parse(&test.url_with_password()).unwrap();
+            let query = query(&url);
+            url.set_query((!query.is_empty()).then_some(&query));
+            let migrator = Secret::new(String::from(url));
+            let area = Area::of(id, &migrator);
+            let mut conn = admin(&migrator).await.unwrap();
+            area.create(&mut conn).await.unwrap();
+            Self {
+                test,
+                area,
+                migrator,
+                conn,
+            }
+        }
+
+        async fn open(&mut self) -> Result<Secret, Problem> {
+            self.area.open(&mut self.conn, &self.migrator).await
+        }
+
+        /// Roles outlive the database of the test.
+        async fn leave(mut self) {
+            self.area.drop(&mut self.conn).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn the_plugin_gets_nothing_of_the_migrators_own_login() {
+        let mut place = Place::with_query("area-login", |own| {
+            format!(
+                "user={}&password={}&options=-c%20search_path%3Didentity&application_name=wrapt\
+                 &sslmode=disable",
+                own.username(),
+                own.password().unwrap()
+            )
+        })
+        .await;
+        let address = place.open().await.unwrap();
+        let url = url::Url::parse(address.expose()).unwrap();
+        assert_eq!(url.username(), place.area.login());
+        assert_eq!(url.query(), Some("sslmode=disable"));
+        let options: PgConnectOptions = address.expose().parse().unwrap();
+        let mut conn = options.connect().await.unwrap();
+        let who: (String, String) = sqlx::query_as("SELECT session_user::text, current_user::text")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        let login = place.area.login().to_owned();
+        assert_eq!(who, (login.clone(), login));
+        conn.close().await.unwrap();
+        place.leave().await;
+    }
+
+    #[test]
+    fn the_address_says_where_the_database_is_and_how_to_trust_it() {
+        let address = |migrator: &str| {
+            let migrator = Secret::new(migrator.to_owned());
+            let area = Area::of("counters", &migrator);
+            let text = area.address(&migrator, "new").unwrap().expose().to_owned();
+            text.replace(area.login(), "LOGIN")
+        };
+        assert_eq!(
+            address(
+                "postgres://maya:old@db.example:6543/wrapt?sslmode=verify-full\
+                 &sslrootcert=/etc/ca.pem&sslcert=/etc/maya.pem&sslkey=/etc/maya.key"
+            ),
+            "postgres://LOGIN:new@db.example:6543/wrapt?sslmode=verify-full\
+             &sslrootcert=%2Fetc%2Fca.pem"
+        );
+        assert_eq!(
+            address("postgres://maya@%2Frun%2Fpostgres/wrapt?dbname=the%20other&sslmode=disable"),
+            "postgres://LOGIN:new@%2Frun%2Fpostgres:5432/the%20other?sslmode=disable"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_login_that_is_somebody_else_in_the_database_is_not_handed_out() {
+        let mut place = Place::new("area-role").await;
+        let sql = format!(
+            "ALTER ROLE \"{}\" SET role = '{}'",
+            place.area.login(),
+            place.area.owner()
+        );
+        run(&mut place.test.admin().acquire().await.unwrap(), sql)
+            .await
+            .unwrap();
+        let problem = place.open().await.map(drop).unwrap_err();
+        assert!(problem.contains("another role"), "{problem}");
+        let closed: bool =
+            sqlx::query_scalar("SELECT NOT rolcanlogin FROM pg_roles WHERE rolname = $1")
+                .bind(place.area.login())
+                .fetch_one(place.test.admin())
+                .await
+                .unwrap();
+        assert!(closed);
+        place.leave().await;
     }
 }
