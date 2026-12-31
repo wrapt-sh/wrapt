@@ -110,11 +110,11 @@ run_bad 'check-address: wide route on another device fails' 'eth1' check addr-pl
 run_bad 'check-address: bad arguments' 'usage' "$DIR/provision.sh" --check-address "$FIP" "$DATA/addr-plain.txt"
 
 # Docker is started as the installer of a runner does it, whose test runs that step.
-start_docker() { sed -n '/^# start_docker VERB/,/^}/p' "$1"; }
-[ -n "$(start_docker "$DIR/provision.sh")" ] || fail 'provision has no start_docker'
-[ "$(start_docker "$DIR/provision.sh")" = "$(start_docker "$ROOT/crates/modules/threads/impl/assets/runner/wrapt-install.sh")" ] \
+restart_docker() { sed -n "/^# Docker's unit allows three starts/,/^}/p" "$1"; }
+[ -n "$(restart_docker "$DIR/provision.sh")" ] || fail 'provision has no restart_docker'
+[ "$(restart_docker "$DIR/provision.sh")" = "$(restart_docker "$ROOT/crates/modules/threads/impl/assets/runner/wrapt-install.sh")" ] \
     || fail 'provision and wrapt-install start Docker in different ways'
-[ "$(grep -cE 'systemctl (re)?start docker.service' "$DIR/provision.sh")" -eq 0 ] || fail 'provision starts Docker past start_docker'
+[ "$(grep -cE 'systemctl (re)?start docker' "$DIR/provision.sh")" -eq 1 ] || fail 'provision starts Docker past restart_docker'
 ok 'provision starts Docker as the installer of a runner does'
 
 # provision --print

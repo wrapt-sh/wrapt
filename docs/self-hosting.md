@@ -107,6 +107,7 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | What you see | What to do |
 |---|---|
 | "This release installs runners on Ubuntu 24.04 only" | Use a machine with Ubuntu 24.04 |
+| "the Docker of this machine comes from Ubuntu" | Remove it with the command in the message, then run the installation again. Containers and volumes stay |
 | "Wrapt could not reach that machine" | Check the address, and that port 8097 is open for the server |
 | "That code is wrong or has expired" | `runner status` shows the current code |
 | The runner is offline | `sudo systemctl restart wrapt-runner`. Threads keep running |
