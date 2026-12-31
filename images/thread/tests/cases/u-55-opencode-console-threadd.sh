@@ -10,6 +10,7 @@
 # shellcheck disable=SC2016,SC2317,SC2329  # container scripts; helpers may be invoked indirectly
 source "$(dirname "$0")/../lib.sh"
 
+require_opencode
 c="$(u_start console55 --network none)" || { t_fail "start container"; t_done; }
 u_prepare "$c" >/dev/null 2>&1 || { t_fail "u_prepare" "$(u_prepare "$c" 2>&1)"; t_done; }
 docker exec "$c" mkdir -p /tmp/driver

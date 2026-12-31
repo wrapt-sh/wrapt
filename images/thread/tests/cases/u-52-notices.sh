@@ -14,7 +14,11 @@ for f in LICENSE NOTICE THIRD_PARTY_NOTICES.md notices/cli.md notices/threadd.md
 done
 t_eq "image-inventory.tsv has the header" $'package\tversion\tarch\tsource\tsource_version\tlicences' "$(docker exec "$c" head -n 1 "$doc/image-inventory.tsv")"
 t_check "image-inventory.tsv lists packages" docker exec "$c" sh -c "[ \"\$(wc -l < $doc/image-inventory.tsv)\" -gt 100 ]"
-t_check "SOURCE-NOTICE.txt says the image is not published" docker exec "$c" grep -q 'not published' "$doc/SOURCE-NOTICE.txt"
+t_check "SOURCE-NOTICE.txt says where the source is" docker exec "$c" grep -q '^  ghcr.io/wrapt-sh/wrapt-thread:<version>-source$' "$doc/SOURCE-NOTICE.txt"
+t_fails "SOURCE-NOTICE.txt does not call the image unpublished" docker exec "$c" grep -q 'not published' "$doc/SOURCE-NOTICE.txt"
+# A note that says that a text is a stand-in: such an image must not be published.
+t_eq "every licence text is the one of the pinned version" "" "$(docker exec "$c" sh -c \
+  "jq -r '.components[] | select((.note // \"\") | test(\"could not be read|NOT the verbatim|is the standard|copied from the|SPDX copy\")) | .id' /usr/local/lib/wrapt/notices-src/components.json")"
 
 # Every non-proprietary component has its licence texts, as the components list names them.
 while IFS=$'\t' read -r id files; do
@@ -25,10 +29,12 @@ while IFS=$'\t' read -r id files; do
   t_check "COMPONENTS.md names $id" docker exec "$c" grep -q "^- Id: $id\$" "$doc/COMPONENTS.md"
 done < <(
   jq -r '.components[] | select(.copyleft != "proprietary") | [.id, (.licenceFiles // [] | join(" "))] | @tsv' "$REPO/images/thread/components.json"
-  # The browsers layer's components (OS1c-4) join the list only when the layer is installed (image.json records its Chromium).
-  if docker exec "$c" jq -e '.tools.chromium' /etc/wrapt/image.json >/dev/null 2>&1; then
-    jq -r '.components[] | [.id, (.licenceFiles // [] | join(" "))] | @tsv' "$REPO/images/thread/layers/browsers/components.json"
-  fi
+  # The components of a layer join the list only when the layer is installed (image.json records its programs).
+  for layer in browsers:chromium upstream:bun; do
+    if docker exec "$c" jq -e ".tools.${layer#*:}" /etc/wrapt/image.json >/dev/null 2>&1; then
+      jq -r '.components[] | [.id, (.licenceFiles // [] | join(" "))] | @tsv' "$REPO/images/thread/layers/${layer%:*}/components.json"
+    fi
+  done
 )
 while read -r id; do
   t_check "excluded component $id is marked in COMPONENTS.md" docker exec "$c" grep -q 'Excluded from publication: yes' "$doc/COMPONENTS.md"

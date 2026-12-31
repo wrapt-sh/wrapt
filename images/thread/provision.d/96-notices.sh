@@ -61,14 +61,24 @@ chmod 0644 "$doc/image-inventory.tsv"
 cat >"$doc/SOURCE-NOTICE.txt" <<'TXT'
 Source code notice
 
-This image is not published. The notices and the inventory in this directory are
-for review: image-inventory.tsv lists every installed package with its source
-package, source version and licence tokens, and COMPONENTS.md lists the
-components that do not come from the distribution (downloaded tools, toolchains,
-browsers) with their licences and upstream sources.
+This image contains unmodified packages of Ubuntu and of Docker's own repository.
+image-inventory.tsv in this directory lists each with its source package, source
+version and licences. COMPONENTS.md lists what does not come from a package
+(tools, toolchains, agents) with its licence and where its source is.
 
-Some components are proprietary or have an open source-delivery item and keep
-this image from public publication until those are resolved (ADR-0114).
+The corresponding source of the GPL, LGPL and other copyleft packages is
+published next to the image, under the same version with the ending -source:
+
+  ghcr.io/wrapt-sh/wrapt-thread:<version>-source
+
+<version> is "version" in /etc/wrapt/image.json, without "wrapt-".
+
+Some programs are not in the image that we publish. A computer that adds them
+downloads them from their makers: Claude Code, OpenCode, Bun, cargo-binstall and
+the browsers of Playwright. Where they are installed, COMPONENTS.md lists them.
+
+Each package keeps its own copyright and licence notice in
+/usr/share/doc/<package>/copyright.
 TXT
 chmod 0644 "$doc/SOURCE-NOTICE.txt"
 

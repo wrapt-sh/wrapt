@@ -239,12 +239,27 @@ function planSources(opts) {
     if (eq <= 0) throw new UsageError(`--inventory needs <arch>=<tsv>, got "${spec}"`);
     return { label: spec.slice(0, eq), rows: readInventory(spec.slice(eq + 1), img) };
   });
+  // What the review found permissive needs no source, as long as no licence in it says otherwise. A package with a
+  // `vendor` does not come from the distribution, so apt has no source of it: one that needs it stops the plan.
+  const allow = new Map((img.allowlist ?? []).map((e) => [e.source, e]));
   const apt = [];
+  const notNeeded = [];
+  const unresolved = [];
   for (const s of flaggedSources(inventories, cfg).values()) {
+    const entry = allow.get(s.source);
+    if (entry?.class === 'permissive-unrecognised-format' && !s.kinds.has('copyleft') && !s.kinds.has('deny')) {
+      notNeeded.push(s.source);
+      continue;
+    }
+    if (entry?.vendor) {
+      unresolved.push(`source package ${s.source} comes from ${entry.vendor}, not from the distribution, and its licence needs its source: ${sorted(s.licences).join('; ')}`);
+      continue;
+    }
     for (const [version, v] of s.specs) {
       apt.push({ source: s.source, version, spec: `${s.source}=${version}`, arches: sorted(v.arches), packages: sorted(v.packages), licences: sorted(s.licences) });
     }
   }
+  if (unresolved.length > 0) return { code: 1, stdout: '', stderr: `${sorted(unresolved).join('\n')}\n` };
   apt.sort((a, b) => byText(a.source, b.source) || byText(a.version, b.version));
   const other = [];
   if (opts.components) {
@@ -263,7 +278,7 @@ function planSources(opts) {
     }
     other.sort((a, b) => byText(String(a.id), String(b.id)));
   }
-  return { code: 0, stdout: `${JSON.stringify({ image: opts.image, apt, other }, null, 2)}\n`, stderr: '' };
+  return { code: 0, stdout: `${JSON.stringify({ image: opts.image, apt, other }, null, 2)}\n`, stderr: notNeeded.length > 0 ? `reviewed as permissive, no source needed: ${sorted(notNeeded).join(', ')}\n` : '' };
 }
 
 // ---- dockerignore --------------------------------------------------------------------------------
@@ -456,14 +471,13 @@ function checkConfig(opts) {
       else if (found[1].published !== 'public-candidate') err.push(`release workflow pushes ${where} (${found[0]}), published is "${found[1].published}", not public-candidate`);
     }
     const jobs = parseJobNeeds(text);
-    const needsSources = buildPushSteps(text).some((step) => {
-      if (!step.push) return false;
-      const img = Object.values(cfg.images).find((i) => i.dockerfile === step.file && (i.target ?? null) === step.target);
-      return img?.published === 'public-candidate' && img.packageBased === true;
-    });
+    const pushed = buildPushSteps(text).filter((step) => step.push);
+    const names = Object.entries(cfg.images)
+      .filter(([, i]) => i.published === 'public-candidate' && i.packageBased === true)
+      .filter(([, i]) => pushed.some((step) => i.dockerfile === step.file && (i.target ?? null) === step.target))
+      .map(([id]) => id);
     if (!jobs.has('sources')) {
-      if (needsSources) {
-        const names = Object.entries(cfg.images).filter(([, i]) => i.published === 'public-candidate' && i.packageBased === true).map(([id]) => id);
+      if (names.length > 0) {
         err.push(`release workflow: image ${names.join(', ')} is package-based and public-candidate but release.yml has no sources job`);
       } else out.push('workflow structure: sources job not required, release.yml pushes no package-based image');
     } else {

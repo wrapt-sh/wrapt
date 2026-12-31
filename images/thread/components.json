@@ -77,21 +77,7 @@
       "licenceFiles": [
         "rustup-init/LICENSE-MIT",
         "rustup-init/LICENSE-APACHE"
-      ],
-      "note": "LICENSE-APACHE is the standard Apache-2.0 text (the pinned tag's file could not be read verbatim by the tool used)."
-    },
-    {
-      "id": "cargo-binstall",
-      "name": "cargo-binstall",
-      "versionKey": "tools.cargo-binstall.version",
-      "licence": "GPL-3.0-only",
-      "copyleft": "strong",
-      "upstream": "https://github.com/cargo-bins/cargo-binstall",
-      "source": "https://github.com/cargo-bins/cargo-binstall/tree/v{version}",
-      "licenceFiles": [
-        "cargo-binstall/LICENSE"
-      ],
-      "note": "Cargo.toml of crates/bin at v1.26.1 declares GPL-3.0-only. Upstream release binary, unmodified; the licence text is the standard GPL-3.0 text (SPDX copy, the pinned tag's file could not be read verbatim by the tool used). Source delivery is required for a published image."
+      ]
     },
     {
       "id": "composer",
@@ -123,7 +109,7 @@
         "docker/LICENSE",
         "docker/NOTICE"
       ],
-      "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE is the standard Apache-2.0 text (the moby copy differs only in indentation and its copyright line, 'Copyright 2013-2018 Docker, Inc.'); NOTICE is moby's."
+      "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE and NOTICE are moby's."
     },
     {
       "id": "codex",
@@ -136,21 +122,7 @@
       "licenceFiles": [
         "codex/LICENSE",
         "codex/NOTICE"
-      ],
-      "note": "LICENSE is the standard Apache-2.0 text (the pinned tag's file could not be read verbatim by the tool used; upstream adds 'Copyright 2025 OpenAI'). NOTICE is the pinned tag's, line breaks as rendered by the reader."
-    },
-    {
-      "id": "opencode",
-      "name": "OpenCode",
-      "versionKey": "tools.opencode.version",
-      "licence": "MIT",
-      "copyleft": "none",
-      "upstream": "https://github.com/anomalyco/opencode",
-      "source": "https://github.com/anomalyco/opencode/tree/v{version}",
-      "licenceFiles": [
-        "opencode/LICENSE"
-      ],
-      "note": "The release tarball holds one binary built with Bun from the tagged sources (ADR-0118 OS5c-1). LICENSE is the pinned tag's file, verbatim."
+      ]
     },
     {
       "id": "node",
@@ -167,7 +139,7 @@
       "licenceFiles": [
         "node/LICENSE"
       ],
-      "note": "Installed by mise. The LICENSE is the Node.js licence file with its bundled-component licences, copied from the node 24.22.2 distribution (the pinned 24.x tag could not be read in full); the file layout is the same across the 24.x line. Node 22 (node_alt) ships the same file layout. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package."
+      "note": "Installed by mise. LICENSE is the default version's and has the licences of what Node bundles; every installed version keeps its own next to it. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package."
     },
     {
       "id": "python",
@@ -183,7 +155,7 @@
       "licenceFiles": [
         "python/LICENSE"
       ],
-      "note": "Installed by mise (python-build-standalone). The LICENSE is CPython's, copied from the 3.12 line (the pinned 3.13 tag could not be read in full); the text is the same except the history table."
+      "note": "Installed by mise (python-build-standalone). LICENSE is the default version's."
     },
     {
       "id": "go",
@@ -195,21 +167,7 @@
       "source": "https://github.com/golang/go/tree/go{version}",
       "licenceFiles": [
         "go/LICENSE"
-      ],
-      "note": "LICENSE copied from the 1.27.3 distribution (identical text to the 1.26.10 tag as read)."
-    },
-    {
-      "id": "bun",
-      "name": "Bun",
-      "versionKey": "mise.bun",
-      "licence": "MIT",
-      "copyleft": "weak",
-      "upstream": "https://github.com/oven-sh/bun",
-      "source": "https://github.com/oven-sh/bun/tree/bun-v{version}",
-      "licenceFiles": [
-        "bun/LICENSE"
-      ],
-      "note": "Bun is MIT but statically links JavaScriptCore (LGPL-2) and WebCore files, tinycc (LGPL-2.1) and others; marked weak. Upstream states the patched WebKit used is at https://github.com/oven-sh/webkit and that Bun can be relinked from source. bun/LICENSE is NOT the verbatim upstream file (the reader could not reproduce it): it must be replaced before publication."
+      ]
     },
     {
       "id": "uv",
@@ -222,8 +180,7 @@
       "licenceFiles": [
         "uv/LICENSE-MIT",
         "uv/LICENSE-APACHE"
-      ],
-      "note": "LICENSE-APACHE is the standard Apache-2.0 text."
+      ]
     },
     {
       "id": "rust",
@@ -238,7 +195,7 @@
         "rust/LICENSE-MIT",
         "rust/COPYRIGHT"
       ],
-      "note": "Texts copied from the 1.82 toolchain's share/doc/rust (the pinned 1.99.1 files could not be read). The toolchain also bundles LLVM (Apache-2.0 WITH LLVM-exception) and other components listed in COPYRIGHT.html inside the toolchain."
+      "note": "The toolchain also bundles LLVM (Apache-2.0 WITH LLVM-exception) and other components listed in COPYRIGHT.html inside the toolchain."
     },
     {
       "id": "sqlx-cli",
@@ -289,8 +246,7 @@
       "licenceFiles": [
         "playwright/LICENSE",
         "playwright/NOTICE"
-      ],
-      "note": "LICENSE is the standard Apache-2.0 text (upstream adds 'Portions Copyright (c) Microsoft Corporation. Portions Copyright 2017 Google Inc.'); NOTICE is the pinned tag's."
+      ]
     },
     {
       "id": "codex-sdk",

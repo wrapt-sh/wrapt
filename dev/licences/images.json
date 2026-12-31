@@ -1,5 +1,5 @@
 {
-  "_comment": "OS1c-3 (ADR-0114): per-image notice, inventory and source-bundle configuration. Read by image-sources.mjs. An allowlist entry is {source, class, note}: the reviewed copyleft source package (Debian/Ubuntu source package name, not the binary package). A deny-token package needs denyOverride true and a reason.",
+  "_comment": "OS1c-3 (ADR-0114): per-image notice, inventory and source-bundle configuration. Read by image-sources.mjs. An allowlist entry is {source, class, note}: the reviewed copyleft source package (Debian/Ubuntu source package name, not the binary package). `vendor` names the repository of a package that is not from the distribution. A deny-token package needs denyOverride true and a reason.",
   "denyTokens": ["AGPL", "SSPL", "Proprietary", "non-free", "CC-BY-NC", "BUSL"],
   "copyleftPattern": ["GPL", "LGPL", "MPL", "EPL", "CDDL", "EUPL", "OSL", "CPL", "CeCILL"],
   "permissive": [
@@ -245,9 +245,8 @@
       "dockerfile": "images/thread/Dockerfile",
       "target": "image",
       "dockerignore": "images/thread/Dockerfile.dockerignore",
-      "published": "blocked",
+      "published": "public-candidate",
       "packageBased": true,
-      "blockedBy": [],
       "dockerfileGuard": true,
       "docRoot": "/usr/share/doc/wrapt/",
       "copiedInputs": [
@@ -297,9 +296,9 @@
         {"source": "dbus", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "debianutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "diffutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
-        {"source": "docker-buildx-plugin", "class": "permissive-unrecognised-format", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package. Licence not machine-readable; known upstream terms are permissive."},
-        {"source": "docker-ce", "class": "permissive-unrecognised-format", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package. Licence not machine-readable; known upstream terms are permissive."},
-        {"source": "docker-compose-plugin", "class": "permissive-unrecognised-format", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package. Licence not machine-readable; known upstream terms are permissive."},
+        {"source": "docker-buildx-plugin", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
+        {"source": "docker-ce", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
+        {"source": "docker-compose-plugin", "class": "permissive-unrecognised-format", "vendor": "download.docker.com", "note": "Reviewed 2027-01-01: unmodified package of Docker's own repository, which has no source packages. Apache-2.0 (images/thread/components.json); its copyright file is not machine-readable."},
         {"source": "dpkg", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "e2fsprogs", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},
         {"source": "elfutils", "class": "copyleft", "note": "Reviewed 2026-11-23 from the package's copyright file; unmodified Ubuntu package."},

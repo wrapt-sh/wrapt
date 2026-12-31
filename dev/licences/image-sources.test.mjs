@@ -220,6 +220,55 @@ test('plan-sources: skips non-flagged packages and works without components', ()
   assert.deepEqual(JSON.parse(r.stdout), { image: 'img', apt: [], other: [] });
 });
 
+// Ubuntu's own packages and packages of Docker's repository, which has no source packages.
+const mixed = (allowlist, rows = []) => {
+  const dir = tmp();
+  const cfg = writeConfig(dir, { img: image({ allowlist }) });
+  const inv = write(join(dir, 'i.tsv'), tsv([
+    row('bash', 'GPL-3+', { version: '5.2-1' }),
+    row('tmux', 'unknown', { version: '3.4-1' }),
+    row('containerd.io', 'Apache-2.0', { version: '2.4.2-1' }),
+    row('docker-ce', 'unknown', { version: '5:29.9.2-1' }),
+    ...rows,
+  ]));
+  const r = cli(['plan-sources', '--config', cfg, '--image', 'img', '--inventory', `amd64=${inv}`]);
+  return { ...r, specs: r.stdout ? JSON.parse(r.stdout).apt.map((x) => x.spec) : null };
+};
+const permissive = (source, over = {}) => entry(source, { class: 'permissive-unrecognised-format', ...over });
+const docker = (over = {}) => permissive('docker-ce', { vendor: 'download.docker.com', ...over });
+
+test('plan-sources: a package reviewed as permissive needs no source, whoever made it', () => {
+  const r = mixed([entry('bash'), permissive('tmux'), docker()]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.specs, ['bash=5.2-1']);
+  assert.match(r.stderr, /reviewed as permissive.*: docker-ce, tmux/);
+});
+
+test('plan-sources: an unreviewed package stays in the plan, and so does one whose licence became copyleft', () => {
+  assert.deepEqual(mixed([entry('bash'), docker()]).specs, ['bash=5.2-1', 'tmux=3.4-1']);
+  const r = mixed([entry('bash'), permissive('tmux'), docker()], [row('tmux-extra', 'GPL-2', { source: 'tmux', version: '3.4-1' })]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.specs, ['bash=5.2-1', 'tmux=3.4-1']);
+});
+
+test('plan-sources: a copyleft package that is not from the distribution fails, because apt has no source of it', () => {
+  const changed = mixed([entry('bash'), permissive('tmux'), docker()], [row('docker-ce-cli', 'GPL-2', { source: 'docker-ce', version: '5:29.9.2-1' })]);
+  assert.equal(changed.code, 1);
+  assert.match(changed.stderr, /docker-ce.*download\.docker\.com.*GPL-2/);
+  assert.equal(changed.stdout, '');
+  const reviewed = mixed([entry('bash'), permissive('tmux'), docker({ class: 'copyleft' })]);
+  assert.equal(reviewed.code, 1);
+  assert.match(reviewed.stderr, /docker-ce.*download\.docker\.com/);
+});
+
+test('repository: the packages of Docker in the thread image are marked as not from Ubuntu', () => {
+  const { allowlist } = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8')).images['wrapt-thread'];
+  for (const e of allowlist.filter((x) => /^(docker-|containerd)/.test(x.source))) {
+    assert.equal(e.vendor, 'download.docker.com', e.source);
+    assert.doesNotMatch(e.note, /Ubuntu package/, e.source);
+  }
+});
+
 // ---- dockerignore evaluation ---------------------------------------------------------------------
 
 test('dockerignore: * then !path, directory prefixes, later patterns win', () => {
@@ -284,12 +333,12 @@ const releaseCheck = (file) => {
 };
 
 test('check-config: release.yml may push only public-candidate images', () => {
-  // The fixture pushes harness and harness-web (public-candidate) and only builds the thread image.
+  // The first pushes harness and harness-web (public-candidate), the second also the image of a plugin.
   const ok = releaseCheck('release-no-sources.yml');
   assert.doesNotMatch(ok.stderr, /pushes/);
-  const bad = releaseCheck('release-pushes-thread.yml');
+  const bad = releaseCheck('release-pushes-blocked.yml');
   assert.equal(bad.code, 1);
-  assert.match(bad.stderr, /pushes.*images\/thread\/Dockerfile.*image.*wrapt-thread/);
+  assert.match(bad.stderr, /pushes.*images\/dbt\/Dockerfile.*image.*wrapt-dbt/);
 });
 
 test('check-config: a pushed image that images.json does not list fails', () => {
@@ -329,9 +378,7 @@ test('repository: images.json describes the five images and the repository is co
   assert.deepEqual(Object.keys(cfg.images).sort(), ['harness', 'harness-web', 'wrapt-dbt', 'wrapt-media', 'wrapt-thread']);
   assert.equal(cfg.images.harness.published, 'public-candidate');
   assert.equal(cfg.images['harness-web'].published, 'public-candidate');
-  assert.equal(cfg.images['wrapt-thread'].published, 'blocked');
-  // OS1c-2 and OS1c-4 are done (2026-12-01): no work package blocks it; publishing stays off.
-  assert.deepEqual(cfg.images['wrapt-thread'].blockedBy, []);
+  assert.equal(cfg.images['wrapt-thread'].published, 'public-candidate');
   assert.equal(cfg.images['wrapt-media'].published, 'none');
   assert.equal(cfg.images['wrapt-dbt'].published, 'blocked', 'a release of Wrapt has no image of a plugin');
   const r = cli(['check-config', '--root', repoRoot]);

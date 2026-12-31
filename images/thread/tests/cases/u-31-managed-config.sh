@@ -81,13 +81,15 @@ t_eq "the installed Wrapt plugin uses the loopback forwarder with no auth settin
   "$(docker exec "$c" jq -cS . $mk/wrapt/.mcp.json)"
 t_eq "the installed MCP configuration is root 0644" "root:root 644" \
   "$(docker exec "$c" stat -c '%U:%G %a' $mk/wrapt/.mcp.json)"
-t_eq "the marketplace holds the wrapt plugin and nothing else" "wrapt" "$(docker exec "$c" ls $mk | paste -sd,)"
+t_eq "the marketplace holds the wrapt plugin and nothing else" "wrapt" "$(docker exec "$c" ls $mk | paste -sd, -)"
 t_check "the unused installed auth helper is removed" docker exec "$c" test ! -e $mk/wrapt/bin/auth-headers
 t_eq "the plugin tree is root-owned" "root:root" "$(docker exec "$c" sh -c "find $mk -printf '%u:%g\n' | sort -u | paste -sd,")"
 t_eq "nothing under $mk is writable by dev" "" "$(docker exec -u dev "$c" find $mk -writable | head -3)"
 t_fails "dev cannot add a plugin" as_dev sh -c "mkdir $mk/x"
-t_check "claude plugin validate accepts the marketplace" as_dev env HOME=/tmp/vhome claude plugin validate $mk
-t_check "claude plugin validate accepts the wrapt plugin" as_dev env HOME=/tmp/vhome claude plugin validate $mk/wrapt
+if image_has_tool claude; then
+  t_check "claude plugin validate accepts the marketplace" as_dev env HOME=/tmp/vhome claude plugin validate $mk
+  t_check "claude plugin validate accepts the wrapt plugin" as_dev env HOME=/tmp/vhome claude plugin validate $mk/wrapt
+fi
 
 # --- skills ------------------------------------------------------------------------------------------------------
 check_skill() { # <skill.md path> <name>
@@ -100,13 +102,13 @@ for s in wrapt-context wrapt-writes; do check_skill "/etc/codex/skills/$s/SKILL.
 t_eq "the Wrapt skills are in the Codex image list" "wrapt-context,wrapt-writes" \
   "$(img '.skills.codex | map(select(startswith("wrapt-"))) | sort | join(",")')"
 t_eq "...and not duplicated as managed Claude skills (the plugin ships them)" "0" "$(img '.skills.claude_code | map(select(startswith("wrapt-"))) | length')"
-t_eq "the Wrapt skills are in the plugin too" "wrapt-context,wrapt-writes" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd,)"
+t_eq "the Wrapt skills are in the plugin too" "wrapt-context,wrapt-writes" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd, -)"
 t_eq "no text of a plugin of the marketplace is in the image" "" \
   "$(docker exec "$c" find $mk/wrapt /etc/codex/skills /usr/local/lib/wrapt/sdks -name plugins | head -3)"
-t_eq "Codex has the plugin's skills and no other" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd,)" "$(docker exec "$c" ls /etc/codex/skills | paste -sd,)"
-t_eq "Claude Code has no managed skill (it gets the Wrapt skills from the plugin)" "" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | paste -sd,)"
-t_eq "every skill in the image lists matches the directories (Claude)" "$(img '.skills.claude_code | sort | join(",")')" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | sort | paste -sd,)"
-t_eq "every skill in the image lists matches the directories (Codex)" "$(img '.skills.codex | sort | join(",")')" "$(docker exec "$c" ls /etc/codex/skills | sort | paste -sd,)"
+t_eq "Codex has the plugin's skills and no other" "$(docker exec "$c" ls $mk/wrapt/skills | paste -sd, -)" "$(docker exec "$c" ls /etc/codex/skills | paste -sd, -)"
+t_eq "Claude Code has no managed skill (it gets the Wrapt skills from the plugin)" "" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | paste -sd, -)"
+t_eq "every skill in the image lists matches the directories (Claude)" "$(img '.skills.claude_code | sort | join(",")')" "$(docker exec "$c" ls /etc/claude-code/.claude/skills | sort | paste -sd, -)"
+t_eq "every skill in the image lists matches the directories (Codex)" "$(img '.skills.codex | sort | join(",")')" "$(docker exec "$c" ls /etc/codex/skills | sort | paste -sd, -)"
 # Codex 0.163.0 has no /etc/codex/skills root it is known to read: wrapt-data-init links each skill into ~/.agents/skills.
 for s in $(docker exec "$c" ls /etc/codex/skills); do
   t_eq "~/.agents/skills/$s links to /etc/codex/skills/$s" "/etc/codex/skills/$s" "$(docker exec "$c" readlink "/data/home/.agents/skills/$s")"
