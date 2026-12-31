@@ -88,7 +88,7 @@ test.describe('signed in', () => {
         .filter({ hasText: key });
       await expect(row).toBeVisible();
       await expectNoSeriousA11yViolations(page);
-      await row.getByRole('button', { name: /^Review/ }).click();
+      await row.getByRole('link', { name: key }).click();
       await expect(page).toHaveURL((url) => url.pathname.endsWith(`/threads/${key}`));
       await expect(page.getByRole('button', { name: 'Allow once' })).toBeVisible();
 
