@@ -221,6 +221,22 @@ describe('Admin › Plugins: the drawer', () => {
     expect(drawer.getByRole('button', { name: 'Remove' })).toBeEnabled();
   });
 
+  it('names the place that another plugin has, in the list and in the drawer', async () => {
+    const user = userEvent.setup();
+    const pluginRefusals = new Map([['notes', [{ point: 'acme.skin', holder: 'Boards' }]]]);
+    await renderShell('/admin/plugins', { role: 'admin', api: signed.api, pluginRefusals });
+    const row = within(await table())
+      .getByText('notes')
+      .closest('tr');
+    expect(within(row as HTMLElement).getByText('Partly loaded')).toBeVisible();
+    expect(screen.getAllByText('Partly loaded')).toHaveLength(1);
+    const drawer = within(await openPlugin(user, 'notes'));
+    expect(drawer.getByText('Part of Notes is not shown')).toBeVisible();
+    expect(drawer.getByText(/^“acme.skin” takes one plugin, and Boards/)).toHaveTextContent(
+      '“acme.skin” takes one plugin, and Boards already has it. The rest of Notes works.',
+    );
+  });
+
   it('gives a core plugin no Disable and no Remove', async () => {
     const user = userEvent.setup();
     await mount();

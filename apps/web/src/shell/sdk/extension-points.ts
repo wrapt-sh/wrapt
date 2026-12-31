@@ -1,32 +1,28 @@
 import type { ReactNode } from 'react';
-import type { SlotComponent } from './manifest';
+import type { ModuleManifest, SlotComponent, TaskExtrasSpec } from './manifest';
 
 /**
- * Extension points (ADR-0115 "Extension points", PL2). A plugin declares a named, versioned,
- * typed point and another plugin contributes to it. The contract types live here, in the SDK, so
- * both sides import them from `@/shell/sdk` and neither imports the other. Nothing contributes
- * yet: the registry is the host half of the mechanism and is tested in isolation.
+ * Extension points: places in one plugin's screens where others add something of their own. The
+ * plugin that has the place declares a named, versioned, typed point; another plugin names it in
+ * its manifest (`contributes`). Neither imports the other's code, and both may be built and
+ * released at different times: the shell matches them by the point's id and version.
  */
 
-/** `single`: one contributor at most (a skin replaces the chrome). `multi`: every contribution counts. */
+/** `single`: one contributor counts (a skin replaces the chrome). `multi`: every one does. */
 export type ExtensionSlot = 'single' | 'multi';
 
 /** A declared point. `T` is what a contributor provides; it exists in the type only. */
 export interface ExtensionPoint<T> {
   /** `<owner>.<name>`, for example `notes.skin`. */
   readonly id: string;
-  /** The contract version; a contribution is accepted only for the version it was written for. */
+  /**
+   * The version of what `T` promises. Its owner changes it when an old contribution would no longer
+   * work; the shell then leaves out the contributions for another version.
+   */
   readonly version: string;
   readonly slot: ExtensionSlot;
   /** Phantom: carries `T` for inference, never set. */
   readonly contract?: T;
-}
-
-/** One contribution to a point. */
-export interface Contribution<T> {
-  /** The contributing plugin (`plugins.lock` id). */
-  readonly pluginId: string;
-  readonly impl: T;
 }
 
 /** Declares an extension point. A point is `multi` unless the options say `single`. */
@@ -38,80 +34,71 @@ export function defineExtensionPoint<T>(
   return { id, version, slot: options.slot ?? 'multi' };
 }
 
-/** Thrown when a contribution breaks a rule; the message names the point and the plugin. */
-export class ExtensionPointError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ExtensionPointError';
+/** What a module adds to a point of another (`ModuleManifest.contributes`); made by `contribute`. */
+export interface ModuleContribution {
+  readonly point: string;
+  readonly version: string;
+  /** Of a point for one, the app takes the first contribution and refuses the others. */
+  readonly slot: ExtensionSlot;
+  readonly impl: unknown;
+}
+
+/** One entry of a manifest's `contributes`, checked against the type of the point. */
+export function contribute<T>(point: ExtensionPoint<T>, impl: T): ModuleContribution {
+  return { point: point.id, version: point.version, slot: point.slot, impl };
+}
+
+/** One contribution to a point, as its owner reads it. */
+export interface Contribution<T> {
+  /** The module that contributed. */
+  readonly module: string;
+  readonly impl: T;
+}
+
+/** What the console says when a point for one gets a second contribution. */
+export const refusalText = (point: string, holder: string, name: string): string =>
+  `The extension point "${point}" takes one contributor and "${holder}" already provides it; what "${name}" adds to it is refused.`;
+
+const said = new Set<string>();
+
+type Contributor = Pick<ModuleManifest, 'id' | 'contributes' | 'taskExtras'>;
+
+/**
+ * What `modules` add to `point`, in their order. Contributions for another version of the point are
+ * left out, so that a plugin that is older or newer than the point's owner takes nothing down.
+ */
+export function contributionsTo<T>(
+  modules: readonly Contributor[],
+  point: ExtensionPoint<T>,
+): readonly Contribution<T>[] {
+  const found = modules.flatMap((module) =>
+    [
+      ...(module.taskExtras ? [contribute(taskExtrasPoint, module.taskExtras)] : []),
+      ...(module.contributes ?? []),
+    ]
+      .filter((c) => c.point === point.id && c.version === point.version)
+      .map((c) => ({ module: module.id, impl: c.impl as T })),
+  );
+  if (point.slot === 'multi') return found;
+  // The loader refuses a second one (`plugin-host/fit.ts`). This is for what it cannot see: two of
+  // the app's own modules, or contributors that left out that the point is for one.
+  const [first, ...others] = found;
+  for (const { module } of others) {
+    const text = refusalText(point.id, first?.module ?? '', module);
+    if (!said.has(text)) console.error(text);
+    said.add(text);
   }
+  return first ? [first] : [];
 }
 
-export interface ExtensionRegistryDeps {
-  /** The plugin ids in lock order; contributions resolve in this order. */
-  order: readonly string[];
-  /** Whether a plugin is enabled right now; read at every `resolve`, so a switch takes effect at once. */
-  isEnabled: (pluginId: string) => boolean;
-}
-
-export interface ExtensionRegistry {
-  /**
-   * Adds a contribution. Throws when the plugin is not in the lock, when the point was already
-   * contributed to under another version or slot kind, and, for a `single` point, when it already
-   * has a contributor (the same plugin included).
-   */
-  contribute: <T>(point: ExtensionPoint<T>, pluginId: string, impl: T) => void;
-  /**
-   * The contributions of the plugins that are enabled now, in lock order (several of one plugin
-   * keep the order they were added in). A `single` point yields at most one.
-   */
-  resolve: <T>(point: ExtensionPoint<T>) => readonly Contribution<T>[];
-}
-
-export function createExtensionRegistry(deps: ExtensionRegistryDeps): ExtensionRegistry {
-  const points = new Map<string, ExtensionPoint<unknown>>();
-  const contributions = new Map<string, Contribution<unknown>[]>();
-  const rank = (pluginId: string): number => deps.order.indexOf(pluginId);
-
-  return {
-    contribute: (point, pluginId, impl) => {
-      if (rank(pluginId) === -1) {
-        throw new ExtensionPointError(
-          `Plugin "${pluginId}" contributes to "${point.id}" but is not in the lock`,
-        );
-      }
-      const known = points.get(point.id);
-      if (known && (known.version !== point.version || known.slot !== point.slot)) {
-        throw new ExtensionPointError(
-          `Extension point "${point.id}" is declared as ${known.slot} v${known.version} and again as ${point.slot} v${point.version}`,
-        );
-      }
-      const list = contributions.get(point.id) ?? [];
-      const first = list[0];
-      if (point.slot === 'single' && first) {
-        throw new ExtensionPointError(
-          `Extension point "${point.id}" takes one contributor and "${first.pluginId}" already provides it; "${pluginId}" is refused`,
-        );
-      }
-      points.set(point.id, point);
-      contributions.set(point.id, [...list, { pluginId, impl }]);
-    },
-    resolve: <T>(point: ExtensionPoint<T>) => {
-      // Contributions were checked against the point's version and slot when they were made; a
-      // caller that asks for another version of the same id must not get them cast to its type.
-      const known = points.get(point.id);
-      if (known && (known.version !== point.version || known.slot !== point.slot)) {
-        throw new ExtensionPointError(
-          `Extension point "${point.id}" has contributions for ${known.slot} v${known.version}; it was asked for as ${point.slot} v${point.version}`,
-        );
-      }
-      const list = (contributions.get(point.id) ?? []) as Contribution<T>[];
-      // Array.prototype.sort is stable: contributions of one plugin keep their order.
-      return list
-        .filter((c) => deps.isEnabled(c.pluginId))
-        .sort((a, b) => rank(a.pluginId) - rank(b.pluginId));
-    },
-  };
-}
+/**
+ * The sections and chips of a task, version 1. `ModuleManifest.taskExtras` is the short form of a
+ * contribution to it.
+ */
+export const taskExtrasPoint = /* @__PURE__ */ defineExtensionPoint<TaskExtrasSpec>(
+  'tasks.extras',
+  '1',
+);
 
 /** Props of the two chrome slots of a `notes.skin`; the skin draws around `children`. */
 export interface NotesSkinChromeProps {
@@ -119,9 +106,9 @@ export interface NotesSkinChromeProps {
 }
 
 /**
- * The `notes.skin` contract, version 1 (ADR-0115): a structural skin replaces the chrome of the
- * Notes list and of the editor (the Docs look). Token skins are content-tier and are not an
- * extension. Declared here only; Notes does not read it yet and no plugin contributes.
+ * The `notes.skin` contract, version 1: a structural skin replaces the chrome of the Notes list and
+ * of the editor (the Docs look). Declared here only; Notes does not read it yet and nobody
+ * contributes.
  */
 export interface NotesSkin {
   /** What the person sees where they pick a look. */

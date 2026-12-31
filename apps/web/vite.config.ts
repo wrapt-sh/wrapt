@@ -4,8 +4,9 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { coreRouterGeneratorOptions, routerGeneratorOptions } from './router-generator.config.ts';
-import { coreOnly } from './vite-core-only.ts';
+import { coreOnly, coreStyles } from './vite-core-only.ts';
 import { fontPreload } from './vite-font-preload.ts';
+import { pluginHost, sdkIndexOnlyNames } from './vite-plugin-host.ts';
 import { devFrameSources, securityHeaders } from './vite-security-headers.ts';
 import { favicons, pwa } from './vite-pwa.ts';
 import { wsProxyRecorder } from './vite-proxy-errors.ts';
@@ -31,6 +32,20 @@ export default defineConfig(({ mode }) => {
     build: {
       // dist/.vite/manifest.json is read by scripts/check-budgets.ts.
       manifest: true,
+      // What the first page always loads, in two files. The bundler makes a file for every set of
+      // pages that share a module, and the copy of the libraries for plugins (`shared.ts`) is one
+      // more such page: without this it cut the first page into 95 files, a quarter slower on a
+      // phone. The libraries are apart because they change less often than the app.
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'libraries', test: /node_modules/, tags: ['$initial'], priority: 2 },
+              { name: 'app', tags: ['$initial'], priority: 1 },
+            ],
+          },
+        },
+      },
     },
     plugins: [
       // Vitest does not need the route transform; it must not rewrite generated files either.
@@ -38,9 +53,14 @@ export default defineConfig(({ mode }) => {
         ? []
         : [tanstackRouter(core ? coreRouterGeneratorOptions : routerGeneratorOptions)]),
       react(),
+      // Build only: no class names of plugins in the core's sheet.
+      ...(core ? [coreStyles(at('.'))] : []),
       tailwindcss(),
       // apply: 'build' keeps it out of dev and Vitest's merged config.
       fontPreload(),
+      // The import map that gives plugins the app's copy of the shared libraries.
+      pluginHost(),
+      sdkIndexOnlyNames(),
       securityHeaders(),
       // apply: 'serve': a dev-only frame-src from WRAPT_DEV_FRAME_SRC, nothing when unset.
       devFrameSources(),

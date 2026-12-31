@@ -9,7 +9,7 @@ import type { ModuleManifest } from '@/shell/sdk/manifest';
 import { useShellServices } from '@/shell/services';
 import { useProjects } from '../selectors';
 import type { BootstrapProject } from '../store';
-import { PROJECT_MODULES, moduleLabel } from './labels';
+import { PROJECT_MODULES, moduleWords } from './labels';
 
 /** One module the New project dialog offers: a project switch whose plugin is installed. */
 export interface ModuleChoice {
@@ -37,10 +37,7 @@ export function moduleChoices(
   };
   return manifests
     .filter((m) => switchable.has(m.id) && isPluginEnabled(states, pluginOf(m)))
-    .map((m) => ({
-      id: m.id,
-      label: PROJECT_MODULES.some((known) => known.id === m.id) ? moduleLabel(m.id) : m.label,
-    }))
+    .map((m) => ({ id: m.id, label: moduleWords(m.id, manifests).label }))
     .sort((a, b) => rank(a.id) - rank(b.id) || a.label.localeCompare(b.label));
 }
 

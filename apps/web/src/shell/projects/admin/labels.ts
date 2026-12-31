@@ -1,5 +1,6 @@
 import { moduleIsHere } from '@/shell/plugins/missing';
 import type { ModuleRegistry } from '@/shell/registry';
+import type { ModuleManifest } from '@/shell/sdk/manifest';
 
 /**
  * The twelve switchable modules in the order of `mockup/projects.js` `PRJ_MODULES`: id of the
@@ -24,9 +25,14 @@ export const PROJECT_MODULES: readonly { id: string; label: string; description:
 export const projectModules = (registry: Pick<ModuleRegistry, 'modules'>) =>
   PROJECT_MODULES.filter((module) => moduleIsHere(module.id, registry));
 
-/** The name of a module id; an id this list does not know shows as it is. */
-export function moduleLabel(id: string): string {
-  return PROJECT_MODULES.find((m) => m.id === id)?.label ?? id;
+/** The name and the line of a module: from this list, else from the module itself, else its id. */
+export function moduleWords(
+  id: string,
+  modules: readonly Pick<ModuleManifest, 'id' | 'label' | 'description'>[],
+): { label: string; description: string } {
+  const { label = id, description = '' } =
+    PROJECT_MODULES.find((m) => m.id === id) ?? modules.find((m) => m.id === id) ?? {};
+  return { label, description };
 }
 
 /** The path that explains a project's address: `/halcyon/crm`. */

@@ -23,6 +23,9 @@
       "path": "./packages/plugin-panel-sdk"
     },
     {
+      "path": "./packages/plugin-web-sdk"
+    },
+    {
       "path": "./packages/ui"
     },
     {

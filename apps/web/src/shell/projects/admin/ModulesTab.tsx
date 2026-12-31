@@ -8,7 +8,7 @@ import { ErrorState, LoadingState } from '@/shell/states/States';
 import { useWriteState } from '@/data/write-guard';
 import type { WorkspaceProject } from '../api';
 import { useProjects } from '../selectors';
-import { moduleLabel, projectModules } from './labels';
+import { moduleWords, projectModules } from './labels';
 import { modulesQuery, refreshProjectData } from './queries';
 import { setModuleEnabled } from './requests';
 import { ErrorLine, Panel } from './ui';
@@ -51,7 +51,7 @@ export function ModulesTab({ project, canEdit }: { project: WorkspaceProject; ca
     ...here,
     ...modules.data.items
       .filter((m) => !known.has(m.module))
-      .map((m) => ({ id: m.module, label: moduleLabel(m.module), description: '' })),
+      .map((m) => ({ id: m.module, ...moduleWords(m.module, registry.modules) })),
   ];
   const on = rows.filter((row) => state.get(row.id) !== false).length;
   return (
