@@ -7,6 +7,7 @@ import { applyPlugins } from '@/shell/setup/apply/plugins';
 import { SetupEntryPage } from '@/shell/setup/entry/SetupEntryPage';
 import { fakeLocalServer, SETUP_CODE } from '@/shell/setup/local/test-server';
 import { nextScreen, previousScreen, setupFlow, type FlowContext } from '@/shell/setup/plan/flow';
+import { hasSamples } from '@/shell/setup/panel-queries';
 import { blankPlan, withUse, type Use } from '@/shell/setup/plan/plan';
 
 afterEach(() => {
@@ -44,6 +45,12 @@ describe('setup of a Wrapt without plugins', () => {
 
   it('plans no plugin', () => {
     expect(blankPlan().plugins).toEqual([]);
+  });
+
+  it('offers no sample data: the sample loop writes into Notes', () => {
+    const module = (id: string) => ({ module: id, enabled: true, error: null, tagged: 0 });
+    expect(hasSamples({ modules: [module('loops')] })).toBe(false);
+    expect(hasSamples({ modules: [module('loops'), module('tasks')] })).toBe(true);
   });
 
   it('switches nothing on or off', async () => {

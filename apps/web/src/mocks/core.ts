@@ -94,7 +94,8 @@ export function coreHandlers(all: HttpHandler[]): HttpHandler[] {
   return [
     http.all('/api/v1/*', async ({ request }) => {
       const area = new URL(request.url).pathname.split('/')[3] ?? '';
-      if (PLUGIN_AREAS.has(area)) return problem(404, 'plugin_unavailable');
+      if (PLUGIN_AREAS.has(area))
+        return problem(404, 'not_found', 'Not found', { module_code: 'plugin_unavailable' });
       if (request.method !== 'GET') return undefined;
       const response = await getResponse(all, request.clone());
       if (response?.status !== 200) return response;

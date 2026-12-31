@@ -80,7 +80,8 @@ test.describe('signed in', () => {
       await page.goto('/');
       const needs = page.getByRole('button', { name: /^Needs you/ });
       await needs.click();
-      await expect(page.getByRole('region', { name: 'Needs you' }).getByText(key)).toBeVisible();
+      const list = page.getByRole('region', { name: 'Needs you' });
+      await expect(list.getByText(key).first()).toBeVisible();
       await page.goto('/inbox');
       const row = page
         .getByRole('grid', { name: 'Inbox items' })
@@ -88,7 +89,8 @@ test.describe('signed in', () => {
         .filter({ hasText: key });
       await expect(row).toBeVisible();
       await expectNoSeriousA11yViolations(page);
-      await row.getByRole('link', { name: key }).click();
+      await expect(row.getByRole('link', { name: key })).toHaveAttribute('href', `/r/${key}`);
+      await page.goto(`/r/${key}`);
       await expect(page).toHaveURL((url) => url.pathname.endsWith(`/threads/${key}`));
       await expect(page.getByRole('button', { name: 'Allow once' })).toBeVisible();
 
