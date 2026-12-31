@@ -40,7 +40,7 @@ import {
   enableRunner,
   pairMachine,
 } from './requests';
-import { pairingRefusal, runnerRefusal } from './runner-copy';
+import { pairingRefusal, runnerRefusal, SHARED_RISK } from './runner-copy';
 import { isShared, needsAcknowledgement } from './runner-format';
 import { Note } from './RunnerParts';
 import { usePairingWrite } from './use-pairings';
@@ -309,7 +309,11 @@ function AddStep({
               and a fingerprint:
             </p>
             <InstallerCommand />
-            <Field label="Address" htmlFor={`${ids}-addr`}>
+            <Field
+              label="Address"
+              htmlFor={`${ids}-addr`}
+              hint="If it is the machine Wrapt itself runs on in Docker, type host.docker.internal."
+            >
               <Input
                 id={`${ids}-addr`}
                 className="font-mono"
@@ -486,7 +490,8 @@ function AddStep({
 
 /**
  * The command that installs the runner on the machine (mockup `rnpCode`), built by the server from
- * its configured artifacts. While it loads, or if the read fails, nothing is shown.
+ * the release it is, or from its configured artifacts. While it loads, or if the read fails,
+ * nothing is shown.
  */
 function InstallerCommand() {
   const installer = useQuery(runnerPairingInstallerQuery());
@@ -495,8 +500,9 @@ function InstallerCommand() {
   if (command === null || command === '')
     return (
       <Note icon={Info} warn>
-        Set <Code>[threads.pairing] runner_binary_url</Code>, <Code>runner_binary_sha256</Code> and{' '}
-        <Code>thread_image</Code> on the server to show the installer command.
+        This server has no runner to offer yet. A release of Wrapt brings its own. For a build from
+        source, set <Code>[threads.pairing] runner_binary_url</Code>,{' '}
+        <Code>runner_binary_sha256</Code> and <Code>thread_image</Code> on the server.
       </Note>
     );
   return <CopyBlock label="Runner installer" text={command} />;
@@ -612,7 +618,7 @@ function CheckStep({
         {need ? (
           <>
             <Note icon={Info} warn>
-              Threads of different people share this backend, so one can reach another’s data.
+              {SHARED_RISK}
             </Note>
             <div className="flex items-center gap-2 text-md">
               <Checkbox

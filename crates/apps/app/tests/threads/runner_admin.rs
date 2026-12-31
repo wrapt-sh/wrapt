@@ -589,7 +589,8 @@ async fn an_admin_runs_the_whole_profile_lifecycle() {
         ("threads.runner_updated", 1),
         ("threads.runner_disabled", 1),
         ("threads.runner_enabled", 1),
-        ("threads.runner_default_set", 4),
+        // Four that somebody asked for, and the first enabled runner.
+        ("threads.runner_default_set", 5),
     ] {
         let rows = audit_rows(&t, action).await;
         assert_eq!(rows.len(), n, "{action}: {rows:?}");
@@ -606,7 +607,7 @@ async fn an_admin_runs_the_whole_profile_lifecycle() {
     .fetch_one(t.test.admin())
     .await
     .unwrap();
-    assert_eq!(events, 2 + 1 + 1 + 1 + 4);
+    assert_eq!(events, 2 + 1 + 1 + 1 + 5);
 }
 
 #[tokio::test]

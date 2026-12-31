@@ -236,6 +236,7 @@ describe('Enable and Disable', () => {
     await open(URL);
     const { user, drawer } = await openDrawer('lab-docker');
     expect(drawer.getByRole('checkbox', { name: /I understand the risk/ })).not.toBeChecked();
+    expect(drawer.getByText(/also reaches Wrapt’s data and keys\./)).toBeVisible();
     expect(drawer.getByRole('button', { name: 'Enable' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(drawer.getByRole('button', { name: 'Enable' }));
     expect(await drawer.findByText('Acknowledge the risk first')).toBeVisible();

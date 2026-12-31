@@ -446,6 +446,64 @@ async fn enabling_needs_a_recent_sign_in_for_every_runner_and_disabling_clears_t
     );
 }
 
+/// Threads and loops need a default to run without a choice, and a loop has nobody to ask. The
+/// first runner somebody enables becomes it; what an administrator chose, "none" too, stays.
+#[tokio::test]
+async fn the_first_enabled_runner_becomes_the_default_unless_somebody_chose() {
+    async fn world() -> Fx {
+        let fx = Fx::new().await;
+        // The second statement is what the settings service needs to write its audit entry.
+        sqlx::raw_sql(
+            "DELETE FROM threads.runner_profile; \
+             GRANT USAGE ON SCHEMA audit TO harness_settings; \
+             GRANT INSERT ON audit.entry TO harness_settings",
+        )
+        .execute(fx.test.admin())
+        .await
+        .unwrap();
+        announce(&fx, "lima", "k8s", json!({})).await;
+        announce(&fx, "cloud", "k8s", json!({})).await;
+        for name in ["lima", "cloud"] {
+            admin_service(&fx)
+                .disable_runner(&fx.admin_cx(), name)
+                .await
+                .unwrap();
+        }
+        fx
+    }
+    let default_of = async |fx: &Fx| {
+        admin_service(fx)
+            .list_runners(&fx.admin_cx())
+            .await
+            .unwrap()
+            .instance_default
+    };
+    let enable = async |fx: &Fx, name: &str| {
+        admin_service(fx)
+            .enable_runner(&fx.admin_cx(), name, EnableRunner::default())
+            .await
+            .unwrap()
+    };
+
+    let fx = world().await;
+    assert_eq!(default_of(&fx).await, None);
+    assert!(enable(&fx, "lima").await.is_default);
+    assert_eq!(default_of(&fx).await.as_deref(), Some("lima"));
+    assert!(!enable(&fx, "cloud").await.is_default, "the second one");
+    assert_eq!(default_of(&fx).await.as_deref(), Some("lima"));
+
+    for chosen in ["", "cloud"] {
+        let fx = world().await;
+        fx.set("threads.default_runner", json!(chosen)).await;
+        assert!(!enable(&fx, "lima").await.is_default);
+        assert_eq!(
+            default_of(&fx).await.unwrap_or_default(),
+            chosen,
+            "an administrator chose"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_member_session_principal_without_the_admin_role_cannot_enable() {
     let fx = Fx::new().await;

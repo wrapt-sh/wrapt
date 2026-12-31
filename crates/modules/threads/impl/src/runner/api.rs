@@ -650,8 +650,10 @@ impl ThreadsRunnerAdmin for Service {
         // section 3), not only `shared` ones.
         require_step_up(cx.principal(), cx.now()).map_err(denied)?;
         self.runner_row(cx, name).await?;
-        self.set_runner_enabled(cx, name, true, input.acknowledge)
-            .await
+        let profile = self
+            .set_runner_enabled(cx, name, true, input.acknowledge)
+            .await?;
+        self.default_when_never_chosen(cx, profile).await
     }
 
     async fn set_default_runner(
@@ -780,6 +782,39 @@ impl ThreadsRunnerAdmin for Service {
 }
 
 impl Service {
+    /// Makes the runner just enabled the instance default while there is none and nobody ever
+    /// chose: a loop has nobody to ask for a runner. An explicit "none" stays, and a temporary
+    /// runner is no default.
+    async fn default_when_never_chosen(
+        &self,
+        cx: &Ctx,
+        profile: RunnerProfile,
+    ) -> Result<RunnerProfile, ThreadsError> {
+        let deps = self.deps.clone();
+        let temporary = profile.server.as_ref().is_some_and(|s| s.burst);
+        if temporary
+            || deps
+                .settings
+                .get(&crate::settings::DEFAULT_RUNNER)
+                .is_some()
+        {
+            return Ok(profile);
+        }
+        let default = self
+            .run(cx, move |tx| {
+                let deps = deps.clone();
+                Box::pin(async move { resolve::instance_default(tx, &deps).await })
+            })
+            .await?;
+        if default.is_some() {
+            return Ok(profile);
+        }
+        let name = Some(profile.name.clone());
+        self.set_default_runner(cx, SetDefaultRunner { name })
+            .await?;
+        self.runner_view(cx, &profile.name).await
+    }
+
     async fn set_runner_enabled(
         &self,
         cx: &Ctx,
