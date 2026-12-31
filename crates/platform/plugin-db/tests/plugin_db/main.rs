@@ -7,5 +7,6 @@ mod history;
 mod isolation;
 mod jobs;
 mod records;
+mod registration;
 mod search;
 mod support;

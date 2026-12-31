@@ -24,10 +24,10 @@ CREATE TABLE wrapt_foundation_v1.plugin (
 --   module     a name it owns: its records without a key, and events `<module>.…`
 --   prefix     a key prefix it owns
 --   namespace  a namespace of external keys it owns
---   link_kind  a shared link kind it may use
+--   link_kind  a shared link kind of Wrapt it may use
 --   event      an event type of others it may read
 --   job        a job kind it owns
---   queue      a queue its jobs may wait in
+--   queue      a queue it owns
 CREATE TABLE wrapt_foundation_v1.plugin_right (
     plugin_id text NOT NULL REFERENCES wrapt_foundation_v1.plugin (id),
     kind text NOT NULL CHECK (kind IN
@@ -37,12 +37,20 @@ CREATE TABLE wrapt_foundation_v1.plugin_right (
 );
 -- One owner for each name.
 CREATE UNIQUE INDEX plugin_right_owner_idx ON wrapt_foundation_v1.plugin_right (kind, value)
-    WHERE kind IN ('module', 'prefix', 'namespace', 'job');
+    WHERE kind IN ('module', 'prefix', 'namespace', 'job', 'queue');
 
 -- "No new files: a purge of this module has begun."
 CREATE TABLE wrapt_foundation_v1.fence (
     module text PRIMARY KEY,
     set_at timestamptz NOT NULL
+);
+
+-- Which merges can be undone, with a digest of what each of them changed: the caller keeps the
+-- list itself, and an undo believes only the list that a merge returned.
+CREATE TABLE wrapt_foundation_v1.merged (
+    loser uuid PRIMARY KEY,
+    winner uuid NOT NULL,
+    changes bytea NOT NULL
 );
 
 -- The Directory while it is compiled into the server: its functions run for the CRM and others.

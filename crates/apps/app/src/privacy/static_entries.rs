@@ -25,8 +25,11 @@ pub(crate) fn register(app: &mut AppBuilder) {
                 "wrapt_foundation_v1.plugin",
                 "wrapt_foundation_v1.plugin_right",
                 "wrapt_foundation_v1.fence",
+                "wrapt_foundation_v1.merged",
             ])
-            .no_handler("what installed plugins own and may use; no personal data")
+            .no_handler(
+                "what installed plugins own and may use, and digests of merges; no personal data",
+            )
     });
     app.privacy_with(|_| {
         let ops = |key, data, retention, enforcement| {
