@@ -10372,6 +10372,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrapt-plugin-link"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "hmac 0.12.1",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "wrapt-authz",
+ "wrapt-core",
+]
+
+[[package]]
+name = "wrapt-plugin-runtime"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "workspace-hack",
+ "wrapt-config",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-events",
+ "wrapt-http",
+ "wrapt-jobs",
+ "wrapt-mcp-api",
+ "wrapt-plugin-link",
+ "wrapt-plugin-sdk",
+ "wrapt-privacy-api",
+]
+
+[[package]]
 name = "wrapt-plugin-sdk"
 version = "0.1.0"
 dependencies = [

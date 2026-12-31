@@ -1,0 +1,258 @@
+//! The paths of the contract and the documents that travel on them.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// Where Wrapt calls the plugin, below this path. Public routes keep their own path.
+pub const PLUGIN: &str = "/_wrapt/v0";
+/// Where the plugin calls Wrapt.
+pub const CORE: &str = "/_core/v0";
+
+/// The major version of the contract in the two paths above.
+pub const PROTOCOL: u32 = 0;
+
+/// Everything a plugin registers, as it answers `describe`. Wrapt keeps the last answer, so it
+/// knows this while the program is not running.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Describe {
+    /// The plugin's id.
+    pub plugin: String,
+    /// The version that runs.
+    pub version: String,
+    /// The major version of the contract it speaks.
+    pub protocol: u32,
+    /// The public routes: method and template, such as `GET /api/v1/counters/{id}`.
+    pub routes: Vec<Route>,
+    /// The agent tools.
+    pub tools: Vec<Tool>,
+    /// The job kinds it works on.
+    pub jobs: Vec<Job>,
+    /// The queues it brings.
+    pub queues: Vec<Queue>,
+    /// The schedules; Wrapt fires them.
+    pub schedules: Vec<Schedule>,
+    /// The event consumers it runs.
+    pub consumers: Vec<Consumer>,
+    /// The event types it publishes.
+    pub events: Vec<EventType>,
+    /// What it holds about people.
+    pub privacy: Option<Privacy>,
+}
+
+/// A public route.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Route {
+    /// The HTTP method in capitals.
+    pub method: String,
+    /// The path with `{name}` for its parameters.
+    pub path: String,
+}
+
+/// An agent tool. Its access and its scopes come from the approved manifest, never from here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tool {
+    /// `<namespace>.<verb>`.
+    pub name: String,
+    /// A short title.
+    pub title: String,
+    /// What it does, for the agent.
+    pub description: String,
+    /// The JSON Schema of the input.
+    pub input_schema: Map<String, Value>,
+}
+
+/// A job kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Job {
+    /// `<namespace>.<verb>`.
+    pub kind: String,
+    /// The queue it runs on.
+    pub queue: String,
+    /// How many attempts a job may use.
+    pub max_attempts: u32,
+    /// How long one attempt may run.
+    pub timeout_seconds: u64,
+    /// Whether it also runs while the plugin is off or removed (retention, the rest of an
+    /// erasure).
+    #[serde(default)]
+    pub maintenance: bool,
+}
+
+/// A queue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Queue {
+    /// The name.
+    pub name: String,
+    /// How many of its jobs run at once.
+    pub max_concurrency: u32,
+}
+
+/// A schedule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Schedule {
+    /// `<namespace>.<name>`.
+    pub name: String,
+    /// A cron pattern with five fields.
+    pub cron: String,
+    /// The time zone of the pattern.
+    pub timezone: String,
+    /// The job kind it starts.
+    pub kind: String,
+    /// The arguments of the job.
+    pub args: Value,
+    /// The queue, when it is not the kind's own.
+    pub queue: Option<String>,
+    /// `run_once` or `skip`: what happens to a missed time.
+    pub misfire: String,
+    /// `skip`, `queue` or `cancel_previous`: what happens while the last job still runs.
+    pub overlap: String,
+}
+
+/// An event consumer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Consumer {
+    /// `<namespace>.<name>`.
+    pub name: String,
+    /// The event types it reads.
+    pub types: Vec<String>,
+}
+
+/// An event type.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EventType {
+    /// `<namespace>.<entity>.<verb>`.
+    #[serde(rename = "type")]
+    pub event_type: String,
+    /// The schemas of its versions, the first being version 1.
+    pub versions: Vec<Value>,
+    /// Whether it becomes a line of history.
+    pub activity: bool,
+}
+
+/// What a plugin holds about people, in the words of the privacy register.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Privacy {
+    /// The kinds of data.
+    pub categories: Vec<Category>,
+    /// Tables without personal data.
+    pub not_personal: Vec<String>,
+    /// How long it is kept.
+    pub retention: Vec<Retention>,
+}
+
+/// One kind of data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Category {
+    /// A name of the register, such as `work`.
+    pub category: String,
+    /// Why the plugin holds it.
+    pub purpose: String,
+    /// The legal basis, such as `legitimate_interest`.
+    pub legal_basis: String,
+    /// The tables.
+    pub stores: Vec<String>,
+}
+
+/// One retention rule, enforced through `privacy/expire`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Retention {
+    /// The name of the rule.
+    pub rule: String,
+    /// The kind of data, a name of the register.
+    pub category: String,
+    /// What it covers.
+    pub covers: String,
+    /// After which time `privacy/expire` deletes it. `None`: Wrapt has nothing to enforce, a job of
+    /// the plugin does it or the data stays until somebody deletes it.
+    pub after: Option<Period>,
+}
+
+/// A length of time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Period {
+    /// Hours.
+    Hours(u32),
+    /// Days.
+    Days(u32),
+    /// Calendar months.
+    Months(u32),
+    /// Calendar years.
+    Years(u32),
+}
+
+/// The input of `tool`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCall {
+    /// The name of the tool.
+    pub tool: String,
+    /// The arguments, checked against the tool's schema.
+    pub args: Value,
+}
+
+/// The answer of `tool`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolAnswer {
+    /// What the agent gets.
+    Ok(Value),
+    /// Why the tool did nothing. The agent reads it too.
+    Error {
+        /// A stable code, such as `not_found`.
+        code: String,
+        /// What went wrong, in plain words.
+        message: String,
+    },
+}
+
+/// The input of `consumers/retry`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetryEvent {
+    /// The consumer that set the event aside.
+    pub consumer: String,
+    /// The position of the event.
+    pub feed_seq: i64,
+}
+
+/// The answer of `consumers/retry`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Retried {
+    /// Whether the handler accepted the event now.
+    pub resolved: bool,
+}
+
+/// The input of `actor/resolve`: who a piece of work without a request acts for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResolveActor {
+    /// The actor stored with the job or the event.
+    pub actor: wrapt_core::Actor,
+    /// What groups everything that follows from one action.
+    pub correlation_id: Option<wrapt_core::id::CorrelationId>,
+}
+
+/// The answer of `actor/resolve`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResolvedActor {
+    /// It may act; the sealed caller carries what it may do now.
+    Active(String),
+    /// It may not act any more: the grant was revoked or the person is no longer active. The work
+    /// ends for good.
+    Refused {
+        /// `grant_revoked` or `actor_inactive`.
+        code: String,
+        /// Why.
+        message: String,
+    },
+}
+
+/// The answer of a health check: `resume` and `pause` give it too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Health {
+    /// The mode it is in.
+    pub mode: crate::Mode,
+    /// Writes, jobs and events under way.
+    pub busy: u32,
+}

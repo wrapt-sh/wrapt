@@ -1,0 +1,349 @@
+//! What the plugin answers Wrapt.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::{Body, Bytes, to_bytes};
+use axum::extract::{Request, State};
+use axum::middleware::from_fn_with_state;
+use axum::response::{IntoResponse, Json, Response};
+use axum::routing::{get, post};
+use http::{HeaderValue, Method, StatusCode};
+use serde::{Deserialize, Serialize};
+use tower::ServiceExt as _;
+use wrapt_core::Ctx;
+use wrapt_core::time::Clock;
+use wrapt_http::{Authentication, HttpApp};
+use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
+use wrapt_plugin_link::server::refuse;
+use wrapt_plugin_link::wire::{self, Describe, Health, ToolAnswer};
+use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
+use wrapt_privacy_api::wire::{Operation, PrivacyCall};
+use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler};
+
+use crate::builder::{Host, PurgeHandler};
+use crate::gate::{Gate, Work};
+use crate::replies::{Claim, Replies};
+
+/// How long `pause` waits for writes, jobs and events that are under way.
+const PAUSE_PATIENCE: Duration = Duration::from_secs(8);
+
+/// Everything the routes below need.
+pub(crate) struct Served {
+    pub(crate) host: Host,
+    pub(crate) gate: Gate,
+    pub(crate) describe: Describe,
+    pub(crate) tools: BTreeMap<String, ToolSpec>,
+    pub(crate) privacy: Option<Arc<dyn PrivacyHandler>>,
+    pub(crate) purge: Option<PurgeHandler>,
+    pub(crate) public: HttpApp,
+    pub(crate) replies: Replies,
+}
+
+type Plugin = State<Arc<Served>>;
+
+/// The whole router of the plugin's socket.
+pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
+    let own = Router::new()
+        .route("/describe", get(describe))
+        .route("/health", get(health))
+        .route("/pause", post(pause))
+        .route("/resume", post(resume))
+        .route("/tool", post(tool))
+        .route("/privacy/find", post(privacy))
+        .route("/privacy/export", post(privacy))
+        .route("/privacy/erase", post(privacy))
+        .route("/privacy/expire", post(privacy))
+        .route("/purge/run", post(purge));
+    Router::new()
+        .nest(wire::PLUGIN, own)
+        .fallback(public)
+        .with_state(served)
+        .layer(from_fn_with_state(guard, Guard::check))
+}
+
+fn unavailable(mode: Mode) -> Response {
+    let (code, detail) = match mode {
+        Mode::Paused => (
+            "plugin_paused",
+            "The plugin is being updated. Try again in a moment.",
+        ),
+        Mode::Maintenance | Mode::Normal => ("plugin_unavailable", "The plugin is switched off."),
+    };
+    let mut response = refuse(StatusCode::SERVICE_UNAVAILABLE, code, detail);
+    response
+        .headers_mut()
+        .insert(http::header::RETRY_AFTER, HeaderValue::from_static("5"));
+    response
+}
+
+async fn describe(State(plugin): Plugin) -> Json<Describe> {
+    Json(plugin.describe.clone())
+}
+
+/// Healthy means that the plugin can work with its data.
+async fn health(State(plugin): Plugin) -> Response {
+    let cx = Ctx::system("plugin.health", plugin.host.clock.clone());
+    let reached = async {
+        let mut tx = wrapt_db::Tx::begin(&plugin.host.db, plugin.host.schema.clone(), &cx).await?;
+        sqlx::query("SELECT 1").execute(&mut *tx).await?;
+        tx.rollback().await
+    };
+    match reached.await {
+        Ok(()) => Json(plugin.gate.health()).into_response(),
+        Err(error) => {
+            tracing::error!(%error, "the plugin cannot reach its data");
+            refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_unavailable",
+                "The plugin cannot reach its data.",
+            )
+        }
+    }
+}
+
+async fn pause(State(plugin): Plugin) -> Json<Health> {
+    Json(plugin.gate.set(Mode::Paused, PAUSE_PATIENCE).await)
+}
+
+#[derive(Deserialize)]
+struct Resume {
+    mode: Mode,
+}
+
+async fn resume(State(plugin): Plugin, Json(input): Json<Resume>) -> Json<Health> {
+    Json(plugin.gate.set(input.mode, PAUSE_PATIENCE).await)
+}
+
+/// Runs `work` once per idempotency key; a repeat gets the first result.
+async fn once(
+    plugin: &Served,
+    cx: &Ctx,
+    key: Option<String>,
+    target: &str,
+    body: &[u8],
+    work: impl Future<Output = Response>,
+) -> Response {
+    let Some(key) = key else {
+        return work.await;
+    };
+    let store = |error: wrapt_db::DbError| {
+        tracing::error!(%error, "the plugin cannot reach its data");
+        refuse(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The plugin cannot reach its data.",
+        )
+    };
+    match plugin.replies.claim(cx, &key, target, body).await {
+        Ok(Claim::New) => {}
+        Ok(Claim::Done(status, body)) => return json_answer(status, body),
+        Ok(Claim::Running) => {
+            return refuse(
+                StatusCode::CONFLICT,
+                "idempotency_in_progress",
+                "The first attempt of this call still runs.",
+            );
+        }
+        Ok(Claim::Other) => {
+            return refuse(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "idempotency_key_reused",
+                "This key belongs to another call.",
+            );
+        }
+        Err(error) => return store(error),
+    }
+    let (head, body) = work.await.into_parts();
+    let body = to_bytes(body, MAX_BODY).await.unwrap_or_default();
+    // A failure of the moment is not a result: the next attempt runs again.
+    let result = (!head.status.is_server_error()).then_some((head.status, body.as_ref()));
+    if let Err(error) = plugin.replies.finish(cx, &key, result).await {
+        tracing::error!(%error, "the result of a call could not be kept for a repeat");
+    }
+    Response::from_parts(head, Body::from(body))
+}
+
+fn json_answer(status: StatusCode, body: Bytes) -> Response {
+    (
+        status,
+        [(http::header::CONTENT_TYPE, "application/json")],
+        body,
+    )
+        .into_response()
+}
+
+/// Why a call is refused before it begins.
+struct Refused(StatusCode, &'static str, String);
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        refuse(self.0, self.1, &self.2)
+    }
+}
+
+/// Reads the JSON body of an internal call.
+fn input<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Refused> {
+    serde_json::from_slice(body).map_err(|e| {
+        Refused(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "malformed_request",
+            e.to_string(),
+        )
+    })
+}
+
+/// The context of the caller. The clock is the plugin's.
+fn context(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
+    who.caller
+        .ctx(clock.clone())
+        .map_err(|e| Refused(StatusCode::UNAUTHORIZED, "caller_refused", e.to_string()))
+}
+
+async fn tool(
+    State(plugin): Plugin,
+    who: CallerOf,
+    IdempotencyKey(key): IdempotencyKey,
+    body: Bytes,
+) -> Result<Response, Refused> {
+    let cx = context(&who, &plugin.host.clock)?;
+    let call: wire::ToolCall = input(&body)?;
+    let Some(spec) = plugin.tools.get(&call.tool) else {
+        return Err(Refused(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "There is no such tool.".to_owned(),
+        ));
+    };
+    let work = if spec.access == Access::Read {
+        Work::Read
+    } else {
+        Work::Write
+    };
+    let _busy = match plugin.gate.enter(work) {
+        Ok(busy) => busy,
+        Err(mode) => return Ok(unavailable(mode)),
+    };
+    let run = async {
+        let answer = (spec.handler)(ToolCall {
+            cx: cx.clone(),
+            args: call.args,
+        })
+        .await;
+        match answer {
+            Ok(output) => Json(ToolAnswer::Ok(output.value)).into_response(),
+            // The status tells `once` whether another attempt makes sense.
+            Err(error) => (
+                if error.retryable() || error.code.status() >= 500 {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::OK
+                },
+                Json(ToolAnswer::Error {
+                    code: error.code.to_string(),
+                    message: error.message,
+                }),
+            )
+                .into_response(),
+        }
+    };
+    Ok(once(&plugin, &cx, key, "tool", &body, run).await)
+}
+
+/// Only Wrapt itself asks for privacy work and purges.
+fn system(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
+    let cx = context(who, clock)?;
+    if cx.principal().is_system() {
+        Ok(cx)
+    } else {
+        Err(Refused(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "Only Wrapt itself may ask for this.".to_owned(),
+        ))
+    }
+}
+
+async fn privacy(State(plugin): Plugin, who: CallerOf, body: Bytes) -> Result<Response, Refused> {
+    let cx = system(&who, &plugin.host.clock)?;
+    let call: PrivacyCall = input(&body)?;
+    let _busy = match plugin.gate.enter(Work::Care) {
+        Ok(busy) => busy,
+        Err(mode) => return Ok(unavailable(mode)),
+    };
+    let Some(handler) = plugin.privacy.clone() else {
+        return Err(Refused(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "The plugin holds nothing about people.".to_owned(),
+        ));
+    };
+    let cx = PrivacyCtx {
+        ctx: cx,
+        holds: call.holds,
+        request: call.request,
+    };
+    fn answer<T: Serialize>(result: Result<T, PrivacyError>) -> Response {
+        let (status, code, detail) = match result {
+            Ok(report) => return Json(report).into_response(),
+            Err(PrivacyError::Unavailable(why)) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable", why)
+            }
+            Err(PrivacyError::Invalid(why)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "validation_failed", why)
+            }
+            Err(PrivacyError::Forbidden) => (StatusCode::FORBIDDEN, "forbidden", String::new()),
+        };
+        refuse(status, code, &detail)
+    }
+    Ok(match call.operation {
+        Operation::Find(who) => answer(handler.find(&cx, &who).await),
+        Operation::Export(who) => answer(handler.export(&cx, &who).await),
+        Operation::Erase(who, mode) => answer(handler.erase(&cx, &who, mode).await),
+        Operation::Expire(cutoffs) => answer(handler.expire(&cx, &cutoffs).await),
+    })
+}
+
+async fn purge(State(plugin): Plugin, who: CallerOf) -> Result<Response, Refused> {
+    let cx = system(&who, &plugin.host.clock)?;
+    let _busy = match plugin.gate.enter(Work::Care) {
+        Ok(busy) => busy,
+        Err(mode) => return Ok(unavailable(mode)),
+    };
+    Ok(match &plugin.purge {
+        None => StatusCode::NO_CONTENT.into_response(),
+        Some(handler) => match handler(cx).await {
+            Ok(()) => StatusCode::NO_CONTENT.into_response(),
+            Err(why) => refuse(StatusCode::SERVICE_UNAVAILABLE, "purge_failed", &why),
+        },
+    })
+}
+
+/// A public route, forwarded by Wrapt after its own checks.
+async fn public(State(plugin): Plugin, who: Option<CallerOf>, mut request: Request) -> Response {
+    let work = if matches!(*request.method(), Method::GET | Method::HEAD) {
+        Work::Read
+    } else {
+        Work::Write
+    };
+    let _busy = match plugin.gate.enter(work) {
+        Ok(busy) => busy,
+        Err(mode) => return unavailable(mode),
+    };
+    let authentication = match who {
+        None => Authentication::Anonymous,
+        Some(who) => {
+            if let Ok(id) = HeaderValue::from_str(&who.caller.request_id.to_string()) {
+                request.headers_mut().insert("x-request-id", id);
+            }
+            Authentication::Authenticated(Arc::new(who.caller.authenticated()))
+        }
+    };
+    request.extensions_mut().insert(authentication);
+    match plugin.public.clone().oneshot(request).await {
+        Ok(response) => response,
+        Err(never) => match never {},
+    }
+}

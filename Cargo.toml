@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/platform/*", "crates/services/*/*", "crates/modules/*/*", "crates/fixtures/*", "crates/apps/*", "crates/sandbox/*", "sdks/plugin-sdk", "sdks/runner-api", "sdks/runner-sdk", "workspace-hack", "xtask"]
+members = ["crates/platform/*", "crates/services/*/*", "crates/modules/*/*", "crates/fixtures/*", "crates/plugins/*", "crates/apps/*", "crates/sandbox/*", "sdks/plugin-sdk", "sdks/runner-api", "sdks/runner-sdk", "workspace-hack", "xtask"]
 exclude = ["xtask/tests/fixtures"]
 resolver = "3"
 

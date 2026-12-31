@@ -138,6 +138,10 @@ pub enum Class {
     /// `crates/fixtures/<f>`, named `wrapt-fixture-<f>`: test-only crates with real
     /// migrations (KR2 D1). Any edge into one must be a dev-dependency.
     Fixture(String),
+    /// `crates/plugins/<p>`, named `wrapt-plugin-<p>`: the runtime library of plugins that are
+    /// programs of their own, and such plugins. They use the platform's types and the contracts
+    /// of services and modules, never an implementation; tests may use the whole app.
+    Plugin,
     /// `sdks/<name>` Rust crates, named `wrapt-<name>`: public, Apache-2.0 SDKs (ADR-0115,
     /// ADR-0114). They may depend only on third-party crates and other SDK crates, never on a
     /// `wrapt-*` platform, service or module crate; anything may depend on them.
@@ -173,6 +177,7 @@ impl Class {
             Class::Cli => "cli".to_string(),
             Class::OutsideBinary => "outside binary".to_string(),
             Class::Fixture(_) => "fixture crate".to_string(),
+            Class::Plugin => "plugin".to_string(),
             Class::Sdk => "sdk".to_string(),
             Class::Exempt => "exempt".to_string(),
         }
@@ -240,7 +245,7 @@ impl Class {
 fn platform_layer(p: &str) -> Option<Layer> {
     let level = match p {
         "core" | "authz" | "doc-format" | "identifiers" => 0,
-        "config" | "telemetry" => 1,
+        "config" | "telemetry" | "plugin-link" => 1,
         "db" | "clickhouse" => 2,
         "jobs" => 3,
         "events" => 4,
@@ -332,6 +337,9 @@ pub fn classify(dir: &str, name: &str) -> Result<Class, String> {
             &format!("wrapt-fixture-{f}"),
             Class::Fixture((*f).to_string()),
         ),
+        ["crates", "plugins", p] => {
+            named(dir, name, &format!("wrapt-plugin-{p}"), Class::Plugin)
+        }
         ["sdks", s] => named(dir, name, &format!("wrapt-{s}"), Class::Sdk),
         ["crates", "apps", "app"] => named(dir, name, "wrapt-app", Class::App),
         ["crates", "apps", "server"] => named(dir, name, "wrapt-server", Class::AppBinary),
@@ -414,6 +422,11 @@ fn edge_allowed(
         (_, Class::Sdk) => true,
         (Class::Platform(Layer::Testkit), _) => true,
         (Class::Fixture(_), Class::Platform(_)) => true,
+        (
+            Class::Plugin,
+            Class::Platform(_) | Class::ServiceApi | Class::ModuleApi(_) | Class::Plugin,
+        ) => true,
+        (Class::Plugin, Class::App) => kind == DepKind::Dev,
         (Class::Platform(Layer::Level(n)), Class::Platform(Layer::Level(m))) => m <= n,
         (Class::Platform(_), _) => false,
         (Class::ServiceImpl, Class::Platform(_) | Class::ServiceApi) => true,
@@ -1367,6 +1380,7 @@ mod tests {
         Ok(Class::ModuleLib("tasks".into()))
     )]
     #[case("crates/fixtures/foo", "wrapt-fixture-foo", Ok(Class::Fixture("foo".into())))]
+    #[case("crates/plugins/foo", "wrapt-plugin-foo", Ok(Class::Plugin))]
     #[case(
         "crates/fixtures/foo",
         "wrapt-foo",

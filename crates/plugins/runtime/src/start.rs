@@ -1,0 +1,329 @@
+//! From the start values to a running plugin.
+
+use std::collections::BTreeMap;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader};
+use wrapt_config::Secret;
+use wrapt_core::Ctx;
+use wrapt_core::auth::{AuthError, AuthFuture, Authenticator, Credentials};
+use wrapt_core::time::{Clock, SystemClock};
+use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
+use wrapt_events::Events;
+use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
+use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
+use wrapt_plugin_link::wire::{Period, Queue, Retention, Route, Schedule, Tool};
+use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
+use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_privacy_api::PrivacyEntry;
+
+use crate::builder::{Host, PluginBuilder};
+use crate::core::Core;
+use crate::gate::Gate;
+use crate::replies::Replies;
+use crate::serve::{self, Served};
+
+/// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
+/// server, so the number is small.
+const MAX_CONNECTIONS: u32 = 8;
+
+type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+/// Runs a plugin until Wrapt stops it. Call it from `main`; `register` says what the plugin
+/// offers. The log goes to standard error, which Wrapt writes to the plugin's log file.
+pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .init();
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(%error, "the plugin cannot start");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(serve_until_stopped(register)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "the plugin stopped");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Every request that reaches the plugin has its caller already, so nobody signs in here.
+struct NobodySignsIn;
+
+impl Authenticator for NobodySignsIn {
+    fn authenticate<'a>(&'a self, _: &'a Credentials) -> AuthFuture<'a> {
+        Box::pin(async { Err(AuthError::Unauthenticated) })
+    }
+}
+
+async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Result<(), Failure> {
+    let mut stdin = BufReader::new(tokio::io::stdin());
+    let mut line = String::new();
+    stdin.read_line(&mut line).await?;
+    let start: Start = serde_json::from_str(&line).map_err(|_| {
+        "this program is a plugin of Wrapt and gets its start values from it; install it with \
+         `wrapt plugin install`"
+    })?;
+    if start.protocol != PROTOCOL {
+        return Err(format!(
+            "Wrapt speaks version {} of the plugin contract, this plugin version {PROTOCOL}",
+            start.protocol
+        )
+        .into());
+    }
+    let manifest: Manifest =
+        serde_json::from_slice(&std::fs::read(start.package.join("wrapt-plugin.json"))?)?;
+    if manifest.plugin.id != start.plugin {
+        return Err("the package belongs to another plugin".into());
+    }
+
+    let mut plugin = PluginBuilder::default();
+    register(&mut plugin);
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let mut database = DbConfig::new(Secret::new(start.database_url.clone()));
+    database.max_connections = Some(MAX_CONNECTIONS);
+    let db = Db::connect(&database, ProcessKind::Worker).await?;
+    let schema = Schema::parse(&manifest.namespace())?;
+
+    let mut events = Events::builder().without_platform_consumers();
+    let mut described_events = Vec::new();
+    for module in plugin.events.drain(..) {
+        described_events.extend(module.events.iter().map(|e| EventType {
+            event_type: e.event_type.to_owned(),
+            versions: e.versions.iter().map(|v| v.schema.clone().into()).collect(),
+            activity: e.activity,
+        }));
+        events = events.module(module);
+    }
+    let link = Link::new(
+        start.core_socket.clone(),
+        start.key.clone(),
+        Side::Plugin,
+        clock.clone(),
+    );
+    let host = Host {
+        db: db.clone(),
+        schema: schema.clone(),
+        clock: clock.clone(),
+        events: events.build()?,
+        core: Core::new(link, start.plugin.clone()),
+        origin: start.origin.clone(),
+    };
+
+    let mut api = ApiRouter::new();
+    for routes in plugin.routes.drain(..) {
+        api = api.merge(routes(&host));
+    }
+    let api = api.split()?;
+    let paths = serde_json::to_value(&api.openapi.paths)?;
+    let http = HttpContext::new(
+        HttpConfig {
+            body_limit_bytes: wrapt_plugin_link::MAX_BODY,
+            ..HttpConfig::new(start.origin.clone())
+        },
+        Arc::new(NobodySignsIn),
+        clock.clone(),
+    );
+    let public = layers::apply_behind_server(api.router, &api.routes, Arc::new(http));
+
+    let tools: BTreeMap<_, _> = plugin
+        .tools
+        .drain(..)
+        .map(|t| t(&host))
+        .map(|t| (t.name.to_owned(), t))
+        .collect();
+    let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
+    let consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
+    let privacy = plugin.privacy.take().map(|p| p(&host));
+    let maintenance = privacy
+        .as_ref()
+        .map(|p| p.maintenance_jobs.clone())
+        .unwrap_or_default();
+
+    let describe = Describe {
+        plugin: start.plugin.clone(),
+        version: manifest.plugin.version.to_string(),
+        protocol: PROTOCOL,
+        routes: routes(&paths),
+        tools: tools
+            .values()
+            .map(|t| Tool {
+                name: t.name.to_owned(),
+                title: t.title.to_owned(),
+                description: t.description.to_owned(),
+                input_schema: serde_json::Value::from((t.input)())
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        jobs: jobs
+            .iter()
+            .map(|(spec, _)| Job {
+                kind: spec.kind.to_owned(),
+                queue: spec.queue.to_owned(),
+                max_attempts: spec.max_attempts,
+                timeout_seconds: spec.timeout.as_secs(),
+                maintenance: maintenance.contains(&spec.kind),
+            })
+            .collect(),
+        queues: plugin
+            .queues
+            .iter()
+            .map(|q| Queue {
+                name: q.name.to_owned(),
+                max_concurrency: q.max_concurrency,
+            })
+            .collect(),
+        schedules: plugin
+            .schedules
+            .iter()
+            .map(|s| Schedule {
+                name: s.name.to_owned(),
+                cron: s.cron.to_owned(),
+                timezone: s.timezone.to_owned(),
+                kind: s.kind.to_owned(),
+                args: s.args.clone(),
+                queue: s.queue.map(str::to_owned),
+                misfire: s.misfire.as_str().to_owned(),
+                overlap: s.overlap.as_str().to_owned(),
+            })
+            .collect(),
+        consumers: consumers
+            .iter()
+            .map(|c| Consumer {
+                name: c.name.to_owned(),
+                types: match &c.filter {
+                    wrapt_events::EventFilter::Types(types) => {
+                        types.iter().map(|t| (*t).to_owned()).collect()
+                    }
+                    // Everything or whole modules: not something a manifest can approve.
+                    _ => vec!["*".to_owned()],
+                },
+            })
+            .collect(),
+        events: described_events,
+        privacy: privacy.as_ref().map(described_privacy),
+    };
+
+    let gate = Gate::new(start.mode);
+    let replies = Replies::new(db.clone(), schema);
+    replies
+        .prepare(&Ctx::system("plugin.start", clock.clone()))
+        .await?;
+    let purge = plugin.purge.take().map(|p| p(&host));
+    let served = Arc::new(Served {
+        host,
+        gate: gate.clone(),
+        describe,
+        tools,
+        privacy: privacy.and_then(|p| p.handler),
+        purge,
+        public,
+        replies,
+    });
+    let guard = Guard::of_plugin(start.key.clone(), &start.plugin, clock);
+    // Only now is there something to answer: Wrapt waits for the socket.
+    let listener = socket::listen(&start.plugin_socket)?;
+    tracing::info!(version = %manifest.plugin.version, mode = start.mode.as_str(), "started");
+    let router = serve::router(served, guard);
+    tokio::select! {
+        ended = async { axum::serve(listener, router).await } => ended?,
+        () = stopped(stdin) => {
+            // What runs may finish; nothing new begins.
+            gate.set(Mode::Paused, Duration::from_secs(8)).await;
+            tracing::info!("stopped");
+        }
+    }
+    Ok(())
+}
+
+/// Ends when Wrapt closes the input (it is gone or wants the plugin to stop) or sends a signal.
+async fn stopped(mut stdin: BufReader<tokio::io::Stdin>) {
+    let ended = async {
+        let mut rest = [0; 64];
+        while matches!(stdin.read(&mut rest).await, Ok(n) if n > 0) {}
+    };
+    let signal = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        () = ended => {}
+        () = signal => {}
+    }
+}
+
+/// Every operation of an OpenAPI `paths` object.
+fn routes(paths: &serde_json::Value) -> Vec<Route> {
+    let mut routes: Vec<Route> = paths
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(path, item)| {
+            item.as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(method, _)| {
+                    matches!(method.as_str(), "get" | "post" | "put" | "patch" | "delete")
+                })
+                .map(|(method, _)| Route {
+                    method: method.to_ascii_uppercase(),
+                    path: path.clone(),
+                })
+        })
+        .collect();
+    routes.sort();
+    routes
+}
+
+fn described_privacy(entry: &PrivacyEntry) -> Privacy {
+    let owned = |names: &[&'static str]| names.iter().map(|n| (*n).to_owned()).collect();
+    Privacy {
+        categories: entry
+            .categories
+            .iter()
+            .map(|c| Category {
+                category: c.category.as_str().to_owned(),
+                purpose: c.purpose.to_owned(),
+                legal_basis: c.legal_basis.as_str().to_owned(),
+                stores: owned(&c.stores),
+            })
+            .collect(),
+        not_personal: owned(&entry.not_personal),
+        retention: entry
+            .retention
+            .iter()
+            .map(|r| Retention {
+                rule: r.key.to_owned(),
+                category: r.category.as_str().to_owned(),
+                covers: r.data.to_owned(),
+                after: match r.default {
+                    _ if r.enforcement != wrapt_privacy_api::Enforcement::Sweeper => None,
+                    wrapt_privacy_api::Retention::Hours(n) => Some(Period::Hours(n)),
+                    wrapt_privacy_api::Retention::Days(n) => Some(Period::Days(n)),
+                    wrapt_privacy_api::Retention::Months(n) => Some(Period::Months(n)),
+                    wrapt_privacy_api::Retention::Years(n) => Some(Period::Years(n)),
+                    wrapt_privacy_api::Retention::Indefinite
+                    | wrapt_privacy_api::Retention::Described(_) => None,
+                },
+            })
+            .collect(),
+    }
+}
