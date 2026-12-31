@@ -280,16 +280,28 @@ impl EventHandler for ActivityConsumer {
 pub const ENTRIES_OF_ENTITY_DELETE_SQL: &str =
     "DELETE FROM events.activity WHERE subject_id = $1 OR related_ids @> ARRAY[$1]::uuid[]";
 
+/// Marks a record as gone for good, in a transaction of its own. The lock waits for the lines that
+/// are being written about it; after the commit no line that names it is written. `activity_add`
+/// takes the same lock shared (`wrapt_foundation_v1._history_key`).
+#[doc(hidden)]
+pub const CLOSE_HISTORY_SQL: [&str; 2] = [
+    "SELECT pg_advisory_xact_lock(hashtextextended('wrapt.history:' || $1::uuid, 0))",
+    "INSERT INTO events.activity_purged (entity_id) VALUES ($1) ON CONFLICT DO NOTHING",
+];
+
 /// Deletes the entries of a purged entity: those it is the subject of and those that name it as
 /// related, and records the purge so that later writes skip it. A redelivery deletes nothing more.
+/// Two transactions: a writer may hold a line while it waits for the lock.
 async fn delete_entries_of(cx: &HandlerCtx, entity: Uuid) -> Result<(), EventsError> {
     let mut tx = Tx::begin(cx.db(), SCHEMA, cx.ctx()).await?;
-    sqlx::query(
-        "INSERT INTO events.activity_purged (entity_id) VALUES ($1) ON CONFLICT DO NOTHING",
-    )
-    .bind(entity)
-    .execute(&mut *tx)
-    .await?;
+    for statement in CLOSE_HISTORY_SQL {
+        sqlx::query(statement)
+            .bind(entity)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    let mut tx = Tx::begin(cx.db(), SCHEMA, cx.ctx()).await?;
     sqlx::query(ENTRIES_OF_ENTITY_DELETE_SQL)
         .bind(entity)
         .execute(&mut *tx)

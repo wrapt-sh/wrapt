@@ -29,9 +29,15 @@ async fn plugin(env: &SEnv, queue: Option<&str>) {
         shared_link_kinds: Vec::new(),
         events: Vec::new(),
         jobs: vec![KIND.to_owned()],
-        queues: vec!["default".to_owned()],
+        queues: vec!["tasks".to_owned()],
     };
     register(&mut tx, &rights, &[]).await.unwrap();
+    sqlx::query(
+        "INSERT INTO jobs.queue (name, max_concurrency, updated_at) VALUES ('tasks', 4, now())",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO jobs.schedule (id, name, source, cron, timezone, kind, args, queue, misfire, \
          overlap, next_run_at, next_fire_local, actor, created_at, updated_at) \
@@ -71,7 +77,7 @@ async fn queued(env: &SEnv) -> Vec<(String, String, Value, i64)> {
 #[tokio::test]
 async fn the_reconcile_keeps_a_plugins_schedule_until_the_plugin_is_gone() {
     let env = senv("2026-03-01T10:00:30Z", vec![]).await;
-    plugin(&env, Some("default")).await;
+    plugin(&env, Some("tasks")).await;
     sync(&env, 2).await;
     assert!(enabled(&env).await);
 
@@ -85,10 +91,10 @@ async fn the_reconcile_keeps_a_plugins_schedule_until_the_plugin_is_gone() {
 #[tokio::test]
 async fn a_plugins_schedule_queues_its_job_for_the_plugins_program() {
     let env = senv("2026-03-01T10:01:05Z", vec![]).await;
-    plugin(&env, Some("default")).await;
+    plugin(&env, Some("tasks")).await;
     let report = env.scheduler().tick().await.unwrap();
     assert_eq!((report.fired, report.failed), (1, 0));
-    let job = (KIND.to_owned(), "default".to_owned(), json!({"n": 1}), 20);
+    let job = (KIND.to_owned(), "tasks".to_owned(), json!({"n": 1}), 20);
     assert_eq!(queued(&env).await, [job]);
     // It is not due again before the next minute.
     assert_eq!(env.scheduler().tick().await.unwrap().fired, 0);
@@ -97,7 +103,7 @@ async fn a_plugins_schedule_queues_its_job_for_the_plugins_program() {
 #[tokio::test]
 async fn a_plugins_schedule_rests_while_the_plugin_is_disabled() {
     let env = senv("2026-03-01T10:01:05Z", vec![]).await;
-    plugin(&env, Some("default")).await;
+    plugin(&env, Some("tasks")).await;
     let jobs: Jobs = builder(env.clock.clone())
         .kind_gate(Arc::new(|kind| !kind.starts_with("tasks.")))
         .build()

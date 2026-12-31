@@ -1,6 +1,7 @@
 //! Records and links of a plugin, through `wrapt_api_v1`.
 
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::support::*;
@@ -459,6 +460,192 @@ async fn a_merge_can_be_undone() {
             .await
             .unwrap();
     assert_eq!(title, "One");
+}
+
+async fn merge(pool: &PgPool, loser: Uuid, winner: Uuid) -> Value {
+    sqlx::query_scalar("SELECT wrapt_api_v1.entity_merge($1, $2, $3)")
+        .bind(loser)
+        .bind(winner)
+        .bind(origin())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn unmerge(
+    pool: &PgPool,
+    loser: Uuid,
+    winner: Uuid,
+    trail: &Value,
+) -> Result<Value, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT wrapt_api_v1.entity_unmerge($1, $2, $3, now() + interval '1 day', $4)",
+    )
+    .bind(loser)
+    .bind(winner)
+    .bind(trail)
+    .bind(origin())
+    .fetch_one(pool)
+    .await
+}
+
+/// Every link, as the server sees it.
+async fn links(w: &World) -> Vec<Value> {
+    sqlx::query_scalar("SELECT to_jsonb(l) FROM graph.link l ORDER BY id")
+        .fetch_all(w.db.admin())
+        .await
+        .unwrap()
+}
+
+/// The link between two notes that `tasks` must not reach, and the merge of two tasks.
+async fn merged_beside_foreign_links(w: &World) -> (Uuid, [Uuid; 3], Uuid, Uuid, Value) {
+    let notes = [
+        record(&w.notes, "N", "One").await,
+        record(&w.notes, "N", "Two").await,
+        record(&w.notes, "N", "Three").await,
+    ];
+    let theirs = link(
+        &w.notes,
+        json!({"from": notes[0], "to": notes[1], "kind": "notes_blocks", "source": "user"}),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let (a, b) = (
+        record(&w.tasks, "T", "One").await,
+        record(&w.tasks, "T", "Two").await,
+    );
+    let trail = merge(&w.tasks, a, b).await;
+    (theirs, notes, a, b, trail)
+}
+
+#[tokio::test]
+async fn an_undo_does_not_move_a_link_between_records_of_another_plugin() {
+    let w = world().await;
+    let (theirs, notes, a, b, mut trail) = merged_beside_foreign_links(&w).await;
+    let before = links(&w).await;
+    trail["repointed"] = json!([{"id": theirs, "from_before": notes[0], "to_before": notes[2],
+        "from_after": notes[0], "to_after": notes[1]}]);
+    assert_eq!(code(unmerge(&w.tasks, a, b, &trail).await), "WP422");
+    assert_eq!(links(&w).await, before);
+}
+
+#[tokio::test]
+async fn an_undo_does_not_bring_back_a_link_that_the_merge_did_not_remove() {
+    let w = world().await;
+    let (_, notes, a, b, mut trail) = merged_beside_foreign_links(&w).await;
+    let before = links(&w).await;
+    // Another plugin's kind, and a source that only a column or a text has.
+    for (kind, source) in [("notes_blocks", "user"), ("mentions", "mention:body")] {
+        trail["removed_links"] = json!([{"id": Uuid::now_v7(), "from_id": notes[0], "to_id": a,
+            "kind": kind, "source": source, "anchor": null, "anchor_key": "", "created_by": ALICE,
+            "created_via": {}, "created_at": "2026-12-01T08:00:00Z"}]);
+        assert_eq!(
+            code(unmerge(&w.tasks, a, b, &trail).await),
+            "WP422",
+            "{kind}"
+        );
+    }
+    assert_eq!(links(&w).await, before);
+}
+
+#[tokio::test]
+async fn an_undo_takes_only_what_the_merge_returned_and_once() {
+    let w = world().await;
+    let mut ids = Vec::new();
+    for title in ["One", "Two", "Three", "Before"] {
+        ids.push(record(&w.tasks, "T", title).await);
+    }
+    let [a, b, c, z] = ids[..] else {
+        unreachable!()
+    };
+    let l = |from: Uuid, to: Uuid| json!({"from": from, "to": to, "kind": "tasks_blocks", "source": "user"});
+    link(&w.tasks, l(a, c)).await.unwrap().unwrap();
+    link(&w.tasks, l(a, b)).await.unwrap().unwrap();
+    merge(&w.tasks, z, a).await;
+    let trail = merge(&w.tasks, a, b).await;
+    assert_eq!(trail["moved_aliases"], json!(["T-4"]));
+    assert_eq!(trail["redirected"], json!([z]));
+
+    for (at, value) in [
+        ("/repointed", json!([])),
+        ("/repointed/0/to_before", json!(b)),
+        ("/removed_links", json!([])),
+        ("/removed_links/0/id", json!(Uuid::now_v7())),
+        ("/removed_links/0/kind", json!("relates_to")),
+        ("/removed_links/0/created_by", json!(BOB)),
+        ("/removed_links/0/created_at", json!("2026-12-01T08:00:00Z")),
+        ("/moved_aliases", json!([])),
+        ("/merged_alias", json!("T-4")),
+        ("/redirected", json!([])),
+    ] {
+        let mut changed = trail.clone();
+        *changed.pointer_mut(at).unwrap() = value;
+        assert_eq!(
+            code(unmerge(&w.tasks, a, b, &changed).await),
+            "WP422",
+            "{at}"
+        );
+    }
+    // The same moment written another way, another order of the keys and what the merge only
+    // tells are no change.
+    let mut same = trail.clone();
+    let at: String = same["removed_links"][0]["created_at"]
+        .as_str()
+        .unwrap()
+        .replace('Z', "+00:00");
+    same["removed_links"][0]["created_at"] = json!(at);
+    same["loser_title"] = json!("Renamed");
+    same.as_object_mut().unwrap().remove("derived");
+    unmerge(&w.tasks, a, b, &same).await.unwrap();
+    // The record of the first merge does not undo a second one.
+    assert_eq!(code(unmerge(&w.tasks, a, b, &trail).await), "WP409");
+    link(&w.tasks, l(b, a)).await.unwrap().unwrap();
+    merge(&w.tasks, a, b).await;
+    assert_eq!(code(unmerge(&w.tasks, a, b, &trail).await), "WP422");
+}
+
+#[tokio::test]
+async fn only_the_server_undoes_a_merge_it_has_no_record_of() {
+    let w = world().await;
+    let (_, _, a, b, trail) = merged_beside_foreign_links(&w).await;
+    // As a merge made before the server kept a record of it.
+    sqlx::query("DELETE FROM wrapt_foundation_v1.merged")
+        .execute(w.db.admin())
+        .await
+        .unwrap();
+    assert_eq!(code(unmerge(&w.tasks, a, b, &trail).await), "WP409");
+    unmerge(w.db.admin(), a, b, &trail).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_purge_forgets_what_a_merge_did() {
+    let w = world().await;
+    let kept = || {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM wrapt_foundation_v1.merged")
+            .fetch_one(w.db.admin())
+    };
+    for (gone, state) in [(0, "erased"), (1, "erased"), (1, "purged")] {
+        let pair = [
+            record(&w.tasks, "T", "One").await,
+            record(&w.tasks, "T", "Two").await,
+        ];
+        merge(&w.tasks, pair[0], pair[1]).await;
+        assert_eq!(kept().await.unwrap(), 1);
+        for step in ["deleted", state] {
+            if (step, state) == ("deleted", "erased") {
+                continue;
+            }
+            sqlx::query("SELECT count(*) FROM wrapt_api_v1.entity_state(ARRAY[$1], $2, $3)")
+                .bind(pair[gone])
+                .bind(step)
+                .bind(origin())
+                .execute(&w.tasks)
+                .await
+                .unwrap();
+        }
+        assert_eq!(kept().await.unwrap(), 0, "{gone} {state}");
+    }
 }
 
 #[tokio::test]

@@ -99,7 +99,8 @@ impl Graph {
     /// deleted or dropped link as a full row, the aliases moved, the `merged` alias inserted,
     /// the tombstones redirected and the user mentions moved (with whether a copy was inserted
     /// on the winner). The caller stores it (it is JSON) and hands it to
-    /// [`unmerge`](Graph::unmerge). Same checks, changes and events as `merge`.
+    /// [`unmerge`](Graph::unmerge), which takes nothing else: the database keeps a digest of the
+    /// links, aliases and tombstones in it. Same checks, changes and events as `merge`.
     ///
     /// # Errors
     /// As [`merge`](Graph::merge).
