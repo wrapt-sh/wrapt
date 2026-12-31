@@ -11,31 +11,32 @@ use wrapt_plugin_link::{Call, Link, LinkError, Side, StartKey};
 
 use crate::world::{Version, World};
 
-/// The folder of the running program's sockets.
-fn sockets() -> Vec<PathBuf> {
+/// The folder of the sockets of the running program. Other tests may leave folders behind, so it is
+/// the one in which this program answers.
+async fn sockets_of(pid: u32) -> PathBuf {
     let root = std::env::temp_dir().join("wrapt-plugins");
     let mode = std::fs::metadata(&root).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o700, "only the server's user gets in");
-    std::fs::read_dir(root)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .collect()
+    for entry in std::fs::read_dir(root).unwrap() {
+        let folder = entry.unwrap().path();
+        for socket in std::fs::read_dir(&folder).into_iter().flatten() {
+            let Ok(open) = tokio::net::UnixStream::connect(socket.unwrap().path()).await else {
+                continue;
+            };
+            if open.peer_cred().unwrap().pid() == i32::try_from(pid).ok() {
+                return folder;
+            }
+        }
+    }
+    panic!("no socket of the program {pid}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_else_can_speak_to_the_sockets() {
-    let before = if std::env::temp_dir().join("wrapt-plugins").exists() {
-        sockets()
-    } else {
-        Vec::new()
-    };
     let world = World::with_counters().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
-    let folder = sockets()
-        .into_iter()
-        .find(|p| !before.contains(p))
-        .expect("the folder of this program's sockets");
+    let folder = sockets_of(world.pid().unwrap()).await;
     let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o700);
 
