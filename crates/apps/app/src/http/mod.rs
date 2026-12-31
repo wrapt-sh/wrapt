@@ -346,6 +346,8 @@ pub fn app_with_extensions(
         // The files that create a server which runs Wrapt (OV4g D3): the installer, the AWS
         // template and the Helm chart. Public and secret-free, outside the OpenAPI document.
         .merge(wrapt_relocation::servers::assets_router())
+        // The paths of our own plugins that are not in this build say so.
+        .merge(crate::absent::router())
         .merge(problems::router());
     // The media origin is authorized by its grant token, not by a session: a plain router
     // outside the OpenAPI document. With the local backend it lives on the blob origin (OS3c D8).

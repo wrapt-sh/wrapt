@@ -448,6 +448,22 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     build(app, late.product_tools.clone());
 }
 
+/// What Analytics adds to the shell: the proposal kind `product.event_definition` (an agent's
+/// proposed event), the tracking-health alert for an event's owner (DT6b I4, PA-FR-48), and the
+/// proposal gate `product.propose_event` files through.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let tools = late.product_tools.clone();
+    parts.proposals(wrapt_analytics::apply_handlers(&tools));
+    parts.inbox(
+        wrapt_analytics_api::MODULE,
+        wrapt_analytics::inbox_types(),
+        wrapt_analytics::inbox_describers(),
+    );
+    parts.bind(move |_, shell| {
+        tools.set_gate(shell.proposals());
+    });
+}
+
 fn build(app: &mut AppBuilder, tools: wrapt_analytics::LateProductTools) {
     app.module(wrapt_analytics_api::MODULE, wrapt_analytics::SCHEMA)
         .migrations(wrapt_analytics::migrator_spec())

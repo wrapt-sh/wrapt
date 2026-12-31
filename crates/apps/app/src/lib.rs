@@ -14,11 +14,13 @@
 //! * [`audit::AuditSink`] and [`actor::IdentityActorGuard`]: identity's security audit and the
 //!   job actor hook.
 
+mod absent;
 pub mod actor;
 pub mod agent_catalog;
 pub mod audit;
 mod builder;
 pub mod cli;
+#[cfg(feature = "bundled-plugins")]
 pub mod collector;
 pub mod config;
 pub mod demo;
@@ -47,6 +49,7 @@ pub mod realtime;
 pub mod relocation;
 mod search;
 pub mod seed;
+#[cfg(feature = "bundled-plugins")]
 pub mod seedpack;
 mod services;
 pub mod settings;
@@ -60,14 +63,19 @@ pub mod worker;
 pub use builder::{AppBuilder, ModuleInfo, SeedFuture, ServerExtension};
 pub use error::BuildError;
 pub use mail::{SendTestEmailError, send_test_email};
+#[cfg(feature = "bundled-plugins")]
 pub use modules::ab::{
     ClickHouseExposureReader, ClickHouseExposureSubjects,
     exposure_subjects as ab_exposure_subjects, metric_source, privacy_handler as ab_privacy,
     subject_expander as ab_subject_expander,
 };
+#[cfg(feature = "bundled-plugins")]
 pub use modules::analytics::StoreArchiveReader;
+#[cfg(feature = "bundled-plugins")]
 pub use modules::revenue::docker::{DockerRunner, DockerSettings};
+#[cfg(feature = "bundled-plugins")]
 pub use modules::revenue::service::ServiceRunner;
+#[cfg(feature = "bundled-plugins")]
 pub use modules::revenue::{StoreRawArchive, revenue_deps, revenue_service};
 pub use services::AiHandle;
 pub use services::plugin_delegations::{DelegationRefused, PluginDelegations};

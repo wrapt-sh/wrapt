@@ -6,6 +6,63 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = ["bundled-plugins"]
+# Our own plugins, built into the server. Without it the server is the core alone: the platform,
+# its services, the shell, Threads and Loops (`cargo build -p wrapt-server --no-default-features`).
+# A plugin's lines go when it moves to its own repository; the feature goes with the last one.
+bundled-plugins = [
+    # Directory
+    "dep:wrapt-directory",
+    "dep:wrapt-directory-api",
+    # Notes (Loops calls its contract crate, so that one stays linked)
+    "dep:wrapt-notes",
+    # Tasks (as Notes)
+    "dep:wrapt-tasks",
+    # Meetings, with the providers only it reads
+    "dep:wrapt-meetings",
+    "dep:wrapt-meetings-api",
+    "dep:wrapt-integrations-granola",
+    "dep:wrapt-integrations-zoom",
+    # CRM
+    "dep:wrapt-crm",
+    "dep:wrapt-crm-api",
+    # Analytics, with the collector inside the server
+    "dep:wrapt-analytics",
+    "dep:wrapt-analytics-api",
+    "dep:wrapt-analytics-clickhouse",
+    "dep:wrapt-collect",
+    # A/B Tests
+    "dep:wrapt-ab",
+    "dep:wrapt-ab-api",
+    "dep:wrapt-ab-clickhouse",
+    "dep:clickhouse",
+    # Web Analytics
+    "dep:wrapt-web",
+    "dep:wrapt-web-api",
+    # Product Analytics
+    "dep:wrapt-product",
+    "dep:wrapt-product-api",
+    # Revenue, with the provider only it reads
+    "dep:wrapt-revenue",
+    "dep:wrapt-revenue-api",
+    "dep:wrapt-revenue-clickhouse",
+    "dep:wrapt-integrations-stripe",
+    # Boards
+    "dep:wrapt-boards",
+    "dep:wrapt-boards-api",
+    # Campaigns
+    "dep:wrapt-campaigns",
+    "dep:wrapt-campaigns-api",
+    # Mail
+    "dep:wrapt-outreach",
+    "dep:wrapt-outreach-api",
+    # The ads connectors
+    "dep:wrapt-integrations-google-ads",
+    "dep:wrapt-integrations-linkedin-ads",
+    "dep:wrapt-integrations-meta-ads",
+]
+
 [dependencies]
 wrapt-core = { path = "../../platform/core", features = ["sqlx", "utoipa"] }
 wrapt-collab = { path = "../../platform/collab" }
@@ -24,11 +81,11 @@ wrapt-mail-api = { path = "../../services/mail/api" }
 wrapt-realtime = { path = "../../platform/realtime" }
 wrapt-search = { path = "../../services/search/impl" }
 wrapt-search-api = { path = "../../services/search/api" }
-wrapt-boards = { path = "../../modules/boards/impl" }
-wrapt-directory = { path = "../../modules/directory/impl" }
-wrapt-directory-api = { path = "../../modules/directory/api" }
-wrapt-boards-api = { path = "../../modules/boards/api" }
-wrapt-notes = { path = "../../modules/notes/impl" }
+wrapt-boards = { path = "../../modules/boards/impl", optional = true }
+wrapt-directory = { path = "../../modules/directory/impl", optional = true }
+wrapt-directory-api = { path = "../../modules/directory/api", optional = true }
+wrapt-boards-api = { path = "../../modules/boards/api", optional = true }
+wrapt-notes = { path = "../../modules/notes/impl", optional = true }
 wrapt-notes-api = { path = "../../modules/notes/api" }
 wrapt-files = { path = "../../services/files/impl" }
 wrapt-files-api = { path = "../../services/files/api" }
@@ -39,19 +96,19 @@ wrapt-console-api = { path = "../../services/console/api" }
 wrapt-ai = { path = "../../services/ai/impl" }
 wrapt-ai-api = { path = "../../services/ai/api" }
 wrapt-egress-api = { path = "../../services/egress/api" }
-wrapt-tasks = { path = "../../modules/tasks/impl" }
-wrapt-ab = { path = "../../modules/ab/impl" }
-wrapt-ab-api = { path = "../../modules/ab/api" }
-wrapt-crm = { path = "../../modules/crm/impl" }
-wrapt-crm-api = { path = "../../modules/crm/api" }
-wrapt-campaigns = { path = "../../modules/campaigns/impl" }
-wrapt-campaigns-api = { path = "../../modules/campaigns/api" }
-wrapt-outreach = { path = "../../modules/outreach/impl" }
-wrapt-outreach-api = { path = "../../modules/outreach/api" }
+wrapt-tasks = { path = "../../modules/tasks/impl", optional = true }
+wrapt-ab = { path = "../../modules/ab/impl", optional = true }
+wrapt-ab-api = { path = "../../modules/ab/api", optional = true }
+wrapt-crm = { path = "../../modules/crm/impl", optional = true }
+wrapt-crm-api = { path = "../../modules/crm/api", optional = true }
+wrapt-campaigns = { path = "../../modules/campaigns/impl", optional = true }
+wrapt-campaigns-api = { path = "../../modules/campaigns/api", optional = true }
+wrapt-outreach = { path = "../../modules/outreach/impl", optional = true }
+wrapt-outreach-api = { path = "../../modules/outreach/api", optional = true }
 wrapt-loops = { path = "../../modules/loops/impl" }
 wrapt-loops-api = { path = "../../modules/loops/api" }
-wrapt-meetings = { path = "../../modules/meetings/impl" }
-wrapt-meetings-api = { path = "../../modules/meetings/api" }
+wrapt-meetings = { path = "../../modules/meetings/impl", optional = true }
+wrapt-meetings-api = { path = "../../modules/meetings/api", optional = true }
 wrapt-tasks-api = { path = "../../modules/tasks/api" }
 wrapt-threads = { path = "../../modules/threads/impl" }
 wrapt-threads-api = { path = "../../modules/threads/api" }
@@ -62,23 +119,23 @@ wrapt-host-toolchain = { path = "../../sandbox/host-toolchain" }
 wrapt-lima = { path = "../../sandbox/lima" }
 wrapt-settings = { path = "../../platform/settings" }
 wrapt-clickhouse = { path = "../../platform/clickhouse" }
-wrapt-analytics = { path = "../../modules/analytics/impl" }
-wrapt-revenue = { path = "../../modules/revenue/impl" }
-wrapt-revenue-api = { path = "../../modules/revenue/api" }
-wrapt-revenue-clickhouse = { path = "../../modules/revenue/clickhouse" }
-wrapt-analytics-api = { path = "../../modules/analytics/api" }
-wrapt-web = { path = "../../modules/web/impl" }
-wrapt-web-api = { path = "../../modules/web/api" }
-wrapt-product = { path = "../../modules/product/impl" }
-wrapt-product-api = { path = "../../modules/product/api" }
+wrapt-analytics = { path = "../../modules/analytics/impl", optional = true }
+wrapt-revenue = { path = "../../modules/revenue/impl", optional = true }
+wrapt-revenue-api = { path = "../../modules/revenue/api", optional = true }
+wrapt-revenue-clickhouse = { path = "../../modules/revenue/clickhouse", optional = true }
+wrapt-analytics-api = { path = "../../modules/analytics/api", optional = true }
+wrapt-web = { path = "../../modules/web/impl", optional = true }
+wrapt-web-api = { path = "../../modules/web/api", optional = true }
+wrapt-product = { path = "../../modules/product/impl", optional = true }
+wrapt-product-api = { path = "../../modules/product/api", optional = true }
 # Plain data (the analytics ClickHouse migrations); the adapter modules/analytics.rs maps it to a SchemaSpec.
-wrapt-analytics-clickhouse = { path = "../../modules/analytics/clickhouse" }
+wrapt-analytics-clickhouse = { path = "../../modules/analytics/clickhouse", optional = true }
 # The collector inside the server of an installation (ADR-0133).
-wrapt-collect = { path = "../collect" }
+wrapt-collect = { path = "../collect", optional = true }
 # Plain data (the A/B tests ClickHouse migrations); modules/ab.rs maps it to a SchemaSpec.
-wrapt-ab-clickhouse = { path = "../../modules/ab/clickhouse" }
+wrapt-ab-clickhouse = { path = "../../modules/ab/clickhouse", optional = true }
 # The exposure reader (modules/ab.rs) deserializes its rows with the raw client.
-clickhouse.workspace = true
+clickhouse = { workspace = true, optional = true }
 wrapt-authz = { path = "../../platform/authz" }
 wrapt-identifiers = { path = "../../platform/identifiers" }
 schemars.workspace = true
@@ -91,10 +148,10 @@ wrapt-integrations-api = { path = "../../services/integrations/api" }
 wrapt-integrations-github = { path = "../../services/integrations/github" }
 wrapt-integrations-digitalocean = { path = "../../services/integrations/digitalocean" }
 wrapt-integrations-google = { path = "../../services/integrations/google" }
-wrapt-integrations-google-ads = { path = "../../services/integrations/google_ads" }
-wrapt-integrations-linkedin-ads = { path = "../../services/integrations/linkedin_ads" }
-wrapt-integrations-meta-ads = { path = "../../services/integrations/meta_ads" }
-wrapt-integrations-stripe = { path = "../../services/integrations/stripe" }
+wrapt-integrations-google-ads = { path = "../../services/integrations/google_ads", optional = true }
+wrapt-integrations-linkedin-ads = { path = "../../services/integrations/linkedin_ads", optional = true }
+wrapt-integrations-meta-ads = { path = "../../services/integrations/meta_ads", optional = true }
+wrapt-integrations-stripe = { path = "../../services/integrations/stripe", optional = true }
 wrapt-privacy = { path = "../../services/privacy/impl" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-relocation = { path = "../../services/relocation/impl" }
@@ -102,8 +159,8 @@ wrapt-relocation-api = { path = "../../services/relocation/api" }
 wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-plugins = { path = "../../services/plugins/impl" }
 wrapt-plugins-api = { path = "../../services/plugins/api" }
-wrapt-integrations-granola = { path = "../../services/integrations/granola" }
-wrapt-integrations-zoom = { path = "../../services/integrations/zoom" }
+wrapt-integrations-granola = { path = "../../services/integrations/granola", optional = true }
+wrapt-integrations-zoom = { path = "../../services/integrations/zoom", optional = true }
 sqlx.workspace = true
 sha2.workspace = true
 clap.workspace = true

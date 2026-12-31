@@ -757,6 +757,30 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     late.campaigns.set(build(app, &late.crm.get()));
 }
 
+/// What Campaigns adds to the shell: its proposal kinds (`campaigns.commitment` and
+/// `campaigns.transition`), its Inbox types (the new owner and the date that has passed), its
+/// comment rule (the access check is the shell's; the policy names the plugin), and the Inbox its
+/// date reminders raise through with the proposal gate an agent's commitments are held at.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let campaigns = late.campaigns.get();
+    parts.proposals(wrapt_campaigns::apply_handlers(&campaigns));
+    parts.inbox(
+        wrapt_campaigns_api::MODULE,
+        wrapt_campaigns::inbox_types(),
+        wrapt_campaigns::inbox_describers(),
+    );
+    parts.conditions(wrapt_campaigns::condition_checks(campaigns.clone()));
+    parts.comments(
+        wrapt_campaigns_api::MODULE,
+        wrapt_campaigns_api::PREFIX,
+        wrapt_campaigns::comment_policy(),
+    );
+    parts.bind(move |_, shell| {
+        campaigns.inbox().set(shell.inbox());
+        campaigns.gate().set(shell.proposals());
+    });
+}
+
 /// Feeds the module's registration items to the builder.
 fn build(app: &mut AppBuilder, crm: &wrapt_crm::LateCrm) -> LateCampaigns {
     let late = LateCampaigns::new();

@@ -5,7 +5,8 @@
 //! and updated at once by the service's change hook. Routes, MCP tools, jobs, event consumers,
 //! schedules, search documents and review kinds ask it whether their owner is enabled. Anything
 //! but `enabled` is gated; a plugin without a row (a composition with no database yet) passes, except an opt-in plugin (`plugin.opt_in`, not installed by default), which stays inactive until its row exists. After a failed first load ([`PluginGate::deny_until_loaded`]) every plugin is gated until a load succeeds. A refresh never overwrites a state the change hook wrote after the refresh started.
-//! Names owned by no plugin (the platform and its services) are never gated.
+//! Names owned by no plugin (the platform and its services) are never gated. A plugin of ours that
+//! is not in this build ([`crate::absent`]) is never enabled.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -25,7 +26,7 @@ use wrapt_plugins_api::{PluginState, PluginsError, PluginsService};
 use crate::supervise::Task;
 
 /// The stable problem code of a gated route.
-pub const UNAVAILABLE: &str = "plugin_unavailable";
+pub const UNAVAILABLE: &str = wrapt_mcp_api::PLUGIN_UNAVAILABLE;
 
 /// Consumers that read an optional neighbour's service for every event: held, not failed, while
 /// that module (a module namespace) is not enabled. `crm.tasks`, `campaigns.tasks` and `analytics.annotations_tasks` project from `TasksService`, `ab.tasks` is held with its module's other Tasks work (PL7 Tasks);
@@ -125,6 +126,8 @@ struct Inner {
     unloaded: AtomicBool,
     /// Module namespace to plugin id.
     owners: HashMap<String, String>,
+    /// The ids of our own plugins that are not in this build.
+    absent: HashSet<String>,
     /// Plugins that are not installed by default (`plugin.opt_in`): without a state row they are
     /// inactive, where every other plugin without a row passes (CM6a D11).
     opt_in: HashSet<String>,
@@ -183,7 +186,9 @@ impl PluginGate {
             inner: Arc::new(Inner {
                 owners: crate::services::plugins::namespace_owners()
                     .into_iter()
+                    .chain(crate::absent::owners())
                     .collect(),
+                absent: crate::absent::owners().map(|(_, id)| id).collect(),
                 opt_in: crate::services::plugins::opt_in_plugins()
                     .into_iter()
                     .collect(),
@@ -452,7 +457,7 @@ impl PluginGate {
         let Some(plugin) = plugin else {
             return true;
         };
-        if self.inner.unloaded.load(Ordering::SeqCst) {
+        if self.inner.unloaded.load(Ordering::SeqCst) || self.inner.absent.contains(plugin) {
             return false;
         }
         self.inner
@@ -580,15 +585,20 @@ async fn guard(
     if gate.module_enabled(&origin) {
         return next.run(request).await;
     }
-    let public = request.uri().path().starts_with("/flags/");
+    let path = request.uri().path().to_owned();
     let mut response = ApiError::from_code(ErrorCode::NotFound)
         .with_detail("This plugin is not enabled")
         .with_extension("module_code", UNAVAILABLE)
         .into_response();
-    if public {
-        // The unauthenticated flag routes (A/B, ADR-0071) are fetched by browser SDKs from other
-        // origins: the answer carries CORS `*` so the SDK sees a plain non-OK response, and is
-        // never cached, so the payload returns at once after an enable.
+    public_flags(&path, &mut response);
+    response
+}
+
+/// The unauthenticated flag routes (A/B, ADR-0071) are fetched by browser SDKs from other origins:
+/// the answer to `path` carries CORS `*` so the SDK sees a plain non-OK response, and is never
+/// cached, so the payload returns at once after an enable. Every other answer stays as it is.
+pub(crate) fn public_flags(path: &str, response: &mut Response) {
+    if path.starts_with("/flags/") {
         let headers = response.headers_mut();
         headers.insert(
             axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -599,7 +609,6 @@ async fn guard(
             axum::http::HeaderValue::from_static("no-store"),
         );
     }
-    response
 }
 
 impl GuardLayer for axum::Router {

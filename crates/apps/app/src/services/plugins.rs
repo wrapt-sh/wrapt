@@ -22,6 +22,7 @@ use wrapt_shell::{StepSource, StepSpec, StepSpecKind};
 use wrapt_core::FieldError;
 use wrapt_settings::{SettingKey, SettingSpec, Settings};
 
+use crate::plugins_gen::MANIFESTS;
 use crate::{AppBuilder, BuildError, Platform};
 
 /// `plugins.allow_local_sources` (default off): accept a marketplace or plugin source that is a
@@ -116,30 +117,6 @@ impl wrapt_plugins::PluginsPolicy for SettingsPolicy {
     }
 }
 
-/// The manifests of the first-party plugins, as `plugins.lock` lists them. A test compares this
-/// list with the lock and with the manifests on disk (`tests/plugin_manifests.rs`).
-const MANIFESTS: &[&str] = &[
-    include_str!("../../../../modules/shell/wrapt-plugin.json"),
-    include_str!("../../../../modules/notes/wrapt-plugin.json"),
-    include_str!("../../../../modules/tasks/wrapt-plugin.json"),
-    include_str!("../../../../modules/loops/wrapt-plugin.json"),
-    include_str!("../../../../modules/threads/wrapt-plugin.json"),
-    include_str!("../../../../modules/meetings/wrapt-plugin.json"),
-    include_str!("../../../../modules/crm/wrapt-plugin.json"),
-    include_str!("../../../../modules/analytics/wrapt-plugin.json"),
-    include_str!("../../../../modules/ab/wrapt-plugin.json"),
-    include_str!("../../../../modules/web/wrapt-plugin.json"),
-    include_str!("../../../../modules/product/wrapt-plugin.json"),
-    include_str!("../../../../modules/revenue/wrapt-plugin.json"),
-    include_str!("../../../../modules/boards/wrapt-plugin.json"),
-    include_str!("../../../../modules/directory/wrapt-plugin.json"),
-    include_str!("../../../../modules/campaigns/wrapt-plugin.json"),
-    include_str!("../../../../modules/outreach/wrapt-plugin.json"),
-    include_str!("../../../../services/integrations/meta_ads/wrapt-plugin.json"),
-    include_str!("../../../../services/integrations/google_ads/wrapt-plugin.json"),
-    include_str!("../../../../services/integrations/linkedin_ads/wrapt-plugin.json"),
-];
-
 /// What the first-party manifests say about each plugin: the `removable` and `core` flags and the
 /// `requires` lists the service enforces.
 ///
@@ -149,6 +126,7 @@ const MANIFESTS: &[&str] = &[
 pub fn first_party_catalog() -> PluginCatalog {
     PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
         .unwrap_or_else(|e| unreachable!("an embedded first-party manifest is invalid: {e}"))
+        .with_absent(crate::absent::ids())
 }
 
 /// What each first-party plugin adds to the Directory (`provides.directory`), by plugin id; a
@@ -304,41 +282,6 @@ fn list_tool(gate: crate::plugin_gate::PluginGate) -> wrapt_mcp_api::ToolSpec {
     }
 }
 
-/// The purge preview's Directory counts over the Directory's read side (ADR-0126 section 11).
-struct DirectoryPurgePreviews {
-    directory: Arc<dyn wrapt_directory_api::DirectoryReads>,
-}
-
-#[async_trait]
-impl wrapt_plugins_api::PurgePreviews for DirectoryPurgePreviews {
-    async fn directory(
-        &self,
-        cx: &Ctx,
-        plugin: &str,
-    ) -> Result<wrapt_plugins_api::DirectoryPurgePreview, PluginsError> {
-        let counts = self.directory.purge_counts(cx, plugin).await.map_err(|e| {
-            tracing::warn!(plugin, error = %e, "the purge preview could not read the Directory");
-            PluginsError::Unavailable
-        })?;
-        Ok(wrapt_plugins_api::DirectoryPurgePreview {
-            people_deleted: counts.people_deleted,
-            organizations_deleted: counts.organizations_deleted,
-            people_kept: counts.people_kept,
-            organizations_kept: counts.organizations_kept,
-            kept_by: counts
-                .kept_by
-                .into_iter()
-                .map(|k| wrapt_plugins_api::KeptBy {
-                    name: k.plugin.clone(),
-                    plugin: k.plugin,
-                    people: k.people,
-                    organizations: k.organizations,
-                })
-                .collect(),
-        })
-    }
-}
-
 /// The purge safeguards over the privacy service (ADR-0115 A1): an open request that may touch the
 /// plugin's data, a legal hold on it and handler tasks still waiting for external deletions each
 /// keep the plugin in `maintenance`. A privacy failure refuses the purge: it never proceeds blind.
@@ -346,31 +289,8 @@ struct PrivacySafeguards {
     privacy: wrapt_privacy::Privacy,
     /// The Directory's read side: people and organizations that a plugin asserts there count as
     /// the plugin's data (ADR-0126 section 10).
+    #[cfg(feature = "bundled-plugins")]
     directory: Arc<dyn wrapt_directory_api::DirectoryReads>,
-}
-
-/// What a plugin asserts in the Directory, as the safeguards ask for it.
-struct AssertedInDirectory<'a> {
-    directory: &'a dyn wrapt_directory_api::DirectoryReads,
-    cx: &'a Ctx,
-    plugin: &'a str,
-}
-
-#[async_trait]
-impl wrapt_privacy::AssertedEntities for AssertedInDirectory<'_> {
-    async fn among(&self, ids: &[uuid::Uuid]) -> Result<Vec<uuid::Uuid>, String> {
-        self.directory
-            .sourced_among(self.cx, self.plugin, ids)
-            .await
-            .map_err(|e| e.to_string())
-    }
-
-    async fn any(&self) -> Result<bool, String> {
-        self.directory
-            .has_source(self.cx, self.plugin)
-            .await
-            .map_err(|e| e.to_string())
-    }
 }
 
 #[async_trait]
@@ -389,6 +309,7 @@ impl PurgeSafeguards for PrivacySafeguards {
         }
         // Analytics keeps its metrics, annotations and event definitions in the graph module
         // `product`: holds on those entities (direct or inherited) block its purge (PL7).
+        #[cfg(feature = "bundled-plugins")]
         let owned: Vec<wrapt_privacy::OwnedEntities<'_>> = if plugin == "analytics" {
             vec![wrapt_privacy::OwnedEntities {
                 module: wrapt_analytics::GRAPH_MODULE,
@@ -397,19 +318,25 @@ impl PurgeSafeguards for PrivacySafeguards {
         } else {
             Vec::new()
         };
+        #[cfg(not(feature = "bundled-plugins"))]
+        let owned: Vec<wrapt_privacy::OwnedEntities<'_>> = Vec::new();
         // The people and organizations other plugins asserted live in the Directory since release
         // R2: what the purged plugin asserts there counts as its data (the Directory's own purge
         // is covered by its graph module and handler).
-        let asserted = AssertedInDirectory {
+        #[cfg(feature = "bundled-plugins")]
+        let asserted = crate::modules::directory::purge::AssertedInDirectory {
             directory: self.directory.as_ref(),
             cx,
             plugin,
         };
+        #[cfg(feature = "bundled-plugins")]
         let asserted =
             (plugin != wrapt_directory_api::MODULE).then_some(wrapt_privacy::AssertedData {
                 task_module: wrapt_directory_api::MODULE,
                 entities: &asserted,
             });
+        #[cfg(not(feature = "bundled-plugins"))]
+        let asserted = None;
         let Ok(pressure) = self
             .privacy
             .data_pressure_scoped(&modules, &owned, asserted)
@@ -703,17 +630,18 @@ pub(crate) fn build(
     settings: Settings,
     content_steps: &Arc<ContentSteps>,
 ) -> Result<(Plugins, PluginPurges), BuildError> {
-    let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied()).map_err(|e| {
-        BuildError::Registration {
+    let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
+        .map_err(|e| BuildError::Registration {
             problems: vec![format!("a first-party plugin manifest is invalid: {e}")],
-        }
-    })?;
+        })?
+        .with_absent(crate::absent::ids());
     let purges = PluginPurges::default();
     let plugins = Plugins::new(PluginsDeps {
         db: db.clone(),
         catalog,
         safeguards: Arc::new(PrivacySafeguards {
             privacy: privacy.clone(),
+            #[cfg(feature = "bundled-plugins")]
             directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
         }),
         purges: purges.clone(),
@@ -738,9 +666,8 @@ pub(crate) fn build(
         sinks: vec![Arc::new(LoopsTemplateSink), content_steps.clone()],
         core: core_inputs(),
     });
-    plugins.bind_purge_previews(Arc::new(DirectoryPurgePreviews {
-        directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
-    }));
+    #[cfg(feature = "bundled-plugins")]
+    plugins.bind_purge_previews(crate::modules::directory::purge::previews(db));
     Ok((plugins, purges))
 }
 

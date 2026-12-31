@@ -355,6 +355,20 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     build(app, late.web_tools.clone());
 }
 
+/// What Web Analytics adds to the shell: its Inbox type (the tracking anomaly, B7) and the
+/// proposal gate `web.define_event` files through.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    parts.inbox(
+        wrapt_web_api::MODULE,
+        wrapt_web::inbox_types(),
+        wrapt_web::inbox_describers(),
+    );
+    let tools = late.web_tools.clone();
+    parts.bind(move |_, shell| {
+        tools.set_gate(shell.proposals());
+    });
+}
+
 /// Registers the web module.
 fn build(app: &mut AppBuilder, tools: wrapt_web::LateWebTools) {
     app.module(wrapt_web_api::MODULE, wrapt_web::SCHEMA)

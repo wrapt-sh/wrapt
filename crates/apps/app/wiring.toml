@@ -5,22 +5,38 @@
 # order. A plugin may declare one `post` hook, a second phase that runs right after the plugin
 # named in `after` (the A/B tests' ClickHouse tables are chained on the raw exposure table
 # Analytics migrates, so they register after it).
+#
+# `shell = true`: the adapter's `shell(parts, &lates)` adds the plugin's Inbox types, proposal
+# kinds and comment rules to the shell.
+#
+# `rest`: the paths of the HTTP server that belong to the plugin, each with everything under it.
+# A server built without our plugins (`--no-default-features`) answers them with the problem code
+# `plugin_unavailable`; a test compares them with the routes the plugins register.
 
 [plugins.tasks]
 adapter = "modules::tasks"
+shell = true
+rest = ["/api/v1/tasks"]
 
 [plugins.ab-tests]
 adapter = "modules::ab"
 post = { fn = "register_clickhouse", after = "analytics" }
+shell = true
+rest = ["/api/v1/ab", "/flags"]
 
 [plugins.notes]
 adapter = "modules::notes"
+shell = true
+rest = ["/api/v1/notes", "/api/v1/collab"]
 
 [plugins.boards]
 adapter = "modules::boards"
+shell = true
+rest = ["/api/v1/boards", "/api/v1/board-folders", "/api/v1/board-templates"]
 
 [plugins.directory]
 adapter = "modules::directory"
+rest = ["/api/v1/directory"]
 
 [plugins.threads]
 adapter = "modules::threads"
@@ -30,30 +46,45 @@ adapter = "modules::loops"
 
 [plugins.meetings]
 adapter = "modules::meetings"
+shell = true
+rest = ["/api/v1/meetings"]
 
 [plugins.crm]
 adapter = "modules::crm"
+shell = true
+rest = ["/api/v1/crm", "/api/v1/companies", "/api/v1/deals", "/api/v1/people"]
 
 [plugins.campaigns]
 adapter = "modules::campaigns"
+shell = true
+rest = ["/api/v1/campaigns"]
 
 [plugins.mail]
 adapter = "modules::outreach"
+shell = true
+rest = ["/api/v1/outreach"]
 
 [plugins.shell]
 adapter = "modules::shell"
 
 [plugins.analytics]
 adapter = "modules::analytics"
+shell = true
+rest = ["/api/v1/analytics", "/_hx", "/v1/batch"]
 
 [plugins.web-analytics]
 adapter = "modules::web"
+shell = true
+rest = ["/api/v1/web", "/api/v1/rum"]
 
 [plugins.product-analytics]
 adapter = "modules::product"
+rest = ["/api/v1/product", "/api/v1/admin/seed-packs"]
 
 [plugins.revenue]
 adapter = "modules::revenue"
+shell = true
+rest = ["/api/v1/revenue"]
 
 [plugins.meta-ads-connector]
 adapter = "modules::meta_ads"

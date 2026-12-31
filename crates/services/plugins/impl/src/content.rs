@@ -544,7 +544,7 @@ impl Plugins {
     ) -> Result<ContentBundle, PluginsError> {
         gate_admin_read(cx)?;
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let result = match rows.iter().find(|r| r.id == id && r.tier == CONTENT) {
             Some(row) if row.state != PluginState::Purged.as_str() => {
                 self.bundle_of(&mut tx, row).await
@@ -583,7 +583,7 @@ impl Plugins {
         version: &str,
     ) -> Result<Option<ContentBundle>, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let result = match rows
             .iter()
             .find(|r| r.id == id && r.tier == CONTENT && r.state != PluginState::Purged.as_str())
@@ -622,7 +622,7 @@ impl Plugins {
         id: &str,
     ) -> Result<Option<ContentBundle>, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let result = match rows
             .iter()
             .find(|r| r.id == id && r.tier == CONTENT && r.state == PluginState::Enabled.as_str())
@@ -643,7 +643,7 @@ impl ContentRegistry for Plugins {
         filter: &ContentFilter,
     ) -> Result<Vec<ContentBundle>, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let mut out = Vec::new();
         for row in rows.iter().filter(|r| {
             r.tier == CONTENT

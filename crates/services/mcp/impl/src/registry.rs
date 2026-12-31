@@ -253,6 +253,8 @@ pub struct ToolRegistry {
     tools: Vec<RegisteredTool>,
     by_wire: HashMap<String, usize>,
     gate: std::sync::OnceLock<ToolGate>,
+    /// Knows the tools of plugins this server does not have.
+    not_installed: std::sync::OnceLock<NotInstalled>,
     /// Admits write calls and holds them (the move's admission barrier, OV4f D2 step 5).
     write_gate: std::sync::OnceLock<WriteGate>,
     /// Where proxied tools of service plugins come from (PL8 D6); added after the registry is
@@ -263,6 +265,11 @@ pub struct ToolRegistry {
 /// Decides per tool doc name (`meetings.list`) whether it is offered and callable (the plugin
 /// runtime gate).
 pub type ToolGate = std::sync::Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// Says for a tool name nothing answers to (as the caller wrote it: `tasks_create` or
+/// `tasks.create`) that it belongs to a plugin this server does not have, and what the caller is
+/// told; `None` for every other name.
+pub type NotInstalled = std::sync::Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 /// What an admitted write call holds until it finishes (dropped at the end of the call).
 pub type WriteHold = Box<dyn std::any::Any + Send + Sync>;
@@ -309,6 +316,18 @@ impl ToolRegistry {
     /// Installs the gate that hides and refuses tools (once; a second call is ignored).
     pub fn set_gate(&self, gate: ToolGate) {
         let _ = self.gate.set(gate);
+    }
+
+    /// Installs what knows the tools of plugins that are not installed (once; a second call is
+    /// ignored). A call of one answers `not_found` with `module_code: "plugin_unavailable"`.
+    pub fn set_not_installed(&self, not_installed: NotInstalled) {
+        let _ = self.not_installed.set(not_installed);
+    }
+
+    /// What a caller of `name`, which no tool answers to, is told when it belongs to a plugin that
+    /// is not installed.
+    pub(crate) fn not_installed(&self, name: &str) -> Option<String> {
+        self.not_installed.get().and_then(|knows| knows(name))
     }
 
     /// Installs the write gate (once; a second call is ignored).
@@ -419,6 +438,7 @@ impl RegistryBuilder {
             tools,
             by_wire,
             gate: std::sync::OnceLock::new(),
+            not_installed: std::sync::OnceLock::new(),
             write_gate: std::sync::OnceLock::new(),
             proxies: std::sync::RwLock::default(),
         })

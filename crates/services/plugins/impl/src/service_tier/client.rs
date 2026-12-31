@@ -319,7 +319,7 @@ impl Plugins {
         &self,
         tx: &mut wrapt_db::Tx,
     ) -> Result<Vec<ApprovedService>, PluginsError> {
-        let rows = repo::all(tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(tx, false).await.map_err(sqlx_err)?;
         let mut out = Vec::new();
         for row in rows
             .iter()
@@ -377,7 +377,7 @@ impl Plugins {
         plugin_id: &str,
     ) -> Result<Option<ApprovedService>, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let rows = repo::all(&mut tx, false).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let found = match rows.iter().find(|r| r.id == plugin_id) {
             Some(row) => self.approved_service_of(&mut tx, row).await?,
             None => None,

@@ -2,49 +2,269 @@
 // Do not edit: change the lock or wiring.toml and regenerate (CI runs `cargo xtask plugin-wiring --check`).
 
 use crate::AppBuilder;
+use crate::absent::Absent;
 use crate::modules::lates::Lates;
+use crate::modules::shell_parts::ShellParts;
 
-/// Registers every plugin in the lock's registration order, with the post hooks where wiring.toml puts them.
+/// The manifests of the plugins in this build.
+pub(crate) const MANIFESTS: &[&str] = &[
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/directory/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/tasks/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/ab/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/notes/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/boards/wrapt-plugin.json"),
+    include_str!("../../../../crates/modules/threads/wrapt-plugin.json"),
+    include_str!("../../../../crates/modules/loops/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/meetings/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/crm/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/campaigns/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/outreach/wrapt-plugin.json"),
+    include_str!("../../../../crates/modules/shell/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/analytics/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/web/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/product/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/modules/revenue/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/services/integrations/google_ads/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/services/integrations/linkedin_ads/wrapt-plugin.json"),
+    #[cfg(feature = "bundled-plugins")]
+    include_str!("../../../../crates/services/integrations/meta_ads/wrapt-plugin.json"),
+];
+
+/// Our own plugins that are not in this build.
+pub(crate) const ABSENT: &[Absent] = &[
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "directory",
+        name: "Directory",
+        module: "directory",
+        rest: &["/api/v1/directory"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "tasks",
+        name: "Tasks",
+        module: "tasks",
+        rest: &["/api/v1/tasks"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "ab-tests",
+        name: "A/B Tests",
+        module: "ab",
+        rest: &["/api/v1/ab", "/flags"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "notes",
+        name: "Notes",
+        module: "notes",
+        rest: &["/api/v1/notes", "/api/v1/collab"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "boards",
+        name: "Boards",
+        module: "boards",
+        rest: &[
+            "/api/v1/boards",
+            "/api/v1/board-folders",
+            "/api/v1/board-templates",
+        ],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "meetings",
+        name: "Meetings",
+        module: "meetings",
+        rest: &["/api/v1/meetings"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "crm",
+        name: "CRM",
+        module: "crm",
+        rest: &[
+            "/api/v1/crm",
+            "/api/v1/companies",
+            "/api/v1/deals",
+            "/api/v1/people",
+        ],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "campaigns",
+        name: "Campaigns",
+        module: "campaigns",
+        rest: &["/api/v1/campaigns"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "mail",
+        name: "Mail",
+        module: "outreach",
+        rest: &["/api/v1/outreach"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "analytics",
+        name: "Analytics",
+        module: "analytics",
+        rest: &["/api/v1/analytics", "/_hx", "/v1/batch"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "web-analytics",
+        name: "Web Analytics",
+        module: "web",
+        rest: &["/api/v1/web", "/api/v1/rum"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "product-analytics",
+        name: "Product Analytics",
+        module: "product",
+        rest: &["/api/v1/product", "/api/v1/admin/seed-packs"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "revenue",
+        name: "Revenue Analytics",
+        module: "revenue",
+        rest: &["/api/v1/revenue"],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "google-ads-connector",
+        name: "Google Ads connector",
+        module: "google_ads",
+        rest: &[],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "linkedin-ads-connector",
+        name: "LinkedIn Ads connector",
+        module: "linkedin_ads",
+        rest: &[],
+    },
+    #[cfg(not(feature = "bundled-plugins"))]
+    Absent {
+        id: "meta-ads-connector",
+        name: "Meta Ads connector",
+        module: "meta_ads",
+        rest: &[],
+    },
+];
+
+/// Registers every plugin of this build in the lock's registration order, with the post hooks where wiring.toml puts them.
 pub(crate) fn register_plugins(app: &mut AppBuilder) {
     let lates = Lates::new();
     // directory
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::directory::register(app, &lates);
     // tasks
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::tasks::register(app, &lates);
     // ab-tests
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::ab::register(app, &lates);
     // notes
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::notes::register(app, &lates);
     // boards
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::boards::register(app, &lates);
     // threads
     crate::modules::threads::register(app, &lates);
     // loops
     crate::modules::loops::register(app, &lates);
     // meetings
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::meetings::register(app, &lates);
     // crm
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::crm::register(app, &lates);
     // campaigns
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::campaigns::register(app, &lates);
     // mail
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::outreach::register(app, &lates);
     // shell
     crate::modules::shell::register(app, &lates);
     // analytics
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::analytics::register(app, &lates);
     // ab-tests: after analytics
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::ab::register_clickhouse(app);
     // web-analytics
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::web::register(app, &lates);
     // product-analytics
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::product::register(app, &lates);
     // revenue
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::revenue::register(app, &lates);
     // google-ads-connector
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::google_ads::register(app, &lates);
     // linkedin-ads-connector
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::linkedin_ads::register(app, &lates);
     // meta-ads-connector
+    #[cfg(feature = "bundled-plugins")]
     crate::modules::meta_ads::register(app, &lates);
+}
+
+/// Collects what the plugins of this build add to the shell, in registration order.
+pub(crate) fn shell_parts(parts: &mut ShellParts, lates: &Lates) {
+    // tasks
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::tasks::shell(parts, lates);
+    // ab-tests
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::ab::shell(parts, lates);
+    // notes
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::notes::shell(parts, lates);
+    // boards
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::boards::shell(parts, lates);
+    // meetings
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::meetings::shell(parts, lates);
+    // crm
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::crm::shell(parts, lates);
+    // campaigns
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::campaigns::shell(parts, lates);
+    // mail
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::outreach::shell(parts, lates);
+    // analytics
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::analytics::shell(parts, lates);
+    // web-analytics
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::web::shell(parts, lates);
+    // revenue
+    #[cfg(feature = "bundled-plugins")]
+    crate::modules::revenue::shell(parts, lates);
 }

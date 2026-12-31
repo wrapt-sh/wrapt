@@ -1,0 +1,86 @@
+//! Our own plugins that are not in this build ([`crate::plugins_gen`], `ABSENT`): the server is
+//! built without the feature `bundled-plugins` and is the core alone.
+//!
+//! Such a plugin is treated like one that is there and not enabled: the plugin gate answers that
+//! its module is off, so Threads, Loops and the shell leave it out, and its REST paths and agent
+//! tools say `plugin_unavailable`. In the build with every plugin the table is empty and nothing
+//! here does anything.
+
+use axum::Router;
+use axum::extract::OriginalUri;
+use axum::response::{IntoResponse, Response};
+use axum::routing::any;
+use wrapt_core::ErrorCode;
+use wrapt_http::ApiError;
+
+use crate::plugin_gate::{UNAVAILABLE, public_flags};
+use crate::plugins_gen::ABSENT;
+
+/// A plugin that is not in this build.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Absent {
+    /// The plugin id.
+    pub(crate) id: &'static str,
+    /// The name people know it by.
+    pub(crate) name: &'static str,
+    /// Its module namespace: the first part of its agent tools' names.
+    pub(crate) module: &'static str,
+    /// The REST paths it owns, each with everything under it and its `:action`s.
+    pub(crate) rest: &'static [&'static str],
+}
+
+impl Absent {
+    /// What a person or an agent that asks for it reads.
+    fn message(&self) -> String {
+        format!("The plugin {} is not installed on this server", self.name)
+    }
+}
+
+/// `(module namespace, plugin id)` of the absent plugins.
+pub(crate) fn owners() -> impl Iterator<Item = (String, String)> {
+    ABSENT
+        .iter()
+        .map(|plugin| (plugin.module.to_owned(), plugin.id.to_owned()))
+}
+
+/// The ids of the absent plugins.
+pub(crate) fn ids() -> impl Iterator<Item = String> {
+    ABSENT.iter().map(|plugin| plugin.id.to_owned())
+}
+
+/// Why the agent tool `name` (`tasks.create`, or its wire form `tasks_create`) cannot be called:
+/// the plugin it belongs to is not in this build. `None` for every other name.
+pub(crate) fn tool(name: &str) -> Option<String> {
+    ABSENT
+        .iter()
+        .find(|plugin| {
+            name.strip_prefix(plugin.module)
+                .is_some_and(|rest| rest.starts_with(['.', '_']))
+        })
+        .map(Absent::message)
+}
+
+/// The routes of the absent plugins' paths: 404 `plugin_unavailable`, with the plugin's name,
+/// instead of the 404 of a path nobody knows. They are not in the OpenAPI document.
+pub(crate) fn router() -> Router {
+    ABSENT.iter().fold(Router::new(), |router, plugin| {
+        plugin.rest.iter().fold(router, |router, path| {
+            let answer = any(move |OriginalUri(uri): OriginalUri| async move {
+                unavailable(plugin, uri.path())
+            });
+            router
+                .route(path, answer.clone())
+                .route(&format!("{path}:{{action}}"), answer.clone())
+                .route(&format!("{path}/{{*rest}}"), answer)
+        })
+    })
+}
+
+fn unavailable(plugin: &Absent, path: &str) -> Response {
+    let mut response = ApiError::from_code(ErrorCode::NotFound)
+        .with_detail(plugin.message())
+        .with_extension("module_code", UNAVAILABLE)
+        .into_response();
+    public_flags(path, &mut response);
+    response
+}

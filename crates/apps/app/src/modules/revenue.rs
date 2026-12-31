@@ -481,6 +481,31 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     build(app, &late.revenue);
 }
 
+/// What Revenue adds to the shell: its proposal kinds (`revenue.mapping` and
+/// `revenue.mrr_override`), its alerts and weekly digest (DT7c J3), the proposal gate its agent
+/// tool files through, and the Inbox with the admins to tell.
+pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::lates::Lates) {
+    let revenue = &late.revenue;
+    parts.proposals(wrapt_revenue::apply_handlers(&revenue.deps));
+    parts.inbox(
+        wrapt_revenue_api::MODULE,
+        wrapt_revenue::inbox_types(),
+        std::iter::empty(),
+    );
+    parts.conditions(wrapt_revenue::condition_checks(revenue.deps.clone()));
+    let (gate, inbox) = (revenue.gate.clone(), revenue.inbox.clone());
+    parts.bind(move |p, shell| {
+        gate.set(shell.proposals());
+        inbox.bind(
+            shell.inbox(),
+            Arc::new(IdentityRevenueAdmins {
+                identity: p.identity.clone(),
+                clock: p.clock.clone(),
+            }),
+        );
+    });
+}
+
 /// Feeds the Revenue registration items to the composition root.
 fn build(app: &mut AppBuilder, shared: &RevenueLate) {
     let late = shared.deps.clone();
