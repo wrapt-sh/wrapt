@@ -169,7 +169,7 @@ fn unread(error: impl fmt::Display) -> Unread {
 /// variant that did not come as far as an object was stopped by a field further up, and that one
 /// is asked about first.
 ///
-/// `known` has the answers that a field is known in the object of this number; they stay true.
+/// `known` has the answers that a field is known in the object of this number.
 fn drop_unknown<T: DeserializeOwned>(
     value: &mut Value,
     known: &mut BTreeSet<(usize, String)>,
@@ -197,6 +197,8 @@ fn drop_unknown<T: DeserializeOwned>(
                 if let Some(object) = self::object(value, &mut { place }) {
                     object.retain(|field, _| field != name);
                 }
+                // The objects after this one may have other numbers now.
+                known.retain(|(at, _)| *at <= place);
                 return true;
             }
             known.insert((place, name.clone()));
