@@ -1,0 +1,36 @@
+[package]
+name = "wrapt-plugin-counters"
+version = "1.0.0"
+description = "The example of a plugin that is a program of its own"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-authz = { path = "../../platform/authz" }
+wrapt-core = { path = "../../platform/core" }
+wrapt-db = { path = "../../platform/db" }
+wrapt-events = { path = "../../platform/events" }
+wrapt-graph = { path = "../../platform/graph" }
+wrapt-http = { path = "../../platform/http" }
+wrapt-jobs = { path = "../../platform/jobs" }
+wrapt-mcp-api = { path = "../../services/mcp/api" }
+wrapt-plugin-runtime = { path = "../runtime" }
+wrapt-privacy-api = { path = "../../services/privacy/api" }
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+garde.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
+uuid.workspace = true
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[lints]
+workspace = true

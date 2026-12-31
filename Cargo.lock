@@ -10376,6 +10376,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrapt-plugin-counters"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "garde",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+ "workspace-hack",
+ "wrapt-authz",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-events",
+ "wrapt-graph",
+ "wrapt-http",
+ "wrapt-jobs",
+ "wrapt-mcp-api",
+ "wrapt-plugin-runtime",
+ "wrapt-privacy-api",
+]
+
+[[package]]
 name = "wrapt-plugin-db"
 version = "0.1.0"
 dependencies = [

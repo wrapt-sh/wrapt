@@ -1,0 +1,26 @@
+{
+  "plugin": {
+    "id": "counters",
+    "name": "Counters",
+    "version": "1.0.0",
+    "kind": "module",
+    "tier": "process",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/counters",
+    "description": "Counts things. The example of a plugin that is a program of its own."
+  },
+  "compat": { "wrapt": ">=0.1, <2", "plugin_api": "1" },
+  "process": {
+    "program": "wrapt-plugin-counters",
+    "protocol": 0,
+    "paths": ["/api/v1/counters"]
+  },
+  "database": { "oldest_program": "1.0.0", "key_prefixes": ["CNT"] },
+  "permissions": {
+    "scopes": ["counters:read", "counters:write"],
+    "events_publish": ["counters.counter.changed"],
+    "events_consume": ["projects.project.created"],
+    "mcp_tools": [{ "name": "counters.list", "access": "read" }],
+    "jobs": ["counters.add", "counters.tidy"]
+  }
+}
