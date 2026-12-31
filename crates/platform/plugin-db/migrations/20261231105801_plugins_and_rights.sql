@@ -176,55 +176,44 @@ $$;
 
 -- ---- the guard of files ----------------------------------------------------------------------
 
--- Two levels of transaction locks, always the module first, then the record. An upload takes both
--- shared, deleting a record takes the record exclusive, a purge takes the module exclusive.
-CREATE FUNCTION wrapt_foundation_v1._guard_key(p_module text, p_record uuid) RETURNS bigint
+-- One transaction lock per module: who saves a file takes it shared, a purge takes it exclusive.
+-- A record needs none: Files locks its row in `graph.entity`, and so does who removes it.
+CREATE FUNCTION wrapt_foundation_v1._guard_key(p_module text) RETURNS bigint
 LANGUAGE sql IMMUTABLE AS $$
-    SELECT hashtextextended('wrapt.guard:' || p_module || COALESCE(':' || p_record::text, ''), 0)
+    SELECT hashtextextended('wrapt.guard:' || p_module, 0)
 $$;
 
--- Holds the module, and the record when one is given, until the transaction ends. Returns whether
--- the module still takes files: false once a purge has set the fence.
-CREATE FUNCTION wrapt_foundation_v1.guard_shared(p_owner text, p_module text, p_record uuid)
-RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+-- Refuses the guard of another module.
+CREATE FUNCTION wrapt_foundation_v1._own_guard(p_owner text, p_module text) RETURNS void
+LANGUAGE plpgsql AS $$
 BEGIN
-    IF NOT wrapt_foundation_v1._may(wrapt_foundation_v1._enter(p_owner), 'module', p_module) THEN
+    IF wrapt_foundation_v1._may(wrapt_foundation_v1._enter(p_owner), 'module', p_module) IS NOT TRUE THEN
         PERFORM wrapt_foundation_v1._refuse('guard another module');
     END IF;
-    PERFORM pg_advisory_xact_lock_shared(wrapt_foundation_v1._guard_key(p_module, NULL));
-    IF p_record IS NOT NULL THEN
-        PERFORM pg_advisory_xact_lock_shared(wrapt_foundation_v1._guard_key(p_module, p_record));
-    END IF;
+END
+$$;
+
+-- Holds off a purge of the module until the transaction ends. Returns whether the module still
+-- takes files: false once a purge has set the fence.
+CREATE FUNCTION wrapt_foundation_v1.guard_shared(p_owner text, p_module text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    PERFORM wrapt_foundation_v1._own_guard(p_owner, p_module);
+    PERFORM pg_advisory_xact_lock_shared(wrapt_foundation_v1._guard_key(p_module));
     -- A statement of its own sees what was committed while this one waited for the lock.
     RETURN NOT EXISTS (SELECT 1 FROM wrapt_foundation_v1.fence f WHERE f.module = p_module);
 END
 $$;
 
--- With a record: nobody uploads to it any more until this transaction ends. Without one: nobody
--- uploads to the module.
-CREATE FUNCTION wrapt_foundation_v1.guard_exclusive(p_owner text, p_module text, p_record uuid)
-RETURNS void
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-BEGIN
-    IF NOT wrapt_foundation_v1._may(wrapt_foundation_v1._enter(p_owner), 'module', p_module) THEN
-        PERFORM wrapt_foundation_v1._refuse('guard another module');
-    END IF;
-    IF p_record IS NULL THEN
-        PERFORM pg_advisory_xact_lock(wrapt_foundation_v1._guard_key(p_module, NULL));
-    ELSE
-        PERFORM pg_advisory_xact_lock_shared(wrapt_foundation_v1._guard_key(p_module, NULL));
-        PERFORM pg_advisory_xact_lock(wrapt_foundation_v1._guard_key(p_module, p_record));
-    END IF;
-END
-$$;
-
--- "No new files", from the commit of this transaction on. It waits for the uploads that run.
+-- "No new files", from the commit of this transaction on. It waits for the files that
+-- are being saved.
 CREATE FUNCTION wrapt_foundation_v1.fence_set(p_owner text, p_module text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-    PERFORM wrapt_foundation_v1.guard_exclusive(p_owner, p_module, NULL);
-    INSERT INTO wrapt_foundation_v1.fence AS f (module, set_at) VALUES (p_module, now())
+    PERFORM wrapt_foundation_v1._own_guard(p_owner, p_module);
+    PERFORM pg_advisory_xact_lock(wrapt_foundation_v1._guard_key(p_module));
+    -- The clock, not the start of the transaction: it may have waited long for the lock.
+    INSERT INTO wrapt_foundation_v1.fence AS f (module, set_at) VALUES (p_module, clock_timestamp())
     ON CONFLICT (module) DO UPDATE SET set_at = EXCLUDED.set_at;
 END
 $$;

@@ -39,7 +39,11 @@ export function InstanceSection() {
   return (
     <SectionFrame
       title="Instance"
-      lead="Where setup stands, what is still to do, and the sample data for looking around."
+      lead={
+        __WRAPT_CORE__
+          ? 'Where setup stands and what is still to do.'
+          : 'Where setup stands, what is still to do, and the sample data for looking around.'
+      }
     >
       <WriteNote />
       {stepUp.prompt}

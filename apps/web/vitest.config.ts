@@ -2,7 +2,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, mergeConfig } from 'vitest/config';
-import viteConfigFor from './vite.config.ts';
+import viteConfigFor, { CORE_ALIASES } from './vite.config.ts';
 
 const viteConfig = viteConfigFor({ mode: 'test', command: 'serve' });
 
@@ -124,7 +124,20 @@ export default mergeConfig(
             environment: 'jsdom',
             include: ['src/**/*.test.{ts,tsx}'],
             // Journey tests run in Chromium (the `browser` project), never in jsdom.
-            exclude: ['src/**/*.browser.test.tsx'],
+            exclude: ['src/**/*.browser.test.tsx', 'src/**/*.core.test.tsx'],
+            setupFiles: ['src/test/setup.ts'],
+          },
+        },
+        {
+          extends: true,
+          // A Wrapt without plugins, as `build:core` builds it, against the mock server of one.
+          define: { __WRAPT_CORE__: 'true' },
+          resolve: { alias: CORE_ALIASES },
+          test: {
+            name: 'core',
+            environment: 'jsdom',
+            include: ['src/**/*.core.test.tsx'],
+            globalSetup: ['scripts/core-global-setup.ts'],
             setupFiles: ['src/test/setup.ts'],
           },
         },

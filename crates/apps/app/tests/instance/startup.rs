@@ -158,7 +158,9 @@ async fn an_unmigrated_database_is_not_migrated_for_every_platform_schema() {
             "shell",
             "tasks",
             "threads",
-            "web"
+            "web",
+            "wrapt_api_v1",
+            "wrapt_foundation_v1"
         ])
     );
     assert!(

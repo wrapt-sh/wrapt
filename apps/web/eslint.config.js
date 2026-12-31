@@ -6,7 +6,9 @@ export default wraptEslint({
   tsconfigRootDir: import.meta.dirname,
   ignores: [
     'dist',
+    'dist-core',
     'dist-visual',
+    'dist-visual-core',
     'coverage',
     'reports',
     // Playwright output (the HTML report bundles minified scripts).

@@ -405,7 +405,7 @@ async fn another_module_can_signal_with_its_actor_and_system_delivery_has_no_run
     let run = start::<Waits>(&env, "await").await;
     queue_worker(&env, "default").run_once().await.unwrap();
     let caller = wrapt_testkit::user_ctx(env.clock.clone());
-    let mut tx = Tx::begin(&env.db, Schema::new("tasks"), &caller)
+    let mut tx = Tx::begin(&env.db, Schema::new("loops"), &caller)
         .await
         .unwrap();
     let now = env.clock.now();

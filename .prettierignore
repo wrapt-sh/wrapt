@@ -1,7 +1,9 @@
 docs/
 **/*.gen.ts
 dist
+dist-core
 dist-visual
+dist-visual-core
 apps/desktop/shell-ui/setup/
 coverage
 reports

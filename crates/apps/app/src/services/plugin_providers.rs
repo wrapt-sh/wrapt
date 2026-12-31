@@ -1,7 +1,7 @@
 //! The providers that only our own plugins read (ADR-0015): Granola and Zoom for Meetings, Stripe
 //! for Revenue, and the ad networks of the opt-in connector plugins for Campaigns. A build without
-//! the plugins has none of them; GitHub, Google and DigitalOcean belong to the core
-//! ([`super::integrations`]).
+//! the plugins has none of them. GitHub and DigitalOcean belong to the core, and so does Google,
+//! which such a build does not offer ([`super::integrations`]).
 
 use std::sync::Arc;
 
@@ -129,9 +129,9 @@ impl PluginProviders {
         }
 
         let ads = [
-            meta_ads.as_ref().map(|c| c.connector()),
-            google_ads.as_ref().map(|c| c.connector()),
-            linkedin_ads.as_ref().map(|c| c.connector()),
+            meta_ads.as_ref().map(MetaAdsConnector::connector),
+            google_ads.as_ref().map(GoogleAdsConnector::connector),
+            linkedin_ads.as_ref().map(LinkedinAdsConnector::connector),
         ]
         .into_iter()
         .flatten()
@@ -150,7 +150,7 @@ impl PluginProviders {
     /// The connectors for the integrations service, in catalog order.
     pub(crate) fn connectors(&self) -> Vec<Arc<dyn Connector>> {
         let mut out: Vec<Arc<dyn Connector>> = Vec::new();
-        out.extend(self.granola.as_ref().map(|c| c.connector()));
+        out.extend(self.granola.as_ref().map(GranolaConnector::connector));
         out.extend(self.ads.iter().cloned());
         out.push(
             self.zoom

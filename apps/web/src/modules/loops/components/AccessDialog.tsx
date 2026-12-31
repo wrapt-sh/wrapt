@@ -11,6 +11,7 @@ import {
 } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { usePluginEnabled } from '@/shell/sdk';
 import {
   allowedToolNames,
   classLabel,
@@ -61,6 +62,7 @@ export default function AccessDialog({
   onClose: () => void;
 }) {
   const access = useQuery(accessQuery(loopKey));
+  const tasksOn = usePluginEnabled('tasks');
   const [changed, setChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const data = access.data;
@@ -152,7 +154,7 @@ export default function AccessDialog({
               <Row label="Results">
                 {policySentence(definition?.output ?? { policy: 'review' })}
               </Row>
-              <Row label="Tasks">{TASKS[data.task_mode]}</Row>
+              {tasksOn ? <Row label="Tasks">{TASKS[data.task_mode]}</Row> : null}
               <Row label="Runs on">
                 {classLabel(data.class)}: {runsOn(data.class)}
               </Row>

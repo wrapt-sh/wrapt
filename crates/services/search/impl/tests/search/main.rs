@@ -16,6 +16,7 @@ mod privacy;
 mod project_id;
 mod project_search;
 mod purge_module;
+mod queue;
 mod relevance;
 mod schema;
 mod search_cost;

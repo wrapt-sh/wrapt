@@ -1,7 +1,7 @@
 import { Button, Icon } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
 import { GitBranch, X } from 'lucide-react';
-import { EntityChip, PersonName } from '@/shell/sdk';
+import { EntityChip, PersonName, usePluginEnabled } from '@/shell/sdk';
 import { optionsQuery, threadQuery } from '../api';
 import { clockTime, sizeLabel } from '../format';
 import { useInfoPanel } from '../hooks/use-info-panel';
@@ -23,7 +23,9 @@ function startedText(iso: string): string {
 }
 
 function TaskSection({ thread }: { thread: Thread }) {
+  const tasksOn = usePluginEnabled('tasks');
   const task = thread.task ?? null;
+  if (!tasksOn && !task) return null;
   return (
     <Section title="Task">
       {task ? (

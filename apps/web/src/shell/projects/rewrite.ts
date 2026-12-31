@@ -1,3 +1,4 @@
+import { FIRST_PARTY_PLUGINS } from '../plugins/first-party.gen';
 import { getProjectsState, type ProjectsState } from './store';
 
 /**
@@ -33,9 +34,14 @@ export function firstSegment(pathname: string): string {
   return pathname.split('/')[1] ?? '';
 }
 
-/** The module base paths of a registry as segment names (`/tasks` gives `tasks`). */
+/**
+ * The module base paths of a registry as segment names (`/tasks` gives `tasks`), and those of the
+ * plugins that are not installed: no project can have such a slug, and an old link to one is to
+ * say that the plugin is missing, not that a project is.
+ */
 export function moduleSegmentsOf(basePaths: readonly string[]): ReadonlySet<string> {
-  return new Set(basePaths.map(firstSegment).filter((s) => s !== ''));
+  const plugins = FIRST_PARTY_PLUGINS.map((plugin) => plugin.path ?? '');
+  return new Set([...basePaths, ...plugins].map(firstSegment).filter((s) => s !== ''));
 }
 
 /** Whether `segment` names a project: a slug that is neither reserved nor a module's base path. */

@@ -9,7 +9,12 @@ import type { ApproveBody, Proposal } from './api';
 import { DecisionDialog, DecisionValidation, NoteField } from './DecisionDialog';
 import { valueText } from './DiffView';
 import { isOutreach } from './model';
-import { OutreachEditFields, outreachEdits, outreachInitial } from './OutreachEdit';
+import {
+  OutreachEditFields,
+  outreachEdits,
+  outreachInitial,
+  type OutreachDraft,
+} from './OutreachEdit';
 
 export const editableTypes = new Set(['text', 'enum', 'number', 'date']);
 /** The fields an email proposal's edit may change (ADR-0110: `to`, `cc`, `subject`, `text`). */
@@ -58,6 +63,8 @@ function OutreachSubmit({
   );
 }
 
+const NO_EMAIL: OutreachDraft = { to: '', cc: '', subject: '', text: '' };
+
 function inputValue(value: unknown) {
   return value == null ? '' : valueText(value);
 }
@@ -97,7 +104,7 @@ export function EditApproveDialog({
   );
   const [markdown, setMarkdown] = useState(diff?.class === 'long_text' ? diff.after_md : '');
   const [preview, setPreview] = useState(markdown);
-  const outreach = isOutreach(opened);
+  const outreach = !__WRAPT_CORE__ && isOutreach(opened);
   // An edit kept before the Google redirect, made on this version of the proposal, comes back.
   const [kept] = useState(() => {
     const edit = outreach ? peekReviewEdit(opened.key) : undefined;
@@ -106,7 +113,9 @@ export function EditApproveDialog({
   useEffect(() => {
     if (outreach) clearReviewEdit(opened.key);
   }, [outreach, opened.key]);
-  const [mail, setMail] = useState(() => kept?.mail ?? outreachInitial(diff));
+  const [mail, setMail] = useState<OutreachDraft>(
+    () => kept?.mail ?? (outreach ? outreachInitial(diff) : NO_EMAIL),
+  );
   const [note, setNote] = useState(kept?.note ?? '');
   useEffect(() => {
     const timer = setTimeout(() => {

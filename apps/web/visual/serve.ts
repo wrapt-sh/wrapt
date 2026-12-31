@@ -71,8 +71,11 @@ export function createVisualServer(directory = resolve(import.meta.dirname, '../
 }
 
 if (import.meta.main) {
-  const port = Number(process.env.WRAPT_VISUAL_PORT ?? '4710');
-  createVisualServer().listen(port, '127.0.0.1', () => {
+  // `serve.ts core`: the build without plugins, one port up.
+  const core = process.argv[2] === 'core';
+  const port = Number(process.env.WRAPT_VISUAL_PORT ?? '4710') + (core ? 1 : 0);
+  const directory = resolve(import.meta.dirname, core ? '../dist-visual-core' : '../dist-visual');
+  createVisualServer(directory).listen(port, '127.0.0.1', () => {
     console.log(`Visual mock build: http://127.0.0.1:${String(port)}`);
   });
 }

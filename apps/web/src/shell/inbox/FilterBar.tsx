@@ -11,7 +11,9 @@ import { useId, useState } from 'react';
 import { useShortcutScope } from '@/shell/keyboard/hooks';
 import { SavedViewMenu } from '@/shell/views/SavedViewMenu';
 import type { SavedView } from '@/shell/views/api';
+import { moduleIsHere } from '@/shell/plugins/missing';
 import { INBOX_MODULES } from '@/shell/routes/search-params';
+import { useShellServices } from '@/shell/services';
 import type { InboxFilters } from './filters';
 import { filtersToQuery } from './filters';
 import { classLabels, severityLabels } from './labels';
@@ -84,6 +86,7 @@ export function FilterBar({
   count: number;
 }) {
   const checkboxId = useId();
+  const { registry } = useShellServices();
   return (
     <div
       role="region"
@@ -122,7 +125,10 @@ export function FilterBar({
         label="Module"
         searchLabel="Filter modules"
         options={Object.fromEntries(
-          INBOX_MODULES.map((id) => [id, id.charAt(0).toUpperCase() + id.slice(1)]),
+          INBOX_MODULES.filter((id) => moduleIsHere(id, registry)).map((id) => [
+            id,
+            id.charAt(0).toUpperCase() + id.slice(1),
+          ]),
         )}
         values={filters.modules}
         onChange={(modules) => {

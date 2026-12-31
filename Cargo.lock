@@ -9519,6 +9519,7 @@ dependencies = [
  "wrapt-fixture-widgets",
  "wrapt-identity",
  "wrapt-jobs",
+ "wrapt-plugin-db",
  "wrapt-testkit",
 ]
 
@@ -10924,6 +10925,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures-core",
+ "futures-util",
  "http-body-util",
  "rstest",
  "schemars 1.2.3",

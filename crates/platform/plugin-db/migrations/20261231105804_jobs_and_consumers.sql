@@ -1,4 +1,4 @@
--- Consumers of events, jobs, leader locks and workflows for plugins.
+-- Consumers of events, the search queue, jobs, leader locks and workflows for plugins.
 --
 -- The program of a plugin runs its own consumers and workers. These functions give it the events
 -- it may read and the jobs of its own kinds, and nothing else of `events.*` and `jobs.*`. The
@@ -25,6 +25,14 @@ CREATE FUNCTION wrapt_foundation_v1._may_read(p_owner text, p_type text) RETURNS
 LANGUAGE sql STABLE AS $$
     SELECT wrapt_foundation_v1._may(p_owner, 'module', split_part(p_type, '.', 1))
         OR wrapt_foundation_v1._may(p_owner, 'event', p_type)
+$$;
+
+-- Whether an event it may read is meant for it: people mentioned belong to the owner of the record.
+CREATE FUNCTION wrapt_foundation_v1._may_see(p_owner text, p_type text, p_subject uuid)
+RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT p_type <> 'graph.user.mentioned'
+        OR wrapt_foundation_v1._describes(p_owner, p_type, p_subject)
 $$;
 
 -- Makes the cursor of a consumer when it has none: from now on, or from the first event.
@@ -72,6 +80,7 @@ BEGIN
                 WHERE o.feed_seq > c.pos
                     AND (p_types IS NULL OR o.type = ANY (p_types))
                     AND (p_modules IS NULL OR split_part(o.type, '.', 1) = ANY (p_modules))
+                    AND wrapt_foundation_v1._may_see(v_owner, o.type, o.subject_id)
                 ORDER BY o.feed_seq LIMIT p_limit) q
         )
         SELECT c.pos, c.st, c.why, h.top, m.list,
@@ -101,7 +110,8 @@ BEGIN
             o.traceparent, o.correlation_id, o.feed_seq
         FROM events.outbox o
         WHERE o.feed_seq = ANY (p_seqs)
-            AND (wrapt_foundation_v1._trusted(v_owner) OR wrapt_foundation_v1._may_read(v_owner, o.type))
+            AND (wrapt_foundation_v1._trusted(v_owner) OR (wrapt_foundation_v1._may_read(v_owner, o.type)
+                AND wrapt_foundation_v1._may_see(v_owner, o.type, o.subject_id)))
         ORDER BY o.feed_seq;
 END
 $$;
@@ -227,6 +237,37 @@ BEGIN
         attempts = CASE WHEN p_error IS NULL THEN d.attempts ELSE p_attempts END
     WHERE d.id = p_id;
     RETURN true;
+END
+$$;
+
+-- ---- search ----------------------------------------------------------------------------------
+
+-- Has the search index read these records again, after this transaction commits. A record that
+-- waits already waits once. `p_module` is the module that has the documents. With `p_event`,
+-- Wrapt also asks the module which other records an event of this type touched, and indexes those.
+-- The server names records of others with `p_itself` false: then only what they touched is indexed.
+CREATE FUNCTION wrapt_foundation_v1.search_queue(
+    p_owner text, p_module text, p_records uuid[], p_event text DEFAULT NULL,
+    p_itself boolean DEFAULT true
+) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    v_owner text := wrapt_foundation_v1._enter(p_owner);
+BEGIN
+    IF NOT wrapt_foundation_v1._trusted(v_owner) AND (
+        wrapt_foundation_v1._may(v_owner, 'module', p_module) IS NOT TRUE
+        OR EXISTS (SELECT 1 FROM unnest(p_records) r WHERE NOT EXISTS (
+            SELECT 1 FROM graph.entity e WHERE e.id = r
+                AND wrapt_foundation_v1._owns(v_owner, e.prefix, e.module)))) THEN
+        PERFORM wrapt_foundation_v1._refuse('have records of another module indexed');
+    END IF;
+    INSERT INTO search.queue AS q (module, entity_id, itself, events, turn, queued_at, due_at)
+    SELECT p_module, r.id, p_itself, array_remove(ARRAY[p_event], NULL), gen_random_uuid(),
+        clock_timestamp(), clock_timestamp()
+    FROM (SELECT DISTINCT x AS id FROM unnest(p_records) x WHERE x IS NOT NULL ORDER BY 1) r
+    ON CONFLICT (module, entity_id) DO UPDATE SET itself = q.itself OR EXCLUDED.itself,
+        events = CASE WHEN q.events @> EXCLUDED.events THEN q.events ELSE q.events || EXCLUDED.events END,
+        turn = EXCLUDED.turn, due_at = EXCLUDED.due_at, attempts = 0, last_error = NULL;
 END
 $$;
 

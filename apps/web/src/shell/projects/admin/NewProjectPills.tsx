@@ -6,6 +6,7 @@ import { PeoplePicker } from '@/shell/people/PeoplePicker';
 import { PersonName } from '@/shell/people/PersonName';
 import { useShellServices } from '@/shell/services';
 import type { RepoCandidate } from '@/shell/setup/panel-api';
+import { examplePath } from './labels';
 import type { ModuleChoice } from './module-choices';
 import { newProjectRepoQuery } from './queries';
 import { RepoSearch } from './RepoSearch';
@@ -80,6 +81,7 @@ function AddressPill({
   onAddress: (next: string) => void;
   formId: string;
 }) {
+  const { registry } = useShellServices();
   const id = useId();
   return (
     <PillMenu
@@ -104,7 +106,7 @@ function AddressPill({
           }}
         />
       </div>
-      <p className={MENU_NOTE}>Part of every link: /{address || 'halcyon'}/crm</p>
+      <p className={MENU_NOTE}>Part of every link: {examplePath(address || 'halcyon', registry)}</p>
     </PillMenu>
   );
 }

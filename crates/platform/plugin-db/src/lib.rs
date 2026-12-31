@@ -1,4 +1,4 @@
-//! The database interface through which a plugin reaches Wrapt's shared tables (ADR-0136).
+//! The database interface through which a plugin reaches Wrapt's shared tables.
 //!
 //! A plugin that runs as a program of its own has a login of its own and no right on `graph`,
 //! `events`, `audit` and `jobs`. It calls the functions of `wrapt_api_v1`, which find the plugin

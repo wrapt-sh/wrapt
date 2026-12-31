@@ -87,6 +87,7 @@ const STATIC_CHECKS = [
   'pnpm --filter web routes:check',
   'pnpm --filter @wrapt/api-client openapi:check',
   'pnpm typecheck',
+  'pnpm --filter web typecheck:core',
 ];
 
 describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
@@ -282,10 +283,12 @@ describe('.github/workflows/web.yml and the web jobs of ci.yml', () => {
     it('builds, then checks the tree, then CSP, then budgets', () => {
       const build = at(steps, 'pnpm build');
       expect(steps[build]?.env?.HARNESS_RELEASE).toBe('${{ github.sha }}');
+      const core = at(steps, 'pnpm --filter web build:core');
       const tree = treeCheck(steps);
       const csp = at(steps, 'pnpm --filter web csp:check --dist');
       const budgets = at(steps, 'pnpm --filter web budgets');
-      expect(build).toBeLessThan(tree);
+      expect(build).toBeLessThan(core);
+      expect(core).toBeLessThan(tree);
       expect(tree).toBeLessThan(csp);
       expect(csp).toBeLessThan(budgets);
       expect(uploadIndex(steps)).toBeGreaterThan(budgets);

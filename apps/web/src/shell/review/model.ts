@@ -25,9 +25,17 @@ export const OUTCOME_UNKNOWN = 'outcome_unknown';
 export function canRetry(p: Proposal, viewer: ReviewViewer): boolean {
   return p.state === 'failed' && p.error?.code !== OUTCOME_UNKNOWN && decider(p, viewer);
 }
-/** The email proposal of the mail lane: its outbound preview is the review card of ADR-0110. */
+/**
+ * The email proposal of the mail lane: its outbound preview is the review card of ADR-0110. The core
+ * has no mail, so it shows such a proposal as any other outbound action.
+ */
 export function isOutreach(p: Proposal): boolean {
-  return p.kind === 'outreach.send' && p.diff?.class === 'outbound_action' && !p.redacted;
+  return (
+    !__WRAPT_CORE__ &&
+    p.kind === 'outreach.send' &&
+    p.diff?.class === 'outbound_action' &&
+    !p.redacted
+  );
 }
 export function canRevert(p: Proposal, viewer: ReviewViewer, now = Date.now()): boolean {
   return (

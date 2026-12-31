@@ -81,6 +81,8 @@ fn assert_platform_registrations(t: &TestApp) {
             "jobs",
             "settings",
             "api",
+            "wrapt_foundation_v1",
+            "wrapt_api_v1",
             "files",
             "mail",
             "search",
@@ -830,7 +832,7 @@ fn assert_platform_registrations(t: &TestApp) {
         assert_eq!(schedule.misfire, wrapt_jobs::Misfire::RunOnce);
     }
     #[cfg(feature = "bundled-plugins")]
-    the_jobs_of_the_plugins_run_as_planned(&t);
+    the_jobs_of_the_plugins_run_as_planned(t);
     // The Threads pool and queue jobs run every minute (the probe every five), skipping a missed
     // fire: each run reads the current state, so catching up adds nothing.
     for (name, cron) in [
@@ -1126,6 +1128,8 @@ async fn fixture_modules_register_through_adapters() {
             "jobs",
             "settings",
             "api",
+            "wrapt_foundation_v1",
+            "wrapt_api_v1",
             "files",
             "mail",
             "search",

@@ -260,11 +260,15 @@ describe('the dialog model (D11)', () => {
 
 describe('writeTools with Tasks off (PL7)', () => {
   it('offers Notes and Tasks while Tasks is enabled', () => {
-    expect(writeTools(true).map((t) => t.id)).toEqual(['notes.create', 'tasks.create']);
+    expect(writeTools({ notes: true, tasks: true }).map((t) => t.id)).toEqual([
+      'notes.create',
+      'tasks.create',
+    ]);
   });
 
   it('does not offer the tasks.create write while Tasks is not enabled', () => {
-    expect(writeTools(false).map((t) => t.id)).toEqual(['notes.create']);
+    expect(writeTools({ notes: true, tasks: false }).map((t) => t.id)).toEqual(['notes.create']);
+    expect(writeTools({ notes: false, tasks: false })).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
-//! The `search.indexer` consumer (plan D8): re-indexes an entity on each event its provider
-//! declares and on `graph.entity.acl_changed`.
+//! The `search.indexer` consumer (plan D8): puts an entity into the queue on each event its
+//! provider declares and on `graph.entity.acl_changed`, and indexes it at once when its documents
+//! are in this process.
 
 use std::sync::Arc;
 
@@ -7,23 +8,22 @@ use futures_core::future::BoxFuture;
 use wrapt_events::{ConsumerSpec, Event, EventFilter, EventHandler, HandlerCtx, HandlerError};
 use wrapt_graph::events::ENTITY_ACL_CHANGED;
 
-use uuid::Uuid;
-use wrapt_core::refs::Ref;
-use wrapt_search_api::{ProviderError, SearchProvider};
+use sqlx::query;
+use wrapt_db::Tx;
+use wrapt_search_api::SearchProvider;
 
-use crate::indexer::{IndexError, Indexer};
+use crate::SCHEMA;
 use crate::providers::{Providers, union};
-
-/// Entities indexed in one transaction (as in backfill).
-const CHUNK: usize = 25;
+use crate::queue::{self, Queue};
 
 /// The consumer's name.
 pub const CONSUMER_NAME: &str = "search.indexer";
 
 /// The consumer that keeps the index current.
 ///
-/// It does not call `dedupe` (module author guide, dedupe rule): indexing always reads the
-/// entity's current state and keeps an unchanged set as it is, so a redelivery is harmless, and
+/// It does not call `dedupe` (module author guide, dedupe rule): an entity waits in the queue once,
+/// indexing always reads its current state and keeps an unchanged set as it is, so a redelivery is
+/// harmless, and
 /// skipping the dedupe write keeps the lag low (ADR-0011: lexical lag p95 under 5 s).
 #[must_use]
 pub fn indexer_consumer(providers: Providers) -> ConsumerSpec {
@@ -45,38 +45,43 @@ struct IndexerHandler {
 }
 
 impl IndexerHandler {
-    /// Indexes `ids` with `provider` in bounded chunks: a chunk holds its row locks and
-    /// documents in memory.
-    async fn index(
+    /// Puts the event's subject into the queue of its provider, and of every other provider that
+    /// declares the event a trigger: it may own entities the event changes without naming them (a
+    /// deal's stage is a facet of its company's document, and the company belongs to the
+    /// Directory's provider). Returns those whose documents are here.
+    async fn queue(
         &self,
         cx: &HandlerCtx,
-        indexer: &Indexer,
+        event: &Event,
         provider: &Arc<dyn SearchProvider>,
-        subject: &Ref,
-        ids: &[Uuid],
-    ) -> Result<(), HandlerError> {
-        for chunk in ids.chunks(CHUNK) {
-            let results = indexer
-                .index_entities(cx.ctx(), provider.as_ref(), chunk)
-                .await
-                .map_err(handler_error)?;
-            for (_, result) in results {
-                match result {
-                    Ok(outcome) => {
-                        tracing::debug!(%subject, ?outcome, "search index updated");
-                    }
-                    Err(error) => return Err(handler_error(error)),
-                }
+    ) -> Result<Vec<Arc<dyn SearchProvider>>, wrapt_db::DbError> {
+        let others = self
+            .providers
+            .triggered_by(&event.event_type)
+            .into_iter()
+            .filter(|other| !Arc::ptr_eq(other, provider))
+            .map(|other| (other, false));
+        let mut here = Vec::new();
+        let mut elsewhere = false;
+        let mut tx = Tx::begin(cx.db(), SCHEMA, cx.ctx()).await?;
+        for (provider, itself) in std::iter::once((provider, true)).chain(others) {
+            let ids = [event.subject.id];
+            queue::put(&mut tx, provider.module(), &ids, &event.event_type, itself).await?;
+            if provider.remote() {
+                elsewhere = true;
+            } else {
+                here.push(provider.clone());
             }
         }
-        Ok(())
-    }
-}
-
-fn provider_error(e: ProviderError) -> HandlerError {
-    match e {
-        ProviderError::Retryable(m) => HandlerError::Retryable(m),
-        ProviderError::Permanent(m) => HandlerError::Permanent(m),
+        if elsewhere {
+            query("SELECT pg_notify($1, $2)")
+                .bind(wrapt_jobs::WAKE_CHANNEL)
+                .bind(queue::QUEUE_WAKE)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(here)
     }
 }
 
@@ -97,38 +102,20 @@ impl EventHandler for IndexerHandler {
                 // An entity no provider indexes, such as an ACL change of a task.
                 return Ok(());
             };
-            let indexer = self.providers.indexer(cx.db());
-            let also = provider
-                .also_affected(cx.ctx(), &event.event_type, event.subject.id)
+            let here = self
+                .queue(cx, event, provider)
                 .await
-                .map_err(provider_error)?;
-            // The subject first (it is read first), then what the event also changed, in
-            // bounded chunks: a chunk holds its row locks and documents in memory.
-            let ids: Vec<_> = std::iter::once(event.subject.id).chain(also).collect();
-            self.index(cx, &indexer, provider, &event.subject.reference, &ids)
-                .await?;
-            // Another provider that declares the event a trigger may own entities the event
-            // changes without naming them (a deal's stage is a facet of its company's document,
-            // and the company belongs to the Directory's provider).
-            for other in self.providers.triggered_by(&event.event_type) {
-                if Arc::ptr_eq(other, provider) {
-                    continue;
-                }
-                let ids = other
-                    .also_affected(cx.ctx(), &event.event_type, event.subject.id)
+                .map_err(|e| HandlerError::retryable(e.to_string()))?;
+            // What is in this process is indexed at once. A record that fails waits in the queue,
+            // where `QueueRunner` tries it again; the events behind it go on.
+            let queue = Queue::new(self.providers.clone(), cx.db().clone(), cx.ctx().clone());
+            for provider in here {
+                queue
+                    .work_off(provider.as_ref(), || Some(Box::new(())))
                     .await
-                    .map_err(provider_error)?;
-                self.index(cx, &indexer, other, &event.subject.reference, &ids)
-                    .await?;
+                    .map_err(|e| HandlerError::retryable(e.to_string()))?;
             }
             Ok(())
         })
-    }
-}
-
-fn handler_error(error: IndexError) -> HandlerError {
-    match error {
-        IndexError::Retryable(m) => HandlerError::Retryable(m),
-        IndexError::Permanent(m) => HandlerError::Permanent(m),
     }
 }

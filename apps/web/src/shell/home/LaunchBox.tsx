@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { AnswerCard } from '@/shell/ask/AnswerCard';
 import { ASK_MODE_ID, askPlaceholder } from '@/shell/ask/mode';
+import { anyOf, useThings } from '@/shell/plugins/things';
 import { useAskSession } from '@/shell/ask/session';
 import { iconFor } from '@/shell/frame/icons';
 import { ErrorState } from '@/shell/states/States';
@@ -201,6 +202,7 @@ function ContextPicker({
   onPick: (hit: RefPick) => void;
 }) {
   const { search, registry } = useShellServices();
+  const things = useThings();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<{ query: string; items: SearchItem[] }>();
@@ -249,7 +251,7 @@ function ContextPicker({
             // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
             aria-label="Search for context"
-            placeholder="Search tasks, deals, notes, meetings"
+            placeholder={`Search ${things.map((thing) => thing.many).join(', ')}`}
             autoComplete="off"
             value={query}
             onChange={(event) => {
@@ -260,9 +262,7 @@ function ContextPicker({
         </label>
         <div className="flex max-h-72 flex-col gap-px overflow-y-auto">
           {needle === '' ? (
-            <p className="px-2.25 py-1.5 text-sm text-fg-3">
-              Type to find a task, deal, note or meeting.
-            </p>
+            <p className="px-2.25 py-1.5 text-sm text-fg-3">Type to find {anyOf(things)}.</p>
           ) : found === undefined ? null : found.length === 0 ? (
             <p className="px-2.25 py-1.5 text-sm text-fg-3">Nothing matches</p>
           ) : (
@@ -338,12 +338,17 @@ export function LaunchBox({
   const { text, setText, pills, setPills, chooseMode, focusRequest } = draft;
   const mode = modes.find((m) => m.spec.id === draft.mode) ?? modes[0];
   const asking = mode?.spec.id === ASK_MODE_ID;
+  const things = anyOf(useThings());
+  const ofMode = mode?.spec.placeholder;
   const placeholder = asking
     ? askPlaceholder({
         followUp: ask?.followUp === true,
         others: modes.some((m) => m.spec.id !== ASK_MODE_ID),
+        things,
       })
-    : mode?.spec.placeholder;
+    : typeof ofMode === 'function'
+      ? ofMode(things)
+      : ofMode;
   const [caret, setCaret] = useState(0);
   /** Dictated words are not a `[[` query until the person types again (ADR-0127). */
   const [dictated, setDictated] = useState(false);
