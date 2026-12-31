@@ -22,4 +22,6 @@ export default defineConfig({
     target: ['safari16', 'chrome110'],
   },
   plugins: [react(), tailwindcss()],
+  // `WRAPT_WEB_CORE=1`: the screens of a Wrapt without plugins, as in vite.config.ts.
+  define: { __WRAPT_CORE__: JSON.stringify(process.env.WRAPT_WEB_CORE === '1') },
 });
