@@ -11,7 +11,8 @@ use wrapt_core::time::Timestamp;
 use crate::IdentityError;
 
 /// A user's status (ADR-0009).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UserStatus {
     /// May sign in.
     Active,

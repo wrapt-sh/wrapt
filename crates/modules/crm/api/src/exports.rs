@@ -171,6 +171,7 @@ pub fn employee_range(org_size: Option<i64>) -> Option<&'static str> {
 
 /// The CRM's exports for the Analytics sync (D14). `since` returns the rows whose change time
 /// is at or after it; without it every row is returned.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CrmExports: Send + Sync {
     /// Company domains, keyed `(change time, domain)`.

@@ -68,7 +68,7 @@ pub struct ProposalView {
 }
 
 /// One apply attempt; retries carry a larger generation of the same ledger operation.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct ApplyCall<'a> {
     /// Internal proposal view.
     pub view: &'a ProposalView,
@@ -78,8 +78,31 @@ pub struct ApplyCall<'a> {
     pub attempt: Attempt,
 }
 
+/// An [`ApplyCall`] as a handler in another program gets it.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SentApplyCall {
+    /// See [`ApplyCall::view`].
+    pub view: ProposalView,
+    /// See [`ApplyCall::edits`].
+    pub edits: Option<Value>,
+    /// See [`ApplyCall::attempt`].
+    pub attempt: Attempt,
+}
+
+impl SentApplyCall {
+    /// What to give the handler.
+    #[must_use]
+    pub const fn call(&self) -> ApplyCall<'_> {
+        ApplyCall {
+            view: &self.view,
+            edits: self.edits.as_ref(),
+            attempt: self.attempt,
+        }
+    }
+}
+
 /// One undo attempt.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct RevertCall<'a> {
     /// Internal proposal view.
     pub view: &'a ProposalView,
@@ -87,6 +110,29 @@ pub struct RevertCall<'a> {
     pub applied: &'a Applied,
     /// Generation to check against the module's fence.
     pub attempt: Attempt,
+}
+
+/// A [`RevertCall`] as a handler in another program gets it.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SentRevertCall {
+    /// See [`RevertCall::view`].
+    pub view: ProposalView,
+    /// See [`RevertCall::applied`].
+    pub applied: Applied,
+    /// See [`RevertCall::attempt`].
+    pub attempt: Attempt,
+}
+
+impl SentRevertCall {
+    /// What to give the handler.
+    #[must_use]
+    pub const fn call(&self) -> RevertCall<'_> {
+        RevertCall {
+            view: &self.view,
+            applied: &self.applied,
+            attempt: self.attempt,
+        }
+    }
 }
 
 /// A handler's authoritative lower bound on how a proposal may be applied, whatever the
@@ -159,7 +205,8 @@ pub enum Settled {
 }
 
 /// A module handler failure. Certain errors promise the call committed nothing and never will.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ApplyError {
     /// Refused before COMMIT (including field authorization or bad edits).
     #[error("{code}: {message}")]
@@ -219,7 +266,7 @@ impl ApplyError {
 }
 
 /// Settlement failed; the shell must leave the intent for another reconciliation.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
 #[error("settlement unavailable: {0}")]
 pub struct SettleError(pub String);
 
@@ -240,6 +287,7 @@ pub struct SettleError(pub String);
 ///    at `applied.version` (`Conflict` otherwise). Outbound reversals are `Unsupported`.
 /// 5. Settle does not authorize: it only reads and fences.
 /// 6. Messages, current values and diff rows contain only values `cx` may read.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ApplyHandler: Send + Sync {
     /// Registered `<module>.<name>` with a known module other than `review`.
@@ -280,9 +328,17 @@ pub trait ApplyHandler: Send + Sync {
         edits: Option<&Value>,
     ) -> Result<Validated, ApplyError>;
     /// Apply once, serializing on the module ledger before changing anything.
-    async fn apply(&self, cx: &Ctx, call: &ApplyCall<'_>) -> Result<Applied, ApplyError>;
+    async fn apply(
+        &self,
+        cx: &Ctx,
+        #[sent_as(SentApplyCall)] call: &ApplyCall<'_>,
+    ) -> Result<Applied, ApplyError>;
     /// Revert once with field-level authorization and a version check.
-    async fn revert(&self, cx: &Ctx, call: &RevertCall<'_>) -> Result<Reverted, ApplyError>;
+    async fn revert(
+        &self,
+        cx: &Ctx,
+        #[sent_as(SentRevertCall)] call: &RevertCall<'_>,
+    ) -> Result<Reverted, ApplyError>;
     /// Return the recorded result or durably fence every attempt through `through`.
     async fn settle(
         &self,
@@ -514,7 +570,8 @@ pub struct Submitted {
 }
 
 /// The gate's result after storing the intent and, when allowed, attempting it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum GateOutcome {
     /// Policy application committed.
     Applied {
@@ -663,6 +720,7 @@ pub struct Proposal {
 }
 
 /// The service modules call before opening their own gated write transaction.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ProposalService: Send + Sync {
     /// Validate, authorize and store an explicit proposal; identical submissions replay.
@@ -671,4 +729,24 @@ pub trait ProposalService: Send + Sync {
     async fn gate(&self, cx: &Ctx, draft: ProposalDraft) -> Result<GateOutcome, ShellError>;
     /// Read with the current target ACL and per-reader projection; missing kinds have no diff.
     async fn get(&self, cx: &Ctx, key: &HumanKey) -> Result<Proposal, ShellError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::de::DeserializeOwned;
+    use wrapt_core::samples::samples;
+
+    use super::*;
+
+    /// A caller sends the borrowed call, and the other program reads the owned one.
+    #[test]
+    fn a_call_and_its_sent_form_have_the_same_json() {
+        fn same<T: Serialize + DeserializeOwned>(borrowed: impl Fn(&T) -> Value) {
+            for sent in samples::<T>().unwrap() {
+                assert_eq!(borrowed(&sent), serde_json::to_value(&sent).unwrap());
+            }
+        }
+        same::<SentApplyCall>(|sent| serde_json::to_value(sent.call()).unwrap());
+        same::<SentRevertCall>(|sent| serde_json::to_value(sent.call()).unwrap());
+    }
 }

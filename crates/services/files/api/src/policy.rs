@@ -3,6 +3,7 @@
 //! base check. A module that registers no policy accepts no files.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_authz::Visibility;
 use wrapt_core::Ctx;
@@ -13,7 +14,8 @@ use crate::dto::Purpose;
 use crate::error::PolicyDenial;
 
 /// What the caller wants to do with a file of an owner.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AttachmentAction {
     /// Read metadata, list or download.
     Read,
@@ -24,7 +26,7 @@ pub enum AttachmentAction {
 }
 
 /// The facts of an upload a policy judges.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UploadFacts {
     /// Why the file is uploaded.
     pub purpose: Purpose,
@@ -39,7 +41,7 @@ pub struct UploadFacts {
 }
 
 /// The owner entity as the base check loaded it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Owner {
     /// The entity id (`graph.entity.id`).
     pub id: Uuid,
@@ -56,6 +58,7 @@ pub struct Owner {
 }
 
 /// Implemented by the module that owns the entities files attach to.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait AttachmentPolicy: Send + Sync {
     /// Runs after the base check passed; may only narrow it. `NotFound`, `Forbidden` and

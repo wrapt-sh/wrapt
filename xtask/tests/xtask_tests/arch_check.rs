@@ -1087,3 +1087,82 @@ fn delegation_issue_is_allowed_only_in_the_composition_root_and_wrapt_db() {
         v[0]
     );
 }
+
+#[test]
+fn a_module_that_opens_a_transaction_with_another_role_is_refused() {
+    let f = Fixture::new();
+    f.write(
+        "crates/modules/tasks/impl/src/read.rs",
+        "pub async fn read() { let tx = Tx::begin(db, SCHEMA, cx).await; }\n",
+    );
+    assert_eq!(f.arch().violations, Vec::<String>::new());
+
+    let foreign =
+        "pub async fn read() { let tx = Tx::begin(db, wrapt_graph::SCHEMA, cx).await; }\n";
+    f.write("crates/modules/tasks/impl/src/read.rs", foreign);
+    // Tests look into other schemas, and the platform opens its own.
+    f.write("crates/modules/tasks/impl/tests/read.rs", foreign);
+    f.write("crates/apps/app/src/read.rs", foreign);
+    let v = f.arch().violations;
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert!(
+        v[0].starts_with("error: crates/modules/tasks/impl/src/read.rs: wrapt_graph::SCHEMA")
+            && v[0].contains("own-role"),
+        "{}",
+        v[0]
+    );
+}
+
+#[test]
+fn a_role_that_has_to_go_before_its_module_moves_is_a_note() {
+    let f = Fixture::new();
+    f.write(
+        "crates/modules/threads/impl/src/sweeps.rs",
+        "async fn drop_old() { let tx = begin_bounded(pool, timeout).await; }\n",
+    );
+    let report = f.arch();
+    assert_eq!(report.violations, Vec::<String>::new());
+    assert_eq!(report.notes, Vec::<String>::new(), "Threads stays");
+
+    let borrowed = "async fn give() { let tx = Tx::begin(db, source.schema.clone(), cx).await; }\n";
+    f.write("crates/modules/directory/impl/src/backfill.rs", borrowed);
+    let report = f.arch();
+    assert_eq!(report.violations, Vec::<String>::new());
+    assert_eq!(report.notes.len(), 1, "{:?}", report.notes);
+    assert!(
+        report.notes[0].starts_with("note: crates/modules/directory/impl/src/backfill.rs: ")
+            && report.notes[0].contains("before the module directory becomes a program of its own"),
+        "{}",
+        report.notes[0]
+    );
+
+    f.write("crates/modules/directory/impl/src/other.rs", borrowed);
+    let v = f.arch().violations;
+    assert_eq!(v.len(), 1, "the exception is for one file: {v:?}");
+}
+
+#[test]
+fn a_public_trait_of_an_api_crate_without_the_contract_attribute_is_refused() {
+    let f = Fixture::new();
+    f.write(
+        "crates/modules/tasks/api/src/marked.rs",
+        "#[wrapt_core::contract]\n#[async_trait]\npub trait A {}\n\
+         #[wrapt_core::contract(in_process = \"a function\")]\npub trait B {}\n\
+         trait Private {}\n",
+    );
+    f.write("crates/modules/tasks/impl/src/inner.rs", "pub trait C {}\n");
+    assert_eq!(f.arch().violations, Vec::<String>::new());
+
+    f.write(
+        "crates/modules/tasks/api/src/unmarked.rs",
+        "pub mod inner { #[async_trait] pub trait D {} }\n",
+    );
+    let v = f.arch().violations;
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert!(
+        v[0].starts_with("error: crates/modules/tasks/api/src/unmarked.rs: trait D")
+            && v[0].contains("arch rule contract"),
+        "{}",
+        v[0]
+    );
+}

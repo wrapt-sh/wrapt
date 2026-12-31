@@ -6,6 +6,7 @@
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// The name of the advisory lock that orders a project's currency change against the writers of
@@ -21,7 +22,7 @@ pub fn currency_lock_name(project: Uuid) -> String {
 }
 
 /// Why a guard blocks a currency change.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GuardReason {
     /// The module that holds the amounts.
     pub module: String,
@@ -30,6 +31,7 @@ pub struct GuardReason {
 }
 
 /// A module's check that no amounts would be silently relabelled.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait CurrencyGuard: Send + Sync {
     /// The module id this guard speaks for.
@@ -119,6 +121,7 @@ impl CurrencyGuards {
 /// A module's check on a resource binding (ADR-0112 "Integrations per project", PJ7 decision 15):
 /// Revenue refuses to unbind or rebind a `stripe_account` while a source exists on it, so the
 /// binding, the source and the events stamped from deliveries never disagree.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait BindingGuard: Send + Sync {
     /// The resource kind this guard speaks for, such as `stripe_account`.

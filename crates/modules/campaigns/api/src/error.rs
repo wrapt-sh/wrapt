@@ -1,12 +1,14 @@
 //! Stable service errors and their ADR-0004 codes. Each campaign-specific failure also has a
 //! stable module code (`campaigns.<reason>`), which the HTTP layer adds to the problem.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 use crate::{CampaignStatus, GuardKind, LifecycleAction};
 
 /// Failures of the Campaigns service. Messages name rules and keys, never content.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CampaignsError {
     /// Missing or unreadable campaign.
     #[error("not found")]

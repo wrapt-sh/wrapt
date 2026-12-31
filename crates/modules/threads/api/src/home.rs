@@ -88,7 +88,8 @@ pub struct HomeInstallStatus {
 }
 
 /// How an install request ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HomeInstallOutcome {
     /// The machine accepted the grant.
     Started {
@@ -105,7 +106,8 @@ pub enum HomeInstallOutcome {
 }
 
 /// How a removal request (or a look at it) ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum HomeRemoveOutcome {
     /// The machine removed the stack (or had nothing of that install to remove); the
     /// reservation of that server is cleared.
@@ -125,7 +127,7 @@ pub enum HomeRemoveOutcome {
 }
 
 /// A request for the agent of a paired machine, over the pairing's agent channel.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomeAgentRequest {
     /// The method.
     pub method: String,
@@ -138,7 +140,7 @@ pub struct HomeAgentRequest {
 }
 
 /// The agent's answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HomeAgentAnswer {
     /// The status code.
     pub status: u16,

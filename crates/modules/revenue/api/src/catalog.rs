@@ -181,6 +181,7 @@ pub struct CatalogState {
 
 /// The price catalog. Every method needs `revenue:read` and no data class (s9); `Disabled` while
 /// the module gate is off.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait RevenueCatalog: Send + Sync {
     /// Prices, filtered and paged.

@@ -2,6 +2,7 @@
 //! the REST layer, the MCP tools, the `outreach.send` apply handler and the sweeper call it.
 
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 
@@ -12,7 +13,7 @@ use crate::{
 
 /// The result of a send: the request, and whether it was claimed now (`201`) or is a replay
 /// (`200`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendOutcome {
     /// The send request.
     pub request: OutreachSendRequest,
@@ -21,7 +22,7 @@ pub struct SendOutcome {
 }
 
 /// `GET /outreach/messages` filters.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ListMessages {
     /// Only requests written from this kind of source.
     pub source_kind: Option<SourceKind>,
@@ -36,7 +37,7 @@ pub struct ListMessages {
 }
 
 /// `GET /outreach/drafts` filters.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ListDrafts {
     /// Only drafts in this status.
     pub status: Option<DraftStatus>,
@@ -48,6 +49,7 @@ pub struct ListDrafts {
 
 /// The Outreach service. Every call can return `Disabled` (kill switch) or `Unavailable`
 /// (dependency), except where noted. Missing and unreadable rows have the same `NotFound`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait OutreachService: Send + Sync {
     /// A person's Send click. Only a signed-in person's session may call it: a token, agent or

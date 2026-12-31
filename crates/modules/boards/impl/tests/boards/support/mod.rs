@@ -212,7 +212,7 @@ impl Fx {
             db: test.db().clone(),
             graph: graph.clone(),
             events: events.clone(),
-            identity: identity.clone(),
+            people: Arc::new(identity.clone()),
             settings: settings.clone(),
             clock: dyn_clock,
             docs: docs.clone(),
@@ -799,7 +799,7 @@ impl Fx {
         .unwrap();
         let mut deps = self.deps.clone();
         deps.db = small.clone();
-        deps.identity = identity;
+        deps.people = Arc::new(identity);
         deps.docs = Arc::new(PoolDocs {
             db: small.clone(),
             inner: self.docs.clone(),

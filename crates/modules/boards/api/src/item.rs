@@ -736,6 +736,7 @@ pub struct Stamp {
 }
 
 /// What [`reuse_items`] needs from the target board.
+#[wrapt_core::contract(in_process = "the caller hands its own functions over")]
 pub trait ReuseHooks {
     /// A fresh item id that is not yet on the target board.
     fn new_id(&mut self) -> String;

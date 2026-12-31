@@ -213,7 +213,7 @@ pub struct FlagChange {
 }
 
 /// The filter of `GET /ab/flags`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListFlags {
     /// Only this state; every state when absent.
     pub state: Option<FlagState>,
@@ -366,7 +366,7 @@ pub struct CreateSdkClient {
 }
 
 /// The filter of `GET /ab/sdk-clients`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListSdkClients {
     /// Only this property (slug or id).
     pub property: Option<String>,
@@ -378,6 +378,7 @@ pub struct ListSdkClients {
 
 /// Flags, targeting, layers and SDK clients. Every method authorizes its caller; besides the
 /// errors noted, each can return `Disabled` or `Unavailable`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait FlagsService: Send + Sync {
     /// Creates a flag. # Errors: `Invalid` (key, type, default), `Conflict` for a taken key.

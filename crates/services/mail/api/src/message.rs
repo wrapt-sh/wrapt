@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::time::Timestamp;
 
 use crate::{EmailError, EmailTemplate, Html};
@@ -230,7 +231,7 @@ fn valid_template_id(id: &str) -> bool {
 }
 
 /// The result of a direct delivery, including the stored outcome for a known sent key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delivered {
     /// The message id.
     pub id: EmailId,
@@ -241,7 +242,7 @@ pub struct Delivered {
 }
 
 /// A queued message's current status.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmailReceipt {
     /// The message id.
     pub id: EmailId,
@@ -252,7 +253,8 @@ pub struct EmailReceipt {
 }
 
 /// A message's stored delivery status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EmailStatus {
     /// Waiting for its first or next attempt.
     Pending,
@@ -296,7 +298,8 @@ impl EmailStatus {
 }
 
 /// Whether delivery belongs to the caller's task or the mail worker.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Delivery {
     /// Delivered synchronously by `send` in the caller's task.
     Direct,
@@ -326,7 +329,7 @@ impl Delivery {
 }
 
 /// Delivery metadata; contains no recipient, subject, body or SMTP reply text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmailView {
     /// The message id.
     pub id: EmailId,

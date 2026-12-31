@@ -15,6 +15,7 @@ use crate::{
 /// per method, every call can return `Disabled` (kill switch) or `Unavailable` (dependency).
 /// Agent writes require an expected version and a direct write policy; agents never delete
 /// or share. Missing and unreadable resources have the same `NotFound` result.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait TasksService: Send + Sync {
     /// Reads by key or id (core read path, also used by C1 producers).

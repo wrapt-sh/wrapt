@@ -394,7 +394,8 @@ pub struct CorrectVerdict {
 }
 
 /// A lifecycle action with its input.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum LifecycleCommand {
     /// Draft to planned.
     Plan,

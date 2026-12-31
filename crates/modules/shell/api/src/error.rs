@@ -1,9 +1,11 @@
 //! The shell's error type.
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::{ErrorCode, HasErrorCode};
 
 /// An error of the shell's services.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ShellError {
     /// The request is well formed but not acceptable (a bad draft, a limit, a rule).
     #[error("invalid: {0}")]

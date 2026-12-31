@@ -98,11 +98,10 @@ async fn the_module_prefix_gate_events_and_jobs_are_registered() {
     let platform = &api.t.app.platform;
     assert!(platform.settings.registry().get("boards.enabled").is_some());
     assert!(api.t.app.module_ids().contains(&"boards"));
-    let events: Vec<&str> = platform
-        .events
-        .catalog()
+    let catalog = platform.events.catalog();
+    let events: Vec<&str> = catalog
         .iter()
-        .map(|i| i.event_type)
+        .map(|i| &*i.event_type)
         .filter(|t| t.starts_with("boards."))
         .collect();
     for expected in [

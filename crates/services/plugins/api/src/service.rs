@@ -14,6 +14,7 @@ use crate::purge::PurgePreview;
 /// `plugins:read` scope; changes take a workspace admin session or a token with `plugins:admin`,
 /// never an agent. A core plugin never changes state; remove needs the manifest's `removable`.
 /// Every change writes an audit event `plugins.<action>`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PluginsService: Send + Sync {
     /// Every plugin, by id.

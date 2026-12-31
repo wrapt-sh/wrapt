@@ -12,7 +12,8 @@ use crate::report::{Cutoffs, EraseMode, EraseReport, ExpireReport, ExportBundle,
 use crate::subject::SubjectIdentifiers;
 
 /// A privacy operation failed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PrivacyError {
     /// A store or dependency is unavailable; the job retries.
     #[error("privacy store unavailable: {0}")]
@@ -117,6 +118,7 @@ impl PrivacyCtx {
 /// crash or retry finds nothing left to do and reports zeros (a re-run reports what is still
 /// `pending`). `export` never includes a secret. Erasure never runs through an event
 /// subscription.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait PrivacyHandler: Send + Sync {
     /// The module name; equals the registry entry's module.
@@ -125,21 +127,21 @@ pub trait PrivacyHandler: Send + Sync {
     /// Counts what the module holds about the subject, by store and relation.
     async fn find(
         &self,
-        cx: &PrivacyCtx,
+        #[in_process = "carries the caller"] cx: &PrivacyCtx,
         s: &SubjectIdentifiers,
     ) -> Result<Vec<Finding>, PrivacyError>;
 
     /// Everything the module holds about the subject, for an access request.
     async fn export(
         &self,
-        cx: &PrivacyCtx,
+        #[in_process = "carries the caller"] cx: &PrivacyCtx,
         s: &SubjectIdentifiers,
     ) -> Result<ExportBundle, PrivacyError>;
 
     /// Deletes, pseudonymizes or redacts the subject's data.
     async fn erase(
         &self,
-        cx: &PrivacyCtx,
+        #[in_process = "carries the caller"] cx: &PrivacyCtx,
         s: &SubjectIdentifiers,
         mode: EraseMode,
     ) -> Result<EraseReport, PrivacyError>;
@@ -147,7 +149,7 @@ pub trait PrivacyHandler: Send + Sync {
     /// Deletes data older than the cutoffs of the module's `Sweeper` rules.
     async fn expire(
         &self,
-        cx: &PrivacyCtx,
+        #[in_process = "carries the caller"] cx: &PrivacyCtx,
         cutoffs: &Cutoffs,
     ) -> Result<ExpireReport, PrivacyError>;
 }

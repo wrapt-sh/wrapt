@@ -108,7 +108,8 @@ pub struct SandboxState {
 }
 
 /// A failed access provider lookup; it never turns a provider outage into an authorization.
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ConsoleAccessError {
     /// A transient provider failure.
     #[error("console access unavailable: {0}")]
@@ -119,6 +120,7 @@ pub enum ConsoleAccessError {
 }
 
 /// Implemented by Threads and registered through `AppBuilder::console_access`.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait ConsoleAccess: Send + Sync {
     /// The user's console access, or `None` for a missing or invisible thread (404, never 403).

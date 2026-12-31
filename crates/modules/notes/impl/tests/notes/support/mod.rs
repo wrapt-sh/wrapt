@@ -306,7 +306,7 @@ impl Fx {
             db: test.db().clone(),
             graph: graph.clone(),
             events: events.clone(),
-            identity: identity.clone(),
+            people: Arc::new(identity.clone()),
             settings: settings.clone(),
             clock: dyn_clock,
             authenticator: Arc::new(identity.clone()),

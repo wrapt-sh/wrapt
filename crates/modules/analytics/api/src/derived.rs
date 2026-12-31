@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use crate::AnalyticsError;
 
 /// Data a module derived from Analytics rows, cleaned by its owner when Analytics is purged.
+#[wrapt_core::contract]
 #[async_trait]
 pub trait DerivedDataPurge: Send + Sync {
     /// The module that owns the data (for the failure text).

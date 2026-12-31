@@ -291,18 +291,14 @@ async fn mapped(
     };
     if let Some(id) = own.get(&login.to_ascii_lowercase()) {
         let id = UserId::from_uuid(*id);
-        if let Some(user) = deps.identity.user(id).await.map_err(retryable)? {
+        if let Some(user) = deps.people.person(id).await.map_err(retryable)? {
             return Ok(Some((user.handle, id)));
         }
     }
     let Some(handle) = settings.handle_for(login) else {
         return Ok(None);
     };
-    let found = deps
-        .identity
-        .users_by_handle(&[handle])
-        .await
-        .map_err(retryable)?;
+    let found = deps.people.by_handle(&[handle]).await.map_err(retryable)?;
     Ok(found.get(handle).map(|u| (handle.to_owned(), *u)))
 }
 

@@ -31,6 +31,7 @@ pub const SERVICE: &str = "mail";
 /// is dropped before its outcome is recorded, a retry after the lease expires can send it again.
 /// Each attempt of that message carries the same Message-ID to help recognise duplicates;
 /// SMTP cannot close this acceptance-to-recording window.
+#[wrapt_core::contract]
 #[async_trait::async_trait]
 pub trait EmailSender: Send + Sync {
     /// Delivers now in the caller's task, with at most one SMTP attempt per call.
@@ -51,7 +52,12 @@ pub trait EmailSender: Send + Sync {
     /// # Errors
     /// Validation, authorization, idempotency conflicts, dependency failures, an in-flight
     /// attempt, or a transient or permanent delivery failure.
-    async fn send(&self, cx: &Ctx, message: EmailMessage) -> Result<Delivered, EmailError>;
+    async fn send(
+        &self,
+        cx: &Ctx,
+        #[in_process = "its HTML is safe because of how it was made, and JSON does not say how"]
+        message: EmailMessage,
+    ) -> Result<Delivered, EmailError>;
 
     /// Stores the message and queues delivery in the same transaction, on the `mail` queue.
     ///
@@ -62,7 +68,12 @@ pub trait EmailSender: Send + Sync {
     ///
     /// # Errors
     /// Validation, authorization, idempotency conflicts, disabled mail or unavailable dependencies.
-    async fn enqueue(&self, cx: &Ctx, message: EmailMessage) -> Result<EmailReceipt, EmailError>;
+    async fn enqueue(
+        &self,
+        cx: &Ctx,
+        #[in_process = "its HTML is safe because of how it was made, and JSON does not say how"]
+        message: EmailMessage,
+    ) -> Result<EmailReceipt, EmailError>;
 
     /// Returns delivery metadata, without recipient, subject, bodies or SMTP reply text.
     ///

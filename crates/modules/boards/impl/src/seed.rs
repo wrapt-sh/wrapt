@@ -67,8 +67,8 @@ pub async fn seed(deps: &BoardsDeps, cx: &Ctx) -> Result<(), BoardsError> {
             )
             .await?;
         let tom = deps
-            .identity
-            .users_by_handle(&["tom"])
+            .people
+            .by_handle(&["tom"])
             .await
             .map_err(|e| BoardsError::from(crate::service::unavailable(e)))?
             .get("tom")

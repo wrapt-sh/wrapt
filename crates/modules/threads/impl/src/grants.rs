@@ -58,9 +58,7 @@ use wrapt_core::{
     refs::Ref,
 };
 use wrapt_db::{RetryPolicy, Tx, retry_tx};
-use wrapt_identity::{
-    AgentAmendment, AgentGrant, Binding, IdentityError, NewAgentGrant, SCHEMA as IDENTITY,
-};
+use wrapt_identity::{AgentAmendment, AgentGrant, Binding, IdentityError, NewAgentGrant};
 use wrapt_threads_api::{DataSource, ThreadId, ThreadKind, ThreadStatus, ThreadsError};
 
 use crate::repo::{self, ThreadRow, Which};
@@ -680,16 +678,9 @@ async fn issue_in_identity(
             expires_at,
             project_id: basis.project,
         };
-        let mut tx = Tx::begin(&deps.db, IDENTITY, &cx)
-            .await
-            .map_err(unavailable)?;
-        match grants.issue(&mut tx, &cx, new).await {
-            Ok(grant) => {
-                tx.commit().await.map_err(unavailable)?;
-                return Ok(grant.id);
-            }
+        match grants.issue_now(&cx, new).await {
+            Ok(grant) => return Ok(grant.id),
             Err(e) => {
-                let _ = tx.rollback().await;
                 // Someone issued between our look and our insert: look again and adopt.
                 if attempt == 0 && matches!(e, IdentityError::Conflict(_)) {
                     continue;

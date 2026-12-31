@@ -91,7 +91,7 @@ pub async fn run_project_backfill(
     let modules: Vec<String> = GRAPH_MODULES.iter().map(|m| (*m).to_owned()).collect();
     let entities = deps
         .graph
-        .backfill_project(&deps.db, cx, DEFAULT_PROJECT_ID, &modules, 0)
+        .backfill_project(&deps.db, crate::SCHEMA, cx, DEFAULT_PROJECT_ID, &modules, 0)
         .await
         .map_err(unavailable)?;
     Ok(ProjectBackfillReport {

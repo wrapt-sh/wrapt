@@ -3,9 +3,9 @@
 //! (`Graph::projects_of`).
 //!
 //! Resumable and idempotent: batches of [`BATCH`] subjects ordered by entity id, one short
-//! transaction per step (never a shell and a graph connection at once), and only rows whose copy is
-//! still null are written, so a rerun changes nothing. An item with no subject, or whose subject has
-//! no project, stays null: that is legitimate (workspace-level rows read as Default until contract).
+//! transaction per step, and only rows whose copy is still null are written, so a rerun changes
+//! nothing. An item with no subject, or whose subject has no project, stays null: that is
+//! legitimate (workspace-level rows read as Default until contract).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -62,11 +62,10 @@ impl InboxProjectBackfill {
         Self { db, graph }
     }
 
-    async fn begin(&self, cx: &Ctx, graph: bool) -> Result<Tx, String> {
-        let schema = if graph { wrapt_graph::SCHEMA } else { SCHEMA };
+    async fn begin(&self, cx: &Ctx) -> Result<Tx, String> {
         Tx::begin_with(
             &self.db,
-            schema,
+            SCHEMA,
             cx,
             TxOptions {
                 statement_timeout: Some(STATEMENT_TIMEOUT),
@@ -84,7 +83,7 @@ impl InboxProjectBackfill {
         after: Option<Uuid>,
         write: bool,
     ) -> Result<BackfillBatch, String> {
-        let mut stx = self.begin(cx, false).await?;
+        let mut tx = self.begin(cx).await?;
         let ids: Vec<Uuid> = query_scalar(
             "SELECT DISTINCT subject_id FROM shell.inbox_item \
              WHERE project_id IS NULL AND subject_id IS NOT NULL \
@@ -92,17 +91,14 @@ impl InboxProjectBackfill {
         )
         .bind(after)
         .bind(BATCH)
-        .fetch_all(&mut *stx)
+        .fetch_all(&mut *tx)
         .await
         .map_err(storage)?;
-        let _ = stx.rollback().await;
         let Some(last) = ids.last().copied() else {
             return Ok(BackfillBatch::default());
         };
-
-        let mut gtx = self.begin(cx, true).await?;
-        let known = self.graph.projects_of(&mut gtx, &ids).await;
-        let _ = gtx.rollback().await;
+        let known = self.graph.projects_of(&mut tx, &ids).await;
+        let _ = tx.rollback().await;
         let known = known.map_err(storage)?;
         let (subjects, projects): (Vec<Uuid>, Vec<Uuid>) = ids
             .iter()
@@ -115,7 +111,7 @@ impl InboxProjectBackfill {
             });
         }
 
-        let mut tx = self.begin(cx, false).await?;
+        let mut tx = self.begin(cx).await?;
         let items = if write {
             let done = query(
                 "UPDATE shell.inbox_item i SET project_id = v.p \

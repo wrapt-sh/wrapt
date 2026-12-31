@@ -224,7 +224,7 @@ pub struct ResourceBinding {
 /// The edit of a binding: only `config.base_branch` may change (ADR-0112 "Repos are bindings").
 /// The REST layer collects the names of any other field it was sent in `unsupported_fields`, and
 /// the service answers them with a field error.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourcePatch {
     /// The new configuration: an object whose only key is `base_branch`.
     pub config: Option<serde_json::Value>,

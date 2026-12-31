@@ -13,7 +13,6 @@ use wrapt_core::id::GrantId;
 use wrapt_core::principal::{DataClass, Principal, SYSTEM_USER_ID, Scope};
 use wrapt_core::refs::{ExternalRef, Ref};
 use wrapt_core::time::Timestamp;
-use wrapt_db::Tx;
 use wrapt_identity::{Binding, IdentityError, NewAgentGrant};
 use wrapt_jobs::ActorRejection;
 use wrapt_mcp_api::Toolset;
@@ -148,18 +147,9 @@ pub(crate) async fn issue(
         expires_at,
         project_id: Some(project),
     };
-    let identity = &deps.shell.identity;
-    let mut tx = Tx::begin(&deps.shell.db, wrapt_identity::SCHEMA, session).await?;
-    match identity.agent_grants().issue(&mut tx, session, new).await {
-        Ok(grant) => {
-            tx.commit().await?;
-            Ok((grant.id, classes))
-        }
-        Err(error) => {
-            let _ = tx.rollback().await;
-            Err(refused(error))
-        }
-    }
+    let grants = deps.shell.identity.agent_grants();
+    let grant = grants.issue_now(session, new).await.map_err(refused)?;
+    Ok((grant.id, classes))
 }
 
 /// Revokes a turn's grant; a revoked or missing grant is fine. Failures are logged: the grant

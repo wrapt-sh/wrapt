@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
 use wrapt_core::agent::{TOOLSET_IDS, registered_plugin_toolset};
 
 /// A toolset: an interned id. The 33 built-in toolsets are associated consts (`Toolset::Tasks`,
@@ -14,6 +15,20 @@ use wrapt_core::agent::{TOOLSET_IDS, registered_plugin_toolset};
 /// Ordering puts the built-in toolsets first, in registry order, then plugin toolsets by id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Toolset(&'static str);
+
+/// Sent as its id.
+impl Serialize for Toolset {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Toolset {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let id = String::deserialize(d)?;
+        Self::parse(&id).ok_or_else(|| serde::de::Error::custom("unknown toolset"))
+    }
+}
 
 impl fmt::Debug for Toolset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

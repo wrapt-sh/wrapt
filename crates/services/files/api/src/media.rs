@@ -23,7 +23,7 @@ pub const MEDIA_PROFILE_V1: u32 = 1;
 pub const TOOLCHAIN_UNAVAILABLE: &str = "toolchain_unavailable";
 
 /// What a module asks [`FilesService::package_media`](crate::FilesService::package_media) to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MediaPackageDraft {
     /// The entity that owns both the source and the bundle, e.g. `M-41`. Its files prefix is
     /// `<module>/<entity type>/<owner uuid>/`, so a bundle keeps working after the owner entity

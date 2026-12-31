@@ -311,7 +311,7 @@ impl std::fmt::Debug for FileContent {
 }
 
 /// What a module asks [`FilesService::ingest`](crate::FilesService::ingest) to store.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IngestDraft {
     /// The entity the file belongs to, e.g. `M-41`.
     pub owner: wrapt_core::refs::Ref,
@@ -340,7 +340,8 @@ impl IngestDraft {
 }
 
 /// How [`FilesService::purge`](crate::FilesService::purge) ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PurgeOutcome {
     /// The file is deleted and its bytes are queued for deletion (or already gone).
     Purged,
@@ -350,7 +351,7 @@ pub enum PurgeOutcome {
 
 /// Where [`FilesService::purge_owner_prefix`](crate::FilesService::purge_owner_prefix) stands.
 /// The two counts are disjoint; the purge is done when both are 0.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PurgeProgress {
     /// Files under the prefix, not under legal hold, whose bytes the store has not yet confirmed
     /// deleted (`files.sweep` still has keys to delete for them).

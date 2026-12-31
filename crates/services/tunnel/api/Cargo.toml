@@ -34,6 +34,7 @@ protox.workspace = true
 tonic-prost-build.workspace = true
 
 [dev-dependencies]
+wrapt-core = { path = "../../../platform/core", features = ["samples"] }
 rstest.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "time"] }
 tokio-stream.workspace = true

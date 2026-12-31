@@ -89,7 +89,7 @@ use wrapt_db::{Db, Schema};
 use wrapt_events::Events;
 use wrapt_graph::{Graph, ModuleGraph, NamespaceSpec, PrefixSpec, RegistrySource};
 use wrapt_http::ApiRouter;
-use wrapt_identity::{Identity, MembershipProvider};
+use wrapt_identity::{MembershipProvider, People};
 use wrapt_notes_api::{MODULE, NotesService, PREFIX};
 use wrapt_realtime::RealtimeConfig;
 use wrapt_realtime::handshake::RecheckBus;
@@ -158,7 +158,7 @@ pub struct NotesDeps {
     /// The events handle every write emits through.
     pub events: Events,
     /// User lookup and principal-cache eviction.
-    pub identity: Identity,
+    pub people: Arc<dyn People>,
     /// Runtime values and the kill switch.
     pub settings: Settings,
     /// The clock every time comes from.
