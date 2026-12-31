@@ -363,6 +363,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Typecheck of the web app without plugins
+        run: pnpm --filter web typecheck:core
+
       # dist/, reports/, storybook-static/ and node_modules are gitignored, so they do not show here.
       - name: Build left the tree unchanged
         run: |
@@ -409,6 +412,12 @@ jobs:
 
       - name: Build
         run: pnpm build
+        env:
+          HARNESS_RELEASE: ${{ github.sha }}
+
+      # Fails when code of a plugin is in it (apps/web/vite-core-only.ts).
+      - name: Build of the web app without plugins
+        run: pnpm --filter web build:core
         env:
           HARNESS_RELEASE: ${{ github.sha }}
 

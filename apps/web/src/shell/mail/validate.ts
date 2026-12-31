@@ -29,7 +29,7 @@ export interface ComposeDraft {
   body: string;
 }
 
-const encoder = new TextEncoder();
+const encoder = /* #__PURE__ */ new TextEncoder();
 
 /**
  * The first problem with the draft as one line of text, or `''`. To and Cc are counted together;

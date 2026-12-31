@@ -3,13 +3,27 @@ import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { routerGeneratorOptions } from './router-generator.config.ts';
+import { coreRouterGeneratorOptions, routerGeneratorOptions } from './router-generator.config.ts';
+import { coreOnly } from './vite-core-only.ts';
 import { fontPreload } from './vite-font-preload.ts';
 import { devFrameSources, securityHeaders } from './vite-security-headers.ts';
 import { favicons, pwa } from './vite-pwa.ts';
 import { wsProxyRecorder } from './vite-proxy-errors.ts';
 
+const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+/**
+ * The core build: a Wrapt without plugins, with Threads and Loops only (`pnpm build:core`). Its
+ * module list and route tree come from `.core/` (scripts/route-gen.ts --core), and `__WRAPT_CORE__`
+ * is true, so shell code that serves a plugin only is dropped.
+ */
+export const CORE_ALIASES = [
+  { find: /^@\/modules$/, replacement: at('./.core/modules.gen.ts') },
+  { find: /^@\/routeTree\.gen$/, replacement: at('./.core/routeTree.gen.ts') },
+];
+
 export default defineConfig(({ mode }) => {
+  const core = process.env.WRAPT_WEB_CORE === '1';
   const apiTarget = process.env.WRAPT_API_URL ?? 'http://localhost:8080';
   // dev/e2e.sh only: records WebSocket proxy errors so the run can tell a reset at teardown from a real one.
   const proxyRecord = process.env.WRAPT_E2E_PROXY_RECORD;
@@ -20,7 +34,9 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       // Vitest does not need the route transform; it must not rewrite generated files either.
-      ...(process.env.VITEST ? [] : [tanstackRouter(routerGeneratorOptions)]),
+      ...(process.env.VITEST
+        ? []
+        : [tanstackRouter(core ? coreRouterGeneratorOptions : routerGeneratorOptions)]),
       react(),
       tailwindcss(),
       // apply: 'build' keeps it out of dev and Vitest's merged config.
@@ -31,14 +47,17 @@ export default defineConfig(({ mode }) => {
       favicons(),
       // Build only, not in `mock`: the worker, the manifest and the install icons (ADR-0116, OS3e).
       pwa(),
+      // Build only: a core build with code of a plugin in it fails.
+      ...(core ? [coreOnly(at('.'))] : []),
     ],
     // `mock` serves the MSW worker script from msw/; every other mode ships no extra files.
     publicDir: mode === 'mock' ? 'msw' : false,
     define: {
       __HARNESS_RELEASE__: JSON.stringify(process.env.HARNESS_RELEASE ?? 'dev'),
+      __WRAPT_CORE__: JSON.stringify(core),
     },
     resolve: {
-      alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+      alias: [...(core ? CORE_ALIASES : []), { find: '@', replacement: at('./src') }],
     },
     server: {
       port: Number(process.env.WRAPT_WEB_PORT ?? 5173),

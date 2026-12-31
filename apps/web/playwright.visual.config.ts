@@ -2,6 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 const port = Number(process.env.WRAPT_VISUAL_PORT ?? '4710');
 const baseURL = `http://127.0.0.1:${String(port)}`;
+/** The build without plugins (`visual/serve.ts core`), for `core.visual.ts`. */
+const coreURL = `http://127.0.0.1:${String(port + 1)}`;
+const CORE_SPEC = 'core.visual.ts';
 
 /** UI4 D39: generate and compare baselines only in the pinned Linux Playwright image. */
 export default defineConfig({
@@ -37,11 +40,12 @@ export default defineConfig({
     // flag as the Vitest browser projects (vitest.config.ts).
     launchOptions: { args: ['--disable-blink-features=OnDeviceWebSpeechAvailable'] },
   },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
-  webServer: {
-    command: 'node visual/serve.ts',
-    cwd: import.meta.dirname,
-    url: baseURL,
-    reuseExistingServer: false,
-  },
+  projects: [
+    { name: 'chromium', testIgnore: CORE_SPEC, use: { browserName: 'chromium' } },
+    { name: 'core', testMatch: CORE_SPEC, use: { browserName: 'chromium', baseURL: coreURL } },
+  ],
+  webServer: [
+    { command: 'node visual/serve.ts', url: baseURL },
+    { command: 'node visual/serve.ts core', url: coreURL },
+  ].map((server) => ({ ...server, cwd: import.meta.dirname, reuseExistingServer: false })),
 });

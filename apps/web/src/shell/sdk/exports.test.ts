@@ -48,6 +48,8 @@ describe('shell/sdk public surface (plan 4.9)', () => {
         'PeekActionsSlot',
         'SavedViewMenu',
         'ViewBarSlot',
+        'anyOf',
+        'useThings',
         'useDictation',
         'DictationButton',
         'DictationGhost',

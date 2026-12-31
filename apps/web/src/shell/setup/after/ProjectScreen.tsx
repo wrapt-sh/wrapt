@@ -17,7 +17,7 @@ import { Glyph } from '../look/art';
 import { Field, Head, Line, Problem, Soft } from '../look/parts';
 import { Nav } from '../look/Shell';
 import { changeDemo } from '../panel-api';
-import { setupDemoQuery } from '../panel-queries';
+import { hasSamples, setupDemoQuery } from '../panel-queries';
 import type { Use } from '../plan/plan';
 import { setupStepsQuery } from '../queries';
 import { SETUP_PATH } from '../state';
@@ -97,6 +97,8 @@ export function ProjectScreen({ use, typed, onTyped, onDone }: ProjectScreenProp
 
   const project = list.data?.items[0]?.project;
   const name = draft ?? project?.name ?? '';
+  // The samples belong to plugins: a Wrapt without any has none to offer.
+  const offersSample = use !== 'solo' && (!demo.data || hasSamples(demo.data));
   const held = demo.data?.modules.some((module) => module.tagged > 0) ?? false;
   const sample = wanted ?? held;
   const repos = useBoundRepos(project?.slug);
@@ -170,7 +172,7 @@ export function ProjectScreen({ use, typed, onTyped, onDone }: ProjectScreenProp
             <ProjectRepositories slug={project.slug} labelledBy="setup-project-repos" />
           </div>
         )}
-        {use === 'solo' ? null : (
+        {!offersSample ? null : (
           <div className="ob3-pg">
             <div className="ob3-lab">
               Sample data<span className="faint">Tagged “Sample”</span>
@@ -201,9 +203,9 @@ export function ProjectScreen({ use, typed, onTyped, onDone }: ProjectScreenProp
       <Line
         tone="faint"
         info={
-          use === 'solo'
-            ? "Add or remove repositories any time in the project's settings."
-            : "Add or remove repositories any time in the project's settings. The sample data goes away in one click from Home."
+          offersSample
+            ? "Add or remove repositories any time in the project's settings. The sample data goes away in one click from Home."
+            : "Add or remove repositories any time in the project's settings."
         }
       >
         Agents work on the repositories you add.

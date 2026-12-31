@@ -1,7 +1,14 @@
-import { createServer, type Server } from 'node:http';
-import { expect, request, test, type APIRequestContext, type Page } from '@playwright/test';
-import { createBucket } from './support/accounts.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { createBucket, createSeat } from './support/accounts.ts';
 import { expectNoSeriousA11yViolations } from './support/a11y.ts';
+import {
+  announceDefaultRunner,
+  controlPlane,
+  event,
+  post,
+  serveProviderStub,
+  startCommand,
+} from './support/control-plane.ts';
 import { bindRepoToDefaultProject, E2E_REPO } from './support/projects.ts';
 import { MAYA_STATE, TOM_STATE } from './support/users.ts';
 
@@ -132,92 +139,8 @@ test('@THR-FR-1 @THR-FR-30 a thread is started from the composer in a project, i
   }
 });
 
-/**
- * The control plane's side of the internal sandbox API (AG6a), played by the test with the token
- * of the service account `dev/e2e.sh` made for the run. No VM exists: this is how the real
- * server's ingest, stream and coalescing are driven (AG6b H1b).
- */
-async function controlPlane(): Promise<APIRequestContext> {
-  const url = process.env.WRAPT_E2E_SANDBOX_URL;
-  const token = process.env.WRAPT_E2E_SANDBOX_TOKEN;
-  if (!url || !token) throw new Error('WRAPT_E2E_SANDBOX_URL and _TOKEN are set by dev/e2e.sh');
-  return request.newContext({
-    baseURL: url,
-    extraHTTPHeaders: { Authorization: `Bearer ${token}` },
-  });
-}
-
-/**
- * A real control plane announces its `default` runner profile before it polls (OS4b, ADR-0117
- * section 5); with none announced no thread can start (D3). The test plays that announce.
- */
-async function announceDefaultRunner(): Promise<void> {
-  const cp = await controlPlane();
-  try {
-    await post(cp, '/sandbox/runners/default:announce', {
-      kind: 'k8s',
-      capabilities: { docker_in_thread: 'unprivileged' },
-      backend_identity: 'k8s:e2e/default',
-    });
-  } finally {
-    await cp.dispose();
-  }
-}
-
 test.beforeAll(async () => {
   await announceDefaultRunner();
-});
-
-/** The provider's `GET /v1/models`, answered 200, where `dev/e2e.sh` points the seat probe. */
-async function serveProviderStub(): Promise<Server> {
-  const port = Number(process.env.WRAPT_E2E_PROBE_PORT);
-  if (!port) throw new Error('WRAPT_E2E_PROBE_PORT is set by dev/e2e.sh');
-  const server = createServer((_request, response) => {
-    response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"data":[]}');
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
-  return server;
-}
-
-async function post(cp: APIRequestContext, path: string, data: unknown): Promise<unknown> {
-  const response = await cp.post(`/api/internal${path}`, {
-    data,
-    headers: { 'Idempotency-Key': crypto.randomUUID() },
-  });
-  expect(response.status(), `${path}: ${await response.text()}`).toBe(200);
-  return response.json();
-}
-
-interface Command {
-  sandbox: string;
-  thread: string;
-  generation: number;
-}
-
-/** Polls the commands until the control plane is told to start the thread. */
-async function startCommand(cp: APIRequestContext, key: string): Promise<Command> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const response = await cp.get('/api/internal/sandbox/commands?wait=3s');
-    // 204: nothing differs yet (the long poll ended empty).
-    if (response.status() === 204) continue;
-    expect(response.status(), await response.text()).toBe(200);
-    const { commands } = (await response.json()) as { commands: Command[] };
-    const found = commands.find((c) => c.thread === key);
-    if (found) return found;
-  }
-  throw new Error(`no start command for ${key}`);
-}
-
-const event = (kind: string, data: Record<string, unknown>, turn = 'tu_1') => ({
-  event_id: crypto.randomUUID(),
-  at: new Date().toISOString(),
-  turn,
-  origin: 'chat',
-  kind,
-  data,
 });
 
 test('@THR-FR-10 @THR-FR-90 a thread started from the composer shows its steps advancing, streamed text and tool output from the sandbox side, then the final events', async ({
@@ -231,34 +154,8 @@ test('@THR-FR-10 @THR-FR-90 a thread started from the composer shows its steps a
   const probe = await serveProviderStub();
   try {
     const maya = await mayaContext.newPage();
-    // A credentialed pooled account, so the thread is admitted and a start command is issued.
-    const base = process.env.WRAPT_E2E_BASE_URL ?? 'http://localhost:15173';
-    const boot = await mayaContext.request.get('/api/v1/bootstrap', { headers: { Origin: base } });
-    const bootstrap = (await boot.json()) as { csrf_token: string; user: { id: string } };
-    const csrf = bootstrap.csrf_token;
-    const headers = { Origin: base, 'X-CSRF-Token': csrf };
-    const bucket = await mayaContext.request.post('/api/v1/threads/pool/buckets', {
-      headers: { ...headers, 'Idempotency-Key': `e2e-seat-${stamp}` },
-      data: {
-        label: `e2e-seat-${stamp}`,
-        provider: 'anthropic',
-        plan: 'Claude Max',
-        // A pooled seat waits for the organisation's acceptance, so the seat is Maya's own.
-        sharing: 'personal',
-        holder_id: bootstrap.user.id,
-        slots: 2,
-      },
-    });
-    expect(bucket.status(), await bucket.text()).toBe(201);
-    const bucketId = ((await bucket.json()) as { id: string }).id;
-    const credential = await mayaContext.request.post(
-      `/api/v1/threads/pool/buckets/${bucketId}/credential`,
-      {
-        headers: { ...headers, 'Idempotency-Key': `e2e-cred-${stamp}` },
-        data: { credential_type: 'claude_oauth_token', secret: 'sk-ant-oat01-fictional-e2e-0001' },
-      },
-    );
-    expect([200, 204], await credential.text()).toContain(credential.status());
+    // An account of her own, so the thread is admitted and a start command is issued.
+    await createSeat(mayaContext, `e2e-seat-${stamp}`);
 
     // The first message is sent from the composer at `/threads`; the agent answers it below.
     await maya.goto('/threads');

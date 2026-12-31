@@ -5,7 +5,7 @@ import { NotFound } from './shell/frame/NotFound';
 import { RouteError } from './shell/frame/RouteError';
 import { commitResolvedLocation } from './shell/projects/guard';
 import { createProjectsRewrite, moduleSegmentsOf } from './shell/projects/rewrite';
-import { routeTree } from './routeTree.gen';
+import { routeTree } from '@/routeTree.gen';
 
 export interface AppRouterOptions {
   queryClient: QueryClient;

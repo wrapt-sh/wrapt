@@ -20,6 +20,8 @@ vi.mock('@/shell/sdk', () => ({
   useCurrentUser: () => ({ id: 'user-1', role: 'member' }),
   useEditorServices: () => ({ searchRefs: () => Promise.resolve([]) }),
   usePluginEnabled: () => false,
+  useThings: () => [],
+  anyOf: () => 'a thread or loop',
   moduleRequest: vi.fn(),
   useShortcut: () => undefined,
   // The composer parts the SDK shares with Home (plan E2): no reference search, no dictation here.

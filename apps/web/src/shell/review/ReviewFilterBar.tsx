@@ -29,9 +29,11 @@ const states = [
     .filter(([value]) => value !== 'pending')
     .map(([value, label]) => ({ value, label })),
 ];
+// The examples of a build without plugins are a loop's.
+const EXAMPLE_KIND = __WRAPT_CORE__ ? 'loops.post_draft' : 'tasks.edit';
 const fields = [
-  { key: 'kind', label: 'Kind', placeholder: 'tasks.edit' },
-  { key: 'target', label: 'Target', placeholder: 'T-1' },
+  { key: 'kind', label: 'Kind', placeholder: EXAMPLE_KIND },
+  { key: 'target', label: 'Target', placeholder: __WRAPT_CORE__ ? 'L-3' : 'T-1' },
   { key: 'source', label: 'Agent run', placeholder: 'TH-12, L-3/run-42 or user' },
 ] as const;
 type Draft = Record<(typeof fields)[number]['key'], string>;
@@ -59,7 +61,7 @@ export function ReviewFilterBar({
     for (const { key, label } of fields) {
       if (values[key] && !parsed[key])
         nextErrors[key] =
-          `Enter a valid ${label.toLowerCase()}${key === 'kind' ? ', such as tasks.edit' : ' reference'}.`;
+          `Enter a valid ${label.toLowerCase()}${key === 'kind' ? `, such as ${EXAMPLE_KIND}` : ' reference'}.`;
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;

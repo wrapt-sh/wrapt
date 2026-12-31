@@ -28,7 +28,7 @@ import { WriteGate, WriteNote } from '@/shell/states/WriteGate';
 import { writeErrorMessage } from '@/shell/states/write-error';
 import { Note } from '../plugins/marketplace-ui';
 import { grantsQuery, usersQuery } from '../queries';
-import { GRANT_CLASSES, createGrant, findGrant, revokeGrant, type GrantClass } from './grants';
+import { createGrant, findGrant, revokeGrant, useGrantClasses, type GrantClass } from './grants';
 
 const ROLE_LABEL: Record<AdminUser['role'], string> = {
   admin: 'Admin',
@@ -366,6 +366,7 @@ export function GrantsSection() {
   const [target, setTarget] = useState<Target | undefined>(undefined);
   const people = users.data?.items ?? [];
   const list = grants.data?.items ?? [];
+  const classes = useGrantClasses(list);
   const failed = users.isError || grants.isError;
   const loading = !failed && (users.isPending || grants.isPending);
   const close = () => {
@@ -410,7 +411,7 @@ export function GrantsSection() {
                   <th scope="col" className="py-2 pr-4 font-medium">
                     Role
                   </th>
-                  {GRANT_CLASSES.map((cls) => (
+                  {classes.map((cls) => (
                     <th
                       key={cls.id}
                       scope="col"
@@ -434,7 +435,7 @@ export function GrantsSection() {
                     <td className="py-2 pr-4">
                       <Pill>{ROLE_LABEL[person.role]}</Pill>
                     </td>
-                    {GRANT_CLASSES.map((cls) => (
+                    {classes.map((cls) => (
                       <td key={cls.id} className="py-2 pr-4 whitespace-nowrap">
                         <GrantCell
                           person={person}
@@ -451,7 +452,7 @@ export function GrantsSection() {
             </table>
           </div>
           <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3.5 gap-y-1 text-[12px]">
-            {GRANT_CLASSES.map((cls) => (
+            {classes.map((cls) => (
               <div key={cls.id} className="contents">
                 <dt className="font-medium text-fg-2">{cls.label}</dt>
                 <dd className="text-fg-3">{cls.description}</dd>

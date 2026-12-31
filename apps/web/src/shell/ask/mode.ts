@@ -7,19 +7,27 @@ export { useAskAvailability };
 /** The shell's own launch mode id (reserved in the registry). */
 export const ASK_MODE_ID = 'ask';
 
-const ASK_ALONE =
-  'Ask anything about the company. Type [[ to bring in a task, deal, note or meeting.';
-const ASK_OR_START =
-  'Ask anything about the company, or give an agent a job. Type [[ to bring in a task, deal, note or meeting.';
+const askAlone = (things: string) =>
+  `Ask anything about the company. Type [[ to bring in ${things}.`;
+const askOrStart = (things: string) =>
+  `Ask anything about the company, or give an agent a job. Type [[ to bring in ${things}.`;
 const ASK_FOLLOW_UP = 'Ask a follow-up';
 
 /**
  * The box's placeholder in Ask mode (mockup `lpBox`): "Ask a follow-up" while an answer is shown,
  * else the long sentence when *Start a thread* is offered beside Ask and the short one when not.
  */
-export function askPlaceholder({ followUp, others }: { followUp: boolean; others: boolean }) {
+export function askPlaceholder({
+  followUp,
+  others,
+  things,
+}: {
+  followUp: boolean;
+  others: boolean;
+  things: string;
+}) {
   if (followUp) return ASK_FOLLOW_UP;
-  return others ? ASK_OR_START : ASK_ALONE;
+  return others ? askOrStart(things) : askAlone(things);
 }
 
 /**
@@ -31,7 +39,7 @@ export const ASK_MODE: LaunchModeSpec = {
   label: 'Ask',
   priority: 1,
   inputLabel: 'Ask a question',
-  placeholder: ASK_ALONE,
+  placeholder: askAlone,
   useAvailability: useAskAvailability,
   Controls: AskControls,
 };

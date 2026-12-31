@@ -33,6 +33,8 @@ const RULES = [
   ['crates/platform/identity/src/web/', BOTH],
   ['crates/platform/realtime/ws-schema.json', BOTH],
   ['crates/modules/tasks/api/src/dto.rs', BOTH],
+  // The web app's module list and its build without plugins follow the manifests.
+  [/^crates\/.+\/wrapt-plugin\.json$/, BOTH],
 
   ['apps/web/', WEB],
   ['packages/', WEB],

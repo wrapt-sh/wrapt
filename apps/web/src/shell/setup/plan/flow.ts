@@ -1,3 +1,4 @@
+import { PLUGIN_GROUPS } from './catalog';
 import type { ScreenId, SetupPlan, SetupProgress, Use } from './plan';
 
 /** What the order of the screens depends on besides the answers (plan D3). */
@@ -30,6 +31,9 @@ export const canChooseSolo = (context: FlowContext): boolean => context.local;
 const onlyHere = (context: FlowContext): boolean =>
   context.app === true || (context.local && context.loopback);
 
+/** The question about plugins, while there is a plugin to offer. */
+const PLUGINS: readonly ScreenId[] = PLUGIN_GROUPS.length > 0 ? ['plugins'] : [];
+
 /** The screens of one path, in order; the dots under the buttons show them. */
 export function setupFlow(path: 'new' | 'join', plan: SetupPlan, context: FlowContext): ScreenId[] {
   if (path === 'join') return ['start', 'join'];
@@ -45,12 +49,12 @@ export function setupFlow(path: 'new' | 'join', plan: SetupPlan, context: FlowCo
         : resumed.use === 'solo' && !resumed.foldersOn
           ? ['agents']
           : [];
-    return [...first, 'plugins', 'ai', ...(alone ? [] : [...people, 'review' as const]), ...end];
+    return [...first, ...PLUGINS, 'ai', ...(alone ? [] : [...people, 'review' as const]), ...end];
   }
   const start: ScreenId[] = context.code ? ['start', 'code', 'use'] : ['start', 'use'];
-  if (alone) return [...start, 'plugins', 'ai', ...end];
+  if (alone) return [...start, ...PLUGINS, 'ai', ...end];
   if (onlyHere(context)) return [...start, 'elsewhere'];
-  return [...start, 'plugins', 'ai', 'account', ...people, 'review', ...end];
+  return [...start, ...PLUGINS, 'ai', 'account', ...people, 'review', ...end];
 }
 
 /** The screens that come after "Set up Wrapt": there is no way back into the questions. */

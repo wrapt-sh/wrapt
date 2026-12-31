@@ -133,8 +133,9 @@ function checklist(): ChecklistView {
   };
 }
 
-const demoModules = ['tasks', 'notes'] as const;
-const DEMO_COUNTS: Record<(typeof demoModules)[number], number> = { tasks: 12, notes: 5 };
+// A server without plugins lists Loops alone, whose sample writes into Notes and adds nothing.
+const DEMO_COUNTS: Record<string, number> = __WRAPT_CORE__ ? { loops: 0 } : { tasks: 12, notes: 5 };
+const demoModules = Object.keys(DEMO_COUNTS);
 
 function demoStatus(): DemoStatus {
   return {
@@ -153,7 +154,7 @@ function changeDemo(action: 'apply' | 'remove'): DemoReport {
     modules: demoModules.map((module) => {
       const had = demo[module] ?? 0;
       if (action === 'apply') {
-        const created = had === 0 ? DEMO_COUNTS[module] : 0;
+        const created = had === 0 ? (DEMO_COUNTS[module] ?? 0) : 0;
         demo[module] = had + created;
         return { module, created, error: null, kept: 0, removed: 0, skipped: null };
       }

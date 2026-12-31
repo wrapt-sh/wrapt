@@ -146,7 +146,7 @@ export function ConnectionsList({
   };
   // The Email line follows the person's own live Google connection (`none` shows no line).
   const emailLineOf = (connection: Connection) => {
-    if (!mailOn) return undefined;
+    if (__WRAPT_CORE__ || !mailOn) return undefined;
     const state = deriveEmailState([connection], user.id);
     return state === 'none' ? undefined : (
       <EmailLine state={state} address={connection.display_name} redirect={redirect} />
