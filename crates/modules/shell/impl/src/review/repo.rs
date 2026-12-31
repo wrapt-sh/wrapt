@@ -113,7 +113,7 @@ impl Row {
                 .target_id
                 .zip(self.target_ref.as_deref())
                 .map(|(id, r)| {
-                    Ok(Target {
+                    Ok::<_, ShellError>(Target {
                         id,
                         reference: r.parse().map_err(internal)?,
                     })
