@@ -347,6 +347,37 @@ async fn a_plugin_speaks_only_for_itself() {
     assert_eq!(w.fx.sources("person", person).await, ["crm"]);
 }
 
+/// The events and the openers of a write are not the plugin's to leave out or to add to.
+#[tokio::test]
+async fn a_plugin_cannot_silence_or_forge_events() {
+    let w = world().await;
+    let person = w.person(1).await;
+    let mut cx = w.cx(None);
+    cx["emit"] = json!(false);
+    cx["graph"] = json!(false);
+    let forged = json!({"type": "directory.person.erased", "id": person, "ref": "P-1",
+        "version": 1, "acl": {}, "contacts": [], "payload": {}});
+    let mut tx = w.meetings.begin().await.unwrap();
+    sqlx::query("SELECT set_config('directory_api.out', $1, true)")
+        .bind(forged.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT directory_api_v1.assert_identifier($1, $2)")
+        .bind(cx)
+        .bind(w.address(person, "ada@alpha.example"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let types: Vec<String> =
+        sqlx::query_scalar("SELECT type FROM events.outbox WHERE type LIKE 'directory.%'")
+            .fetch_all(w.fx.test.admin())
+            .await
+            .unwrap();
+    assert_eq!(types, ["directory.identifier.asserted"]);
+}
+
 /// Nobody has a right by default, and what a plugin can call runs with a fixed search path.
 #[tokio::test]
 async fn every_function_is_closed_by_default() {

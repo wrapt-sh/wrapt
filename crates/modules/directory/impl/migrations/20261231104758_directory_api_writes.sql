@@ -19,13 +19,15 @@ CREATE FUNCTION directory_api_v1._begin(p_cx jsonb) RETURNS directory_api_v1.wri
 LANGUAGE plpgsql AS $$
 DECLARE
     v_who directory_api_v1.writer;
+    -- Only the server may leave out the events or the graph, not a plugin with its own login.
+    v_whole boolean := wrapt_foundation_v1.session_owner() NOT IN ('@core', '@module');
 BEGIN
     v_who.source := directory_api_v1._caller(p_cx->>'plugin');
     v_who.actor_id := (p_cx->>'actor_id')::uuid;
     v_who.actor := NULLIF(p_cx->'actor', 'null');
     v_who.correlation := (p_cx->>'correlation_id')::uuid;
-    v_who.emit := COALESCE((p_cx->>'emit')::boolean, true);
-    v_who.graph := COALESCE((p_cx->>'graph')::boolean, true);
+    v_who.emit := v_whole OR COALESCE((p_cx->>'emit')::boolean, true);
+    v_who.graph := v_whole OR COALESCE((p_cx->>'graph')::boolean, true);
     PERFORM set_config('directory_api.touched', '', true), set_config('directory_api.out', '', true);
     RETURN v_who;
 END
