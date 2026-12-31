@@ -4,7 +4,12 @@
 //! Needs `WRAPT_TEST_DATABASE_URL`, `git`, `ssh-keygen` and, for the updates, the Postgres tools
 //! in `WRAPT_TEST_PG_BIN`.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::print_stderr,
+    clippy::too_many_lines
+)]
 
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]
 mod market;

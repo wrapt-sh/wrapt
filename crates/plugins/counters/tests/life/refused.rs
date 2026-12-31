@@ -38,6 +38,9 @@ async fn nothing_is_there(world: &World) {
     }
 }
 
+/// Changes an entry of the index; the second value is another platform than this computer's.
+type Change = fn(&mut Value, &str);
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_that_is_not_the_one_in_the_index_is_never_unpacked() {
     let mut world = World::new().await;
@@ -48,7 +51,7 @@ async fn a_package_that_is_not_the_one_in_the_index_is_never_unpacked() {
         "x86_64-apple-darwin"
     };
     // Each case: what is wrong, how the entry says it, a word of the refusal.
-    let cases: [(&str, fn(&mut Value, &str), &str); 5] = [
+    let cases: [(&str, Change, &str); 5] = [
         (
             "another hash",
             |e, _| e["archives"][0]["sha256"] = json!("0".repeat(64)),
