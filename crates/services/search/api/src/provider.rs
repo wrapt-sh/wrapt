@@ -15,24 +15,29 @@ use crate::error::ProviderError;
 /// Modules never write the index. The indexer calls [`documents`](Self::documents) after an event
 /// the provider declared in [`triggers`](Self::triggers), and [`list_ids`](Self::list_ids) while
 /// backfilling a kind. Both run with a system [`Ctx`] and read the module's own tables.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "search")]
 #[async_trait]
 pub trait SearchProvider: Send + Sync {
     /// The owning module, e.g. `tasks`.
+    #[in_process = "said once, when the provider is registered"]
     fn module(&self) -> &'static str;
 
     /// The graph entity types this provider indexes, e.g. `["sample"]`.
+    #[in_process = "said once, when the provider is registered"]
     fn kinds(&self) -> &'static [&'static str];
 
     /// The reference prefixes of those entities, e.g. `["T"]`; events are routed by the prefix
     /// of their subject.
+    #[in_process = "said once, when the provider is registered"]
     fn prefixes(&self) -> &'static [&'static str];
 
     /// The event types that re-index their subject.
+    #[in_process = "said once, when the provider is registered"]
     fn triggers(&self) -> &'static [&'static str];
 
     /// Whether another program has the documents. It may be away, so an event never waits for its
     /// answer: the entity waits in the queue. The default is no.
+    #[in_process = "about the provider itself"]
     fn remote(&self) -> bool {
         false
     }

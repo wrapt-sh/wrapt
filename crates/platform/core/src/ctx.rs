@@ -7,11 +7,34 @@
 
 use std::sync::Arc;
 
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
 use crate::actor::Actor;
 use crate::error::{ErrorCode, HasErrorCode};
 use crate::id::{CorrelationId, RequestId};
 use crate::principal::{Principal, SYSTEM_USER_ID};
 use crate::time::{Clock, Timestamp};
+
+/// The credential of a request: what repeated requests are told apart by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credential {
+    /// The session, token or grant.
+    pub id: Uuid,
+    /// Changes whenever what the credential may do changes.
+    pub fingerprint: String,
+}
+
+/// How work began. Work that takes longer than a request asks with it whether the caller may
+/// still act.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Origin {
+    /// The credential, when it began as a request with one.
+    pub credential: Option<Credential>,
+    /// When they asked for it. `None`: a plugin named them, and nobody waits.
+    pub asked_at: Option<Timestamp>,
+}
 
 /// Request context. Cheap to clone.
 #[derive(Debug, Clone)]
@@ -22,6 +45,7 @@ pub struct Ctx {
     correlation_id: CorrelationId,
     clock: Arc<dyn Clock>,
     deadline: Option<Timestamp>,
+    origin: Option<Arc<Origin>>,
 }
 
 impl Ctx {
@@ -39,6 +63,7 @@ impl Ctx {
             request_id: None,
             correlation_id: None,
             deadline: None,
+            origin: None,
         }
     }
 
@@ -56,6 +81,7 @@ impl Ctx {
             correlation_id: CorrelationId::from(request_id),
             clock,
             deadline: None,
+            origin: None,
         }
     }
 
@@ -101,6 +127,13 @@ impl Ctx {
         self.deadline
     }
 
+    /// How the work began. `None` when no request began it, such as in a job of the worker: then
+    /// nobody waits for it, whoever it is for.
+    #[must_use]
+    pub fn origin(&self) -> Option<&Origin> {
+        self.origin.as_deref()
+    }
+
     /// Whether the deadline has passed according to the clock.
     #[must_use]
     pub fn deadline_exceeded(&self) -> bool {
@@ -117,6 +150,7 @@ pub struct CtxBuilder {
     request_id: Option<RequestId>,
     correlation_id: Option<CorrelationId>,
     deadline: Option<Timestamp>,
+    origin: Option<Arc<Origin>>,
 }
 
 impl CtxBuilder {
@@ -141,6 +175,13 @@ impl CtxBuilder {
         self
     }
 
+    /// Says how the work began.
+    #[must_use]
+    pub fn origin(mut self, origin: Origin) -> Self {
+        self.origin = Some(Arc::new(origin));
+        self
+    }
+
     /// Builds the context.
     ///
     /// # Errors
@@ -160,6 +201,7 @@ impl CtxBuilder {
             correlation_id,
             clock: self.clock,
             deadline: self.deadline,
+            origin: self.origin,
         })
     }
 }

@@ -2,6 +2,9 @@
 //! check passed, whether a file may be read, uploaded or deleted. A policy can only narrow the
 //! base check. A module that registers no policy accepts no files.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -58,17 +61,31 @@ pub struct Owner {
 }
 
 /// Implemented by the module that owns the entities files attach to.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "files-policy")]
 #[async_trait]
 pub trait AttachmentPolicy: Send + Sync {
-    /// Runs after the base check passed; may only narrow it. `NotFound`, `Forbidden` and
-    /// `Invalid { pointer, message }` map to 404, 403 and 422 `validation_failed`.
+    /// Runs after the base check passed; may only narrow it. `NotFound`, `Forbidden`,
+    /// `Invalid { pointer, message }` and `Unavailable` map to 404, 403, 422 `validation_failed`
+    /// and 503.
     async fn authorize(
         &self,
         cx: &Ctx,
         owner: &Owner,
         action: AttachmentAction,
     ) -> Result<(), PolicyDenial>;
+}
+
+/// The policies of all modules. Those of installed plugins come and go.
+#[wrapt_core::contract(in_process = "it finds the policies; the calls go to the policy")]
+pub trait AttachmentPolicies: Send + Sync {
+    /// The policy of `module`. A module without one accepts no files.
+    fn policy_of(&self, module: &str) -> Option<Arc<dyn AttachmentPolicy>>;
+}
+
+impl AttachmentPolicies for HashMap<String, Arc<dyn AttachmentPolicy>> {
+    fn policy_of(&self, module: &str) -> Option<Arc<dyn AttachmentPolicy>> {
+        self.get(module).cloned()
+    }
 }
 
 /// The policy of a module whose permissions are exactly the base rule: accepts everything.

@@ -251,7 +251,12 @@ async fn applied_in(
     Ok(())
 }
 
-/// Used only after a latest certain error, or a definitive NotApplied settlement.
+/// Nobody can say whether the operation took effect, and asking again does not help.
+pub(crate) const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+
+/// Used only after a latest certain error, a definitive NotApplied settlement, or a settlement
+/// that says that nobody knows. The last one ends the operation for good: nobody starts it again,
+/// neither a person nor the queue.
 pub(crate) async fn failed_in(
     deps: &ShellDeps,
     tx: &mut Tx,
@@ -260,7 +265,8 @@ pub(crate) async fn failed_in(
     code: &str,
     message: &str,
 ) -> Result<(), ShellError> {
-    if policy_intent(row) {
+    let unknown = code == OUTCOME_UNKNOWN;
+    if policy_intent(row) && !unknown {
         return fallback_in(deps, tx, cx, row, code).await;
     }
     let op = row
@@ -273,17 +279,9 @@ pub(crate) async fn failed_in(
         .execute(&mut **tx)
         .await
         .map_err(internal)?;
-    if row.state == "approved" {
-        repo::transition(
-            deps,
-            tx,
-            cx,
-            row.id,
-            ProposalState::Approved,
-            ProposalState::Failed,
-            None,
-        )
-        .await?;
+    if matches!(row.state.as_str(), "approved" | "pending") {
+        let failed = ProposalState::Failed;
+        repo::transition(deps, tx, cx, row.id, row.state()?, failed, None).await?;
     } else {
         // A retry's certain failure is bookkeeping, not a forbidden failed -> failed edge.
         sqlx::query("UPDATE shell.proposal SET version=version+1,updated_at=$2 WHERE id=$1")
@@ -293,8 +291,9 @@ pub(crate) async fn failed_in(
             .await
             .map_err(internal)?;
     }
-    if op != "revert" {
-        super::inbox::raise_failed(deps, tx, cx, row).await?;
+    // Whoever undoes something hears at once why it did not work, unless nobody knows.
+    if op != "revert" || unknown {
+        super::inbox::raise_failed(deps, tx, cx, row, unknown).await?;
     }
     Ok(())
 }

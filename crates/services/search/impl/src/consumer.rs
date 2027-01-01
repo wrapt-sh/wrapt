@@ -66,7 +66,8 @@ impl IndexerHandler {
         let mut tx = Tx::begin(cx.db(), SCHEMA, cx.ctx()).await?;
         for (provider, itself) in std::iter::once((provider, true)).chain(others) {
             let ids = [event.subject.id];
-            queue::put(&mut tx, provider.module(), &ids, &event.event_type, itself).await?;
+            let event_type = Some(&*event.event_type);
+            queue::put(&mut tx, provider.module(), &ids, event_type, itself).await?;
             if provider.remote() {
                 elsewhere = true;
             } else {
@@ -103,7 +104,7 @@ impl EventHandler for IndexerHandler {
                 return Ok(());
             };
             let here = self
-                .queue(cx, event, provider)
+                .queue(cx, event, &provider)
                 .await
                 .map_err(|e| HandlerError::retryable(e.to_string()))?;
             // What is in this process is indexed at once. A record that fails waits in the queue,

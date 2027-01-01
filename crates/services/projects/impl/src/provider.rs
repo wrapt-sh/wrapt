@@ -8,8 +8,9 @@ use wrapt_core::id::UserId;
 use wrapt_core::principal::ModuleOff;
 use wrapt_db::Tx;
 use wrapt_identity::{IdentityError, ProjectMemberRole, ProjectsProvider, ProjectsView};
-use wrapt_projects_api::ProjectRole;
+use wrapt_projects_api::{ProjectRole, ProjectsError};
 
+use crate::error::sqlx_err;
 use crate::membership::{MembershipError, ProjectsMembership};
 use crate::repo;
 use crate::service::Projects;
@@ -18,6 +19,30 @@ fn role_of(r: ProjectMemberRole) -> ProjectRole {
     match r {
         ProjectMemberRole::Admin => ProjectRole::Admin,
         ProjectMemberRole::Member => ProjectRole::Member,
+    }
+}
+
+impl Projects {
+    /// The projects where none of `modules` is switched off. `None` while projects are not
+    /// isolated: then a module is on or off for everybody.
+    ///
+    /// # Errors
+    /// The database cannot be read.
+    pub async fn where_on(&self, modules: &[&str]) -> Result<Option<Vec<Uuid>>, ProjectsError> {
+        if !self.isolation_on() {
+            return Ok(None);
+        }
+        let cx = wrapt_core::Ctx::system("projects.provider", self.clock());
+        let mut tx = self.begin(&cx).await?;
+        let all = repo::list_projects(&mut tx).await.map_err(sqlx_err)?;
+        let off = repo::all_off(&mut tx).await.map_err(sqlx_err)?;
+        tx.rollback().await.map_err(|e| crate::error::db(&e))?;
+        let off = self.without_foundations(off);
+        let is_on = |id: &Uuid| {
+            let mut here = off.iter().filter(|(_, project)| project == id);
+            here.all(|(module, _)| !modules.contains(&module.as_str()))
+        };
+        Ok(Some(all.into_iter().map(|p| p.id).filter(is_on).collect()))
     }
 }
 

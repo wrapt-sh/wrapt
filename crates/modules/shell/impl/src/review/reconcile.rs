@@ -3,7 +3,7 @@ use super::{attempt, repo};
 use crate::{LateDeps, ShellDeps, inbox::internal};
 use futures_core::future::BoxFuture;
 use serde_json::json;
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::actor::Actor;
@@ -66,6 +66,9 @@ async fn run(deps: &ShellDeps, job: &JobCtx) -> Result<(), ShellError> {
     let cutoff =
         wrapt_core::Timestamp::from_jiff(cx.now().as_jiff().checked_sub(lease).map_err(internal)?);
     let mut after: Option<Uuid> = None;
+    // The modules that could not say what became of a proposal. Nobody asks them again in this
+    // run, so they do not hold up the proposals of others.
+    let mut away = BTreeSet::new();
     for _ in 0..50 {
         let mut tx = Tx::begin(&deps.db, crate::SCHEMA, &cx)
             .await
@@ -86,6 +89,10 @@ async fn run(deps: &ShellDeps, job: &JobCtx) -> Result<(), ShellError> {
             let Some(row) = row else {
                 continue;
             };
+            let module = row.kind.split('.').next().unwrap_or(&row.kind).to_owned();
+            if away.contains(&module) {
+                continue;
+            }
             let actor = attempt::OpActor::from_row(&row)?;
             let reverting = row.op.as_deref() == Some("revert");
             let operation = if reverting {
@@ -169,8 +176,8 @@ async fn run(deps: &ShellDeps, job: &JobCtx) -> Result<(), ShellError> {
                         deps,
                         &cx,
                         &row,
-                        "outcome_unknown",
-                        "the outcome is unknown; check the destination before sending again",
+                        attempt::OUTCOME_UNKNOWN,
+                        "the outcome is unknown; check the destination before doing it again",
                     )
                     .await?;
                 }
@@ -179,6 +186,7 @@ async fn run(deps: &ShellDeps, job: &JobCtx) -> Result<(), ShellError> {
                 }
                 Err(error) => {
                     tracing::warn!(proposal_id=%row.id,error=%error,"proposal settlement unavailable; reconciliation deferred");
+                    away.insert(module);
                 }
             }
         }

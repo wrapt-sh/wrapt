@@ -902,15 +902,17 @@ mod tests {
         out
     }
 
+    /// Unpacks into the folder `in` of a temporary one, which nobody else writes to.
     fn run_untar(entries: &[Vec<u8>]) -> (tempfile::TempDir, Result<(), String>) {
         let dir = tempfile::tempdir().unwrap();
+        let into = dir.path().join("in");
+        std::fs::create_dir(&into).unwrap();
         let mut tar: Vec<u8> = entries.concat();
         tar.extend_from_slice(&[0u8; 1024]);
-        let result =
-            untar(&mut tar.as_slice(), "", dir.path(), &mut Vec::new()).map_err(|e| match e {
-                TarError::Io(e) => e.to_string(),
-                TarError::Refused(why) => why,
-            });
+        let result = untar(&mut tar.as_slice(), "", &into, &mut Vec::new()).map_err(|e| match e {
+            TarError::Io(e) => e.to_string(),
+            TarError::Refused(why) => why,
+        });
         (dir, result)
     }
 
@@ -919,7 +921,7 @@ mod tests {
         let (dir, r) = run_untar(&[entry("a/b.txt", b'0', "", b"hi")]);
         r.unwrap();
         assert_eq!(
-            std::fs::read_to_string(dir.path().join("a/b.txt")).unwrap(),
+            std::fs::read_to_string(dir.path().join("in/a/b.txt")).unwrap(),
             "hi"
         );
     }
@@ -929,7 +931,7 @@ mod tests {
         for name in ["../x", "a/../../x", "/etc/x", "a/./b"] {
             let (dir, r) = run_untar(&[entry(name, b'0', "", b"x")]);
             assert!(r.is_err(), "{name}");
-            assert!(!dir.path().parent().unwrap().join("x").exists());
+            assert!(!dir.path().join("x").exists(), "{name}");
         }
     }
 

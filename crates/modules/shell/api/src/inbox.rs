@@ -127,6 +127,12 @@ pub trait ConditionCheck: Send + Sync {
     /// `true` keeps the item (it reopens); `false` resolves it (`condition_cleared`). `cx` acts as
     /// the recipient.
     async fn still_true(&self, cx: &Ctx, item: &ConditionItem) -> bool;
+
+    /// The same with a third answer: `None` when nobody can say now, because the module is another
+    /// program that does not run at this moment. The item then stays snoozed.
+    async fn holds(&self, cx: &Ctx, item: &ConditionItem) -> Option<bool> {
+        Some(self.still_true(cx, item).await)
+    }
 }
 
 /// What happened to one recipient's item in [`InboxService::raise`].
@@ -161,8 +167,23 @@ pub struct RaiseOutcome {
     pub dropped: Vec<UserId>,
 }
 
+/// The event that calls for something in the Inbox, for whoever has read it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InboxEvent {
+    /// Its id: the same event does everything once.
+    pub id: Uuid,
+    /// Its type.
+    pub event_type: String,
+    /// When it happened.
+    pub occurred_at: Timestamp,
+    /// Who did it.
+    pub actor: Actor,
+    /// What it is about.
+    pub subject_ref: Ref,
+}
+
 /// What other modules and agents call to use the Inbox.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "inbox")]
 #[async_trait]
 pub trait InboxService: Send + Sync {
     /// Puts `draft` in its recipients' Inboxes.
@@ -172,10 +193,43 @@ pub trait InboxService: Send + Sync {
     /// draft (a body over 2 KB, a test draft, no recipient).
     async fn raise(&self, cx: &Ctx, draft: InboxDraft) -> Result<RaiseOutcome, ShellError>;
 
+    /// As [`raise`](Self::raise), once for each `occurrence`: whoever did not hear the answer can
+    /// ask again, which changes nothing and answers the same.
+    ///
+    /// # Errors
+    /// As [`raise`](Self::raise).
+    async fn raise_once(
+        &self,
+        cx: &Ctx,
+        occurrence: Uuid,
+        draft: InboxDraft,
+    ) -> Result<RaiseOutcome, ShellError> {
+        let _ = (cx, occurrence, draft);
+        Err(ShellError::Unavailable("inbox".to_owned()))
+    }
+
     /// Resolves the open and snoozed items of `type_id` with exactly this dedupe key; returns
     /// how many.
     ///
     /// # Errors
     /// [`ShellError::UnknownType`] for an unregistered type.
     async fn resolve(&self, cx: &Ctx, type_id: &str, dedupe_key: &str) -> Result<u32, ShellError>;
+
+    /// What `event` does to Inboxes: puts `drafts` in them in the name of who caused it, and
+    /// resolves the open condition items of the types `ends` about its subject. For a plugin that
+    /// is a program of its own and reads its events itself; repeating it changes nothing. A
+    /// recipient who has the item already is among the dropped ones.
+    ///
+    /// # Errors
+    /// As [`raise`](Self::raise).
+    async fn on_event(
+        &self,
+        cx: &Ctx,
+        event: InboxEvent,
+        drafts: Vec<InboxDraft>,
+        ends: Vec<String>,
+    ) -> Result<RaiseOutcome, ShellError> {
+        let _ = (cx, event, drafts, ends);
+        Err(ShellError::Unavailable("inbox".to_owned()))
+    }
 }

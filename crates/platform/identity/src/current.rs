@@ -17,9 +17,9 @@ impl Identity {
     /// more, because the session, token or grant ended or the person is no longer active.
     ///
     /// `credential` is the id of the session or token the request came with; an agent carries the
-    /// id of its grant itself. Without it only the person is checked, and the limits of `held`
-    /// stay. A service account always needs it, and a ticket is not renewed: it opens one thing
-    /// once.
+    /// id of its grant itself. Without it a session is the person, who is checked; a token and a
+    /// service account end, because nobody can say whether they are still good. A ticket is not
+    /// renewed: it opens one thing once.
     ///
     /// # Errors
     /// A database failure.
@@ -52,17 +52,11 @@ impl Identity {
                 }))
             }
             PrincipalKind::Pat => {
-                if let Some(id) = credential
-                    && !self
-                        .lives(
-                            "SELECT EXISTS (SELECT FROM identity.pat WHERE id = $1 \
-                             AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3)",
-                            id,
-                            held,
-                        )
-                        .await?
-                {
-                    return Ok(None);
+                let lives = "SELECT EXISTS (SELECT FROM identity.pat WHERE id = $1 \
+                             AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3)";
+                match credential {
+                    Some(id) if self.lives(lives, id, held).await? => {}
+                    _ => return Ok(None),
                 }
                 // A token's scopes never change after it was made.
                 self.pat_principal(user, held.scopes.clone().unwrap_or_default())

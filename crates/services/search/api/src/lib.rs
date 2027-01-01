@@ -19,7 +19,8 @@ mod request;
 pub use dto::{Chip, Highlights, SearchGroup, SearchHit, SearchResults};
 pub use error::{ProviderError, SearchError};
 pub use provider::{
-    Anchor, DocAcl, EntityDocs, IndexHold, Lang, Part, SearchDoc, SearchProvider, Visibility,
+    Anchor, DocAcl, EntityDocs, IndexHold, Lang, Part, RemoteSearchProvider, SearchDoc,
+    SearchProvider, Visibility, serve_search_provider,
 };
 pub use request::{
     FacetCondition, FacetFilter, FacetOp, Group, Mode, SearchRequest, ValidatedRequest, bounds,

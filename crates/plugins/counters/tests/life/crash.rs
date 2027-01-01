@@ -7,7 +7,7 @@ use crate::world::{ID, World, announce, new_project, project};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn it_comes_back_and_no_job_or_event_is_lost_or_done_twice() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     let first = world.running().await;
 
@@ -58,7 +58,7 @@ async fn it_comes_back_and_no_job_or_event_is_lost_or_done_twice() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_event_that_was_set_aside_is_tried_again_by_the_plugin() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     world.running().await;
     // The event of a project that is not there.
     let id = Uuid::now_v7();
@@ -115,7 +115,7 @@ fn program_of(world: &World) -> std::path::PathBuf {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_server_starts_without_the_program_and_knows_what_it_offers() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
     let program = program_of(&world);
@@ -148,7 +148,7 @@ async fn the_server_starts_without_the_program_and_knows_what_it_offers() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_that_cannot_start_says_why_and_is_tried_again() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
     let program = program_of(&world);
@@ -169,7 +169,7 @@ async fn a_program_that_cannot_start_says_why_and_is_tried_again() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_servers_on_one_database_run_one_program() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     let first = world.running().await;
     let second = world.serve(false).await;

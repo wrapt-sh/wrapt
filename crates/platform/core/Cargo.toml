@@ -25,6 +25,7 @@ utoipa = ["dep:utoipa"]
 samples = []
 
 [dev-dependencies]
+async-trait.workspace = true
 rstest.workspace = true
 proptest.workspace = true
 regex.workspace = true

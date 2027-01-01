@@ -17,6 +17,7 @@ use jiff::SignedDuration;
 use wrapt_core::ErrorCode;
 use wrapt_core::actor::ActorKind;
 use wrapt_core::auth::{AuthError, Authenticated, Authorization, Credentials, Listener};
+use wrapt_core::ctx::{Credential, Origin};
 use wrapt_core::principal::PrincipalKind;
 
 use crate::context::{HttpContext, RequestInfo, request_path};
@@ -291,7 +292,14 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
         let mut builder =
             wrapt_core::Ctx::builder(who.actor(), Arc::clone(&who.principal), clock.clone())
                 .request_id(info.request_id)
-                .correlation_id(info.correlation_id);
+                .correlation_id(info.correlation_id)
+                .origin(Origin {
+                    credential: Some(Credential {
+                        id: who.credential_id,
+                        fingerprint: who.access_fingerprint.clone(),
+                    }),
+                    asked_at: Some(clock.now()),
+                });
         if let Ok(deadline) = clock.now().as_jiff().checked_add(timeout) {
             builder = builder.deadline(deadline.into());
         }

@@ -1,6 +1,7 @@
 //! The shell's error type.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, HasErrorCode};
 
 /// An error of the shell's services.
@@ -62,6 +63,19 @@ pub enum ShellError {
     /// An unexpected failure.
     #[error("internal error: {0}")]
     Internal(String),
+}
+
+/// The call went to another program and has no answer.
+impl From<Lost> for ShellError {
+    fn from(lost: Lost) -> Self {
+        match lost {
+            Lost::Refused {
+                code: ErrorCode::Forbidden,
+                message,
+            } => Self::PolicyRefused(message),
+            other => Self::Unavailable(other.to_string()),
+        }
+    }
 }
 
 impl HasErrorCode for ShellError {

@@ -107,7 +107,9 @@ pub async fn run_kind(
         if cancel.is_cancelled() {
             return Ok(KindOutcome::Cancelled);
         }
-        let ids = provider.list_ids(cx, kind, after, PAGE_SIZE).await?;
+        let ids = provider
+            .list_ids(cx, word_of(kind), after, PAGE_SIZE)
+            .await?;
         let Some(last) = ids.last().copied() else {
             break;
         };
@@ -136,7 +138,7 @@ pub async fn run_kind(
         after = Some(last);
     }
 
-    match finish(indexer, cx, kind, run_id).await? {
+    match finish(indexer, cx, provider, kind, run_id).await? {
         Some(removed) => Ok(KindOutcome::Completed {
             indexed,
             removed,
@@ -144,6 +146,11 @@ pub async fn run_kind(
         }),
         None => Ok(KindOutcome::LeaseLost),
     }
+}
+
+/// The kind without the module, which [`Providers::kinds`] adds to that of a plugin.
+fn word_of(kind: &str) -> &str {
+    kind.split_once('.').map_or(kind, |(_, word)| word)
 }
 
 async fn begin(indexer: &Indexer, cx: &Ctx) -> Result<Tx, IndexError> {
@@ -253,6 +260,7 @@ async fn advance(
 async fn finish(
     indexer: &Indexer,
     cx: &Ctx,
+    provider: &dyn SearchProvider,
     kind: &str,
     run_id: Uuid,
 ) -> Result<Option<u64>, IndexError> {
@@ -275,14 +283,17 @@ async fn finish(
         let gone: i64 = query_scalar(
             "WITH gone AS ( \
                DELETE FROM search.entity_state WHERE kind = $1 AND checked_at < $2 \
+                 AND split_part(ref, '-', 1) = ANY($3) \
                RETURNING entity_id), \
              docs AS ( \
                DELETE FROM search.document WHERE entity_id IN (SELECT entity_id FROM gone) \
                RETURNING 1) \
              SELECT count(*) FROM gone",
         )
-        .bind(kind)
+        .bind(word_of(kind))
         .bind(started)
+        // Another plugin may use the same word for its records.
+        .bind(provider.prefixes())
         .fetch_one(&mut *tx)
         .await
         .map_err(IndexError::from_sqlx)?;
@@ -366,18 +377,18 @@ impl JobHandler for BackfillHandler {
                 if args
                     .kinds
                     .as_ref()
-                    .is_some_and(|wanted| !wanted.iter().any(|k| k == kind))
+                    .is_some_and(|wanted| !wanted.contains(&kind))
                 {
                     continue;
                 }
-                let Some(provider) = self.providers.by_kind(kind) else {
+                let Some(provider) = self.providers.by_kind(&kind) else {
                     continue;
                 };
                 match run_kind(
                     &indexer,
                     cx.cx(),
                     provider.as_ref(),
-                    kind,
+                    &kind,
                     args.mode,
                     run_id,
                     cx.cancelled(),

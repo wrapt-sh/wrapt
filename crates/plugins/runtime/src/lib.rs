@@ -16,16 +16,23 @@
 //! socket and works on the plugin's jobs and events. It returns when Wrapt stops the program or
 //! is gone itself.
 
+mod asks;
 mod builder;
+mod contracts;
 mod core;
+mod data;
 mod gate;
+mod inbox;
+mod keys;
 mod replies;
 mod serve;
+mod shell;
 mod start;
 mod work;
 
-pub use builder::{Host, PluginBuilder, PurgeHandler};
+pub use builder::{ContractHandler, EnableStep, Host, PluginBuilder, Provided, PurgeHandler};
 pub use core::{ActorError, Core};
-pub use start::run;
+pub use keys::with_key;
+pub use start::{run, run_at};
 pub use wrapt_plugin_link::LinkError;
 pub use wrapt_plugin_link::wire::Purged;

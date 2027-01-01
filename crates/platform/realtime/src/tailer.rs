@@ -274,7 +274,7 @@ impl FeedTailer {
     }
 
     fn process(&self, event: &Event, position: &mut u64) {
-        let item = Arc::new(FeedItem::from_event(event, self.inner.hub.registry()));
+        let item = Arc::new(FeedItem::from_event(event, &self.inner.hub.registry()));
         let gap = lock_ring(&self.inner.ring).push(Arc::clone(&item), Instant::now());
         if gap.is_some() {
             self.inner.hub.dispatch_gap();

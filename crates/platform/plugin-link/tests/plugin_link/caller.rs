@@ -13,7 +13,7 @@ use wrapt_core::principal::{
     register_plugin_data_class, register_plugin_module,
 };
 use wrapt_core::time::Timestamp;
-use wrapt_plugin_link::caller::{Credential, read};
+use wrapt_plugin_link::caller::{Credential, Rights, read};
 use wrapt_plugin_link::{Caller, CallerError, Sealer};
 
 const PLUGIN: &str = "counters";
@@ -222,6 +222,7 @@ fn every_kind_of_caller_arrives_complete_and_decides_the_same() {
                     id: uuid(7),
                     fingerprint: "f1".to_owned(),
                 }),
+                asked_at: Some(now()),
             };
             let text = sealer.seal(&caller, now());
             let there = read(&text, PLUGIN, now()).unwrap();
@@ -229,6 +230,11 @@ fn every_kind_of_caller_arrives_complete_and_decides_the_same() {
             assert_eq!(decisions(&there.principal), decisions(&principal));
             assert_eq!(sealer.open(&text, now()).unwrap(), caller);
         }
+        let mut rights = serde_json::to_value(Rights::of(&principal)).unwrap();
+        let there = Rights::read(rights.clone()).unwrap();
+        assert_eq!(decisions(&there), decisions(&principal));
+        rights["later"] = true.into();
+        assert!(Rights::read(rights).is_err());
     }
     assert_eq!(kinds.len(), 6, "a kind of caller is missing: {kinds:?}");
 }
@@ -245,6 +251,7 @@ fn sealed() -> (Sealer, String) {
         correlation_id: CorrelationId::new(),
         deadline: None,
         credential: None,
+        asked_at: None,
     };
     let text = sealer.seal(&caller, now());
     (sealer, text)
@@ -340,6 +347,23 @@ fn an_old_caller_can_be_exchanged_for_a_while() {
     );
     let admin = changed(&text, |v| v["principal"]["role"] = "admin".into());
     assert_eq!(sealer.open_to_renew(&admin, now()), Err(CallerError::Seal));
+}
+
+#[test]
+fn nobody_goes_on_asking_because_a_text_is_exchanged_again_and_again() {
+    let later = |s| Timestamp::from_jiff(now().as_jiff() + jiff::SignedDuration::from_secs(s));
+    let (sealer, text) = sealed();
+    let mut caller = sealer.open(&text, now()).unwrap();
+    assert!(!caller.is_asking(now()), "the plugin named them");
+    caller.asked_at = Some(now());
+    let mut asks = Vec::new();
+    for at in [0, 600, 1200] {
+        assert_eq!(caller.asked_at, Some(now()));
+        asks.push(caller.is_asking(later(at)));
+        let text = sealer.seal(&caller, later(at));
+        caller = sealer.open_to_renew(&text, later(at + 600)).unwrap();
+    }
+    assert_eq!(asks, [true, true, false]);
 }
 
 #[test]

@@ -12,6 +12,7 @@ wrapt-core = { path = "../core", features = ["sqlx"] }
 wrapt-db = { path = "../db" }
 wrapt-events = { path = "../events" }
 wrapt-jobs = { path = "../jobs" }
+async-trait.workspace = true
 sqlx.workspace = true
 uuid.workspace = true
 serde.workspace = true
@@ -25,6 +26,7 @@ toml.workspace = true
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
+wrapt-core = { path = "../core", features = ["samples"] }
 wrapt-identity = { path = "../identity" }
 wrapt-plugin-db = { path = "../plugin-db" }
 wrapt-testkit = { path = "../testkit", features = ["events", "jobs"] }

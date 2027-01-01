@@ -6,6 +6,8 @@ use crate::support;
 
 use serde_json::json;
 use support::{Fixture, LIMIT};
+use wrapt_core::id::UserId;
+use wrapt_core::principal::{Principal, PrincipalKind, Role};
 use wrapt_settings::{
     DescribedSetting, Gate, SettingKey, SettingKind, SettingPatch, SettingSpec, Settings,
     SettingsConfig, SettingsError, SettingsRegistry,
@@ -163,4 +165,64 @@ async fn a_plugin_reads_what_was_delivered() {
 async fn a_key_the_plugin_did_not_register_is_an_error() {
     let f = Fixture::new().await;
     let _ = in_a_plugin(&f, true).await.get(&LIMIT);
+}
+
+#[tokio::test]
+#[should_panic(expected = "did not register")]
+async fn and_so_it_is_when_it_is_read_by_its_name() {
+    let f = Fixture::new().await;
+    let _ = in_a_plugin(&f, true).await.entry(LIMIT.name());
+}
+
+#[tokio::test]
+async fn a_module_changes_a_setting_of_its_own_on_both_sides() {
+    let f = Fixture::new().await;
+    let now = async |settings: &Settings| {
+        let change = settings.change_own(&f.cx, STEP.name(), json!(6));
+        change.await.map(|()| settings.get(&STEP))
+    };
+    // In the server it writes the table.
+    let server = in_a_plugin(&f, false).await;
+    assert_eq!(now(&server).await.expect("changed"), 6);
+    let stored: serde_json::Value =
+        sqlx::query_scalar("SELECT value FROM settings.value WHERE key = $1")
+            .bind(STEP.name())
+            .fetch_one(f.test.admin())
+            .await
+            .expect("the row");
+    assert_eq!(stored, json!(6));
+
+    // In a plugin Wrapt is asked, and its answer is the new value.
+    let asking = |answer: Result<serde_json::Value, ()>| {
+        let change: wrapt_settings::ChangeSetting = std::sync::Arc::new(move |key, patch| {
+            assert_eq!((key.as_str(), patch), (STEP.name(), json!(6)));
+            let answer = answer.clone();
+            Box::pin(async move { answer.map_err(|()| SettingsError::Away("off".to_owned())) })
+        });
+        f.other_with(
+            registry(vec![STEP.spec().build()]),
+            SettingsConfig {
+                strict: true,
+                change: Some(change),
+                ..SettingsConfig::default()
+            },
+        )
+    };
+    assert_eq!(now(&asking(Ok(json!(7)))).await.expect("changed"), 7);
+    let away = asking(Err(()));
+    let refused = now(&away).await;
+    assert!(
+        matches!(refused, Err(SettingsError::Away(_))),
+        "{refused:?}"
+    );
+    assert_eq!(away.get(&STEP), 1000);
+
+    // Nobody but an administrator or the module itself.
+    let member = Principal::new(UserId::new(), Role::Member, PrincipalKind::Session);
+    let member = wrapt_testkit::ctx_for(member, f.clock.clone());
+    let refused = away.change_own(&member, STEP.name(), json!(6)).await;
+    assert!(
+        matches!(refused, Err(SettingsError::Authz(_))),
+        "{refused:?}"
+    );
 }

@@ -109,7 +109,7 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | What you see | What to do |
 |---|---|
 | "This release installs runners on Ubuntu 24.04 only" | Use a machine with Ubuntu 24.04 |
-| "the Docker of this machine comes from Ubuntu" | Remove it with the command in the message, then run the installation again. Containers and volumes stay |
+| "the Docker of this machine comes from Ubuntu" | Remove it with the command in the message, then run the installation again. Containers and volumes stay. If Wrapt runs on this machine, see [Wrapt and the agents on one machine](#wrapt-and-the-agents-on-one-machine) first |
 | "Wrapt could not reach that machine" | Check the address, and that port 8097 is open for the server |
 | "That code is wrong or has expired" | `runner status` shows the current code |
 | The runner is offline | `sudo systemctl restart wrapt-runner`, then wait as after any restart. Threads keep running |
@@ -118,6 +118,19 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | "This server has no runner to offer yet" | This Wrapt was built from source. Only a release brings a runner |
 
 **Not there yet:** a Mac or another Linux as a runner, a runner for a Wrapt that only your home network reaches (`--home-network`), and the terminal inside a thread. The chat with the agent works.
+
+### Wrapt and the agents on one machine
+
+If Wrapt itself runs on Ubuntu 24.04, the agents can work on that machine, too. No domain and no open port are needed.
+
+> **An agent can then take over the machine, and Wrapt with it.** Wrapt and its agents share one Docker, and the containers of the agents are privileged, so that an agent can use Docker itself. An agent that breaks out of its container is root on the machine. It can read and change everything there: Wrapt's database, its settings and keys, every stored login, and the backups on that disk. This is so for one person, too. Do it only if you accept that, and take a second machine for the agents as soon as several people use Wrapt or its data matters to others.
+
+Follow the steps above with two differences:
+
+- Run the command on the machine that Wrapt runs on. Wrapt is away for a moment when Docker restarts.
+- In step 3, the address is `host.docker.internal`, not `localhost`.
+
+**If the command says that the Docker of this machine comes from Ubuntu,** do not copy it again after you removed that Docker. Wrapt is off then, and the first half of the command downloads a file from Wrapt. That file, `wrapt-install.sh`, is already in the folder where you ran the command. So run only the second half there, from `sudo bash wrapt-install.sh` on, with everything that follows it. It installs the other Docker, and Wrapt starts again with its data.
 
 ## Sign-in options
 

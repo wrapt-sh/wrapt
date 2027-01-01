@@ -69,6 +69,8 @@ mod meetings_plugin_states;
 mod meta_ads_plugin_states;
 #[cfg(feature = "bundled-plugins")]
 mod notes_plugin_states;
+#[cfg(feature = "bundled-plugins")]
+mod plugin_asks;
 mod plugin_content_runtime;
 #[cfg(feature = "bundled-plugins")]
 mod plugin_directory_fields;

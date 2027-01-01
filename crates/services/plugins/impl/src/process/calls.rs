@@ -13,7 +13,7 @@ use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wrapt_authz::{WriteDecision, agent_write_policy};
-use wrapt_core::principal::{Scope, ScopeLevel};
+use wrapt_core::principal::{PolicyMode, Scope, ScopeLevel};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_http::idempotency::{KeptAnswer, NotAdmitted, OmitStoredBody};
 use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources, is_read_class};
@@ -164,8 +164,9 @@ impl Programs {
     /// Asks the program of plugin `id`. The answer to a `call` with an idempotency key can get lost
     /// after the plugin did its work, when the program stops in that moment. The plugin keeps every
     /// answer, so the same call is sent again until its answer comes: that changes nothing a second
-    /// time. Also answers whether it was sent more than once.
-    async fn ask(
+    /// time. Also answers whether it was sent more than once. "Not running" and "not reached" mean
+    /// that it did nothing.
+    pub(super) async fn ask(
         &self,
         id: &str,
         caller: Option<&Caller>,
@@ -173,6 +174,8 @@ impl Programs {
     ) -> Result<(Answer, bool), CallError> {
         let end = tokio::time::Instant::now() + REPEAT;
         let mut again = false;
+        // Why the first call that reached the program has no answer.
+        let mut unknown = None;
         loop {
             let asked = async {
                 let live = self.running(id).await?;
@@ -191,11 +194,21 @@ impl Programs {
                 // It is starting again.
                 Err(CallError::NotRunning) => again,
             };
+            if let Err(CallError::Link(e)) = &asked
+                && !matches!(e, LinkError::Unreachable(_))
+            {
+                unknown.get_or_insert_with(|| e.clone());
+            }
             if call.idempotency.is_none()
                 || !no_answer
                 || tokio::time::Instant::now() + REPEAT_PAUSE > end
             {
-                return asked.map(|answer| (answer, again));
+                return match (asked, unknown) {
+                    (Ok(answer), _) => Ok((answer, again)),
+                    // It is not there now, but it may have done its work before.
+                    (Err(_), Some(first)) => Err(first.into()),
+                    (Err(error), None) => Err(error),
+                };
             }
             again = true;
             tokio::time::sleep(REPEAT_PAUSE).await;
@@ -203,8 +216,23 @@ impl Programs {
     }
 }
 
+impl Programs {
+    /// Asks the program of plugin `id` once, for `cx`, if it runs at this moment.
+    pub(super) async fn question(
+        &self,
+        id: &str,
+        cx: &Ctx,
+        call: Call<'_>,
+    ) -> Result<Answer, CallError> {
+        let live = self.live(id, Duration::ZERO).await;
+        let live = live.ok_or(CallError::NotRunning)?;
+        let sealed = self.seal(&live, &Caller::of(cx));
+        Ok(live.link.send(call.caller(Some(&sealed))).await?)
+    }
+}
+
 /// What the answer says about a repeated call.
-fn repeat_of(answer: &Answer) -> Option<&str> {
+pub(super) fn repeat_of(answer: &Answer) -> Option<&str> {
     answer.headers.get(wire::REPEAT)?.to_str().ok()
 }
 
@@ -237,7 +265,7 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
     let caller = who
         .as_ref()
         .zip(request.extensions().get::<RequestInfo>())
-        .map(|(who, info)| Caller::of_request(who, info.request_id));
+        .map(|(who, info)| Caller::of_request(who, info.request_id, programs.0.deps.clock.now()));
     let (parts, body) = request.into_parts();
     let body = axum::body::to_bytes(body, MAX_BODY)
         .await
@@ -398,13 +426,26 @@ impl ProcessTools {
             .any(|o| o.id == tool.plugin && o.enabled)
     }
 
+    /// Whether the plugin says that `tool` files a proposal when a change needs a review. Only
+    /// a plugin that an administrator approved with kinds of proposal can say so.
+    fn asks_review(&self, tool: &ProxyTool) -> bool {
+        self.0.offers().iter().any(|o| {
+            o.id == tool.plugin
+                && !o.manifest.permissions.review_handlers.is_empty()
+                && o.describe
+                    .tools
+                    .iter()
+                    .any(|t| t.name == tool.name && t.asks_review)
+        })
+    }
+
     /// Runs a call the gateway admitted.
     ///
     /// # Errors
     /// The plugin does not run, or its own answer is an error.
     pub async fn call(&self, tool: &ProxyTool, call: ProxyCall) -> Result<ProxyResult, ToolError> {
         if tool.access != Access::Read {
-            may_write(tool, &call.cx)?;
+            may_write(tool, &call.cx, self.asks_review(tool))?;
         }
         let unavailable = |e: CallError| {
             tracing::warn!(plugin = tool.plugin, tool = tool.name, error = %e, "a tool call failed");
@@ -454,29 +495,29 @@ impl ProcessTools {
     }
 }
 
-/// An agent whose writes a person must review cannot use a write tool of a process plugin yet:
-/// the contract's review calls come later.
-fn may_write(tool: &ProxyTool, cx: &Ctx) -> Result<(), ToolError> {
+/// Whether this agent may use a tool that writes. One whose changes need a review may only use a
+/// tool that files a proposal by itself: Wrapt cannot tell a proposal from a change.
+fn may_write(tool: &ProxyTool, cx: &Ctx, asks_review: bool) -> Result<(), ToolError> {
     let scope = tool
         .scopes
         .iter()
         .find(|s| s.ends_with(":write"))
         .and_then(|s| s.parse::<Scope>().ok());
-    let direct = match scope {
-        Some(scope) => matches!(
-            agent_write_policy(cx.principal(), scope),
-            WriteDecision::Apply
-        ),
-        None => cx.principal().agent.is_none(),
+    let decision = match scope {
+        Some(scope) => agent_write_policy(cx.principal(), scope),
+        None if cx.principal().agent.is_none() => WriteDecision::Apply,
+        None => WriteDecision::Gate(PolicyMode::Review),
     };
-    if direct {
-        return Ok(());
-    }
-    Err(ToolError::new(
-        ErrorCode::Forbidden,
-        "changes by this agent need a review, and this plugin does not support reviews yet",
-    )
-    .with_hint("ask a person to make the change, or to allow direct writes for the plugin"))
+    let refused = match decision {
+        WriteDecision::Apply => return Ok(()),
+        WriteDecision::Gate(_) if asks_review => return Ok(()),
+        WriteDecision::Deny => "this agent may not make changes here",
+        WriteDecision::Gate(_) => {
+            "changes by this agent need a review, and this tool does not support reviews"
+        }
+    };
+    Err(ToolError::new(ErrorCode::Forbidden, refused)
+        .with_hint("ask a person to make the change, or to allow direct writes for the plugin"))
 }
 
 /// The privacy handler of a plugin that is its own program. It also works while the plugin is off
@@ -637,7 +678,8 @@ impl PrivacyHandler for ProcessPrivacy {
 
 /// The text as a value that lives as long as the server, which the register asks for. Every text
 /// is kept once, so an update that changes nothing adds nothing.
-fn lasting(text: &str) -> &'static str {
+#[must_use]
+pub fn lasting(text: &str) -> &'static str {
     static KEPT: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(known) = kept.get(text) {
@@ -646,4 +688,68 @@ fn lasting(text: &str) -> &'static str {
     let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
     kept.insert(new);
     new
+}
+
+/// The list as a value that lives as long as the server; each is kept once.
+pub(super) fn lasting_list<'a>(texts: impl Iterator<Item = &'a str>) -> &'static [&'static str] {
+    static KEPT: Mutex<BTreeSet<&'static [&'static str]>> = Mutex::new(BTreeSet::new());
+    let list: Vec<&'static str> = texts.map(lasting).collect();
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = kept.get(&list[..]) {
+        return known;
+    }
+    let new: &'static [&'static str] = list.leak();
+    kept.insert(new);
+    new
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wrapt_core::id::{GrantId, UserId};
+    use wrapt_core::principal::{
+        AgentScope, PolicyKey, Principal, PrincipalKind, Role, WritePolicies,
+    };
+
+    fn cx(policy: Option<PolicyMode>) -> Ctx {
+        let clock: Arc<dyn wrapt_core::Clock> = Arc::new(wrapt_core::time::SystemClock);
+        let user_id = UserId::new();
+        let mut principal = Principal::new(user_id, Role::Member, PrincipalKind::Session);
+        if let Some(mode) = policy {
+            let agent = AgentScope::new(GrantId::new(), "TH-1".parse().unwrap(), clock.now())
+                .with_policies(WritePolicies::new().with(PolicyKey::Any, mode));
+            principal = Principal::new(user_id, Role::Member, PrincipalKind::Agent)
+                .with_scopes(["counters:write".parse().unwrap()].into_iter().collect())
+                .with_agent(agent);
+        }
+        let actor = wrapt_core::Actor::User { user_id };
+        Ctx::builder(actor, principal, clock).build().unwrap()
+    }
+
+    #[test]
+    fn an_agent_under_review_uses_only_tools_that_file_proposals() {
+        wrapt_core::principal::register_plugin_module("counters").unwrap();
+        let tool = ProxyTool {
+            name: "counters.create".to_owned(),
+            plugin: "counters".to_owned(),
+            title: String::new(),
+            description: String::new(),
+            input_schema: serde_json::Map::new(),
+            toolset: Some(Toolset::Core),
+            access: Access::Write,
+            scopes: vec!["counters:write".to_owned()],
+            data_classes: Vec::new(),
+        };
+        let may = |policy, asks_review| may_write(&tool, &cx(policy), asks_review).is_ok();
+        for (policy, plain, asks_review) in [
+            (None, true, true),
+            (Some(PolicyMode::Direct), true, true),
+            (Some(PolicyMode::Review), false, true),
+            (Some(PolicyMode::RecordOnly), false, true),
+            (Some(PolicyMode::Deny), false, false),
+        ] {
+            assert_eq!(may(policy, false), plain, "{policy:?}");
+            assert_eq!(may(policy, true), asks_review, "{policy:?}");
+        }
+    }
 }

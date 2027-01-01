@@ -14,6 +14,7 @@ use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
 
 mod acl;
+mod apart;
 mod classes;
 mod consistency;
 mod entity;
@@ -32,6 +33,7 @@ mod model;
 mod outbox;
 pub mod privacy;
 mod read;
+mod records;
 mod registry;
 mod resolve;
 mod source;
@@ -41,8 +43,9 @@ mod unmerge;
 mod visible;
 
 pub use acl::{Access, Acl};
+pub use apart::{AskWrapt, Shown};
 pub use consistency::{ConsistencyReport, Mismatch, MismatchField, ModuleConsistency};
-pub use entity_acl::{EntityAcl, openers_before_merge};
+pub use entity_acl::{EntityAcl, EntityName, openers_before_merge};
 pub use error::{GraphError, RegistryError, StartupCheckError, StartupProblem};
 pub use events::{GraphEvent, GraphEventSink, TracingSink};
 pub use maintenance::{
@@ -57,6 +60,9 @@ pub use model::{
 };
 pub use outbox::OutboxSink;
 pub use read::{EntitySummary, LinkCursor, LinkDirection, LinkItem, LinksPage, LinksQuery};
+pub use records::{
+    HiddenModules, MOST_REFS, Records, RecordsError, RemoteRecords, records, serve_records,
+};
 pub use registry::{
     ChildSpec, GraphRegistry, LinkKindSpec, ModuleGraph, NamespaceSpec, PLATFORM_LINK_KINDS,
     PrefixSpec, RegistryBuilder, Subject,
@@ -85,6 +91,10 @@ pub fn migrator_spec() -> MigratorSpec {
 pub struct Graph {
     registry: Arc<GraphRegistry>,
     sink: Arc<dyn GraphEventSink>,
+    /// Set in the program of a plugin, whose database login may not read the graph's tables.
+    wrapt: Option<AskWrapt>,
+    /// Where its lists of links ended early.
+    places: Arc<apart::Places>,
 }
 
 impl std::fmt::Debug for Graph {
@@ -108,6 +118,19 @@ impl Graph {
         Graph {
             registry: Arc::new(registry),
             sink,
+            wrapt: None,
+            places: Arc::default(),
+        }
+    }
+
+    /// The graph of a plugin that is a program of its own: it reads through the interface for
+    /// plugins, and gets the titles of other modules' records from Wrapt. `registry` has what the
+    /// plugin itself registers. Wrapt writes the events.
+    #[must_use]
+    pub fn of_plugin(registry: GraphRegistry, wrapt: AskWrapt) -> Graph {
+        Graph {
+            wrapt: Some(wrapt),
+            ..Self::new(registry)
         }
     }
 

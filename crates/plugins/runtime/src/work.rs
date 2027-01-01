@@ -5,6 +5,7 @@
 //! attempt, set aside after the last one.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use tokio::task::JoinSet;
@@ -17,17 +18,21 @@ use wrapt_jobs::{
 };
 use wrapt_plugin_link::Mode;
 
+use crate::asks;
 use crate::builder::Host;
 use crate::core::{ActorError, Core};
 use crate::gate::{Gate, Work};
+use crate::keys;
 use crate::replies::{Replies, TIDY};
 
 /// How long a job waits that was claimed in the moment the plugin was paused or switched off.
-const AGAIN: std::time::Duration = std::time::Duration::from_secs(5);
+const AGAIN: Duration = Duration::from_secs(5);
 
-/// A job handler that runs only while the plugin's mode allows it.
+/// A job handler that runs only while the plugin's mode allows it, and only as long as the person
+/// or agent it works for has the rights it began with.
 pub(crate) struct Gated {
     pub(crate) gate: Gate,
+    pub(crate) core: Core,
     pub(crate) work: Work,
     pub(crate) inner: Arc<dyn JobHandler>,
 }
@@ -38,7 +43,13 @@ impl JobHandler for Gated {
             let Ok(_busy) = self.gate.enter(self.work) else {
                 return Err(JobError::Snooze(AGAIN));
             };
-            self.inner.run(cx).await
+            let work = asks::working_for(cx.cx().clone(), self.inner.run(cx));
+            tokio::select! {
+                done = keys::in_work(format!("job:{}", cx.job_id()), work) => done,
+                // The next attempt begins with the present rights, or ends the job when there are
+                // none.
+                () = self.core.rights_changed(cx.cx()) => Err(JobError::Snooze(Duration::ZERO)),
+            }
         })
     }
 }

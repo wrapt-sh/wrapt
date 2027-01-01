@@ -20,6 +20,7 @@ fn sample() -> PluginRights {
         prefixes: vec![KeyPrefix {
             prefix: Prefix::new("SA"),
             module: "sample".to_owned(),
+            entity_type: "sample".to_owned(),
             ..of.prefixes[0].clone()
         }],
         namespaces: vec!["sample_ext".to_owned()],

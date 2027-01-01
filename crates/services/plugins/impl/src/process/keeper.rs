@@ -13,8 +13,8 @@ use sha2::Digest as _;
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::time::Instant;
 use wrapt_db::lease::{AdvisoryKey, CompatLock};
-use wrapt_plugin_link::wire::{Describe, SettingValue};
-use wrapt_plugin_link::{Mode, Sealer};
+use wrapt_plugin_link::wire::{Describe, Facts, KnownPrefix, PLUGIN, Recheck};
+use wrapt_plugin_link::{Call, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 
 use super::area::{self, Problem};
@@ -353,7 +353,7 @@ impl Programs {
         let version = wanted.manifest.plugin.version.to_string();
         if let Some(program) = state.program.as_mut() {
             if program.version == version && program.mode == wanted.mode {
-                self.deliver_settings(program).await;
+                self.deliver_facts(program).await;
                 return state.look_again();
             }
             if program.version == version && self.begin_work(state, wanted.mode).await.is_ok() {
@@ -569,12 +569,14 @@ impl Programs {
             wrapt: deps.wrapt.clone(),
             clock: deps.clock.clone(),
             described,
-            core: &|sealer: &Sealer| core.router(id, sealer),
+            core: &|sealer: &Sealer| core.router(manifest, sealer),
             stop: &self.0.stop,
         })
         .await?;
         let differences = if new {
-            check::differences(manifest, &program.describe)
+            let web = self.web(manifest).await;
+            let addresses = super::addresses(id, web.as_ref());
+            check::differences(manifest, &program.describe, &addresses)
         } else {
             Vec::new()
         };
@@ -601,32 +603,46 @@ impl Programs {
         let Some(program) = state.program.as_mut() else {
             return Err("the program is not running".to_owned());
         };
-        let settings = self.settings_of(&program.describe, true).await?;
-        program.resume(mode, settings).await
+        let facts = self.facts_for(&program.describe, true).await?;
+        program.resume(mode, facts).await
     }
 
-    /// Every setting the program may read. `fresh`: as the database has them now.
-    pub(super) async fn settings_of(
+    /// What the program may know without asking. `fresh`: with the settings as the database has
+    /// them now.
+    pub(super) async fn facts_for(
         &self,
         describe: &Describe,
         fresh: bool,
-    ) -> Result<Vec<SettingValue>, Problem> {
+    ) -> Result<Facts, Problem> {
         let keys: Vec<String> = describe
             .settings
             .iter()
             .map(|s| s.key.clone())
             .chain(describe.uses_settings.iter().cloned())
             .collect();
-        if keys.is_empty() {
-            return Ok(Vec::new());
+        let settings = if keys.is_empty() {
+            Vec::new()
+        } else {
+            self.0.deps.shared.settings(&keys, fresh).await?
+        };
+        let mut prefixes = self.0.deps.shared.prefixes();
+        for offer in self.offers().iter() {
+            let module = offer.manifest.namespace();
+            prefixes.extend(offer.describe.records.iter().map(|r| KnownPrefix {
+                prefix: r.prefix.clone(),
+                module: module.clone(),
+                autodetect: r.autodetect,
+            }));
         }
-        self.0.deps.shared.settings(&keys, fresh).await
+        prefixes.sort();
+        prefixes.dedup();
+        Ok(Facts { settings, prefixes })
     }
 
     /// Tells a running program what changed since the last time.
-    async fn deliver_settings(&self, program: &mut Program) {
-        let delivered = match self.settings_of(&program.describe, false).await {
-            Ok(settings) => program.deliver(settings).await,
+    async fn deliver_facts(&self, program: &mut Program) {
+        let delivered = match self.facts_for(&program.describe, false).await {
+            Ok(facts) => program.deliver(facts).await,
             Err(problem) => Err(problem),
         };
         // The keeper looks again in a few seconds.
@@ -647,6 +663,28 @@ impl Programs {
             if reads.any(|key| keys.contains(key)) {
                 self.wake(&offer.id);
             }
+        }
+    }
+
+    /// Somebody signed out or may do more or less than before (`None`: it may be anybody): the
+    /// running programs hear of it, each by itself. One that is not reached looks after a minute
+    /// anyway.
+    pub fn recheck(&self, user: Option<uuid::Uuid>) {
+        const PATIENCE: Duration = Duration::from_secs(5);
+        let slots = self.0.slots.read();
+        let slots = slots.unwrap_or_else(std::sync::PoisonError::into_inner);
+        for slot in slots.values() {
+            let Status::Running(live) = slot.status.borrow().clone() else {
+                continue;
+            };
+            let id = slot.id.clone();
+            tokio::spawn(async move {
+                let path = format!("{PLUGIN}/recheck");
+                let call = Call::post(&path, &Recheck { user }).timeout(PATIENCE);
+                if let Err(error) = live.link.send(call).await {
+                    tracing::warn!(plugin = id, %error, "a plugin did not hear of changed rights");
+                }
+            });
         }
     }
 

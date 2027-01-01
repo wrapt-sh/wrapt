@@ -4,4 +4,5 @@ mod fields;
 mod id_macro;
 mod rank;
 mod refs_vectors;
+mod remote;
 mod utoipa_ids;
