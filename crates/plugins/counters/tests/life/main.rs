@@ -19,6 +19,7 @@ mod world;
 mod answers;
 mod asked;
 mod crash;
+mod data;
 mod install;
 mod own;
 mod purge;

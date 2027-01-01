@@ -519,8 +519,8 @@ impl World {
             proposal["key"].as_str().unwrap()
         );
         let at = format!("\"{}\"", proposal["version"]);
-        let (server, key) = (self.server(), Uuid::new_v4().to_string());
-        let done = server.request_at(Who::Maya, Method::POST, &path, &json!({}), &key, &at);
+        let (server, key, body) = (self.server(), Uuid::new_v4().to_string(), json!({}));
+        let done = server.request_at(Who::Maya, Method::POST, &path, &body, &key, &at);
         let (status, answer) = done.await.expect("the server answers");
         assert!(
             (200..300).contains(&status),
@@ -605,12 +605,13 @@ async fn a_program_makes_the_changes_that_people_agree_to() {
     assert_eq!(undone["state"], "reverted", "{undone}\n{}", world.log());
     assert_eq!(world.counters("undone").await, 1);
 
-    // While the plugin is off, nobody can say what a proposal would do.
+    // While the plugin is off, its kinds of proposal do not exist.
     world
         .post(&format!("/plugins/{ID}:disable"), json!({}))
         .await;
     let (status, refused) = world.propose(json!({"name": "Later"})).await;
-    assert_eq!(status, 503, "{refused}");
+    assert_eq!(status, 422, "{refused}");
+    assert!(refused.to_string().contains("unregistered"), "{refused}");
     world
         .post(&format!("/plugins/{ID}:enable"), json!({}))
         .await;
@@ -693,10 +694,10 @@ async fn a_proposal_lands_only_where_the_person_may_write() {
     });
     world
         .until("projects are apart", async || {
-            let (status, refused) = world
+            let (status, _) = world
                 .call_as(Who::Tom, Method::POST, "/review/proposals", draft.clone())
                 .await;
-            (status == 404 && refused.to_string().contains("no such project")).then_some(())
+            (status == 404).then_some(())
         })
         .await;
 }

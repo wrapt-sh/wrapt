@@ -294,6 +294,10 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
              WHERE kind = 'added' AND (data <> '{}'::jsonb OR summary <> '')",
         ),
         (
+            "what the search finds",
+            "SELECT count(*) FROM search.document WHERE module = 'counters'",
+        ),
+        (
             "links",
             "SELECT count(*) FROM graph.link l JOIN graph.entity e \
                ON e.id IN (l.from_id, l.to_id) WHERE e.module = 'counters'",
