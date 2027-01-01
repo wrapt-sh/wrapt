@@ -36,13 +36,14 @@ fake() {
 }
 fake apt-get
 # FAKE_LAYERS: what the image's own step to add the agents does (`ok`, `fail`); empty: it has none.
-fake docker 'case "$1 $2" in "network inspect") exit 1 ;; "version "*) [ -z "${FAKE_DOCKER_SILENT:-}" ] || exit 1 ;; esac
+fake docker 'case "$1 $2" in "network inspect") exit 1 ;; esac
 case "$*" in *"--entrypoint cat"*)
   [ -n "${FAKE_LAYERS:-}" ] || { echo "cat: no such file" >&2; exit 1; }
   echo "printf \"%s\\n\" \"\$*\" >> \"\$FAKE_LOGS/add-layers.log\""
   echo "echo \"Claude Code, from Anthropic\""
   if [ "$FAKE_LAYERS" = fail ]; then echo "exit 1"; fi ;;
-esac'
+esac
+[ "$1" != version ] || [ -z "${FAKE_DOCKER_SILENT:-}" ]'
 fake nft
 fake useradd
 fake usermod
@@ -124,9 +125,9 @@ run_installer() {
     chmod 0600 "$TMP/$name/token"
     OUT=$TMP/$name/out
     set +e
-    ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
+    ( cd "$TMP/$name" && env -i FAKE_REMOVED="${FAKE_REMOVED:-}" FAKE_DOCKER_SILENT="${FAKE_DOCKER_SILENT:-}" HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
-        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_REMOVED="${FAKE_REMOVED:-}" FAKE_DOCKER_SILENT="${FAKE_DOCKER_SILENT:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
