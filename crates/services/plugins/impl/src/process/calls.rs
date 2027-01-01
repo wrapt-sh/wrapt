@@ -252,7 +252,7 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
     let caller = who
         .as_ref()
         .zip(request.extensions().get::<RequestInfo>())
-        .map(|(who, info)| Caller::of_request(who, info.request_id));
+        .map(|(who, info)| Caller::of_request(who, info.request_id, programs.0.deps.clock.now()));
     let (parts, body) = request.into_parts();
     let body = axum::body::to_bytes(body, MAX_BODY)
         .await

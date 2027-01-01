@@ -18,8 +18,8 @@ use wrapt_graph::ResolveState;
 use wrapt_shell_api::events::{INBOX_ITEM_CREATED, INBOX_ITEM_RESOLVED};
 use wrapt_shell_api::events::{InboxItemCreatedV1, InboxItemResolvedV1};
 use wrapt_shell_api::{
-    InboxDraft, InboxItemId, InboxService, InboxTypeSpec, RaiseKind, RaiseOutcome, Raised,
-    ShellError,
+    InboxDraft, InboxEvent, InboxItemId, InboxService, InboxTypeSpec, RaiseKind, RaiseOutcome,
+    Raised, ShellError,
 };
 
 use super::model::{ItemRow, internal};
@@ -388,7 +388,7 @@ pub(crate) async fn raise_in(
     cx: &Ctx,
     draft: InboxDraft,
 ) -> Result<RaiseOutcome, ShellError> {
-    raise_with_known_subject(deps, tx, cx, draft, None).await
+    raise_with_known_subject(deps, tx, cx, draft, None, None).await
 }
 
 /// Internal producers may already hold an authoritative subject id (a durable review intent).
@@ -400,7 +400,7 @@ pub(crate) async fn raise_known_in(
     draft: InboxDraft,
     subject: Uuid,
 ) -> Result<RaiseOutcome, ShellError> {
-    raise_with_known_subject(deps, tx, cx, draft, Some(subject)).await
+    raise_with_known_subject(deps, tx, cx, draft, Some(subject), None).await
 }
 
 async fn raise_with_known_subject(
@@ -409,6 +409,7 @@ async fn raise_with_known_subject(
     cx: &Ctx,
     draft: InboxDraft,
     known: Option<Uuid>,
+    event: Option<&InboxEvent>,
 ) -> Result<RaiseOutcome, ShellError> {
     let spec = validate(deps, &draft)?;
     if draft.recipients.is_empty() {
@@ -450,11 +451,19 @@ async fn raise_with_known_subject(
         subject_id,
         project_id: draft.project_id,
     };
-    let occ = Occurrence {
-        id: Uuid::now_v7(),
-        source_event_id: None,
-        actor: cx.actor(),
-        now: cx.now(),
+    let occ = match event {
+        Some(event) => Occurrence {
+            id: event.id,
+            source_event_id: Some(event.id),
+            actor: &event.actor,
+            now: event.occurred_at.min(cx.now()),
+        },
+        None => Occurrence {
+            id: Uuid::now_v7(),
+            source_event_id: None,
+            actor: cx.actor(),
+            now: cx.now(),
+        },
     };
     let mut outcome = RaiseOutcome::default();
     for recipient in recipients {
@@ -507,6 +516,45 @@ impl InboxService for Store {
         let count = resolve_in(&self.deps, &mut tx, type_id, dedupe_key).await?;
         tx.commit().await.map_err(internal)?;
         Ok(count)
+    }
+    async fn on_event(
+        &self,
+        cx: &Ctx,
+        event: InboxEvent,
+        drafts: Vec<InboxDraft>,
+        ends: Vec<String>,
+    ) -> Result<RaiseOutcome, ShellError> {
+        let deps = &self.deps;
+        if let Some(unknown) = ends.iter().find(|id| deps.registry.spec(id).is_none()) {
+            return Err(ShellError::UnknownType(unknown.clone()));
+        }
+        for draft in &drafts {
+            validate(deps, draft)?;
+        }
+        let mut tx = Tx::begin(&deps.db, crate::SCHEMA, cx)
+            .await
+            .map_err(internal)?;
+        if !ends.is_empty() {
+            let items = repo::resolve_by_subject(
+                &mut tx,
+                &ends,
+                &event.subject_ref.to_string(),
+                &event.event_type,
+                event.occurred_at.min(cx.now()),
+            )
+            .await
+            .map_err(internal)?;
+            emit_resolved(deps, &mut tx, &items, &event.event_type).await?;
+        }
+        let mut all = RaiseOutcome::default();
+        for draft in drafts {
+            let one =
+                raise_with_known_subject(deps, &mut tx, cx, draft, None, Some(&event)).await?;
+            all.raised.extend(one.raised);
+            all.dropped.extend(one.dropped);
+        }
+        tx.commit().await.map_err(internal)?;
+        Ok(all)
     }
 }
 

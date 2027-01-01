@@ -32,6 +32,7 @@ mod model;
 mod outbox;
 pub mod privacy;
 mod read;
+mod records;
 mod registry;
 mod resolve;
 mod source;
@@ -57,6 +58,9 @@ pub use model::{
 };
 pub use outbox::OutboxSink;
 pub use read::{EntitySummary, LinkCursor, LinkDirection, LinkItem, LinksPage, LinksQuery};
+pub use records::{
+    HiddenModules, MOST_REFS, Records, RecordsError, RemoteRecords, records, serve_records,
+};
 pub use registry::{
     ChildSpec, GraphRegistry, LinkKindSpec, ModuleGraph, NamespaceSpec, PLATFORM_LINK_KINDS,
     PrefixSpec, RegistryBuilder, Subject,

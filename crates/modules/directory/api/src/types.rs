@@ -377,8 +377,14 @@ pub struct MergeMirror {
     pub entity: EntityKind,
     /// The merged-away entity.
     pub from_id: Uuid,
+    /// Its key, when the merge was read from the Directory.
+    #[serde(default)]
+    pub from_ref: Option<String>,
     /// The survivor.
     pub into_id: Uuid,
+    /// Its key, when the merge was read from the Directory.
+    #[serde(default)]
+    pub into_ref: Option<String>,
     /// Both rows before the merge.
     pub snapshot: Value,
     /// What moved.
