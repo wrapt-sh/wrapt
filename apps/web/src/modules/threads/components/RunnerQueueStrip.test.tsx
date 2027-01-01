@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Thread } from '../types';
 import { RunnerQueueStrip } from './RunnerQueueStrip';
@@ -56,13 +56,12 @@ describe('RunnerQueueStrip while the runner starts', () => {
     }
   });
 
-  it('reads the thread again while it waits, because no event says that the runner is ready', async () => {
+  it('asks nothing for a thread that no runner serves', async () => {
     vi.useFakeTimers();
-    request.mockResolvedValue(thread({ runner: runner(starting()) }));
-    show(thread({ status: 'idle', runner: runner(starting()) }));
-    await vi.advanceTimersByTimeAsync(0);
-    const before = request.mock.calls.length;
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(request.mock.calls.length).toBeGreaterThan(before);
+    for (const status of ['suspended', 'finished', 'failed'])
+      show(thread({ status, runner: { ...runner(null), state: 'online' } }));
+    show(thread({ status: 'queued', queue_reason: 'pool_exhausted' }));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(request).not.toHaveBeenCalled();
   });
 });

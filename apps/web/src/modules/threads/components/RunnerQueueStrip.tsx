@@ -6,7 +6,7 @@ import { useCurrentUser } from '@/shell/sdk';
 import { threadQuery } from '../api';
 import { isRunnerQueueReason, queueReasonText, startingMinutes } from '../format';
 import { canContinueOnRunner } from '../permissions';
-import { RUNNER_STARTING_MS } from '../slot-data';
+import { RUNNER_POLL_MS } from '../slot-data';
 import type { Thread } from '../types';
 
 const ContinueOnRunnerDialog = lazy(() => import('./ContinueOnRunnerDialog'));
@@ -14,14 +14,20 @@ const ContinueOnRunnerDialog = lazy(() => import('./ContinueOnRunnerDialog'));
 /** A thread in one of these has a machine that the runner serves. */
 const SERVED: readonly Thread['status'][] = ['provisioning', 'resuming', 'running', 'idle'];
 
+/** The runner that serves the thread's machine now. */
+const servedBy = (thread: Thread): Thread['runner'] =>
+  SERVED.includes(thread.status) ? thread.runner : null;
+
+/** The thread waits for a runner, not for an account or a free place. */
+const waitsForRunner = (thread: Thread): boolean =>
+  thread.status === 'queued' &&
+  Boolean(thread.queue_reason && isRunnerQueueReason(thread.queue_reason));
+
 /** Why the thread waits for its runner, or that the runner of its machine starts again. */
 function stripText(thread: Thread): string | null {
-  const reason = thread.queue_reason;
-  if (thread.status === 'queued')
-    return reason && isRunnerQueueReason(reason)
-      ? queueReasonText(reason, thread.agent, thread.queue_runner)
-      : null;
-  const runner = SERVED.includes(thread.status) ? thread.runner : null;
+  if (waitsForRunner(thread) && thread.queue_reason)
+    return queueReasonText(thread.queue_reason, thread.agent, thread.queue_runner);
+  const runner = servedBy(thread);
   const minutes = runner ? startingMinutes(runner) : null;
   return runner && minutes !== null
     ? `${runner.name} is starting (about ${String(minutes)} min). Messages reach the agent when it is ready.`
@@ -38,12 +44,10 @@ export function RunnerQueueStrip({ thread }: { thread: Thread }) {
   const viewer = useCurrentUser();
   const [continuing, setContinuing] = useState(false);
   const text = stripText(thread);
-  const starting = (thread.runner ?? thread.queue_runner)?.starting_until;
-  // No event says that a runner that starts again is ready.
   useQuery({
     ...threadQuery(thread.key),
-    enabled: text !== null && Boolean(starting),
-    refetchInterval: RUNNER_STARTING_MS,
+    enabled: waitsForRunner(thread) || Boolean(servedBy(thread)),
+    refetchInterval: RUNNER_POLL_MS,
   });
   if (text === null) return null;
   return (

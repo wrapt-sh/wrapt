@@ -850,6 +850,10 @@ describe('the keyboard', () => {
 });
 
 describe('the runner chip over the real route tree (OV4e)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows the state of the runner the thread runs on', async () => {
     const rec = mockThreads.threads.get('TH-4');
     if (!rec?.thread.runner) throw new Error('fixture TH-4 runner');
@@ -860,6 +864,33 @@ describe('the runner chip over the real route tree (OV4e)', () => {
     if (!head) throw new Error('no header');
     await user.click(await within(head).findByTitle('Runner and its limits'));
     expect(await screen.findByText('Online · 2 of 4 running')).toBeVisible();
+  });
+
+  it('says that the runner starts again, and when it is ready, while the thread is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const online = { state: 'online', starting_until: null } as const;
+    const rec = mockThreads.threads.get('TH-4');
+    if (!rec?.thread.runner) throw new Error('fixture TH-4 runner');
+    const { runner } = rec.thread;
+    rec.thread.status = 'idle';
+    Object.assign(runner, online);
+    await open('/threads/TH-4');
+    await header();
+    const text = /is starting \(about 2 min\)\. Messages reach the agent when it is ready\./;
+    expect(screen.queryByText(text)).toBeNull();
+
+    Object.assign(runner, {
+      state: 'offline',
+      starting_until: new Date(Date.now() + 80_000).toISOString(),
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await screen.findByText(text)).toBeVisible();
+
+    Object.assign(runner, online);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await waitFor(() => {
+      expect(screen.queryByText(text)).toBeNull();
+    });
   });
 
   it('shows the runner a queued thread without a sandbox waits for', async () => {
