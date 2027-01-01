@@ -25,6 +25,11 @@ export interface ConsoleProps {
   /** The command the SSH bar shows and copies; without it the bar is left out. */
   connectCommand?: string;
   getTicket?: GetTicket;
+  /**
+   * What to say while there is no connection and the server gave no reason. The console cannot
+   * tell whether the thread's machine still runs, so the text must be true either way.
+   */
+  lostText?: string;
   screenReaderMode?: boolean;
   /** The agent's tab: its name (*OpenCode*, *Claude Code*, *Codex*); "Agent" without one. */
   agentLabel?: string;
@@ -48,6 +53,7 @@ function ConsoleView({
   threadKey,
   connectCommand: command,
   getTicket,
+  lostText = 'No connection to the terminal.',
   screenReaderMode = false,
   agentLabel = 'Agent',
   agentIcon = <Icon icon={Bot} size={14} />,
@@ -112,7 +118,8 @@ function ConsoleView({
         const unsubscribe = [
           transport.on('state', (next) => {
             setState(next);
-            if (next !== 'stopped') setReason(undefined);
+            // Kept while the console tries again by itself: the cause is still the same.
+            if (next === 'connecting' || next === 'open') setReason(undefined);
             terminal.setInputEnabled(transport.interactive);
             if (next === 'open') scheduleFit();
           }),
@@ -140,8 +147,8 @@ function ConsoleView({
             setSelectedWindow(name);
           }),
           transport.on('output', terminal.write),
-          transport.on('error', ({ reason: next }) => {
-            setReason(next);
+          transport.on('error', ({ code, reason: next }) => {
+            setReason((before) => next ?? (code === 'unavailable' ? before : undefined));
           }),
         ];
         const observer = new ResizeObserver(scheduleFit);
@@ -281,7 +288,7 @@ function ConsoleView({
       </div>
       {lost ? (
         <div className="wrapt-console-lost" role="status">
-          <span>{reason ?? 'Console connection lost; the agent keeps working'}</span>
+          <span>{reason ?? lostText}</span>
           <Button
             size="sm"
             onClick={() => {

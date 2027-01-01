@@ -1,4 +1,5 @@
 import { createApiClient } from '@wrapt/api-client/client';
+import { toApiError } from '@wrapt/api-client/query';
 import { CONSOLE_SUBPROTOCOL, isWindowName, parseGatewayFrame } from './frames';
 import type {
   ClientFrame,
@@ -65,7 +66,8 @@ export const getConsoleTicket: GetTicket = async (threadKey) => {
     body: { kind: 'console' },
     credentials: 'same-origin',
   });
-  if (!result.data) throw new ConsoleTicketError(result.response.status, result.error.detail);
+  if (!result.data)
+    throw new ConsoleTicketError(result.response.status, toApiError(result).problem?.detail);
   return result.data;
 };
 

@@ -22,9 +22,9 @@ export function fakeGateway() {
     http.post(`${APP_ORIGIN}/api/v1/threads/:key/console/ticket`, async ({ request, params }) => {
       if (ticketStatus !== 200)
         return ticketReason === undefined
-          ? new HttpResponse(null, { status: ticketStatus })
+          ? new HttpResponse(null, { status: ticketStatus, headers: { 'Content-Length': '0' } })
           : HttpResponse.json(
-              { status: ticketStatus, detail: ticketReason },
+              { code: 'refused', status: ticketStatus, detail: ticketReason },
               { status: ticketStatus, headers: { 'content-type': 'application/problem+json' } },
             );
       const body: unknown = await request.json();
