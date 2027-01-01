@@ -387,7 +387,8 @@ pub async fn serve_fenced(
         wrapt_relocation::reverse::DialTuning::default(),
     );
     // A stop waits for the requests under way, but not for one that waits for the emptying of this
-    // server: that is rolled back, and the next start takes it up when it is asked again.
+    // server: that breaks off. Nobody can take what is left into use, and the next start goes on
+    // with it when it is asked again.
     let stop = async {
         token.cancelled().await;
         tokio::time::sleep(STOP_GRACE).await;
