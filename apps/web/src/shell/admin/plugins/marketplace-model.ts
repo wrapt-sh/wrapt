@@ -65,6 +65,8 @@ export const PERMISSION_LISTS: readonly (readonly [string, string])[] = [
 const EXTRA_LISTS: Record<string, string> = {
   search_providers: 'Search providers',
   review_handlers: 'Review handlers',
+  uses_settings: 'Settings of others it reads',
+  uses_contracts: 'Other plugins it asks',
 };
 
 export interface PermissionRow {
