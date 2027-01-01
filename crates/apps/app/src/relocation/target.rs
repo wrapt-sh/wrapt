@@ -164,6 +164,7 @@ pub async fn target_facts(identity: &Identity) -> Result<TargetFactsV1, String> 
             magic_link,
         },
         runner_links: None,
+        computer: None,
     })
 }
 

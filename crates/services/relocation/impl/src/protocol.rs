@@ -36,13 +36,15 @@ use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, Timestamp};
 use wrapt_db::{Db, Tx};
-use wrapt_relocation_api::protocol::FEATURE_SOURCE_PROOF;
 use wrapt_relocation_api::protocol::{
     BeginBundleRequestV1, BeginBundleResponseV1, ClaimRequestV1, ClaimResponseV1, CommitRequestV1,
     DiscardRequestV1, DiscardThen, FailureV1, FinishBundleRequestV1, HEADER_ANSWER_MAC, HEADER_MAC,
     HEADER_NONCE, HEADER_RECEIVE, HEADER_SEQ, HelloRequestV1, HelloResponseV1, PartResponseV1,
     ProtocolErrorV1, ProviderTestRequestV1, ProviderTestResultV1, PublicStatusV1, ReceiveStatusV1,
     StateResponseV1, TargetKeyV1,
+};
+use wrapt_relocation_api::protocol::{
+    FEATURE_COMPUTER, FEATURE_RUNNER_LINKS, FEATURE_SOURCE_PROOF,
 };
 use wrapt_relocation_api::{PROTOCOL, ReceiveState};
 
@@ -424,6 +426,8 @@ async fn build_hello(
         )));
     }
     let receive_id = Uuid::now_v7().to_string();
+    // Only what the source asked for: an older one gets exactly the answer it verifies.
+    let asked = |feature: &str| request.features.iter().any(|f| f == feature);
     let mut answer = HelloResponseV1 {
         receive_id,
         target_nonce: b64_encode(&nonce),
@@ -433,13 +437,13 @@ async fn build_hello(
         file_providers: facts.file_providers,
         sign_in: facts.sign_in,
         fresh: true,
-        // Only for a source that asked: an older one gets exactly the answer it verifies.
-        runner_links: if request
-            .features
-            .iter()
-            .any(|f| f == wrapt_relocation_api::protocol::FEATURE_RUNNER_LINKS)
-        {
+        runner_links: if asked(FEATURE_RUNNER_LINKS) {
             services.host.runner_links().await
+        } else {
+            None
+        },
+        computer: if asked(FEATURE_COMPUTER) {
+            services.host.computer().await
         } else {
             None
         },

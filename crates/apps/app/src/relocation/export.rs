@@ -337,6 +337,7 @@ impl Platform {
             one_time_link_users: link_users,
             origin_inventory: Some(origin_inventory),
             left_homes,
+            plugins: Vec::new(),
             keys: report.manifest_keys(),
             stores: report.manifest_stores(),
             key_values,

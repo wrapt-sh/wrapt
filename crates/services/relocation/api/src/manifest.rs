@@ -145,6 +145,27 @@ pub struct Manifest {
     /// clears nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub left_homes: Option<Vec<LeftHomeV1>>,
+    /// The plugins that are programs of their own. Each has a `package` and a `plugin_db` entry
+    /// in the bundle. Only for a target that said what it can run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<MovedPlugin>,
+}
+
+/// A plugin in the bundle.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovedPlugin {
+    /// Its id.
+    pub id: String,
+    /// Its name for people.
+    pub name: String,
+    /// The installed version.
+    pub version: String,
+    /// Its database schema.
+    pub schema: String,
+    /// The platform its package is built for: the target's.
+    pub platform: String,
+    /// The space its package takes there, packed and unpacked.
+    pub bytes: u64,
 }
 
 /// Whether `value` looks like a check value: 32 lowercase hex digits.

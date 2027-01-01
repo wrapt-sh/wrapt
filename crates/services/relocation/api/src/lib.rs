@@ -14,7 +14,7 @@ pub mod target_env;
 
 pub use manifest::{
     BucketEntry, InventoryBinding, InventorySignIn, KeyEntry, LeftHomeV1, Manifest, MigrationEntry,
-    OriginInventoryV1, StoreEntry, check_value_is_well_formed,
+    MovedPlugin, OriginInventoryV1, StoreEntry, check_value_is_well_formed,
 };
 pub use servers::{AddressKind, ServerProvider, ServerState, Via};
 pub use state::{AttemptState, FailureReason, KeyProbe, Mode, ReceiveState, Step, ThreadDecision};

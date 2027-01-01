@@ -110,6 +110,10 @@ pub trait TargetHost: Send + Sync {
     async fn runner_links(&self) -> Option<wrapt_relocation_api::protocol::RunnerLinksV1> {
         None
     }
+    /// The computer this server runs on. `None` for a host that runs no plugins or does not say.
+    async fn computer(&self) -> Option<wrapt_relocation_api::protocol::ComputerV1> {
+        None
+    }
     /// Issues the one-time links of a move for `users` with this server's own origin (plan D6
     /// step 10): the admin reset-link kind, 24 hours.
     ///

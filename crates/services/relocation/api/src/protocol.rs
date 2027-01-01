@@ -67,6 +67,19 @@ impl RunnerLinksV1 {
     }
 }
 
+/// The computer that the target runs on. Part of the MAC'd hello answer: a source with plugins
+/// that are programs of their own picks the packages it sends by it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComputerV1 {
+    /// The platform programs are built for there, as a Rust target triple.
+    pub platform: String,
+    /// The major version of the contract between its Wrapt and a plugin's program.
+    pub protocol: u32,
+    /// The free space where it keeps plugins, in bytes, when it can tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugins_free: Option<u64>,
+}
+
 /// What the connect step keeps of the target's authenticated hello answer, for the checks that
 /// run before the move starts (plan D7): its file-configured providers and sign-in settings.
 /// Stored on the attempt; nothing in it is secret.
@@ -80,6 +93,9 @@ pub struct TargetFactsV1 {
     /// `wrapt_dials` (it does not accept runner connections).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner_links: Option<RunnerLinksV1>,
+    /// Its computer; a target that does not say takes no plugin that is a program of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<ComputerV1>,
 }
 
 /// `POST /api/move/v1/hello` request.
@@ -110,6 +126,9 @@ pub struct HelloRequestV1 {
 
 /// The hello feature that asks the target to state its runner direction.
 pub const FEATURE_RUNNER_LINKS: &str = "runner_links";
+
+/// The hello feature that asks the target about its computer ([`HelloResponseV1::computer`]).
+pub const FEATURE_COMPUTER: &str = "computer";
 
 /// The hello feature that says the source proves its setup code in `claim`
 /// ([`ClaimRequestV1::proof`]). A current target refuses a hello without it (`source_older`):
@@ -156,6 +175,10 @@ pub struct HelloResponseV1 {
     /// without it is exactly what an earlier target sends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner_links: Option<RunnerLinksV1>,
+    /// The target's computer, only for a source that listed [`FEATURE_COMPUTER`]. Covered by the
+    /// MAC when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<ComputerV1>,
     /// The target key and its signature, only for a source that listed
     /// [`FEATURE_TARGET_KEY`]: an answer without it is exactly what an earlier target sends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
