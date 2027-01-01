@@ -273,11 +273,20 @@ function planSources(opts) {
   }
   if (unresolved.length > 0) return { code: 1, stdout: '', stderr: `${sorted(unresolved).join('\n')}\n` };
   // The parts with an obligation inside the programs: an archive from their makers, or a package of the distribution.
+  // Such a package can be older than the image's own, and the image's date of Ubuntu may not have it any more. Then the
+  // part names the date that has it (`snapshot`) and the checksum of its .dsc (`sha256`).
   const files = new Map();
+  const older = [];
   for (const c of components ?? []) {
     for (const p of c.parts ?? []) {
       if (p.apt) {
-        if (!apt.some((x) => x.spec === p.apt)) apt.push({ source: p.name, version: p.version, spec: p.apt, arches: sorted(inventories.map((i) => i.label)), packages: p.in, licences: [p.licence] });
+        if (apt.some((x) => x.spec === p.apt)) continue;
+        if (p.snapshot !== undefined || p.sha256 !== undefined) {
+          if (!/^\d{8}T\d{6}Z$/.test(p.snapshot) || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new UsageError(`${opts.components}: ${p.apt} needs both, snapshot (20261224T000000Z) and sha256`);
+          if (!older.some((x) => x.from.startsWith(`${p.apt} `))) older.push({ source: p.name, version: p.version, from: `${p.apt} ${p.snapshot} ${p.sha256}`, packages: p.in, licences: [p.licence] });
+          continue;
+        }
+        apt.push({ source: p.name, version: p.version, spec: p.apt, arches: sorted(inventories.map((i) => i.label)), packages: p.in, licences: [p.licence] });
         continue;
       }
       if (!files.has(p.url)) files.set(p.url, { file: partFile(p), url: p.url, sha256: p.sha256, parts: new Set(), components: new Set() });
@@ -296,7 +305,7 @@ function planSources(opts) {
     other.push({ id: c.id ?? c.name, version: c.version ?? null, licence: c.licence ?? null, copyleft: c.copyleft, source: c.source ?? c.sourceTemplate ?? null });
   }
   other.sort((a, b) => byText(String(a.id), String(b.id)));
-  const plan = { image: opts.image, apt, files: [...files.values()].map((f) => ({ ...f, parts: sorted(f.parts), components: sorted(f.components) })).sort((a, b) => byText(a.file, b.file)), other };
+  const plan = { image: opts.image, apt, ...(older.length > 0 ? { older } : {}), files: [...files.values()].map((f) => ({ ...f, parts: sorted(f.parts), components: sorted(f.components) })).sort((a, b) => byText(a.file, b.file)), other };
   return { code: 0, stdout: `${JSON.stringify(plan, null, 2)}\n`, stderr: notNeeded.length > 0 ? `reviewed as permissive, no source needed: ${sorted(notNeeded).join(', ')}\n` : '' };
 }
 

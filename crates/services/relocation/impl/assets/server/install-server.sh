@@ -30,10 +30,12 @@ SHA256SUM=${WRAPT_INSTALL_SHA256SUM:-sha256sum}
 SYSTEMCTL=${WRAPT_INSTALL_SYSTEMCTL:-systemctl}
 GPG=${WRAPT_INSTALL_GPG:-gpg}
 DPKG=${WRAPT_INSTALL_DPKG:-dpkg}
+DPKG_QUERY=${WRAPT_INSTALL_DPKG_QUERY:-dpkg-query}
 PYTHON=${WRAPT_INSTALL_PYTHON:-python3}
 KEYRING_DIR=${WRAPT_INSTALL_KEYRING_DIR:-/etc/apt/keyrings}
 APT_SOURCES_DIR=${WRAPT_INSTALL_APT_SOURCES_DIR:-/etc/apt/sources.list.d}
 DOCKER_DIR=${WRAPT_INSTALL_DOCKER_DIR:-/etc/docker}
+DOCKER_DATA=${WRAPT_INSTALL_DOCKER_DATA:-/var/lib/docker}
 TMPDIR_BASE=${WRAPT_INSTALL_TMPDIR:-${TMPDIR:-/tmp}}
 
 usage() {
@@ -128,6 +130,15 @@ if [ "$OS_ID" != ubuntu ] || [ "$OS_VERSION" != 24.04 ]; then
     die "This release installs Wrapt on Ubuntu 24.04 only (found ${OS_ID:-unknown} ${OS_VERSION:-unknown})"
 fi
 
+# As in wrapt-install.sh: the packages of Ubuntu's own Docker and those of Docker cannot be mixed. apt would
+# remove the running Docker and then stop halfway, with everything that runs in it.
+found=''
+for package in docker.io docker-compose-v2 docker-buildx podman-docker; do
+    # shellcheck disable=SC2016 # the field is dpkg-query's
+    [ "$("$DPKG_QUERY" -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ] || found="$found $package"
+done
+[ -z "$found" ] || die "the Docker of this machine comes from Ubuntu, and Wrapt's installer needs the one from Docker itself. Remove Ubuntu's with \"sudo apt-get remove$found\" and run this command again, which installs the other one. Your containers, images and volumes stay, but nothing in them runs until then."
+
 # ---- download and verify the program first: a mismatch installs nothing ----
 export DEBIAN_FRONTEND=noninteractive
 if ! command -v "$CURL" >/dev/null 2>&1; then
@@ -143,13 +154,21 @@ GOT=$(printf '%s' "$GOT" | tr 'A-F' 'a-f')
 
 # ---- Docker Engine and the compose plugin, from Docker's own apt repository ----
 # Same repository, signing key and pins as the runner installer (wrapt-install.sh), so both agree.
-# Ubuntu's own docker.io is too old for the self-host stack (it needs Docker 28 or newer, the
-# containerd image store and Compose 2.35 or newer).
+# The self-host stack needs Docker 28 or newer, the containerd image store and Compose 2.35 or newer.
 DOCKER_V_SUFFIX='ubuntu.24.04~noble'
 DOCKER_KEY_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# As missing_or_older in wrapt-install.sh: a newer Docker of this machine stays.
+missing_or_older() {
+    for package in "$@"; do
+        # shellcheck disable=SC2016 # the fields are dpkg-query's
+        have=$("$DPKG_QUERY" -W -f='${db:Status-Status} ${Version}' "${package%%=*}" 2>/dev/null) || have=''
+        if [ "${have%% *}" = installed ] && "$DPKG" --compare-versions "${have#* }" ge "${package#*=}"; then continue; fi
+        echo "$package"
+    done
+}
 install_docker() {
-    v="5:29.8.2-1~$DOCKER_V_SUFFIX"
-    c="2.4.2-3~$DOCKER_V_SUFFIX"
+    v="5:29.10.2-1~$DOCKER_V_SUFFIX"
+    c="2.4.3-1~$DOCKER_V_SUFFIX"
     "$APT_GET" update
     "$APT_GET" install -y ca-certificates curl gnupg
     mkdir -p "$KEYRING_DIR" "$APT_SOURCES_DIR"
@@ -161,7 +180,15 @@ install_docker() {
     echo "deb [arch=$arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
         > "$APT_SOURCES_DIR/docker.list"
     "$APT_GET" update
-    "$APT_GET" install -y --allow-downgrades "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" docker-compose-plugin
+    # shellcheck disable=SC2046 # one word for each package
+    "$APT_GET" install -y $(missing_or_older "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c") docker-compose-plugin
+}
+
+# As in wrapt-install.sh: a socket that is left from Ubuntu's Docker counts as running and no longer works, so it
+# restarts too, and the failed starts of the package are forgotten.
+restart_docker() {
+    "$SYSTEMCTL" reset-failed docker.service docker.socket || true
+    "$SYSTEMCTL" restart docker.socket docker.service
 }
 
 # The self-host compose file mounts the web app as an image volume, which needs the containerd
@@ -198,12 +225,26 @@ PY
     else
         printf '%s\n' '{"features": {"containerd-snapshotter": true}}' > "$daemon"
     fi
-    "$SYSTEMCTL" restart docker.service
+    restart_docker
+}
+
+# As in wrapt-install.sh: Ubuntu's docker.io leaves a script behind when it is removed. Purging that package
+# later would run it and delete all volumes, also those of the new Docker.
+keep_docker_data() {
+    script=$DOCKER_DATA/nuke-graph-directory.sh
+    [ -f "$script" ] || return 0
+    # shellcheck disable=SC2016 # the field is dpkg-query's
+    [ "$("$DPKG_QUERY" -W -f='${db:Status-Status}' docker.io 2>/dev/null || true)" = config-files ] || return 0
+    docker version >/dev/null 2>&1 || return 0
+    rm -f "$script"
+    say "removed $script, which Ubuntu's Docker left behind: purging its old package would have run it and deleted all your volumes. If you purge that package, run \"sudo systemctl enable docker\" afterwards: the purge also stops Docker from starting with the machine"
 }
 
 install_docker
 enable_containerd_store
-"$SYSTEMCTL" enable --now docker.service
+"$SYSTEMCTL" enable docker.service
+"$SYSTEMCTL" is-active --quiet docker.service || restart_docker
+keep_docker_data
 
 # ---- the program ----
 mkdir -p "$BIN_DIR"
