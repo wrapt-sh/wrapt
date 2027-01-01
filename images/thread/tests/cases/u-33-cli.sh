@@ -18,17 +18,20 @@ t_check "u_prepare" u_prepare "$c"
 V2026=2026-07-28
 mcurl() { docker exec "$mock" curl -s -H 'accept: application/json, text/event-stream' -H 'content-type: application/json' "$@" "http://127.0.0.1:$MOCK_PORT/mcp"; }
 meta='"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}'
+# In variables: the bash of macOS takes such a text apart at its commas when it stands in the call itself.
+discover="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{$meta}}"
+list="{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$meta}}"
 t_eq "2026-07-28: server/discover lists the version" "true" \
-  "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: server/discover' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{$meta}}" | jq -r '.result.supportedVersions | index("2026-07-28") != null')"
+  "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: server/discover' -d "$discover" | jq -r '.result.supportedVersions | index("2026-07-28") != null')"
 t_eq "2026-07-28: tools/list has wrapt_whoami with ttlMs" "wrapt_whoami|30000" \
-  "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: tools/list' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$meta}}" | jq -r '.result.tools[0].name + "|" + (.result.ttlMs | tostring)')"
+  "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: tools/list' -d "$list" | jq -r '.result.tools[0].name + "|" + (.result.ttlMs | tostring)')"
 call="{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"wrapt_whoami\",\"arguments\":{},$meta}}"
 t_eq "2026-07-28: tools/call returns structuredContent" "@maya" \
   "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: tools/call' -H 'Mcp-Name: wrapt_whoami' -d "$call" | jq -r '.result.structuredContent.user.handle')"
 t_eq "2026-07-28: a missing Mcp-Name is -32020" "-32020" \
   "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: tools/call' -d "$call" | jq -r '.error.code')"
 t_eq "2026-07-28: a header/_meta version mismatch is -32020" "-32020" \
-  "$(mcurl -H 'MCP-Protocol-Version: 2025-11-25' -H 'Mcp-Method: tools/list' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{$meta}}" | jq -r '.error.code')"
+  "$(mcurl -H 'MCP-Protocol-Version: 2025-11-25' -H 'Mcp-Method: tools/list' -d "$list" | jq -r '.error.code')"
 t_eq "2026-07-28: a missing _meta version is -32602" "-32602" \
   "$(mcurl -H "MCP-Protocol-Version: $V2026" -H 'Mcp-Method: tools/list' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | jq -r '.error.code')"
 init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fictional","version":"1"}}}'

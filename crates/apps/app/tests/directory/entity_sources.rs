@@ -41,10 +41,7 @@ pub(crate) async fn open_through(w: &W, wanted: &[(Uuid, &[&str])]) {
 
 async fn compare(w: &W) -> u64 {
     let p = &w.t.app.platform;
-    OpenersCheck::new(p.db.clone(), p.graph.clone())
-        .run(&w.cx)
-        .await
-        .unwrap()
+    OpenersCheck::new(p.db.clone()).run(&w.cx).await.unwrap()
 }
 
 /// How many changes of who may see `id` were announced.

@@ -53,8 +53,8 @@ test('only the selfhost-boot build job has packages: write', () => {
   assert.ok(perm, 'workflow permissions');
   assert.equal(perm[1].trim(), 'contents: read');
   const bad = [];
-  // release.yml publishes the release images to GHCR on tags; it is outside this plan.
-  for (const f of files.filter((x) => x !== 'release.yml')) {
+  // release.yml publishes the images of a release, thread-image.yml the thread image, both to GHCR.
+  for (const f of files.filter((x) => !['release.yml', 'thread-image.yml'].includes(x))) {
     const t = read(f);
     const ids = [...t.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)].map((m) => m[1]);
     for (const id of ids) {

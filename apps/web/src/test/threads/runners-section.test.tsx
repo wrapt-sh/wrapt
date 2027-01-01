@@ -185,7 +185,9 @@ describe('the drawer', () => {
     expect(drawer.getByText('Share the backend')).toBeVisible();
     expect(await drawer.findByText('Maya Lind')).toBeVisible();
     expect(
-      drawer.getByText(/Threads of different people can reach each other’s data/),
+      drawer.getByText(
+        /Threads of different people share this backend.*If Wrapt itself runs on this machine.*also reaches Wrapt’s data and keys\./,
+      ),
     ).toBeVisible();
     expect(drawer.getByText('Shared-backend risk')).toBeVisible();
     expect(drawer.getByText('Yes (copy)')).toBeVisible();
@@ -236,6 +238,7 @@ describe('Enable and Disable', () => {
     await open(URL);
     const { user, drawer } = await openDrawer('lab-docker');
     expect(drawer.getByRole('checkbox', { name: /I understand the risk/ })).not.toBeChecked();
+    expect(drawer.getByText(/also reaches Wrapt’s data and keys\./)).toBeVisible();
     expect(drawer.getByRole('button', { name: 'Enable' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(drawer.getByRole('button', { name: 'Enable' }));
     expect(await drawer.findByText('Acknowledge the risk first')).toBeVisible();

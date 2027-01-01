@@ -22,7 +22,8 @@ afterEach(() => {
 
 async function openMenu(key: string, user = 0) {
   const view = await open(`/boards/${key}`, { user });
-  await screen.findByText('Releases were calm');
+  // The first board of the file also loads the page's code, which takes longer on a busy computer.
+  await screen.findByText('Releases were calm', undefined, { timeout: 5000 });
   await userEvent.click(screen.getByRole('button', { name: 'Board menu' }));
   return view;
 }

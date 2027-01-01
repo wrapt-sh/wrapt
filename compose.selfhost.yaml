@@ -157,6 +157,10 @@ services:
       - plugins-data:/var/lib/wrapt/plugins
       # The web app, which volumes-init copied there.
       - web-data:/app/dist:ro
+    # This computer by name, for what the server connects to outside of this stack. Docker Desktop
+    # has the name by itself, Docker on Linux needs this line.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # The migrations as a step of their own, for an instance with auto_migrate off.
   migrate:

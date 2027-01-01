@@ -293,9 +293,11 @@ function handleResponses(ctx) {
   if (!b) return problem(400, 'malformed_request', 'JSON body required');
   const items = Array.isArray(b.input) ? b.input : [{ type: 'message', role: 'user', content: String(b.input ?? '') }];
   // Codex groups MCP tools in a namespace entry ({type: 'namespace', name: 'mcp__wrapt', tools: [...]});
-  // a call of one of them is a function_call with that namespace.
+  // a call of one of them is a function_call with that namespace. Its newer models get their tools as
+  // an input item of the type additional_tools.
   const offered = [];
-  for (const t of b.tools ?? []) {
+  const inItems = items.flatMap((i) => (i.type === 'additional_tools' ? (i.tools ?? []) : []));
+  for (const t of [...(b.tools ?? []), ...inItems]) {
     if (t.type === 'namespace') for (const n of t.tools ?? []) offered.push({ name: n.name, namespace: t.name, type: n.type });
     else offered.push({ name: t.name ?? t.type, type: t.type });
   }

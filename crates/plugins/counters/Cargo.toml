@@ -12,6 +12,7 @@ wrapt-authz = { path = "../../platform/authz" }
 wrapt-core = { path = "../../platform/core" }
 wrapt-db = { path = "../../platform/db" }
 wrapt-events = { path = "../../platform/events" }
+wrapt-files-api = { path = "../../services/files/api" }
 wrapt-graph = { path = "../../platform/graph" }
 wrapt-http = { path = "../../platform/http" }
 wrapt-jobs = { path = "../../platform/jobs" }
@@ -19,6 +20,7 @@ wrapt-mcp-api = { path = "../../services/mcp/api" }
 wrapt-plugin-runtime = { path = "../runtime" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-search-api = { path = "../../services/search/api" }
 wrapt-settings = { path = "../../platform/settings" }
 async-trait.workspace = true
 axum.workspace = true

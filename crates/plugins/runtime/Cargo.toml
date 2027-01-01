@@ -23,6 +23,7 @@ wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-projects-api = { path = "../../services/projects/api" }
 wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-search-api = { path = "../../services/search/api" }
 wrapt-settings = { path = "../../platform/settings" }
 wrapt-shell-api = { path = "../../modules/shell/api" }
 async-trait.workspace = true

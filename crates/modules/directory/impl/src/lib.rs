@@ -26,12 +26,14 @@ mod ensure;
 mod exports;
 mod extensions;
 mod fields;
+mod functions;
 mod http;
 mod legacy;
 mod merge;
 mod openers;
 mod peek;
 mod privacy;
+mod programs;
 mod purge;
 mod reads;
 mod registration;
@@ -39,7 +41,6 @@ mod resolver;
 mod search;
 mod source;
 mod source_statements;
-mod unmerge;
 mod writes;
 
 pub use backfill::{BackfillSource, BackfillSources, SOURCE_BACKFILL_KIND, source_backfill_job};
@@ -56,6 +57,7 @@ pub use openers::OpenersCheck;
 pub use privacy::{
     DirectoryPrivacyHandler, DirectorySubjectResolver, PERSON_TRASH_RULE, privacy_entry,
 };
+pub use programs::{admit_program, dismiss_program};
 pub use purge::{
     DELETE_ORDER, DirectoryPluginPurge, DirectoryServicePluginPurge, clear_purge_fence_before,
 };

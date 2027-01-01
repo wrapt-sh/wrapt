@@ -7,6 +7,13 @@ import type {
 import { toApiError } from '@wrapt/api-client/query';
 import { errorDetail, problemReason } from '../errors';
 
+/**
+ * What an administrator accepts with a runner whose threads share one Docker. Wrapt cannot tell
+ * whether a paired machine is the one it runs on itself, so the second sentence is always there.
+ */
+export const SHARED_RISK =
+  'Threads of different people share this backend, so one can reach another’s data. If Wrapt itself runs on this machine, an agent that breaks out of its container also reaches Wrapt’s data and keys.';
+
 /** Why a choice needs Wrapt on a server with a stable address (the server's `stable_address_needed`). */
 export const NEEDS_ADDRESS = 'Needs Wrapt on a server with its own address.';
 

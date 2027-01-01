@@ -941,7 +941,7 @@ mod purge {
         };
         let providers = api.t.app.platform.search_providers.clone();
         let indexer = providers.indexer(api.t.test.db()).with_hooks(hooks);
-        let provider = providers.by_prefix("T").unwrap().clone();
+        let provider = providers.by_prefix("T").unwrap();
         let cx = Ctx::system("tasks.tests.index", api.t.app.platform.clock.clone());
         let index = tokio::spawn(async move {
             indexer

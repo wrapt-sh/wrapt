@@ -42,7 +42,10 @@ pub use media::{
     MEDIA_PROFILE_V1, MediaCookie, MediaGrant, MediaPackageDraft, MediaProbe, MediaToolchainStatus,
     PackagedMedia, TOOLCHAIN_UNAVAILABLE,
 };
-pub use policy::{AttachmentAction, AttachmentPolicy, BaseRules, Owner, UploadFacts};
+pub use policy::{
+    AttachmentAction, AttachmentPolicies, AttachmentPolicy, BaseRules, Owner,
+    RemoteAttachmentPolicy, UploadFacts, serve_attachment_policy,
+};
 
 /// The module name: the first segment of the service's event types and the schema name.
 pub const MODULE: &str = "files";

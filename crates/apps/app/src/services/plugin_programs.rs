@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::Ctx;
-use wrapt_core::refs::{Prefix, Ref};
+use wrapt_core::refs::Prefix;
 use wrapt_core::time::Clock;
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
@@ -238,9 +238,13 @@ impl SharedData for Shared {
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "GRANT wrapt_api_user TO \"{owner}\" WITH INHERIT TRUE, SET FALSE"
         )))
-        .execute(conn)
+        .execute(&mut *conn)
         .await
         .map_err(text)?;
+        #[cfg(feature = "bundled-plugins")]
+        wrapt_directory::admit_program(conn, manifest, owner)
+            .await
+            .map_err(text)?;
         self.jobs()?
             .sync_plugin(
                 &self.db,
@@ -252,7 +256,19 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
-    async fn forget(&self, conn: &mut sqlx::PgConnection, plugin: &str) -> Result<(), String> {
+    async fn forget(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        plugin: &str,
+        owner: &str,
+    ) -> Result<(), String> {
+        #[cfg(feature = "bundled-plugins")]
+        wrapt_directory::dismiss_program(conn, plugin, owner)
+            .await
+            .map_err(text)?;
+        // Without the Directory nothing here belongs to the role.
+        #[cfg(not(feature = "bundled-plugins"))]
+        let _ = owner;
         rights::unregister(conn, plugin).await.map_err(text)?;
         self.jobs()?
             .sync_plugin(
@@ -265,19 +281,13 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
-    async fn owns_record(&self, module: &str, id: Uuid, reference: &Ref) -> Result<bool, String> {
-        let named = match reference {
-            Ref::Key(key) => self.graph.registry().prefix(&key.key.prefix()),
-            Ref::External(_) => None,
-        };
-        if named.is_none_or(|spec| spec.module != module) {
-            return Ok(false);
-        }
+    async fn own_records(&self, module: &str, ids: &[Uuid]) -> Result<Vec<Uuid>, String> {
         let mut tx = self.records_tx(&self.system()).await?;
-        let kinds = self.graph.entity_kinds_any(&mut tx, &[id]).await;
+        let kinds = self.graph.entity_kinds_any(&mut tx, ids).await;
         tx.rollback().await.map_err(text)?;
         let kinds = kinds.map_err(text)?;
-        Ok(kinds.get(&id).is_some_and(|(owner, _)| owner == module))
+        let own = |id: &Uuid| kinds.get(id).is_some_and(|(owner, _)| owner == module);
+        Ok(ids.iter().copied().filter(own).collect())
     }
 
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String> {
@@ -480,6 +490,14 @@ pub(crate) fn build(
         }
     }));
     platform.plugins.bind_programs(programs.clone());
+    platform
+        .attachment_policies
+        .attach_installed(programs.downgrade());
+    let searched = programs.downgrade();
+    platform.search_providers.attach_installed(move || {
+        let programs = searched.upgrade();
+        programs.map_or_else(Vec::new, |p| p.search_providers())
+    });
     programs
 }
 

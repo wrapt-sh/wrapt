@@ -31,6 +31,7 @@ use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
 use crate::asks;
 use crate::builder::{EnableStep, Host, PurgeHandler};
 use crate::contracts::{self, Contracts};
+use crate::data::{self, Data};
 use crate::gate::{Gate, Work};
 use crate::replies::{Claim, Fingerprint, Kept, Replies};
 use crate::shell::{self, Shell};
@@ -50,6 +51,7 @@ pub(crate) struct Served {
     pub(crate) purge: Option<PurgeHandler>,
     pub(crate) shell: Shell,
     pub(crate) contracts: Contracts,
+    pub(crate) data: Data,
     /// Restores what the plugin always has.
     pub(crate) enable: Option<EnableStep>,
     pub(crate) public: HttpApp,
@@ -77,7 +79,8 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .route("/purge/run", post(purge))
         .route("/consumers/retry", post(retry))
         .merge(shell::router())
-        .merge(contracts::router());
+        .merge(contracts::router())
+        .merge(data::router());
     Router::new()
         .nest(wire::PLUGIN, own)
         .fallback(public)

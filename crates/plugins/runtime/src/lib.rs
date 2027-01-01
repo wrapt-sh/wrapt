@@ -20,6 +20,7 @@ mod asks;
 mod builder;
 mod contracts;
 mod core;
+mod data;
 mod gate;
 mod inbox;
 mod replies;

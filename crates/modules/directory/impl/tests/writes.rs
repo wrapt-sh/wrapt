@@ -102,7 +102,7 @@ async fn competing_owner_is_conflict() {
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(out, AssertOutcome::Conflict { owner: p1.id });
+    assert_eq!(out, AssertOutcome::Conflict { owner: Some(p1.id) });
     assert_eq!(
         fx.count("SELECT count(*) FROM directory.identifier").await,
         1

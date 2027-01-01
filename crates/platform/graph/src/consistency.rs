@@ -83,7 +83,8 @@ impl ModuleConsistency {
     }
 }
 
-/// The result of [`Graph::check_consistency`], one entry per source in the order given.
+/// The result of [`Graph::check_consistency`], one entry per source in the order given. A source
+/// that is [away](GraphError::Away) has none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConsistencyReport {
     /// Per module.
@@ -175,9 +176,18 @@ impl Graph {
     ) -> Result<ConsistencyReport, GraphError> {
         let mut report = ConsistencyReport::default();
         for source in sources {
-            let module = check_module(db, cx, source.as_ref()).await?;
-            log_module(&module);
-            report.modules.push(module);
+            match check_module(db, cx, source.as_ref()).await {
+                Ok(module) => {
+                    log_module(&module);
+                    report.modules.push(module);
+                }
+                // Half a list would make the rest look lost.
+                Err(GraphError::Away(why)) => {
+                    let module = source.module();
+                    tracing::info!(module, why, "its records are not checked this time");
+                }
+                Err(error) => return Err(error),
+            }
         }
         Ok(report)
     }

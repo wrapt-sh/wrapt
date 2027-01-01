@@ -131,6 +131,7 @@ export const THREAD_PATHS = [
   'workspace-hack/**',
   'xtask/Cargo.toml',
   '.github/workflows/images-thread.yml',
+  '.github/actions/thread-image-scan/**',
   'dev/licences/**',
   'LICENSE',
   'NOTICE',

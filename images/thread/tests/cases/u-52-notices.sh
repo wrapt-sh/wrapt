@@ -46,6 +46,9 @@ while read -r f; do
   case "$f" in licences/*) ;; *) f="components/$f" ;; esac
   t_check "$f is not empty" docker exec "$c" test -s "$doc/$f"
 done < <(jq -r '[.components[].parts // [] | .[] | .text, (.alsoText // [])[]] | unique[]' "$REPO/images/thread/components.json")
+while read -r id; do
+  t_check "components/$id/PARTS.txt has the licences of its parts" docker exec "$c" grep -q '^======== text 1 ========$' "$doc/components/$id/PARTS.txt"
+done < <(jq -r '.components[] | select(.partsTexts | not) | .id' "$REPO/images/thread/components.json")
 # A Go program says itself what is in it: each part that the list names for one, in this version.
 t_eq "the Go programs contain the parts that the list names" "" "$(
   jq -r '.components[] | [.partsFrom // [] | .[] | select(.kind == "go") | .in] as $go | .parts // [] | .[] | . as $p | .in[] | select(IN($go[])) | "\(.) \($p.name) \($p.version)"' "$REPO/images/thread/components.json" |

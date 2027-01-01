@@ -134,9 +134,9 @@ impl Area {
         &self.login
     }
 
-    /// Whether the schema's name is in use by something that is not this plugin.
-    async fn taken(&self, conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
-        sqlx::query_scalar(
+    /// Refuses when the schema's name is in use by something that is not this plugin.
+    pub(crate) async fn is_own(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let taken: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = $1 \
              AND pg_get_userbyid(nspowner) <> $2)",
         )
@@ -144,6 +144,14 @@ impl Area {
         .bind(&self.owner)
         .fetch_one(conn)
         .await
+        .map_err(failed("reading the schemas"))?;
+        if taken {
+            return Err(format!(
+                "the database schema {:?} belongs to something else",
+                self.schema
+            ));
+        }
+        Ok(())
     }
 
     /// Creates the area. What an interrupted installation left is removed first.
@@ -200,16 +208,7 @@ impl Area {
     /// # Errors
     /// Also when the schema belongs to somebody else: then nothing is touched.
     pub(crate) async fn drop(&self, conn: &mut PgConnection) -> Result<(), Problem> {
-        if self
-            .taken(conn)
-            .await
-            .map_err(failed("reading the schemas"))?
-        {
-            return Err(format!(
-                "the database schema {:?} belongs to something else",
-                self.schema
-            ));
-        }
+        self.is_own(conn).await?;
         self.adopt_owner(conn).await?;
         self.end_sessions(conn).await?;
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;

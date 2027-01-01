@@ -77,7 +77,7 @@ The first line installs the `wrapt` command line, and the last one starts the se
 
 ### Run it from source
 
-You also need Docker and [Rust](https://rustup.rs). Postgres, file storage and a mail catcher run in Docker; the server and the web app run on your machine.
+You also need Docker and [Rust](https://rustup.rs). On Debian and Ubuntu, also `build-essential` and `libclang-dev`; on a Mac, the Xcode command line tools. Postgres, file storage and a mail catcher run in Docker; the server and the web app run on your machine.
 
 **1. Make your settings.** This copies the example to `.env` and fills in random passwords and keys. Run it once: it replaces an existing `.env`.
 

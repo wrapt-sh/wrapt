@@ -580,7 +580,7 @@ describe('mock runner pairing (OV4b)', () => {
       await request('admin/runner-pairing-installer'),
     );
     expect(shown.install_command).toMatch(/^curl -fsSL https:\/\/wrapt\.example\/.* --runner /);
-    expect(shown.install_command).toMatch(/--sandbox-sha256 [0-9a-f]{64} /);
+    expect(shown.install_command).toMatch(/ --release \d+\.\d+\.\d+ /);
     expect(shown.install_command).toMatch(
       /--thread-image registry\.example\/.*@sha256:[0-9a-f]{64}$/,
     );

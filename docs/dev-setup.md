@@ -581,6 +581,7 @@ Logs, traces and the HTML report land in `apps/web/test-results/` and `apps/web/
 | Tool | Install |
 |---|---|
 | Rust toolchain | Install rustup if missing (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh`), then run `rustup toolchain install` in the repo. `rust-toolchain.toml` pins the version. |
+| A C compiler and libclang | For the parser of Postgres, which checks the migrations of plugins. On a Mac: `xcode-select --install`. On Debian and Ubuntu: `sudo apt-get install build-essential libclang-dev` |
 | Cargo tools | `cargo install --locked cargo-nextest@0.9.148 cargo-hakari@0.9.39 cargo-deny@0.20.2` |
 | sqlx-cli | `cargo install --locked sqlx-cli@0.9.0 --no-default-features --features postgres,rustls,sqlx-toml` (used by `cargo xtask sqlx-prepare`) |
 | squawk 2.70.0 | Download the binary for your platform from [the v2.70.0 release](https://github.com/sbdchd/squawk/releases/tag/v2.70.0), check its SHA-256, `chmod +x` it and put it on `PATH` (see below). `npm install --global squawk-cli@2.70.0` or `brew install squawk` also work; check that `squawk --version` prints 2.70.0. |

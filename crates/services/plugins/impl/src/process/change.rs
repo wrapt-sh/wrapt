@@ -290,8 +290,12 @@ impl Programs {
     /// Removes the plugin's place in the database and what the shared tables say it may use.
     async fn drop_area(&self, id: &str) -> Result<(), Problem> {
         let mut conn = area::admin(&self.0.deps.migrator_url).await?;
-        self.area(id).drop(&mut conn).await?;
-        self.0.deps.shared.forget(&mut conn, id).await
+        let area = self.area(id);
+        area.is_own(&mut conn).await?;
+        // First: a role that still has rights somewhere cannot be removed.
+        let shared = &self.0.deps.shared;
+        shared.forget(&mut conn, id, area.owner()).await?;
+        area.drop(&mut conn).await
     }
 
     /// The end of an installation or an update whose new version is installed: it begins its work,

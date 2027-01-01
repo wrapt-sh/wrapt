@@ -392,7 +392,7 @@ pub async fn source(bin: &str, settings: &[(&str, &str)]) -> (World, Uuid) {
         ("WRAPT__RELOCATION__PART_BYTES", "262144"),
     ];
     all.extend_from_slice(settings);
-    let w = World::with(&all).await;
+    let w = Box::pin(World::with(&all)).await;
     let attempt = w.attempt().await;
     (w, attempt)
 }

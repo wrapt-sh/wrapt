@@ -185,7 +185,9 @@ jobs:
           set -euo pipefail
           cargo build --release --locked --no-default-features --target "$TARGET" -p wrapt-server \
             -p wrapt-worker -p wrapt-cli -p wrapt-sandbox -p wrapt-threadd -p wrapt-gateway
-          [ "$("target/$TARGET/release/wrapt" --version)" = "wrapt $WRAPT_RELEASE" ]
+          for program in wrapt wrapt-server wrapt-worker; do
+            [ "$("target/$TARGET/release/$program" --version)" = "$program $WRAPT_RELEASE" ]
+          done
       - name: Assemble and check the archives
         env:
           VERSION: ${{ needs.plan.outputs.version }}

@@ -218,16 +218,16 @@ impl Programs {
 
 impl Programs {
     /// Asks the program of plugin `id` once, for `cx`, if it runs at this moment.
-    pub(super) async fn question<T: DeserializeOwned>(
+    pub(super) async fn question(
         &self,
         id: &str,
         cx: &Ctx,
         call: Call<'_>,
-    ) -> Result<T, CallError> {
+    ) -> Result<Answer, CallError> {
         let live = self.live(id, Duration::ZERO).await;
         let live = live.ok_or(CallError::NotRunning)?;
         let sealed = self.seal(&live, &Caller::of(cx));
-        Ok(live.link.json(call.caller(Some(&sealed))).await?)
+        Ok(live.link.send(call.caller(Some(&sealed))).await?)
     }
 }
 
@@ -690,6 +690,19 @@ pub fn lasting(text: &str) -> &'static str {
     new
 }
 
+/// The list as a value that lives as long as the server; each is kept once.
+pub(super) fn lasting_list<'a>(texts: impl Iterator<Item = &'a str>) -> &'static [&'static str] {
+    static KEPT: Mutex<BTreeSet<&'static [&'static str]>> = Mutex::new(BTreeSet::new());
+    let list: Vec<&'static str> = texts.map(lasting).collect();
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = kept.get(&list[..]) {
+        return known;
+    }
+    let new: &'static [&'static str] = list.leak();
+    kept.insert(new);
+    new
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -715,6 +728,7 @@ mod tests {
 
     #[test]
     fn an_agent_under_review_uses_only_tools_that_file_proposals() {
+        wrapt_core::principal::register_plugin_module("counters").unwrap();
         let tool = ProxyTool {
             name: "counters.create".to_owned(),
             plugin: "counters".to_owned(),

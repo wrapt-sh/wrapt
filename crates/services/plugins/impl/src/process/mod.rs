@@ -16,6 +16,7 @@ mod calls;
 mod change;
 mod check;
 mod contracts;
+mod data;
 mod keeper;
 mod program;
 pub(crate) mod repo;
@@ -30,6 +31,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sqlx::PgConnection;
 use wrapt_config::Secret;
+use wrapt_core::refs::Ref;
 use wrapt_core::{Clock, Ctx};
 use wrapt_db::{Db, Tx};
 use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
@@ -80,22 +82,27 @@ pub trait SharedData: Send + Sync {
         owner: &str,
     ) -> Result<(), String>;
 
-    /// Takes the plugin's rights away again. `conn` acts as the migrator. Safe to repeat.
+    /// Takes the plugin's rights away again, before its roles go. `conn` acts as the migrator.
+    /// Safe to repeat, also when `owner`, the role of its schema, is gone.
     ///
     /// # Errors
     /// What went wrong, in plain words.
-    async fn forget(&self, conn: &mut PgConnection, plugin: &str) -> Result<(), String>;
+    async fn forget(
+        &self,
+        conn: &mut PgConnection,
+        plugin: &str,
+        owner: &str,
+    ) -> Result<(), String>;
 
-    /// Whether the record `id` belongs to `module`, and so do the records `reference` names.
+    /// Those of `ids` that are records of `module`, in the same order.
     ///
     /// # Errors
     /// What went wrong, in plain words.
-    async fn owns_record(
+    async fn own_records(
         &self,
         module: &str,
-        id: uuid::Uuid,
-        reference: &wrapt_core::refs::Ref,
-    ) -> Result<bool, String>;
+        ids: &[uuid::Uuid],
+    ) -> Result<Vec<uuid::Uuid>, String>;
 
     /// Whether a job of one of these kinds waits or runs.
     ///
@@ -234,6 +241,16 @@ impl Offer {
     #[must_use]
     pub fn addresses(&self) -> Vec<String> {
         addresses(&self.id, self.web.as_deref())
+    }
+
+    /// Whether `reference` has one of the plugin's key prefixes.
+    fn names(&self, reference: &Ref) -> bool {
+        let Ref::Key(key) = reference else {
+            return false;
+        };
+        let prefix = key.key.prefix();
+        let mut records = self.describe.records.iter();
+        records.any(|r| r.prefix == prefix.as_str())
     }
 }
 

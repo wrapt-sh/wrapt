@@ -7,13 +7,15 @@ use wrapt_core::remote::Unserved;
 use wrapt_core::time::Clock;
 use wrapt_db::{Db, Schema};
 use wrapt_events::{ConsumerSpec, Events, ModuleEvents};
-use wrapt_graph::{Graph, ModuleGraph};
+use wrapt_files_api::AttachmentPolicy;
+use wrapt_graph::{Graph, ModuleGraph, RegistrySource};
 use wrapt_http::ApiRouter;
 use wrapt_jobs::{JobHandler, JobSpec, LateJobs, QueueSpec, StaticSchedule};
 use wrapt_mcp_api::ToolSpec;
 use wrapt_plugin_link::wire::Purged;
 use wrapt_privacy_api::PrivacyEntry;
 use wrapt_realtime::CollectionSpec;
+use wrapt_search_api::SearchProvider;
 use wrapt_settings::{SettingSpec, Settings};
 use wrapt_shell_api::{ApplyHandler, ConditionCheck, InboxDescriber, InboxTypeSpec};
 
@@ -112,6 +114,9 @@ pub struct PluginBuilder {
     pub(crate) conditions: Vec<Factory<Vec<Condition>>>,
     pub(crate) enable: Option<Factory<EnableStep>>,
     pub(crate) contracts: Vec<(Provided, Factory<ContractHandler>)>,
+    pub(crate) search: Option<Factory<Arc<dyn SearchProvider>>>,
+    pub(crate) files: Option<Factory<Arc<dyn AttachmentPolicy>>>,
+    pub(crate) records: Option<Factory<Arc<dyn RegistrySource>>>,
     pub(crate) queues: Vec<QueueSpec>,
     pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
     pub(crate) schedules: Vec<StaticSchedule>,
@@ -222,6 +227,39 @@ impl PluginBuilder {
         factory: impl FnOnce(&Host) -> ContractHandler + 'static,
     ) -> &mut Self {
         self.contracts.push((provided, Box::new(factory)));
+        self
+    }
+
+    /// Registers what the search finds: the documents of the plugin's records. Wrapt keeps the
+    /// index and filters by who may see what. The events the provider names as triggers are read
+    /// here and put the changed records into the queue of the index; types of others must be in
+    /// the manifest (`permissions.events_consume`).
+    pub fn search_provider_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> Arc<dyn SearchProvider> + 'static,
+    ) -> &mut Self {
+        self.search = Some(Box::new(factory));
+        self
+    }
+
+    /// Registers who may use the files of the plugin's records, after Wrapt's own check. Without
+    /// it the records take no files. Wrapt waits two seconds for an answer and holds off a purge
+    /// meanwhile, so the policy only reads the plugin's own tables and takes no locks.
+    pub fn attachment_policy_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> Arc<dyn AttachmentPolicy> + 'static,
+    ) -> &mut Self {
+        self.files = Some(Box::new(factory));
+        self
+    }
+
+    /// Registers the list of the plugin's records, which Wrapt compares every night with what it
+    /// was told about them.
+    pub fn registry_source_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> Arc<dyn RegistrySource> + 'static,
+    ) -> &mut Self {
+        self.records = Some(Box::new(factory));
         self
     }
 
