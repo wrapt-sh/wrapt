@@ -268,8 +268,11 @@ async fn a_plugin_gets_its_turn_as_soon_as_it_is_installed() {
     w.provider.elsewhere(false);
     there.lock().unwrap().push(w.provider.clone());
     assert_eq!(providers.by_prefix("WG").unwrap().module(), "widgets");
-    assert_eq!(providers.by_kind("widget").unwrap().module(), "widgets");
-    assert_eq!(providers.kinds(), ["widget"]);
+    assert_eq!(
+        providers.by_kind("widgets.widget").unwrap().module(),
+        "widgets"
+    );
+    assert_eq!(providers.kinds(), ["widgets.widget"]);
     wakes.handle_notification(QUEUE_WAKE);
     until_indexed(&w, first).await;
 

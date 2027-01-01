@@ -107,7 +107,8 @@ impl Providers {
     }
 
     /// Lets this set (in every clone) ask which plugins have records to find. Nobody else has
-    /// their prefixes and kinds: the install sees to it. The first call wins.
+    /// their prefixes: the install sees to it. Two of them may name their records alike, such as
+    /// "page", and then the module tells them apart. The first call wins.
     pub fn attach_installed(
         &self,
         installed: impl Fn() -> Vec<Arc<dyn SearchProvider>> + Send + Sync + 'static,
@@ -175,16 +176,15 @@ impl Providers {
         }
     }
 
-    /// The provider that owns entity type `kind`.
+    /// The provider of a kind, as [`kinds`](Self::kinds) names it.
     #[must_use]
-    pub fn by_kind(&self, kind: &str) -> Option<Arc<dyn SearchProvider>> {
-        match self.inner.by_kind.get(kind) {
-            Some(i) => Some(self.inner.providers[*i].clone()),
-            None => {
-                let mut installed = self.installed().into_iter();
-                installed.find(|p| p.kinds().contains(&kind))
-            }
-        }
+    pub fn by_kind(&self, name: &str) -> Option<Arc<dyn SearchProvider>> {
+        let Some((module, kind)) = name.split_once('.') else {
+            let index = self.inner.by_kind.get(name)?;
+            return Some(self.inner.providers[*index].clone());
+        };
+        let mut installed = self.installed().into_iter();
+        installed.find(|p| p.module() == module && p.kinds().contains(&kind))
     }
 
     /// The provider for the prefix of `reference` (none for external references).
@@ -196,12 +196,20 @@ impl Providers {
         }
     }
 
-    /// Every kind any provider indexes, sorted.
+    /// Every kind any provider indexes, sorted. That of an installed plugin comes with its module,
+    /// such as `counters.counter`: two plugins may use the same word.
     #[must_use]
-    pub fn kinds(&self) -> Vec<&'static str> {
+    pub fn kinds(&self) -> Vec<String> {
         let installed = self.installed();
-        let more = installed.iter().flat_map(|p| p.kinds());
-        union(self.inner.by_kind.keys().chain(more).copied())
+        let more = installed.iter().flat_map(|p| {
+            let named = p.kinds().iter().map(|k| format!("{}.{k}", p.module()));
+            named.collect::<Vec<_>>()
+        });
+        let own = self.inner.by_kind.keys().map(|k| (*k).to_owned());
+        own.chain(more)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     /// Every event type any provider declared as a trigger, sorted. Plugins read their events
