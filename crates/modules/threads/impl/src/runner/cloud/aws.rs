@@ -17,7 +17,7 @@ use super::repo::{Move, NewRow, ServerRow};
 use super::{details, record, refusal, tag_of, why_not};
 use crate::runner::pairing::INSTALLER;
 use crate::runner::pairing::PairingSettings;
-use crate::runner::pairing_api::InstallerInputs;
+use crate::runner::pairing_api::{InstallerInputs, RunnerProgram};
 use crate::runner::schema::valid_name;
 use crate::service::{Failure, Service, invalid, unavailable};
 
@@ -125,6 +125,8 @@ pub(crate) struct LinkInputs<'a> {
     pub(crate) instance_type: &'a str,
     pub(crate) token: &'a str,
     pub(crate) installer: &'a InstallerInputs,
+    /// The program's address and checksum: the template knows no release.
+    pub(crate) program: (&'a str, &'a str),
 }
 
 /// The quick-create link: the region's console, the operator's S3 copy of the template, the stack
@@ -148,8 +150,8 @@ pub(crate) fn quick_create_link(i: &LinkInputs<'_>) -> String {
     params.extend([
         ("PairingToken", i.token),
         ("InstallerSha256", installer_sha256.as_str()),
-        ("RunnerBinaryUrl", i.installer.sandbox_url.as_str()),
-        ("RunnerBinarySha256", i.installer.sandbox_sha256.as_str()),
+        ("RunnerBinaryUrl", i.program.0),
+        ("RunnerBinarySha256", i.program.1),
         ("ThreadImage", i.installer.thread_image.as_str()),
         ("InstanceType", i.instance_type),
         ("RunnerName", i.name),
@@ -217,6 +219,9 @@ pub(crate) async fn create(
     // makes the server wait for Wrapt.
     let laptop = super::laptop::on_a_laptop(deps);
     let inputs = super::laptop::inputs(settings)?;
+    let RunnerProgram::File { url, sha256 } = &inputs.program else {
+        return Err(ThreadsError::Unavailable);
+    };
     let wrapt_key = if laptop {
         Some(super::laptop::key_line(deps).await?)
     } else {
@@ -284,6 +289,7 @@ pub(crate) async fn create(
         instance_type: &instance_type,
         token: &token,
         installer: &inputs,
+        program: (url, sha256),
         wrapt_dials: match (&wrapt_key, &installer_url) {
             (Some(key), Some(url)) => Some(WraptDials {
                 installer_url: url,

@@ -470,8 +470,11 @@ async fn archive_part_limit_is_422_below_the_platform_limit_and_oversized_posts_
 #[tokio::test]
 async fn archive_accepts_32_mib_gzip_in_parts_and_rejects_a_larger_assembly() {
     let (t, router, token, _) = fixture().await;
+    // A real gzip, then zeros: once another test of this process has fetched the credentials of
+    // `th-1`, the server reads its archives and refuses one it cannot unpack.
+    let gzip = STANDARD.decode(CONTENT).unwrap();
     let mut bytes = vec![0; 32 * 1024 * 1024];
-    bytes[..3].copy_from_slice(&[0x1f, 0x8b, 0x08]);
+    bytes[..gzip.len()].copy_from_slice(&gzip);
     let body = upload("large-session", SHA);
     let content = STANDARD.encode(&bytes);
     let parts = split(&body, &content, PART_BYTES);

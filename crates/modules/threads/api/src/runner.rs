@@ -541,7 +541,8 @@ pub trait ThreadsRunnerAdmin: Send + Sync {
     /// for the managed local runner and while threads run on it; on a retired profile it only
     /// retries a pending sign-out of its control-plane accounts (idempotent).
     async fn unpair_runner(&self, cx: &Ctx, name: &str) -> Result<RunnerProfile, ThreadsError>;
-    /// Allows new starts on a profile.
+    /// Allows new starts on a profile. It becomes the instance default while there is none and
+    /// nobody ever chose one (a chosen "none" stays; a temporary runner never does).
     async fn enable_runner(
         &self,
         cx: &Ctx,

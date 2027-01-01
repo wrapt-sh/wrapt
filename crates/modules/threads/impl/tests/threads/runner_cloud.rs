@@ -425,6 +425,37 @@ async fn each_choice_names_the_first_setting_it_misses_and_kubernetes_needs_no_i
     assert_eq!(r.reason(), "pairing_unavailable");
 }
 
+/// A Wrapt from a release has its program in the files of that release: only the thread image is
+/// left to set. The AWS template knows one address with one checksum, so it still needs both.
+#[tokio::test]
+async fn a_release_needs_no_address_of_the_runner_program_except_for_aws() {
+    let api = api_with(|deps| {
+        let mut s = deps.pairing.settings().clone();
+        s.runner_binary_url = None;
+        s.runner_binary_sha256 = None;
+        s.release = Some("0.1.0".to_owned());
+        s.aws_template_url =
+            Some("https://wrapt-runner.s3.eu-central-1.amazonaws.com/aws-runner.yaml".to_owned());
+        deps.pairing = Arc::new(PairingRuntime::new(s));
+    })
+    .await;
+    let r = get(&api, "sess-admin", OPTIONS, OPTIONS).await;
+    for name in ["digitalocean", "other_provider"] {
+        assert_eq!(choice(&r.body, name)["available"], true, "{}", r.body);
+    }
+    let aws = choice(&r.body, "aws");
+    assert_eq!(aws["available"], false, "{aws}");
+    assert!(
+        aws["reason"]
+            .as_str()
+            .unwrap()
+            .contains("runner_binary_url"),
+        "{aws}"
+    );
+    let r = create(&api, request(&api, "cloud-1")).await;
+    assert_eq!(r.status, 201, "{}", r.body);
+}
+
 // --- creating --------------------------------------------------------------------------------
 
 #[tokio::test]

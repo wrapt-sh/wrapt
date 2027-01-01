@@ -23,6 +23,7 @@ pub mod page;
 pub mod pg;
 pub mod principal;
 pub mod privacy;
+pub mod program;
 pub mod query;
 pub mod rank;
 pub mod refs;
@@ -37,6 +38,7 @@ pub use ctx::Ctx;
 pub use error::{ErrorCode, FieldError, HasErrorCode, Problem};
 pub use key_probe::KeyProbe;
 pub use principal::Principal;
+pub use program::program_version;
 pub use time::{Clock, Date, TimeParseError, Timestamp};
 pub use version::{Version, VersionConflict};
 /// Marks a trait of an `-api` crate as a contract: another program may call it, so everything in

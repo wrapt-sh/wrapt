@@ -2700,6 +2700,23 @@ fn the_compose_file_lists_setup_env_and_pairing_env_as_optional_for_server_and_m
     }
 }
 
+/// A runner on the computer that runs Docker is paired as `host.docker.internal`: Docker Desktop
+/// knows the name, on Linux the Compose file gives it. The sandbox listener is not published and not
+/// set here, where it would win over `pairing.env`.
+#[test]
+fn the_server_reaches_its_own_computer_by_name_and_does_not_publish_the_sandbox_listener() {
+    let block = service_block(
+        include_str!("../../../../../compose.selfhost.yaml"),
+        "server",
+    );
+    assert!(
+        block.contains("    extra_hosts:\n      - \"host.docker.internal:host-gateway\"\n"),
+        "{block}"
+    );
+    assert!(!block.contains("SANDBOX_LISTEN"), "{block}");
+    assert!(!block.contains("8081"), "{block}");
+}
+
 /// The lines of the Compose file's `caddyfile` config as Compose renders them for the two
 /// settings (the key guard nests inside the upstream guard; `${VAR:+text}` renders `text` with `${VAR}` replaced, or nothing when `VAR` is empty).
 fn rendered_caddyfile(tls: &str, runner_link_upstream: &str, proxy_key: &str) -> Vec<String> {

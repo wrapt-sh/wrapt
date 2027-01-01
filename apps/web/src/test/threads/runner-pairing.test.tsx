@@ -275,7 +275,7 @@ describe('Add a machine: it shows a code', () => {
 
   it('shows the installer command the server builds', async () => {
     const { dialog } = await openAdd();
-    expect(await dialog.findByText(/wrapt-install\.sh --runner --sandbox-url/)).toBeVisible();
+    expect(await dialog.findByText(/wrapt-install\.sh --runner --release 0\.1\.0/)).toBeVisible();
     expect(
       dialog.getByText(/--thread-image registry\.example\/wrapt\/thread@sha256:/),
     ).toBeVisible();
@@ -286,7 +286,8 @@ describe('Add a machine: it shows a code', () => {
   it('says what to set on the server when it cannot build the installer command', async () => {
     mockRunners.installerUnavailable = true;
     const { dialog } = await openAdd();
-    expect(await dialog.findByText(/runner_binary_url/)).toBeVisible();
+    expect(await dialog.findByText(/A release of Wrapt brings its own/)).toBeVisible();
+    expect(dialog.getByText(/runner_binary_url/)).toBeVisible();
     expect(dialog.getByText(/runner_binary_sha256/)).toBeVisible();
     expect(dialog.getByText(/thread_image/)).toBeVisible();
     expect(dialog.queryByText(/wrapt-install\.sh --runner/)).toBeNull();
@@ -490,6 +491,12 @@ describe('Check the fingerprint', () => {
     const before = writes().length;
     expect(await step2.findByRole('checkbox', { name: /I understand the risk/ })).not.toBeChecked();
     expect(step2.getByText('Shared daemon')).toBeVisible();
+    // Wrapt cannot tell whether the machine is its own, so it always says what is at stake there.
+    expect(
+      step2.getByText(
+        /If Wrapt itself runs on this machine, an agent that breaks out of its container also reaches Wrapt’s data and keys\./,
+      ),
+    ).toBeVisible();
     expect(step2.getByRole('button', { name: 'Confirm and enable' })).toHaveAttribute(
       'aria-disabled',
       'true',

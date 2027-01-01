@@ -1085,6 +1085,9 @@ export const runnerHandlers: HttpHandler[] = [
         found.acknowledged_by = auth.session.userId;
       }
       found.enabled = true;
+      // The first runner becomes the default while nobody ever chose one.
+      if (mockRunners.instanceDefault === undefined && currentDefault() === null)
+        mockRunners.instanceDefault = found.name;
       found.draining_since = null;
       found.version += 1;
       found.updated_at = new Date().toISOString();
@@ -1256,8 +1259,7 @@ const installCommand = (token: string): string =>
 const MOCK_INSTALLER_COMMAND = [
   'curl -fsSL https://wrapt.example/runner/install.sh -o wrapt-install.sh &&',
   'sudo bash wrapt-install.sh --runner',
-  '--sandbox-url https://downloads.example/wrapt-sandbox-linux-amd64',
-  `--sandbox-sha256 ${'9f2c41d8'.repeat(8)}`,
+  '--release 0.1.0',
   `--thread-image registry.example/wrapt/thread@sha256:${'4be1c07a'.repeat(8)}`,
 ].join(' ');
 

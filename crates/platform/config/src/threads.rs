@@ -12,7 +12,7 @@
 //! | `pairing.core_url` | `WRAPT__THREADS__PAIRING__CORE_URL` | The address a paired runner's control plane dials for the internal sandbox API (OV4b). `https`, or `http` for a loopback host only. Unset: pairing is unavailable |
 //! | `pairing.thread_core_url` | `WRAPT__THREADS__PAIRING__THREAD_CORE_URL` | Where the machine's forward sends the threads' core calls. Default: `core_url`. Same URL rule |
 //! | `pairing.thread_console_addr` | `WRAPT__THREADS__PAIRING__THREAD_CONSOLE_ADDR` | `host:port` of the console gateway's tunnel listener. Default: the host of `core_url`, port 8091 |
-//! | `pairing.runner_binary_url`, `pairing.runner_binary_sha256` | `WRAPT__THREADS__PAIRING__RUNNER_BINARY_URL`, `...__RUNNER_BINARY_SHA256` | The `wrapt-sandbox` download and its SHA-256 for the installer command and the cloud-init block. `https`, or `http` for a loopback host only |
+//! | `pairing.runner_binary_url`, `pairing.runner_binary_sha256` | `WRAPT__THREADS__PAIRING__RUNNER_BINARY_URL`, `...__RUNNER_BINARY_SHA256` | The `wrapt-sandbox` download and its SHA-256 for the installer command and the cloud-init block. Unset, a released Wrapt names its own release, whose files hold the program for every processor. `https`, or `http` for a loopback host only |
 //! | `pairing.tunnel_ca_dir` | `WRAPT__THREADS__PAIRING__TUNNEL_CA_DIR` | A directory with `ca.pem` and `ca.key`, the console gateway's tunnel CA, from which Wrapt issues console identities for paired runners (OV4c D9, `POST /api/internal/sandbox/v1/tunnel-identities`). Read on each request; unset or unreadable answers `503 tunnel_unavailable`, and the paired runner then has no console |
 //! | `link.direction` | `WRAPT__THREADS__LINK__DIRECTION` | Who dials a new pairing's link (OV4c): `auto` (default: `runner_dials` when `pairing.core_url` is set, else `wrapt_dials`), `wrapt_dials` or `runner_dials` |
 //! | `link.console_addr` | `WRAPT__THREADS__LINK__CONSOLE_ADDR` | `host:port` of the console gateway's tunnel listener as Wrapt reaches it for a paired runner's link. Default `127.0.0.1:8091` |
@@ -156,7 +156,7 @@ pub struct PairingConfig {
     #[serde(default, deserialize_with = "empty_text")]
     #[garde(inner(custom(valid_host_port)))]
     pub thread_console_addr: Option<String>,
-    /// The `wrapt-sandbox` download the installer takes.
+    /// The `wrapt-sandbox` download the installer takes. Unset: the files of this release.
     #[serde(default, deserialize_with = "empty_text")]
     #[garde(inner(custom(valid_core_url)))]
     pub runner_binary_url: Option<String>,
