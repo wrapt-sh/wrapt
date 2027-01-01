@@ -10,6 +10,7 @@ c="$(u_start containment)" || { t_fail "start container"; t_done; }
 u_prepare "$c" >/dev/null 2>&1
 
 t_check "no SSH host keys in the image" docker exec "$c" sh -c '! ls /etc/ssh/ssh_host_* 2>/dev/null | grep -q .'
+t_check "no id that gh made for the computer that built the image" docker exec "$c" test ! -e /root/.local/state/gh/device-id
 t_check "/etc/machine-id exists and is empty" docker exec "$c" sh -c 'test -e /etc/machine-id && ! test -s /etc/machine-id'
 t_check "dbus machine-id is not a separate baked id" docker exec "$c" sh -c '! test -s /var/lib/dbus/machine-id'
 

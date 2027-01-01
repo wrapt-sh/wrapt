@@ -131,10 +131,15 @@ harness_tools_build() {
   done
   for e in "${selected[@]}"; do ht_install "$e"; done
 
-  local list='[]'
+  # In a finished image (add-layers.sh) the fragment has the tools that are there already: they stay, unless this run
+  # installed the same one again.
+  local list='[]' before
+  before="$(jq -c '.harness_tools // []' "${WRAPT_IMAGE_D:-/etc/wrapt/image.d}/50-harness-tools.json" 2>/dev/null || echo '[]')"
   if [ "${#selected[@]}" -gt 0 ]; then
     list="$(printf '%s\n' "${selected[@]}" | jq -s '[.[] | {id, version, command}]')"
   fi
+  list="$(jq -nc --argjson before "$before" --argjson new "$list" \
+    '($new | map(.command)) as $again | ($before | map(select(.command as $c | $again | index($c) == null))) + $new')"
   # shellcheck disable=SC2016  # a jq variable, not shell
   image_fragment 50-harness-tools '{harness_tools: $l}' --argjson l "$list"
 

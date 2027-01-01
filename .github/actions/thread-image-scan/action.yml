@@ -1,0 +1,87 @@
+name: Scan a thread image
+description: The list of what is in the image (SBOM, Syft) and the vulnerability gate (Grype), ADR-0051. A critical vulnerability that has a fix fails the step. Both reports are kept as artifacts.
+inputs:
+  image:
+    description: An image on this machine.
+    required: true
+  arch:
+    description: Its processor, for the names of the reports.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Syft and Grype are CI-only (plan D17): pinned in versions.toml, verified against its sha256 values.
+    - name: Install Syft and Grype (pinned, checksummed)
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        export VERSIONS_TOML="$PWD/images/thread/versions.toml"
+        # shellcheck source=/dev/null
+        source images/thread/lib/common.sh
+        d="$RUNNER_TEMP/scanners"
+        mkdir -p "$d"
+        for t in syft grype; do
+          v="$(version "tools.$t.version")"
+          fetch "https://github.com/anchore/$t/releases/download/v$v/${t}_${v}_linux_$(arch).tar.gz" "$(tool_sha256 "$t")" "$d/$t.tgz"
+          tar -xzf "$d/$t.tgz" -C "$d" "$t"
+          "$d/$t" version | head -3
+        done
+    - name: Save the image for the scanners
+      if: ${{ !cancelled() }}
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: docker save "$IMAGE" -o "$RUNNER_TEMP/image.tar"
+    # The second output is for Grype, which would otherwise catalogue the image once more (7 minutes).
+    # Grype drops an advisory for a Go program that does not contain the vulnerable function, and
+    # needs the symbols for that; Syft leaves them out by default. With them the findings are the
+    # same as from the image itself: 1,334 and 6,540 ignored.
+    - name: SBOM (Syft, SPDX JSON)
+      if: ${{ !cancelled() }}
+      env:
+        SYFT_GOLANG_CAPTURE_SYMBOLS: all
+      shell: bash
+      run: |
+        "$RUNNER_TEMP/scanners/syft" "docker-archive:$RUNNER_TEMP/image.tar" \
+          -o "spdx-json=$RUNNER_TEMP/wrapt-thread.spdx.json" -o "syft-json=$RUNNER_TEMP/wrapt-thread.syft.json"
+        jq '{spdx: .spdxVersion, packages: (.packages | length)}' "$RUNNER_TEMP/wrapt-thread.spdx.json"
+    - name: Upload the SBOM
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: wrapt-thread-sbom-${{ inputs.arch }}
+        path: ${{ runner.temp }}/wrapt-thread.spdx.json
+        if-no-files-found: error
+    - name: Vulnerability gate (Grype, critical with a fix fails)
+      if: ${{ !cancelled() }}
+      env:
+        ARCH: ${{ inputs.arch }}
+      shell: bash
+      run: |
+        set +e
+        "$RUNNER_TEMP/scanners/grype" "sbom:$RUNNER_TEMP/wrapt-thread.syft.json" -c images/thread/grype.yaml \
+          -o table -o "json=$RUNNER_TEMP/grype.json" 2>&1 | tee "$RUNNER_TEMP/grype.log"
+        rc=${PIPESTATUS[0]}
+        {
+          echo "## Grype ($ARCH)"
+          echo
+          echo "| Severity | Matches |"
+          echo "|---|---|"
+          jq -r '[.matches[].vulnerability.severity] | group_by(.) | map("| \(.[0]) | \(length) |") | .[]' "$RUNNER_TEMP/grype.json" || true
+          echo
+          echo
+          echo "Critical findings with a fix (package, version, fixed in, location):"
+          echo '```'
+          jq -r '.matches[] | select(.vulnerability.severity == "Critical" and (.vulnerability.fix.state == "fixed")) | "\(.vulnerability.id)  \(.artifact.name) \(.artifact.version)  fix \(.vulnerability.fix.versions | join(","))  \(.artifact.locations[0].path)"' "$RUNNER_TEMP/grype.json" | sort -u || true
+          echo '```'
+          echo "Gate: fail-on-severity critical, only-fixed (images/thread/grype.yaml); exit status $rc"
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
+    - name: Upload the Grype report
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: wrapt-thread-grype-${{ inputs.arch }}
+        path: ${{ runner.temp }}/grype.json
+        if-no-files-found: ignore

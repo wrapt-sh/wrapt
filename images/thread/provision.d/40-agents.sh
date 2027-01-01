@@ -13,13 +13,19 @@ a="$(arch)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# Codex: GitHub release rust-v<version>, a tarball holding one musl binary.
+# Codex: GitHub release rust-v<version>, the maker's bundle of the musl binary and its helpers. Codex starts
+# codex-code-mode-host for every command of its newer models and looks for it next to itself. The others are not
+# needed: rg is Ubuntu's, bwrap is for Codex's own sandbox, which is off here, and voice is for calls. A version that
+# brings another helper stops the build: find out what Codex does without it, then add it here or install it.
 cx="$(version tools.codex.version)"
 case "$a" in arm64) triple=aarch64-unknown-linux-musl ;; amd64) triple=x86_64-unknown-linux-musl ;; esac
-fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-${triple}.tar.gz" "$(tool_sha256 codex)" "$work/codex.tgz"
+fetch "https://github.com/openai/codex/releases/download/rust-v${cx}/codex-package-${triple}.tar.gz" "$(tool_sha256 codex)" "$work/codex.tgz"
 install -d "$work/codex"
 tar -xzf "$work/codex.tgz" -C "$work/codex"
-install -m 0755 -o root -g root "$work/codex/codex-${triple}" /usr/local/bin/codex
+known='bin/codex bin/codex-code-mode-host codex-package.json codex-path/rg codex-resources/bwrap codex-resources/voice'
+has="$(cd "$work/codex" && find . -type f | sed -E 's|^\./||; s|^(codex-resources/voice)/.*|\1|' | LC_ALL=C sort -u | paste -sd' ')"
+[ "$has" = "$known" ] || die "Codex $cx comes with other files than the known ones ($known): $has"
+install -m 0755 -o root -g root "$work/codex/bin/codex" "$work/codex/bin/codex-code-mode-host" /usr/local/bin/
 
 # No updaters, for every kind of process (OpenCode has its own switch).
 env_base_set DISABLE_AUTOUPDATER 1
@@ -48,6 +54,7 @@ node --input-type=module -e 'await import("/opt/wrapt/agent-driver/src/protocol.
 
 # Self-checks, from the build's environment.
 [ "$(codex --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" = "$cx" ] || die "codex --version is $(codex --version)"
+codex-code-mode-host --help >/dev/null || die "codex-code-mode-host does not start"
 sdk_codex="$(jq -r .version "$drv/node_modules/@openai/codex-sdk/package.json")"
 [ "$sdk_codex" = "$(version agents.codex_sdk)" ] || die "codex-sdk is $sdk_codex"
 (cd "$drv" && node --input-type=module -e 'await import("@openai/codex-sdk")')

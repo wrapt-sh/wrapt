@@ -1,0 +1,1562 @@
+{
+  "_comment": [
+    "The licence texts of parts whose package has none. dev/licences/parts.mjs review reads this list and checks the checksums;",
+    "--write adds what it finds in the maker's repository at the commit of the package, and drops what is no longer needed.",
+    "An entry with a `note` was chosen by a person: for another version of the part a person has to look again."
+  ],
+  "texts": [
+    {
+      "parts": [
+        "@algolia/cache-browser-local-storage 4.22.1",
+        "@algolia/cache-common 4.22.1",
+        "@algolia/cache-in-memory 4.22.1",
+        "@algolia/client-account 4.22.1",
+        "@algolia/client-analytics 4.22.1",
+        "@algolia/client-common 4.22.1",
+        "@algolia/client-personalization 4.22.1",
+        "@algolia/client-search 4.22.1",
+        "@algolia/logger-common 4.22.1",
+        "@algolia/logger-console 4.22.1",
+        "@algolia/requester-browser-xhr 4.22.1",
+        "@algolia/requester-common 4.22.1",
+        "@algolia/requester-node-http 4.22.1",
+        "@algolia/transporter 4.22.1",
+        "algoliasearch 4.22.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/algolia/algoliasearch-client-javascript/4.22.1/LICENSE.md",
+          "sha256": "fae263d1cabaf10840c67f1da49ab57f99ad341b11025eb906d9a930479e4289"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@arcanis/slice-ansi 1.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/arcanis/slice-ansi/5bf035072236e3e0fff78c9c8c049ef461303bfd/README.md",
+          "sha256": "ade58a4b0e0490282041e1c78d30ae2918661df8b8dd8d53c0fe0b0d8e489a20",
+          "heading": "License"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "@lazy-node/types-path 1.0.3",
+        "path-is-network-drive 1.0.24",
+        "path-strip-sep 1.0.21",
+        "upath2 3.1.25"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/ISC.txt",
+          "sha256": "f2ec607f67bb0dd3053b49835b02110d5cd0f8eb6da3aac4dc0b142a6b299be9",
+          "standard": "ISC",
+          "authors": "bluelovers"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "@npmcli/agent 4.0.0",
+        "@npmcli/agent 4.0.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/ISC.txt",
+          "sha256": "f2ec607f67bb0dd3053b49835b02110d5cd0f8eb6da3aac4dc0b142a6b299be9",
+          "standard": "ISC",
+          "authors": "GitHub Inc."
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "@pnpm/slice-ansi 1.1.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/pnpm/slice-ansi/bfaec130fbd0fabbfcb4c89d64c8ad2f73356c9d/README.md",
+          "sha256": "0738e757bba6d173036f831a4e13f918d052b49cc1b2831b29cb34057536cb78",
+          "heading": "License"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "@sigstore/verify 3.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/sigstore/sigstore-js/c1dc7d4778a450787fc72b083f2490ad02b714c6/LICENSE",
+          "sha256": "364a130d2ca340bd56eb1e6d045fc6929bb0f9d0aa018f2c1949b29517e1cdd0"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/core 4.9.1",
+        "@yarnpkg/extensions 2.0.7",
+        "@yarnpkg/nm 4.1.1",
+        "@yarnpkg/parsers 3.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/berry/923f69827c77fe5cf4f6c28c0cab3c02a256abf0/LICENSE.md",
+          "sha256": "238d933f5c226cc197bd1dae2ad0c468e157b4cba8ed844f81549ba6db777dc4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/fslib 3.1.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/berry/81f3e15d2b6259cb64245411220fa1bf61242526/LICENSE.md",
+          "sha256": "238d933f5c226cc197bd1dae2ad0c468e157b4cba8ed844f81549ba6db777dc4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/libzip 3.2.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/berry/2eb9830716136d3b92c8db25065575a4d34378a3/LICENSE.md",
+          "sha256": "238d933f5c226cc197bd1dae2ad0c468e157b4cba8ed844f81549ba6db777dc4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/lockfile 1.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/yarn/v1.1.0/LICENSE",
+          "sha256": "ae09761b5d27e237571245437653b483bbb85de3cc64b802e8ef47d03aabec1e"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/pnp 4.1.7"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/berry/@yarnpkg/pnp/4.1.7/LICENSE.md",
+          "sha256": "238d933f5c226cc197bd1dae2ad0c468e157b4cba8ed844f81549ba6db777dc4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "@yarnpkg/shell 4.1.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/yarnpkg/berry/a9edb7777f04ba16f51503ef6775325b353b67cc/LICENSE.md",
+          "sha256": "238d933f5c226cc197bd1dae2ad0c468e157b4cba8ed844f81549ba6db777dc4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "Go's standard library (any)"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/golang/go/go1.27.0/LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        }
+      ],
+      "note": "the version is the maker's choice"
+    },
+    {
+      "parts": [
+        "Rust's standard library (any)"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/1.99.1/COPYRIGHT",
+          "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/1.99.1/LICENSE-MIT",
+          "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/1.99.1/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ],
+      "note": "the version is the maker's choice"
+    },
+    {
+      "parts": [
+        "age 0.11.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/7f29934dc58e058e7a588ac3a9a7e946198a73a7/LICENSE-MIT",
+          "sha256": "fe56c030c2d8c3404a37fe711cebb27ebea13d0aacf7e3524db4198335ad8cd1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/7f29934dc58e058e7a588ac3a9a7e946198a73a7/LICENSE-APACHE",
+          "sha256": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "age 0.12.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/7a854c9c8c02dab2ebea19e02e6693a5730a8b2a/LICENSE-MIT",
+          "sha256": "fe56c030c2d8c3404a37fe711cebb27ebea13d0aacf7e3524db4198335ad8cd1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/7a854c9c8c02dab2ebea19e02e6693a5730a8b2a/LICENSE-APACHE",
+          "sha256": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "age-core 0.11.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/17446612f865c705e44fe392d9d41dd102fed137/LICENSE-MIT",
+          "sha256": "fe56c030c2d8c3404a37fe711cebb27ebea13d0aacf7e3524db4198335ad8cd1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/17446612f865c705e44fe392d9d41dd102fed137/LICENSE-APACHE",
+          "sha256": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "age-core 0.12.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/f6383f367e9aa514a3b5fbce7feede08a425d647/LICENSE-MIT",
+          "sha256": "fe56c030c2d8c3404a37fe711cebb27ebea13d0aacf7e3524db4198335ad8cd1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/str4d/rage/f6383f367e9aa514a3b5fbce7feede08a425d647/LICENSE-APACHE",
+          "sha256": "3708458dee7f359ac6c9c5558023ed481be87e5372c43ebd7f2ca7ad23c12026"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "alloc-stdlib 0.3.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE",
+          "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "allocative 0.3.6"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebookexperimental/allocative/c256f0bb074252ded51614aaa73a9a41cb38a2a4/LICENSE-APACHE",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "ansi-diff 1.2.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "Mathias Buus"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "archive-trait 0.0.15",
+        "tar-codec 0.0.15",
+        "tar-framing 0.0.15"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/astral-sh/astral-codec/147d8d21524d5610e9488c93a7eac4a1cca7f3ab/LICENSE-MIT",
+          "sha256": "860e3d7a86b84e6a7012c7a635fc64df475cebc6cce34dfeb73a5982ec58176c"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/astral-sh/astral-codec/147d8d21524d5610e9488c93a7eac4a1cca7f3ab/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "archspec 0.2.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/prefix-dev/archspec-rs/ceb2503adede0659ab1715d5784640b0ca36e4ba/LICENSE-MIT",
+          "sha256": "9dd47e95503955c11bdcae4445efa730e6b2340e1241b34bfe68463c45842de2"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/prefix-dev/archspec-rs/ceb2503adede0659ab1715d5784640b0ca36e4ba/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "astral-mail-headers 0.0.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/astral-sh/astral-mail-headers/9292b7783d8298ad7324c79e4b6c20aa8d6e46f7/LICENSE-MIT",
+          "sha256": "7eed948b4bb4122b67f174287f0b6c675916d4cbdf54da8930c2df6f923a7eec"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/astral-sh/astral-mail-headers/9292b7783d8298ad7324c79e4b6c20aa8d6e46f7/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "aube 2.8.2",
+        "aube-codes 2.8.2",
+        "aube-linker 2.8.2",
+        "aube-lockfile 2.8.2",
+        "aube-manifest 2.8.2",
+        "aube-registry 2.8.2",
+        "aube-resolver 2.8.2",
+        "aube-runtime 2.8.2",
+        "aube-scripts 2.8.2",
+        "aube-settings 2.8.2",
+        "aube-store 2.8.2",
+        "aube-util 2.8.2",
+        "aube-workspace 2.8.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/aubepkg/aube/a7707f083d2134e518a210e969b4cfd5870b139f/LICENSE",
+          "sha256": "d12ab62ad9f4de7596b77e508910e6bcbb320f9550d665b581ce5b2e4a203e5a"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "axoupdater 0.10.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/axodotdev/axoupdater/a08bbbdc06dfb2f18c1a55eb780e042f12fcd7d4/LICENSE-MIT",
+          "sha256": "46ef3b7986a58a36be4e559b9fcb7db2a9b0556705718e74e98efd692467b0eb"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/axodotdev/axoupdater/a08bbbdc06dfb2f18c1a55eb780e042f12fcd7d4/LICENSE-APACHE",
+          "sha256": "4fa01c2031933992a1f9b40bd8ecf6d0ecf5b702d8b2f3cd770b7f9a2aca048e"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "backtrace-ext 0.2.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Gankra/backtrace-ext/fddf332db86efec661464ca5c2c8854679e1adb2/LICENSE-MIT",
+          "sha256": "d73748752e021954f65284717512f6e5814887b6ab1a7f7ded102eb7664bd319"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/Gankra/backtrace-ext/fddf332db86efec661464ca5c2c8854679e1adb2/LICENSE-APACHE",
+          "sha256": "a65e5d531cc9c3493edac54367d7c561eb8aa228585e8950632b995628279a6a"
+        }
+      ],
+      "note": "from the repository later, the version itself has none"
+    },
+    {
+      "parts": [
+        "base64-simd 0.8.0",
+        "uuid-simd 0.8.0",
+        "vsimd 0.8.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE",
+          "sha256": "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "bech32 0.9.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/rust-bitcoin/rust-bech32/f74fae31bee1417b0f33f707cb77319b392bcbc3/LICENSE-MIT",
+          "sha256": "9877c7b48cde1462f4e8688263aa96f3f1bd9717250718d3d2d9ebb031414fb9"
+        }
+      ],
+      "note": "from the repository later, the version itself has none"
+    },
+    {
+      "parts": [
+        "bitfields 1.0.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/gregorygaines/bitfields-rs/a3c3d994c87c4f9cab566b3bbb5eb9bd1b2a9a98/LICENSE",
+          "sha256": "20e54144e38eee8d67e970ab43fd4f124519931090ac015be8c7ff1a6b4a5f88"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "cache_control 0.2.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "Conner Ebbinghaus"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "clipanion 3.2.0-rc.6",
+        "clipanion 4.0.0-rc.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/arcanis/clipanion/434b5a6e0063c58b5e2f0a62498a7de0b308308f/README.md",
+          "sha256": "196a06e2bf16bf4578847478924e0de7320d9541dfa4455efcb2bcaf2582b4c6",
+          "heading": "License"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "clx 3.0.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "jdx"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "cms 0.2.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/RustCrypto/formats/5821a21553509dbd03eae593b0a1fad4e2083d4e/der/LICENSE-MIT",
+          "sha256": "ad64fcb9589f162720f3cc5010ad76ca6ad3764e11861f9192c489df176bb71d"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/RustCrypto/formats/5821a21553509dbd03eae593b0a1fad4e2083d4e/der/LICENSE-APACHE",
+          "sha256": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5"
+        }
+      ],
+      "note": "from the other packages of its repository, at the same commit"
+    },
+    {
+      "parts": [
+        "coalesced_map 0.1.4",
+        "file_url 0.3.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/98fd38536049366d7abc6cb5197dc7866d258928/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "cookie-factory 0.3.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/rust-bakery/cookie-factory/d36b805dbd7dd65f2df947235c5bcc573afe2c76/LICENSES/MIT.txt",
+          "sha256": "d09216dc1ea5f273997667935a8d6514d80f00b89fb6954ecc3a43e0a6e360de"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "crc-catalog 2.4.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/akhilles/crc-catalog/b500ea693c552f8d946e290722a7b3ee8b9a7ee2/LICENSES/MIT.txt",
+          "sha256": "5ef8fcfb6cccec8fcae043c834099a60c8b7406408db576e026d2b7e67dc5cf5"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/akhilles/crc-catalog/b500ea693c552f8d946e290722a7b3ee8b9a7ee2/LICENSES/Apache-2.0.txt",
+          "sha256": "d3cdb764b98283ee7c3a3cea8d374e2a2957322374378d1f3263f4d512741fc3"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "crc-catalog 2.5.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/akhilles/crc-catalog/ed4ad631f22b05055c21a3a4127eb7cf6d75bb62/LICENSES/MIT.txt",
+          "sha256": "5ef8fcfb6cccec8fcae043c834099a60c8b7406408db576e026d2b7e67dc5cf5"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/akhilles/crc-catalog/ed4ad631f22b05055c21a3a4127eb7cf6d75bb62/LICENSES/Apache-2.0.txt",
+          "sha256": "d3cdb764b98283ee7c3a3cea8d374e2a2957322374378d1f3263f4d512741fc3"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "crc24 0.1.6"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/sellibitze/crc24-rs/f565288a93806a0202a9c5d194db80dc1dc5a7fd/LICENSE-MIT",
+          "sha256": "44211bdaa21e5ba423e717d1afdcb4752f0277f5fcc5dc5a5dad1fd351624e24"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/sellibitze/crc24-rs/f565288a93806a0202a9c5d194db80dc1dc5a7fd/LICENSE-APACHE",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "cx448 0.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/BSD-3-Clause.txt",
+          "sha256": "5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d",
+          "standard": "BSD-3-Clause",
+          "authors": "dignifiedquire"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "data-uri-to-buffer 2.0.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/TooTallNate/node-data-uri-to-buffer/49ca2a1b68b0080b6e037712a73cb423679a5ec6/README.md",
+          "sha256": "6a14de4d552c0c88bdbbaf57f72f625835685eea97de5047f87a463089b8e9f6"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "debugserver-types 0.5.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "Markus Westerlind"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "decmpfs 0.1.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "SocketDev"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "deno_core_icudata 0.77.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/denoland/deno_core/687dad7c9d64ee0b6aac716122404ff474bcd16e/LICENSE.md",
+          "sha256": "ee79dd206fb5aa60a7485104ea78ba2a78935d6586cbb83c616db2579543f756"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/unicode-org/icu/release-77-1/LICENSE",
+          "sha256": "451167c55c0fa447cc2d5632714f5e3c567fe4f1e1badefab2c1333852198aca"
+        }
+      ],
+      "note": "from deno_core, by the same maker, and of the ICU data in it"
+    },
+    {
+      "parts": [
+        "difflib 0.4.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/DimaKudosh/difflib/f035fb8e656f27119e23eca9d5b996df14f3885e/LICENSE",
+          "sha256": "6725d1437fc6c77301f2ff0e7d52914cf4f9509213e1078dc77d9356dbe6eac5"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "display_container 0.9.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebookincubator/gazebo/7c9c7304a1dbd451e9e448749228e88de1c193ce/LICENSE-MIT",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/facebookincubator/gazebo/7c9c7304a1dbd451e9e448749228e88de1c193ce/LICENSE-APACHE",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "dua-core 4.2.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Byron/dua-cli/2eeb1e88e7fbc2423b1b1d363be926731c94f82e/LICENSE",
+          "sha256": "61a0c6474f57e5e67c4c1aa5684d1acf5bd775f98ad3f888791117f9cf62b18c"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "enum-map 3.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "Luna Borowska"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "eventsource-stream 0.2.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "Julian Popescu"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "fluent-langneg 0.13.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/projectfluent/fluent-langneg-rs/7fdc590466ea63ca2367ac10fb1b881fe561f1a8/LICENSE-MIT",
+          "sha256": "016fcc02048817d628b04b140c54db290fd9d29a5e8a55b77871194e810716ac"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/projectfluent/fluent-langneg-rs/7fdc590466ea63ca2367ac10fb1b881fe561f1a8/LICENSE-APACHE",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "fnox-client 1.42.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/jdx/fnox/315acbd37f1a26cc372e739460105daea06ec36a/LICENSE",
+          "sha256": "a978dbd843845fb958044bc384c1826bd9cb5e64ea540c392fa410a288de9df4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "fs 0.0.1-security"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/ISC.txt",
+          "sha256": "f2ec607f67bb0dd3053b49835b02110d5cd0f8eb6da3aac4dc0b142a6b299be9",
+          "standard": "ISC",
+          "authors": "npm"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "fs_at 0.2.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "Robert Collins"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "fxhash 0.2.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "cbreeden"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "git-testament 0.2.6"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/kinnison/git-testament/76b99270964e0e9660f14db5929e850aebc4b3c9/COPYING",
+          "sha256": "b9091060a4f5025e083e0e4e48337a692705e258e2111b444af19f87f359bad8"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "http-serde 2.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "Kornel"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "imurmurhash 0.1.4"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/jensyt/imurmurhash-js/0.1.4/LICENSE",
+          "sha256": "fa0943ddcaa857d901a9eb92254d89876297ecdfbc884d294a927df08ebcbbe8"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "include_dir 0.7.4"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Michael-F-Bryan/include_dir/d742c6fffce99ee89da91b934e7ce6fb2a82680c/LICENSE",
+          "sha256": "9369f62987b3a116111f2edfdc4cc72633e44ddc94d5d0c68659cf537b76a31f"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "intl_pluralrules 7.0.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/zbraniecki/pluralrules/d0715d5b7cca72e228d6e6c4de154bd30dfdd06a/intl_pluralrules/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/zbraniecki/pluralrules/d0715d5b7cca72e228d6e6c4de154bd30dfdd06a/intl_pluralrules/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "io_tee 0.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "TheOnlyMrCat"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "jsonschema-regex 0.59.0",
+        "jsonschema-value 0.59.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Stranger6667/jsonschema/d59ab79cb6eab73bb2d3caa6d1b4e538ca81567f/LICENSE",
+          "sha256": "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "keyv 4.5.4"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/jaredwray/keyv/8dbbd02be67e4b0ea826f2552315140ea87977a9/core/keyv/LICENSE",
+          "sha256": "f3a25fb846504d92627388f112f326ce91a9202e65d787d0b6ec79c96076d84d"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "linux-keyutils 0.2.4"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/landhb/linux-keyutils/155b012ed8723fb26ddbdc944bb9383f37edc6ac/LICENSE-MIT",
+          "sha256": "38a11972cba300ffed733708183139a236c63dd890f02758c9198dd68ac8fc2e"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/landhb/linux-keyutils/155b012ed8723fb26ddbdc944bb9383f37edc6ac/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "note": "from the repository later, the version itself has none"
+    },
+    {
+      "parts": [
+        "lock_free_hashtable 0.1.4",
+        "static_interner 0.1.2",
+        "strong_hash 0.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/meta/buck2/1e90b32f4d4f264de0634014821b306e9d2eb801/LICENSE-MIT",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/meta/buck2/1e90b32f4d4f264de0634014821b306e9d2eb801/LICENSE-APACHE",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+        }
+      ],
+      "note": "from the main branch, the package names no commit"
+    },
+    {
+      "parts": [
+        "logos 0.12.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-MIT",
+          "sha256": "112fcdb9f4935988cc2313e4cc38faaeccfff53eb1296499e618932d472908e0"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/maciejhirsz/logos/5dd386a6d55eb2f1feb6f7a7de8ed90e9d820e37/LICENSE-APACHE",
+          "sha256": "f30735c11407534952947e1c7b7457ddf28847000bb038402495ad66f3d020a4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "mlua-sys 0.13.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/mlua-rs/mlua/a186d461c7772aed4cb0a9fa1d1899121c6450e7/LICENSE",
+          "sha256": "63b61a30d3e3abcfcb1bda4b99f4eea9fdb7d6ab05fbc513461fef6cf89baf29"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "musl (any)"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/kraj/musl/v1.2.5/COPYRIGHT",
+          "sha256": "f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af"
+        }
+      ],
+      "note": "the version is the maker's choice"
+    },
+    {
+      "parts": [
+        "nom-language 0.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/rust-bakery/nom/2cec1b3e4c9ccac62c902d60c00de6d1549ccbe1/LICENSE",
+          "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "opentelemetry 0.31.0",
+        "opentelemetry-http 0.31.0",
+        "opentelemetry-otlp 0.31.0",
+        "opentelemetry-proto 0.31.0",
+        "opentelemetry-semantic-conventions 0.31.0",
+        "opentelemetry_sdk 0.31.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-rust/285dc925f98403ff426acc70968f104dc820d4f2/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "opentelemetry 0.32.0",
+        "opentelemetry-http 0.32.0",
+        "opentelemetry-otlp 0.32.0",
+        "opentelemetry-proto 0.32.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-rust/ec289cb3c6f8260951699c51df968560943c1451/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "opentelemetry 0.33.1",
+        "opentelemetry-http 0.33.1",
+        "opentelemetry-otlp 0.33.1",
+        "opentelemetry-proto 0.33.1",
+        "opentelemetry_sdk 0.33.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-rust/372ebbc74d4dba71bb9820732f57f7316b4e7a1e/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "opentelemetry-appender-tracing 0.31.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-rust/00f97c948e95beb7b2c966fcdb5f946c2a89baeb/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "opentelemetry_sdk 0.32.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/open-telemetry/opentelemetry-rust/284a37d93b3856e1975c2807ba3af1421ebd9b52/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "pagable 0.4.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebook/starlark-rust/8978f3cd91b2908e1e61f6b58f84293097abf8f1/LICENSE",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "patch-console 1.0.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/vadimdemedes/patch-console/8ac1241b93948fa0e41e0a9fed33d5366d34559c/license",
+          "sha256": "67726f6c8adeaf7d7e1a3af90fc88c76f7b9747552e5187a8ba62bf781297b49"
+        }
+      ],
+      "note": "from the repository later, the version itself has none"
+    },
+    {
+      "parts": [
+        "path_resolver 0.2.15",
+        "rattler_digest 2.1.0",
+        "rattler_pty 0.2.18",
+        "rattler_redaction 0.2.7"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/356c353393850c646207f9de8402543fc0806103/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "priority-queue 2.7.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MPL-2.0.txt",
+          "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+          "standard": "MPL-2.0",
+          "authors": "Gianmarco Garrisi"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "purl 0.1.6"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/phylum-dev/purl/93152aae4005766d3ea7dcd0e5d8beaee3f0fad8/LICENSE",
+          "sha256": "93dd22d1a0fbb1ccb4e320a7ac1f5f58c7338eb11f8893756b7819cd1b62b5e3"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "rama-core 0.3.0-alpha.4",
+        "rama-dns 0.3.0-alpha.4",
+        "rama-error 0.3.0-alpha.4",
+        "rama-http 0.3.0-alpha.4",
+        "rama-http-backend 0.3.0-alpha.4",
+        "rama-http-core 0.3.0-alpha.4",
+        "rama-http-headers 0.3.0-alpha.4",
+        "rama-http-types 0.3.0-alpha.4",
+        "rama-net 0.3.0-alpha.4",
+        "rama-socks5 0.3.0-alpha.4",
+        "rama-tcp 0.3.0-alpha.4",
+        "rama-tls-rustls 0.3.0-alpha.4",
+        "rama-udp 0.3.0-alpha.4",
+        "rama-unix 0.3.0-alpha.4",
+        "rama-utils 0.3.0-alpha.4"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/plabayo/rama/4733273a10a791762e2b7727850032b0c9b8536d/LICENSE-MIT",
+          "sha256": "1fa7e078de3f9165a1c6742359307711e91652f035dc37a32376ca0023483e63"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/plabayo/rama/4733273a10a791762e2b7727850032b0c9b8536d/LICENSE-APACHE",
+          "sha256": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "rattler 0.54.2",
+        "rattler_cache 0.10.20",
+        "rattler_conda_types 0.57.1",
+        "rattler_menuinst 0.4.5",
+        "rattler_networking 0.34.2",
+        "rattler_package_streaming 0.27.15",
+        "rattler_repodata_gateway 0.36.5",
+        "rattler_shell 0.29.5",
+        "rattler_solve 11.2.3",
+        "rattler_virtual_packages 8.1.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/d195468495813cbd0543ab0ec2727e89bc6662b6/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "rattler_boot_id 0.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/98fb214fbc89a89991535fe3eaa8adc38acbe0b7/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "rattler_conda_version 0.2.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/8f787486704a997bb4266806ef348f07aa64d928/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "react-devtools-core 4.28.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebook/react/ef8a840bd6fbb01f806b3cc297da168d9a91730c/LICENSE",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "rops 0.1.7"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/gibbz00/rops/d5eef3b5660227b9b832b686ed78ad538f27a78c/LICENSE",
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "seahash 4.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://gitlab.redox-os.org/redox-os/seahash/-/raw/74c02182146d1edd7c91a9e6eddefc7390682a70/LICENSE",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ],
+      "note": "from the repository later, the version itself has none"
+    },
+    {
+      "parts": [
+        "sigchld 0.2.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/MIT.txt",
+          "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
+          "standard": "MIT",
+          "authors": "Jack O'Connor"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "sigstore-bundle 0.14.0",
+        "sigstore-crypto 0.14.0",
+        "sigstore-merkle 0.14.0",
+        "sigstore-rekor 0.14.0",
+        "sigstore-trust-root 0.14.0",
+        "sigstore-tsa 0.14.0",
+        "sigstore-types 0.14.0",
+        "sigstore-verify 0.14.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/sigstore/sigstore-rust/8d1506991f63290f584bc0edebd7e47bf7fdc0ad/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "sigstore-bundle 0.15.0",
+        "sigstore-crypto 0.15.0",
+        "sigstore-merkle 0.15.0",
+        "sigstore-rekor 0.15.0",
+        "sigstore-trust-root 0.15.0",
+        "sigstore-tsa 0.15.0",
+        "sigstore-tuf 0.15.0",
+        "sigstore-types 0.15.0",
+        "sigstore-verify 0.15.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/sigstore/sigstore-rust/f950b1b683560aadf7737539f8d7eaa656a9f0c0/LICENSE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "simple_spawn_blocking 1.1.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/conda/rattler/4ce86256da9e385b4b53b18a799ee985ba041b8f/LICENSE",
+          "sha256": "679d42a76b82a6dc20ffd9048ab45fb2e5557a526113aaedc7419e12f3cfab38"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "sorted_vector_map 0.2.1"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebookexperimental/rust-shed/756ae7daba100d194aa0260131937b7d96672549/LICENSE-MIT",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/facebookexperimental/rust-shed/756ae7daba100d194aa0260131937b7d96672549/LICENSE-APACHE",
+          "sha256": "bb28c48e3e078166e91cfc2b6db7ffebb8a0973b9e23b3df060561292d8d69ec"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "spdx-exceptions 2.5.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/jslicense/spdx-exceptions.json/3aa64bec339abc6a3eca00c3436aaa7e154b8799/README.md",
+          "sha256": "554b19eee11d2964e9f7b244e47944c08d52ca75539260a04f3227e6c0144513",
+          "heading": "Copyright and Licensing"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/CC-BY-3.0.txt",
+          "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76",
+          "standard": "CC-BY-3.0",
+          "authors": "The Linux Foundation"
+        }
+      ],
+      "note": "the statement in the README, and the standard text"
+    },
+    {
+      "parts": [
+        "spdx-license-ids 3.0.24"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/CC0-1.0.txt",
+          "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499",
+          "standard": "CC0-1.0",
+          "authors": "Shinnosuke Watanabe"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "starlark 0.14.2",
+        "starlark_map 0.14.2",
+        "starlark_syntax 0.14.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/facebook/starlark-rust/0c8d107ab963362ba47ee3ab9e0173bc39bd101d/LICENSE",
+          "sha256": "50e6751797c50dedd75ef1b8a0d9e42f5f8472e9fbce91f34718e9f97b0c780a"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "taplo 0.14.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/tamasfe/taplo/15963fcb555af6bb543e79caf664c3daa110f2ad/LICENSE",
+          "sha256": "b23690ab205e06bf09725ef88e0b321175cbc2dd4d9f8ec7f7cd0577302c244d"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "tera-contrib 0.3.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Keats/tera/32c56694a8f2efa7e3d51bb64d23a37e06bcb468/LICENSE",
+          "sha256": "7aa0f703856c34abec7ca6065374a89a5237e28ed4b8c78392c706a7109cabb6"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "tinylogic 2.0.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/arcanis/tinylogic/3c44b760bf8bdf9d4faa557653c2dbf1b39924f6/README.md",
+          "sha256": "e39ffe4aa442a8db677d7fba61a5d8cc0a2a5e2d0cc26ad83c5e1436f4b653c6",
+          "heading": "License"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "tonic-prost 0.14.3"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/hyperium/tonic/ed4bafc35af7a284357cf4e77e26b9c3eb0266ca/LICENSE",
+          "sha256": "e24a56698aa6feaf3a02272b3624f9dc255d982970c5ed97ac4525a95056a5b3"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "tonic-prost 0.14.6"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/hyperium/tonic/6cb6056b5a748bc5a29bd48f4602dbc4e552bb7d/LICENSE",
+          "sha256": "e24a56698aa6feaf3a02272b3624f9dc255d982970c5ed97ac4525a95056a5b3"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "tracing-durations-export 0.3.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "konstin"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "tree-sitter 0.25.10"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/tree-sitter/tree-sitter/da6fe9beb4f7f67beb75914ca8e0d48ae48d6406/LICENSE",
+          "sha256": "5f9cf9fb6acb1972b35ae29119ce563bb60ec097656bc4b69b9bac2d04c7a147"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "truncate-utf8-bytes 1.0.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/WTFPL.txt",
+          "sha256": "13d8825a59e5e546d41e8711405d0f335a9934362a47c04a3b4280fa7932dc4a",
+          "standard": "WTFPL",
+          "authors": "Carl Xiong"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    },
+    {
+      "parts": [
+        "ts-rs 11.1.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/Aleph-Alpha/ts-rs/1dce5297090804082e9639d2b7d851ba815aa359/LICENSE",
+          "sha256": "db7f7f8e7236a2d0b41b855b2501b7b913caebbcda6ce498637a304ad1706ce1"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "typanion 3.14.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/arcanis/typanion/ab9f045afc697c998aff66992ad48cb8ba3478a4/README.md",
+          "sha256": "1a5035a89293fe3ca49f5473525159d63624388421ba170f82ee6cf56e90556a",
+          "heading": "License"
+        }
+      ],
+      "note": "from the README"
+    },
+    {
+      "parts": [
+        "ubi 0.12.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/houseabsolute/ubi/9b402353524f4db7155c70f9d0e785e9ed692a41/LICENSE-MIT",
+          "sha256": "79fc5663d9e9e86766df983e4ccd3635d2a1d847af04673a89b976e20117af5a"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/houseabsolute/ubi/9b402353524f4db7155c70f9d0e785e9ed692a41/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "undici-types 5.26.5"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/nodejs/undici/9197790ae0d015b40b75fd0c5cdb7420704b5272/LICENSE",
+          "sha256": "a6db8096b2707bc0102d256917d4d33f298ba36d8c3f25de067a2b5bb379db27"
+        }
+      ]
+    },
+    {
+      "parts": [
+        "v8 150.4.0"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/denoland/rusty_v8/v150.4.0/LICENSE",
+          "sha256": "1c6356fb751d45f0c53093ebf8a7f5e580e802f51999178e19d60f3ec39e147d"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/LICENSE",
+          "sha256": "6ab33af8774a0f396ee3aeeb761e3229057682d6f9fa7f572e390c2cb3a6e509"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/LICENSE.fdlibm",
+          "sha256": "e7115e18444dae09d17f361ddc365fb1d342640fe500796209c63f7c80dfae10"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/LICENSE.strongtalk",
+          "sha256": "6a585a9f466654abc8fc0829d56b1bc987e3a073d31faa03bba37d33640a23cd"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/siphash/LICENSE",
+          "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/rapidhash-v8/LICENSE",
+          "sha256": "db672df7faf793fbe28b8074fdd10822363e1525816b45c9627754885de842b0"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/utf8-decoder/LICENSE",
+          "sha256": "3f712e5fbdfdbd5ee7d9b8c8152580220df55de47f4eba2f26c95c4de19ad096"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/inspector_protocol/LICENSE",
+          "sha256": "450ebb9e9e50c2809d9ca581931fc8946d8d5aa0c8c35aae9ac471342fe4a88e"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/v8/builtins/LICENSE",
+          "sha256": "b9a6d9320b8f2693e8d41e496ce56caadacaddcca9be2a64a61749278f425cf2"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/v8/codegen/LICENSE",
+          "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/v8/v8/15.0.245.2/third_party/wasm-api/LICENSE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/abseil/abseil-cpp/20250814.0/LICENSE",
+          "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/google/highway/1.2.0/LICENSE",
+          "sha256": "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/google/highway/1.2.0/LICENSE-BSD3",
+          "sha256": "d25e82e26acd42ca3ccc9993622631163425b869b9e16284226d534cff6470f2"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/fastfloat/fast_float/v8.0.2/LICENSE-MIT",
+          "sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/simdutf/simdutf/v7.7.0/LICENSE-MIT",
+          "sha256": "fc8dbc04e03ad4efc08a647ffe7f995b811a95bc04c0e85a56d5277c6593fa5f"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/jk-jeon/dragonbox/beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44/LICENSE-Boost",
+          "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/jk-jeon/dragonbox/beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44/LICENSE-Apache2-LLVM",
+          "sha256": "9e45e856bedccee9f67254082ca11851d954de2fed7448c4bed19ad9aab99a91"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/Maratyszcza/FP16/3d2de1816307bac63c16a297e8c4dc501b4076df/LICENSE",
+          "sha256": "17e4f539024be2749ee729d1e2f01d24cef12ece8c9bf18e91a4349be29c80bf"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/unicode-org/icu/release-77-1/LICENSE",
+          "sha256": "451167c55c0fa447cc2d5632714f5e3c567fe4f1e1badefab2c1333852198aca"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-22.1.0/libcxx/LICENSE.TXT",
+          "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b"
+        }
+      ],
+      "note": "V8 and what Codex builds into it: Abseil, Highway, fast_float, simdutf, Dragonbox, FP16, ICU, libc++, as MODULE.bazel and patches/v8_module_deps.patch of Codex name them"
+    },
+    {
+      "parts": [
+        "yaml-edit 0.3.2"
+      ],
+      "from": [
+        {
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff",
+          "standard": "Apache-2.0",
+          "authors": "Jelmer Vernooĳ"
+        }
+      ],
+      "note": "the maker gives no text, this is the standard one"
+    }
+  ]
+}
