@@ -12,6 +12,7 @@ use wrapt_core::principal::Principal;
 use wrapt_core::time::Clock;
 use wrapt_db::Db;
 
+use crate::plugins::ChangeSetting;
 use crate::snapshot::Snapshot;
 use crate::{
     CachedEntry, Gate, SettingKey, SettingKind, SettingValue, SettingsError, SettingsRegistry,
@@ -37,6 +38,8 @@ pub struct SettingsConfig {
     /// Reading a key that is not registered ends the request instead of giving the default. For a
     /// plugin, whose missing key would otherwise look like a setting that is off.
     pub strict: bool,
+    /// How [`Settings::change_own`] changes a value where this process may not write the table.
+    pub change: Option<ChangeSetting>,
     /// Test-only pause after reading rows and before installing them.
     ///
     /// Leave unset in production. This is a deterministic concurrency-test seam.
@@ -54,6 +57,7 @@ impl Default for SettingsConfig {
             refresh_interval: Duration::from_secs(30),
             channel: "harness_settings".into(),
             strict: false,
+            change: None,
             before_install: None,
             after_listen: None,
         }
