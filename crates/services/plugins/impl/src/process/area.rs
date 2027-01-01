@@ -28,7 +28,8 @@ fn failed(doing: &str) -> impl Fn(sqlx::Error) -> Problem + '_ {
         let code = e.as_database_error().and_then(DatabaseError::code);
         // Somebody's own Postgres: the one that Wrapt brings allows 300.
         let advice = if code.as_deref() == Some("53300") {
-            ". The database has no free connection: set `max_connections` of your Postgres to 300"
+            ". The database lets nobody else in: `max_connections` of your Postgres has to be at \
+             least 300, and neither the database nor this login may have a lower limit of its own"
         } else {
             ""
         };
@@ -629,6 +630,7 @@ mod tests {
             .unwrap();
         let problem = place.open().await.map(drop).unwrap_err();
         assert!(problem.contains("`max_connections`"), "{problem}");
+        assert!(problem.contains("limit of its own"), "{problem}");
         place.leave().await;
     }
 
