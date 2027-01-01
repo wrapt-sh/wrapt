@@ -60,6 +60,7 @@ fn register(plugin: &mut PluginBuilder) {
             misfire: Misfire::RunOnce,
             overlap: Overlap::Skip,
         })
+        .reads_event("projects.project.created", 1)
         .consumer_with(|host| {
             ConsumerSpec::new(
                 "counters.new_projects",

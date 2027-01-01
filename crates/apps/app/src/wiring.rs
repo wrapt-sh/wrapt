@@ -764,6 +764,7 @@ async fn compose(
         provider_factories,
         membership_factories,
         events: module_events,
+        others,
         mut consumers,
         queues,
         kinds,
@@ -870,6 +871,9 @@ async fn compose(
         }));
     for module in module_events {
         events = events.module(module);
+    }
+    for (event_type, version) in others {
+        events = events.event_of_others(event_type, version);
     }
     let consumer_filters: Vec<(&'static str, wrapt_events::EventFilter)> = consumers
         .iter()

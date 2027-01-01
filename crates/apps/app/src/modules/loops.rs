@@ -252,7 +252,7 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
         ),
         // Mail is an optional plugin: its namespace is `outreach` (`module_enabled("mail")` always
         // passes).
-        mail_probe: Arc::new(p.plugin_gate.clone()),
+        modules: Arc::new(p.plugin_gate.clone()),
         plugin_tools: Arc::new(GatePluginTools {
             gate: p.plugin_gate.clone(),
             clock: p.clock.clone(),
@@ -391,6 +391,9 @@ fn build(app: &mut AppBuilder, threads: &LateThreads) -> LoopsLate {
         let b = late.clone();
         move |p| wrapt_loops::routes(deps(p, &b))
     });
+    for event_type in wrapt_loops::SUGGESTION_EVENTS {
+        app.reads_event(event_type, 1);
+    }
     app.consumer(wrapt_loops::feedback_consumer());
     // Event triggers (CM5 A): one consumer over every event; the handler matches the published
     // event triggers of the active loops.

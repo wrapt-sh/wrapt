@@ -205,6 +205,8 @@ impl TypeEntry {
 
 pub(crate) struct Registry {
     pub(crate) types: HashMap<Cow<'static, str>, TypeEntry>,
+    /// The events of other programs, each with the version that is read here.
+    pub(crate) others: HashMap<Cow<'static, str>, u16>,
     pub(crate) modules: Vec<ModuleEvents>,
     pub(crate) consumers: Vec<ConsumerSpec>,
     pub(crate) notifier: Arc<dyn ActivityNotifier>,
@@ -344,7 +346,7 @@ pub struct EventsBuilder {
     without_platform_consumers: bool,
     consumer_gate: Option<ConsumerGate>,
     batch_gate: Option<BatchGate>,
-    types_of_others: bool,
+    others: HashMap<Cow<'static, str>, u16>,
 }
 
 impl EventsBuilder {
@@ -362,12 +364,17 @@ impl EventsBuilder {
         self
     }
 
-    /// Lets a consumer name event types that no module here registers. For the program of a
-    /// plugin, which reads events of others and does not know their schemas: such a consumer must
-    /// be [`envelope_only`](ConsumerSpec::envelope_only).
+    /// Names an event of a plugin that is another program, and the version of it that the
+    /// consumers here read. They get it as it was written; in any other version it is not
+    /// [`known`](crate::Event::known) to them. A module that registers the type itself has the
+    /// last word.
     #[must_use]
-    pub fn with_types_of_others(mut self) -> Self {
-        self.types_of_others = true;
+    pub fn event_of_others(
+        mut self,
+        event_type: impl Into<Cow<'static, str>>,
+        version: u16,
+    ) -> Self {
+        self.others.insert(event_type.into(), version);
         self
     }
 
@@ -460,9 +467,9 @@ impl EventsBuilder {
             }
             match &c.filter {
                 EventFilter::All => {}
-                EventFilter::Types(_) if self.types_of_others && c.envelope_only => {}
                 EventFilter::Types(list) => {
-                    if let Some(t) = list.iter().find(|t| !types.contains_key(**t)) {
+                    let known = |t: &str| types.contains_key(t) || self.others.contains_key(t);
+                    if let Some(t) = list.iter().find(|t| !known(t)) {
                         return Err(RegistryError::UnknownFilterType {
                             consumer: c.name.to_owned(),
                             event_type: (*t).to_owned(),
@@ -483,6 +490,7 @@ impl EventsBuilder {
             metrics: Arc::new(Metrics::default()),
             registry: Arc::new(Registry {
                 types,
+                others: self.others,
                 modules: self.modules,
                 consumers: self.consumers,
                 notifier: self

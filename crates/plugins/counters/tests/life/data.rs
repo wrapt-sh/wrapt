@@ -266,7 +266,7 @@ async fn a_record_is_found_as_long_as_its_plugin_is_there() {
         .call(
             Method::POST,
             "/admin/search:reindex",
-            json!({"kinds": ["counter"], "mode": "full"}),
+            json!({"kinds": ["counters.counter"], "mode": "full"}),
         )
         .await;
     assert!((200..300).contains(&started.0), "{started:?}");

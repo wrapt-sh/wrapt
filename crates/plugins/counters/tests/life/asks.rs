@@ -400,6 +400,7 @@ fn counters(plugin: &mut PluginBuilder) {
         .setting(STEP.spec().build())
         .inbox_type(low)
         .inbox_describer(EMPTIED, Arc::new(Empty))
+        .reads_event(PROJECT, 1)
         .inbox_describer(PROJECT, Arc::new(Empty))
         .conditions_with(|_| vec![(LOW, Arc::new(Still) as _)]);
     let provided = Provided {

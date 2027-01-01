@@ -177,6 +177,13 @@ impl wrapt_plugins_api::ModuleProbe for PluginGate {
     fn enabled(&self, module_id: &str) -> bool {
         self.module_enabled(module_id)
     }
+
+    fn installed(&self, module_id: &str) -> bool {
+        self.inner
+            .owners
+            .get(module_id)
+            .is_none_or(|plugin| !self.inner.absent.contains(plugin) || self.is_installed(plugin))
+    }
 }
 
 impl PluginGate {
