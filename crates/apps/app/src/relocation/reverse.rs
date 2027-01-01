@@ -95,7 +95,7 @@ impl Platform {
                 "Paste the setup code that the computer shows.".to_owned(),
             ));
         }
-        self.no_programs_stay().await?;
+        self.plugins_are_sound().await?;
         let attempts = self.move_attempts();
         attempts.sealer().map_err(|_| MoveError::Conflict {
             reason: "seal_key_missing".to_owned(),

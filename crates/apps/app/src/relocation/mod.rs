@@ -23,6 +23,7 @@ pub mod keys;
 pub mod left_homes;
 pub mod moved;
 pub mod paired;
+mod plugins;
 pub mod reconnect;
 pub mod restore;
 pub mod reverse;

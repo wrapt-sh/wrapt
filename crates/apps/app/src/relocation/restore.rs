@@ -15,7 +15,7 @@
 //!
 //! [`AppDiscard`] is the emptying a discard performs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -42,11 +42,12 @@ use wrapt_relocation::wire::{part_key, receive_prefix};
 use wrapt_relocation_api::{BUNDLE_FORMAT, FailureReason, KeyProbe, Manifest, ReceiveState, Step};
 
 use super::keys;
+use super::plugins::{Arrivals, with_programs};
 use super::startup::{KEY_PURPOSE, KEY_TABLE};
 use super::target::ObjectPartStore;
 use crate::App;
 
-const COPY_BUF: usize = 256 * 1024;
+pub(super) const COPY_BUF: usize = 256 * 1024;
 /// Objects up to this size are put in one call; bigger ones go up as a multipart upload.
 const SINGLE_PUT_MAX: usize = 32 * 1024 * 1024;
 /// The size of a multipart piece (S3 wants at least 5 MiB for every piece but the last).
@@ -110,7 +111,7 @@ pub struct StepFailure {
 }
 
 impl StepFailure {
-    fn new(reason: &str, detail: impl Into<String>) -> Self {
+    pub(super) fn new(reason: &str, detail: impl Into<String>) -> Self {
         Self {
             reason: reason.to_owned(),
             detail: detail.into(),
@@ -242,7 +243,7 @@ impl AppRestore {
     }
 }
 
-struct PartsSource {
+pub(super) struct PartsSource {
     parts: Arc<dyn PartStore>,
     receive_id: String,
     bundle_id: String,
@@ -262,7 +263,7 @@ impl PartSource for PartsSource {
     }
 }
 
-fn corrupt(error: &BundleError) -> StepFailure {
+pub(super) fn corrupt(error: &BundleError) -> StepFailure {
     match error {
         BundleError::Storage(_) | BundleError::Misuse(_) => {
             StepFailure::new("restore_failed", error.to_string())
@@ -273,7 +274,7 @@ fn corrupt(error: &BundleError) -> StepFailure {
     }
 }
 
-fn pg_failure(error: &PgToolError) -> StepFailure {
+pub(super) fn pg_failure(error: &PgToolError) -> StepFailure {
     let code = match error {
         PgToolError::Missing { .. } => FailureReason::PG_TOOL_MISSING,
         _ => FailureReason::PG_TOOL_FAILED,
@@ -281,7 +282,7 @@ fn pg_failure(error: &PgToolError) -> StepFailure {
     StepFailure::new(code, error.to_string())
 }
 
-type Reader = BundleReader<PartsSource>;
+pub(super) type Reader = BundleReader<PartsSource>;
 
 async fn read_all(reader: &mut Reader, limit: usize) -> Result<Vec<u8>, StepFailure> {
     let mut out = Vec::new();
@@ -295,6 +296,21 @@ async fn read_all(reader: &mut Reader, limit: usize) -> Result<Vec<u8>, StepFail
         }
     }
     Ok(out)
+}
+
+/// Copies the open entry into `to`, and closes it. A reader that went away is no failure here: the
+/// tool that read says why.
+pub(super) async fn feed(
+    reader: &mut Reader,
+    mut to: tokio::io::DuplexStream,
+) -> Result<(), StepFailure> {
+    while let Some(chunk) = reader.read_chunk(COPY_BUF).await.map_err(|e| corrupt(&e))? {
+        if to.write_all(&chunk).await.is_err() {
+            break;
+        }
+    }
+    let _ = to.shutdown().await;
+    Ok(())
 }
 
 async fn expect_entry(
@@ -335,6 +351,13 @@ fn plugin_dir_key(receive_id: Uuid) -> String {
     format!("{}plugin-dir", receive_prefix(&receive_id.to_string()))
 }
 
+fn list_failure(e: &std::io::Error) -> StepFailure {
+    StepFailure::new(
+        "restore_failed",
+        format!("the plugin file list could not be written: {}", e.kind()),
+    )
+}
+
 /// The cleanup journal of the plugin files a restore writes: each path is appended and flushed
 /// before its file is created, so a restore cut short at any point leaves nothing a discard
 /// cannot find.
@@ -346,13 +369,9 @@ struct PluginJournal {
 }
 
 impl PluginJournal {
-    async fn record(&mut self, path: &str) -> Result<(), StepFailure> {
-        let io = |e: std::io::Error| {
-            StepFailure::new(
-                "restore_failed",
-                format!("the plugin file list could not be written: {}", e.kind()),
-            )
-        };
+    /// Writes down where this restore keeps plugins, before the first thing is put there.
+    async fn open(&mut self) -> Result<&mut tokio::fs::File, StepFailure> {
+        let io = |e: std::io::Error| list_failure(&e);
         if self.list.is_none() {
             self.parts
                 .put(
@@ -370,13 +389,18 @@ impl PluginJournal {
                 .map_err(io)?;
             self.list = Some(file);
         }
-        if let Some(file) = self.list.as_mut() {
-            file.write_all(format!("{path}\n").as_bytes())
-                .await
-                .map_err(io)?;
-            file.flush().await.map_err(io)?;
-        }
-        Ok(())
+        self.list
+            .as_mut()
+            .ok_or_else(|| StepFailure::new("restore_failed", "there is no plugin file list"))
+    }
+
+    async fn record(&mut self, path: &str) -> Result<(), StepFailure> {
+        let file = self.open().await?;
+        let io = |e: std::io::Error| list_failure(&e);
+        file.write_all(format!("{path}\n").as_bytes())
+            .await
+            .map_err(io)?;
+        file.flush().await.map_err(io)
     }
 }
 
@@ -500,11 +524,16 @@ impl AppRestore {
             .map_err(|e| restoring(StepFailure::new("restore_failed", e.to_string())))?;
         let plugins_dir = platform.settings.get(&crate::services::plugins::STORE_DIR);
 
+        super::plugins::check_arrivals(&manifest.plugins, Path::new(&plugins_dir))
+            .map_err(restoring)?;
+        let mut arriving = Arrivals::new(&app, &manifest.plugins, Path::new(&plugins_dir));
+
         // 4: empty the database and prepare roles (no schema).
         let mut conn = PgConnection::connect_with(app.migrator_options())
             .await
             .map_err(|e| restoring(StepFailure::new("restore_failed", e.to_string())))?;
         let prepared = async {
+            arriving.clear().await?;
             empty_database(&mut conn, &["relocation"])
                 .await
                 .map_err(|e| match e {
@@ -517,7 +546,8 @@ impl AppRestore {
                 })?;
             wrapt_db::migrate::prepare_roles(&mut conn, &app.plan)
                 .await
-                .map_err(|e| StepFailure::new(FailureReason::MISSING_ROLE, e.to_string()))
+                .map_err(|e| StepFailure::new(FailureReason::MISSING_ROLE, e.to_string()))?;
+            arriving.create_roles().await
         }
         .await;
         let _ = conn.close().await;
@@ -529,22 +559,7 @@ impl AppRestore {
             .and_then(|c| c.with_role("harness_migrator"))
             .map_err(|e| restoring(pg_failure(&e)))?;
         let (tx, mut rx) = tokio::io::duplex(COPY_BUF);
-        let feed = async {
-            let mut tx_in = tx;
-            loop {
-                match reader.read_chunk(COPY_BUF).await {
-                    Ok(Some(chunk)) => {
-                        if tx_in.write_all(&chunk).await.is_err() {
-                            break;
-                        }
-                    }
-                    Ok(None) => break,
-                    Err(e) => return Err(corrupt(&e)),
-                }
-            }
-            let _ = tx_in.shutdown().await;
-            Ok(())
-        };
+        let feed = feed(&mut reader, tx);
         let restore = tools.restore(&pg, &mut rx);
         let (fed, restored) = tokio::join!(feed, restore);
         fed.map_err(restoring)?;
@@ -558,7 +573,7 @@ impl AppRestore {
             ))
         })?;
 
-        // 7: the files, then the plugin store.
+        // 7: the plugins that are programs, the files, then the rest of the plugin store.
         let mut journal = PluginJournal {
             dir: PathBuf::from(&plugins_dir),
             receive_id: job.receive_id,
@@ -574,6 +589,19 @@ impl AppRestore {
                 break;
             };
             match header.kind {
+                EntryKind::Package => {
+                    journal.open().await.map_err(restoring)?;
+                    arriving
+                        .package(header.meta, &mut reader)
+                        .await
+                        .map_err(restoring)?;
+                }
+                EntryKind::PluginDb => {
+                    arriving
+                        .schema(header.meta, &mut reader)
+                        .await
+                        .map_err(restoring)?;
+                }
                 EntryKind::Object => {
                     let meta: ObjectMeta = serde_json::from_value(header.meta.unwrap_or_default())
                         .map_err(|_| {
@@ -613,6 +641,7 @@ impl AppRestore {
                 }
             }
         }
+        arriving.complete().map_err(restoring)?;
         // The plugin directory is a property of this host, not of the source.
         let cx = Ctx::system("relocation.restore", platform.clock.clone());
         platform
@@ -855,14 +884,21 @@ pub async fn restore_finish(app: &App, receive_id: Uuid) -> Result<FinishReport,
         Err(wrapt_threads_api::ThreadsError::Disabled) => {}
         Err(error) => return Err(verifying("verify_failed", error.to_string())),
     }
-    // (c) exactly the queues the move paused.
-    for queue in &manifest.queues_paused_by_move {
-        app.jobs
-            .resume_queue(&platform.db, &cx, queue)
-            .await
-            .map_err(|e| verifying("verify_failed", e.to_string()))?;
-        report.queues_resumed.push(queue.clone());
-    }
+    // (c) exactly the queues the move paused. The queues of plugins wait until their programs
+    // have stopped again: nothing of theirs runs before the switch.
+    let of_plugins = match platform.plugins.process_plugins() {
+        Some(programs) => {
+            let read = programs.load_offers().await;
+            read.map_err(|e| verifying("verify_failed", e))?;
+            programs.queues()
+        }
+        None => BTreeSet::new(),
+    };
+    let (later, now): (Vec<_>, Vec<_>) = manifest
+        .queues_paused_by_move
+        .iter()
+        .partition(|queue| of_plugins.contains(*queue));
+    resume_queues(app, &cx, &now, &mut report).await?;
     // (d) the loops the move paused.
     if let Some(loops) = platform.loops_link.service() {
         match loops.unfreeze_after_move(&cx).await {
@@ -878,9 +914,36 @@ pub async fn restore_finish(app: &App, receive_id: Uuid) -> Result<FinishReport,
         .revoke_all(&cx, "moved")
         .await
         .map_err(|e| verifying("verify_failed", e.to_string()))?;
-    // (f) erasures to completion before the copy may be ready.
-    finish_erasures(app, &cx, &mut report).await?;
+    // (f) every plugin's program starts here, and erasures come to completion before the copy may
+    // be ready.
+    Box::pin(with_programs(app, async |programs| {
+        if let Some(programs) = programs {
+            programs
+                .all_start()
+                .await
+                .map_err(super::plugins::failure)?;
+        }
+        finish_erasures(app, &cx, &mut report).await
+    }))
+    .await?;
+    resume_queues(app, &cx, &later, &mut report).await?;
     Ok(report)
+}
+
+async fn resume_queues(
+    app: &App,
+    cx: &Ctx,
+    queues: &[&String],
+    report: &mut FinishReport,
+) -> Result<(), StepFailure> {
+    for queue in queues {
+        app.jobs
+            .resume_queue(&app.platform.db, cx, queue)
+            .await
+            .map_err(|e| verifying("verify_failed", e.to_string()))?;
+        report.queues_resumed.push((*queue).clone());
+    }
+    Ok(())
 }
 
 pub(crate) async fn finish_erasures(
@@ -1011,8 +1074,8 @@ impl DiscardHooks for AppDiscard {
                 None
             }
         };
-        if let Some(dir) = dir {
-            let list = written_list(&dir, receive_id);
+        if let Some(dir) = &dir {
+            let list = written_list(dir, receive_id);
             if let Ok(text) = tokio::fs::read_to_string(&list).await {
                 for line in text.lines() {
                     if let Some(relative) = safe_relative(line) {
@@ -1022,12 +1085,20 @@ impl DiscardHooks for AppDiscard {
                 let _ = tokio::fs::remove_file(&list).await;
             }
         }
+        let manifest = load_manifest(&platform.db, &platform.clock, receive_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let plugins: Vec<String> = manifest
+            .map(|m| m.plugins.into_iter().map(|p| p.id).collect())
+            .unwrap_or_default();
+        super::plugins::remove(app.migrator_url(), dir.as_deref(), &plugins).await?;
         let mut conn = PgConnection::connect_with(app.migrator_options())
             .await
             .map_err(|e| e.to_string())?;
         let emptied = empty_database(&mut conn, &["relocation"]).await;
         let _ = conn.close().await;
         emptied.map_err(|e| e.to_string())?;
+        super::plugins::remove(app.migrator_url(), None, &plugins).await?;
         // A fresh instance again: the schemas, roles and grants of this version.
         crate::migrate::run(&app, None)
             .await

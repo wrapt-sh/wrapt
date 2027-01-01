@@ -35,18 +35,7 @@ async fn while_the_instance_is_copied_a_plugin_is_still() {
     assert_eq!(status, 201);
 
     // Somebody asked to forget Tom a moment before.
-    let request = json!({
-        "request_type": "erasure", "erase_mode": "pseudonymize", "subject_kind": "staff",
-        "identifiers": {"user_ids": [tom.id], "emails": [tom.email]},
-    });
-    let request = world.post("/admin/privacy/requests", request).await;
-    let request = request["id"].as_str().unwrap();
-    world
-        .post(
-            &format!("/admin/privacy/requests/{request}:verify"),
-            json!({}),
-        )
-        .await;
+    world.forget_tom().await;
     let id = attempt(&world).await;
     let freezer = world.app().freezer();
     freezer.freeze(id).await.unwrap();

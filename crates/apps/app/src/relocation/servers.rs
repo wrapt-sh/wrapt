@@ -790,7 +790,7 @@ impl Platform {
         if let Some((_, why)) = self.move_choice_why_not(choice) {
             return Err(ServerError::Unavailable(why));
         }
-        self.no_programs_stay().await?;
+        self.plugins_are_sound().await?;
         if input.provider == ServerProvider::Paired {
             return self.paired_create(cx, input).await;
         }

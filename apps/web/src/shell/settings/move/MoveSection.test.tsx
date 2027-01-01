@@ -151,13 +151,13 @@ describe('Move Wrapt: local mode and connecting', () => {
     expect(screen.getByLabelText('Setup link from the server')).toBeVisible();
   });
 
-  it('names the plugins that keep Wrapt from moving, as the server says it', async () => {
+  it('names the plugin that keeps Wrapt from moving, as the server says it', async () => {
     const user = userEvent.setup();
     const detail =
-      'Wrapt cannot take these plugins along yet: Counters. To move, purge them first.';
+      'Counters is being installed, updated or deleted. Wait until that is done, then move.';
     server.use(
       http.post('/api/v1/admin/move/target\\:connect', () =>
-        problemJson(409, 'conflict', { reason: 'plugins_installed', detail }),
+        problemJson(409, 'conflict', { reason: 'plugins', detail }),
       ),
     );
     await open('connect');

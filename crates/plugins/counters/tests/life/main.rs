@@ -14,12 +14,14 @@
 mod between;
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]
 mod market;
+mod target;
 mod world;
 
 mod answers;
 mod contacts;
 mod crash;
 mod install;
+mod journey;
 mod moves;
 mod own;
 mod purge;

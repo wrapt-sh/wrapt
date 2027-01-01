@@ -289,7 +289,7 @@ export function moveErrorMessage(error: unknown, action: string): string {
     if (reason === 'cloud_refused')
       return error.problem?.detail ?? 'DigitalOcean refused the request. Nothing was created.';
     // The server names the plugins.
-    if (reason === 'plugins_installed' && error.problem?.detail) return error.problem.detail;
+    if (reason === 'plugins' && error.problem?.detail) return error.problem.detail;
     const known = reason === undefined ? undefined : REASONS[reason];
     if (known !== undefined) return known;
     switch (error.kind) {
