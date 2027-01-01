@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { classifyToken, isAllowedByDockerignore, main } from './image-sources.mjs';
+import { buildPushSteps, classifyToken, isAllowedByDockerignore, main } from './image-sources.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
@@ -428,6 +428,39 @@ test('check-config: sources needs plan, images and publish; images-manifest need
   const skip = releaseCheck('release-manifest-skips-sources.yml');
   assert.equal(skip.code, 1);
   assert.match(skip.stderr, /job images-manifest: needs must include sources/);
+});
+
+const threadCheck = (file) => cli(['check-config', '--root', repoRoot, '--release', fx('workflows', 'release-with-sources.yml'), '--thread', fx('workflows', file)]);
+
+test('check-config: the thread image is built, tested and scanned, then comes its source, and only the last job can publish', () => {
+  const ok = threadCheck('thread-image.yml');
+  assert.equal(ok.code, 0, ok.stderr);
+  assert.match(ok.stdout, /thread-image\.yml: order of image, sources, publish checked/);
+  for (const [file, says] of [
+    ['thread-image-no-scan.yml', /thread-image\.yml: job image must use \.\/\.github\/actions\/thread-image-scan after the image is built/],
+    ['thread-image-scan-first.yml', /thread-image\.yml: job image must use .*thread-image-scan after the image is built/],
+    ['thread-image-no-tests.yml', /thread-image\.yml: job image must use images\/thread\/tests\/run\.sh after the image is built/],
+    ['thread-image-sources-early.yml', /thread-image\.yml: job sources: needs must include image \(has: plan\)/],
+    ['thread-image-publish-early.yml', /thread-image\.yml: job publish: needs must include sources \(has: plan, image\)/],
+    ['thread-image-publish-always.yml', /thread-image\.yml: job publish must have the condition needs\.plan\.outputs\.publish == 'true'/],
+    ['thread-image-push-by-digest.yml', /thread-image\.yml: "outputs: type=image,name=x,push-by-digest=true,push=true" is only allowed in the job publish/],
+    ['thread-image-login-early.yml', /thread-image\.yml: "- run: echo x \| docker login .*" is only allowed in the job publish/],
+    ['thread-image-write-early.yml', /thread-image\.yml: "packages: write" is only allowed in the job publish/],
+    ['thread-image-write-everywhere.yml', /thread-image\.yml: "permissions: write-all" is only allowed in the job publish/],
+    ['thread-image-source-pushed-early.yml', /thread-image\.yml: "- run: docker buildx build --tag x --push work" is only allowed in the job publish/],
+  ]) {
+    const r = threadCheck(file);
+    assert.equal(r.code, 1, file);
+    assert.match(r.stderr, says, file);
+  }
+});
+
+test('repository: thread-image.yml publishes only by hand, on main, with the switch on, and only the plain base', () => {
+  const text = readFileSync(join(repoRoot, '.github', 'workflows', 'thread-image.yml'), 'utf8');
+  assert.match(text, /^on:\n {2}workflow_dispatch:\n\n/m);
+  assert.match(text, /PUBLISH: \$\{\{ vars\.RELEASE_THREAD_IMAGE_ENABLED == 'true' && github\.ref == 'refs\/heads\/main' \}\}/);
+  assert.doesNotMatch(text, /WRAPT_HARNESS_MANIFESTS/);
+  assert.deepEqual(buildPushSteps(text).map((step) => step.push), [false], 'the build writes a file');
 });
 
 test('repository: images.json describes the five images and the repository is consistent', () => {

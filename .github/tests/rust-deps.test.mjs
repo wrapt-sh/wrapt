@@ -91,8 +91,11 @@ test('the script keeps third-party crates and the tools, and removes our own', (
 // Without the symbols of Go programs Grype reports advisories for functions they do not contain:
 // 164 more findings and a failed gate on the image of 2026-12-26.
 test('the thread image is catalogued once, with the symbols that Grype needs', () => {
-  const text = read('workflows/images-thread.yml');
-  assert.match(text, /SYFT_GOLANG_CAPTURE_SYMBOLS: all\n\s*run: \|\n\s*"\$RUNNER_TEMP\/scanners\/syft"[^\n]*\\\n[^\n]*-o "syft-json=\$RUNNER_TEMP\/wrapt-thread\.syft\.json"/);
+  const text = read('actions/thread-image-scan/action.yml');
+  for (const workflow of ['images-thread', 'thread-image']) {
+    assert.match(read(`workflows/${workflow}.yml`), /uses: \.\/\.github\/actions\/thread-image-scan\n/, workflow);
+  }
+  assert.match(text, /SYFT_GOLANG_CAPTURE_SYMBOLS: all\n\s*shell: bash\n\s*run: \|\n\s*"\$RUNNER_TEMP\/scanners\/syft"[^\n]*\\\n[^\n]*-o "syft-json=\$RUNNER_TEMP\/wrapt-thread\.syft\.json"/);
   assert.match(text, /scanners\/grype" "sbom:\$RUNNER_TEMP\/wrapt-thread\.syft\.json"/);
   assert.equal(text.match(/docker-archive:/g).length, 1);
 });

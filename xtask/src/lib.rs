@@ -326,9 +326,9 @@ pub enum Command {
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// List what is inside an image of a release, and refuse a part of a plugin (ADR-0135).
+    /// List what is inside an image we publish, and refuse a part of a plugin (ADR-0135).
     ImageCheck {
-        /// The image: wrapt or wrapt-web.
+        /// The image: wrapt, wrapt-web or wrapt-thread.
         #[arg(long)]
         image: String,
         /// Its files as a flat tar (`docker export` of a container of the image).

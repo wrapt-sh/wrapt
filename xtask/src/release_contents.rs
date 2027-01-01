@@ -121,8 +121,26 @@ const WEB_IMAGE_FILES: &[&str] = &[
     "etc/resolv.conf",
 ];
 
-/// The images of a release.
-pub const IMAGES: &[&str] = &["wrapt", "wrapt-web"];
+/// Our compiled programs in the image `wrapt-thread`. Its other files come from Ubuntu and from the
+/// makers of the tools, or are scripts and settings.
+const THREAD_PROGRAMS: &[&str] = &[
+    "usr/local/bin/wrapt-threadd",
+    "usr/local/lib/wrapt/bin/wrapt",
+];
+/// The script in front of `wrapt`, and its name before the rename.
+const THREAD_SCRIPTS: &[&str] = &["usr/local/bin/wrapt", "usr/local/bin/harness"];
+/// Where `wrapt-thread` has what the agents read about Wrapt. A plugin brings its own texts.
+const THREAD_AGENT_FOLDERS: &[&str] = &[
+    "etc/claude-code",
+    "etc/codex/skills",
+    "opt/wrapt/plugins",
+    "usr/local/lib/wrapt/plugins",
+    "usr/local/lib/wrapt/sdks",
+    "usr/local/lib/wrapt/skills",
+];
+
+/// The images we publish.
+pub const IMAGES: &[&str] = &["wrapt", "wrapt-web", "wrapt-thread"];
 
 /// One plugin that is not part of the core, from its manifest.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -498,6 +516,29 @@ fn is_ours(path: &str) -> Option<bool> {
     Some(IMAGE_FILES.contains(&path))
 }
 
+/// Whether a path in the image `wrapt-thread` is a part of a plugin: a program of ours that does not
+/// belong there, or a text for agents that is named after the plugin (`tasks`, `tasks.md`,
+/// `tasks-plan`).
+fn is_foreign_in_thread(path: &str, plugins: &[Optional]) -> bool {
+    let program = ["usr/local/bin/", "usr/local/lib/wrapt/bin/"]
+        .iter()
+        .find_map(|folder| path.strip_prefix(folder));
+    if let Some(name) = program {
+        return ["wrapt", "harness", "workplace"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+            && !THREAD_PROGRAMS.contains(&path)
+            && !THREAD_SCRIPTS.contains(&path);
+    }
+    THREAD_AGENT_FOLDERS.iter().any(|f| within(path, f))
+        && path.split('/').any(|part| {
+            plugins.iter().any(|p| {
+                part.strip_prefix(p.id.as_str())
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '.']))
+            })
+        })
+}
+
 /// Checks the files of an image, as a flat tar (`docker export`, or `type=tar` of buildx).
 ///
 /// # Errors
@@ -559,6 +600,29 @@ pub fn check_image(image: &str, tar: &Path, root: &Path, scratch: &Path) -> Resu
                 if !entries.iter().any(|e| plain(e) == name) {
                     report.problems.push(format!("/{name} is missing"));
                 }
+            }
+        }
+        "wrapt-thread" => {
+            let mut wanted = Vec::new();
+            for entry in &entries {
+                let path = plain(entry);
+                if is_foreign_in_thread(&path, &plugins) {
+                    report
+                        .problems
+                        .push(format!("/{path} is not a file of the image"));
+                } else if THREAD_PROGRAMS.contains(&path.as_str()) {
+                    wanted.push(*entry);
+                }
+            }
+            extract(tar, &wanted, scratch)?;
+            for path in THREAD_PROGRAMS {
+                if !wanted.iter().any(|e| plain(e) == *path) {
+                    report.problems.push(format!("/{path} is missing"));
+                    continue;
+                }
+                let file = scratch.join(path);
+                let bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+                check_program(path, &bytes, &plugins, &mut report)?;
             }
         }
         other => bail!(
