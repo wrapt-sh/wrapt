@@ -35,7 +35,8 @@ pub enum ClosedReason {
     Trashed,
     /// The module is turned off.
     Disabled,
-    /// The server is over its memory budget.
+    /// Not now, try again later: the server is over its memory budget, or cannot learn who the
+    /// caller is at this moment.
     Capacity,
     /// A frame could not be applied: the client rejoins and resyncs.
     Resync,

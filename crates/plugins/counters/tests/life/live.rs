@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Error;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use uuid::Uuid;
-use wrapt_collab::contract::socket::{Peer, Ws};
+use wrapt_collab::contract::socket::{Msg, Peer, Ws};
 use wrapt_identity::FIXTURE_PEOPLE;
 
 use crate::between::{Between, Fate};
@@ -335,16 +335,33 @@ async fn whoever_loses_access_loses_the_open_note() {
     let counter = world.post("/counters", counter).await;
     let key = counter["key"].as_str().unwrap();
     let note = id_of(&world, key).await;
+    let other = json!({"name": "Cups of coffee", "project_id": project["id"]});
+    let other = world.post("/counters", other).await;
+    let other = id_of(&world, other["key"].as_str().unwrap()).await;
 
     let mut maya = page(&world, Who::Maya, note).await;
     let mut by_tom = page(&world, Who::Tom, note).await;
     by_tom.insert(0, "sugar ").await;
     by_tom.await_saved().await;
 
-    // He leaves the project.
+    // He leaves the project, and at once opens another note of it on the same socket.
     let member = format!("{members}/{tom}");
     let (status, gone) = world.call(Method::DELETE, &member, Value::Null).await;
     assert_eq!(status, 204, "{gone}");
+    by_tom.ws.control(other, json!({"t": "join"})).await;
+    let answer = loop {
+        match by_tom.ws.next(SOON).await {
+            Some(Msg::Control(note, answer)) if note == other => break answer,
+            // The open note may be taken away first.
+            Some(Msg::Control(_, closed)) if closed["t"] == "closed" => {
+                by_tom.closed = Some(closed["reason"].as_str().unwrap().to_owned());
+            }
+            Some(Msg::End(code)) => panic!("the socket ended: {code:?}"),
+            Some(_) => {}
+            None => panic!("no answer"),
+        }
+    };
+    assert_eq!(answer["t"], "closed", "{answer}");
     by_tom.until(SOON, |p| p.closed.is_some()).await;
     assert_eq!(by_tom.closed.as_deref(), Some("removed"));
     maya.insert(0, "a secret ").await;
