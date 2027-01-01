@@ -373,7 +373,7 @@ impl SharedData for Shared {
             return Err("files under a legal hold remain".to_owned());
         }
         if files.remaining > 0 {
-            return Err("files are still being deleted; try again in a minute".to_owned());
+            return Err("files are still being deleted; try again later".to_owned());
         }
         self.purge_records(cx, &module).await?;
         self.events
