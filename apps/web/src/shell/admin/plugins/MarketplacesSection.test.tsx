@@ -11,12 +11,14 @@ import { setDataLayer } from '@/data/current';
 import { handlers } from '@/mocks/handlers';
 import {
   holdMockMarketplace,
+  keepOnlyTheOfficialMarketplace,
   MOCK_FINGERPRINTS,
   mockInstallPlan,
   queueMockMarketplaceRefusal,
   resetMockMarketplaces,
   setMockKeysChanged,
   setMockMarketplacePluginState,
+  setMockOfficial,
   widenMockPlugin,
 } from '@/mocks/marketplaces';
 import { resetMockPlugins } from '@/mocks/plugins';
@@ -88,7 +90,6 @@ async function openMarketplaces(user: User) {
   await user.click(screen.getByRole('button', { name: 'Marketplaces' }));
   return within(await screen.findByRole('table', { name: 'Marketplaces' }));
 }
-// The first match: a marketplace's name can also be its chip's label ("Official").
 const rowOf = (scope: Scope, text: string) =>
   within((scope.getAllByText(text)[0] as HTMLElement).closest('tr') as HTMLElement);
 
@@ -103,6 +104,53 @@ async function openInstall(user: User, marketplace: string, pluginId: string) {
   await user.click(row.getByRole('button', { name: /^(Install|Upgrade)$/ }));
   return within(await screen.findByRole('dialog', { name: /^(Install|Upgrade) / }));
 }
+
+describe('Admin › Plugins › Marketplaces: a build without the official keys', () => {
+  const LATER = 'Plugins from Wrapt come with a later version.';
+
+  it('says that plugins come later, and offers nothing that cannot work', async () => {
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    const official = rowOf(list, 'Wrapt');
+    expect(official.getByText('https://github.com/wrapt-sh/marketplace')).toBeVisible();
+    expect(official.getByText('Not in use')).toBeVisible();
+    expect(official.queryByRole('button')).toBeNull();
+    expect(screen.getByText(LATER)).toBeVisible();
+    expect(screen.getByText(/You do not have to do anything\./)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add marketplace' })).toBeEnabled();
+  });
+
+  it('says it once when the marketplace is opened, and asks the server for nothing', async () => {
+    const user = userEvent.setup();
+    const detail = await openMarketplace(user, 'Wrapt');
+    expect(detail.getByText(LATER)).toBeVisible();
+    expect(screen.getAllByText(LATER)).toHaveLength(1);
+    expect(detail.queryByRole('table')).toBeNull();
+    expect(detail.queryByText(/0 plugins/)).toBeNull();
+    expect(count('GET', '/api/v1/marketplaces/wrapt-official/plugins')).toBe(0);
+    expect(count('GET', '/api/v1/marketplaces/wrapt-official/pending-builds')).toBe(0);
+  });
+
+  it('does not invite to choose a marketplace while there is none to choose', async () => {
+    keepOnlyTheOfficialMarketplace();
+    const user = userEvent.setup();
+    await openMarketplaces(user);
+    expect(screen.getByText(LATER)).toBeVisible();
+    expect(screen.queryByText(/Choose a marketplace to see its plugins/)).toBeNull();
+    expect(screen.getByText('1 marketplace')).toBeVisible();
+  });
+
+  it('says what to do when another marketplace has its id', async () => {
+    setMockOfficial({ unavailable: 'id_taken' });
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    expect(
+      screen.getByText('The official marketplace cannot be used on this server.'),
+    ).toBeVisible();
+    expect(screen.queryByText(LATER)).toBeNull();
+    expect(rowOf(list, 'Wrapt').queryByRole('button')).toBeNull();
+  });
+});
 
 describe('Admin › Plugins › Marketplaces: the tab', () => {
   it('asks for nothing marketplace-related while the Installed tab is open', async () => {
@@ -129,11 +177,7 @@ describe('Admin › Plugins › Marketplaces: the tab', () => {
       'true',
     );
     expect(screen.getByText('4 marketplaces')).toBeVisible();
-    const official = rowOf(list, 'Built into this Wrapt build');
-    expect(official.getByText('Built into this Wrapt build')).toBeVisible();
-    expect(official.getByText('Built in')).toBeVisible();
-    expect(official.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(official.getByRole('button', { name: 'Remove' })).toBeDisabled();
+    expect(rowOf(list, 'Wrapt').getByText('Official')).toBeVisible();
     const acme = rowOf(list, 'Acme plugins');
     expect(acme.getByText('Signed')).toBeVisible();
     expect(acme.getByText('https://git.plugins.example/acme-plugins @ main')).toBeVisible();
@@ -167,14 +211,6 @@ describe('Admin › Plugins › Marketplaces: the tab', () => {
     expect(ledger.getByRole('button', { name: 'Install' })).toBeEnabled();
     await user.click(detail.getByRole('button', { name: /All marketplaces/ }));
     expect(screen.queryByRole('region', { name: 'Acme plugins marketplace' })).toBeNull();
-  });
-
-  it('shows the official plugins as linked into the build, not installable', async () => {
-    const user = userEvent.setup();
-    const detail = await openMarketplace(user, 'Official');
-    const tasks = rowOf(detail, 'tasks');
-    expect(tasks.getByText('Linked into the build')).toBeVisible();
-    expect(tasks.getByRole('button', { name: 'Managed' })).toBeDisabled();
   });
 });
 

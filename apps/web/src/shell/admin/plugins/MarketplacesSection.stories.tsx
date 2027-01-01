@@ -53,7 +53,20 @@ export const List: Story = {
     await expect(table.getByText('Signed')).toBeVisible();
     await expect(table.getByText('Unsigned')).toBeVisible();
     await expect(table.getByText('Local')).toBeVisible();
-    await expect(table.getByText('Built in')).toBeVisible();
+  },
+};
+
+/** The first day of a Wrapt without the keys of the official marketplace. */
+export const PluginsComeLater: Story = {
+  decorators: decorators({
+    'GET /api/v1/marketplaces': () => answer({ items: mockMarketplaceList().items.slice(0, 1) }),
+  }),
+  play: async ({ canvasElement }) => {
+    const table = await openTab(canvasElement);
+    await expect(table.getByText('Official')).toBeVisible();
+    await expect(
+      within(canvasElement).getByText('Plugins from Wrapt come with a later version.'),
+    ).toBeVisible();
   },
 };
 

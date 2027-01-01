@@ -42,15 +42,12 @@ describe('trustKind', () => {
 });
 
 describe('sourceLine', () => {
-  it('adds the ref, and names the built-in marketplace', () => {
-    expect(sourceLine({ url: 'https://git.example/m', ref_name: 'main', trust: 'verified' })).toBe(
+  it('adds the ref', () => {
+    expect(sourceLine({ url: 'https://git.example/m', ref_name: 'main' })).toBe(
       'https://git.example/m @ main',
     );
-    expect(sourceLine({ url: 'https://git.example/m', ref_name: null, trust: 'unverified' })).toBe(
+    expect(sourceLine({ url: 'https://git.example/m', ref_name: null })).toBe(
       'https://git.example/m',
-    );
-    expect(sourceLine({ url: 'x', ref_name: null, trust: 'first-party' })).toBe(
-      'Built into this Wrapt build',
     );
   });
 });

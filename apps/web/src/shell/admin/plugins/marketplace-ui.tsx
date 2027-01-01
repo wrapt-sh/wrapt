@@ -2,7 +2,7 @@ import { cn } from '@wrapt/ui';
 import { Info, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { MarketplaceErrorMessage } from './marketplace-errors';
-import { trustKind, TRUST_COPY, type TrustKind } from './marketplace-model';
+import { trustKind, TRUST_COPY, UNAVAILABLE_COPY, type TrustKind } from './marketplace-model';
 import type { MarketplaceView } from './marketplaces-api';
 
 /** The mockup's `.tag`: a small sunken label. */
@@ -96,6 +96,18 @@ export function Note({
       />
       <span className="min-w-0">{children}</span>
     </div>
+  );
+}
+
+/** Why the official marketplace cannot be used, and what that means for the reader. */
+export function UnavailableNote({ why }: { why: NonNullable<MarketplaceView['unavailable']> }) {
+  const [title, detail] = UNAVAILABLE_COPY[why];
+  return (
+    <Note>
+      <b>{title}</b>
+      <br />
+      {detail}
+    </Note>
   );
 }
 

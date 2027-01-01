@@ -18,7 +18,15 @@ import {
 import { InstallDrawer } from './InstallDrawer';
 import { marketplaceErrorMessage, type MarketplaceErrorMessage } from './marketplace-errors';
 import { hasInstalled, sourceLine, versionTagLabel } from './marketplace-model';
-import { Eyebrow, Note, RefusalNote, Step, TAG, TrustChip } from './marketplace-ui';
+import {
+  Eyebrow,
+  Note,
+  RefusalNote,
+  Step,
+  TAG,
+  TrustChip,
+  UnavailableNote,
+} from './marketplace-ui';
 import {
   marketplacePendingBuildsQuery,
   marketplacePluginsQuery,
@@ -106,7 +114,9 @@ export function MarketplacesPanel({
 
   const tools: ReactNode = (
     <>
-      <span className="text-sm text-fg-3">{String(list.length)} marketplaces</span>
+      <span className="text-sm text-fg-3">
+        {list.length === 1 ? '1 marketplace' : `${String(list.length)} marketplaces`}
+      </span>
       <Button
         variant="primary"
         size="sm"
@@ -163,47 +173,58 @@ export function MarketplacesPanel({
                 <td>
                   <TrustChip marketplace={m} />
                 </td>
-                <td className="font-mono">{m.plugin_count}</td>
+                <td className="font-mono">
+                  {m.refreshed_at ? m.plugin_count : <span className="text-fg-3">—</span>}
+                </td>
                 <td>
                   {m.refreshed_at ? (
                     formatDateTime(m.refreshed_at)
                   ) : (
-                    <span className="text-fg-3">Built in</span>
+                    <span className="text-fg-3">
+                      {m.unavailable ? 'Not in use' : 'Not read yet'}
+                    </span>
                   )}
                 </td>
                 <td>
-                  <div className="flex justify-end gap-1.5">
-                    <Button
-                      size="sm"
-                      disabled={m.trust === 'first-party' || write.disabled}
-                      title={m.trust === 'first-party' ? 'Updated with the build' : undefined}
-                      onClick={() => {
-                        setNote(null);
-                        setRefreshing(m.id);
-                      }}
-                    >
-                      Refresh
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={m.trust === 'first-party' || write.disabled}
-                      title={
-                        m.trust === 'first-party'
-                          ? 'The official marketplace is built in and cannot be removed.'
-                          : undefined
-                      }
-                      onClick={() => {
-                        setNote(null);
-                        setRemoving(m.id);
-                      }}
-                    >
-                      Remove
-                    </Button>
-                  </div>
+                  {!m.unavailable && (
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        disabled={write.disabled}
+                        onClick={() => {
+                          setNote(null);
+                          setRefreshing(m.id);
+                        }}
+                      >
+                        Refresh
+                      </Button>
+                      {m.trust !== 'first-party' && (
+                        <Button
+                          size="sm"
+                          disabled={write.disabled}
+                          onClick={() => {
+                            setNote(null);
+                            setRemoving(m.id);
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </DataRow>
             ))}
           </Table>
+        )}
+        {list.map(
+          (m) =>
+            m.unavailable &&
+            m !== sel && (
+              <div key={m.id} className="p-3.5">
+                <UnavailableNote why={m.unavailable} />
+              </div>
+            ),
         )}
       </Panel>
       {sel ? (
@@ -217,7 +238,7 @@ export function MarketplacesPanel({
           }}
         />
       ) : (
-        items && (
+        list.some((m) => !m.unavailable) && (
           <Note>
             Choose a marketplace to see its plugins. Nothing is installed without you reviewing its
             permissions.
@@ -284,18 +305,15 @@ function InstallDrawerHost({
 
 function Installed({
   plugin,
-  firstParty,
   requested,
   known,
 }: {
   plugin: MarketplacePlugin;
-  firstParty: boolean;
   /** The pending builds were read; until then "Not installed" would be a guess. */
   known: boolean;
   /** A build request of this plugin waits for an admin. */
   requested: boolean;
 }) {
-  if (firstParty) return <span className="text-fg-3">Linked into the build</span>;
   if (hasInstalled(plugin)) return <span className="font-mono">{plugin.installed_version}</span>;
   if (requested) return <span className="text-warn-ink">Build requested</span>;
   return <span className="text-fg-3">{known ? 'Not installed' : '—'}</span>;
@@ -334,21 +352,7 @@ function PendingBuilds({ builds }: { builds: readonly PendingBuild[] }) {
   );
 }
 
-function PluginAction({
-  plugin,
-  firstParty,
-  onInstall,
-}: {
-  plugin: MarketplacePlugin;
-  firstParty: boolean;
-  onInstall: () => void;
-}) {
-  if (firstParty)
-    return (
-      <Button size="sm" disabled title="First-party plugins are managed by the build">
-        Managed
-      </Button>
-    );
+function PluginAction({ plugin, onInstall }: { plugin: MarketplacePlugin; onInstall: () => void }) {
   const installed = hasInstalled(plugin);
   if (installed && plugin.latest_version === plugin.installed_version)
     return <span className="text-fg-3">Up to date</span>;
@@ -370,13 +374,16 @@ function MarketplaceDetail({
   onInstall: (plugin: MarketplacePlugin) => void;
 }) {
   const { api } = useShellServices();
-  const query = useQuery(marketplacePluginsQuery(api, marketplace.id));
-  const pendingQuery = useQuery(marketplacePendingBuildsQuery(api, marketplace.id));
+  const used = !marketplace.unavailable;
+  const query = useQuery({ ...marketplacePluginsQuery(api, marketplace.id), enabled: used });
+  const pendingQuery = useQuery({
+    ...marketplacePendingBuildsQuery(api, marketplace.id),
+    enabled: used,
+  });
   const pending = pendingQuery.data?.items ?? [];
-  const firstParty = marketplace.trust === 'first-party';
   const plugins = query.data?.items ?? [];
   const meta = [
-    `${String(plugins.length)} plugins`,
+    used ? `${String(plugins.length)} plugins` : null,
     marketplace.index_commit ? `index at ${marketplace.index_commit.slice(0, 7)}` : null,
     marketplace.owner?.name ?? null,
   ].filter((part): part is string => part !== null);
@@ -395,7 +402,12 @@ function MarketplaceDetail({
         <span className="grow" />
         <span className="text-sm text-fg-3">{meta.join(' · ')}</span>
       </div>
-      {pendingQuery.isPending && <LoadingState label="Loading pending builds" />}
+      {marketplace.unavailable && (
+        <div className="p-3.5">
+          <UnavailableNote why={marketplace.unavailable} />
+        </div>
+      )}
+      {used && pendingQuery.isPending && <LoadingState label="Loading pending builds" />}
       {pendingQuery.isError && (
         <ErrorState
           title="Couldn't load pending builds"
@@ -405,7 +417,7 @@ function MarketplaceDetail({
         />
       )}
       {pending.length > 0 && <PendingBuilds builds={pending} />}
-      {query.isPending && <LoadingState label="Loading plugins" />}
+      {used && query.isPending && <LoadingState label="Loading plugins" />}
       {query.isError && (
         <ErrorState
           title="Couldn't load the plugins"
@@ -437,7 +449,6 @@ function MarketplaceDetail({
               <td>
                 <Installed
                   plugin={p}
-                  firstParty={firstParty}
                   known={pendingQuery.isSuccess}
                   requested={pending.some((b) => b.plugin_id === p.id)}
                 />
@@ -462,7 +473,6 @@ function MarketplaceDetail({
               <td>
                 <PluginAction
                   plugin={p}
-                  firstParty={firstParty}
                   onInstall={() => {
                     onInstall(p);
                   }}

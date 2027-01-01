@@ -4,8 +4,8 @@ import { jsonBody, problem } from './http';
 import { addMockPlugin, requireAdmin } from './plugins';
 
 /**
- * The mock of the marketplace and install endpoints (PL3b-1, ADR-0115): four fictional
- * marketplaces (built-in, signed, unsigned and local) with plugins of every tier, a preview that
+ * The mock of the marketplace and install endpoints (PL3b-1, ADR-0115): the official marketplace
+ * and three fictional ones (signed, unsigned and local) with plugins of every tier, a preview that
  * answers by the URL typed (`https://git.plugins.example/<name>` is a signed index, a name with
  * `unsigned` is unsigned, `missing`, `bad-signature` and `offline` are refused), and the rules of
  * the install: approve the plan digest, a native plugin needs an admin build, dependencies must be
@@ -15,9 +15,10 @@ import { addMockPlugin, requireAdmin } from './plugins';
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never;
 type MarketplaceList = Json<Paths['/api/v1/marketplaces']['get']['responses'][200]>;
 type MarketplaceView = MarketplaceList['items'][number];
-type MarketplacePlugin = Json<
+type MarketplacePluginList = Json<
   Paths['/api/v1/marketplaces/{id}/plugins']['get']['responses'][200]
->['items'][number];
+>;
+type MarketplacePlugin = MarketplacePluginList['items'][number];
 type MarketplaceVersion = MarketplacePlugin['versions'][number];
 type MarketplacePreview = Json<Paths['/api/v1/marketplaces:preview']['post']['responses'][200]>;
 type InstallPlan = Json<Paths['/api/v1/plugins:plan']['post']['responses'][200]>;
@@ -71,7 +72,6 @@ interface MockPlugin {
   installed: string | null;
   /** The state of the installed copy; `enabled` unless a test moves it (usage reads it). */
   state?: UsageState;
-  firstParty?: boolean;
 }
 
 /** Display names of the plugins the fixtures depend on (the server reads them from its catalog). */
@@ -110,7 +110,6 @@ function plugin(
     installedPermissions?: Lists;
     dependencies?: Dependency[];
     installed?: string | null;
-    firstParty?: boolean;
     repository?: string;
   },
 ): MockPlugin {
@@ -133,7 +132,6 @@ function plugin(
     ...(o.installedPermissions ? { installedPermissions: o.installedPermissions } : {}),
     dependencies: o.dependencies ?? [],
     installed: o.installed ?? null,
-    ...(o.firstParty ? { firstParty: true } : {}),
   };
 }
 
@@ -162,23 +160,6 @@ interface MockMarketplace {
 }
 
 function initial(): MockMarketplace[] {
-  const first = (id: string, name: string, desc: string, v: string) =>
-    plugin(id, name, {
-      kind: 'module',
-      tier: 'native',
-      license: 'First-party',
-      publisher: 'Wrapt',
-      description: desc,
-      versions: [version(v, { tag: null })],
-      installed: v,
-      firstParty: true,
-    });
-  const official: MockPlugin[] = [
-    first('tasks', 'Tasks', 'The tracker for all work.', '0.1.0'),
-    first('notes', 'Notes', 'The knowledge base.', '0.1.0'),
-    first('ledger', 'Ledger', 'Money in and out.', '0.1.0'),
-    first('survey-forms', 'Surveys', 'Forms and surveys.', '0.2.0'),
-  ];
   const acme = (id: string) => `https://git.plugins.example/acme-plugins/${id}`;
   const acmePlugins: MockPlugin[] = [
     plugin('acme.invoice-export', 'Invoice export', {
@@ -297,15 +278,17 @@ function initial(): MockMarketplace[] {
   ];
   return [
     {
+      // A build without the keys of the official marketplace, as every Wrapt before 0.2.0.
       view: view({
-        id: 'official',
-        name: 'Official',
-        url: 'Built into this Wrapt build',
+        id: 'wrapt-official',
+        name: 'Wrapt',
+        url: 'https://github.com/wrapt-sh/marketplace',
         trust: 'first-party',
         signed: true,
-        owner: { name: 'Wrapt' },
+        added_at: null,
+        unavailable: 'no_keys',
       }),
-      plugins: official,
+      plugins: [],
     },
     {
       view: view({
@@ -366,6 +349,17 @@ export function resetMockMarketplaces(): void {
   keysChanged.clear();
   queued.clear();
   held.clear();
+}
+
+/** Changes what the server knows about the official marketplace (tests). */
+export function setMockOfficial(change: Partial<MarketplaceView>): void {
+  const { m } = find('wrapt-official');
+  if (m) m.view = { ...m.view, ...change };
+}
+
+/** Nobody added a marketplace, as on the first day (tests). */
+export function keepOnlyTheOfficialMarketplace(): void {
+  markets = markets.filter((m) => m.view.id === 'wrapt-official');
 }
 
 /** Moves the installed copy of a plugin to a state (tests): `maintenance` still blocks a removal. */
@@ -519,7 +513,7 @@ function plan(
   p: MockPlugin,
   requested: string | undefined,
 ): InstallPlan | Response {
-  if (p.firstParty || m.view.trust === 'first-party') return refuse('first_party_managed');
+  if (m.view.unavailable) return refuse('marketplace_unavailable');
   const chosen = requested ?? latestOf(p);
   const v = p.versions.find((x) => x.version === chosen);
   if (!v) return refuse('version_not_found');
@@ -646,7 +640,7 @@ function install(
 /** What blocks removing a marketplace: every installed plugin of it that was not purged. */
 const blockersOf = (m: MockMarketplace): MarketplaceUsage['plugins'] =>
   m.plugins
-    .filter((p) => p.installed !== null && !p.firstParty && p.state !== 'purged')
+    .filter((p) => p.installed !== null && p.state !== 'purged')
     .map((p) => ({
       plugin_id: p.entry.id,
       name: p.name,
@@ -779,7 +773,7 @@ export const marketplaceHandlers = [
     const id = String(params['id']);
     const { m } = find(id);
     if (!m) return problem(404, 'not_found');
-    if (m.view.trust === 'first-party') return refuse('first_party_managed');
+    if (m.view.unavailable) return refuse('marketplace_unavailable');
     const proposed = keysChanged.get(id);
     if (proposed) {
       if (!sameSet(strings(body['approved_fingerprints']), proposed))
@@ -848,7 +842,7 @@ export const mockMarketplaceList = (): MarketplaceList => ({
 });
 
 /** The fixture of `GET /api/v1/marketplaces/{id}/plugins`, for stories. */
-export const mockMarketplacePlugins = (id: string): { items: MarketplacePlugin[] } => ({
+export const mockMarketplacePlugins = (id: string): MarketplacePluginList => ({
   items: (initial().find((m) => m.view.id === id)?.plugins ?? []).map(catalog),
 });
 

@@ -16,18 +16,35 @@ export function trustKind(m: Pick<MarketplaceView, 'trust' | 'local'>): TrustKin
 
 /** `[label, tooltip]` of each chip. */
 export const TRUST_COPY: Record<TrustKind, readonly [string, string]> = {
-  official: ['Official', 'Built in and first-party: linked into the build.'],
+  official: [
+    'Official',
+    'Published by Wrapt. Its list and releases are checked with keys that are part of Wrapt.',
+  ],
   signed: ['Signed', 'Added with approved signing keys; the index and tags are signature-checked.'],
   unsigned: ['Unsigned', 'Versions are pinned by commit and hash only.'],
   local: ['Local', 'A folder or file URL on this machine.'],
 };
 
 /** What the Marketplace column shows under the name: the URL, with `@ ref` when it has one. */
-export function sourceLine(m: Pick<MarketplaceView, 'url' | 'ref_name' | 'trust'>): string {
-  if (m.trust === 'first-party') return 'Built into this Wrapt build';
+export function sourceLine(m: Pick<MarketplaceView, 'url' | 'ref_name'>): string {
   const ref = m.ref_name ?? '';
   return ref === '' ? m.url : `${m.url} @ ${ref}`;
 }
+
+/** Why the official marketplace cannot be used, as `[title, what it means for the reader]`. */
+export const UNAVAILABLE_COPY: Record<
+  NonNullable<MarketplaceView['unavailable']>,
+  readonly [string, string]
+> = {
+  no_keys: [
+    'Plugins from Wrapt come with a later version.',
+    'You do not have to do anything. When you update Wrapt to that version, they are offered here. Marketplaces of your own work already: choose Add marketplace.',
+  ],
+  id_taken: [
+    'The official marketplace cannot be used on this server.',
+    'Plugins were installed here from another marketplace with the same id. Remove them, purge their data and start Wrapt again.',
+  ],
+};
 
 /** `1.1.0 (yanked)`, `1.3.0 (incompatible)`, `1.2.0 (latest)`, as the mockup's version select. */
 export function versionOptionLabel(
