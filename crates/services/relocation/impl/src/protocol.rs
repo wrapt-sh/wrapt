@@ -722,11 +722,14 @@ async fn record_claim(
     .await?;
     notify_mode(&mut tx, "receiving").await?;
     tx.commit().await?;
+    // The audit trail takes no addresses, so it names the host.
+    let origin = url::Url::parse(&pending.source_origin).ok();
+    let source = origin.as_ref().and_then(url::Url::host_str);
     services
         .host
         .audit(
             "move.claimed",
-            serde_json::json!({"receive_id": receive_id, "source_origin": pending.source_origin}),
+            serde_json::json!({"receive_id": receive_id, "source": source}),
         )
         .await;
     Ok(())
