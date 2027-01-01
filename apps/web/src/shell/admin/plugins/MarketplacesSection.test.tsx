@@ -3,6 +3,7 @@ import { screen, waitFor, within, type BoundFunctions } from '@testing-library/r
 import type { queries } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { unwrap } from '@wrapt/api-client/query';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { takeNotifications } from '@/data/notify';
@@ -11,6 +12,7 @@ import { handlers } from '@/mocks/handlers';
 import {
   holdMockMarketplace,
   MOCK_FINGERPRINTS,
+  mockInstallPlan,
   queueMockMarketplaceRefusal,
   resetMockMarketplaces,
   setMockKeysChanged,
@@ -785,6 +787,52 @@ describe('Admin › Plugins › Marketplaces: review binding, privileges note, r
     const content = within(await screen.findByRole('dialog', { name: /^Install/ }));
     await content.findByText('Marketplace signed, tag v2.1.0 verified');
     expect(content.queryByText(/runs with the server's full privileges/)).toBeNull();
+  });
+
+  it('says before the decision that a program runs with the rights of the server', async () => {
+    const warning =
+      "This plugin is a program. It runs on this server's computer with the server's rights. What you approve limits what it may do in Wrapt, not on the computer.";
+    const says = (_: string, element: Element | null) => element?.textContent === warning;
+    const user = userEvent.setup();
+    // Any other tier says nothing of it.
+    const content = await openInstall(user, 'Acme plugins', 'acme.dark-ledger');
+    await content.findByText('Marketplace signed, tag v2.1.0 verified');
+    expect(content.queryByText(/This plugin is a program/)).toBeNull();
+    await user.click(content.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /^Install/ })).toBeNull();
+    });
+
+    // An update that asks for nothing new says it too: pressing Upgrade is the decision.
+    for (const [id, needsApproval] of [
+      ['acme.dark-ledger', true],
+      ['acme.sales-digest', false],
+    ] as const) {
+      server.use(
+        http.post('/api/v1/plugins:plan', () =>
+          HttpResponse.json({
+            ...mockInstallPlan('acme-plugins', id),
+            tier: 'process',
+            requires_approval: needsApproval,
+          }),
+        ),
+      );
+      const detail = within(
+        await screen.findByRole('region', { name: 'Acme plugins marketplace' }),
+      );
+      await user.click(rowOf(detail, id).getByRole('button', { name: /^(Install|Upgrade)$/ }));
+      const drawer = within(await screen.findByRole('dialog', { name: /^(Install|Upgrade) / }));
+      const said = await drawer.findByText(says, { selector: 'span' });
+      expect(said).toBeVisible();
+      const decision = drawer.getByRole('button', { name: /^(Install|Upgrade) \d/ });
+      expect(
+        said.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await user.click(drawer.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: /^(Install|Upgrade) / })).toBeNull();
+      });
+    }
   });
 
   it('does not promise that the recorded build request appears as pending', async () => {

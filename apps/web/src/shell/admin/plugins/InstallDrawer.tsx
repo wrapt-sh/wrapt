@@ -81,6 +81,7 @@ function PlanBody({
 }) {
   const sig = signatureLine(plan);
   const native = plan.outcome === 'needs_admin_build';
+  const program = plan.tier === 'process';
   const sections = permissionSections(plan);
   return (
     <>
@@ -199,6 +200,14 @@ function PlanBody({
           Plan <span className="font-mono">{plan.plan_digest.slice(0, 12)}</span> is recorded with
           the request.
         </div>
+      )}
+      {/* The same words as `wrapt plugin install` (crates/apps/cli/src/plugin.rs). */}
+      {program && (
+        <Note tone="warn">
+          <b>This plugin is a program.</b> It runs on this server&apos;s computer with the
+          server&apos;s rights. What you approve limits what it may do in Wrapt, not on the
+          computer.
+        </Note>
       )}
       {plan.requires_approval ? (
         <CheckRow checked={reviewed} onChange={onReviewed} disabled={built !== null || locked}>

@@ -396,6 +396,47 @@ async fn upgrade_review_required_prints_the_plan_and_the_hint() {
     assert_eq!(server.seen()[0].body, json!({"approve": "digest-1"}));
 }
 
+/// A program runs with the rights of the server: whoever approves one has read that first, from
+/// whichever command the digest comes.
+#[tokio::test]
+async fn a_program_is_not_approved_without_the_warning() {
+    let warning = "This plugin is a program. It runs on this server's computer with the server's \
+                   rights. What you approve limits what it may do in Wrapt, not on the computer.";
+    let program = || {
+        let mut plan = plan();
+        plan["tier"] = json!("process");
+        plan
+    };
+    let commands = [
+        vec!["plugin", "plan", "notes-pack", "--marketplace", "m"],
+        vec!["plugin", "install", "notes-pack", "--marketplace", "m"],
+        vec!["plugin", "update", "notes-pack"],
+    ];
+    for command in commands {
+        for (plan, warned) in [(program(), true), (plan(), false)] {
+            let server = ToolServer::start().await;
+            if command[1] == "update" {
+                server.raw(409, &problem("permission_review_required", &plan));
+            } else {
+                server.raw(200, &serde_json::to_vec(&plan).unwrap());
+            }
+            let out = server.run(&command).await;
+            let (said, field) = if command[1] == "plan" {
+                (out.json(), "warning")
+            } else {
+                (serde_json::from_str(&out.stderr).unwrap(), "hint")
+            };
+            let said = said[field].as_str().unwrap_or_default();
+            assert_eq!(said.starts_with(warning), warned, "{command:?}: {out:?}");
+            assert_eq!(
+                said.contains("is a program"),
+                warned,
+                "{command:?}: {out:?}"
+            );
+        }
+    }
+}
+
 #[tokio::test]
 async fn other_refusals_keep_their_module_code() {
     let server = ToolServer::start().await;

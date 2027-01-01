@@ -221,15 +221,30 @@ fn post_headers() -> Result<Vec<(String, String)>, CliError> {
     Ok(vec![("Idempotency-Key".into(), crate::idempotency_key()?)])
 }
 
-fn review_required(command: &str, plan: &Value) -> CliError {
+/// What an administrator has to know before approving a program. Admin → Plugins says the same.
+fn program_warning(plan: &Value) -> Option<&'static str> {
+    (plan["tier"] == "process").then_some(
+        "This plugin is a program. It runs on this server's computer with the server's rights. \
+         What you approve limits what it may do in Wrapt, not on the computer.",
+    )
+}
+
+/// The hint of a refusal that asks for a review of `plan`.
+fn review_hint(command: &str, plan: &Value) -> String {
     let digest = plan["plan_digest"].as_str().unwrap_or("<digest>");
+    let next = format!("Review the plan, then run: {command} --approve {digest}");
+    match program_warning(plan) {
+        Some(warning) => format!("{warning} {next}"),
+        None => next,
+    }
+}
+
+fn review_required(command: &str, plan: &Value) -> CliError {
     let mut error = CliError::with_exit(
         6,
         "conflict",
         "review the plan first: nothing was installed",
-        Some(&format!(
-            "Review the plan, then run: {command} --approve {digest}"
-        )),
+        Some(&review_hint(command, plan)),
     );
     error.body["module_code"] = Value::from("permission_review_required");
     error.body["plan"] = plan.clone();
@@ -332,10 +347,11 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
         )),
         Plugin::Plan(a) => {
             let (id, version) = split(&a.plugin);
-            Ok((
-                Shape::Plain,
-                plan_of(client, &a.marketplace, id, version).await?,
-            ))
+            let mut plan = plan_of(client, &a.marketplace, id, version).await?;
+            if let Some(warning) = program_warning(&plan) {
+                plan["warning"] = Value::from(warning);
+            }
+            Ok((Shape::Plain, plan))
         }
         Plugin::Install(a) => {
             let (id, version) = split(&a.plugin);
@@ -378,12 +394,10 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
                 .await
                 .map_err(|mut e| {
                     if e.body["module_code"] == "permission_review_required"
-                        && let Some(digest) = e.body["details"]["plan_digest"].as_str()
+                        && e.body["details"]["plan_digest"].is_string()
                     {
-                        e.body["hint"] = Value::from(format!(
-                            "Review the plan, then run: wrapt plugin update {} --approve {digest}",
-                            a.plugin
-                        ));
+                        let command = format!("wrapt plugin update {}", a.plugin);
+                        e.body["hint"] = Value::from(review_hint(&command, &e.body["details"]));
                     }
                     e
                 })?;
