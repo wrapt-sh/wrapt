@@ -18,7 +18,7 @@ use tempfile::TempDir;
 use utoipa_axum::routes;
 use uuid::Uuid;
 use wrapt_core::id::UserId;
-use wrapt_core::principal::{Principal, PrincipalKind, Role};
+use wrapt_core::principal::{Principal, PrincipalKind, ProjectSet, Role};
 use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::remote::Lost;
 use wrapt_core::time::Clock;
@@ -769,6 +769,16 @@ async fn a_renewed_text_opens_no_more_than_before() {
     let scopes = came_through.scopes.unwrap();
     let scopes: Vec<_> = scopes.iter().map(ToString::to_string).collect();
     assert_eq!(scopes, ["tally:write"]);
+
+    // They came through a third plugin before, which may only read and is on in no project.
+    let less = admin()
+        .with_plugin(OTHER)
+        .with_projects(ProjectSet::list([]));
+    let less = less.with_scopes(["tally:read".parse().unwrap()].into_iter().collect());
+    let still_less = end.renewed(less).await.unwrap();
+    let scopes = still_less.scopes.unwrap();
+    let scopes: Vec<_> = scopes.iter().map(ToString::to_string).collect();
+    assert_eq!(scopes, ["tally:read"]);
 
     for step in ["disable", "remove"] {
         let path = format!("/plugins/{OTHER}:{step}");

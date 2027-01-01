@@ -13,7 +13,7 @@ use wrapt_jobs::{ActorGuard as _, ActorRejection, JobActor};
 use wrapt_plugin_link::wire::{ResolveActor, ResolvedActor};
 use wrapt_plugin_link::{Caller, Sealer};
 
-use super::asker::Accepted;
+use super::asker::{Accepted, no_more_than};
 use super::{Refused, Services};
 
 /// How long the actor of a piece of work stays resolved; the plugin asks before each attempt.
@@ -87,16 +87,18 @@ async fn current(services: &Services, old: &Caller) -> Result<Option<Principal>,
         return Ok(None);
     }
     let accepted = Accepted::of(&other.manifest);
-    if old.principal.user_id == SYSTEM_USER_ID {
-        return services.account_of(&accepted).await.map(Some);
-    }
-    let mut held = (*old.principal).clone();
-    held.plugin_id = None;
-    let current = services.guard.current(&held, credential).await;
-    match current.map_err(unavailable)? {
-        Some(principal) => services.through(&accepted, &principal).await.map(Some),
-        None => Ok(None),
-    }
+    let now = if old.principal.user_id == SYSTEM_USER_ID {
+        services.account_of(&accepted).await?
+    } else {
+        let mut held = (*old.principal).clone();
+        held.plugin_id = None;
+        let current = services.guard.current(&held, credential).await;
+        let Some(principal) = current.map_err(unavailable)? else {
+            return Ok(None);
+        };
+        services.through(&accepted, &principal).await?
+    };
+    Ok(Some(no_more_than(now, &old.principal)))
 }
 
 async fn stored(

@@ -104,21 +104,49 @@ impl Accepted {
     /// The scopes that both the plugin and `held` have. Without `held` it is somebody who has
     /// them all.
     fn narrowed(&self, held: Option<&ScopeSet>, classes: DataClassSet) -> ScopeSet {
-        let levels = [ScopeLevel::Admin, ScopeLevel::Write, ScopeLevel::Read];
-        let both = self.module_scopes().filter_map(|scope| {
-            let (Scope::Module { module, level }, Some(held)) = (scope, held) else {
-                return Some(scope);
-            };
-            let mut lower = levels.into_iter().filter(|l| *l <= level);
-            let level = lower.find(|l| held.grants_module(module, *l))?;
-            Some(Scope::Module { module, level })
-        });
-        let projects = held.into_iter().flat_map(ScopeSet::iter);
-        let projects = projects.filter(|s| matches!(s, Scope::Project(_))).copied();
-        both.chain(classes.iter().map(Scope::DataClass))
-            .chain(projects)
-            .collect()
+        in_both(self.module_scopes(), held, classes)
     }
+}
+
+/// `scopes` as far as `held` has them too, with the data classes `classes`. Without `held` it is
+/// somebody who has them all.
+fn in_both(
+    scopes: impl Iterator<Item = Scope>,
+    held: Option<&ScopeSet>,
+    classes: DataClassSet,
+) -> ScopeSet {
+    let levels = [ScopeLevel::Admin, ScopeLevel::Write, ScopeLevel::Read];
+    let both = scopes.filter_map(|scope| {
+        let (Scope::Module { module, level }, Some(held)) = (scope, held) else {
+            return Some(scope);
+        };
+        let mut lower = levels.into_iter().filter(|l| *l <= level);
+        let level = lower.find(|l| held.grants_module(module, *l))?;
+        Some(Scope::Module { module, level })
+    });
+    let projects = held.into_iter().flat_map(ScopeSet::iter);
+    let projects = projects.filter(|s| matches!(s, Scope::Project(_))).copied();
+    both.chain(classes.iter().map(Scope::DataClass))
+        .chain(projects)
+        .collect()
+}
+
+/// `now`, without what `before` did not have. A caller can have come through several plugins, and
+/// only the last one is known: what the others took away stays away.
+pub(super) fn no_more_than(now: Principal, before: &Principal) -> Principal {
+    let classes = now.data_classes.intersection(before.data_classes);
+    let scopes = now.scopes.iter().flat_map(ScopeSet::iter).copied();
+    let scopes = scopes.filter(|s| matches!(s, Scope::Module { .. }));
+    let scopes = in_both(scopes, before.scopes.as_ref(), classes);
+    // A caller from before projects were isolated says nothing about them.
+    let projects = if before.projects.is_scoped() {
+        now.projects.intersect(&before.projects)
+    } else {
+        now.projects.clone()
+    };
+    now.with_data_classes(classes)
+        .with_scopes(scopes)
+        .with_projects(projects)
 }
 
 /// See the module.
@@ -306,5 +334,55 @@ impl Services {
             .with_data_classes(classes)
             .with_scopes(scopes)
             .with_projects(projects))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wrapt_core::id::UserId;
+    use wrapt_core::principal::{PrincipalKind, Role};
+
+    use super::*;
+
+    fn maya(scopes: &[&str], classes: &[DataClass], projects: ProjectSet) -> Principal {
+        let user = UserId::from_uuid(uuid::Uuid::from_u128(1));
+        let all = scopes.iter().map(|s| s.parse().unwrap());
+        let all = all.chain(classes.iter().copied().map(Scope::DataClass));
+        Principal::new(user, Role::Admin, PrincipalKind::Session)
+            .with_scopes(all.collect())
+            .with_data_classes(classes.iter().copied().collect())
+            .with_projects(projects)
+    }
+
+    #[test]
+    fn what_was_taken_away_on_the_way_stays_away() {
+        let [here, there] = [2, 3].map(uuid::Uuid::from_u128);
+        let now = maya(
+            &["tasks:write", "notes:read"],
+            &[DataClass::CrmPii, DataClass::Revenue],
+            ProjectSet::list([here, there]),
+        );
+        let before = maya(
+            &["tasks:read", "crm:read"],
+            &[DataClass::CrmPii],
+            ProjectSet::list([there]),
+        );
+        let both = no_more_than(now.clone(), &before);
+        let expected = maya(
+            &["tasks:read"],
+            &[DataClass::CrmPii],
+            ProjectSet::list([there]),
+        );
+        assert_eq!(both, expected);
+
+        // Projects were isolated since: that limit is new and holds.
+        let before = Principal {
+            projects: ProjectSet::Unscoped,
+            ..before
+        };
+        assert_eq!(no_more_than(now.clone(), &before).projects, now.projects);
+        // And the other way round.
+        let open = now.clone().with_projects(ProjectSet::Unscoped);
+        assert_eq!(no_more_than(open, &now).projects, ProjectSet::Unscoped);
     }
 }
