@@ -22,7 +22,9 @@ use wrapt_jobs::{LateJobs, Misfire, ModuleSchedule, Overlap, PluginKind, PluginW
 use wrapt_plugin_db::plugins::{self as rights, KeyPrefix, LinkKind, PluginRights};
 use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_sdk::manifest::Manifest;
-use wrapt_plugins::{Offer, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData};
+use wrapt_plugins::{
+    Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData,
+};
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
 use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
 use wrapt_relocation::pgtools::{PgConn, PgTools};
@@ -281,13 +283,20 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
-    async fn own_records(&self, module: &str, ids: &[Uuid]) -> Result<Vec<Uuid>, String> {
+    async fn own_records(&self, module: &str, ids: &[Uuid]) -> Result<Vec<OwnRecord>, String> {
         let mut tx = self.records_tx(&self.system()).await?;
-        let kinds = self.graph.entity_kinds_any(&mut tx, ids).await;
+        let found = self.graph.entity_names_any(&mut tx, ids).await;
         tx.rollback().await.map_err(text)?;
-        let kinds = kinds.map_err(text)?;
-        let own = |id: &Uuid| kinds.get(id).is_some_and(|(owner, _)| owner == module);
-        Ok(ids.iter().copied().filter(own).collect())
+        let found = found.map_err(text)?;
+        let named = ids.iter().filter_map(|id| Some((*id, found.get(id)?)));
+        Ok(named
+            .filter(|(_, name)| name.module == module)
+            .map(|(id, name)| OwnRecord {
+                id,
+                reference: name.reference.clone(),
+                kind: name.entity_type.clone(),
+            })
+            .collect())
     }
 
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String> {

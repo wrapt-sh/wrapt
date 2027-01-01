@@ -184,7 +184,7 @@ impl Graph {
                 // Half a list would make the rest look lost.
                 Err(GraphError::Away(why)) => {
                     let module = source.module();
-                    tracing::info!(module, why, "its records are not checked this time");
+                    tracing::warn!(module, why, "its records are not checked this time");
                 }
                 Err(error) => return Err(error),
             }

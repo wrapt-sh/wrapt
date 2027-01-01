@@ -321,11 +321,11 @@ impl Review {
             _ => return Ok(false),
         };
         let programs = self.program.programs().map_err(|e| e.to_string())?;
-        let offers = programs.offers();
-        let offer = offers.iter().find(|o| o.id == self.program.plugin);
-        let named = offer.is_some_and(|offer| offer.names(reference));
         let shared = &programs.0.deps.shared;
-        let own = named && shared.own_records(self.module, &[id]).await? == [id];
+        // The id and the reference must be those of one record: the rights are taken by the id,
+        // and people see the reference.
+        let found = shared.own_records(self.module, &[id]).await?;
+        let own = found.iter().any(|record| record.reference == *reference);
         if !own {
             tracing::error!(
                 plugin = self.program.plugin,

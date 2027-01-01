@@ -74,10 +74,16 @@ impl SearchProvider for Said {
         &self,
         _: &Ctx,
         _: &str,
-        _: Option<Uuid>,
+        after: Option<Uuid>,
         _: u32,
     ) -> Result<Vec<Uuid>, ProviderError> {
-        Ok(self.read("ids").unwrap_or_default())
+        let lists = self.read::<u32>("lists").unwrap_or(0);
+        self.write("lists", &(lists + 1));
+        // One page, unless a test wants to see what a page that goes back does.
+        Ok(match (after, self.read::<Value>("goes back")) {
+            (Some(_), None) => Vec::new(),
+            _ => self.read("ids").unwrap_or_default(),
+        })
     }
 }
 
@@ -217,16 +223,31 @@ impl World {
 
     /// Writes a record into Wrapt's list as the database itself would.
     async fn record(&self, prefix: &str, module: &str, kind: &str) -> Uuid {
+        self.record_for(prefix, 901, module, kind, &[]).await
+    }
+
+    /// The same with its number, for these people only when there are some.
+    async fn record_for(
+        &self,
+        prefix: &str,
+        number: i64,
+        module: &str,
+        kind: &str,
+        people: &[Uuid],
+    ) -> Uuid {
         let id = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, \
                visibility, acl_principals) \
-             VALUES ($1, $2, 901, $3, $4, 'A quiet title', 'org', '{}')",
+             VALUES ($1, $2, $3, $4, $5, 'A quiet title', \
+               CASE WHEN $6 = '{}'::uuid[] THEN 'org' ELSE 'restricted' END, $6)",
         )
         .bind(id)
         .bind(prefix)
+        .bind(number)
         .bind(module)
         .bind(kind)
+        .bind(people)
         .execute(self.test.admin())
         .await
         .unwrap();
@@ -328,6 +349,15 @@ async fn every_night_wrapt_compares_its_list_with_the_plugin() {
 
 // ---------------------------------------------------------------- what a program may not say
 
+/// The documents of a record, as a program says them.
+fn docs(reference: &str, kind: &str) -> Value {
+    json!({
+        "reference": reference, "kind": kind, "source_version": 1,
+        "updated_at": "2026-12-31T12:00:00Z",
+        "docs": [SearchDoc::main("Porcelain", DocAcl::org())],
+    })
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_speaks_only_for_its_own_records_in_the_search() {
     let (world, said, _shared) = answering().await;
@@ -337,13 +367,6 @@ async fn a_program_speaks_only_for_its_own_records_in_the_search() {
     let cx = Ctx::system("test", platform.clock.clone());
     let provider = platform.search_providers.by_prefix("CNT").unwrap();
 
-    let docs = |reference: &str, kind: &str| {
-        json!({
-            "reference": reference, "kind": kind, "source_version": 1,
-            "updated_at": "2026-12-31T12:00:00Z",
-            "docs": [SearchDoc::main("Read this", DocAcl::org())],
-        })
-    };
     said.write("documents", &docs("CNT-901", "counter"));
     let found = provider.documents(&cx, own).await;
     assert!(found.unwrap().is_some(), "{}", world.log());
@@ -365,14 +388,25 @@ async fn a_program_speaks_only_for_its_own_records_in_the_search() {
         );
     }
 
-    said.write("ids", &[strange, own]);
+    // A page with a record of somebody else counts for nothing, not for less.
+    for ids in [vec![strange, own], vec![strange]] {
+        said.write("ids", &ids);
+        let refused = provider.list_ids(&cx, "counter", None, 10).await;
+        assert!(
+            matches!(&refused, Err(ProviderError::Permanent(_))),
+            "{refused:?}"
+        );
+    }
+    said.write("ids", &[own]);
     let listed = provider.list_ids(&cx, "counter", None, 10).await;
     assert_eq!(listed.unwrap(), [own]);
+    said.write("ids", &[strange, own]);
     let touched = provider
         .also_affected(&cx, "threads.thread.created", strange)
         .await;
     assert_eq!(touched.unwrap(), [own]);
     // A list that goes back would never end.
+    said.write("goes back", &true);
     for (ids, after, limit) in [
         (vec![own, strange], None, 10),
         (vec![own], Some(own), 10),
@@ -385,6 +419,78 @@ async fn a_program_speaks_only_for_its_own_records_in_the_search() {
             "{ids:?}: {refused:?}"
         );
     }
+}
+
+/// What is found follows the rights of the record that was asked about. So the texts of a closed
+/// record must not come under the name of an open one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_record_has_no_documents_of_another_one() {
+    let (world, said, _shared) = answering().await;
+    let maya = wrapt_identity::FIXTURE_PEOPLE[0].id.as_uuid();
+    let open = world.record("CNT", ID, "counter").await;
+    let closed = world.record_for("CNT", 902, ID, "counter", &[maya]).await;
+    let platform = &world.app().platform;
+    let cx = Ctx::system("test", platform.clock.clone());
+    let provider = platform.search_providers.by_prefix("CNT").unwrap();
+    for (asked, said_of, fits) in [
+        (open, "CNT-901", true),
+        (open, "CNT-902", false),
+        (closed, "CNT-901", false),
+        (closed, "CNT-902", true),
+        (open, "CNT-999", false),
+    ] {
+        said.write("documents", &docs(said_of, "counter"));
+        let found = provider.documents(&cx, asked).await;
+        if fits {
+            assert!(found.unwrap().is_some(), "{said_of}");
+        } else {
+            assert!(
+                matches!(&found, Err(ProviderError::Permanent(_))),
+                "{said_of}: {found:?}"
+            );
+        }
+    }
+}
+
+/// What a full run does not meet is deleted from the index at its end. A list that names records of
+/// others is no list, so nothing is deleted after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_list_deletes_nothing_from_the_index() {
+    let (world, said, _shared) = answering().await;
+    let strange = world.record("TH", "threads", "thread").await;
+    let own = world.record("CNT", ID, "counter").await;
+    said.write("documents", &docs("CNT-901", "counter"));
+    let full = async || {
+        let asked = said.read::<u32>("lists").unwrap_or(0);
+        let order = json!({"kinds": ["counters.counter"], "mode": "full"});
+        let started = world.call(Method::POST, "/admin/search:reindex", order);
+        let (status, answer) = started.await;
+        assert!((200..300).contains(&status), "{answer}");
+        let listed = async || (said.read::<u32>("lists").unwrap_or(0) > asked).then_some(());
+        world
+            .until("the program is asked for its list", listed)
+            .await;
+    };
+    let complete = async || {
+        world
+            .is("SELECT EXISTS (SELECT 1 FROM search.backfill \
+                 WHERE kind = 'counters.counter' AND completed_at IS NOT NULL)")
+            .await
+    };
+    said.write("ids", &[own]);
+    full().await;
+    world
+        .until("the run is complete", async || {
+            complete().await.then_some(())
+        })
+        .await;
+    world.until_found("porcelain", "CNT-901", true).await;
+
+    said.write("ids", &[strange]);
+    full().await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert!(!complete().await, "{}", world.log());
+    assert!(world.finds("porcelain", "CNT-901").await);
 }
 
 #[tokio::test(flavor = "multi_thread")]

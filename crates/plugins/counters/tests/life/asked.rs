@@ -301,6 +301,9 @@ impl ApplyHandler for Make {
     ) -> Result<Settled, SettleError> {
         self.folder.add("settle");
         let away = |e: String| SettleError(e);
+        if let Ok(said) = std::fs::read(self.folder.0.join("says")) {
+            return Ok(Settled::Applied(serde_json::from_slice(&said).unwrap()));
+        }
         if self.folder.has("knows nothing") {
             return Err(away("not now".to_owned()));
         }
@@ -672,6 +675,53 @@ async fn a_proposal_makes_no_record_of_somebody_else() {
         assert!(!text.contains("A private thread"), "{text}");
         let named = &proposal["applied"];
         assert!(named.is_null(), "{payload}: {named}");
+    }
+}
+
+/// The rights come with the id and people read the key, so both must be of one record, also when
+/// both are the plugin's own.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proposal_names_one_record_and_not_two() {
+    let (world, notes, _shared) = installed().await;
+    let closed = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility, \
+           acl_principals) \
+         VALUES ($1, 'CNT', 902, 'counters', 'counter', 'A closed counter', 'restricted', \
+           ARRAY[$1])",
+    )
+    .bind(closed)
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    let made = world.approve(json!({"name": "Open"})).await;
+    assert_eq!(made["state"], "applied", "{made}\n{}", world.log());
+    let (open, key): (Uuid, String) =
+        sqlx::query_as("SELECT id, key FROM counters.counter WHERE name = 'Open'")
+            .fetch_one(world.test.admin())
+            .await
+            .unwrap();
+
+    let pairs = [
+        (open, "CNT-902".to_owned()),
+        (closed, key),
+        (open, "CNT-999".to_owned()),
+    ];
+    for (id, key) in &pairs {
+        let payload = json!({"name": "x", "takes": key, "id": id});
+        let proposal = world.approve(payload).await;
+        assert_eq!(proposal["state"], "approved", "{key}: {proposal}");
+        assert!(proposal["applied"].is_null(), "{key}: {proposal}");
+        // Asked again what became of it, the program says the same.
+        let says = json!({
+            "version": null, "created_ref": key, "created_id": id,
+            "at": "2027-01-01T09:00:00Z", "inverse": null,
+        });
+        std::fs::write(notes.0.join("says"), says.to_string()).unwrap();
+        let ended = world.becomes(&proposal, "failed").await;
+        assert_eq!(ended["error"]["code"], "outcome_unknown", "{ended}");
+        assert!(ended["applied"].is_null(), "{key}: {ended}");
+        assert!(!ended.to_string().contains("A closed counter"), "{ended}");
     }
 }
 

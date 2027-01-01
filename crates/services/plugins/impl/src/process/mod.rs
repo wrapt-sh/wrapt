@@ -64,6 +64,17 @@ pub trait SchemaDumps: Send + Sync {
     async fn restore(&self, schema: &str, owner: &str, from: &Path) -> Result<(), String>;
 }
 
+/// A record of a plugin, as the register of records knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnRecord {
+    /// Its id.
+    pub id: uuid::Uuid,
+    /// Its reference, such as `CNT-1`.
+    pub reference: Ref,
+    /// Its type, such as `counter`.
+    pub kind: String,
+}
+
 /// What a plugin owns and may use in the tables all modules share.
 #[async_trait]
 pub trait SharedData: Send + Sync {
@@ -94,15 +105,12 @@ pub trait SharedData: Send + Sync {
         owner: &str,
     ) -> Result<(), String>;
 
-    /// Those of `ids` that are records of `module`, in the same order.
+    /// What those of `ids` are that are records of `module`, in the same order.
     ///
     /// # Errors
     /// What went wrong, in plain words.
-    async fn own_records(
-        &self,
-        module: &str,
-        ids: &[uuid::Uuid],
-    ) -> Result<Vec<uuid::Uuid>, String>;
+    async fn own_records(&self, module: &str, ids: &[uuid::Uuid])
+    -> Result<Vec<OwnRecord>, String>;
 
     /// Whether a job of one of these kinds waits or runs.
     ///
@@ -241,16 +249,6 @@ impl Offer {
     #[must_use]
     pub fn addresses(&self) -> Vec<String> {
         addresses(&self.id, self.web.as_deref())
-    }
-
-    /// Whether `reference` has one of the plugin's key prefixes.
-    fn names(&self, reference: &Ref) -> bool {
-        let Ref::Key(key) = reference else {
-            return false;
-        };
-        let prefix = key.key.prefix();
-        let mut records = self.describe.records.iter();
-        records.any(|r| r.prefix == prefix.as_str())
     }
 }
 
