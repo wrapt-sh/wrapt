@@ -326,10 +326,20 @@ purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes of a Do
 ok "purging Ubuntu's old docker.io no longer deletes the data of the new Docker"
 FAKE_DOCKER_SILENT=1 FAKE_REMOVED=docker.io docker_run ubuntu-silent "$NEWEST" ''
 if purge_keeps_data; then fail 'the script is taken away although the new Docker does not answer'; fi
-docker_run ubuntu-there "docker.io $NEWEST" ''
-lacks "$OUT" nuke-graph-directory 'nothing is said about a package that is there'
+ok 'the script stays while the new Docker does not answer'
+
+# --- a package of Ubuntu's Docker is refused also when all of Docker's own are current ---
+settings_there() { ubuntu_left; mkdir -p "$ROOT/etc/docker"; echo '{"log-driver": "journald"}' > "$ROOT/etc/docker/daemon.json"; }
+PRE_HOOK=settings_there
+for package in docker-compose-v2 docker.io; do
+    FAKE_PACKAGES="$NEWEST $package" run_installer "beside-$package" "${BASE[@]}"
+    [ "$RC" -ne 0 ] || fail "$package beside Docker's own packages is not refused"
+    contains "$OUT" "sudo apt-get remove $package\"" 'the refusal names the package'
+    [ "$(cat "$ROOT/etc/docker/daemon.json")" = '{"log-driver": "journald"}' ] || fail "$package: daemon.json was changed before the refusal"
+    for log in apt-get systemctl docker; do [ ! -e "$LOGS/$log.log" ] || fail "$package: $log ran before the refusal"; done
+done
 if purge_keeps_data; then fail "the script of an installed docker.io is that package's own business"; fi
-ok "the script stays while Ubuntu's Docker is installed, or the new one does not answer"
+ok "refuses a package of Ubuntu's Docker beside the current ones of Docker, before it changes anything"
 PRE_HOOK=''
 
 # --- loopback http is allowed ---

@@ -67,7 +67,8 @@ test('the step says what it found, and only `report` lets it pass', (t) => {
   assert.deepEqual(step('stop', { matches: [ubuntu()] }), [false, row]);
   assert.deepEqual(step('report', { matches: [ubuntu()] }), [true, row]);
   assert.deepEqual(step('stop', { matches: [] }), [true, 'none']);
-  assert.deepEqual(step('stop'), [false, 'The report could not be read.']);
+  // Reporting is for findings: a scan that did not work is never fine.
+  for (const high of ['stop', 'report']) assert.deepEqual(step(high), [false, 'The report could not be read.'], high);
 });
 
 // A weakness that becomes known overnight is not the fault of a pull request about something else.

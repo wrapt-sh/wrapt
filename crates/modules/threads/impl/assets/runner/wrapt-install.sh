@@ -301,13 +301,14 @@ keep_docker_data() {
 
 install_docker() {
     local wanted changed=false v c b url distro
+    # Also when Docker's own packages are current: its Compose, which --home installs, meets Ubuntu's.
+    refuse_ubuntu_docker
     v="5:29.10.2-1~$DOCKER_V_SUFFIX"
     c="2.4.3-1~$DOCKER_V_SUFFIX"
     b="0.39.1-1~$DOCKER_V_SUFFIX"
     distro=ubuntu
     wanted=$(missing_or_older "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" "docker-buildx-plugin=$b")
     if [ -n "$wanted" ]; then
-        refuse_ubuntu_docker
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
         apt-get install -y ca-certificates curl gnupg

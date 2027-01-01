@@ -582,6 +582,12 @@ test('collect-sources.sh: asks apt-get source for the exact pkg=version and writ
   }
 });
 
+test('collect-sources.sh: finds every source of a plan that is written on one line', () => {
+  const { r, log } = collect({ planText: JSON.stringify({ apt: [{ spec: 'bash=5.2-1' }, { spec: 'glibc=1:2.40-2' }] }) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(log, /bash=5\.2-1\n.*glibc=1:2\.40-2\n/);
+});
+
 test('collect-sources.sh: accepts a plain list of source=version lines', () => {
   const { r, log } = collect({ planText: '# plan\nbash=5.2-1\n\n' });
   assert.equal(r.status, 0, r.stderr);
@@ -611,13 +617,17 @@ printf 'dsc %s\\n' "$last" > "$(echo "$last" | sed 's/=\\([0-9]*:\\)*/_/').dsc"
   chmodSync(fake, 0o755);
   const settings = join(dir, 'sources.list.d');
   write(join(settings, 'ubuntu.sources'), 'Types: deb deb-src\nURIs: https://snapshot.ubuntu.example/ubuntu/20261224T000000Z\nSuites: noble\n');
-  const run = (sha256, uris) => {
+  const run = (sha256, uris, relative) => {
     if (uris) write(join(settings, 'ubuntu.sources'), uris);
     rmSync(log, { force: true });
     const plan = write(join(dir, 'plan.json'), JSON.stringify({ apt: [{ spec: 'bash=5.2-1' }], older: [{ source: 'glibc', from: `glibc=1:2.39-1 20261101T000000Z ${sha256}` }] }, null, 2));
-    const out = join(dir, `out-${sha256.slice(0, 4)}-${uris ? 'other' : 'own'}`);
-    const r = spawnSync('sh', [join(here, 'collect-sources.sh'), '--plan', plan, '--out', out], {
+    const inventory = write(join(dir, 'inventory.tsv'), 'the inventory\n');
+    const name = `out-${sha256.slice(0, 4)}-${uris ? 'other' : 'own'}-${relative ? 'relative' : 'absolute'}`;
+    const out = join(dir, name);
+    const paths = relative ? ['--plan', 'plan.json', '--out', name, ...relative] : ['--plan', plan, '--out', out, '--inventory', inventory];
+    const r = spawnSync('sh', [join(here, 'collect-sources.sh'), ...paths], {
       encoding: 'utf8',
+      cwd: dir,
       env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, COLLECT_SKIP_APT_CONFIG: '1', COLLECT_APT_SOURCES: settings },
     });
     return { r, out, calls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
@@ -628,6 +638,15 @@ printf 'dsc %s\\n' "$last" > "$(echo "$last" | sed 's/=\\([0-9]*:\\)*/_/').dsc"
   const old = 'https://snapshot.ubuntu.example/ubuntu/20261101T000000Z';
   assert.deepEqual(ok.calls.map((l) => l.trim()), ['update', 'source --download-only bash=5.2-1', `${old} update`, `${old} source --download-only glibc=1:2.39-1`]);
   assert.match(readFileSync(join(ok.out, 'SOURCES.tsv'), 'utf8'), /^glibc_2\.39-1\.dsc\t/m);
+  // Paths may be relative: the script works in the output folder, and the older source must not get lost there.
+  for (const more of [[], ['--inventory', 'inventory.tsv']]) {
+    const relative = run(right, undefined, more);
+    assert.equal(relative.r.status, 0, relative.r.stderr);
+    assert.deepEqual(relative.calls, ok.calls);
+    assert.match(readFileSync(join(relative.out, 'SOURCES.tsv'), 'utf8'), /^glibc_2\.39-1\.dsc\t/m);
+    assert.equal(existsSync(join(relative.out, 'image-inventory.tsv')), more.length > 0);
+    rmSync(relative.out, { recursive: true });
+  }
   const other = run('d'.repeat(64));
   assert.notEqual(other.r.status, 0);
   assert.match(other.r.stderr, /glibc=1:2\.39-1.*checksum/);
@@ -636,6 +655,23 @@ printf 'dsc %s\\n' "$last" > "$(echo "$last" | sed 's/=\\([0-9]*:\\)*/_/').dsc"
   const undated = run(right, 'Types: deb deb-src\nURIs: http://archive.ubuntu.example/ubuntu\n');
   assert.notEqual(undated.r.status, 0);
   assert.match(undated.r.stderr, /no snapshot/);
+});
+
+test('collect-sources.sh: a plan that cannot be read stops before anything is downloaded', () => {
+  const dir = tmp();
+  const log = join(dir, 'apt.log');
+  chmodSync(write(join(dir, 'bin', 'apt-get'), `#!/bin/sh\necho "$*" >> '${log}'\n`), 0o755);
+  mkdirSync(join(dir, 'folder'));
+  for (const plan of ['missing.json', 'folder']) {
+    const r = spawnSync('sh', [join(here, 'collect-sources.sh'), '--plan', plan, '--out', 'out'], {
+      encoding: 'utf8',
+      cwd: dir,
+      env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, COLLECT_SKIP_APT_CONFIG: '1' },
+    });
+    assert.notEqual(r.status, 0, plan);
+    assert.match(r.stderr, new RegExp(`cannot read plan ${plan}`));
+    assert.equal(existsSync(log), false, plan);
+  }
 });
 
 test('collect-sources.sh: bad usage exits non-zero', () => {

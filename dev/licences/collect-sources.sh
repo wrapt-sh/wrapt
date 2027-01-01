@@ -33,19 +33,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$plan" ] && [ -n "$out" ] || { echo "usage: collect-sources.sh --inventory <tsv> --plan <file> --out <dir>" >&2; exit 2; }
-[ -r "$plan" ] || { echo "collect-sources: cannot read plan $plan" >&2; exit 2; }
+# All of the plan is read here, before the script goes to the output folder, and a failed read ends it.
+text=$(cat "$plan") || { echo "collect-sources: cannot read plan $plan" >&2; exit 2; }
 if [ -n "$inventory" ] && [ ! -r "$inventory" ]; then
   echo "collect-sources: cannot read inventory $inventory" >&2
   exit 2
 fi
 
-specs=$(
-  if [ "$(head -c 1 "$plan")" = "{" ]; then
-    grep -o '"spec": *"[^"]*"' "$plan" | sed 's/^"spec": *"\(.*\)"$/\1/'
-  else
-    grep -v '^[[:space:]]*\(#.*\)\{0,1\}$' "$plan" || true
-  fi
-)
+# Every string with this name; none is fine.
+strings_of() { printf '%s\n' "$text" | grep -o "\"$1\": *\"[^\"]*\"" | sed 's/^"[a-z]*": *"\(.*\)"$/\1/'; }
+older=
+case $text in
+  "{"*) specs=$(strings_of spec); older=$(strings_of from) ;;
+  *) specs=$(printf '%s\n' "$text" | sed '/^[[:space:]]*\(#.*\)\{0,1\}$/d') ;;
+esac
 
 enable_deb_src() {
   for f in /etc/apt/sources.list.d/*.sources; do
@@ -67,8 +68,8 @@ fi
 apt-get update
 
 mkdir -p "$out"
+[ -z "$inventory" ] || cp "$inventory" "$out/image-inventory.tsv"
 cd "$out"
-[ -z "$inventory" ] || cp "$inventory" image-inventory.tsv
 
 if command -v sha256sum > /dev/null 2>&1; then
   hash_of() { sha256sum "$1" | awk '{ print $1 }'; }
@@ -83,7 +84,6 @@ for spec in $specs; do
   fi
 done
 
-older=$(grep -o '"from": *"[^"]*"' "$plan" | sed 's/^"from": *"\(.*\)"$/\1/' || true)
 while read -r spec snapshot sha256; do
   [ -n "$spec" ] || continue
   # The image's own settings with the other date, and lists of their own, so that nothing else is found there.
