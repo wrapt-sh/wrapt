@@ -5,9 +5,9 @@ use crate::plugin::VERSION;
 use crate::world::{Version, Who, World};
 
 /// What ties the tables of Tasks to people and projects, and what guards them.
-const TIES: &str = "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid \
+pub(crate) const TIES: &str = "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid \
      JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'tasks'";
-const GUARDS: &str = "SELECT count(*) FROM pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid \
+pub(crate) const GUARDS: &str = "SELECT count(*) FROM pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid \
      JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'tasks'";
 
 #[tokio::test(flavor = "multi_thread")]

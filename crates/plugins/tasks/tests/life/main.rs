@@ -27,6 +27,7 @@ mod target;
 mod world;
 
 mod away;
+mod journey;
 mod update;
 mod work;
 
