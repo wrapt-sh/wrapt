@@ -160,6 +160,8 @@ The last job, `publish`, is the only one that can write to the registry (`images
 3. After the first time: the package `wrapt-thread` starts **private**. Make it public, as in step 6 of the checklist.
 4. The summary of the run has the two lines for `config/default.toml`: the section `[threads.pairing]` and its `thread_image = "…"`. They go into a pull request of their own, and the next release uses the image. The file has no such section yet; the next time, change the line in it. The command for a Linux machine, the servers at a cloud provider and Kubernetes read it there. Do not put the line under `[runners.lima]`, which has a key with the same name: the VM that Wrapt sets up on a Mac takes that image as it is and does not add Claude Code, OpenCode, Bun and `cargo-binstall`, so those agents would not start there.
 
+**When to publish it again:** before a release that changes `images/thread` or one of the two programs of this repository that the image contains, `wrapt-threadd` and `wrapt`. Without a new image, threads miss that change.
+
 When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times. When only `publish` fails, start that job again on the same day.
 
 ## Checking the pipeline without publishing
