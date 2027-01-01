@@ -258,6 +258,14 @@ describe('mail: outcome_unknown and outreach.send', () => {
     );
   });
 
+  it('never offers Revert after an undo with an unknown outcome', () => {
+    const at = '2026-10-24T09:00:00Z';
+    const applied = proposal({ state: 'applied', class: 'entity_patch', applied: { at } });
+    const unknown = { ...applied, error: { code: 'outcome_unknown', message: null } };
+    expect(canRevert(applied, admin, Date.parse(at))).toBe(true);
+    expect(canRevert(unknown, admin, Date.parse(at))).toBe(false);
+  });
+
   it('recognises the email proposal by kind and outbound diff', () => {
     const email = proposal({
       kind: 'outreach.send',

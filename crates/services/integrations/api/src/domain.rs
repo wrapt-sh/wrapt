@@ -431,7 +431,7 @@ impl PartialEq for RepoTokenOutcome {
 }
 
 /// Reads of GitHub for other modules (WK3: manual pull request links, ADR-0035).
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "github")]
 #[async_trait]
 pub trait GithubApi: Send + Sync {
     /// The provider's state of one pull request, or `None` when it does not exist or no

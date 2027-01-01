@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 use crate::media::TOOLCHAIN_UNAVAILABLE;
@@ -30,6 +31,16 @@ pub enum FilesError {
     Unavailable,
     /// An unexpected failure of the service itself (500); the cause is logged, never returned.
     Internal,
+}
+
+/// The call went to another program and has no answer. Its carrier logs why.
+impl From<Lost> for FilesError {
+    fn from(lost: Lost) -> Self {
+        match lost.code() {
+            ErrorCode::Forbidden => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl FilesError {
@@ -100,6 +111,18 @@ pub enum PolicyDenial {
         /// A human-readable message.
         message: String,
     },
+    /// Nobody can say now: the module's own program is starting or being updated (503).
+    Unavailable,
+}
+
+/// The module is another program, which gave no answer. One that has no policy refuses every file.
+impl From<Lost> for PolicyDenial {
+    fn from(lost: Lost) -> Self {
+        match lost {
+            Lost::NotReached(_) | Lost::NoAnswer(_) => Self::Unavailable,
+            Lost::Refused { .. } => Self::Forbidden,
+        }
+    }
 }
 
 impl fmt::Display for PolicyDenial {
@@ -108,6 +131,7 @@ impl fmt::Display for PolicyDenial {
             Self::NotFound => f.write_str("not found"),
             Self::Forbidden => f.write_str("forbidden"),
             Self::Invalid { pointer, message } => write!(f, "{pointer}: {message}"),
+            Self::Unavailable => f.write_str("unavailable"),
         }
     }
 }
@@ -120,6 +144,7 @@ impl HasErrorCode for PolicyDenial {
             Self::NotFound => ErrorCode::NotFound,
             Self::Forbidden => ErrorCode::Forbidden,
             Self::Invalid { .. } => ErrorCode::ValidationFailed,
+            Self::Unavailable => ErrorCode::ServiceUnavailable,
         }
     }
 }
@@ -129,6 +154,7 @@ impl From<PolicyDenial> for FilesError {
         match denial {
             PolicyDenial::NotFound => Self::NotFound,
             PolicyDenial::Forbidden => Self::Forbidden,
+            PolicyDenial::Unavailable => Self::Unavailable,
             PolicyDenial::Invalid { pointer, message } => {
                 Self::Invalid(vec![FieldError::new(pointer, "policy", message)])
             }

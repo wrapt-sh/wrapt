@@ -34,11 +34,16 @@ struct Inner {
     gate: Arc<IndexGate>,
 }
 
-/// A cheap-to-clone set of providers, validated at build time.
+/// The providers of the plugins that are installed at this moment.
+type Installed = Box<dyn Fn() -> Vec<Arc<dyn SearchProvider>> + Send + Sync>;
+
+/// A cheap-to-clone set of providers, validated at build time, and those of installed plugins,
+/// which come and go.
 #[derive(Clone, Default)]
 pub struct Providers {
     inner: Arc<Inner>,
     graph: Arc<OnceLock<Graph>>,
+    installed: Arc<OnceLock<Installed>>,
 }
 
 impl fmt::Debug for Providers {
@@ -97,7 +102,22 @@ impl Providers {
         Ok(Self {
             inner: Arc::new(inner),
             graph: Arc::default(),
+            installed: Arc::default(),
         })
+    }
+
+    /// Lets this set (in every clone) ask which plugins have records to find. Nobody else has
+    /// their prefixes: the install sees to it. Two of them may name their records alike, such as
+    /// "page", and then the module tells them apart. The first call wins.
+    pub fn attach_installed(
+        &self,
+        installed: impl Fn() -> Vec<Arc<dyn SearchProvider>> + Send + Sync + 'static,
+    ) {
+        let _ = self.installed.set(Box::new(installed));
+    }
+
+    fn installed(&self) -> Vec<Arc<dyn SearchProvider>> {
+        self.installed.get().map_or_else(Vec::new, |list| list())
     }
 
     /// Lets the indexers this set builds (in every clone) copy each entity's project from the
@@ -135,48 +155,65 @@ impl Providers {
     /// Whether no provider is registered.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.inner.providers.is_empty()
+        self.inner.providers.is_empty() && self.installed().is_empty()
     }
 
     /// The providers, in registration order.
-    pub fn iter(&self) -> impl Iterator<Item = &Arc<dyn SearchProvider>> {
-        self.inner.providers.iter()
+    pub fn iter(&self) -> impl Iterator<Item = Arc<dyn SearchProvider>> {
+        let inner = self.inner.providers.clone();
+        inner.into_iter().chain(self.installed())
     }
 
     /// The provider that owns reference prefix `prefix` (`WG`).
     #[must_use]
-    pub fn by_prefix(&self, prefix: &str) -> Option<&Arc<dyn SearchProvider>> {
-        self.inner
-            .by_prefix
-            .get(prefix)
-            .map(|i| &self.inner.providers[*i])
+    pub fn by_prefix(&self, prefix: &str) -> Option<Arc<dyn SearchProvider>> {
+        match self.inner.by_prefix.get(prefix) {
+            Some(i) => Some(self.inner.providers[*i].clone()),
+            None => {
+                let mut installed = self.installed().into_iter();
+                installed.find(|p| p.prefixes().contains(&prefix))
+            }
+        }
     }
 
-    /// The provider that owns entity type `kind`.
+    /// The provider of a kind, as [`kinds`](Self::kinds) names it.
     #[must_use]
-    pub fn by_kind(&self, kind: &str) -> Option<&Arc<dyn SearchProvider>> {
-        self.inner
-            .by_kind
-            .get(kind)
-            .map(|i| &self.inner.providers[*i])
+    pub fn by_kind(&self, name: &str) -> Option<Arc<dyn SearchProvider>> {
+        let Some((module, kind)) = name.split_once('.') else {
+            let index = self.inner.by_kind.get(name)?;
+            return Some(self.inner.providers[*index].clone());
+        };
+        let mut installed = self.installed().into_iter();
+        installed.find(|p| p.module() == module && p.kinds().contains(&kind))
     }
 
     /// The provider for the prefix of `reference` (none for external references).
     #[must_use]
-    pub fn for_ref(&self, reference: &Ref) -> Option<&Arc<dyn SearchProvider>> {
+    pub fn for_ref(&self, reference: &Ref) -> Option<Arc<dyn SearchProvider>> {
         match reference {
             Ref::Key(key) => self.by_prefix(key.key.prefix().as_str()),
             Ref::External(_) => None,
         }
     }
 
-    /// Every kind any provider indexes, sorted.
+    /// Every kind any provider indexes, sorted. That of an installed plugin comes with its module,
+    /// such as `counters.counter`: two plugins may use the same word.
     #[must_use]
-    pub fn kinds(&self) -> Vec<&'static str> {
-        self.inner.by_kind.keys().copied().collect()
+    pub fn kinds(&self) -> Vec<String> {
+        let installed = self.installed();
+        let more = installed.iter().flat_map(|p| {
+            let named = p.kinds().iter().map(|k| format!("{}.{k}", p.module()));
+            named.collect::<Vec<_>>()
+        });
+        let own = self.inner.by_kind.keys().map(|k| (*k).to_owned());
+        own.chain(more)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
-    /// Every event type any provider declared as a trigger, sorted.
+    /// Every event type any provider declared as a trigger, sorted. Plugins read their events
+    /// themselves.
     #[must_use]
     pub fn trigger_types(&self) -> Vec<&'static str> {
         self.inner.triggers.keys().copied().collect()
@@ -215,7 +252,7 @@ fn claim(
     }
 }
 
-/// Sorted, deduplicated union of event types.
+/// Sorted, deduplicated union.
 pub(crate) fn union(types: impl IntoIterator<Item = &'static str>) -> Vec<&'static str> {
     types
         .into_iter()

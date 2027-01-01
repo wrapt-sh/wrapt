@@ -9,7 +9,7 @@ use uuid::Uuid;
 use wrapt_authz::{module_readable, module_writable};
 use wrapt_core::error::HasErrorCode;
 use wrapt_core::refs::{Prefix, Ref};
-use wrapt_core::{Ctx, ErrorCode};
+use wrapt_core::{Clock, Ctx, ErrorCode, Timestamp};
 use wrapt_db::{DbError, Schema, Tx};
 use wrapt_events::{
     AclSnapshot, ActivityDescriber, ActivityDraft, Emitter, Event, EventDraft, EventId, EventSpec,
@@ -25,7 +25,8 @@ use crate::work::{ADD, AddArgs};
 
 const SCHEMA: Schema = Schema::new(MODULE);
 pub(crate) const PREFIX: Prefix = Prefix::new("CNT");
-const CHANGED: &str = "counters.counter.changed";
+pub(crate) const CREATED: &str = "counters.counter.created";
+pub(crate) const CHANGED: &str = "counters.counter.changed";
 
 /// The plugin's own setting, with its default. An administrator can change it.
 pub(crate) const LARGEST_STEP: SettingKey<u32> = SettingKey::new("counters.largest_step", || 1000);
@@ -40,7 +41,7 @@ pub(crate) fn records() -> ModuleGraph {
         prefixes: &[PrefixSpec {
             prefix: PREFIX,
             module: MODULE,
-            entity_type: "counter",
+            entity_type: crate::records::KIND,
             children: &[],
             autodetect: true,
             route: "/counters/{key}",
@@ -49,6 +50,13 @@ pub(crate) fn records() -> ModuleGraph {
         namespaces: &[],
         link_kinds: &[],
     }
+}
+
+/// The payload of `counters.counter.created`.
+#[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]
+struct CreatedV1 {
+    /// What it counts.
+    name: String,
 }
 
 /// The payload of `counters.counter.changed`.
@@ -66,7 +74,10 @@ pub(crate) fn events() -> ModuleEvents {
         schema: SCHEMA,
         module: MODULE,
         emitter: Emitter::Module,
-        events: vec![EventSpec::new(CHANGED).version::<ChangedV1>(1).activity()],
+        events: vec![
+            EventSpec::new(CREATED).version::<CreatedV1>(1).activity(),
+            EventSpec::new(CHANGED).version::<ChangedV1>(1).activity(),
+        ],
         describer: Some(Arc::new(History)),
     }
 }
@@ -76,6 +87,10 @@ struct History;
 
 impl ActivityDescriber for History {
     fn describe(&self, event: &Event) -> Vec<ActivityDraft> {
+        if event.event_type == CREATED {
+            let text = format!("Created [[{}]]", event.subject.reference);
+            return vec![ActivityDraft::new("created", text, event.payload.clone())];
+        }
         let Ok(changed) = ChangedV1::deserialize(&event.payload) else {
             return Vec::new();
         };
@@ -99,6 +114,17 @@ pub(crate) struct Counter {
     /// The project it belongs to.
     #[schemars(with = "Option<String>")]
     pub project_id: Option<Uuid>,
+}
+
+/// A counter for the lists that Wrapt keeps itself.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct Line {
+    pub id: Uuid,
+    pub key: String,
+    pub name: String,
+    pub value: i64,
+    pub changes: i64,
+    pub changed_at: Timestamp,
 }
 
 /// Why something could not be done.
@@ -178,6 +204,42 @@ impl Counters {
         Ok(Tx::begin(&self.0.db, SCHEMA, cx).await?)
     }
 
+    pub(crate) fn clock(&self) -> Arc<dyn Clock> {
+        self.0.clock.clone()
+    }
+
+    /// All counters or one, for the lists that Wrapt keeps. Wrapt itself shows a person only what
+    /// this person may see.
+    pub(crate) async fn lines(&self, cx: &Ctx, one: Option<Uuid>) -> Result<Vec<Line>> {
+        let mut tx = self.begin(cx).await?;
+        let lines = sqlx::query_as(
+            "SELECT c.id, c.key, c.name, c.value, count(d.id) AS changes, \
+                    coalesce(max(d.made_at), c.created_at) AS changed_at \
+             FROM counters.counter c LEFT JOIN counters.change d ON d.counter_id = c.id \
+             WHERE $1::uuid IS NULL OR c.id = $1 GROUP BY c.id",
+        )
+        .bind(one)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(lines)
+    }
+
+    /// The ids of the counters in their order, after `after`, at most `limit`.
+    pub(crate) async fn ids(&self, cx: &Ctx, after: Option<Uuid>, limit: u32) -> Result<Vec<Uuid>> {
+        let mut tx = self.begin(cx).await?;
+        let ids = sqlx::query_scalar(
+            "SELECT id FROM counters.counter WHERE $1::uuid IS NULL OR id > $1 \
+             ORDER BY id LIMIT $2",
+        )
+        .bind(after)
+        .bind(i64::from(limit))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(ids)
+    }
+
     /// The counters the caller may see.
     pub(crate) async fn list(&self, cx: &Ctx) -> Result<Vec<Counter>> {
         if !module_readable(cx.principal(), MODULE) {
@@ -255,6 +317,16 @@ impl Counters {
         .bind(cx.now())
         .execute(&mut **tx)
         .await?;
+        let subject = Subject {
+            reference: key.parse::<Ref>().map_err(|_| CountersError::NotFound)?,
+            id,
+            version: None,
+        };
+        let payload = CreatedV1 {
+            name: name.to_owned(),
+        };
+        let event = EventDraft::new(CREATED, subject, &payload, AclSnapshot::org())?;
+        self.0.events.emit(tx, event).await?;
         let counter = Counter {
             key,
             name: name.to_owned(),

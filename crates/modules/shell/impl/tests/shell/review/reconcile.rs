@@ -8,9 +8,12 @@ use support::{review::*, user};
 use wrapt_shell_api::{ApplyCall, ApplyError, ApplyHandler, Attempt, Proposal};
 
 async fn pending(fx: &ReviewFx) -> Proposal {
+    pending_as(fx, "recover").await
+}
+async fn pending_as(fx: &ReviewFx, key: &str) -> Proposal {
     let t = fx.target(json!({"name":"A"})).await;
     fx.service()
-        .submit(&fx.ctx(1), draft(Some(&t), "recover", "name", json!("B")))
+        .submit(&fx.ctx(1), draft(Some(&t), key, "name", json!("B")))
         .await
         .unwrap()
         .proposal
@@ -283,6 +286,29 @@ async fn review_fresh_lease_settle_error_and_missing_handler_leave_intent() {
         .unwrap();
     fx.reconcile().await;
     assert_eq!(fx.stored(p.id).await["op"], "apply");
+}
+#[tokio::test]
+async fn review_a_module_that_cannot_settle_is_asked_once_in_a_run() {
+    let fx = ReviewFx::new().await;
+    let api = fx.api();
+    let (a, b) = (pending(&fx).await, pending_as(&fx, "another").await);
+    fx.handler
+        .calls([CallMode::UnknownNoEffect, CallMode::UnknownNoEffect]);
+    for p in [&a, &b] {
+        api.decide_proposal("u1", &p.key.to_string(), "approve", json!({}), Some(1))
+            .await;
+    }
+    fx.elapse_lease();
+    // The next question would get an answer.
+    *fx.handler.controls.settle_error.lock().unwrap() = Some("away".into());
+    fx.reconcile().await;
+    for p in [&a, &b] {
+        assert_eq!(fx.stored(p.id).await["attempt"], 1);
+    }
+    fx.reconcile().await;
+    for p in [&a, &b] {
+        assert_applied(&fx, p).await;
+    }
 }
 #[tokio::test]
 async fn review_reconciler_preserves_token_scopes_instead_of_session_rights() {

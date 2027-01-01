@@ -419,7 +419,8 @@ async fn more_rows_than_one_batch_are_compared_in_full() {
 }
 
 fn jobs_registry(e: &Env) -> Jobs {
-    let (spec, handler) = consistency_job(e.g.graph.clone(), e.sources());
+    let sources = e.sources();
+    let (spec, handler) = consistency_job(e.g.graph.clone(), move || sources.clone());
     let (rspec, rhandler) = mentions_rederive_job();
     Jobs::builder(manual_clock())
         .queue(QueueSpec::new("maintenance", 1))

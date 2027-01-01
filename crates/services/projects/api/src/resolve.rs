@@ -32,7 +32,7 @@ pub const ALL: &str = "all";
 
 /// Looks a project up by slug or id, following old slugs, without authorizing: the resolver
 /// applies the caller's rules. Implemented by the registry.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "projects")]
 #[async_trait]
 pub trait ProjectDirectory: Send + Sync {
     /// The project named by `key` (a slug, an old slug or a UUID), `None` when there is none.

@@ -677,13 +677,58 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 ## 26. Writing a plugin that is a program of its own (tier `process`)
 
-`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, one setting, and its privacy work. Copy it.
+`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, two events it publishes, one it reads, one setting, records that the search finds and that take files, and its privacy work. Copy it.
 
-**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
+**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`, `on_enable_with`, `search_provider_with`, `attachment_policy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
 
 **Who is asking.** Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Only Wrapt can make a caller. The runtime hands a sealed copy back with every question to Wrapt (`Host::core`), so pass on the `Ctx` you were given and never build one for a person. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
 
 **Settings.** Register your own with `setting` and list its key in `permissions.settings`; administrators change it where they change Wrapt's. Wrapt checks a value against the JSON Schema of your type. To read a setting of Wrapt or of another plugin, register it with `uses_setting` and list it in `uses.settings`. Values and changes are delivered to the program, and `Host::settings` reads them. A key you did not register is an error, not an empty value.
+
+**Contracts.** Wrapt and other plugins can call your plugin through a trait of an `-api` crate with `#[wrapt_core::contract(remote = "…")]`. Register it with `contract_with` and name the methods that may be called: those that only read, and those that write. List the contract with its major version in `provides.contracts`. Its name is your plugin's name (`counters`) or begins with it (`counters_import`), so nobody can answer in the place of another plugin.
+
+**Events of others.** Name each event of Wrapt or of another plugin that you read with `reads_event` and the version of its content you understand, and list it in `permissions.events_consume`. It arrives as it was written. In another version `Event::known` is false; answer with `HandlerError::unsupported`, and the event waits with the failed ones until an administrator replays it, for example after an update of your plugin.
+
+**Search.** `search_provider_with` takes the same `SearchProvider` as in the server, and the index stays in Wrapt. The runtime reads the events in `triggers` and puts the changed records into the queue of the index; Wrapt then asks your program for their documents. Publish an event when a record is made, or nobody finds it before its first change. Wrapt takes documents only for records of your plugin, and only with the key and kind of the record it asked about. `list_ids` goes forward by id. A list that goes back or names a record of somebody else ends the run with an error, and nothing is deleted from the index. While your plugin is off, its records are not found and wait in the queue. An erasure deletes their documents at once.
+
+**Files.** Without `attachment_policy_with` your records take no files. With it, Wrapt checks first that the person may read or change the record, and your policy can only say no. Wrapt waits two seconds for the answer and a purge waits meanwhile, so read only your own tables and take no locks.
+
+**The nightly check.** `registry_source_with` lists your records as your own tables have them. Wrapt compares them every night with what it was told and reports the differences in its log. Each page goes on after the last record of the one before. A list that does not, or that takes longer than five minutes, is left out of that night's check.
+
+**Proposals and the Inbox.** `apply_handlers_with` registers your kinds of proposal (`permissions.review_handlers`), `inbox_type` and `conditions_with` your types of Inbox item. Wrapt keeps both; it asks your program to check, apply and undo a proposal, and whether a snoozed item still matters. When an answer gets lost, Wrapt asks with `settle` what became of the change, so write the attempt down in the transaction of your change. A proposal may only create records of your plugin, and only in projects the person can use. Return the id and the key of the same record, from `apply` and from `settle`; otherwise the proposal ends as failed, because nobody can say what was made. Register a tool that files a proposal by itself with `reviewed_tool_with`: an agent whose changes need a review can use no other tool of yours that writes.
+
+**Asking Wrapt.** `Host` has a client for what a module takes from the rest of Wrapt. Each one implements the trait that modules inside the server use, so your code is the same in both places:
+
+| Client | Trait | Permission in the manifest |
+|---|---|---|
+| `people`, `time_zones` | `People`, `TimeZones` | `people:read` |
+| `projects` | `ProjectDirectory` | `projects:read` |
+| `files` (the files of a record) | `FilesService::list_for_owner` | `files:read`, and the scope of the record's module |
+| `github` | `GithubApi` | `github:read` |
+| `saved_views` of your own lists | `SavedViewReader` | `views:read` |
+| `records` (titles) | `Records` | `links:read` |
+| `proposals` of your own kinds | `ProposalService` | `review:write`, or `review:read` to read only |
+| `inbox`, for your own types | `InboxService` | `inbox:write` |
+| `write_setting` | | the key in `permissions.settings` |
+| `contracts`, for `Remote<Trait>::new` of another plugin | | the contract in `uses.contracts` |
+
+Every other method of these traits is refused. What you get depends on whom you ask for, and Wrapt decides it, not your program:
+
+- **For somebody who asks you right now**: pass on the `Ctx` of their request. They see what they see everywhere in Wrapt, within the scopes and data classes of your manifest. Titles are the exception: whoever asks also sees the titles of records for which you have no scope, as in every list of links. Ten minutes after the request they count as the next kind.
+- **For somebody you name**, such as the person a job belongs to, or for whom a job of Wrapt calls you: the same, without that exception, and only in projects where your plugin is on. Their proposals always wait for a review and carry the name of your plugin.
+- **For yourself**, in a consumer, a schedule or a task of your own: what your manifest allows, in every project where the plugin is on. You are never `system`. Name a reviewer for a proposal, since no person stands behind it.
+
+A method that takes no `Ctx` asks for the caller of the request or job it runs in. `tokio::spawn` loses that caller, and the question then counts as your own. Ask few things at once: Wrapt answers six questions of a plugin at a time. One that waits longer than five seconds for its turn, or a contract of a plugin that is off, fails with `Lost::NotReached`: nothing was done. After `Lost::NoAnswer` it may have been done.
+
+**Nothing twice.** An answer can get lost after Wrapt did the work. So the runtime sends a key with every call and asks once more with the same key when the connection breaks. Inside a job, for an event and in a request with an `Idempotency-Key`, the key comes from that work and from what the call says. The next attempt of a job therefore does not raise the same Inbox item again, and a call to another plugin gets its first answer. The same call made twice in one attempt is two calls. A job that puts itself off runs again with the same keys: when it should repeat a call then, name each round with `wrapt_plugin_runtime::with_key`. Use the same for work that can begin again without being a job. In tasks you spawn, every call is new. A repeat after the rights of the person changed is refused with `idempotency_key_reused`. A setting you write again gets that value again, also when somebody changed it in between.
+
+**The way of a call.** When one plugin asks another for somebody, Wrapt passes on that person and every plugin on the way (`cx.principal().came_through`). The person may do there only what they and every one of these plugins may do. Each plugin is asked about at every call, so one that is switched off ends what came through it. At most four plugins can stand on one way.
+
+**Long lists of links.** `Graph::links` leaves out what the reader does not see and fills the page with what follows. After about a thousand hidden links a page ends early and still has a `next`; go on with it. Such a cursor counts for the same reader and record until your program restarts. Then `links` answers `GraphError::Invalid`, and the list begins again.
+
+For an Inbox item that follows from an event, register `inbox_describer` instead of calling `inbox`: the runtime reads the event with a cursor of your own and Wrapt adds the item once.
+
+**When rights change.** Wrapt tells your program when somebody signs out or may do more or less. The runtime then asks for the present rights before the next question to Wrapt, and stops a running job of that person at its next `await`; the job begins again with the rights that are left, or ends when there are none.
 
 **The package** is a folder:
 

@@ -1,8 +1,7 @@
-import { MAIL_COPY } from '../mail/copy';
 import type { Proposal } from './api';
-import { OUTCOME_UNKNOWN } from './model';
 import { ActorLabel, ProposalTime } from './Attribution';
 import { rejectReasonLabels, stateLabels } from './labels';
+import { UnknownOutcome } from './UnknownOutcome';
 
 export function ProposalRecords({ proposal: p }: { proposal: Proposal }) {
   return (
@@ -42,9 +41,7 @@ export function ProposalRecords({ proposal: p }: { proposal: Proposal }) {
           ) : (
             <p className="whitespace-pre-wrap break-words">{p.error.message}</p>
           )}
-          {!__WRAPT_CORE__ && p.error.code === OUTCOME_UNKNOWN && (
-            <p className="font-medium text-fg">{MAIL_COPY.unknownOutcome}</p>
-          )}
+          <UnknownOutcome proposal={p} />
         </section>
       )}
       {!!p.transitions?.length && (

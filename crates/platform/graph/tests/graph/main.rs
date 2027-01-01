@@ -24,6 +24,7 @@ mod openers;
 mod outbox;
 mod owner_group;
 mod plugin_login;
+mod plugin_reads;
 mod predicate;
 mod privacy;
 mod project_events;

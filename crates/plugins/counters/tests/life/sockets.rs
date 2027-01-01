@@ -33,7 +33,7 @@ async fn sockets_of(pid: u32) -> PathBuf {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn nobody_else_can_speak_to_the_sockets() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
     let folder = sockets_of(world.pid().unwrap()).await;

@@ -678,7 +678,7 @@ async fn perform(deps: &ShellDeps, cx: &Ctx, draft: ProposalDraft) -> Result<Out
     super::inbox::raise_request(deps, &mut tx, cx, &row, Some(reviewer_principals)).await?;
     tx.commit().await.map_err(internal)?;
     if outcome == guards::Outcome::ApplyDirect {
-        row = attempt::run(deps, cx, &row).await?;
+        row = Box::pin(attempt::run(deps, cx, &row)).await?;
     }
     Ok(Outcome::Submitted {
         row: Box::new(row),

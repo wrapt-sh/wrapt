@@ -22,9 +22,9 @@ use wrapt_core::refs::{KeyRef, Prefix, Ref, keyseq};
 use wrapt_core::time::{Clock, ManualClock};
 use wrapt_core::{Ctx, Timestamp};
 use wrapt_db::{Schema, Tx};
-use wrapt_files::owner::Policies;
 use wrapt_files_api::{
-    AttachmentAction, AttachmentPolicy, Owner, PolicyDenial, Purpose, UploadFacts,
+    AttachmentAction, AttachmentPolicies, AttachmentPolicy, Owner, PolicyDenial, Purpose,
+    UploadFacts,
 };
 use wrapt_graph::{Acl, EntityMetaPatch, Graph, GraphRegistry, ModuleGraph, NewEntity, PrefixSpec};
 use wrapt_identity::{Identity, IdentityConfig, IdentityDeps, RuntimeEnv, SeedUser, TracingSink};
@@ -512,8 +512,8 @@ impl AttachmentPolicy for NotesPolicy {
 }
 
 /// The policies of the tests: `notes` with `policy`, `tasks` with the base rules.
-pub fn policies(notes: Arc<NotesPolicy>, tasks_base: bool) -> Arc<Policies> {
-    let mut map: Policies = HashMap::new();
+pub fn policies(notes: Arc<NotesPolicy>, tasks_base: bool) -> Arc<dyn AttachmentPolicies> {
+    let mut map: HashMap<String, Arc<dyn AttachmentPolicy>> = HashMap::new();
     map.insert("notes".to_owned(), notes);
     if tasks_base {
         map.insert(

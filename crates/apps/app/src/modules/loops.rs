@@ -231,9 +231,12 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
             wrapt_tasks::service(super::tasks::deps(p)),
         ),
         #[cfg(not(feature = "bundled-plugins"))]
-        tasks: wrapt_plugins_api::Optional::new(
+        tasks: wrapt_plugins_api::Optional::bound(
             wrapt_tasks_api::MODULE,
             Arc::new(p.plugin_gate.clone()),
+            Arc::new(wrapt_tasks_api::RemoteTasksService::new(Arc::new(
+                p.plugins.carrier(wrapt_tasks_api::CONTRACT_VERSION),
+            ))),
         ),
         // Runs create pages as their agent; the review gate is the edit path's, not create's.
         #[cfg(feature = "bundled-plugins")]
@@ -249,7 +252,7 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
         ),
         // Mail is an optional plugin: its namespace is `outreach` (`module_enabled("mail")` always
         // passes).
-        mail_probe: Arc::new(p.plugin_gate.clone()),
+        modules: Arc::new(p.plugin_gate.clone()),
         plugin_tools: Arc::new(GatePluginTools {
             gate: p.plugin_gate.clone(),
             clock: p.clock.clone(),
@@ -388,6 +391,9 @@ fn build(app: &mut AppBuilder, threads: &LateThreads) -> LoopsLate {
         let b = late.clone();
         move |p| wrapt_loops::routes(deps(p, &b))
     });
+    for event_type in wrapt_loops::SUGGESTION_EVENTS {
+        app.reads_event(event_type, 1);
+    }
     app.consumer(wrapt_loops::feedback_consumer());
     // Event triggers (CM5 A): one consumer over every event; the handler matches the published
     // event triggers of the active loops.

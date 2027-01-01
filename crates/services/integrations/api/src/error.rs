@@ -4,6 +4,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode};
 
 /// What an [`IntegrationsService`](crate::IntegrationsService) call can fail with.
@@ -44,6 +45,16 @@ pub enum IntegrationsError {
     Unavailable,
     /// An unexpected failure; the cause is logged, never returned (500 `internal`).
     Internal,
+}
+
+/// The call went to another program and has no answer. Its carrier logs why.
+impl From<Lost> for IntegrationsError {
+    fn from(lost: Lost) -> Self {
+        match lost.code() {
+            ErrorCode::Forbidden => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl IntegrationsError {

@@ -1,6 +1,7 @@
 //! Stable service errors and their ADR-0004 codes.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, FieldError, HasErrorCode, Version};
 
 /// Failures of the Tasks service. Messages name rules and keys, never task content.
@@ -71,6 +72,19 @@ pub enum TasksError {
         /// Seconds until the oldest counted create leaves the window.
         retry_after_secs: u64,
     },
+}
+
+/// The call went to another program and has no answer.
+impl From<Lost> for TasksError {
+    fn from(lost: Lost) -> Self {
+        match lost {
+            Lost::Refused {
+                code: ErrorCode::Forbidden,
+                ..
+            } => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl HasErrorCode for TasksError {

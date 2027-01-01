@@ -41,6 +41,8 @@ use crate::SCHEMA;
 pub const FEEDBACK: &str = "loops.feedback";
 const SUGGESTION_ACCEPTED: &str = "tasks.task.suggestion_accepted";
 const SUGGESTION_DISMISSED: &str = "tasks.task.suggestion_dismissed";
+/// What the plugin Tasks says about a suggestion that a run made, in version 1.
+pub const SUGGESTION_EVENTS: [&str; 2] = [SUGGESTION_ACCEPTED, SUGGESTION_DISMISSED];
 
 /// The consumer, registered by the composition root.
 #[must_use]

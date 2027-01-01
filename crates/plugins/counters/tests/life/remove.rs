@@ -31,7 +31,7 @@ async fn privacy(world: &World, mut request: Value) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     let tom = FIXTURE_PEOPLE[1].id.as_uuid();
     // Tom makes a counter and changes it.
     let (status, counter) = world
@@ -143,7 +143,7 @@ async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn when_the_kept_program_does_not_start_a_working_version_answers() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     world.create("Cups of tea").await;
     world
         .post(&format!("/plugins/{ID}:remove"), json!({}))
@@ -298,6 +298,10 @@ async fn purge_leaves_what_the_contract_says(world: &mut World, key: &str) {
             "what the history says",
             "SELECT count(*) FROM events.activity \
              WHERE kind = 'added' AND (data <> '{}'::jsonb OR summary <> '')",
+        ),
+        (
+            "what the search finds",
+            "SELECT count(*) FROM search.document WHERE module = 'counters'",
         ),
         (
             "links",

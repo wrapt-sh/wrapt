@@ -27,6 +27,11 @@ pub const FIRST: &str = "first";
 /// The first call with this key still runs, or its program ended before it was done.
 pub const RUNNING: &str = "running";
 
+/// The code of a refusal while the program is being updated: nothing was done.
+pub const PAUSED: &str = "plugin_paused";
+/// The code of a refusal while the plugin is off: nothing was done.
+pub const OFF: &str = "plugin_unavailable";
+
 /// Everything a plugin registers, as it answers `describe`. Wrapt keeps the last answer, so it
 /// knows this while the program is not running.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -64,6 +69,14 @@ pub struct Describe {
     pub uses_settings: Vec<String>,
     /// The collections browsers can watch.
     pub live: Vec<Live>,
+    /// The kinds of proposal it applies.
+    pub review_kinds: Vec<ReviewKind>,
+    /// The types of Inbox item it raises.
+    pub inbox_types: Vec<InboxType>,
+    /// The contracts it answers.
+    pub contracts: Vec<Contract>,
+    /// The key prefixes whose records the search finds.
+    pub search: Vec<String>,
     /// Its part of the OpenAPI document: `paths` and `components`.
     pub openapi: Value,
 }
@@ -99,8 +112,49 @@ pub struct SettingValue {
 pub struct Resume {
     /// The mode from now on.
     pub mode: crate::Mode,
+    /// What it knows from now on.
+    #[serde(flatten)]
+    pub facts: Facts,
+}
+
+/// What a plugin knows of the rest of Wrapt without asking: with `resume`, and with `settings`
+/// whenever a part of it changes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Facts {
     /// Every setting the plugin may read, its own and those of others.
     pub settings: Vec<SettingValue>,
+    /// Every key prefix of this Wrapt and its plugins. Whether a record exists and what it is
+    /// called is not among them.
+    pub prefixes: Vec<KnownPrefix>,
+}
+
+/// A key prefix, such as `T` in `T-12`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct KnownPrefix {
+    /// The prefix.
+    pub prefix: String,
+    /// The module whose records have it.
+    pub module: String,
+    /// Whether a bare key in a text becomes a reference.
+    pub autodetect: bool,
+}
+
+/// The input of `people/rights`. The answer has the [`Rights`](crate::Rights) of everybody who is
+/// active, by id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskRights {
+    /// Who.
+    pub ids: Vec<uuid::Uuid>,
+}
+
+/// The input of `settings/write`: a setting of the plugin itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WriteSetting {
+    /// The key.
+    pub key: String,
+    /// What changes, as a JSON Merge Patch.
+    pub patch: Value,
 }
 
 /// A collection that browsers can watch: they hear when one of its records changes.
@@ -112,6 +166,55 @@ pub struct Live {
     pub prefix: String,
     /// For a collection of parts: their kind.
     pub child: Option<String>,
+}
+
+/// A kind of proposal. Wrapt keeps the proposals and asks who decides; the plugin makes the change,
+/// through the paths `review/<step>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReviewKind {
+    /// `<namespace>.<name>`.
+    pub kind: String,
+    /// `entity_patch`, `entity_create`, `long_text` or `outbound_action`.
+    pub class: String,
+    /// After which time an undecided proposal ends; `None`: Wrapt's usual time.
+    pub expires_after_seconds: Option<u64>,
+    /// Whether the person an outbound action is sent for may edit it.
+    pub editable: bool,
+}
+
+/// A type of Inbox item. The plugin raises items of its types and of no other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboxType {
+    /// `<namespace>.<type>`.
+    pub id: String,
+    /// `assignment`, `mention`, `review_request`, `action_item`, `decision_due` or `alert`.
+    pub class: String,
+    /// `info`, `warn` or `bad`.
+    pub severity: String,
+    /// `event`: it ends when somebody has seen to it. `condition`: also when it does not hold any
+    /// more, which Wrapt asks with `inbox/check`.
+    pub lifecycle: String,
+    /// Open items with the same text are shown as one; it may name values of the item.
+    pub group_key: Option<String>,
+    /// Where it arrives unless a person wants it otherwise, such as `in_app`.
+    pub channels: Vec<String>,
+    /// The most of them one person gets in an hour.
+    pub rate_limit_per_hour: u32,
+    /// Whether a person may mark it as done.
+    pub done_allowed: bool,
+}
+
+/// A contract that Wrapt and, through it, other plugins may call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contract {
+    /// Its name.
+    pub name: String,
+    /// Its major version.
+    pub version: u32,
+    /// The methods that change nothing.
+    pub reads: Vec<String>,
+    /// The methods that write. A call of one carries an idempotency key.
+    pub writes: Vec<String>,
 }
 
 /// A public route.
@@ -134,6 +237,10 @@ pub struct Tool {
     pub description: String,
     /// The JSON Schema of the input.
     pub input_schema: Map<String, Value>,
+    /// Whether a tool that writes files a proposal by itself when the agent's changes need a
+    /// review. Wrapt refuses such an agent every other tool that writes.
+    #[serde(default)]
+    pub asks_review: bool,
 }
 
 /// A job kind.
@@ -212,9 +319,21 @@ pub struct Record {
     /// The type of the record.
     pub entity_type: String,
     /// The kinds of parts it may have.
-    pub children: Vec<String>,
+    pub children: Vec<Part>,
     /// Whether a bare key in a text becomes a reference.
     pub autodetect: bool,
+    /// Its page in the app, one of the plugin's own, with `{key}` in it: `/counters/{key}`.
+    #[serde(default)]
+    pub route: String,
+}
+
+/// A kind of part of a record, such as the `run` in `L-3/run-12`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    /// The kind.
+    pub kind: String,
+    /// Its page in the app, with `{key}` and `{number}` in it.
+    pub route: String,
 }
 
 /// A kind of link.
@@ -345,6 +464,53 @@ pub enum ResolveActor {
     /// Work that takes longer than its caller is valid: the sealed text it came with. The fresh
     /// one has the same limits, and there is none when the session, token or grant ended.
     Again(String),
+}
+
+/// The input of `graph/registry`, which answers with the records the plugin has in its own tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordsAfter {
+    /// What the page before said in [`RecordPage::next`]; `None` begins anew.
+    pub after: Option<uuid::Uuid>,
+}
+
+/// A page of the plugin's records.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordPage {
+    /// The records, in any order.
+    pub rows: Vec<RecordRow>,
+    /// There are more. The next page is asked for soon: the list stays open for a minute.
+    pub next: Option<uuid::Uuid>,
+}
+
+/// A record as the plugin knows it. Wrapt compares it with what it was told.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordRow {
+    /// Its id.
+    pub id: uuid::Uuid,
+    /// Its reference, such as `T-12`.
+    pub key: String,
+    /// Its title.
+    pub title: String,
+    /// The state its chip shows.
+    pub chip_state: Option<String>,
+    /// `org` or `restricted`.
+    pub visibility: String,
+    /// Who may see a restricted one.
+    pub principals: Vec<uuid::Uuid>,
+    /// The class of data a reader must hold.
+    pub data_class: Option<String>,
+    /// `active`, `archived`, `deleted`, `merged`, `erased` or `purged`.
+    pub state: String,
+    /// When it last changed.
+    pub updated_at: wrapt_core::time::Timestamp,
+}
+
+/// The input of `recheck`: somebody signed out, or may do more or less than a moment ago. What the
+/// plugin does in their name asks for their present rights before it goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recheck {
+    /// Who; `None`: it may be anybody.
+    pub user: Option<uuid::Uuid>,
 }
 
 /// The answer of `actor/resolve`.

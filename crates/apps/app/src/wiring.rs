@@ -94,8 +94,32 @@ impl std::fmt::Debug for FilesHandle {
     }
 }
 
-/// The owner modules' attachment policies by module id.
-pub type AttachmentPolicies = HashMap<String, Arc<dyn AttachmentPolicy>>;
+/// The owner modules' attachment policies: of the modules in this build, and of installed plugins.
+pub struct AttachmentPolicies {
+    built_in: HashMap<String, Arc<dyn AttachmentPolicy>>,
+    installed: std::sync::OnceLock<wrapt_plugins::WeakPrograms>,
+}
+
+impl AttachmentPolicies {
+    /// The modules of this build that have one.
+    pub fn built_in(&self) -> impl Iterator<Item = &str> {
+        self.built_in.keys().map(String::as_str)
+    }
+
+    /// Lets the policies of installed plugins be found. The first call wins.
+    pub(crate) fn attach_installed(&self, programs: wrapt_plugins::WeakPrograms) {
+        let _ = self.installed.set(programs);
+    }
+}
+
+impl wrapt_files_api::AttachmentPolicies for AttachmentPolicies {
+    fn policy_of(&self, module: &str) -> Option<Arc<dyn AttachmentPolicy>> {
+        self.built_in.policy_of(module).or_else(|| {
+            let programs = self.installed.get()?.upgrade()?;
+            programs.attachment_policy(module)
+        })
+    }
+}
 
 /// The `[threads]` and `[runners]` configuration the Threads module reads. It derefs to
 /// [`wrapt_config::ThreadsConfig`], so `[threads]` reads are unchanged.
@@ -740,6 +764,7 @@ async fn compose(
         provider_factories,
         membership_factories,
         events: module_events,
+        others,
         mut consumers,
         queues,
         kinds,
@@ -764,6 +789,7 @@ async fn compose(
         platform_hooks,
         mut problems,
         review_kinds,
+        shell,
         projects: projects_registration,
         ..
     } = builder;
@@ -845,6 +871,9 @@ async fn compose(
         }));
     for module in module_events {
         events = events.module(module);
+    }
+    for (event_type, version) in others {
+        events = events.event_of_others(event_type, version);
     }
     let consumer_filters: Vec<(&'static str, wrapt_events::EventFilter)> = consumers
         .iter()
@@ -1217,7 +1246,10 @@ async fn compose(
         files,
         clickhouse,
         ai,
-        attachment_policies: Arc::new(attachment_policies),
+        attachment_policies: Arc::new(AttachmentPolicies {
+            built_in: attachment_policies,
+            installed: std::sync::OnceLock::new(),
+        }),
         user_recheck: wrapt_realtime::handshake::RecheckBus::new(),
         egress,
         loops,
@@ -1393,6 +1425,7 @@ async fn compose(
         &migrator_url,
         own_privacy,
         own_modules.collect(),
+        shell,
     );
 
     let plan = MigrationPlan::declared(migrations)?;

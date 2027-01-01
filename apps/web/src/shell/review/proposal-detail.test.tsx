@@ -48,6 +48,26 @@ describe('Proposal detail @SHL-FR-61', () => {
     },
   );
 
+  it('names the plugin that proposed it beside the person', async () => {
+    const maya = MOCK_USERS[0]?.user;
+    if (!maya) throw new Error('Missing person fixture');
+    proposal().proposer = { type: 'integration', user_id: maya.id, integration: 'plugin:tasks' };
+    const first = await renderDetail();
+    expect((await detail().findByText('Maya Lind')).parentElement).toHaveTextContent(
+      /^Tasks plugin for Maya Lind$/,
+    );
+    first.unmount();
+
+    // For nobody, by a plugin that this page knows nothing about.
+    proposal().proposer = {
+      type: 'integration',
+      user_id: '00000000-0000-7000-8000-000000000001',
+      integration: 'plugin:coffee-rota',
+    };
+    await renderDetail();
+    expect(await detail().findByText('Coffee rota plugin')).toBeVisible();
+  });
+
   it('shows the field table, attribution, rationale, safe sources, confidence and guards before decisions', async () => {
     const { container } = await renderDetail();
     const table = await screen.findByRole('table', { name: 'Proposed field changes' });

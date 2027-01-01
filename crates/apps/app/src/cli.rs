@@ -989,6 +989,10 @@ pub async fn serve_with(
     ));
     // The programs of process plugins run beside the process that serves: it forwards to them.
     if let Some(programs) = app.platform.plugins.process_plugins().cloned() {
+        tasks.push(crate::services::plugin_programs::recheck_task(
+            programs.clone(),
+            &app.platform.user_recheck,
+        ));
         tasks.push(Task::new(
             "plugin-programs",
             move |token: CancellationToken| async move {

@@ -1958,7 +1958,7 @@ async fn an_index_paused_after_its_provider_read_leaves_no_document_after_a_purg
     };
     let providers = t.app.platform.search_providers.clone();
     let indexer = providers.indexer(t.test.db()).with_hooks(hooks);
-    let provider = providers.by_prefix("AB").unwrap().clone();
+    let provider = providers.by_prefix("AB").unwrap();
     let cx = Ctx::system("ab.tests.index", t.app.platform.clock.clone());
     let index = tokio::spawn(async move {
         indexer

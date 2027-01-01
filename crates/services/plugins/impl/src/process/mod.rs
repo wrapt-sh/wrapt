@@ -7,15 +7,20 @@
 //! * [`keeper`]: which program must run now, and starting it again when it stops;
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
 //! * [`check`]: whether a program offers what its approved manifest says;
-//! * [`calls`]: what the rest of the server asks of a running plugin.
+//! * [`calls`]: what the rest of the server asks of a running plugin;
+//! * [`contracts`]: the contracts that plugins answer;
+//! * [`shell`]: the same for the review queue and the Inbox.
 
 mod area;
 mod calls;
 mod change;
 mod check;
+mod contracts;
+mod data;
 mod keeper;
 mod program;
 pub(crate) mod repo;
+mod shell;
 mod store;
 
 use std::collections::BTreeMap;
@@ -26,17 +31,20 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sqlx::PgConnection;
 use wrapt_config::Secret;
+use wrapt_core::refs::Ref;
 use wrapt_core::{Clock, Ctx};
 use wrapt_db::{Db, Tx};
-use wrapt_plugin_link::wire::{Describe, SettingValue};
+use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_link::{Link, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::web::{self, WebFile};
 
-pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes};
+pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes, lasting};
 pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
+pub use contracts::PluginCarrier;
 use keeper::Slot;
+pub use shell::ShellParts;
 
 use crate::PluginsPolicy;
 
@@ -54,6 +62,17 @@ pub trait SchemaDumps: Send + Sync {
     /// # Errors
     /// What went wrong, in plain words.
     async fn restore(&self, schema: &str, owner: &str, from: &Path) -> Result<(), String>;
+}
+
+/// A record of a plugin, as the register of records knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnRecord {
+    /// Its id.
+    pub id: uuid::Uuid,
+    /// Its reference, such as `CNT-1`.
+    pub reference: Ref,
+    /// Its type, such as `counter`.
+    pub kind: String,
 }
 
 /// What a plugin owns and may use in the tables all modules share.
@@ -86,6 +105,13 @@ pub trait SharedData: Send + Sync {
         owner: &str,
     ) -> Result<(), String>;
 
+    /// What those of `ids` are that are records of `module`, in the same order.
+    ///
+    /// # Errors
+    /// What went wrong, in plain words.
+    async fn own_records(&self, module: &str, ids: &[uuid::Uuid])
+    -> Result<Vec<OwnRecord>, String>;
+
     /// Whether a job of one of these kinds waits or runs.
     ///
     /// # Errors
@@ -98,6 +124,9 @@ pub trait SharedData: Send + Sync {
     /// What went wrong, in plain words: also a key that Wrapt does not have, because a plugin
     /// must never take a missing setting for one that is off.
     async fn settings(&self, keys: &[String], fresh: bool) -> Result<Vec<SettingValue>, String>;
+
+    /// The key prefixes of the server's own modules.
+    fn prefixes(&self) -> Vec<KnownPrefix>;
 
     /// Whether a privacy request is under way: a handler of it waits or runs.
     ///
@@ -121,8 +150,9 @@ pub trait SharedData: Send + Sync {
 
 /// What a plugin may ask of the server.
 pub trait CoreSide: Send + Sync {
-    /// The routes below `/_core/v0` for this plugin. `sealer` makes the callers it gets back.
-    fn router(&self, plugin: &str, sealer: &Sealer) -> axum::Router;
+    /// The routes below `/_core/v0` for the plugin of this approved manifest. `sealer` makes the
+    /// callers it gets back.
+    fn router(&self, manifest: &Manifest, sealer: &Sealer) -> axum::Router;
 }
 
 /// A plugin that is a program of its own and has data in this instance.
@@ -158,7 +188,8 @@ pub async fn kept_programs(db: &Db, cx: &Ctx) -> Result<Vec<KeptProgram>, wrapt_
 }
 
 /// Told when what the installed programs offer has changed: after a new `describe`, after a plugin
-/// was switched on or off, after a purge.
+/// was switched on or off, after a purge. Every process of the server hears it, also when another
+/// one made the change.
 pub type OffersHook = Arc<dyn Fn(&Programs, &[Offer]) + Send + Sync>;
 
 /// What the programs need from the server.
@@ -239,7 +270,8 @@ pub(crate) struct Inner {
     policy: Arc<dyn PluginsPolicy>,
     slots: RwLock<BTreeMap<String, Arc<Slot>>>,
     offers: RwLock<Arc<Vec<Offer>>>,
-    on_offers: std::sync::OnceLock<OffersHook>,
+    /// Told in this order, one change at a time.
+    on_offers: std::sync::Mutex<Vec<OffersHook>>,
     /// Told when a purge is over.
     on_change: std::sync::OnceLock<crate::service::ChangeHook>,
     /// Runs until the server stops; every keeper hangs on it.
@@ -290,12 +322,18 @@ impl Programs {
             policy,
             slots: RwLock::default(),
             offers: RwLock::default(),
-            on_offers: std::sync::OnceLock::new(),
+            on_offers: std::sync::Mutex::default(),
             on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
             running: std::sync::atomic::AtomicBool::new(false),
         }))
+    }
+
+    /// What a plugin may ask of this server.
+    #[must_use]
+    pub fn core(&self) -> &Arc<dyn CoreSide> {
+        &self.0.deps.core
     }
 
     /// See [`WeakPrograms`].
@@ -304,9 +342,20 @@ impl Programs {
         WeakPrograms(Arc::downgrade(&self.0))
     }
 
-    /// Sets who is told when the offers change. The first call wins.
+    /// Adds somebody who is told when the offers change, after those added before. It hears of the
+    /// present ones at once.
     pub fn on_offers(&self, hook: OffersHook) {
-        let _ = self.0.on_offers.set(hook);
+        let mut hooks = self.hooks();
+        let offers = self.offers();
+        if !offers.is_empty() {
+            hook(self, &offers);
+        }
+        hooks.push(hook);
+    }
+
+    fn hooks(&self) -> std::sync::MutexGuard<'_, Vec<OffersHook>> {
+        let hooks = self.0.on_offers.lock();
+        hooks.unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn on_change(&self, hook: crate::service::ChangeHook) {
@@ -442,8 +491,17 @@ impl Programs {
             *now = Arc::new(offers);
             changed
         };
-        if changed && let Some(hook) = self.0.on_offers.get() {
-            hook(self, &self.offers());
+        if changed {
+            // Every program knows the prefixes of the others.
+            for offer in self.offers().iter() {
+                self.wake(&offer.id);
+            }
+            // The offers are read inside: of two changes at once, the older is never told last.
+            let hooks = self.hooks();
+            let offers = self.offers();
+            for hook in &*hooks {
+                hook(self, &offers);
+            }
         }
         Ok(())
     }
