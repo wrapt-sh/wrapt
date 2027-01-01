@@ -7,13 +7,14 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use wrapt_app::relocation::host_cli::run_reopen;
 use wrapt_identity::FIXTURE_PEOPLE;
+use wrapt_plugin_sdk::official::Checkpoint;
 use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 
 use crate::asked::{GOSSIP, keep_server_log, server_logged};
 use crate::between::{Between, Fate};
 use crate::plugin;
 use crate::target::{Target, logins, reaches, refused, refused_for, start, switch};
-use crate::world::{ID, Version, WAITS, World, new_project};
+use crate::world::{ID, OFFICIAL, Version, WAITS, World, new_project};
 
 /// Not a test: the program of a plugin that has data and offers nothing.
 #[test]
@@ -287,6 +288,57 @@ async fn a_new_server_that_was_updated_meanwhile_checks_whether_a_plugin_fits() 
     target.place.lock().unwrap().release = plugin::RELEASE;
     world.post("/admin/move:retry", json!({})).await;
     reaches(&world, "ready").await;
+}
+
+/// The new server has a later release than the old one: it knows of a list of our marketplace that
+/// the old one has not read yet.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newer_server_takes_the_packages_that_the_old_one_accepted() {
+    let here = platform().unwrap();
+    let there = PLATFORMS.iter().find(|p| **p != here).unwrap();
+    let mut world = World::with_official().await;
+    let version = Version::default();
+    let mut both = world.pack(&version);
+    let program = Version {
+        files: 1,
+        ..Version::default()
+    };
+    let other = world.pack_for(&program, there)["archives"][0].clone();
+    assert_ne!(both["archives"][0]["sha256"], other["sha256"]);
+    both["archives"].as_array_mut().unwrap().push(other.clone());
+    world.publish_entries(vec![both]).await;
+    world.publish_official(&[]).await;
+    world.from = OFFICIAL;
+    let (status, body) = world.install(version.number).await;
+    assert_eq!(status, 200, "{body}\n{}", world.log());
+    let key = world.create("Cups of tea").await;
+    // As if the old server were a computer of another kind: it runs the other package.
+    sqlx::query("UPDATE plugins.plugin_version SET sha256 = $2 WHERE plugin_id = $1")
+        .bind(ID)
+        .bind(other["sha256"].as_str().unwrap())
+        .execute(world.test.admin())
+        .await
+        .unwrap();
+
+    let target = Target::like(&world).await;
+    let mut next = target.place.lock().unwrap().clone();
+    next.official.as_mut().unwrap().checkpoint = Some(Checkpoint {
+        serial: 1_000_000,
+        sha256: "0".repeat(64),
+    });
+    *target.place.lock().unwrap() = next;
+    world.hooks = Some(target.hooks());
+    world.restart().await;
+    target.connect(&world).await;
+    start(&world, "ready").await;
+    switch(&world, &target, true).await.cancel();
+    world.arrive(target).await;
+    world.running().await;
+    world.add(&key, 1).await;
+    world.reaches(&key, 1).await;
+    // It comes from the official marketplace as before.
+    let plugin = world.plugin().await;
+    assert_eq!(plugin["marketplace"], OFFICIAL, "{plugin}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

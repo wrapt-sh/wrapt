@@ -77,6 +77,14 @@ fn stored_number(row: &MarketRow) -> Option<Checkpoint> {
     })
 }
 
+/// The index in a row that just arrived from another server, as that server accepted it. This build
+/// may have other keys for the official marketplace or know of a later index. What the index says
+/// is still what was approved: it came with the row of the plugin, and is as good as that. For the
+/// packages that come with the same move and for nothing else: see [`Plugins::stored_index`].
+pub(crate) fn arrived_index(row: &MarketRow) -> Option<Reading> {
+    idx::read(&row.index).ok()
+}
+
 impl Plugins {
     pub(crate) fn is_official(&self, id: &str) -> bool {
         self.deps.official.id == id
@@ -169,7 +177,8 @@ impl Plugins {
 
     /// The stored index of a marketplace, as far as this Wrapt understands it. This is the only way
     /// to it, for everything that shows, plans or installs: whatever changes the row, an index that
-    /// this build would not accept offers nothing.
+    /// this build would not accept offers nothing. Only a move reads what came with it
+    /// ([`arrived_index`]).
     pub(crate) fn stored_index(&self, row: &MarketRow) -> Option<Reading> {
         if self.is_official(&row.id) && !self.vouches_for(row) {
             return None;

@@ -22,7 +22,7 @@ use wrapt_db::Tx;
 use wrapt_plugin_link::Call;
 use wrapt_plugin_link::wire::{Health, PLUGIN};
 use wrapt_plugin_sdk::manifest::{Manifest, Options};
-use wrapt_plugin_sdk::marketplace::VersionEntry;
+use wrapt_plugin_sdk::marketplace::{Reading, VersionEntry};
 use wrapt_plugin_sdk::package;
 use wrapt_plugin_sdk::process::{MAX_ID_LEN, PROTOCOL, platform, platform_name};
 
@@ -34,7 +34,8 @@ use super::store::{Folder, archive_in_store};
 use super::{Live, Programs};
 use crate::fetch;
 use crate::install::{FIRST_PARTY, pins};
-use crate::repo;
+use crate::official::arrived_index;
+use crate::repo::{self, MarketRow};
 use crate::service::Plugins;
 
 /// How long a program that is starting gets until it counts as one that does not run.
@@ -121,13 +122,18 @@ struct Approved {
 }
 
 impl Approved {
-    async fn read(plugins: &Plugins, tx: &mut Tx, row: &Row) -> Result<Self, MoveProblem> {
+    /// `index_of` gives the list of a marketplace.
+    async fn read(
+        tx: &mut Tx,
+        row: &Row,
+        index_of: impl Fn(&MarketRow) -> Option<Reading>,
+    ) -> Result<Self, MoveProblem> {
         let manifest: Manifest = serde_json::from_value(row.manifest.clone())
             .map_err(|e| MoveProblem::failed(format!("the manifest of {}: {e}", row.id)))?;
         let market = repo::market(tx, &row.marketplace_id)
             .await
             .map_err(MoveProblem::failed)?;
-        let index = market.as_ref().and_then(|m| plugins.stored_index(m));
+        let index = market.as_ref().and_then(index_of);
         let plugin = index
             .as_ref()
             .and_then(|index| index.find(&row.id).ok().flatten());
@@ -197,6 +203,14 @@ async fn size(archive: &Path) -> Result<u64, String> {
 
 impl Plugins {
     async fn moving_rows(&self, cx: &Ctx) -> Result<Vec<(Row, Approved)>, MoveProblem> {
+        self.rows_with(cx, |market| self.stored_index(market)).await
+    }
+
+    async fn rows_with(
+        &self,
+        cx: &Ctx,
+        index_of: impl Fn(&MarketRow) -> Option<Reading>,
+    ) -> Result<Vec<(Row, Approved)>, MoveProblem> {
         let mut tx = self.begin(cx).await.map_err(MoveProblem::failed)?;
         // An installation that is under way has no plugin yet.
         let unknown: Option<String> = sqlx::query_scalar(
@@ -220,7 +234,7 @@ impl Plugins {
         .map_err(MoveProblem::failed)?;
         let mut all = Vec::with_capacity(rows.len());
         for row in rows {
-            let approved = Approved::read(self, &mut tx, &row).await?;
+            let approved = Approved::read(&mut tx, &row, &index_of).await?;
             all.push((row, approved));
         }
         let _ = tx.rollback().await;
@@ -481,7 +495,7 @@ impl Plugins {
     }
 
     async fn arriving(&self, cx: &Ctx, id: &str) -> Result<(Row, Approved), MoveProblem> {
-        let all = self.moving_rows(cx).await?;
+        let all = self.rows_with(cx, arrived_index).await?;
         all.into_iter()
             .find(|(row, _)| row.id == id)
             .ok_or_else(|| MoveProblem::failed(format!("{id:?} is not installed in the copy")))
