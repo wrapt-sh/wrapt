@@ -31844,6 +31844,7 @@ export interface components {
        * @description Threads running on it now.
        */
       running: number;
+      starting_until?: components['schemas']['Timestamp'] | null;
       state?: components['schemas']['RunnerState'] | null;
     };
     QueueStatus: {
@@ -33560,6 +33561,7 @@ export interface components {
        * @description Threads running on the runner now.
        */
       running: number;
+      starting_until?: components['schemas']['Timestamp'] | null;
       /**
        * @description The runner's state now: `online`, `full`, `offline`, `never_seen` or `draining` (disabled
        *     and retired runners are never listed).
@@ -33771,6 +33773,7 @@ export interface components {
        *     Additive.
        */
       signout_pending?: boolean;
+      starting_until?: components['schemas']['Timestamp'] | null;
       state?: components['schemas']['RunnerState'] | null;
       /** @description When it last changed. */
       updated_at: components['schemas']['Timestamp'];
@@ -33787,6 +33790,7 @@ export interface components {
       last_seen?: components['schemas']['Timestamp'] | null;
       /** @description The profile name. */
       name: string;
+      starting_until?: components['schemas']['Timestamp'] | null;
       /** @description The runner's state now; `retired` or `disabled` included. */
       state: components['schemas']['RunnerState'];
     };
@@ -37025,6 +37029,7 @@ export interface components {
       runs_as?: string | null;
       /** @description Whether the cold tier (snapshots) exists. */
       snapshots?: boolean | null;
+      starting_until?: components['schemas']['Timestamp'] | null;
       state?: components['schemas']['RunnerState'] | null;
     };
     /**

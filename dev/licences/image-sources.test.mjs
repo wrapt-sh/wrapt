@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -314,6 +314,23 @@ test('plan-sources: a part from Ubuntu joins the packages, and one archive serve
   assert.deepEqual(other.plan.apt.map((x) => x.spec), ['glibc=2.39-0ubuntu8.12', 'glibc=2.39-0ubuntu8.9']);
 });
 
+test('plan-sources: a part from an older snapshot is asked for there, and only that part', () => {
+  const old = { name: 'glibc', version: '2.39-0ubuntu8.9', licence: 'LGPL-2.1-or-later', in: ['docker-init'], apt: 'glibc=2.39-0ubuntu8.9', snapshot: '20261101T000000Z', sha256: 'c'.repeat(64) };
+  const plan = (version, part = old) => planDocker([entry('glibc'), reviewedDocker()], [dockerRow(), row('libc6', 'LGPL-2.1', { source: 'glibc', version })], dockerComponent({ parts: [PART, part] }));
+  const moved = plan('2.39-0ubuntu8.12');
+  assert.equal(moved.code, 0, moved.stderr);
+  assert.deepEqual(moved.plan.apt.map((x) => x.spec), ['glibc=2.39-0ubuntu8.12']);
+  assert.deepEqual(moved.plan.older.map((x) => x.from), [`glibc=2.39-0ubuntu8.9 20261101T000000Z ${'c'.repeat(64)}`]);
+  // The image has the same version: its own date has the source.
+  const same = plan('2.39-0ubuntu8.9');
+  assert.deepEqual([same.plan.apt.map((x) => x.spec), same.plan.older], [['glibc=2.39-0ubuntu8.9'], undefined]);
+  for (const wrong of [{ sha256: undefined }, { sha256: 'abc' }, { snapshot: '2026-11-01' }, { snapshot: '20261101T000000Z/../x' }]) {
+    const r = plan('2.39-0ubuntu8.12', { ...old, ...wrong });
+    assert.notEqual(r.code, 0, JSON.stringify(wrong));
+    assert.match(r.stderr, /glibc.*snapshot.*sha256/);
+  }
+});
+
 test('repository: the packages of Docker in the thread image are marked as not from Ubuntu', () => {
   const { allowlist } = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8')).images['wrapt-thread'];
   const docker = allowlist.filter((x) => /^(docker-|containerd)/.test(x.source));
@@ -565,6 +582,12 @@ test('collect-sources.sh: asks apt-get source for the exact pkg=version and writ
   }
 });
 
+test('collect-sources.sh: finds every source of a plan that is written on one line', () => {
+  const { r, log } = collect({ planText: JSON.stringify({ apt: [{ spec: 'bash=5.2-1' }, { spec: 'glibc=1:2.40-2' }] }) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(log, /bash=5\.2-1\n.*glibc=1:2\.40-2\n/);
+});
+
 test('collect-sources.sh: accepts a plain list of source=version lines', () => {
   const { r, log } = collect({ planText: '# plan\nbash=5.2-1\n\n' });
   assert.equal(r.status, 0, r.stderr);
@@ -576,6 +599,79 @@ test('collect-sources.sh: a package that cannot be fetched fails hard and is nam
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /glibc=1:2\.40-2/);
   assert.equal(existsSync(join(out, 'SOURCES.tsv')), false);
+});
+
+test('collect-sources.sh: a source from an older snapshot is asked for there, with its checksum', () => {
+  const dir = tmp();
+  const log = join(dir, 'apt.log');
+  // apt-get that knows one package, and only with the settings of the older date.
+  const fake = write(join(dir, 'bin', 'apt-get'), `#!/bin/sh
+parts=/etc/none
+for a in "$@"; do case $a in Dir::Etc::sourceparts=*) parts=\${a#*=} ;; esac; done
+printf '%s %s\\n' "$(sed -n 's/^URIs: //p' "$parts"/*.sources 2>/dev/null)" "$(echo "$*" | sed 's/-o [^ ]* //g')" >> '${log}'
+case "$*" in *update) exit 0 ;; esac
+for last in "$@"; do :; done
+case "$last $parts" in 'glibc=1:2.39-1 /etc/none') echo "E: Unable to find a source package for $last" >&2; exit 100 ;; esac
+printf 'dsc %s\\n' "$last" > "$(echo "$last" | sed 's/=\\([0-9]*:\\)*/_/').dsc"
+`);
+  chmodSync(fake, 0o755);
+  const settings = join(dir, 'sources.list.d');
+  write(join(settings, 'ubuntu.sources'), 'Types: deb deb-src\nURIs: https://snapshot.ubuntu.example/ubuntu/20261224T000000Z\nSuites: noble\n');
+  const run = (sha256, uris, relative) => {
+    if (uris) write(join(settings, 'ubuntu.sources'), uris);
+    rmSync(log, { force: true });
+    const plan = write(join(dir, 'plan.json'), JSON.stringify({ apt: [{ spec: 'bash=5.2-1' }], older: [{ source: 'glibc', from: `glibc=1:2.39-1 20261101T000000Z ${sha256}` }] }, null, 2));
+    const inventory = write(join(dir, 'inventory.tsv'), 'the inventory\n');
+    const name = `out-${sha256.slice(0, 4)}-${uris ? 'other' : 'own'}-${relative ? 'relative' : 'absolute'}`;
+    const out = join(dir, name);
+    const paths = relative ? ['--plan', 'plan.json', '--out', name, ...relative] : ['--plan', plan, '--out', out, '--inventory', inventory];
+    const r = spawnSync('sh', [join(here, 'collect-sources.sh'), ...paths], {
+      encoding: 'utf8',
+      cwd: dir,
+      env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, COLLECT_SKIP_APT_CONFIG: '1', COLLECT_APT_SOURCES: settings },
+    });
+    return { r, out, calls: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [] };
+  };
+  const right = createHash('sha256').update('dsc glibc=1:2.39-1\n').digest('hex');
+  const ok = run(right);
+  assert.equal(ok.r.status, 0, ok.r.stderr);
+  const old = 'https://snapshot.ubuntu.example/ubuntu/20261101T000000Z';
+  assert.deepEqual(ok.calls.map((l) => l.trim()), ['update', 'source --download-only bash=5.2-1', `${old} update`, `${old} source --download-only glibc=1:2.39-1`]);
+  assert.match(readFileSync(join(ok.out, 'SOURCES.tsv'), 'utf8'), /^glibc_2\.39-1\.dsc\t/m);
+  // Paths may be relative: the script works in the output folder, and the older source must not get lost there.
+  for (const more of [[], ['--inventory', 'inventory.tsv']]) {
+    const relative = run(right, undefined, more);
+    assert.equal(relative.r.status, 0, relative.r.stderr);
+    assert.deepEqual(relative.calls, ok.calls);
+    assert.match(readFileSync(join(relative.out, 'SOURCES.tsv'), 'utf8'), /^glibc_2\.39-1\.dsc\t/m);
+    assert.equal(existsSync(join(relative.out, 'image-inventory.tsv')), more.length > 0);
+    rmSync(relative.out, { recursive: true });
+  }
+  const other = run('d'.repeat(64));
+  assert.notEqual(other.r.status, 0);
+  assert.match(other.r.stderr, /glibc=1:2\.39-1.*checksum/);
+  assert.equal(existsSync(join(other.out, 'SOURCES.tsv')), false);
+  // Settings without a date cannot be moved to another one.
+  const undated = run(right, 'Types: deb deb-src\nURIs: http://archive.ubuntu.example/ubuntu\n');
+  assert.notEqual(undated.r.status, 0);
+  assert.match(undated.r.stderr, /no snapshot/);
+});
+
+test('collect-sources.sh: a plan that cannot be read stops before anything is downloaded', () => {
+  const dir = tmp();
+  const log = join(dir, 'apt.log');
+  chmodSync(write(join(dir, 'bin', 'apt-get'), `#!/bin/sh\necho "$*" >> '${log}'\n`), 0o755);
+  mkdirSync(join(dir, 'folder'));
+  for (const plan of ['missing.json', 'folder']) {
+    const r = spawnSync('sh', [join(here, 'collect-sources.sh'), '--plan', plan, '--out', 'out'], {
+      encoding: 'utf8',
+      cwd: dir,
+      env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, COLLECT_SKIP_APT_CONFIG: '1' },
+    });
+    assert.notEqual(r.status, 0, plan);
+    assert.match(r.stderr, new RegExp(`cannot read plan ${plan}`));
+    assert.equal(existsSync(log), false, plan);
+  }
 });
 
 test('collect-sources.sh: bad usage exits non-zero', () => {

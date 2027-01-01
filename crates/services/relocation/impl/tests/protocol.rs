@@ -19,6 +19,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 use uuid::Uuid;
 use wrapt_core::time::Clock;
+use wrapt_db::Db;
 use wrapt_relocation::client::{
     ClientError, Connected, HelloParams, MemorySeqStore, ProtocolClient, Reply, Retry, SeqStore,
     Transport, WireRequest, WireResponse, connect, connect_checked,
@@ -26,10 +27,13 @@ use wrapt_relocation::client::{
 use wrapt_relocation::crypto::{
     Fingerprint, Key32, Sealer, SetupCode, SetupKey, b64_encode, hex_encode, sha256, wrap_dk,
 };
-use wrapt_relocation::protocol::{TargetParts, TargetServices, router};
+use wrapt_relocation::protocol::{
+    HostError, SourceAnswer, SourceProbe, TargetParts, TargetServices, host_accept, host_discard,
+    router,
+};
 use wrapt_relocation::target::{
     DiscardHooks, Freshness, PartStore, RecordingRestore, Reexec, ReexecReason, RestoreJob,
-    RestorePipeline, SetupTokenRef, TargetHost, mark_ready,
+    RestorePipeline, SetupTokenRef, TargetHost, mark_interrupted, mark_ready,
 };
 use wrapt_relocation::wire::{part_path, receive_path};
 use wrapt_relocation_api::protocol::{
@@ -175,6 +179,77 @@ struct CountingEmpty(Arc<AtomicUsize>);
 impl DiscardHooks for CountingEmpty {
     async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
         self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// How a [`ScriptedEmpty`] goes.
+#[derive(Debug, Clone, Copy)]
+enum Emptying {
+    /// It takes this long.
+    Takes(Duration),
+    /// It waits until the test lets it go on.
+    Held,
+    Fails,
+    Panics,
+}
+
+/// Each emptying goes as the next entry says, and the last one counts for all that follow.
+#[derive(Clone)]
+struct ScriptedEmpty {
+    script: Arc<Mutex<Vec<Emptying>>>,
+    started: Arc<AtomicUsize>,
+    done: Arc<AtomicUsize>,
+    go: Arc<tokio::sync::Notify>,
+}
+
+impl ScriptedEmpty {
+    fn new(script: &[Emptying]) -> Self {
+        Self {
+            script: Arc::new(Mutex::new(script.to_vec())),
+            started: Arc::default(),
+            done: Arc::default(),
+            go: Arc::default(),
+        }
+    }
+
+    fn counts(&self) -> (usize, usize) {
+        (
+            self.started.load(Ordering::SeqCst),
+            self.done.load(Ordering::SeqCst),
+        )
+    }
+
+    async fn has_started(&self, times: usize) {
+        for _ in 0..1000 {
+            if self.counts().0 >= times {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the emptying did not start");
+    }
+}
+
+#[async_trait]
+impl DiscardHooks for ScriptedEmpty {
+    async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
+        let how = {
+            let mut script = self.script.lock().unwrap();
+            if script.len() > 1 {
+                script.remove(0)
+            } else {
+                script[0]
+            }
+        };
+        self.started.fetch_add(1, Ordering::SeqCst);
+        match how {
+            Emptying::Takes(time) => tokio::time::sleep(time).await,
+            Emptying::Held => self.go.notified().await,
+            Emptying::Fails => return Err("the disk is full".into()),
+            Emptying::Panics => panic!("the emptying panicked, as the test wants"),
+        }
+        self.done.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -353,6 +428,21 @@ impl World {
             restore: Arc::clone(restore),
             discard: Arc::new(CountingEmpty(empties.clone())),
             reexec: Arc::new(restarts.clone()),
+        })
+    }
+
+    /// The target over `db` with another emptying.
+    fn emptied_by(&self, discard: &ScriptedEmpty, db: Db) -> Arc<TargetServices> {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        TargetServices::new(TargetParts {
+            db,
+            clock,
+            sealer: Ok(Sealer::new(Key32::new(self.sealer_key))),
+            host: self.host.clone(),
+            parts: Arc::new(self.parts.clone()),
+            restore: Arc::clone(&self.pipeline),
+            discard: Arc::new(discard.clone()),
+            reexec: Arc::new(self.restarts.clone()),
         })
     }
 
@@ -1751,12 +1841,376 @@ async fn the_host_can_discard_a_failed_receive_and_the_server_is_fresh_again() {
         &w.clock,
         w.sealer_key,
     );
-    wrapt_relocation::protocol::host_discard(&services)
-        .await
-        .unwrap();
+    host_discard(&services).await.unwrap();
     assert_eq!(w.receive_value::<String>("state").await, "released");
     assert_eq!(w.mode().await, "normal");
     assert_eq!(w.empties.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_emptying_may_take_longer_than_a_transaction_may_be_idle() {
+    let w = World::new().await;
+    w.connect().await;
+    let pool = Db::pool_options(2, Duration::from_secs(10))
+        .connect_with(
+            w.test
+                .connect_options()
+                .options([("idle_in_transaction_session_timeout", "300")]),
+        )
+        .await
+        .unwrap();
+    let slow = ScriptedEmpty::new(&[Emptying::Takes(Duration::from_secs(1))]);
+    let services = w.emptied_by(&slow, Db::from_pool(pool, w.test.db().statement_timeout()));
+    host_discard(&services).await.unwrap();
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+    assert_eq!(w.mode().await, "normal");
+}
+
+/// Sends the release of a cancelled move, the same request each time.
+async fn release(client: &ProtocolClient, connected: &Connected) -> Result<Reply, ClientError> {
+    client
+        .write(
+            "POST",
+            &receive_path(&connected.receive_id.to_string(), ":discard"),
+            json(&DiscardRequestV1 {
+                then: DiscardThen::Release,
+            }),
+            &[],
+        )
+        .await
+}
+
+fn once() -> Retry {
+    Retry {
+        attempts: 1,
+        backoff: Duration::from_millis(1),
+    }
+}
+
+#[tokio::test]
+async fn an_emptying_goes_on_without_its_request_and_the_same_request_gets_its_answer() {
+    let w = World::new().await;
+    let connected = w.connect().await;
+    let held = ScriptedEmpty::new(&[Emptying::Held]);
+    w.wire
+        .replace(router(w.emptied_by(&held, w.test.db().clone())));
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq).with_retry(once());
+    // The limit of a request ends it, again and again, while the server is emptied.
+    for _ in 0..3 {
+        let cut = tokio::time::timeout(Duration::from_millis(300), release(&client, &connected));
+        assert!(cut.await.is_err(), "the request ended by its limit");
+        held.has_started(1).await;
+    }
+    assert_eq!(w.receive_value::<String>("state").await, "claimed");
+    // One more waits when the work is done.
+    let (reply, ()) = tokio::join!(release(&client, &connected), async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        held.go.notify_one();
+    });
+    let reply = reply.unwrap();
+    assert_eq!(
+        reply.json::<StateResponseV1>().unwrap().state.as_str(),
+        "released",
+        "{:?}",
+        reply.error_code()
+    );
+    assert_eq!(held.counts(), (1, 1), "the server was emptied once");
+    assert_eq!(w.mode().await, "normal");
+    assert_eq!(
+        *w.restarts.0.lock().unwrap(),
+        [ReexecReason::Claimed, ReexecReason::Released],
+        "the work asks for the restart, once"
+    );
+}
+
+#[tokio::test]
+async fn an_emptying_that_fails_or_panics_holds_nothing_and_the_next_request_starts_over() {
+    let w = World::new().await;
+    let connected = w.connect().await;
+    let script = [
+        Emptying::Fails,
+        Emptying::Panics,
+        Emptying::Takes(Duration::ZERO),
+    ];
+    let broken = ScriptedEmpty::new(&script);
+    w.wire
+        .replace(router(w.emptied_by(&broken, w.test.db().clone())));
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq).with_retry(once());
+    for times in 1..=2 {
+        let error = release(&client, &connected).await.unwrap_err();
+        assert!(matches!(error, ClientError::Transport(_)), "{error}");
+        assert_eq!(broken.counts(), (times, 0));
+        // Nothing is recorded and nobody holds the receive.
+        let state: String = sqlx::query_scalar(
+            "SELECT state FROM relocation.receive WHERE id = $1 FOR UPDATE NOWAIT",
+        )
+        .bind(connected.receive_id)
+        .fetch_one(w.test.admin())
+        .await
+        .unwrap();
+        assert_eq!(state, "claimed");
+    }
+    assert_eq!(*w.restarts.0.lock().unwrap(), [ReexecReason::Claimed]);
+    release(&client, &connected).await.unwrap();
+    assert_eq!(broken.counts(), (3, 1));
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+}
+
+#[tokio::test]
+async fn a_server_that_stops_while_it_is_emptied_starts_over_when_it_is_asked_again() {
+    let w = Arc::new(World::new().await);
+    let (connected, seq, ready) = ready_copy(&w).await;
+    let held = ScriptedEmpty::new(&[Emptying::Held, Emptying::Takes(Duration::ZERO)]);
+    // The first process: a runtime of its own with its own connections, which stops in the middle.
+    let options = w.test.connect_options();
+    let first = {
+        let (w, held) = (Arc::clone(&w), held.clone());
+        let client = w.client(&connected, &seq).with_retry(once());
+        let receive_id = connected.receive_id;
+        move || {
+            let process = tokio::runtime::Runtime::new().unwrap();
+            process.block_on(async {
+                let pool = Db::pool_options(2, Duration::from_secs(10))
+                    .connect_with(options)
+                    .await
+                    .unwrap();
+                let db = Db::from_pool(pool, w.test.db().statement_timeout());
+                w.wire.replace(router(w.emptied_by(&held, db)));
+                let request = async {
+                    client
+                        .write(
+                            "POST",
+                            &receive_path(&receive_id.to_string(), ":discard"),
+                            json(&DiscardRequestV1 {
+                                then: DiscardThen::Release,
+                            }),
+                            &[],
+                        )
+                        .await
+                };
+                tokio::select! {
+                    _ = request => panic!("the emptying is held"),
+                    () = held.has_started(1) => {}
+                }
+            });
+            process.shutdown_background();
+        }
+    };
+    tokio::task::spawn_blocking(first).await.unwrap();
+    // The next start, asked again.
+    let services = w.emptied_by(&held, w.test.db().clone());
+    w.wire.replace(router(services.clone()));
+    w.is_never_taken_into_use(&services, &connected, &seq, &ready)
+        .await;
+    let client = w.client(&connected, &seq);
+    release(&client, &connected).await.unwrap();
+    assert_eq!(held.counts(), (2, 1));
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+    assert_eq!(w.mode().await, "normal");
+}
+
+/// A server with a verified copy that waits for the switch, and the proof the commit sends.
+async fn ready_copy(w: &World) -> (Connected, MemorySeqStore, String) {
+    let connected = w.connect().await;
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq);
+    begin(&client, &connected, 1).await;
+    put(&client, &connected, 0, b"zero").await;
+    finish(&client, &connected, 1).await;
+    let ready = make_ready(w, &connected).await;
+    (connected, seq, ready)
+}
+
+/// A later request of the old server that replaces one which got no answer.
+async fn another(w: &World, connected: &Connected, seq: &MemorySeqStore) -> ProtocolClient {
+    seq.ack(seq.get().acked).await.unwrap();
+    w.client(connected, seq).with_retry(once())
+}
+
+/// The old server is gone.
+struct Gone;
+
+#[async_trait]
+impl SourceProbe for Gone {
+    async fn probe(&self, _origin: &str) -> SourceAnswer {
+        SourceAnswer::Unreachable
+    }
+}
+
+impl World {
+    /// Parts of the copy may be deleted: nobody gets it into use any more, whatever they try.
+    async fn is_never_taken_into_use(
+        &self,
+        services: &TargetServices,
+        connected: &Connected,
+        seq: &MemorySeqStore,
+        ready: &str,
+    ) {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        let marked = mark_interrupted(self.test.db(), &clock).await.unwrap();
+        assert_eq!(marked, None, "the start of the server changes nothing");
+        let late = commit(&another(self, connected, seq).await, connected, ready).await;
+        assert_eq!(
+            (late.status, late.error_code().as_deref()),
+            (409, Some("not_ready"))
+        );
+        let accepted = host_accept(services, &Gone, true).await;
+        assert!(
+            matches!(accepted, Err(HostError::NotReady(_))),
+            "{accepted:?}"
+        );
+        assert_eq!(self.mode().await, "receiving");
+    }
+}
+
+/// The ways in which a server is told to empty itself.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    Discard(DiscardThen),
+    Abort,
+    /// `move discard` on the server.
+    Host,
+}
+
+impl Way {
+    /// `Err` when the server was not emptied.
+    async fn go(
+        self,
+        w: &World,
+        services: &TargetServices,
+        connected: &Connected,
+        seq: &MemorySeqStore,
+    ) -> Result<(), String> {
+        let (action, body) = match self {
+            Self::Host => return host_discard(services).await.map_err(|e| e.to_string()),
+            Self::Discard(then) => (":discard", json(&DiscardRequestV1 { then })),
+            Self::Abort => (":abort", Bytes::new()),
+        };
+        let path = receive_path(&connected.receive_id.to_string(), action);
+        let client = another(w, connected, seq).await;
+        let reply = client.write("POST", &path, body, &[]).await;
+        let reply = match reply {
+            // The refused commit took the number.
+            Err(ClientError::Conflict { last, .. }) => {
+                client.adopt_last(last).await.unwrap();
+                let body = match self {
+                    Self::Discard(then) => json(&DiscardRequestV1 { then }),
+                    _ => Bytes::new(),
+                };
+                client.write("POST", &path, body, &[]).await
+            }
+            other => other,
+        };
+        match reply.map_err(|e| e.to_string())? {
+            reply if reply.is_ok() => Ok(()),
+            reply => Err(format!("{:?}", reply.error_code())),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_copy_that_is_partly_deleted_is_never_taken_into_use() {
+    for (way, state) in [
+        (Way::Discard(DiscardThen::Retry), "claimed"),
+        (Way::Discard(DiscardThen::Release), "released"),
+        (Way::Abort, "aborted"),
+        (Way::Host, "released"),
+    ] {
+        let w = World::new().await;
+        let (connected, seq, ready) = ready_copy(&w).await;
+        // The first emptying breaks off in the middle.
+        let broken = ScriptedEmpty::new(&[Emptying::Fails, Emptying::Takes(Duration::ZERO)]);
+        let services = w.emptied_by(&broken, w.test.db().clone());
+        w.wire.replace(router(services.clone()));
+        way.go(&w, &services, &connected, &seq).await.unwrap_err();
+        assert_eq!(broken.counts(), (1, 0), "{way:?}");
+        w.is_never_taken_into_use(&services, &connected, &seq, &ready)
+            .await;
+
+        way.go(&w, &services, &connected, &seq).await.unwrap();
+        assert_eq!(broken.counts(), (2, 1), "{way:?}");
+        assert_eq!(w.receive_value::<String>("state").await, state);
+        // And the next move finds an empty server.
+        if state == "claimed" {
+            let client = another(&w, &connected, &seq).await;
+            assert!(begin(&client, &connected, 1).await.is_ok());
+        } else {
+            assert_eq!(w.mode().await, "normal");
+            assert!(connect(&w.wire, CODE, &w.params()).await.is_ok());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_commit_that_arrives_while_a_ready_copy_is_deleted_is_refused() {
+    let w = World::new().await;
+    let (connected, seq, ready) = ready_copy(&w).await;
+    let held = ScriptedEmpty::new(&[Emptying::Held]);
+    w.wire
+        .replace(router(w.emptied_by(&held, w.test.db().clone())));
+    let first = w.client(&connected, &seq).with_retry(once());
+    // The same old server, which forgot the release: its commit has the same number.
+    let other = MemorySeqStore::default();
+    other.ack(seq.get().acked).await.unwrap();
+    let second = w.client(&connected, &other).with_retry(once());
+    let (released, late, ()) = tokio::join!(
+        release(&first, &connected),
+        async {
+            held.has_started(1).await;
+            second
+                .write(
+                    "POST",
+                    &receive_path(&connected.receive_id.to_string(), ":commit"),
+                    json(&CommitRequestV1 {
+                        bundle_id: bundle_id(),
+                        ready_mac: ready.clone(),
+                    }),
+                    &[],
+                )
+                .await
+        },
+        async {
+            held.has_started(1).await;
+            // Already now it cannot be committed, and the proof is gone.
+            assert_eq!(w.receive_value::<String>("state").await, "failed");
+            assert_eq!(w.receive_value::<Option<Vec<u8>>>("ready_mac").await, None);
+            // The old server hears why. The page of this server does not speak of a failure to
+            // somebody who just cancelled or tries again.
+            let now = status(&first, &connected).await;
+            assert_eq!(now.ready_mac, None);
+            assert_eq!(now.failure.unwrap().reason, "emptying");
+            let asked = WireRequest {
+                method: "GET".to_owned(),
+                path: "/api/move/v1/status".to_owned(),
+                headers: Vec::new(),
+                body: Bytes::new(),
+            };
+            let public = w.wire.send(asked).await.unwrap();
+            assert_eq!(public.body, r#"{"state":"claimed"}"#);
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            held.go.notify_one();
+        }
+    );
+    assert!(released.unwrap().is_ok());
+    let late = late.unwrap();
+    assert_eq!(late.error_code().as_deref(), Some("discarded"));
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+}
+
+#[tokio::test]
+async fn a_request_that_asks_for_nothing_valid_leaves_a_ready_copy_as_it_is() {
+    let w = World::new().await;
+    let (connected, seq, ready) = ready_copy(&w).await;
+    let client = w.client(&connected, &seq);
+    let path = receive_path(&connected.receive_id.to_string(), ":discard");
+    let wrong = client
+        .write("POST", &path, Bytes::from_static(b"{}"), &[])
+        .await
+        .unwrap();
+    assert_eq!(wrong.error_code().as_deref(), Some("bad_request"));
+    assert!(commit(&client, &connected, &ready).await.is_ok());
 }
 
 #[tokio::test]

@@ -25,9 +25,9 @@
 # It deletes only what it made itself: its machines and its registry carry a mark. When something without
 # the mark has the name already, it stops. threads-rehearsal/test-threads-rehearsal.sh checks that.
 #
-# Each virtual machine takes 8 GB of memory and up to 40 GB of disk. With one machine it takes about 25
-# minutes, 18 of them for the restart, and with two about 10. It has run on a Mac with an Arm processor; the
-# image for Intel and AMD is in machine.yaml, but nobody has tried it yet. Fictional data only.
+# Each virtual machine takes 8 GB of memory and up to 40 GB of disk. With one machine or with two it
+# takes about 10 minutes. It has run on a Mac with an Arm processor; the image for Intel and AMD is in
+# machine.yaml, but nobody has tried it yet. Fictional data only.
 #
 # The images on the stranger's computer are copies with two additions: they trust the certificates of
 # that internet, and the server gets the address of this thread image in a variable, which goes before
@@ -227,10 +227,11 @@ if [ "$runner" = "$name" ]; then
   say "The computer restarts"
   start limactl stop "$name"
   start limactl start --tty=false "$name"
-  on 'for i in $(seq 60); do curl -fsS -o /dev/null "$WRAPT/api/health/ready" 2>/dev/null && break; sleep 2; done; person online'
-  # A restarted runner gets its threads back when the lease of the former one is over: 90 seconds and
-  # then 16 minutes (crates/modules/threads/impl/src/runner/lease.rs).
-  on 'SECONDS_FOR_A_THREAD=1300 person thread codex && person again "$(cat rehearsal/thread.claude)"'
+  # At once, while the runner still starts: the message waits for the agent. The runner serves its
+  # threads again when the lease of its former process has run out, 90 seconds
+  # (crates/modules/threads/impl/src/runner/ended.rs).
+  on 'for i in $(seq 60); do curl -fsS -o /dev/null "$WRAPT/api/health/ready" 2>/dev/null && break; sleep 2; done
+    person again "$(cat rehearsal/thread.claude)" && person online && person thread codex'
 fi
 
 say "The same command once more, as for an update"

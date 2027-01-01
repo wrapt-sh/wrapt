@@ -79,6 +79,7 @@ mod runner_cloud_destroy;
 mod runner_cloud_job;
 mod runner_continue;
 mod runner_draining;
+mod runner_ended;
 mod runner_health;
 mod runner_home;
 mod runner_installer;

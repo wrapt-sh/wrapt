@@ -437,6 +437,10 @@ pub struct QueueRunner {
     pub max_running: Option<u32>,
     /// When its lease was last renewed; `null` when it never was.
     pub last_seen: Option<Timestamp>,
+    /// Set while the runner's computer runs again and waits until no call of before can still
+    /// run: when it takes its threads back. `state` is `offline` until then. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_until: Option<Timestamp>,
     /// The runner's state now (OV4e); always set by the server. Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<crate::RunnerState>,

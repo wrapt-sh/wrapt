@@ -217,6 +217,11 @@ describe('ThreadHeader runner chip state (OV4e)', () => {
     [{ state: 'online', running: 2, max_running: 4 }, 'Online · 2 of 4 running', 'online'],
     [{ state: 'full', running: 4, max_running: 4 }, 'Full (4/4)', 'full'],
     [{ state: 'offline', last_seen: at(14, 5) }, 'Offline · last seen 14:05', 'offline'],
+    [
+      { state: 'offline', starting_until: new Date(Date.now() + 870_000).toISOString() },
+      'Starting, about 15 min',
+      'offline',
+    ],
     [{ state: 'never_seen' }, 'Never connected', 'never_seen'],
     [{ state: 'draining', running: 1 }, 'Draining', 'draining'],
     [{ state: 'disabled' }, 'Turned off', 'disabled'],

@@ -205,11 +205,13 @@ sed -i -e '$a\' "$stage/environment"
 } >"$stage/agent.env"
 
 # /etc/docker/daemon.json: the baked base merged with mirrors, insecure registries and proxies.
+# Without a list Docker lets registries on this computer use plain HTTP; with one it no longer does (29.10). So the
+# list names this computer too: an agent's own registry on localhost works with a mirror as it does without.
 [ -r "$DOCKER_BASE" ] || die "missing $DOCKER_BASE"
 jq -S --argjson d "$doc" '
   . * (
     (if ($d.docker.registry_mirrors // []) | length > 0 then {"registry-mirrors": $d.docker.registry_mirrors} else {} end)
-    + (if ($d.docker.insecure_registries // []) | length > 0 then {"insecure-registries": $d.docker.insecure_registries} else {} end)
+    + (if ($d.docker.insecure_registries // []) | length > 0 then {"insecure-registries": ($d.docker.insecure_registries + ["127.0.0.0/8", "::1/128"])} else {} end)
     + (( (if $d.proxy.http then {"http-proxy": $d.proxy.http} else {} end)
        + (if $d.proxy.https then {"https-proxy": $d.proxy.https} else {} end)
        + (if ($d.proxy.no_proxy // []) | length > 0 then {"no-proxy": ($d.proxy.no_proxy | join(","))} else {} end)

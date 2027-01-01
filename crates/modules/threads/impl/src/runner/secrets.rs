@@ -169,7 +169,7 @@ pub async fn deliver(
         account.to_owned(),
     );
     let now = cx.now();
-    retry_tx(&deps.db, SCHEMA, &cx, &RetryPolicy::default(), |tx| {
+    let allowed = retry_tx(&deps.db, SCHEMA, &cx, &RetryPolicy::default(), |tx| {
         let (name, wanted, owner, account) =
             (name.clone(), wanted.clone(), owner.clone(), account.clone());
         Box::pin(async move {
@@ -203,7 +203,12 @@ pub async fn deliver(
         })
     })
     .await
-    .map_err(ThreadsError::from)?;
+    .map_err(ThreadsError::from);
+    // A controller that needs the secret waits for the lease here, before its first poll.
+    if matches!(allowed, Err(ThreadsError::RunnerOwned)) && owner.fenced {
+        crate::sandbox::note_waiting(deps, &[name], &owner, &account).await;
+    }
+    allowed?;
     let opened = deps
         .runner_secrets
         .open(&caller, profile, secret)

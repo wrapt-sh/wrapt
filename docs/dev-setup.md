@@ -1258,7 +1258,7 @@ Thread sandboxes can run on a remote x86_64 Ubuntu 24.04 host instead of the Lim
    - creates the dummy interface `harness-fwd0` with the forward address and the unit `wrapt-forward-address.service`;
    - writes the sshd drop-in `/etc/ssh/sshd_config.d/10-harness-threads.conf` (`GatewayPorts clientspecified`, `PermitListen` for the configured ports only, no password login), checks it with `sshd -t` and reloads sshd without restarting it;
    - configures ufw (deny incoming, allow SSH and the configured ports from the thread networks to the forward address; other rules are kept);
-   - installs Docker Engine 29.8.2 with the label `harness.threads-vm=true` and the address pool `10.210.0.0/16`;
+   - installs the Docker Engine of the thread image, or keeps a newer one, with the label `harness.threads-vm=true` and the address pool `10.210.0.0/16`;
    - loads the host guard (`wrapt-host-guard.service`) and writes `/etc/wrapt/threads-remote.conf`.
 5. **Start the tunnels:**
 

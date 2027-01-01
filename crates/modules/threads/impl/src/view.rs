@@ -917,6 +917,7 @@ async fn thread_runner(
             .map_err(ThreadsError::from)?;
         runner.state = Some(crate::runner::health::state(&profile, lease, running, now));
         runner.last_seen = lease.map(|l| l.renewed_at);
+        runner.starting_until = lease.and_then(|l| l.starting_until(now));
         runner.running = Some(running);
         runner.max_running = crate::runner::health::announced_max(&profile.capabilities);
     }

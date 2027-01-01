@@ -84,6 +84,8 @@ export interface StoredRunner {
   /** The control plane's health (OV4a); tests and stories change it on the stored runner. */
   health: RunnerProfile['health'];
   last_seen: string | null;
+  /** When an offline runner that starts again is ready; tests and stories set it. */
+  starting_until?: string | null;
   running: number;
   max_running: number | null;
   /** OV4e: when draining began; `null` while the runner takes new threads. */
@@ -740,6 +742,7 @@ function view(r: StoredRunner): RunnerProfile {
     updated_at: r.updated_at,
     health: r.enabled ? r.health : 'disabled',
     last_seen: r.last_seen,
+    starting_until: r.starting_until ?? null,
     running: r.running,
     max_running: r.max_running,
     state: runnerStateOf(r),
@@ -755,6 +758,7 @@ const option = (r: StoredRunner): RunnerOption => ({
   kind: r.kind,
   state: runnerStateOf(r),
   last_seen: r.last_seen,
+  starting_until: r.starting_until ?? null,
   running: r.running,
   max_running: r.max_running,
 });
@@ -767,6 +771,7 @@ function refOf(name: string | null | undefined, viewer: Authed): RunnerRef | nul
         name: found.name,
         state: runnerStateOf(found),
         last_seen: found.last_seen,
+        starting_until: found.starting_until ?? null,
         allowed: mayName(found, viewer),
       }
     : null;

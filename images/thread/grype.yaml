@@ -1,6 +1,7 @@
 # Grype configuration for the wrapt-thread image (plan D17); used by .github/workflows/images-thread.yml.
 # The gate: fail on critical vulnerabilities that have a fix. Anything below critical, or without a fix, is
-# reported in the log only.
+# reported in the log only. High ones with a fix in an Ubuntu package, Node or Go stop too:
+# .github/actions/thread-image-scan/high-gate.sh reads the report for them.
 #
 # Ignore entries are allowed only for vendor binaries we cannot rebuild. Each group below carries the reason and
 # an owner; each entry carries the CVE/advisory id, the package and the binary. A finding in something we build

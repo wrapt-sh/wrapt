@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { currentDefault, mockRunners, seedRunnerStates } from '@/mocks/runners';
 import { mockState } from '@/mocks/state';
 import { open, server, setupThreadsWorld } from './harness';
@@ -14,6 +14,7 @@ import { open, server, setupThreadsWorld } from './harness';
  */
 setupThreadsWorld();
 afterEach(() => {
+  vi.useRealTimers();
   server.resetHandlers();
 });
 
@@ -62,6 +63,25 @@ describe('health (OV4a)', () => {
     const staging = await rowOf('k8s-staging');
     expect(staging.getByText('Offline')).toBeVisible();
     expect(staging.getByText(`Last seen ${clockTime('2026-12-01T14:05:00.000Z')}`)).toBeVisible();
+  });
+
+  it('follows a runner that restarts while the screen is open', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open(URL);
+    const row = await rowOf('default');
+    expect(await row.findByText('Online')).toBeVisible();
+
+    const restarted = runner('default');
+    restarted.health = 'offline';
+    restarted.starting_until = new Date(Date.now() + 80_000).toISOString();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await row.findByText('Starting, about 2 min')).toBeVisible();
+    expect(row.queryByText('Online')).toBeNull();
+
+    restarted.health = 'online';
+    restarted.starting_until = null;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await row.findByText('Online')).toBeVisible();
   });
 
   it('says Never connected, with no last seen line', async () => {

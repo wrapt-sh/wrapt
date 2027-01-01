@@ -41,7 +41,7 @@ contains "$TEMPLATE" 'loadDotSSHPubKeys: false' 'host SSH keys disabled'
 contains "$TEMPLATE" 'forwardAgent: false' 'SSH agent forwarding disabled'
 contains "$TEMPLATE" 'forwardX11: false' 'X11 forwarding disabled'
 contains "$TEMPLATE" 'harness.threads-vm=true' 'Docker daemon identity label'
-contains "$TEMPLATE" '5:29.8.2-1~ubuntu.24.04~noble' 'pinned Docker version'
+contains "$TEMPLATE" "V='5:29." 'pinned Docker version' # docker-versions.test.mjs says which
 contains "$TEMPLATE" "grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:'" 'Docker apt key fingerprint check'
 ok 'template image, mount, SSH, Rosetta, daemon and apt trust settings'
 

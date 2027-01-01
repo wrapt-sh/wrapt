@@ -66,7 +66,7 @@ pair() {
 }
 online() {
   is_online() { [ "$(call GET /api/v1/admin/runners | jq -r '.items[0].health')" = online ]; }
-  until_true 120 "the runner is online" is_online || fail "the runner does not come online: $(call GET /api/v1/admin/runners)"
+  until_true 240 "the runner is online" is_online || fail "the runner does not come online: $(call GET /api/v1/admin/runners)"
 }
 
 accounts() {

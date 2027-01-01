@@ -415,6 +415,18 @@ impl CoreClient {
         let key = body_key("reb", &path, &body)?;
         self.post(&path, &body, &key).await
     }
+    /// `POST /sandbox/runners/{name}:release`: asks for the lease of an earlier owner that has
+    /// ended (see [`crate::runner::calls`]). A core of before this route answers an error.
+    pub async fn release(
+        &self,
+        name: &str,
+        body: &RunnerRelease,
+    ) -> Result<RunnerReleased, CoreError> {
+        let path = format!("{}:release", runner_path(name));
+        // Each request is one of its own: the same one gets another answer when the lease has run out.
+        let key = format!("rel-{}", uuid::Uuid::now_v7().simple());
+        self.post(&path, body, &key).await
+    }
     /// The profile `name` as the core records it, with its lease epoch.
     pub async fn runner(&self, name: &str) -> Result<RunnerProfileView, CoreError> {
         self.get(&runner_path(name), &()).await

@@ -98970,6 +98970,17 @@
             "format": "int64",
             "description": "Threads running on it now."
           },
+          "starting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Set while the runner's computer runs again and waits until no call of before can still\nrun: when it takes its threads back. `state` is `offline` until then. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "oneOf": [
               {
@@ -103152,6 +103163,17 @@
             "format": "int64",
             "description": "Threads running on the runner now."
           },
+          "starting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Set while the runner's computer runs again and waits until no call of before can still\nrun: when it takes its threads back. `state` is `offline` until then. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/RunnerState",
             "description": "The runner's state now: `online`, `full`, `offline`, `never_seen` or `draining` (disabled\nand retired runners are never listed)."
@@ -103628,6 +103650,17 @@
             "type": "boolean",
             "description": "An unpaired profile whose accounts were not all signed out yet: `:unpair` again retries.\nAdditive."
           },
+          "starting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Set while the runner's computer runs again and waits until no call of before can still\nrun: when it takes its threads back. `state` is `offline` until then. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "state": {
             "oneOf": [
               {
@@ -103676,6 +103709,17 @@
           "name": {
             "type": "string",
             "description": "The profile name."
+          },
+          "starting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Set while the runner's computer runs again and waits until no call of before can still\nrun: when it takes its threads back. `state` is `offline` until then. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "$ref": "#/components/schemas/RunnerState",
@@ -111659,6 +111703,17 @@
               "null"
             ],
             "description": "Whether the cold tier (snapshots) exists."
+          },
+          "starting_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "Set while the runner's computer runs again and waits until no call of before can still\nrun: when it takes its threads back. `state` is `offline` until then. Additive."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "state": {
             "oneOf": [
