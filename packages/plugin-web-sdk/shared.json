@@ -55,7 +55,12 @@
   "react/jsx-runtime": {
     "package": "react",
     "version": "19.3.1",
-    "names": ["Fragment", "default", "jsx", "jsxs"]
+    "names": [
+      "Fragment",
+      "default",
+      "jsx",
+      "jsxs"
+    ]
   },
   "react-dom": {
     "package": "react-dom",
@@ -260,6 +265,7 @@
       "EntityChip",
       "EntityLink",
       "EntityRow",
+      "IntegrationLabel",
       "LINK_ROW",
       "LinkRowText",
       "Panel",
@@ -364,7 +370,10 @@
   "@wrapt/plugin-web-sdk/editor": {
     "package": null,
     "version": null,
-    "names": ["RichTextEditor", "isInsideEditorSurface"]
+    "names": [
+      "RichTextEditor",
+      "isInsideEditorSurface"
+    ]
   },
   "@wrapt/plugin-web-sdk/ui": {
     "package": null,
