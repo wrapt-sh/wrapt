@@ -18,7 +18,7 @@
         { "path": "images/thread/agent-driver/package-lock.json" },
         { "path": "images/thread/layers/anthropic/sdk/package-lock.json", "omit": ["dev", "optional"] }
       ],
-      "node": { "name": "Node.js", "version": "24.22.1", "licence": "MIT", "source": "https://nodejs.org", "text": "images/thread/third-party/node/LICENSE" },
+      "node": { "name": "Node.js", "version": "24.24.0", "licence": "MIT", "source": "https://nodejs.org", "text": "images/thread/third-party/node/LICENSE" },
       "output": "packaging/toolchain/THIRD_PARTY_NOTICES.md",
       "vendored": []
     },

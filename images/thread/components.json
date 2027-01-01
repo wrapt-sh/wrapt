@@ -104,7 +104,7 @@
         "gh/LICENSE"
       ],
       "partsReviewed": {
-        "tools.gh.version": "2.103.2"
+        "tools.gh.version": "2.108.0"
       },
       "partsFrom": [
         {
@@ -191,7 +191,7 @@
         "yq/LICENSE"
       ],
       "partsReviewed": {
-        "tools.yq.version": "4.54.1"
+        "tools.yq.version": "4.55.1"
       },
       "partsFrom": [
         {
@@ -436,10 +436,10 @@
       ],
       "note": "Apt packages from download.docker.com. The keys engine, containerd, compose and buildx are covered here; the other keys of [docker] are package revisions and a key checksum. All five projects are Apache-2.0, with the parts below under other licences: docker/cli, containerd/containerd, docker/compose and docker/buildx have the same licence; sources are tagged v<version> (cli: v<engine>; containerd: v<containerd>; compose: v<compose>; buildx: v<buildx>). LICENSE and NOTICE are moby's.",
       "partsReviewed": {
-        "docker.engine": "29.9.2",
-        "docker.containerd": "2.4.2",
-        "docker.compose": "5.6.1",
-        "docker.buildx": "0.38.1"
+        "docker.engine": "29.10.2",
+        "docker.containerd": "2.4.3",
+        "docker.compose": "5.8.1",
+        "docker.buildx": "0.39.1"
       },
       "partsFrom": [
         {
@@ -639,15 +639,15 @@
         },
         {
           "name": "glibc",
-          "version": "2.39-0ubuntu8.9",
+          "version": "2.39-0ubuntu8.13",
           "licence": "LGPL-2.1-or-later",
           "in": [
             "docker-init"
           ],
-          "apt": "glibc=2.39-0ubuntu8.9",
+          "apt": "glibc=2.39-0ubuntu8.13",
           "text": "licences/LGPL-2.1.txt",
           "byHand": true,
-          "note": "The version is an inference: docker-init does not name it. Its compiler was that of Ubuntu 24.04 (GCC 13.3.0-6ubuntu2~24.04.1, in the file) and it is dated 2026-10-20. Ubuntu 24.04 had glibc 2.39-0ubuntu8.9 from 2026-09-03 and still on 2026-10-24."
+          "note": "The version is an inference: docker-init does not name it. Its compiler was that of Ubuntu 24.04 (GCC 13.3.0-6ubuntu2~24.04.1, in the file) and it is dated 2026-12-11. Ubuntu 24.04 had glibc 2.39-0ubuntu8.13 from 2026-12-10 at the latest and still on 2026-12-23."
         },
         {
           "name": "tini",
@@ -866,8 +866,8 @@
       ],
       "note": "Installed by mise. LICENSE is the default version's and has the licences of what Node bundles; every installed version keeps its own next to it. The npm inside Node 22 is replaced at build time by the npm 11 registry tarball (tools.npm in versions.toml); npm is Artistic-2.0, as in the Node distribution, and keeps its own licence file inside its package.",
       "partsReviewed": {
-        "mise.node_default": "24.22.1",
-        "mise.node_alt": "22.23.4",
+        "mise.node_default": "24.24.0",
+        "mise.node_alt": "22.24.0",
         "tools.npm.version": "11.21.3"
       },
       "partsNote": "LICENSE of each version lists what Node contains, all permissive (the GPL in it is on build scripts of ICU, with an exception for programs that are built with them). For npm, the licence field of each package in it.",
@@ -950,7 +950,7 @@
         "go/LICENSE"
       ],
       "partsReviewed": {
-        "mise.go": "1.26.10"
+        "mise.go": "1.26.12"
       },
       "partsFrom": [
         {
@@ -1226,7 +1226,7 @@
         "pnpm/LICENSE"
       ],
       "partsReviewed": {
-        "corepack.pnpm": "11.29.0"
+        "corepack.pnpm": "11.29.1"
       },
       "parts": [
         {
