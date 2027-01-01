@@ -208,6 +208,23 @@ describe('mockup console', () => {
     expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument();
   });
 
+  it('says what the person can do, and asks again when the thread changes', async () => {
+    gateway.setTicketStatus(409, 'The thread is not running (suspended).');
+    const { rerender } = render(
+      <Console threadKey="TH-1" retryOn="suspended" hint="Choose Resume in the thread's menu." />,
+    );
+    const both = "The thread is not running (suspended). Choose Resume in the thread's menu.";
+    expect(await screen.findByText(both)).toBeVisible();
+    gateway.setTicketStatus(200);
+    rerender(<Console threadKey="TH-1" retryOn="idle" />);
+    await open();
+    expect(screen.queryByText(both)).not.toBeInTheDocument();
+    // An open terminal is left alone.
+    rerender(<Console threadKey="TH-1" retryOn="running" />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(gateway.tickets).toHaveLength(1);
+  });
+
   it('shows connection lost after forbidden and Retry restarts', async () => {
     render(<Console threadKey="TH-1" />);
     await open();

@@ -30,6 +30,10 @@ export interface ConsoleProps {
    * tell whether the thread's machine still runs, so the text must be true either way.
    */
   lostText?: string;
+  /** What the person can do about it; it follows the reason. */
+  hint?: string | undefined;
+  /** When this changes, a console that has stopped asks for a terminal again. */
+  retryOn?: string;
   screenReaderMode?: boolean;
   /** The agent's tab: its name (*OpenCode*, *Claude Code*, *Codex*); "Agent" without one. */
   agentLabel?: string;
@@ -54,6 +58,8 @@ function ConsoleView({
   connectCommand: command,
   getTicket,
   lostText = 'No connection to the terminal.',
+  hint,
+  retryOn,
   screenReaderMode = false,
   agentLabel = 'Agent',
   agentIcon = <Icon icon={Bot} size={14} />,
@@ -192,6 +198,10 @@ function ConsoleView({
     };
   }, [threadKey, getTicket]);
 
+  useEffect(() => {
+    if (connection.current?.state === 'stopped') connection.current.retry();
+  }, [retryOn]);
+
   const copy = async () => {
     if (command === undefined) return;
     try {
@@ -288,7 +298,7 @@ function ConsoleView({
       </div>
       {lost ? (
         <div className="wrapt-console-lost" role="status">
-          <span>{reason ?? lostText}</span>
+          <span>{[reason ?? lostText, hint].filter(Boolean).join(' ')}</span>
           <Button
             size="sm"
             onClick={() => {
