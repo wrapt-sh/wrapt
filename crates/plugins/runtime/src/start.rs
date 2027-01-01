@@ -124,9 +124,10 @@ async fn serve_until_stopped(
 
     // Twice: what the plugin's code gets, and the one below with the consumers it registers.
     let mut events = Events::builder().without_platform_consumers();
-    let mut consuming = Events::builder()
-        .without_platform_consumers()
-        .with_types_of_others();
+    let mut consuming = Events::builder().without_platform_consumers();
+    for (event_type, version) in plugin.reads.drain(..) {
+        consuming = consuming.event_of_others(event_type, version);
+    }
     let mut described_events = Vec::new();
     // The owner of an event writes its lines in the history, with a cursor of its own.
     let mut history = Vec::new();
@@ -222,12 +223,6 @@ async fn serve_until_stopped(
     let describers = std::mem::take(&mut plugin.inbox_describers);
     let items = inbox::consumers(schema.name(), &plugin.inbox_types, describers, host.inbox());
     consumers.extend(items);
-    for consumer in &mut consumers {
-        let own = |t: &&str| described_events.iter().any(|e| e.event_type == **t);
-        if matches!(&consumer.filter, EventFilter::Types(types) if !types.iter().all(own)) {
-            consumer.envelope_only = true;
-        }
-    }
     consumers.extend(history);
     let privacy = plugin.privacy.take().map(|p| p(&host));
     let maintenance = privacy

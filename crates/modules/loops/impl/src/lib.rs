@@ -53,7 +53,7 @@ pub use engine::{
     effect_key, grant_parts,
 };
 pub use event_trigger::{EVENTS, LateEventTriggers, event_trigger_consumer};
-pub use feedback::feedback_consumer;
+pub use feedback::{SUGGESTION_EVENTS, feedback_consumer};
 pub use inbox::{inbox_describers, inbox_types};
 /// Registers the integration providers `owner` offers, so loops and templates may declare them
 /// (`reads.integrations`). Replaces the owner's earlier list; idempotent.

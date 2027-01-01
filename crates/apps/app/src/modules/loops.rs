@@ -391,6 +391,9 @@ fn build(app: &mut AppBuilder, threads: &LateThreads) -> LoopsLate {
         let b = late.clone();
         move |p| wrapt_loops::routes(deps(p, &b))
     });
+    for event_type in wrapt_loops::SUGGESTION_EVENTS {
+        app.reads_event(event_type, 1);
+    }
     app.consumer(wrapt_loops::feedback_consumer());
     // Event triggers (CM5 A): one consumer over every event; the handler matches the published
     // event triggers of the active loops.

@@ -167,6 +167,7 @@ pub struct AppBuilder {
     pub(crate) provider_factories: Vec<(String, ProviderFactory)>,
     pub(crate) membership_factories: Vec<MembershipFactory>,
     pub(crate) events: Vec<ModuleEvents>,
+    pub(crate) others: Vec<(&'static str, u16)>,
     pub(crate) consumers: Vec<ConsumerSpec>,
     pub(crate) queues: Vec<QueueSpec>,
     pub(crate) kinds: Vec<(String, KindSource)>,
@@ -236,6 +237,7 @@ impl AppBuilder {
             provider_factories: Vec::new(),
             membership_factories: Vec::new(),
             events: Vec::new(),
+            others: Vec::new(),
             consumers: Vec::new(),
             queues: Vec::new(),
             kinds: Vec::new(),
@@ -488,11 +490,16 @@ impl AppBuilder {
         self
     }
 
+    /// Names an event of a plugin that a consumer of the core reads, and the version it
+    /// understands: the plugin may not be in this build, and come from a package.
+    pub fn reads_event(&mut self, event_type: &'static str, version: u16) -> &mut Self {
+        self.others.push((event_type, version));
+        self
+    }
+
     /// Registers an event consumer.
-    pub fn consumer(&mut self, mut consumer: ConsumerSpec) -> &mut Self {
-        if crate::absent::without_their_events(&mut consumer.filter) {
-            self.consumers.push(consumer);
-        }
+    pub fn consumer(&mut self, consumer: ConsumerSpec) -> &mut Self {
+        self.consumers.push(consumer);
         self
     }
 

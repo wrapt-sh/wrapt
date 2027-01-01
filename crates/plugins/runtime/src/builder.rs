@@ -121,6 +121,7 @@ pub struct PluginBuilder {
     pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
     pub(crate) schedules: Vec<StaticSchedule>,
     pub(crate) events: Vec<ModuleEvents>,
+    pub(crate) reads: Vec<(&'static str, u16)>,
     pub(crate) graph: Vec<ModuleGraph>,
     pub(crate) consumers: Vec<Factory<ConsumerSpec>>,
     pub(crate) privacy: Option<Factory<PrivacyEntry>>,
@@ -324,9 +325,17 @@ impl PluginBuilder {
         self
     }
 
-    /// Registers an event consumer. Types of others must be in the manifest
-    /// (`permissions.events_consume`); a consumer that names one gets every event as it was
-    /// stored, with its `schema_version`.
+    /// Names an event of Wrapt or of another plugin that consumers, describers or the search here
+    /// read, and the version of it they understand. It comes as it was written; in any other
+    /// version it is not `known` to them. The type is in the manifest too
+    /// (`permissions.events_consume`).
+    pub fn reads_event(&mut self, event_type: &'static str, version: u16) -> &mut Self {
+        self.reads.push((event_type, version));
+        self
+    }
+
+    /// Registers an event consumer. The types of others it reads are named with
+    /// [`reads_event`](Self::reads_event).
     pub fn consumer(&mut self, consumer: ConsumerSpec) -> &mut Self {
         self.consumer_with(move |_| consumer)
     }

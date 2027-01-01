@@ -20,17 +20,18 @@ pub struct Upcasted {
 impl Events {
     /// Whether this binary knows `event_type` at `version`.
     pub(crate) fn knows(&self, event_type: &str, version: u16) -> bool {
-        self.registry
-            .types
-            .get(event_type)
-            .is_some_and(|entry| version != 0 && version <= entry.newest())
+        match self.registry.types.get(event_type) {
+            Some(entry) => version != 0 && version <= entry.newest(),
+            None => self.registry.others.get(event_type) == Some(&version),
+        }
     }
 
     /// Upgrades `payload`, stored at `stored_version`, to the newest version of `event_type`.
     ///
     /// Each upcaster from `stored_version + 1` to the newest runs in order. An unregistered
     /// type, a version 0 or a version newer than this binary knows returns the payload unchanged
-    /// with `known = false`.
+    /// with `known = false`. An event of another program
+    /// ([`event_of_others`](crate::EventsBuilder::event_of_others)) is never changed.
     ///
     /// # Errors
     /// The failing upcaster's [`UpcastError`], prefixed with the type and the versions.
@@ -44,7 +45,7 @@ impl Events {
             return Ok(Upcasted {
                 version: stored_version,
                 payload,
-                known: false,
+                known: self.knows(event_type, stored_version),
             });
         };
         let newest = entry.newest();
@@ -131,6 +132,56 @@ mod tests {
             })
             .build()
             .unwrap()
+    }
+
+    /// Gadgets are another program here, whose events this one reads in version 2.
+    #[test]
+    fn an_event_of_another_program_is_known_in_the_version_that_is_read() {
+        struct Nothing;
+        impl crate::EventHandler for Nothing {
+            fn handle<'a>(
+                &'a self,
+                _: &'a crate::HandlerCtx,
+                _: &'a crate::Event,
+            ) -> futures_core::future::BoxFuture<'a, Result<(), crate::HandlerError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let updated = "gadgets.gadget.updated";
+        let reader = || {
+            let types = crate::EventFilter::Types(vec![updated]);
+            crate::ConsumerSpec::new("widgets.gadgets", types, std::sync::Arc::new(Nothing))
+        };
+        // A name nobody has said anything about is a mistake.
+        assert!(Events::builder().consumer(reader()).build().is_err());
+
+        let there = Events::builder()
+            .event_of_others(updated, 2)
+            .consumer(reader())
+            .build()
+            .unwrap();
+        for (version, known) in [(0, false), (1, false), (2, true), (3, false)] {
+            let payload = json!({"title": "A"});
+            let got = there.upcast(updated, version, payload.clone()).unwrap();
+            assert_eq!(
+                got,
+                Upcasted {
+                    version,
+                    payload,
+                    known
+                }
+            );
+            assert_eq!(there.knows(updated, version), known);
+        }
+        assert!(!there.knows("gadgets.gadget.created", 2));
+
+        // Where the module is, it has the last word.
+        let here = Events::builder()
+            .event_of_others(updated, 1)
+            .module(events().registry.modules[0].clone())
+            .build()
+            .unwrap();
+        assert!(here.knows(updated, 3));
     }
 
     #[test]
