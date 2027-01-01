@@ -225,6 +225,9 @@ mod tests {
             since: Timestamp::from_jiff(jiff::Timestamp::UNIX_EPOCH),
         }));
         let text = format!("{gateway:?}");
-        assert!(text.contains("live: true") && !text.contains("4567"), "{text}");
+        assert!(
+            text.contains("live: true") && !text.contains("4567"),
+            "{text}"
+        );
     }
 }

@@ -129,7 +129,9 @@ async fn a_machine_that_never_connected_waits_for_its_next_start() {
         (409, "terminal_after_restart")
     );
     assert!(
-        error.to_string().contains("Suspend the thread and resume it"),
+        error
+            .to_string()
+            .contains("Suspend the thread and resume it"),
         "{error}"
     );
 
@@ -169,10 +171,7 @@ async fn a_person_with_too_many_terminals_reads_the_limit() {
     let error = ticket(&w, &svc, "TH-1", TicketKind::Console)
         .await
         .unwrap_err();
-    assert_eq!(
-        (error.status(), error.code()),
-        (409, "too_many_terminals")
-    );
+    assert_eq!((error.status(), error.code()), (409, "too_many_terminals"));
     assert!(error.to_string().contains("2 terminals"), "{error}");
     drop(two);
     ticket(&w, &svc, "TH-1", TicketKind::Console).await.unwrap();
