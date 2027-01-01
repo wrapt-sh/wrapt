@@ -7,7 +7,9 @@
 #
 # The plan is the JSON of `image-sources.mjs plan-sources` (its "spec" fields) or a plain file of
 # `source=version` lines. Any failed download stops the script with a non-zero status.
-# COLLECT_SKIP_APT_CONFIG=1 leaves the apt sources alone (tests).
+# A "from" field of the JSON, `source=version snapshot sha256`, is a source that the image's snapshot no longer
+# has: only this one comes from the older snapshot, and its .dsc has to have the checksum.
+# COLLECT_SKIP_APT_CONFIG=1 leaves the apt sources alone, COLLECT_APT_SOURCES names their folder (tests).
 set -eu
 
 inventory=
@@ -68,6 +70,12 @@ mkdir -p "$out"
 cd "$out"
 [ -z "$inventory" ] || cp "$inventory" image-inventory.tsv
 
+if command -v sha256sum > /dev/null 2>&1; then
+  hash_of() { sha256sum "$1" | awk '{ print $1 }'; }
+else
+  hash_of() { shasum -a 256 "$1" | awk '{ print $1 }'; }
+fi
+
 for spec in $specs; do
   if ! apt-get source --download-only "$spec"; then
     echo "collect-sources: FAILED to download the source of $spec" >&2
@@ -75,11 +83,38 @@ for spec in $specs; do
   fi
 done
 
-if command -v sha256sum > /dev/null 2>&1; then
-  hash_of() { sha256sum "$1" | awk '{ print $1 }'; }
-else
-  hash_of() { shasum -a 256 "$1" | awk '{ print $1 }'; }
-fi
+older=$(grep -o '"from": *"[^"]*"' "$plan" | sed 's/^"from": *"\(.*\)"$/\1/' || true)
+while read -r spec snapshot sha256; do
+  [ -n "$spec" ] || continue
+  # The image's own settings with the other date, and lists of their own, so that nothing else is found there.
+  old=$(mktemp -d)
+  chmod 755 "$old"
+  mkdir -p "$old/sources" "$old/lists/partial"
+  for f in "${COLLECT_APT_SOURCES:-/etc/apt/sources.list.d}"/*.sources; do
+    if grep -q '/[0-9]\{8\}T[0-9]\{6\}Z' "$f"; then
+      sed "s|/[0-9]\{8\}T[0-9]\{6\}Z|/$snapshot|" "$f" > "$old/sources/${f##*/}"
+    fi
+  done
+  if [ -z "$(ls "$old/sources")" ]; then
+    echo "collect-sources: no snapshot is in the settings of apt, so $spec cannot come from $snapshot" >&2
+    exit 1
+  fi
+  set -- -o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$old/sources" -o "Dir::State::lists=$old/lists" \
+    -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache=
+  apt-get "$@" update
+  if ! apt-get "$@" source --download-only "$spec"; then
+    echo "collect-sources: FAILED to download the source of $spec from $snapshot" >&2
+    exit 1
+  fi
+  version=${spec#*=}
+  if [ "$(hash_of "${spec%%=*}_${version#*:}.dsc")" != "$sha256" ]; then
+    echo "collect-sources: the source of $spec from $snapshot has another checksum than the plan" >&2
+    exit 1
+  fi
+  rm -rf "$old"
+done << OLDER
+$older
+OLDER
 
 # SOURCES.tsv is excluded from the listing by name.
 # shellcheck disable=SC2094

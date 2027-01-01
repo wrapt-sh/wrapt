@@ -7,8 +7,7 @@
 name = "wrapt-thread"
 # Keep in sync with ARG BASE_IMAGE in the Dockerfile (check-versions.sh compares them).
 base = "ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
-# snapshot.ubuntu.com serves amd64 and arm64 (ports) under one URL. The day has to have two versions of glibc: the
-# newest, for the packages, and the source of the one inside docker-init (components.json, `glibc`), which is often older.
+# snapshot.ubuntu.com serves amd64 and arm64 (ports) under one URL.
 apt_snapshot = "20261224T000000Z"
 
 [apt]

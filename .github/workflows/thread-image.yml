@@ -154,7 +154,8 @@ jobs:
           if-no-files-found: error
 
   # The corresponding source (ADR-0114), once for both processors: unmodified Ubuntu packages, from the same
-  # snapshot that the image was built from, and the parts that images/thread/components.json lists.
+  # snapshot that the image was built from, and the parts that images/thread/components.json lists, each from
+  # where it says.
   sources:
     needs: [plan, image]
     runs-on: ubuntu-24.04
