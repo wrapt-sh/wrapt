@@ -89,6 +89,8 @@ Now start a thread. An account for Codex serves one thread at a time on such a m
 | Claude Code and the Claude Agent SDK | Anthropic, under Anthropic's terms |
 | OpenCode, Bun and `cargo-binstall` | Their projects on GitHub |
 
+The command ends with `--home`. That adds a small service that runs as root and does nothing until an admin moves Wrapt itself to this machine, see [Make a paired machine Wrapt's home](#make-a-paired-machine-wrapts-home). If you do not want that, take `--home` off before you run the command.
+
 Without Claude: put `--without-claude` at the end of the command. Threads with Claude Code then do not start, all others do.
 
 **The port.** If `ufw` is active, the command opens port 8097 in it, for every address. In a firewall of your provider, open the port yourself, and only for the server that Wrapt runs on.

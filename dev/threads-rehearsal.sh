@@ -17,15 +17,21 @@
 #                           archives of wrapt and wrapt-sandbox for Linux on this kind of processor
 #   SERVER, WEB, THREAD     the images wrapt, wrapt-web and wrapt-thread as they are on this computer
 #   MACHINES                1 (the default) or 2, see above
-#   NAME                    the name of the virtual machine (default wrapt-rehearsal). One that is left
-#                           from an earlier run with this name is deleted
+#   NAME                    the name of the virtual machine (default wrapt-threads-rehearsal). With two
+#                           machines the second one is <NAME>-runner
 #   REGISTRY_PORT           a free port of this computer for that registry (default 15057)
-#   KEEP=1                  leave the stranger's computers running at the end
+#   KEEP=1                  leave the stranger's computers running at the end. The next run with this
+#                           NAME deletes them
+# It deletes only what it made itself: its machines and its registry carry a mark. When something without
+# the mark has the name already, it stops. threads-rehearsal/test-threads-rehearsal.sh checks that.
+#
 # Each virtual machine takes 8 GB of memory and up to 40 GB of disk. With one machine it takes about 25
-# minutes, 18 of them for the restart, and with two about 10. Fictional data only.
+# minutes, 18 of them for the restart, and with two about 10. It has run on a Mac with an Arm processor; the
+# image for Intel and AMD is in machine.yaml, but nobody has tried it yet. Fictional data only.
 #
 # The images on the stranger's computer are copies with two additions: they trust the certificates of
-# that internet, and the server knows the address of the thread image, which a released one has already.
+# that internet, and the server gets the address of this thread image in a variable, which goes before
+# the one in its configuration.
 # shellcheck disable=SC2016 # the single quotes keep $ for the shell on the other computer
 set -euo pipefail
 
@@ -34,7 +40,7 @@ releases="$(cd "${1:?$usage}" && pwd)"
 version="${2:?$usage}"
 : "${SERVER:?the image wrapt}" "${WEB:?the image wrapt-web}" "${THREAD:?the image wrapt-thread}"
 here="$(cd "$(dirname "$0")" && pwd)"
-name="${NAME:-wrapt-rehearsal}"
+name="${NAME:-wrapt-threads-rehearsal}"
 port="${REGISTRY_PORT:-15057}"
 case "${MACHINES:-1}" in
   1) runner="$name" machines="$name" address=host.docker.internal base=http://localhost:8080 ;;
@@ -43,20 +49,36 @@ case "${MACHINES:-1}" in
 esac
 [ -s "$releases/v$version/SHA256SUMS" ] || { echo "no release in $releases/v$version" >&2; exit 2; }
 
-work="$(mktemp -d)"
-remove_all() {
-  for machine in "$name" "$name-runner"; do limactl delete -f "$machine" >/dev/null 2>&1 || true; done
-  docker rm -f -v "$name-registry" >/dev/null 2>&1 || true
+# The mark is a file in the folder of a machine and a label on the registry. It names the run.
+run="$(date +%Y%m%d%H%M%S)-$$"
+mark=wrapt-threads-rehearsal
+exists() { grep -Fxq -- "$1" <<<"$(limactl list -q)"; }
+mark_file() { echo "$(limactl list --format '{{.Dir}}' "$1" 2>/dev/null)/$mark"; }
+made_by() { cat "$(mark_file "$1")" 2>/dev/null || true; }
+registry_made_by() { docker inspect -f "{{index .Config.Labels \"$mark\"}}" "$name-registry" 2>/dev/null; }
+free() { # free <what> <its mark>: stops when it is somebody else's, or of a run that still needs it
+  [ -n "$2" ] || { echo "There is $1 already, and this script did not make it. Choose another NAME." >&2; exit 2; }
+  ! kill -0 "${2##*-}" 2>/dev/null || { echo "The run that made $1 is still going. Choose another NAME." >&2; exit 2; }
 }
+for machine in $machines; do
+  if exists "$machine"; then free "a virtual machine $machine" "$(made_by "$machine")"; fi
+done
+if left="$(registry_made_by)"; then free "a container $name-registry" "$left"; fi
+
+work="$(mktemp -d)"
 cleanup() {
   code=$?
-  docker rm -f -v "$name-registry" >/dev/null 2>&1 || true
-  if [ "${KEEP:-}" != 1 ]; then remove_all; fi
+  if [ "$(registry_made_by)" = "$run" ]; then docker rm -f -v "$name-registry" >/dev/null 2>&1 || true; fi
+  for machine in $machines; do
+    if [ "${KEEP:-}" != 1 ] && [ "$(made_by "$machine")" = "$run" ]; then limactl delete -f "$machine" >/dev/null 2>&1 || true; fi
+  done
   rm -rf "$work"
   exit "$code"
 }
 trap cleanup EXIT
-remove_all # what an earlier run with KEEP=1 left
+# What an earlier run left.
+for machine in $machines; do if [ -n "$(made_by "$machine")" ]; then limactl delete -f "$machine" >/dev/null 2>&1; fi; done
+if [ -n "$left" ]; then docker rm -f -v "$name-registry" >/dev/null; fi
 
 say() { printf '\n== %s\n' "$*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -72,7 +94,7 @@ start() { # start <limactl command...>: with its words only when it fails
 
 say "The images, in a registry"
 for image in registry:3 caddy:2.10.2 node:24-trixie-slim; do docker pull -q "$image" >/dev/null; done
-docker run -d --name "$name-registry" -p "127.0.0.1:$port:5000" registry:3 >/dev/null
+docker run -d --name "$name-registry" --label "$mark=$run" -p "127.0.0.1:$port:5000" registry:3 >/dev/null
 registry="localhost:$port/wrapt-sh"
 mkdir -p "$work/net/bin" "$work/copy"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj "/CN=Wrapt rehearsal" \
@@ -91,8 +113,8 @@ docker build -q -t "$registry/wrapt:$version" -f - "$work/copy" >/dev/null <<DOC
 FROM $SERVER
 USER 0:0
 COPY root.crt /usr/local/share/ca-certificates/rehearsal.crt
-RUN update-ca-certificates && printf '\\n[threads.pairing]\\nthread_image = "%s"\\n' \\
-  "ghcr.io/wrapt-sh/wrapt-thread:$version@$digest" >> /app/config/default.toml
+RUN update-ca-certificates
+ENV WRAPT__THREADS__PAIRING__THREAD_IMAGE=ghcr.io/wrapt-sh/wrapt-thread:$version@$digest
 USER 10001:10001
 DOCKERFILE
 docker push -q "$registry/wrapt:$version" >/dev/null
@@ -116,6 +138,7 @@ network=() names=''
 [ "$runner" = "$name" ] || network=(--network lima:user-v2)
 for machine in $machines; do
   start limactl create --tty=false --name "$machine" ${network[@]+"${network[@]}"} "$here/threads-rehearsal/machine.yaml"
+  echo "$run" > "$(mark_file "$machine")"
   start limactl start --tty=false "$machine"
 done
 if [ "$runner" != "$name" ]; then
