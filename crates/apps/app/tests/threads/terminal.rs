@@ -256,12 +256,13 @@ impl World {
         }
     }
 
-    /// Serves while `check` runs, then asks the server to stop and requires a clean end.
+    /// Serves while `check` runs, then asks the server to stop and requires a clean end. The worker
+    /// runs in the same process, as in an installation: it publishes that a session ended.
     async fn serve<Fut: Future<Output = ()>>(&self, check: impl FnOnce() -> Fut) {
         serving(
             &self.t,
             self.listen,
-            false,
+            true,
             Duration::from_millis(100),
             |_| check(),
         )
@@ -575,8 +576,10 @@ async fn a_person_types_in_a_terminal_until_the_sign_out() {
         let answer = raw(w.listen, "POST", "/auth/logout", &headers, &form).await;
         assert!(answer.status < 400, "{} {}", answer.status, answer.body);
         terminal.end().await;
-        // Sooner than the gateway's own check every 20 seconds would notice.
-        assert!(signed_out.elapsed() < Duration::from_secs(10));
+        // At once, and not only at the next regular check: the server's comes every 10 seconds, the
+        // gateway's every 20.
+        let took = signed_out.elapsed();
+        assert!(took < Duration::from_secs(5), "{took:?}");
         tom_pty.print(b"still here").await;
         assert_eq!(watching.output().await, b"still here");
     })
