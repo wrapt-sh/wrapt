@@ -16,6 +16,11 @@ export const OPEN_PAGE_LIMIT = 200;
 
 /** The pool summary has no realtime topic, and the counts back it up: both also refetch on this interval. */
 export const POOL_POLL_MS = 30_000;
+/**
+ * How often an open screen asks for the state of a runner. No event says that a runner starts again
+ * or is ready: its state follows from the time of its last poll.
+ */
+export const RUNNER_POLL_MS = 15_000;
 
 /** The pool summary. Leases move with threads, so it also refetches on the poll interval (D4). */
 export function usePoolSummary(): PoolSummary | undefined {

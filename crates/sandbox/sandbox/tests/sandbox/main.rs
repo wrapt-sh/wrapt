@@ -55,6 +55,7 @@ mod local_spec;
 mod runner_agent;
 mod runner_agent_home;
 mod runner_agent_k8s;
+mod runner_calls;
 mod runner_check;
 mod runner_doctor_bin;
 mod runner_secrets;

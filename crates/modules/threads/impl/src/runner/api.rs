@@ -94,6 +94,7 @@ fn dto(
         retired_at: row.retired_at,
         signout_pending: row.signout_pending(),
         last_seen,
+        starting_until: live.lease.and_then(|l| l.starting_until(live.now)),
         running: live.running,
         max_running: health::announced_max(&row.capabilities),
         capabilities,

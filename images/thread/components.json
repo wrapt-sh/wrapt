@@ -645,6 +645,8 @@
             "docker-init"
           ],
           "apt": "glibc=2.39-0ubuntu8.13",
+          "snapshot": "20261224T000000Z",
+          "sha256": "94247f84ef4e06270320dfffbc608d7fefa5f3afa5426a1699e87ca9aedbe28b",
           "text": "licences/LGPL-2.1.txt",
           "byHand": true,
           "note": "The version is an inference: docker-init does not name it. Its compiler was that of Ubuntu 24.04 (GCC 13.3.0-6ubuntu2~24.04.1, in the file) and it is dated 2026-12-11. Ubuntu 24.04 had glibc 2.39-0ubuntu8.13 from 2026-12-10 at the latest and still on 2026-12-23."

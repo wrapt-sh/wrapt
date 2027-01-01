@@ -1,18 +1,18 @@
 import { Pill, cn } from '@wrapt/ui';
 import {
+  runnerPillText,
   runnerSlots,
-  runnerStateLabel,
   runnerStateTone,
   type RunnerStateFacts,
 } from '../runner-state';
 
-/** The state pill of a runner (mockup `rnStatePill`, member wording): "Online 2/4", "Full", ... */
+/** The state pill of a runner (mockup `rnStatePill`, member wording): "Online 2/4", "Full", "Starting, about 14 min", ... */
 export function RunnerStatePill({ runner }: { runner: RunnerStateFacts }) {
   const { variant, warn } = runnerStateTone(runner.state);
   const slots = runnerSlots(runner);
   return (
     <Pill variant={variant} className={cn(warn && 'text-warn-ink')}>
-      {runnerStateLabel(runner.state)}
+      {runnerPillText(runner)}
       {slots !== null ? <span className="font-mono">{slots}</span> : null}
     </Pill>
   );

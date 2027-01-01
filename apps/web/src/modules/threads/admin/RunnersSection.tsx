@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Info, Plus } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { ViewBarSlot } from '@/shell/sdk';
+import { RUNNER_POLL_MS } from '../slot-data';
 import type { Where } from './AddMachineChoices';
 import { clearReturnParams, readDigitalOceanReturn, type DigitalOceanReturn } from './CloudParts';
 import { AdminPanel, TH } from './Frame';
@@ -71,7 +72,7 @@ function Note({ children, alert }: { children: ReactNode; alert?: boolean }) {
  * administrators (the manifest entry carries the role).
  */
 export function RunnersSection() {
-  const runners = useQuery(runnersQuery());
+  const runners = useQuery({ ...runnersQuery(), refetchInterval: RUNNER_POLL_MS });
   // Unpaired runners come last (mockup `runnersBody`); the sort is stable.
   const rows: RunnerProfile[] = [...(runners.data?.items ?? [])].sort(
     (a, b) => Number(profileState(a) === 'retired') - Number(profileState(b) === 'retired'),

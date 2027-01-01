@@ -1,12 +1,12 @@
 import type { RunnerPairing, RunnerProfile } from '@wrapt/api-client/platform';
 import { Pill } from '@wrapt/ui';
-import { runnerSlots, runnerStateLabel, runnerStateTone } from '../runner-state';
+import { runnerPillText, runnerSlots, runnerStateTone } from '../runner-state';
 import { egressLabel, profileState } from './runner-format';
 import { isWaiting } from './use-pairings';
 
 /**
  * The one state pill (OV4e, mockup `rnStatePill`): Online with its slots ("2/4"), Full, Offline,
- * Never connected, Disabled, Draining or Unpaired. Administrators read "Disabled"; the words and
+ * "Starting, about 14 min", Never connected, Disabled, Draining or Unpaired. Administrators read "Disabled"; the words and
  * the tones are the shared ones of `runner-state.ts`.
  */
 export function StatePill({ runner }: { runner: RunnerProfile }) {
@@ -19,7 +19,7 @@ export function StatePill({ runner }: { runner: RunnerProfile }) {
   });
   return (
     <Pill variant={tone.variant} className={tone.warn ? 'text-warn-ink' : ''}>
-      {runnerStateLabel(state, 'admin')}
+      {runnerPillText({ state, starting_until: runner.starting_until }, 'admin')}
       {slots ? (
         <>
           {' '}

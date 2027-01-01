@@ -216,11 +216,10 @@ test('every part has a version, a licence text, and a source that is checked', (
     const name = `${p.of}: ${p.name}`;
     assert.ok(p.version && p.licence && p.in.length > 0, name);
     for (const f of [p.text, ...(p.alsoText ?? [])]) assert.ok(statSync(join(thirdParty, f)).size > 100, `${name}: ${f}`);
-    if (p.apt) assert.equal(p.apt, `${p.name}=${p.version}`, name);
-    else {
-      assert.match(p.url, /^https:\/\//, name);
-      assert.match(p.sha256, /^[0-9a-f]{64}$/, name);
-    }
+    // A package that is inside a program can be older than the image's own; the image's date may not have it any more.
+    if (p.apt) assert.equal(`${p.apt} ${/^\d{8}T000000Z$/.test(p.snapshot)}`, `${p.name}=${p.version} true`, name);
+    else assert.match(p.url, /^https:\/\//, name);
+    assert.match(p.sha256, /^[0-9a-f]{64}$/, name);
     // The licence asks for its own text and that of the GPL.
     if (p.licence.startsWith('LGPL-3.0') && !p.licence.includes('MPL')) assert.deepEqual([p.text, ...p.alsoText], ['licences/LGPL-3.0.txt', 'licences/GPL-3.0.txt'], name);
   }

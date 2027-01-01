@@ -11,9 +11,9 @@ die() { echo "error: $*" >&2; exit 1; }
 FWD_IF=harness-fwd0
 POOL=10.210.0.0/16
 # Pins identical to dev/threads-vm/provision-docker.sh; the offline test compares them.
-DOCKER_V='5:29.8.2-1~ubuntu.24.04~noble'
-CONTAINERD_V='2.4.2-3~ubuntu.24.04~noble'
-BUILDX_V='0.38.1-1~ubuntu.24.04~noble'
+DOCKER_V='5:29.10.2-1~ubuntu.24.04~noble'
+CONTAINERD_V='2.4.3-1~ubuntu.24.04~noble'
+BUILDX_V='0.39.1-1~ubuntu.24.04~noble'
 DOCKER_KEY_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 DAEMON_JSON='{"labels": ["harness.threads-vm=true"], "default-address-pools": [{"base": "10.210.0.0/16", "size": 24}], "log-driver": "local"}'
 SSHD_DROPIN=/etc/ssh/sshd_config.d/10-harness-threads.conf
@@ -151,10 +151,10 @@ print(json.dumps(doc))
 
 render_docker_plan() {
     cat <<EOF
-Docker Engine from https://download.docker.com/linux/ubuntu (noble stable), installed only when docker-ce is not exactly $DOCKER_V:
+Docker Engine from https://download.docker.com/linux/ubuntu (noble stable), only the packages that are missing or older:
   apt key check: gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | grep -q '^fpr:::::::::$DOCKER_KEY_FPR:'
   deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable
-  apt-get install -y --allow-downgrades "docker-ce=$DOCKER_V" "docker-ce-cli=$DOCKER_V" "containerd.io=$CONTAINERD_V" "docker-buildx-plugin=$BUILDX_V"
+  apt-get install -y "docker-ce=$DOCKER_V" "docker-ce-cli=$DOCKER_V" "containerd.io=$CONTAINERD_V" "docker-buildx-plugin=$BUILDX_V"
 EOF
 }
 
@@ -273,11 +273,22 @@ restart_docker() {
     fi
 }
 
+# Of these packages (name=version), the ones that are missing or older here. Never one that is newer: this
+# computer may have a newer Docker of its own, and an older one would stop it or what runs in it.
+missing_or_older() {
+    local package have
+    for package in "$@"; do
+        have=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "${package%%=*}" 2>/dev/null) || have=''
+        if [ "${have%% *}" = installed ] && dpkg --compare-versions "${have#* }" ge "${package#*=}"; then continue; fi
+        echo "$package"
+    done
+}
+
 install_docker() {
-    local installed
+    local wanted
     DOCKER_CHANGED=false
-    installed=$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)
-    if [ "$installed" != "$DOCKER_V" ]; then
+    wanted=$(missing_or_older "docker-ce=$DOCKER_V" "docker-ce-cli=$DOCKER_V" "containerd.io=$CONTAINERD_V" "docker-buildx-plugin=$BUILDX_V")
+    if [ -n "$wanted" ]; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
         apt-get install -y ca-certificates curl gnupg
@@ -288,7 +299,8 @@ install_docker() {
             || die 'Docker apt signing key fingerprint mismatch'
         echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
         apt-get update
-        apt-get install -y --allow-downgrades "docker-ce=$DOCKER_V" "docker-ce-cli=$DOCKER_V" "containerd.io=$CONTAINERD_V" "docker-buildx-plugin=$BUILDX_V"
+        # shellcheck disable=SC2086 # one word for each package
+        apt-get install -y $wanted
         DOCKER_CHANGED=true
     fi
     mkdir -p /etc/docker

@@ -10,6 +10,10 @@
 //! | `online` | a lease row exists and `expires_at > now` |
 //! | `offline` | a lease row exists and has expired; `last_seen` is `renewed_at` |
 //! | `never_seen` | no lease row: no control plane polled the profile yet (offline for admission) |
+//!
+//! A runner that **starts** is offline too, and [`LeaseTimes::starting_until`] says until about
+//! when: its new process polls, but the lease still protects the former one, so nothing is served
+//! (ADR-0117 section 5). It is never `online` then, although the lease can still be live.
 
 use serde_json::Value;
 use sqlx::Row;
@@ -18,38 +22,92 @@ use wrapt_core::Timestamp;
 use wrapt_db::Tx;
 use wrapt_threads_api::{RunnerHealth, RunnerState};
 
+use super::lease::MAX_OPERATION;
 use super::repo::ProfileRow;
 
 use crate::service::Failure;
 
-/// The two times of a lease row that health reads.
+/// A process that waits for the lease keeps asking, at least once a minute. One that has not asked
+/// for this long is gone.
+const WAITING_GONE: jiff::SignedDuration = jiff::SignedDuration::from_secs(150);
+
+/// What health reads of a lease row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LeaseTimes {
     pub(crate) expires_at: Timestamp,
     pub(crate) renewed_at: Timestamp,
+    /// Another process that wants the lease.
+    pub(crate) waiting: Option<Waiting>,
+}
+
+/// A process that polls for a profile while another owner's lease protects it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Waiting {
+    pub(crate) since: Timestamp,
+    pub(crate) seen: Timestamp,
+    /// Its machine showed that the former owner has ended: only the lease itself is waited out.
+    pub(crate) ended: bool,
 }
 
 impl LeaseTimes {
-    /// Whether the lease is still alive at `now` (`expires_at > now`).
+    fn from_row(r: &sqlx::postgres::PgRow) -> Result<Self, Failure> {
+        let since: Option<Timestamp> = r.try_get("waiting_since")?;
+        let seen: Option<Timestamp> = r.try_get("waiting_seen")?;
+        let ended: Option<bool> = r.try_get("waiting_ended")?;
+        // Once it has the lease, the process that waited is the owner.
+        let other: bool = r.try_get("other")?;
+        Ok(Self {
+            expires_at: r.try_get("expires_at")?,
+            renewed_at: r.try_get("renewed_at")?,
+            waiting: since
+                .zip(seen)
+                .filter(|_| other)
+                .map(|(since, seen)| Waiting {
+                    since,
+                    seen,
+                    ended: ended.unwrap_or(false),
+                }),
+        })
+    }
+
+    /// Whether the owner of the lease serves the profile at `now`: the lease is alive
+    /// (`expires_at > now`), and no new process waits for it while the owner is silent.
     pub(crate) fn live(&self, now: Timestamp) -> bool {
+        self.unexpired(now) && self.starting_until(now).is_none()
+    }
+
+    fn unexpired(&self, now: Timestamp) -> bool {
         self.expires_at.as_microsecond() > now.as_microsecond()
+    }
+
+    /// Until about when a new process waits for the lease, when one does: it polled lately, and the
+    /// owner has not renewed the lease since it first came. While the owner goes on renewing (a
+    /// rolling update, a second copy of a machine) the profile is served and nothing starts.
+    pub(crate) fn starting_until(&self, now: Timestamp) -> Option<Timestamp> {
+        let waiting = self.waiting?;
+        let age = now.as_jiff().duration_since(waiting.seen.as_jiff());
+        if age > WAITING_GONE || (self.unexpired(now) && self.renewed_at > waiting.since) {
+            return None;
+        }
+        if waiting.ended {
+            return Some(self.expires_at);
+        }
+        let grace = jiff::SignedDuration::try_from(MAX_OPERATION).ok()?;
+        Some(Timestamp::from_jiff(self.expires_at.as_jiff() + grace))
     }
 }
 
 /// The lease row of a profile, when one exists.
 pub(crate) async fn lease_times(tx: &mut Tx, profile: &str) -> Result<Option<LeaseTimes>, Failure> {
-    let row =
-        sqlx::query("SELECT expires_at, renewed_at FROM threads.runner_lease WHERE profile = $1")
-            .bind(profile)
-            .fetch_optional(&mut **tx)
-            .await?;
-    row.map(|r| {
-        Ok(LeaseTimes {
-            expires_at: r.try_get("expires_at")?,
-            renewed_at: r.try_get("renewed_at")?,
-        })
-    })
-    .transpose()
+    let row = sqlx::query(
+        "SELECT expires_at, renewed_at, waiting_since, waiting_seen, waiting_ended,
+                waiting_owner IS DISTINCT FROM owner_id AS other
+         FROM threads.runner_lease WHERE profile = $1",
+    )
+    .bind(profile)
+    .fetch_optional(&mut **tx)
+    .await?;
+    row.as_ref().map(LeaseTimes::from_row).transpose()
 }
 
 /// The lease liveness of a profile at `now`: whether it is live, and when it was last seen.
@@ -165,18 +223,14 @@ pub(crate) async fn running_by_profile(
 pub(crate) async fn all_leases(
     tx: &mut Tx,
 ) -> Result<std::collections::BTreeMap<String, LeaseTimes>, Failure> {
-    let rows = sqlx::query("SELECT profile, expires_at, renewed_at FROM threads.runner_lease")
-        .fetch_all(&mut **tx)
-        .await?;
+    let rows = sqlx::query(
+        "SELECT profile, expires_at, renewed_at, waiting_since, waiting_seen, waiting_ended,
+                waiting_owner IS DISTINCT FROM owner_id AS other
+         FROM threads.runner_lease",
+    )
+    .fetch_all(&mut **tx)
+    .await?;
     rows.iter()
-        .map(|r| {
-            Ok((
-                r.try_get("profile")?,
-                LeaseTimes {
-                    expires_at: r.try_get("expires_at")?,
-                    renewed_at: r.try_get("renewed_at")?,
-                },
-            ))
-        })
+        .map(|r| Ok((r.try_get("profile")?, LeaseTimes::from_row(r)?)))
         .collect()
 }

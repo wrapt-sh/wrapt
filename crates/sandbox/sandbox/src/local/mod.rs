@@ -4,9 +4,11 @@ pub mod config;
 pub mod docker;
 pub mod environment;
 pub mod guest;
+pub mod recorded;
 pub mod spec;
 pub use bollard::BollardDocker;
 pub use config::LocalConfig;
+pub use recorded::RecordedDocker;
 
 use crate::{GuestLink, GuestSession, fence::EpochCell, provider::*};
 use config::PlaneRole;

@@ -10,7 +10,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 use wrapt_db::{RetryPolicy, retry_tx};
 use wrapt_threads_api::internal::{
-    CommandsQuery, CommandsResponse, MachineInfo, RepoSpec, SandboxCommand,
+    CommandsQuery, CommandsResponse, InternalErrorCode, MachineInfo, RepoSpec, SandboxCommand,
 };
 use wrapt_threads_api::{
     ImageChannel, SandboxDesiredState, SandboxSize, SandboxState, ThreadsError,
@@ -90,7 +90,13 @@ pub async fn commands_for(
         ));
     }
     let owner = Owner::of(query.owner.as_deref(), account);
-    let acquired = renew_leases(deps, &profiles, &owner, account, may_claim).await?;
+    let acquired = match renew_leases(deps, &profiles, &owner, account, may_claim).await {
+        Err(error) if error.code == InternalErrorCode::RunnerOwned => {
+            note_waiting(deps, &profiles, &owner, account).await;
+            return Err(error);
+        }
+        answer => answer?,
+    };
     // A retired (unpaired) profile is not fed: it is listed in the answer instead.
     profiles.retain(|p| !acquired.retired.contains(p));
     let wait = Duration::from_secs(query.wait_seconds());
@@ -160,6 +166,27 @@ async fn renew_leases(
     })
     .await
     .map_err(|e| InternalError::from(wrapt_threads_api::ThreadsError::from(e)))
+}
+
+/// Notes that `owner` waits for the leases it was refused. The screens read it; a failure changes
+/// nothing else, so it is only logged.
+pub(crate) async fn note_waiting(
+    deps: &ThreadsDeps,
+    profiles: &[String],
+    owner: &Owner,
+    account: &str,
+) {
+    let cx = system(deps);
+    let noted = retry_tx(&deps.db, SCHEMA, &cx, &RetryPolicy::default(), |tx| {
+        let (profiles, owner) = (profiles.to_vec(), owner.clone());
+        let (account, now) = (account.to_owned(), cx.now());
+        Box::pin(async move { lease::note_waiting(tx, &profiles, &owner, &account, now).await })
+    })
+    .await;
+    if let Err(error) = noted {
+        let error = wrapt_threads_api::ThreadsError::from(error);
+        tracing::warn!(%error, "a runner that waits for its lease could not be noted");
+    }
 }
 
 /// How many command waits of this process may hold a `LISTEN` connection at once (ADR-0003: the

@@ -2353,13 +2353,22 @@ async fn serve(
         tokio::select! { () = signalled => {}, () = watch_parent(parent) => {} }
         stop.send_replace(true);
     });
-    let result = serve_until(options, core, registry, reference_time, owner, receiver).await;
+    let result = serve_until(
+        options,
+        core,
+        registry,
+        reference_time,
+        owner,
+        None,
+        receiver,
+    )
+    .await;
     signal.abort();
     result.map(|_| ())
 }
 
 /// The control loop of [`serve`] with the stop signal supplied by the caller (the runner agent
-/// stops it with its own). Returns why the loop ended.
+/// stops it with its own, and gives its record of the provider calls). Returns why the loop ended.
 ///
 /// # Errors
 /// A configuration problem, or the control plane has no profile left to serve (the core says
@@ -2370,6 +2379,7 @@ pub(crate) async fn serve_until(
     registry: Registry,
     reference_time: jiff::Timestamp,
     owner: String,
+    record: Option<Arc<crate::runner::calls::CallRecord>>,
     receiver: tokio::sync::watch::Receiver<bool>,
 ) -> Result<crate::control::ControlEnd, CliError> {
     use crate::control::{ControlClock, Controller, worker::WorkerOptions};
@@ -2435,6 +2445,7 @@ pub(crate) async fn serve_until(
     )
     .map_err(|e| CliError::Request(e.to_string()))?
     .with_owner(owner)
+    .with_record(record)
     .with_clock(ControlClock::new(reference_time));
     if let Some(dial_out) = dial_out {
         controller = controller.with_dial_out(dial_out);

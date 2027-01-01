@@ -1,5 +1,5 @@
 import type { RunnerOption, RunnerRef, RunnerState } from '@wrapt/api-client/platform';
-import { clockTime, runnerQueueText } from './format';
+import { clockTime, runnerQueueText, startingMinutes } from './format';
 import type { Thread } from './types';
 
 /**
@@ -11,6 +11,8 @@ export interface RunnerStateFacts {
   running?: number | null | undefined;
   max_running?: number | null | undefined;
   last_seen?: string | null | undefined;
+  /** When a runner that starts again is ready; its state is `offline` until then. */
+  starting_until?: string | null | undefined;
 }
 
 /** Who reads the word: administrators say "Disabled", everyone else "Turned off" (mockup `rnStatePill`). */
@@ -30,6 +32,18 @@ const LABEL: Record<RunnerState, string> = {
 export function runnerStateLabel(state: RunnerState, audience: RunnerAudience = 'member'): string {
   return state === 'disabled' && audience === 'admin' ? 'Disabled' : LABEL[state];
 }
+
+/** "Starting, about 14 min" for a runner that starts again, `null` for any other. */
+function startingText(runner: RunnerStateFacts): string | null {
+  const minutes = startingMinutes(runner);
+  return minutes === null ? null : `Starting, about ${String(minutes)} min`;
+}
+
+/** What the state pill says: how long a starting runner still needs, else the word of the state. */
+export const runnerPillText = (
+  runner: RunnerStateFacts,
+  audience: RunnerAudience = 'member',
+): string => startingText(runner) ?? runnerStateLabel(runner.state, audience);
 
 /**
  * How the state pill looks, as `@wrapt/ui` `Pill` props (mockup `rnStatePill`): `run` is green,
@@ -68,8 +82,8 @@ export const runnerLastSeen = (runner: Pick<RunnerStateFacts, 'last_seen'>): str
 
 /**
  * The state in words (the thread header chip's popover; mockup `rnStateText`): "Online · 2 of 4
- * running", "Full (4/4)", "Offline · last seen 14:05", "Never connected", "Draining", "Turned
- * off", "Unpaired".
+ * running", "Full (4/4)", "Starting, about 14 min", "Offline · last seen 14:05", "Never connected",
+ * "Draining", "Turned off", "Unpaired".
  */
 export function runnerStateText(runner: RunnerStateFacts): string {
   const running = String(runner.running ?? 0);
@@ -83,6 +97,8 @@ export function runnerStateText(runner: RunnerStateFacts): string {
     case 'full':
       return max ? `Full (${running}/${max})` : 'Full';
     case 'offline': {
+      const starting = startingText(runner);
+      if (starting !== null) return starting;
       const seen = runnerLastSeen(runner);
       return seen ? `Offline · last seen ${seen}` : 'Offline';
     }
