@@ -1,6 +1,7 @@
 //! What the moved source does in the background (OV4f Group E, plan D10, D12): the commit retry
-//! loop and the fallback deletion timer ([`AppMovedTasks`], the [`MovedHooks`] the moved server
-//! starts with), and what only the app can delete when the copy goes ([`AppRetention`]).
+//! loop, the releases of earlier cancelled moves and the fallback deletion timer
+//! ([`AppMovedTasks`], the [`MovedHooks`] the moved server starts with), and what only the app can
+//! delete when the copy goes ([`AppRetention`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use wrapt_files::ObjectStore;
 use wrapt_relocation::client::TransportFactory;
 use wrapt_relocation::crypto::Sealer;
 use wrapt_relocation::moved::{MovedTuning, RetentionEnv, commit_loop, retention_loop};
+use wrapt_relocation::release::recover_releases;
 use wrapt_relocation::reverse::{ReverseHub, ReverseRoute, ReverseTransports, Waits};
 use wrapt_relocation::source::Attempts;
 use wrapt_relocation::target::PartStore;
@@ -196,7 +198,7 @@ impl RetentionEnv for AppRetention {
     }
 }
 
-/// The commit retry loop and the fallback timer of the moved server.
+/// The commit retry loop, the unconfirmed releases and the fallback timer of the moved server.
 pub struct AppMovedTasks {
     sealer: Result<Sealer, String>,
     transports: Arc<dyn TransportFactory>,
@@ -335,6 +337,13 @@ impl MovedHooks for AppMovedTasks {
             follow.start(attempts.clone(), db, clock, token.clone());
         }
         tokio::spawn(commit_loop(
+            attempts.clone(),
+            self.transports.clone(),
+            self.tuning,
+            token.clone(),
+        ));
+        // An earlier move, to another server that was off when it was cancelled.
+        tokio::spawn(recover_releases(
             attempts.clone(),
             self.transports.clone(),
             self.tuning,

@@ -326,10 +326,9 @@ async fn a_target_is_told_until_it_confirms_or_there_is_nobody_to_tell() {
         .await
         .unwrap();
     assert_eq!(pending().await, [again]);
-    // There is one connection for computers that dial: the newer one has it.
-    cancelled("http://a.example", Some("reverse"), None).await;
-    let computer = cancelled("http://b.example", Some("reverse"), None).await;
-    assert_eq!(pending().await, [again, computer]);
+    // A computer that dials is not asked: it is told when it dials.
+    cancelled("http://computer.example", Some("reverse"), None).await;
+    assert_eq!(pending().await, [again]);
     // A server that was destroyed is not there to be told.
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO relocation.server (id, provider, name, address, files_address, address_kind, \
@@ -343,13 +342,13 @@ async fn a_target_is_told_until_it_confirms_or_there_is_nobody_to_tell() {
     .await
     .unwrap();
     let third = cancelled("https://three.example", None, Some(id)).await;
-    assert_eq!(pending().await, [again, computer, third]);
+    assert_eq!(pending().await, [again, third]);
     sqlx::query("UPDATE relocation.server SET state = 'destroyed' WHERE id = $1")
         .bind(id)
         .execute(admin)
         .await
         .unwrap();
-    assert_eq!(pending().await, [again, computer]);
+    assert_eq!(pending().await, [again]);
 }
 
 /// A move that failed at the upload: Retry has to reset the target first.

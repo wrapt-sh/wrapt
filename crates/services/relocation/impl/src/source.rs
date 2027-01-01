@@ -869,10 +869,10 @@ impl Attempts {
         Ok(done == 1)
     }
 
-    /// The cancelled attempts whose target has not confirmed the release yet. Not those with a
-    /// newer attempt to the same address (only an empty server takes one) or, for the way back,
-    /// with a newer computer on the connection; nor those to a server that was destroyed, whose
-    /// address may be somebody else's by now.
+    /// The cancelled attempts whose server has to be asked to release, because it has not confirmed
+    /// it yet. Not those with a newer attempt to the same address (only an empty server takes one),
+    /// nor those to a server that was destroyed, whose address may be somebody else's by now. A
+    /// computer that dials (the way back) is not asked: it is told when it dials.
     ///
     /// # Errors
     /// A database failure.
@@ -881,10 +881,10 @@ impl Attempts {
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {COLS} FROM relocation.attempt a \
              WHERE state = 'cancelled' AND target_release_pending \
+             AND via IS DISTINCT FROM 'reverse' \
              AND NOT EXISTS (SELECT 1 FROM relocation.attempt n \
                              WHERE (n.created_at, n.id) > (a.created_at, a.id) \
-                             AND (n.target_address = a.target_address \
-                                  OR (n.via = 'reverse' AND a.via = 'reverse'))) \
+                             AND n.target_address = a.target_address) \
              AND NOT EXISTS (SELECT 1 FROM relocation.server s \
                              WHERE s.id = a.server_id AND s.state IN ('destroyed', 'gone'))"
         )))

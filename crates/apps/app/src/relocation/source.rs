@@ -31,6 +31,7 @@ use wrapt_relocation::crypto::{Fingerprint, SessionKeys, SetupCode, hex_decode, 
 use wrapt_relocation::export::{ByteSource, ExportEnv, bundle_part_key, bundle_prefix};
 use wrapt_relocation::freeze::{FreezeOptions, Freezer};
 use wrapt_relocation::moved::{CommitOutcome, MovedTuning, send_commit};
+use wrapt_relocation::release::{discard, recover_releases, release_loop};
 use wrapt_relocation::source::{
     AttemptRow, Attempts, CreateError, EventRow, MovedMarker, NewDraft, plus_hours, write_any,
 };
@@ -833,8 +834,15 @@ impl Platform {
                 .await
                 .map_err(|e| e.to_string())?
                 .ok_or("no such attempt")?;
-            self.discard_target(attempts, &row, DiscardThen::Retry)
-                .await
+            let (hooks, retry) = (&self.move_hooks, self.move_hooks.tuning.upload_retry);
+            discard(
+                attempts,
+                hooks.transports.as_ref(),
+                retry,
+                &row,
+                DiscardThen::Retry,
+            )
+            .await
         };
         let reset = tokio::select! {
             () = token.cancelled() => return false,
@@ -1359,46 +1367,6 @@ impl Platform {
 
     // ------------------------------------------------------------------ release, cancel, retry
 
-    /// Tells the target to discard what it holds. A target that already is over (`discarded`,
-    /// `aborted`) counts as done.
-    async fn discard_target(
-        &self,
-        attempts: &Attempts,
-        row: &AttemptRow,
-        then: DiscardThen,
-    ) -> Result<(), String> {
-        let (Some(address), Some(receive)) = (row.target_address.clone(), row.target_receive_id)
-        else {
-            return Ok(());
-        };
-        let transport = self
-            .move_hooks
-            .transports
-            .transport_via(&address, row.via_or_https())
-            .map_err(|e| e.to_string())?;
-        let (client, store) = attempts
-            .client(row.id, transport, self.move_hooks.tuning.upload_retry)
-            .await
-            .map_err(|e| e.to_string())?;
-        let body = serde_json::to_vec(&DiscardRequestV1 { then }).map_err(|e| e.to_string())?;
-        let reply = write_any(
-            &client,
-            &store,
-            "POST",
-            &receive_path(&receive.to_string(), ":discard"),
-            Bytes::from(body),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        if reply.is_ok() {
-            return Ok(());
-        }
-        match reply.error_code().as_deref() {
-            Some("discarded" | "aborted") => Ok(()),
-            other => Err(other.unwrap_or("refused").to_owned()),
-        }
-    }
-
     async fn delete_local_bundle(&self, attempts: &Attempts, id: Uuid) {
         let parts =
             ObjectPartStore::new(self.files.store.clone(), &self.files.config.bucket_prefix);
@@ -1461,59 +1429,26 @@ impl Platform {
             serde_json::json!({"attempt_id": id.to_string()}),
         )
         .await;
-        self.tell_release(id);
+        self.tell_release(id, row.via_or_https());
         Ok(id)
     }
 
-    /// Tells the target of the cancelled `attempt` to release, in the background: at once, then
-    /// with a growing pause, until it confirms or there is nobody to tell any more
-    /// ([`Attempts::releases_pending`]). The attempt's row says that it is still to be done, so
-    /// the next start goes on with it. The pause stays short: until the target has heard, it
-    /// refuses another move.
-    fn tell_release(&self, attempt: Uuid) {
-        let platform = self.clone();
-        tokio::spawn(async move {
-            let attempts = platform.move_attempts();
-            let pace = platform.move_hooks.tuning.moved;
-            let mut pause = pace.commit_base;
-            loop {
-                match platform.release_once(&attempts, attempt).await {
-                    Ok(()) => return,
-                    Err(reason) => {
-                        tracing::info!(%reason, "move: the new server has not confirmed the release yet");
-                    }
-                }
-                tokio::time::sleep(pause).await;
-                pause = (pause * 2).min(pace.commit_base * 4).min(pace.commit_max);
-            }
-        });
-    }
-
-    /// One try of [`tell_release`](Self::tell_release). `Ok` when nothing is left to do.
-    async fn release_once(&self, attempts: &Attempts, attempt: Uuid) -> Result<(), String> {
-        let pending = attempts
-            .releases_pending()
-            .await
-            .map_err(|e| e.to_string())?;
-        let Some(row) = pending.iter().find(|row| row.id == attempt) else {
-            return Ok(());
-        };
-        match self
-            .discard_target(attempts, row, DiscardThen::Release)
-            .await
-        {
-            Ok(()) => {}
-            // Its operator accepted the copy (`move accept --source-gone`): it will not empty
-            // itself any more, however often it is asked.
-            Err(reason) if reason == "committed" => {
-                tracing::warn!("move: the server of the cancelled move was opened by its operator");
-            }
-            Err(reason) => return Err(reason),
+    /// Tells the target of the cancelled `attempt` to release, in the background. A server is asked
+    /// ([`release_loop`]). A computer loses its connection: it dials again and is told then, over a
+    /// connection that is its own ([`wrapt_relocation::release`]). The attempt's row says that it is
+    /// still to be done, so the next start goes on with it.
+    fn tell_release(&self, attempt: Uuid, via: Via) {
+        if via == Via::Reverse {
+            self.move_hooks.reverse.detach();
+            return;
         }
-        attempts
-            .set_target_release_pending(attempt, false)
-            .await
-            .map_err(|e| e.to_string())
+        tokio::spawn(release_loop(
+            self.move_attempts(),
+            self.move_hooks.transports.clone(),
+            self.move_hooks.tuning.moved,
+            attempt,
+            CancellationToken::new(),
+        ));
     }
 
     /// Retry from `failed`: the local bundle and data key go, and the steps run again from the
@@ -1771,9 +1706,12 @@ impl Platform {
             .await;
         }
         let _ = self.mode.refresh().await;
-        for row in attempts.releases_pending().await? {
-            self.tell_release(row.id);
-        }
+        tokio::spawn(recover_releases(
+            attempts,
+            self.move_hooks.transports.clone(),
+            self.move_hooks.tuning.moved,
+            CancellationToken::new(),
+        ));
         Ok(ids.len())
     }
 }

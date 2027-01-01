@@ -390,10 +390,12 @@ impl Rig {
     }
 
     /// A moved server's tasks for the way back (OV4g): `Via::Reverse` goes over `hub`, which the
-    /// route of the moved server fills when the computer dials it again.
+    /// route of the moved server fills when the computer dials it again, and everything else over
+    /// `servers`.
     pub fn moved_tasks_reverse(
         &self,
         hub: Arc<wrapt_relocation::reverse::ReverseHub>,
+        servers: Arc<dyn TransportFactory>,
     ) -> wrapt_app::relocation::moved::AppMovedTasks {
         use wrapt_relocation::crypto::{Key32, Sealer};
         use wrapt_relocation::reverse::{ReverseRoute, ReverseTransports, Waits};
@@ -406,13 +408,7 @@ impl Rig {
             hub.clone(),
             None,
         );
-        let over = Arc::new(ReverseTransports::new(
-            Arc::new(ToTarget(FlakyWire {
-                inner: self.dst.wire.clone(),
-                faults: self.faults.clone(),
-            })),
-            hub,
-        ));
+        let over = Arc::new(ReverseTransports::new(servers, hub));
         self.moved_tasks_over(None, over, Some(route))
     }
 
