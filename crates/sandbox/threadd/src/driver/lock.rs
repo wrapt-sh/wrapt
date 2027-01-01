@@ -55,7 +55,7 @@ impl From<DriverMode> for LockState {
 /// Requests accepted by the lock's exhaustive transition table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// G6's initial chat start.
+    /// The start of every binding generation: in the chat, unless the agent runs already.
     Start,
     /// Transfer ownership.
     Switch(DriverMode),
@@ -82,9 +82,9 @@ pub const fn transition(state: LockState, request: Request) -> Transition {
     match (state, request) {
         (LockState::None, Request::Stop | Request::Switch(None))
         | (LockState::Chat, Request::Start | Request::Switch(Chat))
-        | (LockState::Console, Request::Switch(Console)) => Stay,
+        | (LockState::Console, Request::Start | Request::Switch(Console)) => Stay,
         (_, Request::Stop) => Begin(None),
-        (LockState::Switching { .. }, _) | (LockState::Console, Request::Start) => Busy,
+        (LockState::Switching { .. }, _) => Busy,
         (LockState::None, Request::Start) => Begin(Chat),
         (_, Request::Switch(to)) => Begin(to),
     }
