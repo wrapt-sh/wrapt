@@ -214,6 +214,8 @@ export type SystemEventData = {
   resumes_at?: string;
   /** `driver.switched` */
   to?: 'chat' | 'console';
+  /** `message.undelivered`: the `seq` of the message that may not have reached the agent. */
+  message?: number;
 };
 
 export type ThreadEventBase = {
@@ -245,6 +247,8 @@ export type ThreadEventV1 = ThreadEventBase &
           text_ref?: string;
           attachments?: { name: string; file_id?: string }[];
           by?: string;
+          /** The `seq` of the message this one repeats (`message.undelivered`, sent again). */
+          resend_of?: number;
         };
       }
     | { kind: 'message.agent'; data: { msg_id: string; text: string } }

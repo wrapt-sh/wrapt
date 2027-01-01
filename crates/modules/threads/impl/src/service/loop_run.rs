@@ -670,7 +670,8 @@ impl Service {
                 plan: plan.unwrap_or(false),
             },
         )
-        .await
+        .await?;
+        self.behind_first_input(tx, row.id).await
     }
 }
 

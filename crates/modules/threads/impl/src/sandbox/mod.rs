@@ -67,6 +67,7 @@ pub use binding::{binding, repo_config};
 pub(crate) use binding::{build_binding_with, pins_of};
 pub use commands::{commands, commands_as, commands_for, sandbox_command};
 pub use credentials::credentials;
+pub(crate) use driver::body_of;
 pub use driver::{ack_driver_command, driver_commands};
 pub(crate) use events::open_approval;
 pub use events::{MAX_BATCH, ingest};
@@ -232,6 +233,9 @@ pub(crate) fn key_of(sandbox: &str) -> Result<String, InternalError> {
 pub(crate) struct SandboxRow {
     pub(crate) generation: i64,
     pub(crate) desired: String,
+    /// The machine that runs now is to stop: nobody wants it any more, or the thread was resumed
+    /// before it had stopped (`set_desired` notes that as `suspending`).
+    pub(crate) stopping: bool,
 }
 
 /// Reads and locks the thread of a sandbox and its sandbox row. A missing sandbox is
@@ -244,7 +248,9 @@ pub(crate) async fn locate(
     let number = number_of(sandbox).map_err(|_| ThreadsError::NotFound)?;
     let row = repo::read_system(tx, Which::Number(number), lock).await?;
     let q = format!(
-        "SELECT generation, desired_state FROM threads.sandbox WHERE thread_id = $1{}",
+        "SELECT generation, desired_state,
+                desired_state <> 'running' OR state = 'suspending' AS stopping
+         FROM threads.sandbox WHERE thread_id = $1{}",
         if lock { " FOR UPDATE" } else { "" }
     );
     let sb = sqlx::query(sqlx::AssertSqlSafe(q))
@@ -255,6 +261,7 @@ pub(crate) async fn locate(
     let sb = SandboxRow {
         generation: sb.try_get("generation").map_err(unavailable)?,
         desired: sb.try_get("desired_state").map_err(unavailable)?,
+        stopping: sb.try_get("stopping").map_err(unavailable)?,
     };
     Ok((row, sb))
 }
