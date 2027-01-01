@@ -25,7 +25,7 @@ use crate::support::{
 };
 
 /// The registry in the program of the gadgets: nothing of the widgets.
-fn own_registry() -> GraphRegistry {
+pub(crate) fn own_registry() -> GraphRegistry {
     let all = fixture_registry();
     let gadgets = all.modules().iter().find(|m| m.module == "gadgets");
     GraphRegistry::builder()
@@ -49,7 +49,7 @@ fn wrapt(g: &GraphDb, caller: &Principal) -> AskWrapt {
     })
 }
 
-fn answers(
+pub(crate) fn answers(
     answer: impl Fn(&Ref) -> Result<Option<Resolution>, RecordsError> + Send + Sync + 'static,
 ) -> AskWrapt {
     Arc::new(move |_, refs| {
