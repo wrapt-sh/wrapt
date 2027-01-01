@@ -1,0 +1,864 @@
+//! What Wrapt asks a program: about its proposals, its snoozed Inbox items and its contract. And
+//! what a program does when the rights of a person change.
+//!
+//! The program of these tests is the test binary itself, running [`a_program_that_is_asked`].
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::extract::State;
+use futures_util::future::BoxFuture;
+use reqwest::Method;
+use serde_json::{Map, Value, json};
+use tempfile::TempDir;
+use utoipa_axum::routes;
+use uuid::Uuid;
+use wrapt_core::refs::Prefix;
+use wrapt_core::remote::Lost;
+use wrapt_core::{Ctx, ErrorCode};
+use wrapt_db::{Schema, Tx};
+use wrapt_graph::{Acl, ModuleGraph, NewEntity, PrefixSpec};
+use wrapt_http::{ApiRouter, Json};
+use wrapt_jobs::{JobCtx, JobDraft, JobError, JobHandler, JobSpec, QueueSpec};
+use wrapt_plugin_runtime::{Host, Provided};
+use wrapt_shell_api::{
+    Applied, ApplyCall, ApplyError, ApplyHandler, Attempt, Channel, ConditionCheck, ConditionItem,
+    DiffDoc, DiffField, InboxClass, InboxTypeSpec, Lifecycle, Operation, ProposalClass, ProposalId,
+    ProposalView, RevertCall, Reverted, SettleError, Settled, Severity, Validated,
+};
+
+use crate::world::{ID, Version, Who, World};
+
+const SCHEMA: Schema = Schema::new("counters");
+const PREFIX: Prefix = Prefix::new("CNT");
+const MAKE: &str = "counters.make";
+const LOW: &str = "counters.low";
+const LONG: JobSpec = JobSpec {
+    kind: "counters.add",
+    queue: "counters",
+    max_attempts: 5,
+    timeout: Duration::from_secs(300),
+    critical: false,
+};
+
+/// Where the program writes what it did and finds what the test asks for.
+const FOLDER: &str = "ASKED";
+/// What it takes that is not its own.
+const TAKES: &str = "TAKES";
+
+// ---------------------------------------------------------------- the contract
+
+#[derive(Debug, PartialEq, thiserror::Error, serde::Serialize, serde::Deserialize)]
+enum CountingError {
+    #[error("no")]
+    No,
+    #[error("{0}")]
+    Lost(String),
+}
+
+impl From<Lost> for CountingError {
+    fn from(lost: Lost) -> Self {
+        Self::Lost(match lost {
+            Lost::NotReached(_) => "not reached".to_owned(),
+            Lost::NoAnswer(_) => "no answer".to_owned(),
+            Lost::Refused { code, .. } => code.to_string(),
+        })
+    }
+}
+
+#[wrapt_core::contract(remote = "counters")]
+#[async_trait]
+trait Counting: Send + Sync {
+    /// Who asks.
+    async fn who(&self, cx: &Ctx) -> Result<Uuid, CountingError>;
+    /// Counts the calls that arrive; stops the program the first time when it should.
+    async fn count(&self, cx: &Ctx, stop: bool) -> Result<usize, CountingError>;
+    /// Says no.
+    async fn refuse(&self, cx: &Ctx) -> Result<(), CountingError>;
+    /// Not in the list of what others may call.
+    async fn hidden(&self, cx: &Ctx) -> Result<(), CountingError>;
+}
+
+struct Counted(Folder);
+
+#[async_trait]
+impl Counting for Counted {
+    async fn who(&self, cx: &Ctx) -> Result<Uuid, CountingError> {
+        Ok(cx.principal().user_id.as_uuid())
+    }
+
+    async fn count(&self, _: &Ctx, stop: bool) -> Result<usize, CountingError> {
+        self.0.add("count");
+        if stop && self.0.first("stopped by a call") {
+            std::process::exit(1);
+        }
+        Ok(self.0.times("count"))
+    }
+
+    async fn refuse(&self, _: &Ctx) -> Result<(), CountingError> {
+        Err(CountingError::No)
+    }
+
+    async fn hidden(&self, _: &Ctx) -> Result<(), CountingError> {
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------- the program
+
+/// Notes that the program and the test share.
+#[derive(Clone)]
+struct Folder(PathBuf);
+
+impl Folder {
+    fn add(&self, name: &str) {
+        use std::io::Write as _;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.0.join(name));
+        file.unwrap().write_all(b".").unwrap();
+    }
+
+    fn times(&self, name: &str) -> usize {
+        std::fs::read(self.0.join(name)).map_or(0, |notes| notes.len())
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.0.join(name).exists()
+    }
+
+    /// Whether this is the first time.
+    fn first(&self, name: &str) -> bool {
+        std::fs::File::create_new(self.0.join(name)).is_ok()
+    }
+}
+
+/// Makes a counter once a person agrees.
+struct Make {
+    host: Host,
+    folder: Folder,
+}
+
+fn failed(error: impl std::fmt::Display) -> ApplyError {
+    ApplyError::Unknown(error.to_string())
+}
+
+impl Make {
+    async fn begin(&self, cx: &Ctx) -> Result<Tx, ApplyError> {
+        let tx = Tx::begin(&self.host.db, SCHEMA, cx).await;
+        tx.map_err(failed)
+    }
+
+    async fn made(
+        &self,
+        cx: &Ctx,
+        call: &ApplyCall<'_>,
+        name: &str,
+    ) -> Result<Applied, ApplyError> {
+        let mut tx = self.begin(cx).await?;
+        // Whoever comes first, this attempt or `settle`, writes the row.
+        let new = sqlx::query(
+            "INSERT INTO counters.ledger (proposal, attempt) VALUES ($1, $2) \
+             ON CONFLICT (proposal) DO UPDATE SET attempt = excluded.attempt \
+             WHERE counters.ledger.attempt < excluded.attempt AND counters.ledger.applied IS NULL",
+        )
+        .bind(call.view.id.as_uuid())
+        .bind(i64::try_from(call.attempt.0).unwrap())
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        if new.rows_affected() == 0 {
+            return Err(ApplyError::Fenced);
+        }
+        let id = Uuid::now_v7();
+        let record = NewEntity {
+            id,
+            prefix: PREFIX,
+            title: name.to_owned(),
+            chip_state: None,
+            acl: Acl::org(),
+        };
+        let graph = &self.host.graph;
+        let key = graph
+            .register_entity(&mut tx, record)
+            .await
+            .map_err(failed)?;
+        sqlx::query(
+            "INSERT INTO counters.counter (id, key, name, created_at) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(id)
+        .bind(key.to_string())
+        .bind(name)
+        .bind(cx.now())
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        let applied = Applied {
+            version: None,
+            created_ref: Some(key.to_string().parse().unwrap()),
+            created_id: Some(id),
+            at: cx.now(),
+            inverse: Value::Null,
+        };
+        sqlx::query("UPDATE counters.ledger SET applied = $2 WHERE proposal = $1")
+            .bind(call.view.id.as_uuid())
+            .bind(serde_json::to_value(&applied).unwrap())
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        Ok(applied)
+    }
+}
+
+#[async_trait]
+impl ApplyHandler for Make {
+    fn kind(&self) -> &'static str {
+        match std::env::var(TAKES).as_deref() {
+            Ok("kind") => "notes.make",
+            Ok("more") => "counters.more",
+            _ => MAKE,
+        }
+    }
+
+    fn class(&self) -> ProposalClass {
+        ProposalClass::EntityCreate
+    }
+
+    async fn destination_project(
+        &self,
+        _: &Ctx,
+        p: &ProposalView,
+    ) -> Result<Option<Uuid>, ApplyError> {
+        Ok(serde_json::from_value(p.payload["project"].clone()).unwrap())
+    }
+
+    async fn validate(
+        &self,
+        _: &Ctx,
+        p: &ProposalView,
+        _: Option<&Value>,
+    ) -> Result<Validated, ApplyError> {
+        if p.payload["name"] == "" {
+            return Err(ApplyError::Refused {
+                code: ErrorCode::ValidationFailed,
+                message: "a counter needs a name".to_owned(),
+            });
+        }
+        Ok(Validated {
+            version: None,
+            fields: vec!["name".to_owned()],
+            field_classes: Vec::new(),
+            current: Map::new(),
+            policy_floor: None,
+            acl: None,
+        })
+    }
+
+    async fn apply(&self, cx: &Ctx, call: &ApplyCall<'_>) -> Result<Applied, ApplyError> {
+        self.folder.add("apply");
+        let payload = &call.view.payload;
+        if let Some(record) = payload["takes"].as_str() {
+            return Ok(Applied {
+                version: None,
+                created_ref: Some(record.parse().unwrap()),
+                created_id: serde_json::from_value(payload["id"].clone()).unwrap(),
+                at: cx.now(),
+                inverse: Value::Null,
+            });
+        }
+        let applied = self
+            .made(cx, call, payload["name"].as_str().unwrap())
+            .await?;
+        if payload["stops"] == true && self.folder.first("stopped by a proposal") {
+            std::process::exit(1);
+        }
+        Ok(applied)
+    }
+
+    async fn revert(&self, cx: &Ctx, call: &RevertCall<'_>) -> Result<Reverted, ApplyError> {
+        let mut tx = self.begin(cx).await?;
+        sqlx::query("UPDATE counters.counter SET name = 'undone' WHERE id = $1")
+            .bind(call.applied.created_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        Ok(Reverted {
+            version: None,
+            at: cx.now(),
+        })
+    }
+
+    async fn settle(
+        &self,
+        proposal: ProposalId,
+        _: Operation,
+        through: Attempt,
+    ) -> Result<Settled, SettleError> {
+        self.folder.add("settle");
+        let away = |e: String| SettleError(e);
+        if self.folder.has("knows nothing") {
+            return Err(away("not now".to_owned()));
+        }
+        let cx = Ctx::system("counters.settle", self.host.clock.clone());
+        let mut tx = self.begin(&cx).await.map_err(|e| away(e.to_string()))?;
+        let applied: Option<Value> = sqlx::query_scalar(
+            "INSERT INTO counters.ledger (proposal, attempt) VALUES ($1, $2) \
+             ON CONFLICT (proposal) DO UPDATE \
+             SET attempt = greatest(counters.ledger.attempt, excluded.attempt) RETURNING applied",
+        )
+        .bind(proposal.as_uuid())
+        .bind(i64::try_from(through.0).unwrap())
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| away(e.to_string()))?;
+        tx.commit().await.map_err(|e| away(e.to_string()))?;
+        Ok(match applied {
+            Some(applied) => Settled::Applied(serde_json::from_value(applied).unwrap()),
+            None => Settled::NotApplied,
+        })
+    }
+
+    async fn render_diff(&self, _: &Ctx, p: &ProposalView) -> Result<DiffDoc, ApplyError> {
+        Ok(DiffDoc::EntityCreate {
+            entity_kind: "counter".to_owned(),
+            fields: vec![DiffField {
+                label: "Name".to_owned(),
+                value: p.payload["name"].clone(),
+                value_type: "text".to_owned(),
+            }],
+        })
+    }
+}
+
+/// Whether a counter is still low.
+struct Low(Folder);
+
+#[async_trait]
+impl ConditionCheck for Low {
+    async fn still_true(&self, _: &Ctx, _: &ConditionItem) -> bool {
+        self.0.add("check");
+        !self.0.has("not low any more")
+    }
+}
+
+const fn low(id: &'static str) -> InboxTypeSpec {
+    InboxTypeSpec {
+        id,
+        class: InboxClass::Alert,
+        severity: Severity::Warn,
+        lifecycle: Lifecycle::Condition,
+        group_key: None,
+        default_channels: &[Channel::InApp],
+        resolve_on: &[],
+        rate_limit_per_hour: 10,
+        done_allowed: true,
+    }
+}
+
+/// A job that takes long.
+struct Long(Folder);
+
+impl JobHandler for Long {
+    fn run<'a>(&'a self, _: &'a JobCtx) -> BoxFuture<'a, Result<(), JobError>> {
+        struct Ends(Folder);
+        impl Drop for Ends {
+            fn drop(&mut self) {
+                self.0.add("job ends");
+            }
+        }
+        Box::pin(async {
+            self.0.add("job begins");
+            let _ends = Ends(self.0.clone());
+            tokio::time::sleep(Duration::from_secs(240)).await;
+            Ok(())
+        })
+    }
+}
+
+/// Starts the long job.
+#[utoipa::path(post, path = "/api/v1/counters", operation_id = "counters_wait", tag = "counters",
+    responses((status = 200, description = "It waits", body = Object)))]
+async fn wait(State(host): State<Host>, cx: wrapt_http::Ctx) -> Json<Value> {
+    let mut tx = Tx::begin(&host.db, SCHEMA, &cx).await.unwrap();
+    let jobs = host.jobs.get().unwrap();
+    let job = JobDraft::new(LONG.kind, &json!({}));
+    jobs.enqueue(&mut tx, job).await.unwrap();
+    tx.commit().await.unwrap();
+    Json(json!({}))
+}
+
+/// Not a test: a program that answers what Wrapt asks.
+#[test]
+#[ignore = "started by the tests below"]
+fn a_program_that_is_asked() {
+    let folder = Folder(std::env::var(FOLDER).unwrap().into());
+    let takes = std::env::var(TAKES).unwrap_or_default();
+    let _ = wrapt_plugin_runtime::run(|plugin| {
+        plugin
+            .graph(ModuleGraph {
+                schema: SCHEMA,
+                module: ID,
+                prefixes: &[PrefixSpec {
+                    prefix: PREFIX,
+                    module: ID,
+                    entity_type: "counter",
+                    children: &[],
+                    autodetect: true,
+                    route: "/counters/{key}",
+                    previous_owner: None,
+                }],
+                namespaces: &[],
+                link_kinds: &[],
+            })
+            .queue(QueueSpec::new("counters", 2))
+            .routes_with(|host| {
+                ApiRouter::new()
+                    .routes(routes!(wait))
+                    .with_state(host.clone())
+            });
+        let notes = folder.clone();
+        plugin.job_kind_with(move |_| (LONG, Arc::new(Long(notes))));
+        let notes = folder.clone();
+        plugin.apply_handlers_with(move |host| {
+            vec![Arc::new(Make {
+                host: host.clone(),
+                folder: notes,
+            })]
+        });
+        let notes = folder.clone();
+        let kind = if takes == "type" { "notes.low" } else { LOW };
+        plugin
+            .inbox_type(low(kind))
+            .conditions_with(move |_| vec![(kind, Arc::new(Low(notes)) as _)]);
+        let notes = folder.clone();
+        plugin.on_enable_with(move |_| {
+            Arc::new(move |_| {
+                notes.add("enable");
+                Box::pin(async { Err("this does not stop the plugin".to_owned()) })
+            })
+        });
+        let notes = folder.clone();
+        let provided = Provided {
+            name: RemoteCounting::CONTRACT,
+            version: 1,
+            reads: &["who", "refuse"],
+            writes: &["count"],
+        };
+        plugin.contract_with(provided, move |_| {
+            let service = Arc::new(Counted(notes));
+            Arc::new(move |cx, method, arguments| {
+                let service = service.clone();
+                Box::pin(async move { serve_counting(&*service, &cx, &method, &arguments).await })
+            })
+        });
+    });
+}
+
+fn manifest(m: &mut Value) {
+    let p = &mut m["permissions"];
+    p["review_handlers"] = json!([MAKE]);
+    p["jobs"] = json!([LONG.kind]);
+    p["events_publish"] = json!([]);
+    p["events_consume"] = json!([]);
+    p["mcp_tools"] = json!([]);
+    p["settings"] = json!([]);
+    m["provides"] = json!({"contracts": {"counters": 1}});
+    m["uses"] = json!({});
+}
+
+/// The program's own table, for `settle`.
+const LEDGER: &str = "SET lock_timeout = '5s'; SET statement_timeout = '60s'; \
+     CREATE TABLE counters.ledger \
+     (proposal uuid PRIMARY KEY, attempt bigint NOT NULL, applied jsonb);";
+
+fn script(folder: &Path, takes: &str) -> String {
+    format!(
+        "{FOLDER}='{}' {TAKES}='{takes}' exec '{}' --exact asked::a_program_that_is_asked \
+         --ignored --nocapture",
+        folder.display(),
+        std::env::current_exe().unwrap().display(),
+    )
+}
+
+/// The world with the program installed, and what the two share.
+async fn installed() -> (World, Folder, TempDir) {
+    let mut world = World::new().await;
+    let shared = tempfile::tempdir().unwrap();
+    world
+        .publish(&[Version {
+            script: Some(&script(shared.path(), "")),
+            migration: Some(LEDGER),
+            manifest,
+            ..Version::default()
+        }])
+        .await;
+    let (status, body) = world.install("1.0.0").await;
+    assert_eq!(status, 200, "{body}\n{}", world.log());
+    let folder = Folder(shared.path().to_owned());
+    (world, folder, shared)
+}
+
+impl World {
+    /// Files a proposal as Maya.
+    async fn propose(&self, payload: Value) -> (u16, Value) {
+        let draft = json!({
+            "kind": MAKE, "payload": payload, "idempotency_key": Uuid::new_v4().to_string(),
+        });
+        self.call(Method::POST, "/review/proposals", draft).await
+    }
+
+    /// Approves or reverts a proposal.
+    async fn decide(&self, proposal: &Value, how: &str) -> Value {
+        let path = format!(
+            "/review/proposals/{}:{how}",
+            proposal["key"].as_str().unwrap()
+        );
+        let at = format!("\"{}\"", proposal["version"]);
+        let (server, key) = (self.server(), Uuid::new_v4().to_string());
+        let done = server.request_at(Who::Maya, Method::POST, &path, &json!({}), &key, &at);
+        let (status, answer) = done.await.expect("the server answers");
+        assert!(
+            (200..300).contains(&status),
+            "{status} {answer}\n{}",
+            self.log()
+        );
+        answer
+    }
+
+    /// Files a proposal and approves it.
+    async fn approve(&self, payload: Value) -> Value {
+        let (status, proposal) = self.propose(payload).await;
+        assert_eq!(status, 201, "{proposal}\n{}", self.log());
+        self.decide(&proposal, "approve").await
+    }
+
+    /// Lets a job of the server run now.
+    async fn starts(&self, job: &'static str) {
+        let app = self.app();
+        let cx = Ctx::system("test", app.platform.clock.clone());
+        let schema = Schema::new("shell");
+        let mut tx = Tx::begin(self.test.db(), schema, &cx).await.unwrap();
+        let draft = JobDraft::new(job, &json!({}));
+        app.jobs.enqueue(&mut tx, draft).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Lets the queue ask now what became of the proposals without an answer.
+    async fn settle(&self) {
+        sqlx::query(
+            "UPDATE shell.proposal SET last_attempt_at = now() - interval '1 hour' \
+             WHERE last_attempt_at IS NOT NULL",
+        )
+        .execute(self.test.admin())
+        .await
+        .unwrap();
+        self.starts("review.reconcile").await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+
+    /// Waits until the queue has given `proposal` this state.
+    async fn becomes(&self, proposal: &Value, state: &str) -> Value {
+        let key = proposal["key"].as_str().unwrap();
+        self.until(&format!("{key} is {state}"), async || {
+            self.settle().await;
+            let now = self.get(&format!("/review/proposals/{key}")).await;
+            (now["state"] == state).then_some(now)
+        })
+        .await
+    }
+
+    async fn counters(&self, name: &str) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM counters.counter WHERE name = $1")
+            .bind(name)
+            .fetch_one(self.test.admin())
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_makes_the_changes_that_people_agree_to() {
+    let (world, notes, _shared) = installed().await;
+    // It could restore what it always has before anybody asked for anything, once.
+    assert_eq!(notes.times("enable"), 1);
+
+    let (status, refused) = world.propose(json!({"name": ""})).await;
+    assert_eq!(status, 422, "{refused}");
+    assert!(refused.to_string().contains("needs a name"), "{refused}");
+
+    let (status, proposal) = world.propose(json!({"name": "Cups"})).await;
+    assert_eq!(status, 201, "{proposal}\n{}", world.log());
+    let path = format!("/review/proposals/{}", proposal["key"].as_str().unwrap());
+    let shown = world.get(&path).await;
+    assert_eq!(shown["diff"]["fields"][0]["value"], "Cups", "{shown}");
+    assert_eq!(world.counters("Cups").await, 0);
+    let applied = world.decide(&proposal, "approve").await;
+    assert_eq!(applied["state"], "applied", "{applied}\n{}", world.log());
+    assert_eq!(world.counters("Cups").await, 1);
+
+    let undone = world.decide(&applied, "revert").await;
+    assert_eq!(undone["state"], "reverted", "{undone}\n{}", world.log());
+    assert_eq!(world.counters("undone").await, 1);
+
+    // While the plugin is off, nobody can say what a proposal would do.
+    world
+        .post(&format!("/plugins/{ID}:disable"), json!({}))
+        .await;
+    let (status, refused) = world.propose(json!({"name": "Later"})).await;
+    assert_eq!(status, 503, "{refused}");
+    world
+        .post(&format!("/plugins/{ID}:enable"), json!({}))
+        .await;
+    world
+        .until("proposals are possible again", async || {
+            (world.propose(json!({"name": "Later"})).await.0 == 201).then_some(())
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_whose_answer_got_lost_is_made_once() {
+    let (world, notes, _shared) = installed().await;
+    std::fs::write(notes.0.join("knows nothing"), "").unwrap();
+    let proposal = world.approve(json!({"name": "Once", "stops": true})).await;
+    assert_eq!(proposal["state"], "approved", "{proposal}\n{}", world.log());
+    // The plugin cannot say what became of it: nothing changes.
+    world
+        .until("the queue asks", async || {
+            world.settle().await;
+            (notes.times("settle") > 0).then_some(())
+        })
+        .await;
+    let key = proposal["key"].as_str().unwrap();
+    let path = format!("/review/proposals/{key}");
+    assert_eq!(world.get(&path).await["state"], "approved");
+
+    std::fs::remove_file(notes.0.join("knows nothing")).unwrap();
+    world.becomes(&proposal, "applied").await;
+    assert_eq!(world.counters("Once").await, 1);
+    assert_eq!(notes.times("apply"), 1);
+}
+
+/// A proposal takes over who may see the record it made, and names it to everybody who sees the
+/// proposal. So a program must not name somebody else's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proposal_makes_no_record_of_somebody_else() {
+    let (world, _notes, _shared) = installed().await;
+    let secret = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility, \
+           acl_principals) \
+         VALUES ($1, 'TH', 901, 'threads', 'thread', 'A private thread', 'restricted', ARRAY[$1])",
+    )
+    .bind(secret)
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    for payload in [
+        json!({"name": "x", "takes": "TH-901", "id": secret}),
+        // Its own id, and another one's name.
+        json!({"name": "x", "takes": "TH-901", "id": Uuid::now_v7()}),
+        json!({"name": "x", "takes": "TH-901", "id": null}),
+    ] {
+        let proposal = world.approve(payload.clone()).await;
+        assert_eq!(proposal["state"], "approved", "{payload}: {proposal}");
+        let text = proposal.to_string();
+        assert!(!text.contains("A private thread"), "{text}");
+        let named = &proposal["applied"];
+        assert!(named.is_null(), "{payload}: {named}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_proposal_lands_only_where_the_person_may_write() {
+    let (world, _notes, _shared) = installed().await;
+    let platform = &world.app().platform;
+    let isolation = wrapt_settings::GuardedWrite::for_key("projects.isolation").unwrap();
+    let cx = Ctx::system("test", platform.clock.clone());
+    let set = platform.settings.write_guarded(&cx, isolation, json!(true));
+    set.await.unwrap();
+    platform.identity.evict_cached_all();
+    let project = world
+        .post("/projects", json!({"name": "Closed", "slug": "closed"}))
+        .await;
+    let id = &project["id"];
+    let draft = json!({
+        "kind": MAKE, "payload": {"name": "x", "project": id},
+        "idempotency_key": Uuid::new_v4().to_string(),
+    });
+    world
+        .until("projects are apart", async || {
+            let (status, refused) = world
+                .call_as(Who::Tom, Method::POST, "/review/proposals", draft.clone())
+                .await;
+            (status == 404 && refused.to_string().contains("no such project")).then_some(())
+        })
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snoozed_item_waits_for_a_program_that_is_away() {
+    let (world, notes, _shared) = installed().await;
+    let maya = wrapt_identity::FIXTURE_PEOPLE[0].id.as_uuid();
+    let item = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO shell.inbox_item (id, recipient_id, type_id, class, severity, actor, title, \
+           primary_action, lifecycle, state, snoozed_until) \
+         VALUES ($1, $2, $3, 'alert', 'warn', $4, 'Low', 'open', 'condition', 'snoozed', \
+           now() - interval '1 minute')",
+    )
+    .bind(item)
+    .bind(maya)
+    .bind(LOW)
+    .bind(json!({"type": "user", "user_id": maya}))
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    let state = async || -> String {
+        sqlx::query_scalar("SELECT state FROM shell.inbox_item WHERE id = $1")
+            .bind(item)
+            .fetch_one(world.test.admin())
+            .await
+            .unwrap()
+    };
+    std::fs::write(notes.0.join("not low any more"), "").unwrap();
+    world
+        .post(&format!("/plugins/{ID}:disable"), json!({}))
+        .await;
+    world.starts("inbox.unsnooze").await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(
+        (state().await.as_str(), notes.times("check")),
+        ("snoozed", 0)
+    );
+
+    world
+        .post(&format!("/plugins/{ID}:enable"), json!({}))
+        .await;
+    world
+        .until("the item is resolved", async || {
+            world.starts("inbox.unsnooze").await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            (state().await == "resolved").then_some(())
+        })
+        .await;
+    assert_eq!(notes.times("check"), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contract_is_answered_by_the_plugin_that_provides_it() {
+    let (world, notes, _shared) = installed().await;
+    let app = world.app();
+    let cx = world.maya();
+    let maya = cx.principal().user_id;
+    let contract = |version| RemoteCounting::new(Arc::new(app.platform.plugins.carrier(version)));
+    let counting = contract(1);
+    assert_eq!(counting.who(&cx).await, Ok(maya.as_uuid()));
+    assert_eq!(counting.refuse(&cx).await, Err(CountingError::No));
+    // The program stops before it answers. The call is sent again, and nobody knows what the
+    // first one did.
+    let lost = |why: &str| CountingError::Lost(why.to_owned());
+    assert_eq!(counting.count(&cx, true).await, Err(lost("no answer")));
+    assert_eq!(notes.times("count"), 1);
+    world
+        .until("the program is back", async || {
+            counting.who(&cx).await.is_ok().then_some(())
+        })
+        .await;
+    assert_eq!(counting.count(&cx, true).await, Ok(2));
+
+    // Only what it says others may call, and only the version they know.
+    assert_eq!(counting.hidden(&cx).await, Err(lost("not_found")));
+    let newer = contract(2);
+    assert_eq!(newer.who(&cx).await, Err(lost("not reached")));
+    world
+        .post(&format!("/plugins/{ID}:disable"), json!({}))
+        .await;
+    assert_eq!(counting.count(&cx, false).await, Err(lost("not reached")));
+    assert_eq!(notes.times("count"), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_takes_no_kind_and_no_type_of_others() {
+    let mut world = World::new().await;
+    let shared = tempfile::tempdir().unwrap();
+    for (n, takes, words) in [
+        (0, "kind", "the kind of proposal notes.make"),
+        (1, "more", "the kind of proposal counters.more"),
+        (2, "type", "the type of Inbox item notes.low"),
+    ] {
+        let number = format!("1.0.{n}");
+        world
+            .publish(&[Version {
+                number: &number,
+                script: Some(&script(shared.path(), takes)),
+                migration: Some(LEDGER),
+                manifest,
+                ..Version::default()
+            }])
+            .await;
+        let (status, refused) = world.install(&number).await;
+        assert!((400..600).contains(&status), "{takes}: {status} {refused}");
+        assert!(refused.to_string().contains(words), "{takes}: {refused}");
+    }
+}
+
+/// Without the call `recheck` the program would look after a minute.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_stops_when_the_rights_of_the_person_change() {
+    let (world, notes, _shared) = installed().await;
+    let (status, _) = world
+        .call_as(Who::Tom, Method::POST, "/counters", json!({}))
+        .await;
+    assert_eq!(status, 200, "{}", world.log());
+    let count = |name: &'static str, times| {
+        let (world, notes) = (&world, &notes);
+        async move {
+            let what = format!("{name} {times}");
+            let seen = async || (notes.times(name) == times).then_some(());
+            world.until(&what, seen).await;
+        }
+    };
+    count("job begins", 1).await;
+    let changed = std::time::Instant::now();
+    let tom = wrapt_identity::FIXTURE_PEOPLE[1].id;
+    let path = format!("/admin/users/{tom}");
+    let (status, now) = world
+        .call(Method::PATCH, &path, json!({"role": "admin"}))
+        .await;
+    assert_eq!(status, 200, "{now}");
+    count("job ends", 1).await;
+    assert!(
+        changed.elapsed() < Duration::from_secs(40),
+        "nobody told it"
+    );
+    // It begins again with the new rights.
+    count("job begins", 2).await;
+
+    let identity = &world.app().platform.identity;
+    let gone = wrapt_identity::UserStatus::Deactivated;
+    let changed = std::time::Instant::now();
+    identity.set_status(&world.maya(), tom, gone).await.unwrap();
+    count("job ends", 2).await;
+    assert!(
+        changed.elapsed() < Duration::from_secs(40),
+        "nobody told it"
+    );
+    world
+        .until("the job is over", async || {
+            world
+                .is(
+                    "SELECT NOT EXISTS (SELECT 1 FROM jobs.job WHERE kind = 'counters.add' \
+                     AND state IN ('available', 'running', 'retryable'))",
+                )
+                .await
+                .then_some(())
+        })
+        .await;
+    assert_eq!(notes.times("job begins"), 2);
+}

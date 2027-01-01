@@ -38,9 +38,11 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 # The tests install the example in a real server.
 wrapt-app = { path = "../../apps/app", default-features = false }
 wrapt-config = { path = "../../platform/config" }
+wrapt-core = { path = "../../platform/core", features = ["samples"] }
 wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
 wrapt-identity = { path = "../../platform/identity" }
 wrapt-plugin-link = { path = "../../platform/plugin-link" }
+wrapt-shell-api = { path = "../../modules/shell/api" }
 wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-testkit = { path = "../../platform/testkit" }
 http.workspace = true

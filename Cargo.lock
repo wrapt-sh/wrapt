@@ -10431,6 +10431,7 @@ dependencies = [
  "wrapt-privacy-api",
  "wrapt-realtime",
  "wrapt-settings",
+ "wrapt-shell-api",
  "wrapt-testkit",
  "zip",
 ]
