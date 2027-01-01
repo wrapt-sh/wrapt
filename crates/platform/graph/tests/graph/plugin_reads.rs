@@ -330,6 +330,131 @@ async fn one_question_for_a_whole_list() {
     assert_eq!(asked.load(Ordering::Relaxed), 1);
 }
 
+/// Wrapt, which shows only the widgets called `Shown`.
+fn shows_some(g: &GraphDb, viewer: &Principal) -> AskWrapt {
+    let ask = wrapt(g, viewer);
+    Arc::new(move |viewer, refs| {
+        let asked = ask(viewer, refs.clone());
+        Box::pin(async move {
+            let found = asked.await?.into_iter().zip(refs);
+            let found = found.map(|(answer, reference)| {
+                let shown = answer.filter(|a| a.title.as_deref() == Some("Shown"));
+                Some(shown.unwrap_or(Resolution {
+                    reference,
+                    canonical_ref: None,
+                    id: None,
+                    module: None,
+                    entity_type: None,
+                    title: None,
+                    chip_state: None,
+                    state: ResolveState::Unavailable,
+                    url: None,
+                    redirected_from: None,
+                    project_id: None,
+                    shared_project_ids: Vec::new(),
+                }))
+            });
+            Ok(found.collect())
+        })
+    })
+}
+
+/// Links `target` to new widgets with these titles, the newest first, and gives the ids of the
+/// links. The plugin may see all of them.
+async fn linked(g: &GraphDb, target: Uuid, titles: &[&str]) -> Vec<Uuid> {
+    let titles: Vec<&str> = titles.iter().rev().copied().collect();
+    let made = sqlx::query_scalar(
+        "WITH new AS (SELECT gen_random_uuid() AS entity, gen_random_uuid() AS link, title, n \
+           FROM unnest($2::text[]) WITH ORDINALITY AS t(title, n)), \
+         widget AS (INSERT INTO graph.entity \
+           (id, prefix, number, module, entity_type, title, visibility, acl_principals) \
+           SELECT entity, 'WG', 1000 + n, 'widgets', 'widget', title, 'org', '{}' FROM new), \
+         linked AS (INSERT INTO graph.link \
+           (id, from_id, to_id, kind, source, created_by, created_via, created_at) \
+           SELECT link, $1, entity, 'relates_to', 'user', $3, '{}', \
+             timestamptz '2026-12-01' + n * interval '1 minute' FROM new) \
+         SELECT link FROM new ORDER BY n DESC",
+    )
+    .bind(target)
+    .bind(titles)
+    .bind(user_id("alice").as_uuid())
+    .fetch_all(g.test.admin())
+    .await;
+    made.unwrap()
+}
+
+/// A page is as long as if the hidden records were not there, and its cursor does not say that
+/// they are.
+#[tokio::test]
+async fn hidden_links_leave_no_gap_and_no_trace() {
+    let (g, db) = plugin().await;
+    let (target, _) = gadget(&g, "First").await;
+    let titles = ["Gone", "Shown", "Gone", "Gone", "Shown", "Shown", "Gone"];
+    let links = linked(&g, target, &titles).await;
+    let shown = [links[1], links[4], links[5]];
+    let viewer = member("alice", &[]);
+    let graph = Graph::of_plugin(own_registry(), shows_some(&g, &viewer));
+    let mut own = plugin_tx(&db).await;
+    for limit in [1, 2, 3, 50] {
+        let mut q = LinksQuery {
+            limit,
+            ..LinksQuery::default()
+        };
+        for (at, page) in shown.chunks(limit as usize).enumerate() {
+            let found = graph.links(&mut own, &viewer, target, &q).await.unwrap();
+            let ids: Vec<Uuid> = found.items.iter().map(|i| i.link_id).collect();
+            assert_eq!(ids, page, "page {at} of {limit}");
+            let last = (at + 1) * limit as usize >= shown.len();
+            assert_eq!(
+                found.next.map(|n| n.id),
+                (!last).then(|| page[page.len() - 1])
+            );
+            q.after = found.next;
+        }
+        q.after = None;
+        let lists = graph.links_for_many(&mut own, &viewer, &[target], &q).await;
+        let ids: Vec<Uuid> = lists.unwrap()[&target].iter().map(|i| i.link_id).collect();
+        assert_eq!(ids, shown[..shown.len().min(limit as usize)], "{limit}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_looks_only_so_far_and_does_not_say_where_it_stopped() {
+    let (g, db) = plugin().await;
+    let (target, _) = gadget(&g, "First").await;
+    let (other, _) = gadget(&g, "Second").await;
+    let mut titles = vec!["Gone"; 950];
+    titles.push("Shown");
+    let links = linked(&g, target, &titles).await;
+    let viewer = member("alice", &[]);
+    let graph = Graph::of_plugin(own_registry(), shows_some(&g, &viewer));
+    let mut own = plugin_tx(&db).await;
+    let mut q = LinksQuery {
+        limit: 1,
+        ..LinksQuery::default()
+    };
+    let first = graph.links(&mut own, &viewer, target, &q).await.unwrap();
+    assert!(first.items.is_empty());
+    let next = first.next.expect("there can be more");
+    assert!(!links.contains(&next.id));
+    assert_eq!(next.created_at.as_microsecond(), 0);
+
+    q.after = Some(next);
+    let second = graph.links(&mut own, &viewer, target, &q).await.unwrap();
+    assert_eq!(second.items[0].link_id, links[950]);
+    assert_eq!(second.next, None);
+
+    // It is the place of this reader in this list.
+    let bob = member("bob", &[]);
+    for (viewer, target) in [(&bob, target), (&viewer, other)] {
+        let found = graph.links(&mut own, viewer, target, &q).await;
+        assert!(matches!(found, Err(GraphError::Invalid(_))), "{found:?}");
+    }
+    let started_again = Graph::of_plugin(own_registry(), shows_some(&g, &viewer));
+    let found = started_again.links(&mut own, &viewer, target, &q).await;
+    assert!(matches!(found, Err(GraphError::Invalid(_))), "{found:?}");
+}
+
 #[tokio::test]
 async fn without_wrapt_the_others_have_no_title() {
     let (g, db) = plugin().await;

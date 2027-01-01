@@ -93,6 +93,8 @@ pub struct Graph {
     sink: Arc<dyn GraphEventSink>,
     /// Set in the program of a plugin, whose database login may not read the graph's tables.
     wrapt: Option<AskWrapt>,
+    /// Where its lists of links ended early.
+    places: Arc<apart::Places>,
 }
 
 impl std::fmt::Debug for Graph {
@@ -117,6 +119,7 @@ impl Graph {
             registry: Arc::new(registry),
             sink,
             wrapt: None,
+            places: Arc::default(),
         }
     }
 

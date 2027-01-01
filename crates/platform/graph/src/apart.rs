@@ -6,8 +6,8 @@
 //! same viewer, the smaller of the two answers counts. When it does not answer, or only says what
 //! the plugin itself may see, the others can be without a title, and the plugin goes on.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::future::BoxFuture;
 use sqlx::{Postgres, QueryBuilder};
@@ -15,9 +15,11 @@ use uuid::Uuid;
 use wrapt_core::principal::Principal;
 use wrapt_core::refs::Ref;
 
-use crate::read::LinkItem;
+use wrapt_core::time::Timestamp;
+
+use crate::read::{LinkCursor, LinkItem};
 use crate::resolve::{Resolution, ResolveState, unavailable};
-use crate::{Graph, GraphRegistry, RecordsError, Subject};
+use crate::{Graph, GraphError, GraphRegistry, RecordsError, Subject};
 
 /// Asks Wrapt what a viewer may see of records, answered in their order. `None` is no answer about this viewer: Wrapt says what the caller of a request may see,
 /// and what the plugin itself may, but not what anybody else may.
@@ -66,6 +68,67 @@ pub(crate) fn push_links(
     qb.push("::uuid[]))");
     qb.push(RECORDS_END);
     qb.push(") ");
+}
+
+/// How many places are kept. The oldest one goes first, and its list begins again.
+const PLACES: usize = 1000;
+
+/// Places in lists of links that lie at a record which the reader does not see. A cursor that says
+/// where that is would tell them that it is there, so it only says which place is meant.
+#[derive(Default)]
+pub(crate) struct Places(Mutex<VecDeque<Place>>);
+
+struct Place {
+    name: Uuid,
+    /// Whose list it is, and of which record.
+    reader: Uuid,
+    target: Uuid,
+    at: LinkCursor,
+}
+
+/// The time in every cursor that names a place: 1970. No link is that old.
+fn nowhere() -> Timestamp {
+    Timestamp::from_jiff(Default::default())
+}
+
+impl Places {
+    pub(crate) fn keep(&self, viewer: &Principal, target: Uuid, at: LinkCursor) -> LinkCursor {
+        let name = Uuid::new_v4();
+        let mut places = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if places.len() >= PLACES {
+            places.pop_front();
+        }
+        places.push_back(Place {
+            name,
+            reader: viewer.user_id.as_uuid(),
+            target,
+            at,
+        });
+        LinkCursor {
+            created_at: nowhere(),
+            id: name,
+        }
+    }
+
+    /// Where a list goes on after `cursor`.
+    pub(crate) fn find(
+        &self,
+        viewer: &Principal,
+        target: Uuid,
+        cursor: LinkCursor,
+    ) -> Result<LinkCursor, GraphError> {
+        if cursor.created_at != nowhere() {
+            return Ok(cursor);
+        }
+        let places = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let reader = viewer.user_id.as_uuid();
+        let place = places
+            .iter()
+            .find(|p| p.name == cursor.id && p.reader == reader && p.target == target);
+        place.map(|p| p.at).ok_or_else(|| {
+            GraphError::Invalid("this place in the list is not known any more".to_owned())
+        })
+    }
 }
 
 /// Whether the record belongs to the plugin itself.
