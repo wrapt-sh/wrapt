@@ -6,6 +6,9 @@
 #[allow(clippy::too_many_lines)]
 #[path = "../support/mod.rs"]
 mod support;
+#[cfg(feature = "bundled-plugins")]
+#[path = "../support/tasks_form.rs"]
+mod tasks_form;
 
 #[cfg(feature = "bundled-plugins")]
 mod api_ab;

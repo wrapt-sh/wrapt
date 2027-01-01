@@ -8,7 +8,13 @@ mod documents;
 #[allow(clippy::too_many_lines)]
 #[path = "../support/mod.rs"]
 mod support;
+#[cfg(feature = "bundled-plugins")]
+#[path = "../support/tasks_form.rs"]
+mod tasks_form;
 
+mod loops_agents;
+#[cfg(feature = "bundled-plugins")]
+mod loops_source;
 #[cfg(feature = "bundled-plugins")]
 mod mcp_ab;
 #[cfg(feature = "bundled-plugins")]

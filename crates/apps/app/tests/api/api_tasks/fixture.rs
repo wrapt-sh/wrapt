@@ -1,19 +1,17 @@
 //! Shared composed Tasks fixture; a worker and a twelve-connection application pool.
 use crate::support::{self, MAYA, TOM, TestApp};
+use crate::tasks_form::{self, Tasks};
 use axum::{
     body::Body,
     http::{Request, header},
 };
 use serde_json::Value;
+use std::sync::Arc;
 use wrapt_app::ProcessRole;
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, id::UserId, principal::Role};
 use wrapt_http::HttpApp;
-use wrapt_tasks::TasksDeps;
-use wrapt_testkit::TestDb;
-
-#[path = "../../../../../modules/tasks/impl/tests/tasks/support/files.rs"]
-mod files;
+use wrapt_tasks_api::TasksService;
 
 pub(super) struct Browser {
     pub(super) cookie: String,
@@ -21,6 +19,7 @@ pub(super) struct Browser {
 }
 pub(super) struct World {
     pub t: TestApp,
+    pub tasks: Tasks,
     pub app: HttpApp,
     pub maya: Browser,
     pub tom: Browser,
@@ -28,7 +27,7 @@ pub(super) struct World {
 }
 impl World {
     pub async fn new() -> Self {
-        let test = TestDb::new().await.unwrap();
+        let test = tasks_form::database().await;
         support::grant_platform_roles(&test).await;
         let cfg = support::config(&test, &[]);
         let t = support::build_on(test, cfg, ProcessRole::Worker, vec![]).await;
@@ -47,12 +46,14 @@ impl World {
             .await
             .unwrap();
         support::load_fixture_people(&t).await;
+        let tasks = Tasks::start(&t).await;
         let app = support::http_app(&t);
         let maya = Self::browser(&t, MAYA).await;
         let tom = Self::browser(&t, TOM).await;
-        let spec = support::spec::Spec::new(&wrapt_app::http::document(&t.app).unwrap());
+        let spec = support::spec::Spec::new(&tasks.document(&t));
         Self {
             t,
+            tasks,
             app,
             maya,
             tom,
@@ -67,21 +68,8 @@ impl World {
         let csrf = support::authenticate(t, &cookie).await.csrf_token.unwrap();
         Browser { cookie, csrf }
     }
-    pub fn deps(&self) -> TasksDeps {
-        let p = &self.t.app.platform;
-        TasksDeps {
-            db: p.db.clone(),
-            graph: p.graph.clone(),
-            events: p.events.clone(),
-            people: std::sync::Arc::new(p.identity.clone()),
-            zones: wrapt_shell::time_zones(p.db.clone(), p.identity.clone(), p.zone_cache.clone()),
-            files: std::sync::Arc::new(files::TestFiles::default()),
-            settings: p.settings.clone(),
-            clock: p.clock.clone(),
-            github: p.github_api(),
-            directory: std::sync::Arc::new(p.projects.clone()),
-            directory_reads: None,
-        }
+    pub fn service(&self) -> Arc<dyn TasksService> {
+        self.tasks.service(&self.t)
     }
     pub fn cx(&self, user: UserId) -> Ctx {
         support::session_cx(
@@ -96,14 +84,10 @@ impl World {
         )
     }
     pub async fn drain(&self) {
-        let report =
-            wrapt_testkit::events::drain(&self.t.app.platform.events, &self.t.app.platform.db)
-                .await
-                .unwrap();
-        assert!(
-            report.blocked.is_empty() && report.parked.values().all(|n| *n == 0),
-            "{report:?}"
-        );
+        self.tasks.drain(&self.t).await;
+    }
+    pub async fn replay(&self, consumer: &str) {
+        self.tasks.replay(&self.t, consumer).await;
     }
     pub async fn call(
         &self,

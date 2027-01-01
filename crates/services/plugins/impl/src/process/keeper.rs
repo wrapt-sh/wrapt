@@ -655,6 +655,22 @@ impl Programs {
         }
     }
 
+    /// Tells every running program what changed and returns when they know it. In a server the keeper
+    /// of each plugin does this; a test waits for it here.
+    #[doc(hidden)]
+    pub async fn deliver_now(&self) {
+        let slots: Vec<_> = {
+            let slots = self.0.slots.read();
+            let slots = slots.unwrap_or_else(std::sync::PoisonError::into_inner);
+            slots.values().cloned().collect()
+        };
+        for slot in slots {
+            if let Some(program) = slot.state.lock().await.program.as_mut() {
+                self.deliver_facts(program).await;
+            }
+        }
+    }
+
     /// Settings have changed: the programs that read one of them hear of it.
     pub fn settings_changed(&self, keys: &[String]) {
         for offer in self.offers().iter() {
