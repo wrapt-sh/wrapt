@@ -138,6 +138,7 @@ async fn second_process(t: &TestApp) -> wrapt_app::App {
             search_backend: None,
             host_facts: None,
             move_hooks: None,
+            terminal: None,
             pairing_join_port: None,
         },
     )

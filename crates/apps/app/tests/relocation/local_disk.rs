@@ -37,7 +37,7 @@ async fn a_move_leaves_the_servers_own_keys_behind() {
         .join(wrapt_app::terminal::DIR)
         .join("tunnel-ca");
     std::fs::create_dir_all(&authority).unwrap();
-    for file in ["ca.crt", "ca.key"] {
+    for file in ["ca.pem", "ca.key"] {
         std::fs::write(
             authority.join(file),
             "fictional authority of the old server",

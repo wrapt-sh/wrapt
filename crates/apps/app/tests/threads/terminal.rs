@@ -8,6 +8,7 @@ use crate::support;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -687,6 +688,65 @@ async fn a_person_has_a_limited_number_of_terminals() {
         })
         .await
         .expect("the closed terminal freed its place");
+    })
+    .await;
+}
+
+/// A program that prints without end for a page that does not read takes neither the server nor
+/// another person's terminal along, and closing the page frees its place.
+#[tokio::test]
+async fn output_without_end_harms_nobody_else() {
+    let w = Box::pin(World::new()).await;
+    w.serve(|| async {
+        w.gateway(None).await;
+        let mut machine = Machine::dial(&w).await;
+        let (maya, tom) = (w.person(MAYA).await, w.person(TOM).await);
+        let mut watching = tom.open().await;
+        let tom_pty = machine.pty().await;
+        watching.frame("mode").await;
+        let mut flooded = maya.open().await;
+        let mut pty = machine.pty().await;
+        flooded.frame("mode").await;
+        // The gateway gives a page that falls too far behind a new terminal; that one prints too.
+        let printed = Arc::new(AtomicUsize::new(0));
+        let printing = tokio::spawn({
+            let printed = printed.clone();
+            async move {
+                let chunk = Chunk {
+                    msg: Some(chunk::Msg::Data(vec![b'y'; 64 * 1024])),
+                };
+                loop {
+                    while pty.output.send(chunk.clone()).await.is_ok() {
+                        printed.fetch_add(64 * 1024, Ordering::Relaxed);
+                    }
+                    pty = machine.pty().await;
+                }
+            }
+        });
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let asked = tokio::time::Instant::now();
+            tom_pty.print(b"still quick").await;
+            assert_eq!(watching.output().await, b"still quick");
+            assert!(asked.elapsed() < Duration::from_secs(2));
+        }
+        assert!(printed.load(Ordering::Relaxed) > 1024 * 1024);
+
+        let gateway = w.t.app.platform.terminal.as_ref().unwrap().gateway.clone();
+        drop(flooded);
+        tokio::time::timeout(PATIENCE, async {
+            // Every place is free again when one person can take the most one may have.
+            loop {
+                let places: Vec<_> = (0..16).map_while(|_| gateway.enter(MAYA).ok()).collect();
+                if places.len() == 16 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the closed terminal freed its place");
+        printing.abort();
     })
     .await;
 }
