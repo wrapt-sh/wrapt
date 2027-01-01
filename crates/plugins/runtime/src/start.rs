@@ -32,7 +32,7 @@ use crate::replies::Replies;
 use crate::serve::{self, Served};
 use crate::shell::Shell;
 use crate::work::{self, Gated};
-use crate::{contracts, inbox};
+use crate::{asks, contracts, inbox};
 
 /// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
 /// server, so the number is small.
@@ -46,6 +46,12 @@ type Failure = Box<dyn std::error::Error + Send + Sync>;
 /// Runs a plugin until Wrapt stops it. Call it from `main`; `register` says what the plugin
 /// offers. The log goes to standard error, which Wrapt writes to the plugin's log file.
 pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
+    run_at(Arc::new(SystemClock), register)
+}
+
+/// As [`run`], with the time from `clock`: for tests, whose server has a clock of its own.
+#[doc(hidden)]
+pub fn run_at(clock: Arc<dyn Clock>, register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
@@ -62,7 +68,7 @@ pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let code = match runtime.block_on(serve_until_stopped(register)) {
+    let code = match runtime.block_on(serve_until_stopped(clock, register)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "the plugin stopped");
@@ -84,7 +90,10 @@ impl Authenticator for NobodySignsIn {
     }
 }
 
-async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Result<(), Failure> {
+async fn serve_until_stopped(
+    clock: Arc<dyn Clock>,
+    register: impl FnOnce(&mut PluginBuilder),
+) -> Result<(), Failure> {
     let mut stdin = BufReader::new(tokio::io::stdin());
     let mut line = String::new();
     stdin.read_line(&mut line).await?;
@@ -107,7 +116,6 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
 
     let mut plugin = PluginBuilder::default();
     register(&mut plugin);
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let mut database = DbConfig::new(Secret::new(start.database_url.clone()));
     database.max_connections = Some(MAX_CONNECTIONS);
     let schema = Schema::parse(&manifest.namespace())?;
@@ -158,6 +166,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         registry.push((origin.to_owned(), spec.clone()));
     }
     let registry = SettingsRegistry::build(registry).map_err(|e| e.join("; "))?;
+    let core = Core::new(link, start.plugin.clone());
     let host = Host {
         settings: Settings::new(
             db.clone(),
@@ -165,6 +174,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             registry,
             SettingsConfig {
                 strict: true,
+                change: Some(asks::change_setting(&core)),
                 ..SettingsConfig::default()
             },
         ),
@@ -172,9 +182,9 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         schema: schema.clone(),
         clock: clock.clone(),
         events: events.build()?,
-        graph: Graph::new(graph.build()?),
+        graph: Graph::of_plugin(graph.build()?, asks::records_for_the_graph(&core)),
         jobs: LateJobs::new(),
-        core: Core::new(link, start.plugin.clone()),
+        core,
         origin: start.origin.clone(),
     };
 

@@ -17,10 +17,9 @@ use wrapt_core::refs::Ref;
 
 use crate::read::LinkItem;
 use crate::resolve::{Resolution, ResolveState, unavailable};
-use crate::{Graph, GraphRegistry, MOST_REFS, RecordsError, Subject};
+use crate::{Graph, GraphRegistry, RecordsError, Subject};
 
-/// Asks Wrapt what a viewer may see of records: at most [`MOST_REFS`] at once, answered in their
-/// order. `None` is no answer about this viewer: Wrapt says what the caller of a request may see,
+/// Asks Wrapt what a viewer may see of records, answered in their order. `None` is no answer about this viewer: Wrapt says what the caller of a request may see,
 /// and what the plugin itself may, but not what anybody else may.
 pub type AskWrapt = Arc<
     dyn Fn(&Principal, Vec<Ref>) -> BoxFuture<'static, Result<Shown, RecordsError>> + Send + Sync,
@@ -98,20 +97,21 @@ impl Graph {
             .collect();
         others.sort_unstable_by_key(ToString::to_string);
         others.dedup();
-        let mut shown = HashMap::with_capacity(others.len());
-        for page in others.chunks(MOST_REFS) {
-            match ask(viewer, page.to_vec()).await {
-                Ok(answers) => {
-                    let answers = page.iter().cloned().zip(answers);
-                    shown.extend(answers.filter_map(|(r, answer)| Some((r, answer?))));
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "records of others have no title, Wrapt does not answer");
-                    break;
-                }
+        if others.is_empty() {
+            return HashMap::new();
+        }
+        match ask(viewer, others.clone()).await {
+            Ok(answers) => {
+                let answers = others.into_iter().zip(answers);
+                answers
+                    .filter_map(|(r, answer)| Some((r, answer?)))
+                    .collect()
+            }
+            Err(error) => {
+                tracing::warn!(%error, "records of others have no title, Wrapt does not answer");
+                HashMap::new()
             }
         }
-        shown
     }
 
     /// Completes what `resolve` found with what Wrapt shows of the records of others.
