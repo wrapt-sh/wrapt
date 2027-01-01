@@ -75,6 +75,7 @@ function chipRunner(thread: Thread): ChipRunner | null {
             running: pinned.running,
             max_running: pinned.max_running,
             last_seen: pinned.last_seen,
+            starting_until: pinned.starting_until,
           }
         : null,
     };
@@ -91,6 +92,7 @@ function chipRunner(thread: Thread): ChipRunner | null {
           running: waiting.running,
           max_running: waiting.max_running,
           last_seen: waiting.last_seen,
+          starting_until: waiting.starting_until,
         }
       : null,
   };
