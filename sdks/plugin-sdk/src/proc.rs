@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::refusal::Refusal;
+
 /// Timeout of a fetch.
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
 /// Timeout of local git and ssh-keygen work.
@@ -16,6 +18,7 @@ pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
 /// Most output kept from a command that is not streamed.
 const MAX_CAPTURE: u64 = 16 * 1024 * 1024;
 
+#[derive(Debug)]
 pub(crate) struct Output {
     pub status: ExitStatus,
     pub stdout: Vec<u8>,
@@ -74,12 +77,58 @@ fn drain<R: Read + Send + 'static>(mut r: R) -> JoinHandle<Vec<u8>> {
     })
 }
 
+/// Starts a program. A missing one is told apart, because only a person can install it.
+fn spawn(cmd: &mut Command) -> Result<Child, Refusal> {
+    let program = cmd.get_program().to_string_lossy().into_owned();
+    if program == "git" && only_offers_git() {
+        return Err(Refusal::ToolMissing(program));
+    }
+    cmd.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Refusal::ToolMissing(program)
+        } else {
+            Refusal::FetchFailed(format!("cannot run {program:?}: {e}"))
+        }
+    })
+}
+
+/// A Mac without Apple's developer tools has a `git` that only opens a window which offers them.
+/// Nobody asked for that window when the server looks for updates.
+#[cfg(target_os = "macos")]
+fn only_offers_git() -> bool {
+    static REAL: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    if REAL.get().is_some() {
+        return false;
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let first = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file());
+    let real = first.as_deref() != Some(Path::new("/usr/bin/git"))
+        || Command::new("/usr/bin/xcode-select")
+            .arg("-p")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+    if real {
+        let _ = REAL.set(());
+    }
+    !real
+}
+
+#[cfg(not(target_os = "macos"))]
+fn only_offers_git() -> bool {
+    false
+}
+
 /// Run a command to completion, feeding `stdin`, killing it after `timeout`.
 pub(crate) fn run(
     cmd: &mut Command,
     stdin: Option<&[u8]>,
     timeout: Duration,
-) -> Result<Output, String> {
+) -> Result<Output, Refusal> {
     cmd.stdin(if stdin.is_some() {
         Stdio::piped()
     } else {
@@ -87,9 +136,7 @@ pub(crate) fn run(
     })
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("cannot run {:?}: {e}", cmd.get_program()))?;
+    let mut child = spawn(cmd)?;
     let writer = child.stdin.take().map(|mut pipe| {
         let data = stdin.unwrap_or_default().to_vec();
         std::thread::spawn(move || {
@@ -117,7 +164,7 @@ pub(crate) fn run(
     let stdout = out.and_then(|h| h.join().ok()).unwrap_or_default();
     let stderr = err.and_then(|h| h.join().ok()).unwrap_or_default();
     Ok(Output {
-        status: status?,
+        status: status.map_err(Refusal::FetchFailed)?,
         stdout,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
@@ -130,22 +177,18 @@ pub(crate) struct Streaming {
 }
 
 impl Streaming {
-    pub fn spawn(cmd: &mut Command) -> Result<Self, String> {
+    pub fn spawn(cmd: &mut Command) -> Result<Self, Refusal> {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = cmd
-            .spawn()
-            .map_err(|e| format!("cannot run {:?}: {e}", cmd.get_program()))?;
+        let mut child = spawn(cmd)?;
         let stderr = child.stderr.take().map(drain);
         Ok(Self { child, stderr })
     }
 
-    pub fn stdout(&mut self) -> Result<std::process::ChildStdout, String> {
-        self.child
-            .stdout
-            .take()
-            .ok_or_else(|| "no stdout".to_string())
+    pub fn stdout(&mut self) -> Result<std::process::ChildStdout, Refusal> {
+        let stdout = self.child.stdout.take();
+        stdout.ok_or_else(|| Refusal::FetchFailed("no stdout".to_owned()))
     }
 
     /// Stop the command (the caller found a reason to give up).
@@ -215,5 +258,27 @@ impl Scratch {
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_program_that_is_not_there_is_named() {
+        let mut cmd = Command::new("wrapt-no-such-program");
+        let missing = Refusal::ToolMissing("wrapt-no-such-program".to_owned());
+        let e = run(&mut cmd, None, LOCAL_TIMEOUT).unwrap_err();
+        assert_eq!(e, missing);
+        let Err(e) = Streaming::spawn(&mut cmd) else {
+            panic!("it started");
+        };
+        assert_eq!(e, missing);
+        // Something that is there and cannot be run is another thing.
+        let e = run(&mut Command::new("/"), None, LOCAL_TIMEOUT).unwrap_err();
+        assert_eq!(e.code(), "fetch_failed");
     }
 }

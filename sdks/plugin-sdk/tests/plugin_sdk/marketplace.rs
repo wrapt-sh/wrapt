@@ -367,6 +367,7 @@ fn refusal_codes_are_stable() {
         (Refusal::ArchiveTooLarge(1), "archive_too_large"),
         (Refusal::SourceNotAllowed("x".into()), "source_not_allowed"),
         (Refusal::FetchFailed("x".into()), "fetch_failed"),
+        (Refusal::ToolMissing("git".into()), "tool_missing"),
     ];
     for (r, code) in cases {
         assert_eq!(r.code(), code);

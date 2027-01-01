@@ -190,6 +190,9 @@ pub enum Refusal {
     /// A git or filesystem operation failed (not the content's fault).
     #[error("fetch failed: {0}")]
     FetchFailed(String),
+    /// `git` or `ssh-keygen` is not installed where Wrapt runs.
+    #[error("{0} is not installed here, and Wrapt reads marketplaces with it")]
+    ToolMissing(String),
     /// The archive exceeds the size cap.
     #[error("the archive is larger than {0} bytes")]
     ArchiveTooLarge(u64),
@@ -280,6 +283,7 @@ impl Refusal {
             Refusal::FoundationNotFirstParty => "foundation_not_first_party",
             Refusal::PermissionReviewRequired => "permission_review_required",
             Refusal::FetchFailed(_) => "fetch_failed",
+            Refusal::ToolMissing(_) => "tool_missing",
             Refusal::ArchiveTooLarge(_) => "archive_too_large",
             Refusal::ServiceEndpointInvalid(_) => "service_endpoint_invalid",
             Refusal::ContentInvalid(_) => "content_invalid",

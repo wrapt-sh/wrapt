@@ -191,7 +191,7 @@ pub fn verify_index(
             .arg(keys.index_file())
             .args(["-I", PRINCIPAL, "-n", namespace, "-s"])
             .arg(&sig_path);
-        let out = run(&mut cmd, Some(index_bytes), LOCAL_TIMEOUT).map_err(Refusal::FetchFailed)?;
+        let out = run(&mut cmd, Some(index_bytes), LOCAL_TIMEOUT)?;
         if out.status.success() {
             return Ok(());
         }
@@ -222,13 +222,13 @@ pub fn verify_tag(
     let reference = format!("refs/tags/{tag}");
     let mut cmd = git(Some(repo_dir), false);
     cmd.args(["cat-file", "-t"]).arg(&reference);
-    let kind = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(Refusal::FetchFailed)?;
+    let kind = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if String::from_utf8_lossy(&kind.stdout).trim() != "tag" {
         return Err(Refusal::TagUnsigned(tag.to_string()));
     }
     let mut cmd = git(Some(repo_dir), false);
     cmd.args(["cat-file", "tag"]).arg(&reference);
-    let object = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(Refusal::FetchFailed)?;
+    let object = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     let text = String::from_utf8_lossy(&object.stdout);
     if !(text.contains("-----BEGIN ") && text.contains("SIGNATURE-----")) {
         return Err(Refusal::TagUnsigned(tag.to_string()));
@@ -247,7 +247,7 @@ pub fn verify_tag(
         ))
         .arg("verify-tag")
         .arg(&reference);
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(Refusal::FetchFailed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if !out.status.success() {
         return Err(Refusal::TagSignatureInvalid {
             tag: tag.to_string(),
