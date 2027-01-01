@@ -482,6 +482,7 @@ pub(crate) fn build(
         identity.set_absent_modules(crate::absent::modules_without(&installed));
         settings.set_plugins(settings_of(offers));
         projects.set_plugin_addresses(offers.iter().flat_map(Offer::addresses).collect());
+        projects.set_plugin_modules(offers.iter().map(|o| o.manifest.namespace()).collect());
         let mut registry = PrivacyRegistry::builder();
         for entry in &privacy {
             registry = registry.entry(entry.clone());
