@@ -115,6 +115,12 @@ export function EstimateCard({
               copy fits on both servers.
             </Fine>
           ) : null}
+          {estimate.database_space_unknown ? (
+            <Fine>
+              Wrapt cannot see how much room the new server has for its database. It needs about{' '}
+              {formatBytes(estimate.database_bytes)} there as well.
+            </Fine>
+          ) : null}
         </div>
         <WriteGate>
           {(disabled) => (

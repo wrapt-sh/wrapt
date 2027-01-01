@@ -210,6 +210,7 @@ describe('Move Wrapt: the checks', () => {
     await open('checks-s3');
     const text = /Wrapt cannot see how much room is left in a file storage such as S3/;
     expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.getByText(/its database. It needs about 1.2 GB there as well/)).toBeVisible();
   });
 
   it('Deactivate asks first, then deactivates the person', async () => {

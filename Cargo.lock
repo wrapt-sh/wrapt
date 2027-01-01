@@ -8584,6 +8584,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "rstest",
+ "rustix 1.1.5",
  "rustls",
  "schemars 1.2.3",
  "secrecy",

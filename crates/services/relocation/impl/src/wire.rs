@@ -145,6 +145,8 @@ pub fn links_path(receive_id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use wrapt_relocation_api::protocol::DiskV1;
+
     use super::*;
 
     fn providers() -> Vec<FileProviderV1> {
@@ -212,8 +214,9 @@ mod tests {
         let of = |platform: &str| ComputerV1 {
             platform: platform.to_owned(),
             protocol: 0,
-            plugins_free: Some(1),
-            files_free: None,
+            plugins: Some(DiskV1 { id: 1, free: 1 }),
+            files: None,
+            database: None,
         };
         let (mac, linux) = (of("aarch64-apple-darwin"), of("x86_64-unknown-linux-gnu"));
         let none = hello_answer_digest(&providers(), &signs(), true, None, None, None);

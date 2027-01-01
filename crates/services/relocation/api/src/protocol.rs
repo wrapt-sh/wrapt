@@ -75,12 +75,24 @@ pub struct ComputerV1 {
     pub platform: String,
     /// The major version of the contract between its Wrapt and a plugin's program.
     pub protocol: u32,
-    /// The free space where it keeps plugins, in bytes, when it can tell.
+    /// The disk where it keeps plugins, when it can tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub plugins_free: Option<u64>,
-    /// The free space where it keeps files, in bytes. An object store does not tell.
+    pub plugins: Option<DiskV1>,
+    /// The disk where it keeps files. An object store does not tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files_free: Option<u64>,
+    pub files: Option<DiskV1>,
+    /// The disk of its database, when its Wrapt runs the database itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<DiskV1>,
+}
+
+/// A disk of the target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskV1 {
+    /// The same for everything that lies on one disk.
+    pub id: u64,
+    /// What it has free, in bytes.
+    pub free: u64,
 }
 
 /// What the connect step keeps of the target's authenticated hello answer, for the checks that

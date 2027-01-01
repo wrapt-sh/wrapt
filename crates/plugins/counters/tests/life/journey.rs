@@ -9,7 +9,7 @@ use wrapt_app::relocation::host_cli::run_reopen;
 use wrapt_identity::FIXTURE_PEOPLE;
 use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 
-use crate::target::{Target, cancel, logins, reaches, refused, start, switch};
+use crate::target::{Target, cancel, logins, reaches, refused, refused_for, start, switch};
 use crate::world::{ID, Version, WAITS, Who, World, new_project};
 
 /// Not a test: the program of a plugin that has data and offers nothing.
@@ -417,7 +417,8 @@ async fn a_package_for_the_new_server_that_cannot_be_had_is_named_before_anythin
     assert!(why.contains("Update Wrapt there"), "{why}");
 
     // A computer of another kind, and packages only for this kind.
-    let says = json!({"platform": there, "protocol": 0, "plugins_free": 1_000_000_000});
+    let says =
+        json!({"platform": there, "protocol": 0, "plugins": {"id": 1, "free": 1_000_000_000}});
     target_says(&world, says).await;
     let why = refused(&world).await;
     assert!(why.contains("has no Counters 1.0.0 for"), "{why}");
@@ -460,10 +461,13 @@ async fn a_package_for_the_new_server_that_cannot_be_had_is_named_before_anythin
     std::fs::rename(&away, file).unwrap();
 
     // Too little room there.
-    let says = json!({"platform": there, "protocol": 0, "plugins_free": 1000});
+    let says = json!({"platform": there, "protocol": 0, "plugins": {"id": 1, "free": 1000}});
     target_says(&world, says).await;
-    let why = refused(&world).await;
-    assert!(why.contains("0 MB free for plugins"), "{why}");
+    let why = refused_for(&world, "no_space").await;
+    assert!(
+        why.starts_with("The new server has 0 MB free where its plugins are"),
+        "{why}"
+    );
 
     // Everything is here. The new server is of this kind in truth, so it refuses the packages
     // before it touches anything.

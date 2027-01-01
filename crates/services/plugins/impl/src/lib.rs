@@ -32,8 +32,8 @@ pub use process::{
     CallError, CoreSide, Destination, Hold, Instance, KeptProgram, MoveProblem, Mover, Offer,
     OffersHook, OwnRecord, PROGRAMS, Place, PluginCall, PluginCarrier, ProcessPrivacy,
     ProcessTools, Programs, ProgramsDeps, SchemaDumps, SharedData, ShellParts, WeakPrograms,
-    arriving_folder, delete_packages, described_settings, drop_places, enough_space,
-    forward_routes, free_space, kept_programs, lasting, places_in, this_server,
+    arriving_folder, delete_packages, described_settings, drop_places, forward_routes,
+    kept_programs, lasting, places_in, this_server,
 };
 pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{

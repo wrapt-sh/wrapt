@@ -84037,7 +84037,8 @@
           "plugin_store_bytes",
           "total_bytes",
           "downtime_minutes",
-          "space_unknown"
+          "space_unknown",
+          "database_space_unknown"
         ],
         "properties": {
           "buckets": {
@@ -84052,6 +84053,10 @@
             "format": "int64",
             "description": "The database.",
             "minimum": 0
+          },
+          "database_space_unknown": {
+            "type": "boolean",
+            "description": "The new server does not say how much room its database has. It needs about\n`database_bytes` there as well."
           },
           "downtime_minutes": {
             "type": "integer",

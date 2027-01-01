@@ -86,6 +86,7 @@ pub async fn host_services(
             ),
             plugins_dir: crate::services::plugins::default_store_dir().into(),
             files_dir: super::space::files_folder(&files.config),
+            database_dir: config.relocation.database_dir.clone(),
         },
         hooks,
     );

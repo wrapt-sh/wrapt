@@ -192,6 +192,8 @@ pub struct TargetHostImpl {
     pub plugins_dir: std::path::PathBuf,
     /// Where it keeps files, when that is a folder.
     pub files_dir: Option<std::path::PathBuf>,
+    /// Where its database is, when it knows.
+    pub database_dir: Option<std::path::PathBuf>,
 }
 
 /// The way runners work with a server (OV4g, plan D5): `runner_dials` with `core_url` when
@@ -221,7 +223,8 @@ impl TargetHost for TargetHostImpl {
     }
 
     async fn computer(&self) -> Option<ComputerV1> {
-        super::plugins::computer(&self.plugins_dir, self.files_dir.as_deref())
+        let (files, database) = (self.files_dir.as_deref(), self.database_dir.as_deref());
+        super::plugins::computer(&self.plugins_dir, files, database)
     }
 
     fn origin(&self) -> String {
@@ -492,6 +495,7 @@ pub fn services_for(app: &App) -> Arc<TargetServices> {
                 .get(&crate::services::plugins::STORE_DIR)
                 .into(),
             files_dir: super::space::files_folder(&platform.files.config),
+            database_dir: platform.relocation.database_dir.clone(),
         },
         &platform.move_hooks,
     )

@@ -187,6 +187,8 @@ pub struct ChecksReport {
     /// A server keeps its files in an object store or does not say what it has free: nobody
     /// checks whether the copy fits there.
     pub space_unknown: bool,
+    /// The new server does not say how much room its database has.
+    pub database_space_unknown: bool,
     /// What pauses.
     pub pauses: Pauses,
     /// What stays behind.
@@ -514,6 +516,7 @@ impl Platform {
             keys,
             estimate,
             space_unknown: self.space_is_unknown(&facts),
+            database_space_unknown: facts.computer.and_then(|c| c.database).is_none(),
             pauses,
             does_not_move: self.does_not_move().await,
             runners,

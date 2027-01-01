@@ -708,8 +708,8 @@ impl Platform {
                 "You need a way to sign in on this computer while it moves, so you can reach Cancel and Switch.",
             ));
         }
-        self.copy_fits(cx, row.id).await?;
-        self.plugins_can_move(row.id).await?;
+        let packages = self.plugins_can_move(row.id).await?;
+        self.move_fits(cx, row.id, packages).await?;
         attempts.begin_start(row.id, admin.as_uuid()).await?;
         self.move_audit(
             "move.started",

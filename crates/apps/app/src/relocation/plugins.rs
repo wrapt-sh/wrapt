@@ -26,18 +26,24 @@ use wrapt_relocation_api::{FailureReason, MovedPlugin};
 
 use super::restore::{COPY_BUF, Reader, StepFailure, corrupt, feed, pg_failure};
 use super::source::MoveError;
+use super::space::{Part, disk, lacks};
 use crate::{App, Platform};
 
-/// The computer this server runs on, with the free space for plugins at `store` and for the files
-/// at `files`.
+/// The computer this server runs on, with the disks of its plugins, its files and its database, as
+/// far as it knows their folders.
 #[must_use]
-pub(super) fn computer(store: &Path, files: Option<&Path>) -> Option<ComputerV1> {
+pub(super) fn computer(
+    plugins: &Path,
+    files: Option<&Path>,
+    database: Option<&Path>,
+) -> Option<ComputerV1> {
     let (platform, protocol) = wrapt_plugins::this_server()?;
     Some(ComputerV1 {
         platform: platform.to_owned(),
         protocol,
-        plugins_free: wrapt_plugins::free_space(store),
-        files_free: files.and_then(wrapt_plugins::free_space),
+        plugins: disk(plugins),
+        files: files.and_then(disk),
+        database: database.and_then(disk),
     })
 }
 
@@ -48,7 +54,6 @@ fn destination(release: &str, facts: &TargetFactsV1) -> Option<Destination> {
         platform: computer.platform,
         protocol: computer.protocol,
         wrapt: crate::services::plugins::core_version(release),
-        free: computer.plugins_free,
     })
 }
 
@@ -70,17 +75,18 @@ impl Platform {
 
     /// Refuses the start of `attempt` while a plugin cannot move to its new server. Every program
     /// shows that it runs, and every package for the new server is fetched: nothing has stopped
-    /// yet, and nothing of it is left to find out afterwards.
-    pub(super) async fn plugins_can_move(&self, attempt: Uuid) -> Result<(), MoveError> {
+    /// yet, and nothing of it is left to find out afterwards. Answers what the packages take there.
+    pub(super) async fn plugins_can_move(&self, attempt: Uuid) -> Result<u64, MoveError> {
         let Some(to) = self.plugins_go_to(attempt).await? else {
-            return Ok(());
+            return Ok(0);
         };
         let cx = self.plugins_cx();
         let ready = async {
             self.plugins.programs_run(&cx).await?;
             self.plugins.movers(&cx, &to).await
         };
-        ready.await.map(drop).map_err(|problem| refused(&problem))
+        let movers = ready.await.map_err(|problem| refused(&problem))?;
+        Ok(movers.iter().map(|m| m.bytes).sum())
     }
 
     /// The new server of `attempt` as the plugins see it; `None` without plugins.
@@ -158,8 +164,8 @@ pub(super) fn check_arrivals(plugins: &[MovedPlugin], store: &Path) -> Result<()
     if plugins.is_empty() {
         return Ok(());
     }
-    let here =
-        computer(store, None).ok_or_else(|| failure("No plugin runs on this kind of computer."))?;
+    let here = computer(store, None, None)
+        .ok_or_else(|| failure("No plugin runs on this kind of computer."))?;
     let (ids, schemas): (BTreeSet<_>, BTreeSet<_>) =
         plugins.iter().map(|p| (&p.id, &p.schema)).unzip();
     if ids.len() != plugins.len() || schemas.len() != plugins.len() {
@@ -171,8 +177,13 @@ pub(super) fn check_arrivals(plugins: &[MovedPlugin], store: &Path) -> Result<()
             other.name
         )));
     }
+    // The copy has its place already, and an earlier try may have left files that count twice.
     let needed = plugins.iter().map(|p| p.bytes).sum();
-    wrapt_plugins::enough_space(needed, here.plugins_free, "retry the move").map_err(failure)
+    lacks(&[Part::plugins(here.plugins, needed)]).map_or(Ok(()), |lack| {
+        Err(failure(format!(
+            "The new server has {lack}. Make room there, then retry the move."
+        )))
+    })
 }
 
 /// The plugins of a bundle on their way into this server.

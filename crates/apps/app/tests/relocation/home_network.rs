@@ -86,7 +86,7 @@ fn hash() -> String {
 async fn world() -> (World, Target, String) {
     let target = start_target(&hash()).await;
     let origin = serve_self_signed(&target).await;
-    let w = World::with_hooks(&[], |_| {}, None).await;
+    let w = Box::pin(World::with_hooks(&[], |_| {}, None)).await;
     (w, target, origin)
 }
 

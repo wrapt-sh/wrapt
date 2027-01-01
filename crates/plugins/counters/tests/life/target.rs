@@ -370,13 +370,17 @@ pub(crate) async fn switch(world: &World, target: &Target, keep_copy: bool) -> C
     token
 }
 
-/// Starts the move and gives the refusal.
+/// Starts the move and gives the refusal, which is about a plugin.
 pub(crate) async fn refused(world: &World) -> String {
+    refused_for(world, "plugins").await
+}
+
+pub(crate) async fn refused_for(world: &World, reason: &str) -> String {
     let (status, answer) = world
         .call(Method::POST, "/admin/move:start", json!({}))
         .await;
     assert_eq!(status, 409, "{answer}");
-    assert_eq!(answer["reason"], "plugins", "{answer}");
+    assert_eq!(answer["reason"], reason, "{answer}");
     // Nothing stopped.
     let view = world.get("/admin/move").await;
     assert_eq!(view["mode"], "normal", "{view}");

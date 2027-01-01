@@ -48,7 +48,7 @@ pub use contracts::PluginCarrier;
 use keeper::Slot;
 pub use moving::{
     Destination, MoveProblem, Mover, Place, arriving_folder, delete_packages, drop_places,
-    enough_space, free_space, places_in, this_server,
+    places_in, this_server,
 };
 pub use shell::ShellParts;
 pub use store::PROGRAMS;

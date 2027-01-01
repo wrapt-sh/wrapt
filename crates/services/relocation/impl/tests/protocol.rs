@@ -38,7 +38,7 @@ use wrapt_relocation::target::{
 use wrapt_relocation::wire::{part_path, receive_path};
 use wrapt_relocation_api::protocol::{
     BeginBundleRequestV1, BeginBundleResponseV1, CommitRequestV1, ComputerV1, DiscardRequestV1,
-    DiscardThen, FEATURE_COMPUTER, FileProviderV1, FinishBundleRequestV1, PartResponseV1,
+    DiscardThen, DiskV1, FEATURE_COMPUTER, FileProviderV1, FinishBundleRequestV1, PartResponseV1,
     ProviderTestResultV1, ReceiveStatusV1, RunnerLinksV1, SignInSettingsV1, StateResponseV1,
     TargetFactsV1,
 };
@@ -635,8 +635,9 @@ async fn hello_states_the_computer_to_a_source_that_asks() {
     let mac = ComputerV1 {
         platform: "aarch64-apple-darwin".to_owned(),
         protocol: 0,
-        plugins_free: Some(5),
-        files_free: Some(7),
+        plugins: Some(DiskV1 { id: 1, free: 5 }),
+        files: Some(DiskV1 { id: 1, free: 5 }),
+        database: Some(DiskV1 { id: 2, free: 7 }),
     };
     w.host.state.lock().unwrap().computer = Some(mac.clone());
     let asks = [FEATURE_COMPUTER];

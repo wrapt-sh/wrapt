@@ -334,7 +334,7 @@ Each setup code gives the server a new fingerprint. A server that runs an earlie
 - The new server checks each package against the version you approved and starts each program once, before you switch. Until then the plugins do no work of their own there.
 - After a cancel they work on the old server again at once, and nothing of them stays on the new one.
 
-**Space.** The copy is made where the files are, on both servers. If they are in a folder, which is the default, Wrapt checks before the start that it has room there. An object store such as S3 does not tell how much room it has, so check that yourself.
+**Space.** The copy is made where the files are, on both servers. The new server then also needs room for the files themselves, the database and the plugins. Wrapt checks before the start that everything fits, and adds up what is on the same disk. It cannot see two things, so check them yourself: an object store such as S3, and the database of a server in Docker or with a Postgres of its own. The page says how much the database needs.
 
 **What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), and the local-disk signing key for file URLs. The bundle holds no cluster roles: the new server keeps its own database logins.
 

@@ -26284,6 +26284,11 @@ export interface components {
        */
       database_bytes: number;
       /**
+       * @description The new server does not say how much room its database has. It needs about
+       *     `database_bytes` there as well.
+       */
+      database_space_unknown: boolean;
+      /**
        * Format: int64
        * @description About this many minutes of downtime.
        */

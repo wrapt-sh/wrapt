@@ -65,8 +65,6 @@ pub struct Destination {
     pub protocol: u32,
     /// The release of its Wrapt.
     pub wrapt: semver::Version,
-    /// The free space for plugins in bytes, when it can tell.
-    pub free: Option<u64>,
 }
 
 /// A plugin that moves, and where its parts are.
@@ -195,19 +193,6 @@ async fn size(archive: &Path) -> Result<u64, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// The free space where `folder` is or will be.
-#[must_use]
-pub fn free_space(folder: &Path) -> Option<u64> {
-    let folder = std::path::absolute(folder).ok()?;
-    let there = folder.ancestors().find(|path| path.is_dir())?;
-    let space = rustix::fs::statvfs(there).ok()?;
-    Some(space.f_bavail.saturating_mul(space.f_frsize))
-}
-
-fn megabytes(bytes: u64) -> u64 {
-    bytes.div_ceil(1_000_000)
-}
-
 impl Plugins {
     async fn moving_rows(&self, cx: &Ctx) -> Result<Vec<(Row, Approved)>, MoveProblem> {
         let mut tx = self.begin(cx).await.map_err(MoveProblem::failed)?;
@@ -288,7 +273,7 @@ impl Plugins {
     /// store. A package that is not there is downloaded from the plugin's marketplace.
     ///
     /// # Errors
-    /// The first plugin that cannot move, or too little space on the new server.
+    /// The first plugin that cannot move.
     pub async fn movers(&self, cx: &Ctx, to: &Destination) -> Result<Vec<Mover>, MoveProblem> {
         let mut movers = Vec::new();
         for (row, approved) in self.moving_rows(cx).await? {
@@ -306,9 +291,6 @@ impl Plugins {
                 version: row.version,
             });
         }
-        // What the new server said was true when it was connected.
-        let then = "cancel this move and connect the server again";
-        enough_space(movers.iter().map(|m| m.bytes).sum(), to.free, then)?;
         Ok(movers)
     }
 
@@ -422,7 +404,6 @@ impl Plugins {
             platform: here.to_owned(),
             protocol: PROTOCOL,
             wrapt: self.deps.policy.core_version(),
-            free: None,
         };
         fits(&row, &approved, &this)?;
         let refused = |problem: String| {
@@ -490,22 +471,6 @@ impl Plugins {
         all.into_iter()
             .find(|(row, _)| row.id == id)
             .ok_or_else(|| MoveProblem::failed(format!("{id:?} is not installed in the copy")))
-    }
-}
-
-/// Whether the new server has room for the packages.
-///
-/// # Errors
-/// How much is missing.
-pub fn enough_space(needed: u64, free: Option<u64>, then: &str) -> Result<(), MoveProblem> {
-    match free {
-        Some(free) if free < needed => Err(MoveProblem(format!(
-            "The new server has {} MB free for plugins, and the packages need {} MB. Make \
-                 room there, then {then}.",
-            free / 1_000_000,
-            megabytes(needed),
-        ))),
-        _ => Ok(()),
     }
 }
 
