@@ -84,8 +84,10 @@ async fn server_identity_accepts_new_tunnels_after_original_expiry() {
     let f = Fixture::with_timings(rotating_timings()).await;
     let mut original = f.connect().await;
     f.count(1).await;
-    // X.509 validity has second precision; leave a full second past the first expiry.
-    tokio::time::sleep(Duration::from_secs(8)).await;
+    // X.509 validity has second precision; leave a full second past the first expiry (6 s). Not
+    // 8 s: that is the moment of the second renewal, when a new connection may meet the
+    // generation that retires.
+    tokio::time::sleep(Duration::from_millis(7500)).await;
     let cert =
         f.ca.issue_client(&identity(), wrapt_gateway::now())
             .unwrap();
