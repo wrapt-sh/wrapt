@@ -412,7 +412,7 @@ impl Programs {
         };
         let version = wanted.manifest.plugin.version.to_string();
         if let Some(program) = state.program.as_mut() {
-            if program.version == version && program.mode == wanted.mode {
+            if program.version == version && program.is(wanted.mode) {
                 self.deliver_facts(program).await;
                 return state.look_again();
             }
@@ -426,6 +426,7 @@ impl Programs {
                     // It finishes what it has begun, and the move waits for it.
                     Err(problem) if still && state.program.as_ref().is_some_and(Program::runs) => {
                         tracing::info!(plugin = slot.id, problem, "a plugin is not quiet yet");
+                        publish(slot, state);
                         return AGAIN;
                     }
                     Err(_) => {}
@@ -717,10 +718,10 @@ impl Programs {
         let hold = self.0.deps.instance.hold();
         let moves = self.0.deps.instance.mode() != InstanceMode::Normal;
         if mode == Mode::Paused || (mode == Mode::Normal && moves) {
-            return match program.mode {
-                Mode::Paused => Ok(()),
-                Mode::Normal | Mode::Maintenance => program.pause().await,
-            };
+            if program.is(Mode::Paused) {
+                return Ok(());
+            }
+            return program.pause().await;
         }
         let facts = self.facts_for(&program.describe, true).await?;
         program.resume(mode, facts, hold).await
@@ -912,7 +913,7 @@ pub(super) fn publish(slot: &Slot, state: &State) {
         slot.status.send_replace(Status::Running(Arc::new(Live {
             link: program.link.clone(),
             sealer: program.sealer.clone(),
-            mode: program.mode,
+            mode: program.seen(),
             version: program.version.clone(),
         })));
     }

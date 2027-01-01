@@ -1,11 +1,13 @@
 //! A plugin while the instance moves to another server.
 
+use std::time::Duration;
+
 use reqwest::Method;
 use serde_json::json;
 use uuid::Uuid;
 use wrapt_identity::FIXTURE_PEOPLE;
 
-use crate::world::{Who, World, new_project};
+use crate::world::{WAITS, Who, World, new_project};
 
 /// An attempt that can freeze the instance.
 async fn attempt(world: &World) -> Uuid {
@@ -75,7 +77,7 @@ async fn while_the_instance_is_copied_a_plugin_is_still() {
             pid.filter(|_| plugin["program"]["state"] == "paused")
         })
         .await;
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
     let counters = "SELECT count(*) FROM counters.counter";
     assert_eq!(world.one::<i64>(counters).await, 2);
     let old = "SELECT EXISTS (SELECT 1 FROM counters.processed_event WHERE consumer = 'old')";
@@ -95,5 +97,45 @@ async fn while_the_instance_is_copied_a_plugin_is_still() {
         .await;
     assert_eq!(world.running().await, after);
     world.add(&key, 1).await;
+    world.reaches(&key, 8).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_while_a_plugin_still_writes_lets_it_write_again() {
+    let world = World::with_plugin().await;
+    let key = world.create("Cups of tea").await;
+    world.add(&key, 7).await;
+    world.reaches(&key, 7).await;
+
+    // The plugin cannot finish what it writes.
+    let mut holds = world.test.admin().begin().await.unwrap();
+    sqlx::query("SELECT FROM counters.counter FOR UPDATE")
+        .execute(&mut *holds)
+        .await
+        .unwrap();
+    world.add(&key, 1).await;
+    world
+        .until("the count waits", async || {
+            world.is(WAITS).await.then_some(())
+        })
+        .await;
+    let id = attempt(&world).await;
+    let freezer = world.app().freezer();
+    // Longer than the plugin gets to become quiet. Nothing is copied while it writes.
+    let freeze = tokio::time::timeout(Duration::from_secs(12), freezer.freeze(id));
+    assert!(freeze.await.is_err());
+    assert!(world.app().platform.mode.inflight().count() > 0);
+    let plugin = world.plugin().await;
+    assert_eq!(plugin["program"]["state"], "paused", "{plugin}");
+
+    freezer.unfreeze(id).await.unwrap();
+    world
+        .until("the plugin takes new work", async || {
+            let laps = json!({"name": "Laps"});
+            let (status, _) = world.call(Method::POST, "/counters", laps).await;
+            (status == 201).then_some(())
+        })
+        .await;
+    holds.rollback().await.unwrap();
     world.reaches(&key, 8).await;
 }

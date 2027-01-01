@@ -419,8 +419,11 @@ impl Programs {
         if state.program.is_none() {
             state.program = Some(self.start(manifest, described).await?);
         }
-        let mode = state.program.as_ref().map(|p| p.mode);
-        if mode != Some(Mode::Maintenance) {
+        if !state
+            .program
+            .as_ref()
+            .is_some_and(|p| p.is(Mode::Maintenance))
+        {
             self.begin_work(state, Mode::Maintenance).await?;
         }
         let Some(program) = state.program.as_mut() else {
