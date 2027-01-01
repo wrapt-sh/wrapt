@@ -77,7 +77,7 @@ impl TryFrom<CreateProposalBody> for ProposalDraft {
             acl: b
                 .acl
                 .map(|a| {
-                    Ok(ProposalAcl {
+                    Ok::<_, wrapt_shell_api::ShellError>(ProposalAcl {
                         visibility: wrapt_authz::Visibility::parse(&a.visibility)
                             .ok_or_else(bad)?,
                         acl_principals: a.acl_principals,

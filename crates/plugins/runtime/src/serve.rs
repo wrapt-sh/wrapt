@@ -15,6 +15,7 @@ use serde::Serialize;
 use tower::ServiceExt as _;
 use tracing::Instrument as _;
 use wrapt_core::Ctx;
+use wrapt_core::refs::Prefix;
 use wrapt_core::time::Clock;
 use wrapt_events::{Events, EventsError};
 use wrapt_http::idempotency::OmitStoredBody;
@@ -22,17 +23,24 @@ use wrapt_http::{Authentication, HttpApp, ResponseResources};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
 use wrapt_plugin_link::wire::{self, Describe, Health, Purged, Resume, Retried, RetryEvent};
-use wrapt_plugin_link::wire::{SettingValue, ToolAnswer};
+use wrapt_plugin_link::wire::{Facts, ToolAnswer};
 use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
 
-use crate::builder::{Host, PurgeHandler};
+use crate::asks;
+use crate::builder::{EnableStep, Host, PurgeHandler};
+use crate::contracts::{self, Contracts};
+use crate::data::{self, Data};
 use crate::gate::{Gate, Work};
+use crate::keys;
 use crate::replies::{Claim, Fingerprint, Kept, Replies};
+use crate::shell::{self, Shell};
 
 /// How long `pause` waits for writes, jobs and events that are under way.
 const PAUSE_PATIENCE: Duration = Duration::from_secs(8);
+/// How long the plugin may take to restore what it always has.
+const ENABLE: Duration = Duration::from_secs(5);
 
 /// Everything the routes below need.
 pub(crate) struct Served {
@@ -42,13 +50,18 @@ pub(crate) struct Served {
     pub(crate) tools: BTreeMap<String, ToolSpec>,
     pub(crate) privacy: Option<Arc<dyn PrivacyHandler>>,
     pub(crate) purge: Option<PurgeHandler>,
+    pub(crate) shell: Shell,
+    pub(crate) contracts: Contracts,
+    pub(crate) data: Data,
+    /// Restores what the plugin always has.
+    pub(crate) enable: Option<EnableStep>,
     pub(crate) public: HttpApp,
     pub(crate) replies: Replies,
     /// The registry with the plugin's consumers.
     pub(crate) consuming: Events,
 }
 
-type Plugin = State<Arc<Served>>;
+pub(crate) type Plugin = State<Arc<Served>>;
 
 /// The whole router of the plugin's socket.
 pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
@@ -58,13 +71,17 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .route("/pause", post(pause))
         .route("/resume", post(resume))
         .route("/settings", post(settings))
+        .route("/recheck", post(recheck))
         .route("/tool", post(tool))
         .route("/privacy/find", post(privacy))
         .route("/privacy/export", post(privacy))
         .route("/privacy/erase", post(privacy))
         .route("/privacy/expire", post(privacy))
         .route("/purge/run", post(purge))
-        .route("/consumers/retry", post(retry));
+        .route("/consumers/retry", post(retry))
+        .merge(shell::router())
+        .merge(contracts::router())
+        .merge(data::router());
     Router::new()
         .nest(wire::PLUGIN, own)
         .fallback(public)
@@ -72,13 +89,13 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .layer(from_fn_with_state(guard, Guard::check))
 }
 
-fn unavailable(mode: Mode) -> Response {
+pub(crate) fn unavailable(mode: Mode) -> Response {
     let (code, detail) = match mode {
         Mode::Paused => (
-            "plugin_paused",
+            wire::PAUSED,
             "The plugin is being updated. Try again in a moment.",
         ),
-        Mode::Maintenance | Mode::Normal => ("plugin_unavailable", "The plugin is switched off."),
+        Mode::Maintenance | Mode::Normal => (wire::OFF, "The plugin is switched off."),
     };
     let mut response = refuse(StatusCode::SERVICE_UNAVAILABLE, code, detail);
     response
@@ -125,34 +142,57 @@ async fn resume(State(plugin): Plugin, body: Bytes) -> Result<Response, Refused>
     if let Err(error) = plugin.replies.prepare(&cx).await {
         return Ok(no_database(&error));
     }
-    take_settings(&plugin, start.settings);
+    know(&plugin, start.facts);
+    if start.mode == Mode::Normal
+        && plugin.gate.mode() != Mode::Normal
+        && let Some(restore) = &plugin.enable
+    {
+        let cx = Ctx::system("plugin.enable", plugin.host.clock.clone());
+        let restored = tokio::time::timeout(ENABLE, restore(cx)).await;
+        if let Err(error) = restored.unwrap_or_else(|_| Err("it took too long".to_owned())) {
+            tracing::error!(error, "the plugin could not restore what it always has");
+        }
+    }
     Ok(Json(plugin.gate.set(start.mode, PAUSE_PATIENCE).await).into_response())
 }
 
-/// A setting changed.
+/// A setting changed, or a plugin came or went.
 async fn settings(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refused> {
-    let values: Vec<SettingValue> = input(&body)?;
-    take_settings(&plugin, values);
+    know(&plugin, input(&body)?);
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn take_settings(plugin: &Served, values: Vec<SettingValue>) {
-    let values = values.into_iter().map(|v| (v.key, v.value));
+/// Somebody signed out, or their rights changed.
+async fn recheck(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refused> {
+    let input: wire::Recheck = input(&body)?;
+    plugin.host.core.recheck(input.user);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn know(plugin: &Served, facts: Facts) {
+    let values = facts.settings.into_iter().map(|v| (v.key, v.value));
     plugin.host.settings.install(values.collect());
+    let named = facts.prefixes.iter().filter(|p| p.autodetect);
+    let named = named
+        .filter_map(|p| Prefix::try_new(&p.prefix).ok())
+        .collect();
+    plugin.host.graph.registry().set_foreign(named);
 }
 
 /// Runs `work` once per idempotency key; a repeat gets the first answer. The work goes on when
 /// nobody waits for it any more, so its answer is there for whoever asks again.
-async fn once(
+pub(crate) async fn once(
     plugin: &Served,
     cx: Ctx,
     key: Option<String>,
     call: Fingerprint,
     work: impl Future<Output = Response> + Send + 'static,
 ) -> Response {
+    let work = asks::working_for(cx.clone(), work);
     let Some(key) = key else {
         return work.await;
     };
+    let work = keys::in_work(format!("call:{key}"), work);
     let replies = plugin.replies.clone();
     let done = async move {
         match replies.claim(&cx, &key, &call).await {
@@ -200,7 +240,11 @@ async fn once(
 }
 
 /// Why a call is refused before it begins.
-struct Refused(StatusCode, &'static str, String);
+pub(crate) struct Refused(
+    pub(crate) StatusCode,
+    pub(crate) &'static str,
+    pub(crate) String,
+);
 
 impl IntoResponse for Refused {
     fn into_response(self) -> Response {
@@ -209,7 +253,7 @@ impl IntoResponse for Refused {
 }
 
 /// Reads the JSON body of an internal call.
-fn input<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Refused> {
+pub(crate) fn input<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Refused> {
     wrapt_core::wire::from_slice(body).map_err(|e| {
         Refused(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -220,7 +264,7 @@ fn input<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Refused> {
 }
 
 /// The context of the caller. The clock is the plugin's.
-fn context(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
+pub(crate) fn context(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
     who.caller
         .ctx(clock.clone())
         .map_err(|e| Refused(StatusCode::UNAUTHORIZED, "caller_refused", e.to_string()))
@@ -279,7 +323,7 @@ async fn tool(
 }
 
 /// Only Wrapt itself asks for privacy work and purges.
-fn system(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
+pub(crate) fn system(who: &CallerOf, clock: &Arc<dyn Clock>) -> Result<Ctx, Refused> {
     let cx = context(who, clock)?;
     if cx.principal().is_system() {
         Ok(cx)

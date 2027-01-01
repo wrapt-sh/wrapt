@@ -45,7 +45,8 @@ pub use guard::{
     BindingGuard, BindingGuards, CurrencyGuard, CurrencyGuards, GuardReason, currency_lock_name,
 };
 pub use resolve::{
-    ALL, ProjectChoice, ProjectDirectory, UserProjects, resolve_project, resolve_project_or_all,
+    ALL, ProjectChoice, ProjectDirectory, RemoteProjectDirectory, UserProjects, resolve_project,
+    resolve_project_or_all, serve_project_directory,
 };
 pub use router::ResourceRouter;
 pub use service::{BindOutcome, ProjectsService, ResourceBindings};

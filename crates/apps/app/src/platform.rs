@@ -49,7 +49,14 @@ pub(crate) fn register(app: &mut AppBuilder) {
         )
     });
     app.job_kind_with(|p| {
-        wrapt_graph::consistency_job(p.graph.clone(), p.registry_sources.clone())
+        let (built_in, plugins) = (p.registry_sources.clone(), p.plugins.clone());
+        wrapt_graph::consistency_job(p.graph.clone(), move || {
+            let installed = plugins
+                .process_plugins()
+                .map(wrapt_plugins::Programs::registry_sources);
+            let installed = installed.into_iter().flatten();
+            built_in.iter().cloned().chain(installed).collect()
+        })
     });
     let (rederive_spec, rederive_handler) = wrapt_graph::mentions_rederive_job();
     app.job_kind(rederive_spec, rederive_handler);

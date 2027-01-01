@@ -15,6 +15,12 @@ pub trait ModuleProbe: Send + Sync {
     /// Whether the module with this namespace (such as `tasks`, `web-analytics` or `mail`) is
     /// enabled. It is a module namespace, not a plugin id: the gate resolves legacy namespaces.
     fn enabled(&self, module_id: &str) -> bool;
+
+    /// Whether the module is on this server at all, switched on or off. A plugin that the server
+    /// was built without can be installed while it runs.
+    fn installed(&self, module_id: &str) -> bool {
+        self.enabled(module_id)
+    }
 }
 
 /// A probe that says every module is enabled. For unit tests only: a seed or a deployment

@@ -231,6 +231,28 @@ async fn a_loop_whose_plugin_is_not_on_the_server_is_refused_with_the_reason() {
     );
 }
 
+/// The server was built without them, and an administrator installed two of them.
+#[tokio::test]
+async fn a_plugin_that_was_installed_later_is_there() {
+    let f = core_alone().await;
+    let offered = || async {
+        let listed = f.service.templates(&f.cx(member(1))).await.unwrap();
+        let mut ids: Vec<_> = listed.into_iter().map(|t| (t.id, t.available)).collect();
+        ids.sort();
+        ids
+    };
+    let before = offered().await;
+    f.probe.set("tasks", true);
+    f.probe.set("notes", true);
+    let after = offered().await;
+    assert!(after.len() > before.len(), "{before:?} {after:?}");
+    assert!(after.contains(&(TRIAGE.to_owned(), true)), "{after:?}");
+    // No restart, and a loop from such a template can be published.
+    let created = f.create("Fictional digest", real_digest_def(SPACE)).await;
+    let published = f.publish_as(&f.cx(member(1)), &created.loop_.key).await;
+    published.unwrap();
+}
+
 #[tokio::test]
 async fn a_run_that_needs_a_plugin_that_is_not_on_the_server_says_so() {
     let f = core_alone().await;

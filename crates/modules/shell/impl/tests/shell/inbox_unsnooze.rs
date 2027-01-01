@@ -128,6 +128,47 @@ async fn a_condition_item_asks_its_check_under_the_recipients_context() {
 }
 
 #[tokio::test]
+async fn an_item_nobody_can_say_anything_about_stays_snoozed() {
+    let fx = Fx::new().await;
+    let svc = inbox_service(fx.deps.clone());
+    let subject = fx.entity("host").await;
+    let of = |n, title| draft(OVERDUE, &[user(n)], Some(&subject), title);
+    svc.raise(&fx.ctx(1), of(2, "disk full")).await.unwrap();
+    svc.raise(&fx.ctx(1), of(3, "disk full")).await.unwrap();
+    let out = svc
+        .raise(&fx.ctx(1), draft(ASSIGNED, &[user(4)], None, "later"))
+        .await
+        .unwrap();
+    let ids = [
+        fx.items_of(2).await[0].id,
+        fx.items_of(3).await[0].id,
+        out.raised[0].item_id.as_uuid(),
+    ];
+    for id in ids {
+        snooze(&fx, id, 1).await;
+    }
+    fx.clock.advance(jiff::SignedDuration::from_hours(2));
+    fx.probe.away.store(true, Ordering::SeqCst);
+    run_job(&fx).await;
+    assert_eq!(fx.items_of(2).await[0].state, "snoozed");
+    assert_eq!(fx.items_of(3).await[0].state, "snoozed");
+    assert_eq!(
+        fx.probe.seen.lock().unwrap().len(),
+        1,
+        "asked once in a run"
+    );
+    // It holds up nothing else.
+    assert_eq!(fx.items_of(4).await[0].state, "open");
+
+    fx.probe.away.store(false, Ordering::SeqCst);
+    run_job(&fx).await;
+    for n in [2, 3] {
+        let item = &fx.items_of(n).await[0];
+        assert_eq!(item.resolved_reason.as_deref(), Some("condition_cleared"));
+    }
+}
+
+#[tokio::test]
 async fn a_change_made_before_the_job_wins() {
     let fx = Fx::new().await;
     let svc = inbox_service(fx.deps.clone());

@@ -58,6 +58,18 @@ describe('Review queue @SHL-FR-60', () => {
     expect(within(list()).getAllByRole('link', { current: true })).toHaveLength(1);
   });
 
+  it('says in the row that a plugin proposed it', async () => {
+    const proposal = required(mockReview.items.get('PC-1'));
+    proposal.proposer = {
+      type: 'integration',
+      user_id: proposal.proposer.user_id,
+      integration: 'plugin:tasks',
+    };
+    await openInbox('/inbox/review');
+    await screen.findByRole('list', { name: 'Review proposals' });
+    expect(row('PC-1')).toHaveTextContent(/Tasks plugin for \w/);
+  });
+
   it('preserves the server order of timestamps with mixed fractional precision', async () => {
     const newer = required(mockReview.items.get('PC-1'));
     const older = required(mockReview.items.get('PC-3'));

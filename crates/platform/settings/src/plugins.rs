@@ -4,12 +4,22 @@
 //! values like all others. The plugin has no right to read the table: Wrapt delivers what it may
 //! read ([`Settings::install`]), and its code reads typed values as a module of the server does.
 
+use std::pin::Pin;
 use std::sync::{Arc, PoisonError};
 
 use serde_json::Value;
+use wrapt_authz::require_admin;
+use wrapt_core::Ctx;
 
 use crate::snapshot::{Snapshot, SnapshotEntry};
-use crate::{SettingSpec, Settings, SettingsRegistry};
+use crate::{SettingPatch, SettingSpec, Settings, SettingsError, SettingsRegistry};
+
+/// Asks Wrapt to change the setting `key` by a JSON Merge Patch, and gives the new value.
+pub type ChangeSetting = Arc<
+    dyn Fn(String, Value) -> Pin<Box<dyn Future<Output = Result<Value, SettingsError>> + Send>>
+        + Send
+        + Sync,
+>;
 
 impl Settings {
     /// The spec of `key`, of the server itself or of a plugin.
@@ -98,5 +108,23 @@ impl Settings {
         });
         self.tell(&changed);
         changed
+    }
+
+    /// Changes a setting of the calling module's own by a JSON Merge Patch. It is for what the
+    /// module must change itself, such as a person's name in a list when that person is erased. In
+    /// the program of a plugin Wrapt writes it, which needs the key in `permissions.settings`.
+    ///
+    /// # Errors
+    /// As [`update`](Self::update); [`SettingsError::Away`] when Wrapt does not answer a plugin.
+    pub async fn change_own(&self, cx: &Ctx, key: &str, patch: Value) -> Result<(), SettingsError> {
+        let Some(change) = &self.inner.config.change else {
+            let patch = SettingPatch::Merge(patch);
+            return self.update(cx, key, patch, None).await.map(drop);
+        };
+        require_admin(cx.principal())?;
+        self.spec(key).ok_or(SettingsError::NotFound)?;
+        let value = change(key.to_owned(), patch).await?;
+        self.install(vec![(key.to_owned(), value)]);
+        Ok(())
     }
 }

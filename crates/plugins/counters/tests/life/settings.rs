@@ -23,7 +23,7 @@ async fn becomes(world: &World, what: &str, look: impl AsyncFn() -> bool) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_program_hears_of_its_settings_and_of_those_it_was_allowed_to_read() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
 
     // Wrapt shows it to administrators like its own, with the plugin's rule for the values.

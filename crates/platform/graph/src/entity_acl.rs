@@ -8,6 +8,7 @@ use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_authz::Visible;
 use wrapt_core::principal::{DataClass, DataClassSet, Opener, Principal};
+use wrapt_core::refs::Ref;
 use wrapt_db::Tx;
 use wrapt_events::AclSnapshot;
 
@@ -37,6 +38,17 @@ pub struct EntityAcl {
     /// A contact's openers (`graph.entity.openers`, ADR-0126 section 9); `None` for every other
     /// entity and for a contact that was not told them yet.
     pub openers: Option<Vec<Opener>>,
+}
+
+/// What an entity is, of [`Graph::entity_names_any`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntityName {
+    /// The owning module.
+    pub module: String,
+    /// The entity type.
+    pub entity_type: String,
+    /// Its canonical reference.
+    pub reference: Ref,
 }
 
 impl EntityAcl {
@@ -409,6 +421,44 @@ impl Graph {
         .fetch_all(&mut **tx)
         .await?;
         Ok(rows.into_iter().map(|(id, m, t)| (id, (m, t))).collect())
+    }
+
+    /// What every entity in `ids` is that exists, with no visibility or lifecycle filter. For
+    /// system use (whether what a plugin says is about the record it was asked for); never expose
+    /// the result to a caller without a read check of its own.
+    ///
+    /// # Errors
+    /// [`GraphError::Db`] for a database failure; [`GraphError::Registry`] for a key that cannot
+    /// be read.
+    #[tracing::instrument(skip_all, fields(ids = ids.len()))]
+    pub async fn entity_names_any(
+        &self,
+        tx: &mut Tx,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, EntityName>, GraphError> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let rows: Vec<(Uuid, String, String, String)> = sqlx::query_as(
+            "SELECT id, module, entity_type, coalesce(external_key, prefix || '-' || \
+               coalesce(parent_number, number) || \
+               coalesce('/' || child_kind || '-' || child_number, '')) \
+             FROM wrapt_api_v1.source_resolve($1, 'none')",
+        )
+        .bind(ids.to_vec())
+        .fetch_all(&mut **tx)
+        .await?;
+        rows.into_iter()
+            .map(|(id, module, entity_type, key)| {
+                let wrong = |e| GraphError::Registry(format!("entity {id} has a wrong key: {e}"));
+                let name = EntityName {
+                    module,
+                    entity_type,
+                    reference: key.parse().map_err(wrong)?,
+                };
+                Ok((id, name))
+            })
+            .collect()
     }
 
     /// The lifecycle state of every entity in `ids` that exists, with no visibility filter. For

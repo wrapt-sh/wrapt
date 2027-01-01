@@ -3,6 +3,7 @@ import {
   dependencyLine,
   permissionLists,
   permissionSections,
+  readsInBackground,
   signatureLine,
   sourceLine,
   trustKind,
@@ -63,6 +64,15 @@ describe('versions', () => {
     expect(versionTagLabel({ ...ok, yanked: true })).toBe('1.1.0 · yanked');
     expect(versionTagLabel({ ...ok, compatible: false })).toBe('1.1.0 · incompatible');
     expect(versionTagLabel(ok)).toBe('1.1.0');
+  });
+});
+
+describe('readsInBackground', () => {
+  it('is said about programs with scopes only', () => {
+    const permissions = { scopes: ['notes:read'] };
+    expect(readsInBackground(plan({ tier: 'process', permissions }))).toContain('only one person');
+    expect(readsInBackground(plan({ tier: 'process', permissions: { scopes: [] } }))).toBeNull();
+    expect(readsInBackground(plan({ tier: 'service', permissions }))).toBeNull();
   });
 });
 

@@ -19,7 +19,7 @@ pub const QUEUE: &str = "maintenance";
 
 struct Consistency {
     graph: Graph,
-    sources: Vec<Arc<dyn RegistrySource>>,
+    sources: Box<dyn Fn() -> Vec<Arc<dyn RegistrySource>> + Send + Sync>,
 }
 
 impl JobHandler for Consistency {
@@ -27,7 +27,7 @@ impl JobHandler for Consistency {
         Box::pin(async move {
             let report = self
                 .graph
-                .check_consistency(cx.db(), cx.cx(), &self.sources)
+                .check_consistency(cx.db(), cx.cx(), &(self.sources)())
                 .await
                 .map_err(|_| {
                     JobError::retryable("the consistency check could not read the registry")
@@ -49,12 +49,12 @@ impl JobHandler for Consistency {
 }
 
 /// The `graph.consistency` kind and its handler, which checks `sources` with
-/// [`Graph::check_consistency`]; for `Jobs::builder().job_kind(..)`. Differences are logged, not
+/// [`Graph::check_consistency`]. It asks for them at every run, because plugins come and go. For `Jobs::builder().job_kind(..)`. Differences are logged, not
 /// failures: the job completes unless the check itself fails.
 #[must_use]
 pub fn consistency_job(
     graph: Graph,
-    sources: Vec<Arc<dyn RegistrySource>>,
+    sources: impl Fn() -> Vec<Arc<dyn RegistrySource>> + Send + Sync + 'static,
 ) -> (JobSpec, Arc<dyn JobHandler>) {
     (
         JobSpec {
@@ -64,7 +64,10 @@ pub fn consistency_job(
             timeout: Duration::from_secs(30 * 60),
             critical: false,
         },
-        Arc::new(Consistency { graph, sources }),
+        Arc::new(Consistency {
+            graph,
+            sources: Box::new(sources),
+        }),
     )
 }
 
@@ -190,7 +193,7 @@ impl Graph {
     /// schema", ADR-0112 "Rollout gate"). A retired module (Samples) left its `graph.entity`
     /// rows behind and no backfill job of any live module will ever stamp them, so the gate would
     /// wait for them forever. A module is retired when the registry of this process no longer
-    /// holds it; workspace-level modules ([`WORKSPACE_LEVEL_MODULES`](crate::sql::WORKSPACE_LEVEL_MODULES))
+    /// holds it and no installed plugin brings it; workspace-level modules ([`WORKSPACE_LEVEL_MODULES`](crate::sql::WORKSPACE_LEVEL_MODULES))
     /// keep their null project. Rows are updated in batches of [`BACKFILL_BATCH`], each in its own
     /// short transaction, so a stopped run is resumed by calling it again. Only `project_id` is
     /// written, rows already set are never rewritten, and a second run updates nothing. Returns the number of rows updated.
@@ -207,6 +210,7 @@ impl Graph {
             .registry()
             .modules()
             .iter()
+            .chain(self.registry().plugins())
             .map(|m| m.module.to_owned())
             .collect();
         keep.extend(

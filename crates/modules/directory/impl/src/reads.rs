@@ -337,17 +337,31 @@ impl DirectoryReads for DirectoryReader {
             Box::pin(async move {
                 let (at, id) = after.map_or((None, None), |w| (Some(w.at), Some(w.id)));
                 let rows = sqlx::query(
-                    "SELECT id, project_id, entity, from_id, into_id, snapshot, moved, choices, \
-                     actor, at, undo_until, undone_at FROM directory.merge_record \
-                     WHERE $1::timestamptz IS NULL OR (at, id) > ($1, $2) \
-                     ORDER BY at, id LIMIT $3",
+                    "SELECT m.id, project_id, entity, from_id, into_id, snapshot, moved, choices, \
+                       actor, at, undo_until, undone_at, \
+                       COALESCE((SELECT 'P-' || number FROM directory.person WHERE id = m.from_id), \
+                                (SELECT 'C-' || number FROM directory.organization \
+                                  WHERE id = m.from_id)) AS from_ref, \
+                       COALESCE((SELECT 'P-' || number FROM directory.person WHERE id = m.into_id), \
+                                (SELECT 'C-' || number FROM directory.organization \
+                                  WHERE id = m.into_id)) AS into_ref \
+                     FROM directory.merge_record m \
+                     WHERE $1::timestamptz IS NULL OR (at, m.id) > ($1, $2) \
+                     ORDER BY at, m.id LIMIT $3",
                 )
                 .bind(at)
                 .bind(id)
                 .bind(limit)
                 .fetch_all(&mut *c)
                 .await?;
-                rows.iter().map(merge_of).collect()
+                let merge = |row: &PgRow| {
+                    Ok(MergeMirror {
+                        from_ref: row.try_get("from_ref")?,
+                        into_ref: row.try_get("into_ref")?,
+                        ..merge_of(row)?
+                    })
+                };
+                rows.iter().map(merge).collect()
             })
         })
         .await
@@ -403,7 +417,7 @@ impl DirectoryReads for DirectoryReader {
             Box::pin(async move {
                 let (at, id) = after.map_or((None, None), |w| (Some(w.at), Some(w.id)));
                 let rows = sqlx::query(
-                    "SELECT m.id, m.entity, m.from_id, m.into_id, m.undone_at, \
+                    "SELECT m.id, m.project_id, m.entity, m.from_id, m.into_id, m.undone_at, \
                        COALESCE((SELECT 'P-' || number FROM directory.person WHERE id = m.from_id), \
                                 (SELECT 'C-' || number FROM directory.organization \
                                   WHERE id = m.from_id)) AS from_ref, \
@@ -424,6 +438,7 @@ impl DirectoryReads for DirectoryReader {
                         let kind: String = r.try_get("entity")?;
                         Ok(wrapt_directory_api::UnmergeMirror {
                             merge_record: r.try_get("id")?,
+                            project_id: r.try_get("project_id")?,
                             kind: match kind.as_str() {
                                 "person" => EntityKind::Person,
                                 "organization" => EntityKind::Organization,
@@ -760,7 +775,9 @@ fn merge_of(row: &PgRow) -> Result<MergeMirror, sqlx::Error> {
             _ => return Err(bad("merge entity")),
         },
         from_id: row.try_get("from_id")?,
+        from_ref: None,
         into_id: row.try_get("into_id")?,
+        into_ref: None,
         snapshot: row.try_get("snapshot")?,
         moved: row.try_get("moved")?,
         choices: row.try_get("choices")?,

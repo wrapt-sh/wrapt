@@ -7,11 +7,15 @@
 //! merge's winner are all resolved the same way. A ref whose prefix or namespace nobody
 //! registered has no module, and [`wrapt_authz::module_readable`] refuses it for every scoped
 //! principal.
+//!
+//! Plugins that are programs of their own come and go while the server runs: their collections
+//! are set with [`RealtimeRegistry::set_plugins`].
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use wrapt_core::refs::{Prefix, Ref};
-use wrapt_graph::GraphRegistry;
+use wrapt_graph::{GraphRegistry, ModuleGraph};
 
 use crate::error::RegistryError;
 
@@ -60,10 +64,17 @@ impl CollectionSpec {
 }
 
 /// The validated collections plus the graph registry's ref ownership.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct RealtimeRegistry {
+    own: Tables,
+    /// The same for the installed plugins.
+    plugins: RwLock<Arc<Tables>>,
+}
+
+#[derive(Debug, Default)]
+struct Tables {
     collections: BTreeMap<String, Collection>,
-    by_claim: HashMap<(Prefix, Option<String>), String>,
+    by_claim: HashMap<(Prefix, Option<String>), Arc<str>>,
     prefix_modules: HashMap<Prefix, &'static str>,
     namespace_modules: HashMap<String, &'static str>,
 }
@@ -84,63 +95,70 @@ impl RealtimeRegistry {
         graph: &GraphRegistry,
         specs: impl IntoIterator<Item = CollectionSpec>,
     ) -> Result<Self, RegistryError> {
-        let prefix_modules: HashMap<Prefix, &'static str> = graph
-            .prefixes()
-            .map(|(spec, module)| (spec.prefix, module.module))
-            .collect();
-        let namespace_modules: HashMap<String, &'static str> = graph
-            .namespaces()
-            .map(|(spec, module)| (spec.namespace.to_owned(), module.module))
-            .collect();
-        let mut collections: BTreeMap<String, Collection> = BTreeMap::new();
-        let mut by_claim: HashMap<(Prefix, Option<String>), String> = HashMap::new();
+        let mut own = Tables {
+            prefix_modules: graph
+                .prefixes()
+                .map(|(spec, module)| (spec.prefix, module.module))
+                .collect(),
+            namespace_modules: graph
+                .namespaces()
+                .map(|(spec, module)| (spec.namespace.to_owned(), module.module))
+                .collect(),
+            ..Tables::default()
+        };
         for spec in specs {
-            if !valid_name(&spec.name) {
-                return Err(RegistryError::BadName(spec.name));
-            }
-            if let Some(first) = collections.get(&spec.name) {
-                return Err(RegistryError::DuplicateName {
-                    name: spec.name.clone(),
-                    first: first.spec.claim(),
-                    second: spec.claim(),
-                });
-            }
-            let Some(prefix_spec) = graph.prefix(&spec.prefix) else {
-                return Err(RegistryError::UnknownPrefix {
-                    collection: spec.name,
-                    prefix: spec.prefix.to_string(),
-                });
-            };
-            if let Some(kind) = &spec.child_kind
-                && !prefix_spec.children.iter().any(|c| c.kind == kind)
-            {
-                return Err(RegistryError::UnknownChildKind {
-                    collection: spec.name,
-                    prefix: spec.prefix.to_string(),
-                    kind: kind.clone(),
-                });
-            }
-            let claim = (spec.prefix, spec.child_kind.clone());
-            if let Some(first) = by_claim.get(&claim) {
-                return Err(RegistryError::DuplicatePrefix {
-                    prefix: spec.claim(),
-                    first: first.clone(),
-                    second: spec.name,
-                });
-            }
-            let module = prefix_modules
-                .get(&spec.prefix)
-                .copied()
-                .unwrap_or_default();
-            by_claim.insert(claim, spec.name.clone());
-            collections.insert(spec.name.clone(), Collection { spec, module });
+            own.add(graph, spec)?;
         }
         Ok(Self {
-            collections,
-            by_claim,
-            prefix_modules,
-            namespace_modules,
+            own,
+            plugins: RwLock::default(),
         })
+    }
+
+    /// Sets the collections of the installed plugins, in place of those set before. `graph`
+    /// already knows the plugins ([`GraphRegistry::set_plugins`]). A collection that does not fit
+    /// is left out, and the reason comes back: a plugin has no collection of records that belong to
+    /// somebody else, and none with the name of another one.
+    pub fn set_plugins(
+        &self,
+        graph: &GraphRegistry,
+        specs: impl IntoIterator<Item = CollectionSpec>,
+    ) -> Vec<RegistryError> {
+        let modules: Vec<&'static ModuleGraph> = graph.plugins();
+        let mut tables = Tables {
+            prefix_modules: modules
+                .iter()
+                .flat_map(|m| m.prefixes.iter().map(|p| (p.prefix, m.module)))
+                .collect(),
+            ..Tables::default()
+        };
+        let mut problems = Vec::new();
+        for spec in specs {
+            let added = if !tables.prefix_modules.contains_key(&spec.prefix) {
+                Err(RegistryError::UnknownPrefix {
+                    collection: spec.name,
+                    prefix: spec.prefix.to_string(),
+                })
+            } else if let Some(first) = self.own.collections.get(&spec.name) {
+                Err(RegistryError::DuplicateName {
+                    first: first.spec.claim(),
+                    second: spec.claim(),
+                    name: spec.name,
+                })
+            } else {
+                tables.add(graph, spec)
+            };
+            problems.extend(added.err());
+        }
+        *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(tables);
+        problems
+    }
+
+    fn plugins(&self) -> Arc<Tables> {
+        self.plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The module that owns `reference`: the module that registered its prefix or namespace in
@@ -148,8 +166,12 @@ impl RealtimeRegistry {
     #[must_use]
     pub fn module_of(&self, reference: &Ref) -> Option<&'static str> {
         match reference {
-            Ref::Key(k) => self.prefix_modules.get(&k.key.prefix()).copied(),
-            Ref::External(e) => self.namespace_modules.get(e.namespace()).copied(),
+            Ref::Key(k) => {
+                let prefix = k.key.prefix();
+                let own = self.own.prefix_modules.get(&prefix).copied();
+                own.or_else(|| self.plugins().prefix_modules.get(&prefix).copied())
+            }
+            Ref::External(e) => self.own.namespace_modules.get(e.namespace()).copied(),
         }
     }
 
@@ -165,18 +187,16 @@ impl RealtimeRegistry {
     /// scoped principal can read.
     #[must_use]
     pub fn module_name(&self, name: &str) -> &'static str {
-        self.prefix_modules
-            .values()
-            .chain(self.namespace_modules.values())
-            .copied()
-            .find(|m| *m == name)
+        self.own
+            .module_name(name)
+            .or_else(|| self.plugins().module_name(name))
             .unwrap_or("")
     }
 
     /// The registered collection `reference` belongs to, if any: its prefix and, for a child
     /// ref, its child kind.
     #[must_use]
-    pub fn collection_of(&self, reference: &Ref) -> Option<&str> {
+    pub fn collection_of(&self, reference: &Ref) -> Option<Arc<str>> {
         let Ref::Key(k) = reference else {
             return None;
         };
@@ -184,24 +204,81 @@ impl RealtimeRegistry {
             k.key.prefix(),
             k.child.as_ref().map(|c| c.kind().to_owned()),
         );
-        self.by_claim.get(&claim).map(String::as_str)
+        let own = self.own.by_claim.get(&claim).cloned();
+        own.or_else(|| self.plugins().by_claim.get(&claim).cloned())
     }
 
     /// Whether `name` is a registered collection.
     #[must_use]
     pub fn has_collection(&self, name: &str) -> bool {
-        self.collections.contains_key(name)
+        self.collection_module(name).is_some()
     }
 
     /// The module that owns the collection `name`.
     #[must_use]
     pub fn collection_module(&self, name: &str) -> Option<&'static str> {
-        self.collections.get(name).map(|c| c.module)
+        let own = self.own.collections.get(name).map(|c| c.module);
+        own.or_else(|| self.plugins().collections.get(name).map(|c| c.module))
     }
 
-    /// The registered collections, by name.
+    /// The collections of this build, by name.
     pub fn collections(&self) -> impl Iterator<Item = &CollectionSpec> {
-        self.collections.values().map(|c| &c.spec)
+        self.own.collections.values().map(|c| &c.spec)
+    }
+}
+
+impl Tables {
+    fn module_name(&self, name: &str) -> Option<&'static str> {
+        self.prefix_modules
+            .values()
+            .chain(self.namespace_modules.values())
+            .copied()
+            .find(|m| *m == name)
+    }
+
+    fn add(&mut self, graph: &GraphRegistry, spec: CollectionSpec) -> Result<(), RegistryError> {
+        if !valid_name(&spec.name) {
+            return Err(RegistryError::BadName(spec.name));
+        }
+        if let Some(first) = self.collections.get(&spec.name) {
+            return Err(RegistryError::DuplicateName {
+                name: spec.name.clone(),
+                first: first.spec.claim(),
+                second: spec.claim(),
+            });
+        }
+        let Some(prefix_spec) = graph.prefix(&spec.prefix) else {
+            return Err(RegistryError::UnknownPrefix {
+                collection: spec.name,
+                prefix: spec.prefix.to_string(),
+            });
+        };
+        if let Some(kind) = &spec.child_kind
+            && !prefix_spec.children.iter().any(|c| c.kind == kind)
+        {
+            return Err(RegistryError::UnknownChildKind {
+                collection: spec.name,
+                prefix: spec.prefix.to_string(),
+                kind: kind.clone(),
+            });
+        }
+        let claim = (spec.prefix, spec.child_kind.clone());
+        if let Some(first) = self.by_claim.get(&claim) {
+            return Err(RegistryError::DuplicatePrefix {
+                prefix: spec.claim(),
+                first: first.to_string(),
+                second: spec.name,
+            });
+        }
+        let module = self
+            .prefix_modules
+            .get(&spec.prefix)
+            .copied()
+            .unwrap_or_default();
+        self.by_claim.insert(claim, Arc::from(spec.name.as_str()));
+        self.collections
+            .insert(spec.name.clone(), Collection { spec, module });
+        Ok(())
     }
 }
 
@@ -334,9 +411,12 @@ mod tests {
     #[test]
     fn collections_of_refs() {
         let reg = registry();
-        assert_eq!(reg.collection_of(&r("WG-1")), Some("widgets"));
-        assert_eq!(reg.collection_of(&r("WG-1/part-3")), Some("widget-parts"));
-        assert_eq!(reg.collection_of(&r("GD-4")), Some("gadgets"));
+        assert_eq!(reg.collection_of(&r("WG-1")).as_deref(), Some("widgets"));
+        assert_eq!(
+            reg.collection_of(&r("WG-1/part-3")).as_deref(),
+            Some("widget-parts")
+        );
+        assert_eq!(reg.collection_of(&r("GD-4")).as_deref(), Some("gadgets"));
         assert_eq!(reg.collection_of(&r("GD-4/part-1")), None);
         assert_eq!(reg.collection_of(&r("gx:acct_1")), None);
         assert_eq!(reg.collection_of(&r("ZZ-1")), None);
@@ -344,6 +424,53 @@ mod tests {
         assert_eq!(reg.collection_module("gadgets"), Some(GADGETS));
         assert_eq!(reg.collection_module("tasks"), None);
         assert_eq!(reg.collections().count(), 3);
+    }
+
+    #[test]
+    fn plugins_bring_collections_of_their_own_records_only() {
+        const COUNTERS: ModuleGraph = ModuleGraph {
+            schema: wrapt_db::Schema::new("counters"),
+            module: "counters",
+            prefixes: &[wrapt_graph::PrefixSpec {
+                prefix: Prefix::new("CNT"),
+                module: "counters",
+                entity_type: "counter",
+                children: &[],
+                autodetect: true,
+                route: "/counters/{key}",
+                previous_owner: None,
+            }],
+            namespaces: &[],
+            link_kinds: &[],
+        };
+        static PLUGIN: std::sync::LazyLock<ModuleGraph> = std::sync::LazyLock::new(|| COUNTERS);
+        let (g, reg) = (graph(), registry());
+        let cnt = Prefix::new("CNT");
+        assert_eq!(reg.module_str(&r("CNT-1")), "");
+
+        assert!(g.set_plugins(&[&PLUGIN]).is_empty());
+        let problems = reg.set_plugins(
+            &g,
+            [
+                CollectionSpec::new("counters", cnt),
+                // The name of another collection, and records of another module.
+                CollectionSpec::new("widgets", cnt),
+                CollectionSpec::new("stolen", Prefix::new("GD")),
+            ],
+        );
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert_eq!(reg.module_of(&r("CNT-1")), Some("counters"));
+        assert_eq!(reg.module_name("counters"), "counters");
+        assert_eq!(reg.collection_of(&r("CNT-1")).as_deref(), Some("counters"));
+        assert_eq!(reg.collection_module("counters"), Some("counters"));
+        assert_eq!(reg.collection_module("widgets"), Some(WIDGETS));
+        assert!(!reg.has_collection("stolen"));
+
+        // The plugin was purged.
+        assert!(g.set_plugins(&[]).is_empty());
+        assert!(reg.set_plugins(&g, []).is_empty());
+        assert_eq!(reg.module_of(&r("CNT-1")), None);
+        assert!(!reg.has_collection("counters"));
     }
 
     #[test]

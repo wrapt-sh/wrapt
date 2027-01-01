@@ -53,7 +53,7 @@ fn review_handler_registry_preserves_the_registered_handler() {
         .build()
         .unwrap();
     assert!(Arc::ptr_eq(
-        reg.apply_handler("crm.fixture_field2").unwrap(),
+        &reg.apply_handler("crm.fixture_field2").unwrap(),
         &handler
     ));
     assert!(reg.apply_handler("notes.missing").is_none());
@@ -107,4 +107,30 @@ fn review_handler_registry_refuses_unknown_module_duplicates_and_review() {
         .build()
         .unwrap_err();
     assert_eq!(error, RegistryError::ReviewHandler("review.field".into()));
+}
+
+#[test]
+fn installed_plugins_bring_kinds_and_take_none_of_others() {
+    let part = |module, kind| {
+        let handler = Arc::new(Handler(kind));
+        (module, ShellRegistry::builder().apply_handler(handler))
+    };
+    let reg = ShellRegistry::builder()
+        .apply_handler(Arc::new(Handler("crm.field")))
+        .build()
+        .unwrap();
+    // The name of a plugin of others can have more than one word.
+    assert_eq!(reg.set_plugins([part("acme_desk", "acme_desk.reply")]), []);
+    assert!(reg.apply_handler("acme_desk.reply").is_some());
+    for (module, kind) in [
+        ("acme_desk", "crm.field"),
+        ("acme_desk", "notes.edit"),
+        ("crm", "crm.field"),
+        ("review", "review.field"),
+    ] {
+        assert_eq!(reg.set_plugins([part(module, kind)]).len(), 1, "{kind}");
+        assert!(reg.apply_handler("notes.edit").is_none());
+        assert!(reg.apply_handler("review.field").is_none());
+        assert!(reg.apply_handler("crm.field").is_some());
+    }
 }

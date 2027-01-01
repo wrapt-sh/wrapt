@@ -11,7 +11,7 @@ const BROKEN: &str = "echo 'a broken release' >&2; exit 1";
 
 /// Installed, with a counter at 7.
 async fn with_data() -> (World, String) {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.add(&key, 7).await;
     world.reaches(&key, 7).await;

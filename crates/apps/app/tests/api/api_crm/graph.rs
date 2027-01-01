@@ -74,7 +74,8 @@ async fn companies_people_and_deals_are_realtime_collections() {
     let registry = realtime.handle().hub().registry();
     for (key, collection) in [("C-1", "companies"), ("P-1", "people"), ("D-1", "deals")] {
         let r: wrapt_core::refs::Ref = key.parse().unwrap();
-        assert_eq!(registry.collection_of(&r), Some(collection), "{key}");
+        let found = registry.collection_of(&r);
+        assert_eq!(found.as_deref(), Some(collection), "{key}");
     }
 }
 

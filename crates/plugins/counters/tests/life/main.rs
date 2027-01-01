@@ -12,19 +12,27 @@
 )]
 
 mod between;
+mod counters;
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]
 mod market;
+mod packages;
+mod plugin;
 mod world;
 
 mod answers;
+mod asked;
+mod asks;
 mod contacts;
 mod crash;
+mod data;
 mod install;
 mod own;
 mod purge;
 mod refused;
+mod registers;
 mod remove;
 mod screens;
 mod settings;
 mod sockets;
 mod update;
+mod watch;

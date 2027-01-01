@@ -387,6 +387,15 @@
             "pattern": "^[A-Z]{1,4}$"
           }
         },
+        "link_kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The kinds of link the plugin brings. Each starts with the plugin's namespace and `_`.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        },
         "extensions": {
           "type": "array",
           "uniqueItems": true,

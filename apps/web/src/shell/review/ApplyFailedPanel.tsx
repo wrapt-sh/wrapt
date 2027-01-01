@@ -3,15 +3,15 @@ import { Button } from '@wrapt/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useShellServices } from '@/shell/services';
-import { MAIL_COPY } from '../mail/copy';
 import { ErrorState, LoadingState, NoAccessState, NotFoundState } from '@/shell/states/States';
 import { WriteGate, WriteNote } from '@/shell/states/WriteGate';
 import { proposalQuery, proposalRefetchInterval } from './api';
 import { DecisionValidation } from './DecisionDialog';
 import { readableFields } from './EditApproveDialog';
 import { outcomeLabels } from './labels';
-import { canRetry, identifies, OUTCOME_UNKNOWN, outcomeOf } from './model';
+import { canRetry, identifies, outcomeOf } from './model';
 import { ReviewAgain, snapshotFields } from './ReviewAgain';
+import { UnknownOutcome } from './UnknownOutcome';
 import { useDelayedLoading } from './use-delayed-loading';
 import { useDecision } from './useDecision';
 
@@ -87,9 +87,7 @@ export function ApplyFailedPanel({ proposalKey }: { proposalKey: string }) {
                 </div>
               )
             )}
-            {!__WRAPT_CORE__ && p.error?.code === OUTCOME_UNKNOWN && (
-              <p className="font-medium text-fg">{MAIL_COPY.unknownOutcome}</p>
-            )}
+            <UnknownOutcome proposal={p} />
             {recovery ? (
               <ReviewAgain
                 issue={recovery}

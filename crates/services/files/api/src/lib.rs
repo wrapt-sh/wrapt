@@ -42,14 +42,17 @@ pub use media::{
     MEDIA_PROFILE_V1, MediaCookie, MediaGrant, MediaPackageDraft, MediaProbe, MediaToolchainStatus,
     PackagedMedia, TOOLCHAIN_UNAVAILABLE,
 };
-pub use policy::{AttachmentAction, AttachmentPolicy, BaseRules, Owner, UploadFacts};
+pub use policy::{
+    AttachmentAction, AttachmentPolicies, AttachmentPolicy, BaseRules, Owner,
+    RemoteAttachmentPolicy, UploadFacts, serve_attachment_policy,
+};
 
 /// The module name: the first segment of the service's event types and the schema name.
 pub const MODULE: &str = "files";
 
 /// The files service. Every method authorizes the caller itself: the platform's base check on
 /// the owner entity, then the owner module's [`AttachmentPolicy`] (plan D3).
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "files")]
 #[async_trait]
 pub trait FilesService: Send + Sync {
     /// Registers an upload for the entity `req.owner_ref` and returns presigned URLs.
@@ -224,6 +227,7 @@ pub trait FilesService: Send + Sync {
 
     /// Which packaging toolchain is configured, for the Recorder's health line. The default is
     /// `none`.
+    #[in_process = "a line on the server's own page, read at once"]
     fn media_toolchain(&self) -> MediaToolchainStatus {
         MediaToolchainStatus {
             mode: "none".to_owned(),

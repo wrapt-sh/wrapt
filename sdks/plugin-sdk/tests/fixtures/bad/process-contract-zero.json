@@ -15,7 +15,7 @@
   },
   "provides": {
     "contracts": {
-      "counters": 1
+      "acme_counters": 1
     }
   },
   "uses": {
