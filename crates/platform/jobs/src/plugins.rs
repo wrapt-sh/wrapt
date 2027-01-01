@@ -8,7 +8,7 @@
 use std::sync::PoisonError;
 
 use wrapt_core::Ctx;
-use wrapt_db::{Db, DbError, RetryPolicy, retry_tx};
+use wrapt_db::{Db, DbError, RetryPolicy, Tx, retry_tx};
 
 use crate::SCHEMA;
 use crate::error::JobsError;
@@ -124,6 +124,62 @@ impl Jobs {
                 .await
                 .map_err(DbError::from_sqlx)?;
                 Ok::<_, JobsError>(())
+            })
+        })
+        .await
+    }
+
+    /// The queues of the plugins, and whether each is paused.
+    ///
+    /// # Errors
+    /// A database error.
+    pub async fn plugin_queues(&self, db: &Db, cx: &Ctx) -> Result<Vec<(String, bool)>, JobsError> {
+        let own: Vec<&str> = self.registry.queues.keys().copied().collect();
+        let mut tx = Tx::begin(db, SCHEMA, cx).await?;
+        let queues = sqlx::query_as(
+            "SELECT name, paused FROM jobs.queue WHERE name <> ALL($1) ORDER BY name",
+        )
+        .bind(own)
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(queues)
+    }
+
+    /// Stops or starts the claims of the plugins' own workers from `queue`; running jobs finish.
+    ///
+    /// # Errors
+    /// [`JobsError::UnknownQueue`] for a queue of the server or none; a database error.
+    pub async fn hold_plugin_queue(
+        &self,
+        db: &Db,
+        cx: &Ctx,
+        queue: &str,
+        held: bool,
+    ) -> Result<(), JobsError> {
+        let (jobs, queue) = (self.clone(), queue.to_owned());
+        retry_tx(db, SCHEMA, cx, &RetryPolicy::default(), |tx| {
+            let (jobs, queue) = (jobs.clone(), queue.clone());
+            Box::pin(async move {
+                let found = !jobs.registry.queues.contains_key(queue.as_str())
+                    && sqlx::query(
+                        "UPDATE jobs.queue SET paused = $2, updated_at = $3 WHERE name = $1",
+                    )
+                    .bind(&queue)
+                    .bind(held)
+                    .bind(jobs.clock.now())
+                    .execute(&mut **tx)
+                    .await
+                    .map_err(DbError::from_sqlx)?
+                    .rows_affected()
+                        > 0;
+                if !found {
+                    return Err(JobsError::UnknownQueue(queue));
+                }
+                if !held {
+                    jobs.notifier.notify_after_commit(tx, &queue);
+                }
+                Ok(())
             })
         })
         .await

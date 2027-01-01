@@ -63,6 +63,10 @@ impl DerefMut for World {
     }
 }
 
+/// Does a statement wait because a test holds a row?
+pub(crate) const WAITS: &str = "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+    WHERE datname = current_database() AND wait_event_type = 'Lock')";
+
 /// The name of a server's connections in the database.
 const SERVER: &str = "the server of a test";
 
@@ -427,11 +431,14 @@ impl World {
 
     /// Stops the server and does `work` with the application of a command on the same computer.
     pub(crate) async fn command(&mut self, work: impl AsyncFnOnce(&App)) {
+        work(&self.stop().await.app("127.0.0.1:0", None).await).await;
+        self.start().await;
+    }
+
+    /// Stops the server, and gives what commands on the same computer run on.
+    pub(crate) async fn stop(&mut self) -> Place {
         self.server.take().unwrap().stop().await;
-        let app = self.place().app("127.0.0.1:0", None).await;
-        work(&app).await;
-        drop(app);
-        self.server = Some(self.serve(false).await);
+        self.place()
     }
 
     /// Stops the server and lets `next` take its place.

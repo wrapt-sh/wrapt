@@ -15,7 +15,7 @@
 //!
 //! [`AppDiscard`] is the emptying a discard performs.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -886,18 +886,10 @@ pub async fn restore_finish(app: &App, receive_id: Uuid) -> Result<FinishReport,
     }
     // (c) exactly the queues the move paused. The queues of plugins wait until their programs
     // have stopped again: nothing of theirs runs before the switch.
-    let of_plugins = match platform.plugins.process_plugins() {
-        Some(programs) => {
-            let read = programs.load_offers().await;
-            read.map_err(|e| verifying("verify_failed", e))?;
-            programs.queues()
-        }
-        None => BTreeSet::new(),
-    };
-    let (later, now): (Vec<_>, Vec<_>) = manifest
+    let (now, later): (Vec<_>, Vec<_>) = manifest
         .queues_paused_by_move
         .iter()
-        .partition(|queue| of_plugins.contains(*queue));
+        .partition(|queue| super::own_queue(&app.jobs, queue));
     resume_queues(app, &cx, &now, &mut report).await?;
     // (d) the loops the move paused.
     if let Some(loops) = platform.loops_link.service() {
@@ -937,8 +929,7 @@ async fn resume_queues(
     report: &mut FinishReport,
 ) -> Result<(), StepFailure> {
     for queue in queues {
-        app.jobs
-            .resume_queue(&app.platform.db, cx, queue)
+        super::hold_queue(&app.jobs, &app.platform.db, cx, queue, false)
             .await
             .map_err(|e| verifying("verify_failed", e.to_string()))?;
         report.queues_resumed.push((*queue).clone());

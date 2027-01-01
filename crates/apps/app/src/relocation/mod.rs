@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
 use wrapt_db::Db;
-use wrapt_jobs::Jobs;
+use wrapt_jobs::{Jobs, JobsError};
 use wrapt_loops_api::{LoopsError, LoopsService};
 use wrapt_relocation::freeze::{FreezeHooks, FreezeOptions, Freezer, QueueState};
 use wrapt_threads_api::{ThreadsError, ThreadsService};
@@ -225,33 +225,47 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Whether `queue` belongs to the server; the others are those of plugins.
+fn own_queue(jobs: &Jobs, queue: &str) -> bool {
+    jobs.queues().iter().any(|own| own.name == queue)
+}
+
+/// Holds a queue or lets it go, one of the server or one of a plugin.
+async fn hold_queue(
+    jobs: &Jobs,
+    db: &Db,
+    cx: &Ctx,
+    queue: &str,
+    held: bool,
+) -> Result<(), JobsError> {
+    match (own_queue(jobs, queue), held) {
+        (true, true) => jobs.pause_queue(db, cx, queue).await,
+        (true, false) => jobs.resume_queue(db, cx, queue).await,
+        (false, held) => jobs.hold_plugin_queue(db, cx, queue, held).await,
+    }
+}
+
 #[async_trait]
 impl FreezeHooks for AppFreezeHooks {
     async fn queue_states(&self) -> Result<Vec<QueueState>, String> {
-        let statuses = self
-            .jobs
-            .queue_statuses(&self.db, &self.cx())
-            .await
-            .map_err(text)?;
-        Ok(statuses
-            .into_iter()
-            .map(|s| QueueState {
-                name: s.name,
-                paused: s.paused,
-            })
+        let (db, cx) = (&self.db, &self.cx());
+        let own = self.jobs.queue_statuses(db, cx).await.map_err(text)?;
+        let of_plugins = self.jobs.plugin_queues(db, cx).await.map_err(text)?;
+        let queues = own.into_iter().map(|s| (s.name, s.paused));
+        Ok(queues
+            .chain(of_plugins)
+            .map(|(name, paused)| QueueState { name, paused })
             .collect())
     }
 
     async fn pause_queue(&self, name: &str) -> Result<(), String> {
-        self.jobs
-            .pause_queue(&self.db, &self.cx(), name)
+        hold_queue(&self.jobs, &self.db, &self.cx(), name, true)
             .await
             .map_err(text)
     }
 
     async fn resume_queue(&self, name: &str) -> Result<(), String> {
-        self.jobs
-            .resume_queue(&self.db, &self.cx(), name)
+        hold_queue(&self.jobs, &self.db, &self.cx(), name, false)
             .await
             .map_err(text)
     }

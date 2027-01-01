@@ -320,11 +320,17 @@ pub(super) async fn remove(
 }
 
 /// Runs `work` while the programs of the installed plugins run, in a process that does not serve.
-/// On a server that takes a move they only do what an erasure asks for.
+/// On a server that takes a move, or has moved, they only do what an erasure asks for.
 pub(super) async fn with_programs<T>(
     app: &App,
-    work: impl AsyncFnOnce(Option<&Programs>) -> T,
-) -> T {
+    work: impl AsyncFnOnce(Option<&Programs>) -> Result<T, StepFailure>,
+) -> Result<T, StepFailure> {
+    // The mode decides what a program and a job may do, and a new process takes it for normal. The
+    // settings say where the programs are.
+    let read = |e: String| StepFailure::new("verify_failed", e);
+    let (mode, settings) = (&app.platform.mode, &app.platform.settings);
+    mode.refresh().await.map_err(|e| read(e.to_string()))?;
+    settings.load().await.map_err(|e| read(e.to_string()))?;
     let Some(programs) = app.platform.plugins.process_plugins() else {
         return work(None).await;
     };

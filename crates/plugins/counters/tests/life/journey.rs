@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use wrapt_app::relocation::host_cli::run_reopen;
@@ -9,7 +10,7 @@ use wrapt_identity::FIXTURE_PEOPLE;
 use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 
 use crate::target::{Target, cancel, logins, reaches, refused, start, switch};
-use crate::world::{ID, Version, Who, World, new_project};
+use crate::world::{ID, Version, WAITS, Who, World, new_project};
 
 /// Not a test: the program of a plugin that has data and offers nothing.
 #[test]
@@ -101,6 +102,32 @@ async fn tom_is_back(world: &World) {
     assert!(world.is(&of_tom()).await);
 }
 
+/// Is there still a row that only the schedule of Counters deletes?
+const OLD: &str = "SELECT EXISTS (SELECT 1 FROM counters.processed_event WHERE consumer = 'old')";
+
+/// Each new project gives one more.
+const COUNTERS: &str = "SELECT count(*) FROM counters.counter";
+
+/// Work of Counters that waits: a count, a job that also runs while the plugin is off, a schedule
+/// that is due and an event nobody took.
+async fn work_waits(world: &World) {
+    sqlx::raw_sql(
+        "INSERT INTO counters.processed_event (consumer, event_id, processed_at) \
+         VALUES ('old', gen_random_uuid(), now() - interval '100 days'); \
+         UPDATE jobs.schedule SET next_run_at = now() WHERE kind = 'counters.tidy'; \
+         INSERT INTO jobs.job SELECT (jsonb_populate_record(job, more || jsonb_build_object( \
+           'id', gen_random_uuid(), 'state', 'available', 'attempt', 0, \
+           'run_at', now(), 'lease_until', NULL, 'worker_id', NULL, \
+           'finished_at', NULL))).* \
+         FROM jobs.job, (VALUES ('{}'::jsonb), ('{\"kind\": \"counters.tidy\"}')) AS kinds (more) \
+         WHERE kind = 'counters.add'",
+    )
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    new_project(world, 1).await;
+}
+
 /// Gives `key` a file with a word in it, and answers its id.
 async fn attach(world: &World, key: &str) -> String {
     let (status, ticket) = world.upload(Who::Maya, key).await;
@@ -155,24 +182,9 @@ async fn the_plugins_move_along_with_their_data() {
     tom_is_back(&world).await;
     let file = attach(&world, &key).await;
     world.until_found("tea", &key, true).await;
-    let old = "SELECT EXISTS (SELECT 1 FROM counters.processed_event WHERE consumer = 'old')";
-    let counters = "SELECT count(*) FROM counters.counter";
     target
         .before_the_copy(&world, async || {
-            // Work that waits: a count, a schedule that is due and an event nobody took.
-            sqlx::raw_sql(
-                "INSERT INTO counters.processed_event (consumer, event_id, processed_at) \
-                 VALUES ('old', gen_random_uuid(), now() - interval '100 days'); \
-                 UPDATE jobs.schedule SET next_run_at = now() WHERE kind = 'counters.tidy'; \
-                 INSERT INTO jobs.job SELECT (jsonb_populate_record(job, jsonb_build_object( \
-                   'id', gen_random_uuid(), 'state', 'available', 'attempt', 0, \
-                   'run_at', now(), 'lease_until', NULL, 'worker_id', NULL, \
-                   'finished_at', NULL))).* FROM jobs.job WHERE kind = 'counters.add'",
-            )
-            .execute(world.test.admin())
-            .await
-            .unwrap();
-            new_project(&world, 1).await;
+            work_waits(&world).await;
         })
         .await;
     reaches(&world, "ready").await;
@@ -180,12 +192,12 @@ async fn the_plugins_move_along_with_their_data() {
     // Both programs ran on the new server and did nothing of their own there.
     assert_eq!(target.programs(), ["counters", "tallies"]);
     assert_eq!(target.logins().await, 2);
-    assert!(target.one::<bool>(old).await);
+    assert!(target.one::<bool>(OLD).await);
     let waits = "SELECT count(*) FROM jobs.job WHERE kind = 'counters.add' AND state = 'available'";
     assert_eq!(target.one::<i64>(waits).await, 1);
     // Except that Counters forgot Tom, as the ledger says.
     assert!(!target.one::<bool>(&of_tom()).await);
-    assert_eq!(target.one::<i64>(counters).await, 1);
+    assert_eq!(target.one::<i64>(COUNTERS).await, 1);
 
     let after = switch(&world, &target, false).await;
     world
@@ -205,7 +217,7 @@ async fn the_plugins_move_along_with_their_data() {
     world.reaches(&key, 14).await;
     world
         .until("the schedule and the event", async || {
-            let done = !world.is(old).await && world.one::<i64>(counters).await == 2;
+            let done = !world.is(OLD).await && world.one::<i64>(COUNTERS).await == 2;
             done.then_some(())
         })
         .await;
@@ -447,4 +459,87 @@ async fn a_server_that_opens_again_forgets_people_with_its_plugins() {
     assert_eq!(world.value(&key).await, Some(7));
     world.add(&key, 1).await;
     world.reaches(&key, 8).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn until_a_server_is_open_again_its_plugins_only_forget() {
+    let target = Target::new().await;
+    let (mut world, _, key) = two_plugins(&target).await;
+    tom_is_back(&world).await;
+    target
+        .before_the_copy(&world, async || work_waits(&world).await)
+        .await;
+    reaches(&world, "ready").await;
+    let way = target.way().clone();
+    way.dies_at_the_switch.store(true, Ordering::SeqCst);
+    world
+        .post("/admin/move:switch", json!({"keep_fallback": true}))
+        .await;
+
+    // Counters cannot forget Tom.
+    let db = world.test.admin().clone();
+    let nothing_else = async |mode: &str| {
+        let seen: (i64, bool, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT ({COUNTERS}), ({OLD}), (SELECT mode FROM relocation.instance)"
+        )))
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(seen, (1, true, mode.to_owned()));
+    };
+    sqlx::raw_sql(
+        "CREATE FUNCTION counters.fails() RETURNS trigger LANGUAGE plpgsql \
+           AS 'BEGIN RAISE EXCEPTION ''no luck today''; END'; \
+         CREATE TRIGGER fails BEFORE UPDATE ON counters.counter \
+           FOR EACH ROW EXECUTE FUNCTION counters.fails()",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let place = world.stop().await;
+    let app = place.app("127.0.0.1:0", None).await;
+    let refused = Box::pin(run_reopen(&app, &way, true)).await.unwrap_err();
+    assert!(refused.contains("stays moved"), "{refused}");
+    nothing_else("moved").await;
+    drop(app);
+
+    // Or it takes long.
+    sqlx::raw_sql("DROP TRIGGER fails ON counters.counter")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut holds = db.begin().await.unwrap();
+    sqlx::query("SELECT FROM counters.counter FOR UPDATE")
+        .execute(&mut *holds)
+        .await
+        .unwrap();
+    let app = place.app("127.0.0.1:0", None).await;
+    let reopens = Box::pin(run_reopen(&app, &way, true));
+    let meanwhile = async {
+        while !sqlx::query_scalar::<_, bool>(WAITS)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        nothing_else("moved").await;
+        holds.rollback().await.unwrap();
+    };
+    let (lines, ()) = tokio::join!(reopens, meanwhile);
+    assert!(lines.unwrap()[0].contains("replayed"));
+    // The next server has all of it to do.
+    nothing_else("normal").await;
+    drop(app);
+    world.start().await;
+    world.running().await;
+    assert!(!world.is(&of_tom()).await);
+    world.reaches(&key, 14).await;
+    world
+        .until("the schedule and the event", async || {
+            let done = !world.is(OLD).await && world.one::<i64>(COUNTERS).await == 2;
+            done.then_some(())
+        })
+        .await;
 }

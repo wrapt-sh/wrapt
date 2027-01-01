@@ -10,7 +10,6 @@
 //! schema. At the end every program starts once, paused ([`Programs::all_start`]). Passwords do
 //! not travel: each start makes a new one.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -676,16 +675,6 @@ impl Programs {
             )));
         }
         Ok(())
-    }
-
-    /// The queues that the plugins bring.
-    #[must_use]
-    pub fn queues(&self) -> BTreeSet<String> {
-        self.offers()
-            .iter()
-            .flat_map(|offer| &offer.describe.queues)
-            .map(|queue| queue.name.clone())
-            .collect()
     }
 }
 
