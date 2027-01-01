@@ -954,6 +954,7 @@ async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
         "WRAPT__IDENTITY__PROVIDER_SECRET_KEY",
         "WRAPT__RELOCATION__SEAL_KEY",
         "WRAPT__RELOCATION__PG_BIN_DIR",
+        "WRAPT__RELOCATION__DATABASE_DIR",
     ]
     .into_iter()
     .collect();
@@ -1021,6 +1022,11 @@ async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
     assert_eq!(
         value("WRAPT__RELOCATION__PG_BIN_DIR"),
         fx.pg.display().to_string()
+    );
+    // It also counts what the database needs.
+    assert_eq!(
+        value("WRAPT__RELOCATION__DATABASE_DIR"),
+        fx.home.join("pg").display().to_string()
     );
 
     // Both database URLs reach the private cluster over loopback as the two application logins.

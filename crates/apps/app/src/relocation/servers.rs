@@ -33,7 +33,9 @@ use wrapt_relocation::servers::install::{
 };
 use wrapt_relocation::servers::store::{Change, InsertError, NewServerRow, ServerRow, Servers};
 use wrapt_relocation::source::plus_hours;
-use wrapt_relocation_api::{AddressKind, AttemptState, ServerProvider, ServerState, Via};
+use wrapt_relocation_api::{
+    AddressKind, AttemptState, FailureReason, ServerProvider, ServerState, Via,
+};
 use wrapt_threads_api::{HomeMachine, ThreadsError};
 
 use super::source::MoveError;
@@ -790,7 +792,7 @@ impl Platform {
         if let Some((_, why)) = self.move_choice_why_not(choice) {
             return Err(ServerError::Unavailable(why));
         }
-        self.no_programs_stay().await?;
+        self.plugins_are_sound().await?;
         if input.provider == ServerProvider::Paired {
             return self.paired_create(cx, input).await;
         }
@@ -1961,17 +1963,13 @@ impl Platform {
                 .await?),
             "attempt_exists" => {
                 let note = "Another move is being prepared. Cancel it to connect this server.";
-                if row.error.as_deref() != Some(note) {
-                    servers
-                        .note(
-                            row.id,
-                            &Change {
-                                error: Some(note),
-                                ..Change::default()
-                            },
-                        )
-                        .await?;
-                }
+                self.note_server(servers, row, note).await?;
+                Ok(false)
+            }
+            // Nothing is wrong with the new server: it waits until the plugins here can move. What
+            // a plugin said stays in the row, which administrators see, and out of the audit log.
+            FailureReason::PLUGINS => {
+                self.note_server(servers, row, detail).await?;
                 Ok(false)
             }
             // Nothing was sent and the row stays as it is: the admin may type again, update the
@@ -1985,6 +1983,24 @@ impl Platform {
                 .fail_server(servers, row.id, &[ServerState::Answering], detail)
                 .await),
         }
+    }
+
+    /// Says on the page what the server waits for.
+    async fn note_server(
+        &self,
+        servers: &Servers,
+        row: &ServerRow,
+        note: &str,
+    ) -> Result<(), ServerError> {
+        if row.error.as_deref() == Some(note) {
+            return Ok(());
+        }
+        let change = Change {
+            error: Some(note),
+            ..Change::default()
+        };
+        servers.note(row.id, &change).await?;
+        Ok(())
     }
 
     /// Connects an own server on the home network with the fingerprint the admin typed (`POST

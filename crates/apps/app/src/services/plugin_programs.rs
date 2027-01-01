@@ -23,11 +23,14 @@ use wrapt_plugin_db::plugins::{self as rights, KeyPrefix, LinkKind, PluginRights
 use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{
-    Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData,
+    Hold, Instance, Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps,
+    SharedData,
 };
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
 use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
+use wrapt_relocation::mode::ModeWatcher;
 use wrapt_relocation::pgtools::{PgConn, PgTools};
+use wrapt_relocation_api::Mode;
 use wrapt_search_api::SearchService;
 use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
 use wrapt_shell::ShellRegistry;
@@ -42,6 +45,27 @@ const PAGE: i64 = 200;
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// Whether the instance works, or moves to another server.
+struct Moves(ModeWatcher);
+
+#[async_trait]
+impl Instance for Moves {
+    fn mode(&self) -> Mode {
+        self.0.mode()
+    }
+
+    fn hold(&self) -> Hold {
+        Box::new(self.0.inflight().enter())
+    }
+
+    async fn changed(&self, seen: Mode) {
+        let mut changes = self.0.subscribe();
+        if changes.wait_for(|now| now.mode != seen).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// Dumps of one schema with the Postgres tools of the server.
@@ -449,6 +473,7 @@ pub(crate) fn build(
             }),
             shared: Arc::new(shared),
             core: Arc::new(super::plugin_asks::Core::new(platform, shell.as_ref())),
+            instance: Arc::new(Moves(platform.mode.clone())),
             origin: platform.http.app_origin.clone(),
             wrapt: platform.release.version.clone(),
             first_pause: FIRST_PAUSE,

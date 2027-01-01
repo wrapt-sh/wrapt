@@ -22,7 +22,7 @@ use wrapt_relocation::target::{
     RestorePipeline, SetupTokenRef, TargetHost,
 };
 use wrapt_relocation_api::protocol::{
-    FileProviderV1, RunnerLinksV1, SignInSettingsV1, TargetFactsV1,
+    ComputerV1, FileProviderV1, RunnerLinksV1, SignInSettingsV1, TargetFactsV1,
 };
 
 use super::storage::{StorageInventory, move_bucket};
@@ -164,6 +164,7 @@ pub async fn target_facts(identity: &Identity) -> Result<TargetFactsV1, String> 
             magic_link,
         },
         runner_links: None,
+        computer: None,
     })
 }
 
@@ -187,6 +188,12 @@ pub struct TargetHostImpl {
     pub clock: Arc<dyn Clock>,
     /// The way runners work with this server (OV4g), from its configuration.
     pub runner_links: RunnerLinksV1,
+    /// Where it keeps plugins.
+    pub plugins_dir: std::path::PathBuf,
+    /// Where it keeps files, when that is a folder.
+    pub files_dir: Option<std::path::PathBuf>,
+    /// Where its database is, when it knows.
+    pub database_dir: Option<std::path::PathBuf>,
 }
 
 /// The way runners work with a server (OV4g, plan D5): `runner_dials` with `core_url` when
@@ -213,6 +220,11 @@ pub fn runner_links_of(
 impl TargetHost for TargetHostImpl {
     async fn runner_links(&self) -> Option<RunnerLinksV1> {
         Some(self.runner_links.clone())
+    }
+
+    async fn computer(&self) -> Option<ComputerV1> {
+        let (files, database) = (self.files_dir.as_deref(), self.database_dir.as_deref());
+        super::plugins::computer(&self.plugins_dir, files, database)
     }
 
     fn origin(&self) -> String {
@@ -266,7 +278,7 @@ impl TargetHost for TargetHostImpl {
         if !programs.is_empty() {
             return Ok(Freshness::NotFresh(format!(
                 "this server already has plugins of its own: {}",
-                super::source::names(&programs)
+                super::plugins::names(&programs)
             )));
         }
         if self.store.is_available() {
@@ -478,6 +490,12 @@ pub fn services_for(app: &App) -> Arc<TargetServices> {
                 platform.threads.pairing.core_url.as_deref(),
                 platform.server.sandbox_listen,
             ),
+            plugins_dir: platform
+                .settings
+                .get(&crate::services::plugins::STORE_DIR)
+                .into(),
+            files_dir: super::space::files_folder(&platform.files.config),
+            database_dir: platform.relocation.database_dir.clone(),
         },
         &platform.move_hooks,
     )

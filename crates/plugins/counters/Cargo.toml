@@ -46,8 +46,10 @@ wrapt-identity = { path = "../../platform/identity" }
 wrapt-plugin-link = { path = "../../platform/plugin-link" }
 wrapt-shell-api = { path = "../../modules/shell/api" }
 wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+wrapt-relocation = { path = "../../services/relocation/impl" }
 wrapt-testkit = { path = "../../platform/testkit" }
 http.workspace = true
+http-body-util.workspace = true
 jiff.workspace = true
 reqwest.workspace = true
 semver.workspace = true
@@ -55,6 +57,7 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
 tokio-tungstenite.workspace = true
 tokio-util.workspace = true
+tower = { workspace = true, features = ["util"] }
 zip.workspace = true
 
 [lints]

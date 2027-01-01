@@ -6,6 +6,7 @@
 //! * [`program`]: one run of the program;
 //! * [`keeper`]: which program must run now, and starting it again when it stops;
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
+//! * [`moving`]: taking the plugins along when the instance moves to another server;
 //! * [`check`]: whether a program offers what its approved manifest says;
 //! * [`calls`]: what the rest of the server asks of a running plugin;
 //! * [`contracts`]: the contracts that plugins answer;
@@ -18,6 +19,7 @@ mod check;
 mod contracts;
 mod data;
 mod keeper;
+mod moving;
 mod program;
 pub(crate) mod repo;
 mod shell;
@@ -44,7 +46,12 @@ pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
 pub use contracts::PluginCarrier;
 use keeper::Slot;
+pub use moving::{
+    Destination, MoveProblem, Mover, Place, arriving_folder, delete_packages, drop_places,
+    places_in, this_server,
+};
 pub use shell::ShellParts;
+pub use store::PROGRAMS;
 
 use crate::PluginsPolicy;
 
@@ -148,6 +155,23 @@ pub trait SharedData: Send + Sync {
     -> Result<(), String>;
 }
 
+/// Counts as work under way until it is dropped.
+pub type Hold = Box<dyn std::any::Any + Send + Sync>;
+
+/// Whether this instance works, or moves to another server.
+#[async_trait]
+pub trait Instance: Send + Sync {
+    /// The mode as this server knows it now.
+    fn mode(&self) -> wrapt_relocation_api::Mode;
+
+    /// Counts a piece of work that writes. A move waits until nothing is counted, so count first
+    /// and read the mode afterwards: then the work is counted, or it sees the move.
+    fn hold(&self) -> Hold;
+
+    /// Ends when the mode is another than `seen`.
+    async fn changed(&self, seen: wrapt_relocation_api::Mode);
+}
+
 /// What a plugin may ask of the server.
 pub trait CoreSide: Send + Sync {
     /// The routes below `/_core/v0` for the plugin of this approved manifest. `sealer` makes the
@@ -206,6 +230,8 @@ pub struct ProgramsDeps {
     pub shared: Arc<dyn SharedData>,
     /// What a plugin may ask of the server.
     pub core: Arc<dyn CoreSide>,
+    /// Whether the instance works or moves: no plugin works while it is copied.
+    pub instance: Arc<dyn Instance>,
     /// The address people use for this instance.
     pub origin: String,
     /// The release of the server.
@@ -277,7 +303,7 @@ pub(crate) struct Inner {
     /// Runs until the server stops; every keeper hangs on it.
     keepers: tokio_util::task::TaskTracker,
     stop: tokio_util::sync::CancellationToken,
-    running: std::sync::atomic::AtomicBool,
+    running: tokio::sync::watch::Sender<bool>,
 }
 
 /// The programs of the installed process plugins. Cheap to clone.
@@ -326,7 +352,7 @@ impl Programs {
             on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
-            running: std::sync::atomic::AtomicBool::new(false),
+            running: tokio::sync::watch::Sender::new(false),
         }))
     }
 

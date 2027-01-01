@@ -88,7 +88,7 @@ fn stored_keys(row: &MarketRow) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
+pub(crate) fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
     serde_json::from_value::<idx::Marketplace>(row.index.clone())
         .ok()
         .and_then(|i| i.plugins.into_iter().find(|p| p.id == id))
@@ -746,10 +746,11 @@ impl Plugins {
         if let Some(package) = r.package.clone() {
             // Taking a change back halfway is worse than finishing it, so it does not end with
             // the request.
+            let hold = self.hold_change()?;
             let (plugins, cx) = (self.clone(), cx.clone());
-            return to_the_end(
-                async move { plugins.change_program(&cx, &r, &package, approved).await },
-            )
+            return to_the_end(hold, async move {
+                plugins.change_program(&cx, &r, &package, approved).await
+            })
             .await;
         }
         if r.plan.outcome == PlanOutcome::Installable {

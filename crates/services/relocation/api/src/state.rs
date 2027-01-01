@@ -182,6 +182,9 @@ impl FailureReason {
     pub const KEY_MISMATCH: &'static str = "key_mismatch";
     /// Erasures were not fully replayed on the target.
     pub const ERASURE_UNFINISHED: &'static str = "erasure_unfinished";
+    /// A plugin that is a program of its own cannot move, or does not run on the target. The
+    /// detail names it and says what to do.
+    pub const PLUGINS: &'static str = "plugins";
     /// The database dump or restore tool failed.
     pub const PG_TOOL_FAILED: &'static str = "pg_tool_failed";
     /// A Postgres tool is not installed.

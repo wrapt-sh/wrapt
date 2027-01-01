@@ -1361,6 +1361,10 @@ fn server_cmd(cfg: &Config, ctx: &Ctx) -> Cmd {
             ctx.pg_bin.display().to_string(),
         ),
         (
+            "WRAPT__RELOCATION__DATABASE_DIR",
+            home.join("pg").display().to_string(),
+        ),
+        (
             "WRAPT_CONFIG_DIR",
             cfg.bin_dir.join("config").display().to_string(),
         ),

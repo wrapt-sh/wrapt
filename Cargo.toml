@@ -177,6 +177,8 @@ zeroize = "1.9"
 p256 = { version = "0.13.2", default-features = false, features = ["arithmetic", "ecdsa", "std"] }
 # O_NOFOLLOW for the root helper of a paired home (OV4g2); already in the lock.
 libc = "0.2"
+# The free space of the plugin store before a move; already in the lock.
+rustix = { version = "1", features = ["fs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

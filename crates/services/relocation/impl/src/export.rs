@@ -18,10 +18,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use wrapt_config::Secret;
 use wrapt_db::relocation::applied_migrations;
 use wrapt_relocation_api::{
-    BUNDLE_FORMAT, BucketEntry, KeyEntry, Manifest, MigrationEntry, StoreEntry,
+    BUNDLE_FORMAT, BucketEntry, KeyEntry, Manifest, MigrationEntry, MovedPlugin, StoreEntry,
 };
 
-use crate::bundle::{BundleError, BundleWriter, EntryKind, ObjectMeta, PartSink, PluginFileMeta};
+use crate::bundle::{
+    BundleError, BundleWriter, EntryKind, ObjectMeta, PartSink, PluginFileMeta, PluginMeta,
+};
 use crate::crypto::{Key32, sha256};
 use crate::pgtools::{PgConn, PgToolError, PgTools};
 use crate::target::PartStore;
@@ -82,6 +84,17 @@ pub trait ExportEnv: Send + Sync {
     async fn open_plugin_file(&self, path: &str) -> Result<Box<dyn ByteSource>, String>;
 }
 
+/// A plugin that is a program of its own, and where its parts are.
+#[derive(Debug, Clone)]
+pub struct PluginExport {
+    /// What the manifest says about it.
+    pub entry: MovedPlugin,
+    /// The role that owns its schema: the dump runs as it.
+    pub owner: String,
+    /// Its package for the target, as a path in the plugin store.
+    pub archive: String,
+}
+
 /// What the export is told about the instance and the attempt.
 pub struct ExportRequest<'a> {
     /// The new bundle's id (a UUID).
@@ -100,6 +113,8 @@ pub struct ExportRequest<'a> {
     pub origin_inventory: Option<wrapt_relocation_api::OriginInventoryV1>,
     /// The home reservations this source leaves (OV4g3); `None` when the source cannot tell.
     pub left_homes: Option<Vec<wrapt_relocation_api::LeftHomeV1>>,
+    /// The plugins that are programs of their own.
+    pub plugins: Vec<PluginExport>,
     /// The key registry as the source sees it.
     pub keys: Vec<KeyEntry>,
     /// The stores the keys protect.
@@ -224,8 +239,11 @@ async fn read_manifest_inputs(
     let mut conn = PgConnection::connect_with(&options)
         .await
         .map_err(|e| ExportError::Db(e.to_string()))?;
+    // A plugin brings its migrations in its package, and its schema has a dump of its own.
+    let plugins = request.plugins.iter().map(|p| p.entry.schema.as_str());
+    let other: Vec<&str> = plugins.chain(["relocation"]).collect();
     let result = async {
-        let applied = applied_migrations(&mut conn, &["relocation"])
+        let applied = applied_migrations(&mut conn, &other)
             .await
             .map_err(|e| ExportError::Db(e.to_string()))?;
         let existing: Vec<String> = sqlx::query_scalar(
@@ -254,7 +272,10 @@ async fn read_manifest_inputs(
             )
         })
         .collect();
-    let dumped = existing.into_iter().filter(|s| s != "relocation").collect();
+    let dumped = existing
+        .into_iter()
+        .filter(|s| !other.contains(&s.as_str()))
+        .collect();
     Ok((migrations, dumped))
 }
 
@@ -279,6 +300,7 @@ async fn write_bundle(
         one_time_link_users: request.one_time_link_users.clone(),
         origin_inventory: request.origin_inventory.clone(),
         left_homes: request.left_homes.clone(),
+        plugins: request.plugins.iter().map(|p| p.entry.clone()).collect(),
     };
     let manifest_json = serde_json::to_vec(&manifest)
         .map_err(|_| ExportError::Db("the manifest cannot be written".into()))?;
@@ -310,9 +332,9 @@ async fn write_bundle(
 
     // The database, streamed from pg_dump's stdout into the bundle.
     writer.begin_entry(EntryKind::Db, None).await?;
-    let writer = dump_into(writer, &request, &dumped).await?;
-    let mut writer = writer;
+    let mut writer = dump_into(writer, &request, "harness_migrator", &dumped).await?;
     writer.end_entry().await?;
+    writer = write_plugins(writer, env, &request).await?;
 
     for bucket in buckets.iter().map(|b| b.name.as_str()) {
         for key in env.objects(bucket).await.map_err(ExportError::Source)? {
@@ -362,13 +384,44 @@ async fn write_bundle(
     })
 }
 
-/// Runs `pg_dump` and copies its output into the open `db` entry of `writer`, through a pipe.
+/// Writes the package and the schema of every plugin. They come right after the database: the
+/// target checks a package against what the shared tables say was approved, and the references of
+/// a plugin's tables lead into the shared ones.
+async fn write_plugins<S: PartSink>(
+    mut writer: BundleWriter<S>,
+    env: &dyn ExportEnv,
+    request: &ExportRequest<'_>,
+) -> Result<BundleWriter<S>, ExportError> {
+    for plugin in &request.plugins {
+        let meta = serde_json::to_value(PluginMeta {
+            id: plugin.entry.id.clone(),
+        })
+        .map_err(|_| ExportError::Source("a plugin header".into()))?;
+        let mut package = env
+            .open_plugin_file(&plugin.archive)
+            .await
+            .map_err(ExportError::Source)?;
+        writer.begin_entry(EntryKind::Package, Some(&meta)).await?;
+        while let Some(chunk) = package.next().await.map_err(ExportError::Source)? {
+            writer.write(&chunk).await?;
+        }
+        writer.end_entry().await?;
+        writer.begin_entry(EntryKind::PluginDb, Some(&meta)).await?;
+        let schema = std::slice::from_ref(&plugin.entry.schema);
+        writer = dump_into(writer, request, &plugin.owner, schema).await?;
+        writer.end_entry().await?;
+    }
+    Ok(writer)
+}
+
+/// Runs `pg_dump` as `role` and copies its output into the open entry of `writer`, through a pipe.
 async fn dump_into<S: PartSink>(
     mut writer: BundleWriter<S>,
     request: &ExportRequest<'_>,
+    role: &str,
     schemas: &[String],
 ) -> Result<BundleWriter<S>, ExportError> {
-    let conn = PgConn::from_url(request.migrator_url)?.with_role("harness_migrator")?;
+    let conn = PgConn::from_url(request.migrator_url)?.with_role(role)?;
     let names: Vec<&str> = schemas.iter().map(String::as_str).collect();
     let (mut tx, rx) = tokio::io::duplex(COPY_BUF);
     let dump = async {

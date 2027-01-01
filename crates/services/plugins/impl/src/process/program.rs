@@ -19,6 +19,7 @@ use wrapt_plugin_link::{
     Call, Guard, Link, LinkError, Mode, Sealer, Side, SocketDir, Start, StartKey, socket,
 };
 
+use super::Hold;
 use super::area::Problem;
 use super::store::Folder;
 
@@ -63,10 +64,15 @@ pub(super) struct Program {
     /// The program's own words. A newer Wrapt may read more in them than this one does.
     pub described: serde_json::Value,
     pub version: String,
-    pub mode: Mode,
+    mode: Mode,
+    /// It was asked to pause and has not said that it is still: it begins nothing new, and may
+    /// write what it has begun.
+    pausing: bool,
     /// What it was told last.
     facts: Facts,
     pub since: Instant,
+    /// It may write: a move of the instance waits for it.
+    hold: Option<Hold>,
     /// Closing it tells the program to stop.
     input: Option<ChildStdin>,
     ended: watch::Receiver<Option<Ended>>,
@@ -160,8 +166,10 @@ impl Program {
             described: serde_json::Value::Null,
             version: launch.version.to_owned(),
             mode: Mode::Paused,
+            pausing: false,
             facts: Facts::default(),
             since: Instant::now(),
+            hold: None,
             input,
             ended,
             kill,
@@ -250,6 +258,10 @@ impl Program {
         self.ended.borrow().clone()
     }
 
+    pub(super) fn runs(&self) -> bool {
+        self.ended.borrow().is_none()
+    }
+
     pub(super) async fn health(&self) -> Result<Health, Problem> {
         self.link
             .json(Call::new(Method::GET, &format!("{PLUGIN}/health")))
@@ -257,8 +269,24 @@ impl Program {
             .map_err(|e| format!("the health check failed: {e}"))
     }
 
-    /// Lets the program finish what it writes and begin nothing new.
+    /// Whether it works in `mode`, as far as it has confirmed.
+    pub(super) fn is(&self, mode: Mode) -> bool {
+        self.mode == mode && !self.pausing
+    }
+
+    /// How it behaves for who asks it: one that is about to pause takes nothing new.
+    pub(super) fn seen(&self) -> Mode {
+        if self.pausing {
+            Mode::Paused
+        } else {
+            self.mode
+        }
+    }
+
+    /// Lets the program finish what it writes and begin nothing new. After a failure it may be
+    /// paused all the same: ask again, or let it work with [`resume`](Self::resume).
     pub(super) async fn pause(&mut self) -> Result<(), Problem> {
+        self.pausing = true;
         let health: Health = self
             .link
             .json(Call::post(&format!("{PLUGIN}/pause"), &()).timeout(PAUSE))
@@ -268,11 +296,20 @@ impl Program {
             return Err("the program is still writing".to_owned());
         }
         self.mode = Mode::Paused;
+        self.pausing = false;
+        self.hold = None;
         Ok(())
     }
 
-    /// Lets it work in `mode`, knowing `facts`.
-    pub(super) async fn resume(&mut self, mode: Mode, facts: Facts) -> Result<(), Problem> {
+    /// Lets it work in `mode`, knowing `facts`. `hold` counts that work.
+    pub(super) async fn resume(
+        &mut self,
+        mode: Mode,
+        facts: Facts,
+        hold: Hold,
+    ) -> Result<(), Problem> {
+        // Before the question: when the answer gets lost it works all the same.
+        self.hold = Some(hold);
         let input = Resume {
             mode,
             facts: facts.clone(),
@@ -283,6 +320,7 @@ impl Program {
             .await
             .map_err(|e| format!("the program did not begin its work: {e}"))?;
         self.mode = mode;
+        self.pausing = false;
         self.facts = facts;
         Ok(())
     }

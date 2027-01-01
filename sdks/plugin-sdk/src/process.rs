@@ -43,6 +43,18 @@ pub const fn platform() -> Option<&'static str> {
     }
 }
 
+/// How people call a platform: "Linux on an ARM processor".
+#[must_use]
+pub fn platform_name(platform: &str) -> &str {
+    match platform {
+        "aarch64-apple-darwin" => "a Mac with Apple silicon",
+        "x86_64-apple-darwin" => "a Mac with an Intel processor",
+        "aarch64-unknown-linux-gnu" => "Linux on an ARM processor",
+        "x86_64-unknown-linux-gnu" => "Linux on an Intel or AMD processor",
+        other => other,
+    }
+}
+
 /// The `process` table (tier process only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

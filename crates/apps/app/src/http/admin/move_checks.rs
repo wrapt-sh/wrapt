@@ -198,6 +198,12 @@ struct MoveEstimateView {
     total_bytes: u64,
     /// About this many minutes of downtime.
     downtime_minutes: u64,
+    /// One of the servers keeps its files in an object store, which does not tell what it has
+    /// free. Nobody checks then whether the copy fits there.
+    space_unknown: bool,
+    /// The new server does not say how much room its database has. It needs about
+    /// `database_bytes` there as well.
+    database_space_unknown: bool,
 }
 
 /// Jobs waiting in one queue.
@@ -452,6 +458,8 @@ fn view(report: &ChecksReport) -> MoveChecks {
             plugin_store_bytes: report.estimate.plugin_store_bytes,
             total_bytes: report.estimate.total_bytes,
             downtime_minutes: report.estimate.downtime_minutes,
+            space_unknown: report.space_unknown,
+            database_space_unknown: report.database_space_unknown,
         },
         pauses: MovePausesView {
             open_threads: report.pauses.open_threads,

@@ -17,6 +17,7 @@ mod counters;
 mod market;
 mod packages;
 mod plugin;
+mod target;
 mod world;
 
 mod answers;
@@ -26,6 +27,8 @@ mod contacts;
 mod crash;
 mod data;
 mod install;
+mod journey;
+mod moves;
 mod own;
 mod purge;
 mod refused;

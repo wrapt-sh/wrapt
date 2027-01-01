@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{Connection, PgConnection};
 use tokio_util::sync::CancellationToken;
+use wrapt_config::Secret;
 use wrapt_core::Ctx;
 use wrapt_core::time::Clock;
 use wrapt_db::Db;
@@ -35,7 +36,7 @@ pub struct AppRetention {
     store: Arc<dyn ObjectStore>,
     inventory: StorageInventory,
     bucket_prefix: String,
-    migrator: PgConnectOptions,
+    migrator: Secret,
     plugins_dir: Option<PathBuf>,
     follow: Option<Follow>,
 }
@@ -57,7 +58,7 @@ impl AppRetention {
         store: Arc<dyn ObjectStore>,
         inventory: StorageInventory,
         bucket_prefix: String,
-        migrator: PgConnectOptions,
+        migrator: Secret,
         plugins_dir: Option<PathBuf>,
     ) -> Self {
         Self {
@@ -167,12 +168,20 @@ impl RetentionEnv for AppRetention {
     }
 
     async fn empty_database(&self) -> Result<(), String> {
-        let mut conn = PgConnection::connect_with(&self.migrator)
+        let plugins = wrapt_plugins::places_in(&self.migrator).await?;
+        super::plugins::remove(&self.migrator, None, &plugins).await?;
+        let migrator: PgConnectOptions = self
+            .migrator
+            .expose()
+            .parse()
+            .map_err(|_| "the migrator URL cannot be parsed".to_owned())?;
+        let mut conn = PgConnection::connect_with(&migrator)
             .await
             .map_err(|e| format!("cannot connect with the migrator credentials: {e}"))?;
         let emptied = empty_database(&mut conn, &["relocation"]).await;
         let _ = conn.close().await;
-        emptied.map(|_| ()).map_err(|e| e.to_string())
+        emptied.map_err(|e| e.to_string())?;
+        super::plugins::remove(&self.migrator, None, &plugins).await
     }
 
     async fn audit(&self, action: &str, details: serde_json::Value) {
@@ -267,11 +276,6 @@ impl AppMovedTasks {
             runtime.clock.clone(),
         )
         .await;
-        let migrator: PgConnectOptions = config
-            .migrator_url()
-            .expose()
-            .parse()
-            .map_err(|_| "the migrator URL cannot be parsed".to_owned())?;
         let follow = Follow::from_config(config);
         let retention = AppRetention::new(
             runtime.db.clone(),
@@ -279,7 +283,7 @@ impl AppMovedTasks {
             files.store.clone(),
             files.inventory.clone(),
             files.config.bucket_prefix.clone(),
-            migrator,
+            Secret::new(config.migrator_url().expose().to_owned()),
             None,
         )
         .with_follow(follow.clone());

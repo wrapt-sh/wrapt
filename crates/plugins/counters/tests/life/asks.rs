@@ -695,13 +695,13 @@ async fn installed(world: &mut World) -> TempDir {
 /// Installs one of the plugins that ask each other, beside Counters.
 async fn beside(world: &mut World, id: &str) -> TempDir {
     let shared = tempfile::tempdir().unwrap();
-    let (prefix, manifest): (_, fn(&mut Value)) = match id {
+    let (prefix, manifest): (&str, fn(&mut Value)) = match id {
         OTHER => ("TLY", of_other),
         _ => ("RLY", of_first),
     };
     world.publish_beside(
         id,
-        prefix,
+        &[prefix],
         &Version {
             script: Some(&script(shared.path(), id)),
             manifest,

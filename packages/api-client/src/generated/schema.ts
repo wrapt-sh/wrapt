@@ -26284,6 +26284,11 @@ export interface components {
        */
       database_bytes: number;
       /**
+       * @description The new server does not say how much room its database has. It needs about
+       *     `database_bytes` there as well.
+       */
+      database_space_unknown: boolean;
+      /**
        * Format: int64
        * @description About this many minutes of downtime.
        */
@@ -26293,6 +26298,11 @@ export interface components {
        * @description The installed plugin files.
        */
       plugin_store_bytes: number;
+      /**
+       * @description One of the servers keeps its files in an object store, which does not tell what it has
+       *     free. Nobody checks then whether the copy fits there.
+       */
+      space_unknown: boolean;
       /**
        * Format: int64
        * @description The sum.
@@ -43729,7 +43739,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
+      /** @description plugins; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44229,7 +44239,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed, attempt_exists, or seal_key_missing */
+      /** @description plugins, attempt_exists, or seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44308,7 +44318,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
+      /** @description plugins, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44666,7 +44676,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, plugins_installed, checks_failed, or no_sign_in_method */
+      /** @description wrong_state, no_space, plugins, checks_failed, or no_sign_in_method */
       409: {
         headers: {
           [name: string]: unknown;

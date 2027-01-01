@@ -174,7 +174,7 @@ async fn answering() -> (World, Said, TempDir) {
 
 impl World {
     /// Whether the search finds `key` for the word `q`.
-    async fn finds(&self, q: &str, key: &str) -> bool {
+    pub(crate) async fn finds(&self, q: &str, key: &str) -> bool {
         let found = self.get(&format!("/search?q={q}")).await;
         let groups = found["groups"].as_array().expect("groups");
         groups
@@ -183,7 +183,7 @@ impl World {
             .any(|hit| hit["ref"] == key)
     }
 
-    async fn until_found(&self, q: &str, key: &str, is: bool) {
+    pub(crate) async fn until_found(&self, q: &str, key: &str, is: bool) {
         self.until(&format!("{q} finds {key}: {is}"), async || {
             // A person may search only so often.
             tokio::time::sleep(Duration::from_secs(1)).await;
@@ -193,7 +193,7 @@ impl World {
     }
 
     /// Asks to upload a small file to `key`.
-    async fn upload(&self, who: Who, key: &str) -> (u16, Value) {
+    pub(crate) async fn upload(&self, who: Who, key: &str) -> (u16, Value) {
         let file = json!({
             "filename": "cup.txt", "content_type": "text/plain", "size": 3,
             "purpose": "attachment", "owner_ref": key,

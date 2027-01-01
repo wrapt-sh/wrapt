@@ -27,7 +27,7 @@ use wrapt_threads_api::HomeReservation;
 
 use super::keys;
 use super::restore::StoreBytes;
-use super::source::MoveEnv;
+use super::source::{MoveEnv, MoveError};
 use super::storage::StorageInventory;
 use super::target::ObjectPartStore;
 use crate::{App, Platform};
@@ -85,7 +85,11 @@ fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) -> std::io::Result<()> {
         let path = entry.path();
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            walk(&path, base, out)?;
+            // The packages of process plugins travel beside their data, and only for the new
+            // server's platform.
+            if path != base.join(wrapt_plugins::PROGRAMS) {
+                walk(&path, base, out)?;
+            }
         } else if kind.is_file()
             && let Ok(relative) = path.strip_prefix(base)
             && let Some(text) = relative.to_str()
@@ -169,6 +173,14 @@ pub enum MoveExportError {
     /// The attempt or the checks could not be read.
     #[error("the export could not read the attempt: {0}")]
     Attempt(String),
+    /// A plugin cannot move.
+    #[error("{detail}")]
+    Plugins {
+        /// The reason code.
+        reason: String,
+        /// What is wrong, for the administrator.
+        detail: String,
+    },
     /// The bundle could not be written.
     #[error(transparent)]
     Export(#[from] ExportError),
@@ -177,8 +189,9 @@ pub enum MoveExportError {
 impl MoveExportError {
     /// The reason code of the failed step.
     #[must_use]
-    pub fn reason(&self) -> &'static str {
+    pub fn reason(&self) -> &str {
         match self {
+            Self::Plugins { reason, .. } => reason,
             Self::Export(e) => e.reason(),
             Self::Attempt(_) => "export_failed",
         }
@@ -292,6 +305,16 @@ impl Platform {
             .origin_inventory(&cx, attempt, target_origin.as_deref())
             .await
             .map_err(|e| attempt_err(&e))?;
+        // The instance is still, so nobody installs anything any more.
+        let plugins = platform
+            .moving_plugins(attempt)
+            .await
+            .map_err(|e| match e {
+                MoveError::Conflict { reason, detail } => {
+                    MoveExportError::Plugins { reason, detail }
+                }
+                other => attempt_err(&format!("{other:?}")),
+            })?;
         let left_homes = platform
             .left_homes(&cx, attempt)
             .await
@@ -337,6 +360,7 @@ impl Platform {
             one_time_link_users: link_users,
             origin_inventory: Some(origin_inventory),
             left_homes,
+            plugins,
             keys: report.manifest_keys(),
             stores: report.manifest_stores(),
             key_values,

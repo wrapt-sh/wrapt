@@ -329,7 +329,14 @@ Each setup code gives the server a new fingerprint. A server that runs an earlie
 
 **What pauses.** While the move runs, writes are refused ("Wrapt is moving"), threads are suspended, Loops are paused, and outbound sends are held. Reading and signing in still work.
 
-**Plugins with a program of their own.** Wrapt cannot take these along yet. While one is installed, or was removed and not purged, the move is refused and names it. Purging a plugin deletes its data. The new server must have none either.
+**Plugins with a program of their own.** They move in the same version, with their data, their settings and what you approved. So does a plugin that you removed and did not purge, because its data moves too.
+
+- The new server may be another kind of computer. Then Wrapt gets the package for it from the plugin's marketplace before anything stops. If the marketplace has none, the move does not start and names the plugin: update it to a version that has one, or purge it, which deletes its data.
+- Every plugin must run on the old server when you start the move. Wrapt tries them all first and names one that does not run.
+- The new server checks each package against the version you approved and starts each program once, before you switch. Until then the plugins do no work of their own there.
+- After a cancel they work on the old server again at once, and nothing of them stays on the new one.
+
+**Space.** The copy is made where the files are, on both servers. The new server then also needs room for the files themselves, the database and the plugins. Wrapt checks before the start that everything fits, and adds up what is on the same disk. It cannot see two things, so check them yourself: an object store such as S3, and the database of a server in Docker or with a Postgres of its own. The page says how much the database needs.
 
 **What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), and the local-disk signing key for file URLs. The bundle holds no cluster roles: the new server keeps its own database logins.
 

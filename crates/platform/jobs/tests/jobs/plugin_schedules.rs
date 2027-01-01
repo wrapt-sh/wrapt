@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use wrapt_core::Ctx;
-use wrapt_jobs::{Generation, Jobs, SchedulerConfig};
+use wrapt_jobs::{Generation, Jobs, JobsError, SchedulerConfig};
 use wrapt_plugin_db::plugins::{PluginRights, register, unregister};
 
 use crate::support::sched::{SEnv, senv};
@@ -121,4 +121,24 @@ async fn a_plugins_schedule_without_a_queue_is_reported_and_skipped() {
     let report = env.scheduler().tick().await.unwrap();
     assert_eq!((report.fired, report.failed), (0, 1));
     assert!(queued(&env).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_queues_of_plugins_are_held_apart_from_those_of_the_server() {
+    let env = senv("2026-03-01T10:00:30Z", vec![]).await;
+    plugin(&env, Some("tasks")).await;
+    let (jobs, db, cx) = (&env.jobs, &env.db, &system_cx(env.clock.clone()));
+    let held = async || jobs.plugin_queues(db, cx).await.unwrap();
+    assert_eq!(held().await, [("tasks".to_owned(), false)]);
+    jobs.hold_plugin_queue(db, cx, "tasks", true).await.unwrap();
+    assert_eq!(held().await, [("tasks".to_owned(), true)]);
+    jobs.hold_plugin_queue(db, cx, "tasks", false)
+        .await
+        .unwrap();
+    assert_eq!(held().await, [("tasks".to_owned(), false)]);
+    let own = jobs.queues()[0].name;
+    for other in [own, "nope"] {
+        let refused = jobs.hold_plugin_queue(db, cx, other, true).await;
+        assert!(matches!(refused, Err(JobsError::UnknownQueue(q)) if q == other));
+    }
 }

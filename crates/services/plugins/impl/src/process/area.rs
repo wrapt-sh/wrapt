@@ -167,15 +167,18 @@ impl Area {
 
     /// Creates the area. What an interrupted installation left is removed first.
     pub(crate) async fn create(&self, conn: &mut PgConnection) -> Result<(), Problem> {
-        let Self {
-            schema,
-            owner,
-            login,
-        } = self;
         self.drop(conn).await?;
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
+        self.create_roles(&mut tx).await?;
+        self.create_schema(&mut tx).await?;
+        tx.commit().await.map_err(failed("a transaction"))
+    }
+
+    /// The part of [`create`](Self::create) that needs no table of Wrapt.
+    pub(crate) async fn create_roles(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let Self { owner, login, .. } = self;
         run(
-            &mut tx,
+            conn,
             format!(
                 "DO $$ BEGIN \
                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{owner}') THEN \
@@ -184,15 +187,26 @@ impl Area {
                  END $$; \
                  CREATE ROLE \"{login}\" NOLOGIN; \
                  GRANT \"{owner}\", \"{login}\" TO harness_migrator WITH INHERIT FALSE, SET TRUE; \
-                 GRANT \"{owner}\" TO \"{login}\" WITH INHERIT FALSE, SET TRUE; \
-                 CREATE SCHEMA \"{schema}\" AUTHORIZATION \"{owner}\"; \
+                 GRANT \"{owner}\" TO \"{login}\" WITH INHERIT FALSE, SET TRUE"
+            ),
+        )
+        .await
+        .map_err(failed("creating the plugin's roles in the database"))
+    }
+
+    /// The empty schema, with what its owner may point at.
+    pub(crate) async fn create_schema(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let Self { schema, owner, .. } = self;
+        run(
+            conn,
+            format!(
+                "CREATE SCHEMA \"{schema}\" AUTHORIZATION \"{owner}\"; \
                  GRANT USAGE ON SCHEMA identity, projects TO \"{owner}\"; \
                  GRANT REFERENCES (id) ON identity.\"user\", projects.project TO \"{owner}\""
             ),
         )
         .await
-        .map_err(failed("creating the plugin's place in the database"))?;
-        tx.commit().await.map_err(failed("a transaction"))
+        .map_err(failed("creating the plugin's place in the database"))
     }
 
     /// Creates the extensions the schema needs. The manifest's check allows only names from a list
@@ -225,12 +239,19 @@ impl Area {
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
         let doing = "removing the plugin's place in the database";
         for role in [&self.login, &self.owner] {
-            // What the owner role was given outside the schema, by the role that gave it.
+            // What the owner role was given outside the schema, by the role that gave it. An
+            // instance that is being emptied may have lost those tables already.
             let given = if role == &self.owner {
-                format!(
-                    "REVOKE REFERENCES (id) ON identity.\"user\", projects.project FROM \"{role}\"; \
-                     REVOKE USAGE ON SCHEMA identity, projects FROM \"{role}\"; "
-                )
+                [("identity", "\"user\""), ("projects", "project")]
+                    .map(|(schema, table)| {
+                        format!(
+                            "DO $$ BEGIN IF to_regclass('{schema}.{table}') IS NOT NULL THEN \
+                               REVOKE REFERENCES (id) ON {schema}.{table} FROM \"{role}\"; \
+                               REVOKE USAGE ON SCHEMA {schema} FROM \"{role}\"; \
+                             END IF; END $$; "
+                        )
+                    })
+                    .concat()
             } else {
                 String::new()
             };

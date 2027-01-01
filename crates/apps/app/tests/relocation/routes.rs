@@ -159,53 +159,35 @@ async fn connect_refusals_map_as_the_contract_says() {
     assert!(rig.view().await["attempt"].is_null());
 }
 
-/// A plugin that is a program of its own, in `state`.
-async fn has_plugin(admin: &sqlx::PgPool, state: &str) {
-    for sql in [
-        "INSERT INTO plugins.plugin \
-           (id, marketplace_id, tier, kind, installed_version, state) \
-         VALUES ('counters', 'first-party', 'process', 'module', '1.0.0', $1) \
-         ON CONFLICT (id) DO UPDATE SET state = $1",
-        "INSERT INTO plugins.plugin_version (plugin_id, version, sha256, manifest, compat) \
-         SELECT 'counters', '1.0.0', repeat('0', 64), '{\"plugin\": {\"name\": \"Counters\"}}', '{}' \
-         WHERE $1 <> '' ON CONFLICT DO NOTHING",
-    ] {
-        sqlx::query(sql).bind(state).execute(admin).await.unwrap();
-    }
-}
-
-/// The copy does not take such a plugin along, so nothing is copied while one is here.
+/// A plugin that is being changed cannot be copied. The moves of plugins with data are tested
+/// beside the example plugin.
 #[tokio::test]
-async fn an_instance_with_a_plugin_that_is_a_program_does_not_move() {
+async fn an_instance_does_not_move_while_a_plugin_is_being_installed() {
     let Some(bin) = pg_bin() else { return };
     let rig = Rig::new(&bin).await;
     let admin = rig.w.t.test.admin();
-    let refused = async |path: &str, body: Option<Value>, name: &str| {
+    let refused = async |path: &str, body: Option<Value>| {
         let (status, body) = rig.post(path, body).await;
         assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
-        assert_eq!(body["reason"], "plugins_installed", "{path}: {body}");
-        assert!(body["detail"].as_str().unwrap().contains(name), "{body}");
+        assert_eq!(body["reason"], "plugins", "{path}: {body}");
+        let detail = body["detail"].as_str().unwrap();
+        assert!(detail.starts_with("tally is being installed"), "{body}");
     };
-    let connect = "/api/v1/admin/move/target:connect";
-    let link = || Some(json!({"setup_link": rig.link()}));
-    has_plugin(admin, "enabled").await;
-    refused(connect, link(), "Counters").await;
-    has_plugin(admin, "maintenance").await;
-    refused(connect, link(), "Counters (removed").await;
-    assert!(rig.view().await["attempt"].is_null());
-
-    has_plugin(admin, "purged").await;
-    rig.connect().await;
-    let start = "/api/v1/admin/move:start";
     let installing = "INSERT INTO plugins.program (plugin_id, step, oldest_program) \
                       VALUES ('tally', 'installing', '1.0.0')";
+    let installed = "DELETE FROM plugins.program";
     sqlx::query(installing).execute(admin).await.unwrap();
-    refused(start, None, "tally").await;
+    let link = json!({"setup_link": rig.link()});
+    refused("/api/v1/admin/move/target:connect", Some(link)).await;
+    assert!(rig.view().await["attempt"].is_null());
+    sqlx::query(installed).execute(admin).await.unwrap();
+
+    rig.connect().await;
+    let start = "/api/v1/admin/move:start";
+    sqlx::query(installing).execute(admin).await.unwrap();
+    refused(start, None).await;
     assert_eq!(rig.w.mode().await, "normal");
-    sqlx::query("DELETE FROM plugins.program")
-        .execute(admin)
-        .await
-        .unwrap();
+    sqlx::query(installed).execute(admin).await.unwrap();
 
     // One that begins just before the instance stops for the copy.
     let trigger = format!(
@@ -228,10 +210,7 @@ async fn an_instance_with_a_plugin_that_is_a_program_does_not_move() {
     }
     let attempt = rig.view().await["attempt"].clone();
     assert_eq!(attempt["state"], "failed", "{attempt}");
-    assert!(
-        attempt.to_string().contains("plugins_installed"),
-        "{attempt}"
-    );
+    assert_eq!(attempt["failure"]["reason"], "plugins", "{attempt}");
     let copied: Option<String> = sqlx::query_scalar("SELECT bundle_id FROM relocation.attempt")
         .fetch_one(admin)
         .await

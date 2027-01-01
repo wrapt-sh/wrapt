@@ -12,15 +12,16 @@ use wrapt_plugin_link::wire::{Describe, PLUGIN, Purged};
 use wrapt_plugin_link::{Call, Caller, Mode};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::package;
+use wrapt_plugin_sdk::process::platform;
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::web::WebFile;
 use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
 
-use super::Programs;
 use super::area::{self, NotMigrated, Problem};
 use super::keeper::{Data, Slot, State, Status, publish};
 use super::program::Program;
 use super::repo::{self as rows, Step};
+use super::{Hold, Programs};
 use crate::audit;
 use crate::error::{db, internal, refusal, sqlx_err};
 use crate::install::Resolved;
@@ -130,7 +131,11 @@ impl Programs {
         let unpack = move || {
             let version = manifest.plugin.version.to_string();
             folder.unpack(&archive, &version)?;
-            package::check_unpacked_migrations(&folder.package(&version), &manifest)
+            package::check_unpacked_migrations(&folder.package(&version), &manifest)?;
+            match platform() {
+                Some(platform) => folder.keep_archive(&archive, &version, platform).map(drop),
+                None => Ok(()),
+            }
         };
         tokio::task::spawn_blocking(unpack)
             .await
@@ -214,7 +219,7 @@ impl Programs {
                 if state
                     .program
                     .as_ref()
-                    .is_some_and(|p| p.version == next || p.ended().is_some())
+                    .is_some_and(|p| p.version == next || !p.runs())
                 {
                     state.stop().await;
                 }
@@ -325,7 +330,7 @@ impl Programs {
         let (row, enabled, manifest) = read.await.map_err(NotActive::Yet)?;
         let version = manifest.plugin.version.to_string();
         let begins = async {
-            let runs = |p: &Program| p.version == version && p.ended().is_none();
+            let runs = |p: &Program| p.version == version && p.runs();
             if !state.program.as_ref().is_some_and(runs) {
                 state.stop().await;
                 state.program = Some(self.start(&manifest, row.described.clone()).await?);
@@ -414,8 +419,11 @@ impl Programs {
         if state.program.is_none() {
             state.program = Some(self.start(manifest, described).await?);
         }
-        let mode = state.program.as_ref().map(|p| p.mode);
-        if mode != Some(Mode::Maintenance) {
+        if !state
+            .program
+            .as_ref()
+            .is_some_and(|p| p.is(Mode::Maintenance))
+        {
             self.begin_work(state, Mode::Maintenance).await?;
         }
         let Some(program) = state.program.as_mut() else {
@@ -541,6 +549,17 @@ impl Programs {
 }
 
 impl Plugins {
+    /// Counts a change of a process plugin, which a move of the instance waits for.
+    pub(crate) fn hold_change(&self) -> Result<Hold, PluginsError> {
+        let instance = &self.programs()?.0.deps.instance;
+        let hold = instance.hold();
+        if instance.mode() == wrapt_relocation_api::Mode::Normal {
+            Ok(hold)
+        } else {
+            Err(PluginsError::InvalidState("moving"))
+        }
+    }
+
     /// The programs of this server.
     pub(crate) fn programs(&self) -> Result<&Programs, PluginsError> {
         self.programs
@@ -678,10 +697,16 @@ impl Plugins {
 }
 
 /// Runs a change to its end, also when the request that asked for it is given up or it takes
-/// longer than a request may.
+/// longer than a request may. `hold` makes a move of the instance wait for it, also after the
+/// request.
 pub(crate) async fn to_the_end<T: Send + 'static>(
+    hold: Hold,
     change: impl Future<Output = Result<T, PluginsError>> + Send + 'static,
 ) -> Result<T, PluginsError> {
+    let change = async move {
+        let _hold = hold;
+        change.await
+    };
     match tokio::time::timeout(CHANGE_WAIT, tokio::spawn(change)).await {
         Ok(ended) => ended.map_err(|e| internal(&e))?,
         Err(_) => Err(still_changing()),
@@ -709,7 +734,7 @@ mod tests {
     async fn a_change_that_takes_long_goes_on_after_the_answer() {
         let done = Arc::new(AtomicBool::new(false));
         let mark = done.clone();
-        let answer = to_the_end(async move {
+        let answer = to_the_end(Box::new(()), async move {
             tokio::time::sleep(Duration::from_secs(300)).await;
             mark.store(true, Ordering::SeqCst);
             Ok(())

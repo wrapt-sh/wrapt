@@ -650,7 +650,7 @@ impl PluginPrefsStore for IdentityPrefs {
 /// version`, which the archives and the images carry and the server reports). A build without one
 /// (`dev`) counts as the version in `Cargo.toml`. `Compat::fits_wrapt` has the rule for a test
 /// version such as `0.2.0-rc.1`.
-fn core_version(release: &str) -> semver::Version {
+pub(crate) fn core_version(release: &str) -> semver::Version {
     semver::Version::parse(release)
         .or_else(|_| semver::Version::parse(env!("CARGO_PKG_VERSION")))
         .unwrap_or_else(|_| semver::Version::new(0, 0, 0))

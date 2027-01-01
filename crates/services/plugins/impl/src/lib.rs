@@ -29,9 +29,11 @@ pub use http_service::service_routes;
 pub use policy::{DEFAULT_STORE_DIR, PluginsPolicy, StaticPolicy};
 pub use privacy::{PluginsPrivacy, privacy_entry};
 pub use process::{
-    CallError, CoreSide, KeptProgram, Offer, OffersHook, OwnRecord, PluginCall, PluginCarrier,
-    ProcessPrivacy, ProcessTools, Programs, ProgramsDeps, SchemaDumps, SharedData, ShellParts,
-    WeakPrograms, described_settings, forward_routes, kept_programs, lasting,
+    CallError, CoreSide, Destination, Hold, Instance, KeptProgram, MoveProblem, Mover, Offer,
+    OffersHook, OwnRecord, PROGRAMS, Place, PluginCall, PluginCarrier, ProcessPrivacy,
+    ProcessTools, Programs, ProgramsDeps, SchemaDumps, SharedData, ShellParts, WeakPrograms,
+    arriving_folder, delete_packages, described_settings, drop_places, forward_routes,
+    kept_programs, lasting, places_in, this_server,
 };
 pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{

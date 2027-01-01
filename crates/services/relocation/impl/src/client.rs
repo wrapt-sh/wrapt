@@ -564,6 +564,7 @@ pub async fn connect_checked(
             file_providers: answer.file_providers,
             sign_in: answer.sign_in,
             runner_links: answer.runner_links,
+            computer: answer.computer,
         },
         keys,
         transcript,

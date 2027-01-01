@@ -84,6 +84,9 @@ pub async fn host_services(
                 config.threads.pairing.core_url.as_deref(),
                 config.server.sandbox_listen,
             ),
+            plugins_dir: crate::services::plugins::default_store_dir().into(),
+            files_dir: super::space::files_folder(&files.config),
+            database_dir: config.relocation.database_dir.clone(),
         },
         hooks,
     );
@@ -264,9 +267,10 @@ pub async fn run_reopen(
             let _ = app.jobs.resume_queue(&platform.db, &cx, queue).await;
         }
         let mut report = super::restore::FinishReport::default();
-        super::restore::finish_erasures(app, &cx, &mut report)
-            .await
-            .map_err(|failure| {
+        let erased = super::plugins::with_programs(app, async |_| {
+            super::restore::finish_erasures(app, &cx, &mut report).await
+        });
+        Box::pin(erased).await.map_err(|failure| {
                 format!(
                     "The erasures could not be finished, so Wrapt was not reopened and stays moved: {}. \
                      Run the command again.",
@@ -303,6 +307,7 @@ pub async fn run_reopen(
         .unfreeze(marker.attempt)
         .await
         .map_err(|e| format!("The freeze could not be undone: {e}"))?;
+    platform.plugins_stay().await;
     // It gave the move up (or is gone): there is nothing to tell it.
     let _ = attempts
         .set_target_release_pending(marker.attempt, false)
