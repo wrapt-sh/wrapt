@@ -28,6 +28,7 @@ use wrapt_events::{AclSnapshot, Emitter, EventDraft, EventSpec, ModuleEvents, Su
 use wrapt_graph::{Acl, ModuleGraph, NewEntity, PrefixSpec};
 use wrapt_http::{ApiRouter, Json};
 use wrapt_jobs::{JobCtx, JobDraft, JobError, JobHandler, JobSpec, QueueSpec};
+use wrapt_plugin_link::caller::Credential;
 use wrapt_plugin_link::wire::{CORE, ResolveActor, ResolvedActor};
 use wrapt_plugin_link::{Call, Caller, Guard, Link, Sealer, Side, SocketDir, StartKey, socket};
 use wrapt_plugin_runtime::{Host, PluginBuilder, Provided};
@@ -41,9 +42,12 @@ use crate::world::{ID, Version, Who, World};
 
 /// Where the program writes what it heard in its jobs.
 const FOLDER: &str = "ASKS";
-/// Which of the two plugins it is.
+/// Which of the three plugins it is.
 const IS: &str = "ASKS_AS";
+/// It may do less than Counters, which it asks.
 const OTHER: &str = "tally";
+/// It asks the other one.
+const FIRST: &str = "relay";
 
 const EMPTIED: &str = "counters.counter.emptied";
 const FILLED: &str = "counters.counter.filled";
@@ -106,11 +110,27 @@ impl Seen for Sees {
         Ok(json!({
             "user": who.user_id,
             "plugin": who.plugin_id,
+            "through": who.came_through,
             "system": who.is_system(),
             "administrator": wrapt_authz::require_admin(who).is_ok(),
             "scopes": scopes.map(ToString::to_string).collect::<Vec<_>>(),
             "titles": found.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
         }))
+    }
+}
+
+#[wrapt_core::contract(remote = "tally")]
+#[async_trait]
+trait Passes: Send + Sync {
+    /// What Counters answers when this plugin asks it.
+    async fn pass(&self, cx: &Ctx, about: &[Ref]) -> Result<Value, NotSeen>;
+}
+
+#[async_trait]
+impl Passes for Sees {
+    async fn pass(&self, cx: &Ctx, about: &[Ref]) -> Result<Value, NotSeen> {
+        let counters = RemoteSeen::new(self.0.contracts());
+        counters.seen(cx, about).await
     }
 }
 
@@ -216,6 +236,11 @@ impl Program {
                 let about: Vec<Ref> = of(with)?;
                 let counters = RemoteSeen::new(host.contracts());
                 counters.seen(cx, &about).await.map_err(text)
+            }
+            "pass" => {
+                let about: Vec<Ref> = of(with)?;
+                let tally = RemotePasses::new(host.contracts());
+                tally.pass(cx, &about).await.map_err(text)
             }
             other => Err(format!("what is {other}")),
         }
@@ -374,6 +399,16 @@ async fn ask_other(
     ordered(&program, &cx, order).await
 }
 
+#[utoipa::path(post, path = "/api/v1/relay", operation_id = "relay_ask", tag = "relay",
+    request_body = Object, responses((status = 200, description = "The answer", body = Object)))]
+async fn ask_first(
+    State(program): State<Program>,
+    cx: wrapt_http::Ctx,
+    axum::Json(order): axum::Json<Value>,
+) -> Json<Value> {
+    ordered(&program, &cx, order).await
+}
+
 fn counters(plugin: &mut PluginBuilder) {
     let low = InboxTypeSpec {
         id: LOW,
@@ -418,6 +453,22 @@ fn counters(plugin: &mut PluginBuilder) {
     });
 }
 
+fn tally(plugin: &mut PluginBuilder) {
+    let provided = Provided {
+        name: RemotePasses::CONTRACT,
+        version: 1,
+        reads: &["pass"],
+        writes: &[],
+    };
+    plugin.contract_with(provided, |host| {
+        let service = Arc::new(Sees(host.clone()));
+        Arc::new(move |cx, method, arguments| {
+            let service = service.clone();
+            Box::pin(async move { serve_passes(&*service, &cx, &method, &arguments).await })
+        })
+    });
+}
+
 /// Not a test: a program that asks Wrapt what the tests tell it to.
 #[test]
 #[ignore = "started by the tests below"]
@@ -433,27 +484,28 @@ fn a_program_that_asks() {
             }
         };
         let routes = of.clone();
-        let (module, prefix, route, kind) = if is == ID {
-            plugin.routes_with(move |host| {
-                ApiRouter::new()
-                    .routes(routes!(ask))
-                    .with_state(routes(host))
-            });
-            counters(plugin);
-            (ID, "CNT", "/counters/{key}", "counters.ask")
-        } else {
-            plugin.routes_with(move |host| {
-                ApiRouter::new()
-                    .routes(routes!(ask_other))
-                    .with_state(routes(host))
-            });
-            (OTHER, "TLY", "/tally/{key}", "tally.ask")
+        let routers = match is.as_str() {
+            ID => ApiRouter::new().routes(routes!(ask)),
+            OTHER => ApiRouter::new().routes(routes!(ask_other)),
+            _ => ApiRouter::new().routes(routes!(ask_first)),
         };
+        plugin.routes_with(move |host| routers.with_state(routes(host)));
+        let (module, prefix, route, kind) = match is.as_str() {
+            ID => (ID, "CNT", "/counters/{key}", "counters.ask"),
+            OTHER => (OTHER, "TLY", "/tally/{key}", "tally.ask"),
+            _ => (FIRST, "RLY", "/relay/{key}", "relay.ask"),
+        };
+        if is == ID {
+            counters(plugin);
+        }
+        if is == OTHER {
+            tally(plugin);
+        }
         let prefixes = [PrefixSpec {
             prefix: Prefix::new(prefix),
             module,
             // A kind of record belongs to one plugin.
-            entity_type: if is == ID { "counter" } else { OTHER },
+            entity_type: if is == ID { "counter" } else { module },
             children: &[],
             autodetect: true,
             route,
@@ -496,7 +548,19 @@ fn of_other(m: &mut Value) {
     m["process"]["paths"] = json!(["/api/v1/tally"]);
     m["database"]["key_prefixes"] = json!(["TLY"]);
     m["permissions"] = json!({"scopes": [], "jobs": ["tally.ask"]});
+    m["provides"] = json!({"contracts": {"tally": 1}});
     m["uses"] = json!({"contracts": {"counters": 1}});
+}
+
+fn of_first(m: &mut Value) {
+    of_other(m);
+    m["plugin"]["id"] = json!(FIRST);
+    m["plugin"]["name"] = json!("Relay");
+    m["process"]["paths"] = json!(["/api/v1/relay"]);
+    m["database"]["key_prefixes"] = json!(["RLY"]);
+    m["permissions"] = json!({"scopes": ["tasks:read", "crm:read"], "jobs": ["relay.ask"]});
+    m["provides"] = json!({});
+    m["uses"] = json!({"contracts": {"tally": 1}});
 }
 
 fn script(folder: &Path, is: &str) -> String {
@@ -586,6 +650,30 @@ async fn installed(world: &mut World) -> TempDir {
     let (status, body) = world.install("1.0.0").await;
     assert_eq!(status, 200, "{body}\n{}", world.log());
     shared
+}
+
+/// Installs one of the plugins that ask each other, beside Counters.
+async fn beside(world: &mut World, id: &str) -> TempDir {
+    let shared = tempfile::tempdir().unwrap();
+    let (prefix, manifest): (_, fn(&mut Value)) = match id {
+        OTHER => ("TLY", of_other),
+        _ => ("RLY", of_first),
+    };
+    world.publish_beside(
+        id,
+        prefix,
+        &Version {
+            script: Some(&script(shared.path(), id)),
+            manifest,
+            ..Version::default()
+        },
+    );
+    shared
+}
+
+async fn installed_beside(world: &World, id: &str) {
+    let (status, body) = world.install_of(id, "1.0.0").await;
+    assert_eq!(status, 200, "{body}\n{}", world.log());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -683,19 +771,9 @@ async fn events_bring_items_into_the_inbox_and_end_them() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_opens_nothing_on_the_way_through_another_plugin() {
     let mut world = World::new().await;
-    let shared = tempfile::tempdir().unwrap();
-    world.publish_beside(
-        OTHER,
-        "TLY",
-        &Version {
-            script: Some(&script(shared.path(), OTHER)),
-            manifest: of_other,
-            ..Version::default()
-        },
-    );
+    let shared = beside(&mut world, OTHER).await;
     let _counters = installed(&mut world).await;
-    let (status, body) = world.install_of(OTHER, "1.0.0").await;
-    assert_eq!(status, 200, "{body}\n{}", world.log());
+    installed_beside(&world, OTHER).await;
     let (maya, tom) = (person(0), person(1));
     let counter = world.told("emptied", json!("Cups")).await;
     let thread = world.a_thread().await;
@@ -736,72 +814,191 @@ async fn a_name_opens_nothing_on_the_way_through_another_plugin() {
     assert!(why.contains("NotReached"), "{gone}");
 }
 
+/// The way of a call stays in it: Tom asks the first plugin, that one the other, and that one
+/// Counters, which hears all of it and sees what every one of them may see.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_keeps_its_whole_way() {
+    let mut world = World::new().await;
+    let _first = beside(&mut world, FIRST).await;
+    let _other = beside(&mut world, OTHER).await;
+    let _counters = installed(&mut world).await;
+    installed_beside(&world, OTHER).await;
+    installed_beside(&world, FIRST).await;
+    let thread = world.a_thread().await;
+
+    let seen = world.tell(Who::Tom, FIRST, "pass", json!([thread])).await;
+    let seen = &seen["answer"];
+    assert_eq!(seen["user"], json!(person(1)), "{seen}\n{}", world.log());
+    assert_eq!(seen["through"], json!([FIRST, OTHER]));
+    assert_eq!(seen["scopes"], json!([]), "nothing that both may do");
+    assert_eq!(seen["titles"], json!([null]));
+
+    // The end that the other plugin has, in the hands of somebody who keeps what it was given.
+    let end = End::of(&world, OTHER);
+    let held: &[&str] = &["tasks:write", "crm:read", "notes:read"];
+    let held = admin().with_scopes(held.iter().map(|s| s.parse().unwrap()).collect());
+    let came = end.caller(held.through_plugin(FIRST), None);
+    let asked = || async {
+        let question = json!({"about": []});
+        end.ask(&came, "contract/counters/seen", question).await
+    };
+    let (status, seen) = asked().await;
+    assert_eq!(
+        (status, &seen["ok"]["through"]),
+        (200, &json!([FIRST, OTHER]))
+    );
+    let now = end.renewed(&came).await.unwrap();
+    assert_eq!(now.came_through, [FIRST]);
+    assert_eq!(
+        scopes(&now),
+        ["crm:read", "tasks:read"],
+        "only what the first one may do as well"
+    );
+
+    // Each plugin on the way takes one place, and there are four.
+    let circle = [FIRST, OTHER, FIRST]
+        .into_iter()
+        .fold(admin(), Principal::through_plugin);
+    let circle = end.caller(circle, None);
+    let question = json!({"about": []});
+    let (status, why) = end.ask(&circle, "contract/counters/seen", question).await;
+    assert_eq!(status, 403, "{why}");
+    let why = why["detail"].as_str().unwrap();
+    assert!(
+        why.contains("4 plugins at most") && why.contains("relay, tally, relay, tally"),
+        "{why}"
+    );
+
+    // The first one goes, and the two others stay. What came through it ends, at the next question
+    // and not only when the text has to be renewed.
+    for step in ["disable", "remove", "purge"] {
+        let path = format!("/plugins/{FIRST}:{step}");
+        let body = if step == "purge" {
+            json!({"confirm": FIRST})
+        } else {
+            json!({})
+        };
+        world.post(&path, body).await;
+        if step == "purge" {
+            world
+                .until("the first plugin is gone", async || {
+                    let programs = world.app().platform.plugins.process_plugins()?;
+                    (!programs.offers().iter().any(|o| o.id == FIRST)).then_some(())
+                })
+                .await;
+        }
+        let (status, why) = asked().await;
+        assert_eq!(status, 403, "{step}: {why}");
+        assert!(end.renewed(&came).await.is_none(), "{step}");
+    }
+}
+
+/// Somebody who came with a token or the account of a plugin that runs elsewhere: whoever passed
+/// them on, the token and the account are asked again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_credential_is_asked_again_behind_another_plugin() {
+    let mut world = World::new().await;
+    let _first = beside(&mut world, FIRST).await;
+    let _counters = installed(&mut world).await;
+    installed_beside(&world, FIRST).await;
+    let end = End::of(&world, ID);
+    let identity = &world.app().platform.identity;
+    let cx = Ctx::system("test", world.app().platform.clock.clone());
+
+    let spec = |scopes: &[&str]| wrapt_identity::PluginAccountSpec {
+        plugin_id: "acme-scoring".to_owned(),
+        scopes: scopes.iter().map(|s| s.parse().unwrap()).collect(),
+        data_classes: vec![],
+        projects: vec![],
+    };
+    let accounts = identity.plugin_accounts();
+    let wide = spec(&["tasks:read", "crm:read"]);
+    let made = accounts.create(&cx, &wide).await.unwrap();
+    let account = accounts.principal_for(&wide).await.unwrap();
+    let came = end.caller(account.clone().through_plugin(FIRST), Some(made.token_id));
+    let now = end.renewed(&came).await.unwrap();
+    assert_eq!(now.plugin_id.as_deref(), Some("acme-scoring"));
+    assert_eq!(now.came_through, [FIRST]);
+    assert_eq!(scopes(&now), ["crm:read", "tasks:read"]);
+    let narrow = spec(&["tasks:read"]);
+    accounts
+        .renarrow(&cx, made.account_id, &narrow)
+        .await
+        .unwrap();
+    assert_eq!(scopes(&end.renewed(&came).await.unwrap()), ["tasks:read"]);
+    accounts.revoke(&cx, made.account_id).await.unwrap();
+    assert!(end.renewed(&came).await.is_none());
+    let lost = end.caller(account.through_plugin(FIRST), None);
+    assert!(end.renewed(&lost).await.is_none(), "without its token");
+
+    let token = world.token(Some(&["tasks:read"])).await;
+    let of_token = Principal::new(
+        UserId::from_uuid(person(0)),
+        Role::Admin,
+        PrincipalKind::Pat,
+    )
+    .with_scopes(["tasks:read".parse().unwrap()].into_iter().collect());
+    let came = end.caller(of_token.through_plugin(FIRST), Some(token.id));
+    assert_eq!(scopes(&end.renewed(&came).await.unwrap()), ["tasks:read"]);
+    let (tokens, maya) = (identity.tokens(), world.maya());
+    tokens.revoke_mine(&maya, token.id).await.unwrap();
+    assert!(end.renewed(&came).await.is_none());
+
+    // The first plugin's own work has no credential. It ends with the plugin.
+    let own = wrapt_identity::PluginAccountSpec {
+        plugin_id: FIRST.to_owned(),
+        ..spec(&["tasks:read"])
+    };
+    let own = accounts.principal_for(&own).await.unwrap();
+    let came = end.caller(own.through_plugin(FIRST), None);
+    assert_eq!(scopes(&end.renewed(&came).await.unwrap()), ["tasks:read"]);
+    world
+        .post(&format!("/plugins/{FIRST}:disable"), json!({}))
+        .await;
+    assert!(end.renewed(&came).await.is_none());
+}
+
 /// The same when the plugin that was asked has the text renewed: the administrator stays one who
-/// came through the other plugin, and when that one is gone, so are they.
+/// came through the other plugin.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_renewed_text_opens_no_more_than_before() {
     let mut world = World::new().await;
-    let shared = tempfile::tempdir().unwrap();
-    world.publish_beside(
-        OTHER,
-        "TLY",
-        &Version {
-            script: Some(&script(shared.path(), OTHER)),
-            manifest: of_other,
-            ..Version::default()
-        },
-    );
+    let _other = beside(&mut world, OTHER).await;
     let _counters = installed(&mut world).await;
-    let (status, body) = world.install_of(OTHER, "1.0.0").await;
-    assert_eq!(status, 200, "{body}\n{}", world.log());
-    let end = CountersEnd::of(&world);
-    let admin = || {
-        Principal::new(
-            UserId::from_uuid(person(0)),
-            Role::Admin,
-            PrincipalKind::Session,
-        )
-    };
+    installed_beside(&world, OTHER).await;
+    let end = End::of(&world, ID);
+    let renewed = async |who: Principal| end.renewed(&end.caller(who, None)).await.unwrap();
 
-    let came_alone = end.renewed(admin()).await.unwrap();
+    let came_alone = renewed(admin()).await;
     assert!(wrapt_authz::require_admin(&came_alone).is_ok());
-    let came_through = end.renewed(admin().with_plugin(OTHER)).await.unwrap();
+    let came_through = renewed(admin().through_plugin(OTHER)).await;
     assert!(wrapt_authz::require_admin(&came_through).is_err());
     assert_eq!(came_through.plugin_id.as_deref(), Some(OTHER));
-    let scopes = came_through.scopes.unwrap();
-    let scopes: Vec<_> = scopes.iter().map(ToString::to_string).collect();
-    assert_eq!(scopes, ["tally:write"]);
+    assert_eq!(scopes(&came_through), ["tally:write"]);
 
-    // They came through a third plugin before, which may only read and is on in no project.
+    // Something took more away on the way than is known now: only reading was left, in no project.
     let less = admin()
-        .with_plugin(OTHER)
-        .with_projects(ProjectSet::list([]));
-    let less = less.with_scopes(["tally:read".parse().unwrap()].into_iter().collect());
-    let still_less = end.renewed(less).await.unwrap();
-    let scopes = still_less.scopes.unwrap();
-    let scopes: Vec<_> = scopes.iter().map(ToString::to_string).collect();
-    assert_eq!(scopes, ["tally:read"]);
-
-    for step in ["disable", "remove"] {
-        let path = format!("/plugins/{OTHER}:{step}");
-        world.post(&path, json!({})).await;
-        let gone = end.renewed(admin().with_plugin(OTHER)).await;
-        assert!(gone.is_none(), "{step}: {gone:?}");
-    }
-    let purge = json!({"confirm": OTHER});
-    world.post(&format!("/plugins/{OTHER}:purge"), purge).await;
-    world
-        .until("the other plugin is gone", async || {
-            let programs = world.app().platform.plugins.process_plugins()?;
-            (!programs.offers().iter().any(|o| o.id == OTHER)).then_some(())
-        })
-        .await;
-    let gone = end.renewed(admin().with_plugin(OTHER)).await;
-    assert!(gone.is_none(), "purged: {gone:?}");
+        .through_plugin(OTHER)
+        .with_projects(ProjectSet::list([]))
+        .with_scopes(["tally:read".parse().unwrap()].into_iter().collect());
+    assert_eq!(scopes(&renewed(less).await), ["tally:read"]);
 }
 
-/// The end of the link that Counters has, in the hands of the test.
-struct CountersEnd {
+fn admin() -> Principal {
+    let user = UserId::from_uuid(person(0));
+    Principal::new(user, Role::Admin, PrincipalKind::Session)
+}
+
+fn scopes(of: &Principal) -> Vec<String> {
+    let scopes = of.scopes.iter();
+    let scopes = scopes.flat_map(wrapt_core::principal::ScopeSet::iter);
+    let mut scopes: Vec<_> = scopes.map(ToString::to_string).collect();
+    scopes.sort();
+    scopes
+}
+
+/// The end of the link that a plugin has, in the hands of the test: it keeps every text it gets.
+struct End {
     link: Link,
     sealer: Sealer,
     clock: Arc<dyn Clock>,
@@ -809,15 +1006,16 @@ struct CountersEnd {
     _answers: tokio_util::task::AbortOnDropHandle<()>,
 }
 
-impl CountersEnd {
-    fn of(world: &World) -> Self {
+impl End {
+    fn of(world: &World, id: &str) -> Self {
         let platform = &world.app().platform;
         let clock = platform.clock.clone();
         let programs = platform.plugins.process_plugins().unwrap();
-        let manifest = programs.provider("counters", 1).unwrap().manifest;
-        let (key, sealer) = (StartKey::generate(), Sealer::new(ID));
+        let offers = programs.offers();
+        let manifest = &offers.iter().find(|o| o.id == id).unwrap().manifest;
+        let (key, sealer) = (StartKey::generate(), Sealer::new(id));
         let guard = Guard::of_wrapt(key.clone(), sealer.clone(), clock.clone());
-        let router = programs.core().router(&manifest, &sealer);
+        let router = programs.core().router(manifest, &sealer);
         let router = router.layer(axum::middleware::from_fn_with_state(guard, Guard::check));
         let sockets = SocketDir::create(&std::env::temp_dir().join("wrapt-asks")).unwrap();
         let listener = socket::listen(&sockets.core()).unwrap();
@@ -831,19 +1029,35 @@ impl CountersEnd {
         }
     }
 
+    /// A caller as Wrapt hands it on: somebody who asks, with the session or token `credential`.
+    fn caller(&self, who: Principal, credential: Option<Uuid>) -> Caller {
+        let credential = credential.map(|id| Credential {
+            id,
+            fingerprint: String::new(),
+        });
+        let user_id = who.user_id;
+        let cx = Ctx::builder(Actor::User { user_id }, who, self.clock.clone());
+        Caller {
+            credential,
+            ..Caller::of(&cx.build().unwrap())
+        }
+    }
+
+    async fn ask(&self, caller: &Caller, path: &str, input: Value) -> (u16, Value) {
+        let text = self.sealer.seal(caller, self.clock.now());
+        let target = format!("{CORE}/{path}");
+        let call = Call::post(&target, &input).caller(Some(&text));
+        let answer = self.link.send(call).await.unwrap();
+        let body = serde_json::from_slice(&answer.body).unwrap_or(Value::Null);
+        (answer.status.as_u16(), body)
+    }
+
     /// Who `caller` is after the text was exchanged for a fresh one.
-    async fn renewed(&self, caller: Principal) -> Option<Principal> {
-        let user_id = caller.user_id;
-        let cx = Ctx::builder(Actor::User { user_id }, caller, self.clock.clone());
-        let caller = Caller::of(&cx.build().unwrap());
-        let question = ResolveActor::Again(self.sealer.seal(&caller, self.clock.now()));
+    async fn renewed(&self, caller: &Caller) -> Option<Principal> {
+        let question = ResolveActor::Again(self.sealer.seal(caller, self.clock.now()));
         let target = format!("{CORE}/actor/resolve");
-        match self
-            .link
-            .json(Call::post(&target, &question))
-            .await
-            .unwrap()
-        {
+        let answer = self.link.json(Call::post(&target, &question)).await;
+        match answer.unwrap() {
             ResolvedActor::Active(text) => {
                 let caller = self.sealer.open(&text, self.clock.now()).unwrap();
                 Some((*caller.principal).clone())

@@ -52,7 +52,7 @@ use wrapt_shell_api::{
     serve_proposal_service, serve_saved_view_reader, serve_time_zones,
 };
 
-use self::asker::{Accepted, Asker};
+use self::asker::{Accepted, Asker, MOST_PLUGINS, way_ends};
 use self::guards::{OwnInbox, OwnProposals, OwnViews, SeenPeople, SeenProjects, SeenRecords};
 use crate::Platform;
 use crate::actor::IdentityActorGuard;
@@ -477,6 +477,10 @@ impl Door {
         if programs.is_some_and(|p| p.provider(contract, version).is_some()) {
             // The other plugin hears who asks with the rights they have through this one, and that
             // a caller was only named. It offers the methods that others may call itself.
+            let way = &asker.caller.principal.came_through;
+            if way.len() >= MOST_PLUGINS {
+                return Err(way_ends(way));
+            }
             let passed = plugins.carrier(version);
             let passed = passed.pass_on(&asker.caller, contract, method, arguments.to_vec());
             return passed.await.map_err(|lost| match lost {

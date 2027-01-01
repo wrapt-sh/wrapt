@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use wrapt_core::ErrorCode;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::principal::{Principal, PrincipalKind, SYSTEM_USER_ID};
+use wrapt_core::principal::{Principal, PrincipalKind};
 use wrapt_core::time::Timestamp;
 use wrapt_jobs::{ActorGuard as _, ActorRejection, JobActor};
 use wrapt_plugin_link::wire::{ResolveActor, ResolvedActor};
@@ -69,36 +69,50 @@ async fn again(services: &Services, sealer: &Sealer, text: &str) -> Result<Activ
     })
 }
 
-/// What the caller of an older text may do now.
+/// What the caller of an older text may do now. Three things are asked again: whoever it began
+/// with, by the session, token, account or grant they came with; every plugin on the way; and
+/// nobody gets back what the text did not have.
 async fn current(services: &Services, old: &Caller) -> Result<Option<Principal>, Refused> {
-    let credential = old.credential.as_ref().map(|c| c.id);
-    let through = old.principal.plugin_id.as_deref();
-    let Some(other) = through.and_then(|id| services.program(id)) else {
-        // An account of a service plugin carries the name of a plugin as well. Anybody else with
-        // one came through a program that was removed since.
-        if through.is_some() && old.principal.kind != PrincipalKind::ServiceAccount {
-            return Ok(None);
-        }
-        let current = services.guard.current(&old.principal, credential).await;
-        return current.map_err(unavailable);
-    };
-    // They came through another plugin, by a contract, and must not get more than that one has.
-    if !other.enabled {
+    let held = &*old.principal;
+    let Some(begun) = began_with(services, old).await? else {
         return Ok(None);
-    }
-    let accepted = Accepted::of(&other.manifest);
-    let now = if old.principal.user_id == SYSTEM_USER_ID {
-        services.account_of(&accepted).await?
-    } else {
-        let mut held = (*old.principal).clone();
-        held.plugin_id = None;
-        let current = services.guard.current(&held, credential).await;
-        let Some(principal) = current.map_err(unavailable)? else {
+    };
+    let begun = Principal {
+        came_through: held.came_through.clone(),
+        ..begun
+    };
+    let now = services.along(&begun).await?;
+    // The text of somebody who came straight here has all of their rights, and may have more now.
+    Ok(now.map(|now| match held.came_through.is_empty() {
+        true => now,
+        false => no_more_than(now, held),
+    }))
+}
+
+/// Whoever stands at the beginning of the way, as they are now.
+async fn began_with(services: &Services, old: &Caller) -> Result<Option<Principal>, Refused> {
+    let held = &*old.principal;
+    // The work of the first plugin itself, which has no credential. The account of a plugin that
+    // runs elsewhere has one, and ends with it.
+    if let Some(first) = held.came_through.first()
+        && held.kind == PrincipalKind::ServiceAccount
+        && held.plugin_id.as_ref() == Some(first)
+        && old.credential.is_none()
+    {
+        let Some(plugin) = services.program(first) else {
             return Ok(None);
         };
-        services.through(&accepted, &principal).await?
-    };
-    Ok(Some(no_more_than(now, &old.principal)))
+        let account = services.account_of(&Accepted::of(&plugin.manifest)).await?;
+        return Ok(Some(account));
+    }
+    let mut person = held.clone();
+    person.came_through.clear();
+    if person.kind != PrincipalKind::ServiceAccount && !held.came_through.is_empty() {
+        person.plugin_id = None;
+    }
+    let credential = old.credential.as_ref().map(|c| c.id);
+    let current = services.guard.current(&person, credential).await;
+    current.map_err(unavailable)
 }
 
 async fn stored(

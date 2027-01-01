@@ -28,6 +28,8 @@ use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::actor::{Actor, AgentInfo, AgentKind};
 use wrapt_core::auth::Authenticated;
+pub use wrapt_core::ctx::Credential;
+use wrapt_core::ctx::Origin;
 use wrapt_core::id::{CorrelationId, GrantId, RequestId, UserId};
 use wrapt_core::principal::{
     AgentScope, DataClass, LimitedEntity, ModuleOff, PolicyKey, PolicyMode, Principal,
@@ -85,28 +87,22 @@ pub struct Caller {
     pub asked_at: Option<Timestamp>,
 }
 
-/// The credential of a request: what repeated requests are told apart by.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Credential {
-    /// The session, token or grant.
-    pub id: Uuid,
-    /// Changes whenever what the credential may do changes.
-    pub fingerprint: String,
-}
-
 impl Caller {
-    /// The caller of a context.
+    /// The caller of a context. Work that began in this process counts as asked for now.
     #[must_use]
     pub fn of(cx: &Ctx) -> Self {
+        let began = cx.origin().cloned().unwrap_or_else(|| Origin {
+            credential: None,
+            asked_at: Some(cx.now()),
+        });
         Self {
             principal: Arc::new(cx.principal().clone()),
             actor: cx.actor().clone(),
             request_id: cx.request_id(),
             correlation_id: cx.correlation_id(),
             deadline: cx.deadline(),
-            credential: None,
-            asked_at: Some(cx.now()),
+            credential: began.credential,
+            asked_at: began.asked_at,
         }
     }
 
@@ -144,7 +140,11 @@ impl Caller {
     pub fn ctx(&self, clock: Arc<dyn Clock>) -> Result<Ctx, CallerError> {
         let mut builder = Ctx::builder(self.actor.clone(), self.principal.clone(), clock)
             .request_id(self.request_id)
-            .correlation_id(self.correlation_id);
+            .correlation_id(self.correlation_id)
+            .origin(Origin {
+                credential: self.credential.clone(),
+                asked_at: self.asked_at,
+            });
         if let Some(deadline) = self.deadline {
             builder = builder.deadline(deadline);
         }
@@ -231,6 +231,7 @@ struct WirePrincipal {
     projects: WireProjects,
     modules_off: Vec<WireModuleOff>,
     plugin_id: Option<String>,
+    came_through: Vec<String>,
     sources_off: Option<Vec<String>>,
 }
 
@@ -383,6 +384,7 @@ impl From<&Principal> for WirePrincipal {
             projects,
             modules_off,
             plugin_id,
+            came_through,
             sources_off,
         } = principal;
         Self {
@@ -410,6 +412,7 @@ impl From<&Principal> for WirePrincipal {
                 })
                 .collect(),
             plugin_id: plugin_id.clone(),
+            came_through: came_through.clone(),
             sources_off: sources_off.clone(),
         }
     }
@@ -447,6 +450,7 @@ impl WirePrincipal {
                 })
                 .collect(),
             plugin_id: self.plugin_id,
+            came_through: self.came_through,
             sources_off: self.sources_off,
         })
     }

@@ -6,10 +6,16 @@
 //!
 //! * **asking**: the person or agent sent the plugin a request themselves, minutes ago at most;
 //! * **named**: the plugin works for somebody who is not asking;
-//! * **the plugin itself**: there is no caller, or it is one of Wrapt's own.
+//! * **the plugin itself**: there is no caller, or it is one of Wrapt's own, or the plugin is
+//!   switched off.
 //!
 //! Nobody sees more through a plugin than the administrator accepted for the plugin, and nobody
 //! sees more than they see without it. The plugin itself is never `system`.
+//!
+//! A caller who came through other plugins has the rights that all of them have in common. Every
+//! question asks again whether each of them is still there, on, and allowed to
+//! ([`Services::along`]), and so does the renewal of a text, which also asks the session, token or
+//! account of whoever it began with.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -26,6 +32,10 @@ use wrapt_plugin_sdk::manifest::Manifest;
 
 use super::offered::Needs;
 use super::{Refused, Services};
+
+/// The most plugins one call goes through. Enough for a plugin that builds on a plugin that builds
+/// on another, and plugins that ask each other in a circle come to an end.
+pub(super) const MOST_PLUGINS: usize = 4;
 
 /// What an administrator accepted for a plugin.
 #[derive(Debug)]
@@ -108,6 +118,14 @@ impl Accepted {
     }
 }
 
+pub(super) fn way_ends(way: &[String]) -> Refused {
+    let detail = format!(
+        "A call goes through {MOST_PLUGINS} plugins at most, and this one came through {}.",
+        way.join(", ")
+    );
+    Refused::new(ErrorCode::Forbidden, detail)
+}
+
 /// `scopes` as far as `held` has them too, with the data classes `classes`. Without `held` it is
 /// somebody who has them all.
 fn in_both(
@@ -131,8 +149,8 @@ fn in_both(
         .collect()
 }
 
-/// `now`, without what `before` did not have. A caller can have come through several plugins, and
-/// only the last one is known: what the others took away stays away.
+/// `now`, without what `before` did not have: a renewed caller gets nothing back that was taken
+/// from it on its way, also when a plugin on the way may do more since.
 pub(super) fn no_more_than(now: Principal, before: &Principal) -> Principal {
     let classes = now.data_classes.intersection(before.data_classes);
     let scopes = now.scopes.iter().flat_map(ScopeSet::iter).copied();
@@ -173,8 +191,13 @@ impl Asker {
         caller: Option<Caller>,
         now: Timestamp,
     ) -> Result<Self, Refused> {
+        // A plugin that is switched off still runs for a while, to export or erase what it stores.
+        // It does that as itself, whoever it names.
+        let off = services
+            .program(&accepted.plugin)
+            .is_some_and(|p| !p.enabled);
         // Wrapt's own work, which the plugin does a part of, counts as the plugin's.
-        if caller.as_ref().is_none_or(|c| c.principal.is_system()) {
+        if off || caller.as_ref().is_none_or(|c| c.principal.is_system()) {
             let principal = services.account_of(accepted).await?;
             let cx = Ctx::system("plugins.asks", services.clock.clone());
             let base = caller.unwrap_or_else(|| Caller::of(&cx));
@@ -197,7 +220,14 @@ impl Asker {
             ));
         };
         let asking = caller.is_asking(now);
-        let own = caller.principal.clone();
+        // The text is some seconds old. The plugins it came through may have been switched off or
+        // narrowed since.
+        let own = services.along(&caller.principal).await?.ok_or_else(|| {
+            let way = caller.principal.came_through.join(", ");
+            let detail = format!("The caller came through {way}, and not all of them are on now.");
+            Refused::new(ErrorCode::Forbidden, detail)
+        })?;
+        let own = Arc::new(own);
         let principal = services.through(accepted, &own).await?;
         Ok(Self {
             standing: if asking {
@@ -286,13 +316,14 @@ impl Services {
             projects: self.projects_of(accepted).await?.unwrap_or_default(),
         };
         let account = self.identity.plugin_accounts().principal_for(&spec).await;
-        account.map_err(|error| {
+        let account = account.map_err(|error| {
             tracing::error!(%error, "a plugin's own rights cannot be read");
             Refused::new(
                 ErrorCode::ServiceUnavailable,
                 "The rights of the plugin cannot be read.",
             )
-        })
+        })?;
+        Ok(account.through_plugin(accepted.plugin.clone()))
     }
 
     /// The projects where the plugin is on; `None` while projects are not isolated.
@@ -307,12 +338,29 @@ impl Services {
         })
     }
 
+    /// `principal` after the way it came, as that is now: every plugin on it is there and on, and
+    /// lets through what an administrator accepts for it at this moment. `None`: one is not.
+    pub(super) async fn along(&self, principal: &Principal) -> Result<Option<Principal>, Refused> {
+        let mut now = principal.clone();
+        for id in std::mem::take(&mut now.came_through) {
+            let Some(plugin) = self.program(&id).filter(|offer| offer.enabled) else {
+                return Ok(None);
+            };
+            now = self.through(&Accepted::of(&plugin.manifest), &now).await?;
+        }
+        Ok(Some(now))
+    }
+
     /// `principal` as the plugin may use it: what both may do.
     pub(super) async fn through(
         &self,
         accepted: &Accepted,
         principal: &Principal,
     ) -> Result<Principal, Refused> {
+        let through = principal.clone().through_plugin(accepted.plugin.clone());
+        if through.came_through.len() > MOST_PLUGINS {
+            return Err(way_ends(&principal.came_through));
+        }
         let classes = wrapt_authz::effective_classes(principal).intersection(accepted.classes);
         let scopes = accepted.narrowed(principal.scopes.as_ref(), classes);
         let off = |p: &uuid::Uuid| {
@@ -328,9 +376,7 @@ impl Services {
             },
             ProjectSet::Unscoped => ProjectSet::Unscoped,
         };
-        Ok(principal
-            .clone()
-            .with_plugin(accepted.plugin.clone())
+        Ok(through
             .with_data_classes(classes)
             .with_scopes(scopes)
             .with_projects(projects))
