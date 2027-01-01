@@ -15,6 +15,7 @@ use serde::Serialize;
 use tower::ServiceExt as _;
 use tracing::Instrument as _;
 use wrapt_core::Ctx;
+use wrapt_core::refs::Prefix;
 use wrapt_core::time::Clock;
 use wrapt_events::{Events, EventsError};
 use wrapt_http::idempotency::OmitStoredBody;
@@ -22,7 +23,7 @@ use wrapt_http::{Authentication, HttpApp, ResponseResources};
 use wrapt_mcp_api::{Access, ToolCall, ToolSpec};
 use wrapt_plugin_link::server::refuse;
 use wrapt_plugin_link::wire::{self, Describe, Health, Purged, Resume, Retried, RetryEvent};
-use wrapt_plugin_link::wire::{SettingValue, ToolAnswer};
+use wrapt_plugin_link::wire::{Facts, ToolAnswer};
 use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
@@ -139,7 +140,7 @@ async fn resume(State(plugin): Plugin, body: Bytes) -> Result<Response, Refused>
     if let Err(error) = plugin.replies.prepare(&cx).await {
         return Ok(no_database(&error));
     }
-    take_settings(&plugin, start.settings);
+    know(&plugin, start.facts);
     if start.mode == Mode::Normal
         && plugin.gate.mode() != Mode::Normal
         && let Some(restore) = &plugin.enable
@@ -153,10 +154,9 @@ async fn resume(State(plugin): Plugin, body: Bytes) -> Result<Response, Refused>
     Ok(Json(plugin.gate.set(start.mode, PAUSE_PATIENCE).await).into_response())
 }
 
-/// A setting changed.
+/// A setting changed, or a plugin came or went.
 async fn settings(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refused> {
-    let values: Vec<SettingValue> = input(&body)?;
-    take_settings(&plugin, values);
+    know(&plugin, input(&body)?);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -167,9 +167,14 @@ async fn recheck(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refus
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn take_settings(plugin: &Served, values: Vec<SettingValue>) {
-    let values = values.into_iter().map(|v| (v.key, v.value));
+fn know(plugin: &Served, facts: Facts) {
+    let values = facts.settings.into_iter().map(|v| (v.key, v.value));
     plugin.host.settings.install(values.collect());
+    let named = facts.prefixes.iter().filter(|p| p.autodetect);
+    let named = named
+        .filter_map(|p| Prefix::try_new(&p.prefix).ok())
+        .collect();
+    plugin.host.graph.registry().set_foreign(named);
 }
 
 /// Runs `work` once per idempotency key; a repeat gets the first answer. The work goes on when

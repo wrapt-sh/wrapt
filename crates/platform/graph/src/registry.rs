@@ -10,7 +10,7 @@
 //! [`GraphRegistry::set_plugins`] says which are installed, and every lookup finds them too. Their
 //! rows in the database are written where they are installed, not by `sync_registry`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{PoisonError, RwLock};
 
 use wrapt_core::refs::Prefix;
@@ -167,6 +167,8 @@ pub struct GraphRegistry {
     kinds: BTreeMap<&'static str, At>,
     /// What the installed plugins register.
     plugins: RwLock<Vec<&'static ModuleGraph>>,
+    /// Prefixes of others that a bare token may have, in the program of a plugin.
+    foreign: RwLock<BTreeSet<Prefix>>,
 }
 
 /// Builds a [`GraphRegistry`].
@@ -266,7 +268,21 @@ impl GraphRegistry {
     /// Whether a bare `PREFIX-n` token is detected as a reference; false for an unknown prefix.
     #[must_use]
     pub fn autodetect(&self, prefix: Prefix) -> bool {
-        self.prefix(&prefix).is_some_and(|p| p.autodetect)
+        match self.prefix(&prefix) {
+            Some(spec) => spec.autodetect,
+            None => self
+                .foreign
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains(&prefix),
+        }
+    }
+
+    /// Sets which prefixes of others are detected in a text, in place of those set before. A
+    /// plugin that is a program of its own registers only its own records, and Wrapt tells it
+    /// these.
+    pub fn set_foreign(&self, prefixes: BTreeSet<Prefix>) {
+        *self.foreign.write().unwrap_or_else(PoisonError::into_inner) = prefixes;
     }
 
     /// The module that registered `subject`.
@@ -416,6 +432,7 @@ impl RegistryBuilder {
             namespaces,
             kinds,
             plugins: RwLock::default(),
+            foreign: RwLock::default(),
         })
     }
 }
@@ -857,6 +874,13 @@ mod tests {
         let r = two().build().unwrap();
         assert!(r.autodetect(Prefix::new("WG")));
         assert!(!r.autodetect(Prefix::new("GD")));
+        assert!(!r.autodetect(Prefix::new("ZZ")));
+
+        let others = [Prefix::new("ZZ"), Prefix::new("GD")];
+        r.set_foreign(others.into_iter().collect());
+        assert!(r.autodetect(Prefix::new("ZZ")));
+        assert!(!r.autodetect(Prefix::new("GD")), "its own rule counts");
+        r.set_foreign(BTreeSet::new());
         assert!(!r.autodetect(Prefix::new("ZZ")));
     }
 

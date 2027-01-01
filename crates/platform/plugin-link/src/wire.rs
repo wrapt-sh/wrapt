@@ -112,8 +112,49 @@ pub struct SettingValue {
 pub struct Resume {
     /// The mode from now on.
     pub mode: crate::Mode,
+    /// What it knows from now on.
+    #[serde(flatten)]
+    pub facts: Facts,
+}
+
+/// What a plugin knows of the rest of Wrapt without asking: with `resume`, and with `settings`
+/// whenever a part of it changes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Facts {
     /// Every setting the plugin may read, its own and those of others.
     pub settings: Vec<SettingValue>,
+    /// Every key prefix of this Wrapt and its plugins. Whether a record exists and what it is
+    /// called is not among them.
+    pub prefixes: Vec<KnownPrefix>,
+}
+
+/// A key prefix, such as `T` in `T-12`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct KnownPrefix {
+    /// The prefix.
+    pub prefix: String,
+    /// The module whose records have it.
+    pub module: String,
+    /// Whether a bare key in a text becomes a reference.
+    pub autodetect: bool,
+}
+
+/// The input of `people/rights`. The answer has the [`Rights`](crate::Rights) of everybody who is
+/// active, by id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskRights {
+    /// Who.
+    pub ids: Vec<uuid::Uuid>,
+}
+
+/// The input of `settings/write`: a setting of the plugin itself.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WriteSetting {
+    /// The key.
+    pub key: String,
+    /// What changes, as a JSON Merge Patch.
+    pub patch: Value,
 }
 
 /// A collection that browsers can watch: they hear when one of its records changes.

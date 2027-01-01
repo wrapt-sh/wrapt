@@ -65,6 +65,8 @@ export const PERMISSION_LISTS: readonly (readonly [string, string])[] = [
 const EXTRA_LISTS: Record<string, string> = {
   search_providers: 'Search providers',
   review_handlers: 'Review handlers',
+  uses_settings: 'Settings of others it reads',
+  uses_contracts: 'Other plugins it asks',
 };
 
 export interface PermissionRow {
@@ -116,6 +118,17 @@ export function permissionSections(plan: InstallPlan): PermissionSection[] {
   return sections.filter(
     (s) => PERMISSION_LISTS.some(([key]) => key === s.key) || s.rows.length > 0,
   );
+}
+
+/**
+ * What a plugin that is a program of its own can do with its scopes that the list does not say: it
+ * may ask in the name of a person who did not ask for anything.
+ */
+export function readsInBackground(plan: InstallPlan): string | null {
+  const scopes = permissionLists(plan.permissions).scopes ?? [];
+  return plan.tier === 'process' && scopes.length > 0
+    ? 'While it works in the background, this plugin may read, in the modules listed here, also records that are shared with only one person.'
+    : null;
 }
 
 /** The signature line of the drawer. */

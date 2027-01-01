@@ -1,0 +1,304 @@
+//! Who asks, and what they may see through the plugin.
+//!
+//! The plugin hands back a text that Wrapt sealed, so it cannot invent a caller. It can still name
+//! anybody for its work without a request (`actor/resolve`), also an administrator who has never
+//! heard of it. So a caller counts for one of three things:
+//!
+//! * **asking**: the person or agent sent the plugin a request themselves, minutes ago at most;
+//! * **named**: the plugin works for somebody who is not asking;
+//! * **the plugin itself**: there is no caller, or it is one of Wrapt's own.
+//!
+//! Nobody sees more through a plugin than the administrator accepted for the plugin, and nobody
+//! sees more than they see without it. The plugin itself is never `system`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use wrapt_core::principal::{
+    DataClass, DataClassSet, Principal, ProjectSet, SYSTEM_USER_ID, Scope, ScopeLevel, ScopeSet,
+    WritePolicies,
+};
+use wrapt_core::time::Timestamp;
+use wrapt_core::{Actor, Ctx, ErrorCode};
+use wrapt_identity::PluginAccountSpec;
+use wrapt_plugin_link::Caller;
+use wrapt_plugin_sdk::manifest::Manifest;
+
+use super::offered::Needs;
+use super::{Refused, Services};
+
+/// What an administrator accepted for a plugin.
+#[derive(Debug)]
+pub(super) struct Accepted {
+    pub plugin: String,
+    /// The first part of its names, and the module of its records.
+    pub module: String,
+    scopes: BTreeSet<String>,
+    classes: DataClassSet,
+    /// The settings of the plugin's own.
+    pub settings: Vec<String>,
+    /// The contracts of other plugins it may call.
+    pub contracts: BTreeMap<String, u32>,
+}
+
+impl Accepted {
+    pub(super) fn of(manifest: &Manifest) -> Self {
+        let module = manifest.namespace();
+        let permissions = &manifest.permissions;
+        let mut scopes: BTreeSet<String> = permissions.scopes.iter().cloned().collect();
+        // What it stores is its own anyway.
+        scopes.insert(format!("{module}:write"));
+        let classes = permissions.data_classes.iter();
+        let mut classes: DataClassSet = classes.filter_map(|c| c.parse().ok()).collect();
+        classes.remove(DataClass::Secrets);
+        Self {
+            plugin: manifest.plugin.id.clone(),
+            module,
+            scopes,
+            classes,
+            settings: permissions.settings.clone(),
+            contracts: manifest.uses.contracts.clone(),
+        }
+    }
+
+    pub(super) fn allows(&self, needs: Needs) -> Result<(), Refused> {
+        let Needs::Scope(scope) = needs else {
+            return Ok(());
+        };
+        let wider = scope.replace(":read", ":write");
+        if self.scopes.contains(scope) || self.scopes.contains(&wider) {
+            return Ok(());
+        }
+        Err(Refused::new(
+            ErrorCode::Forbidden,
+            format!(
+                "This needs the permission {scope}, which the plugin's manifest does not ask for."
+            ),
+        ))
+    }
+
+    /// Whether `name`, such as `tasks.assigned`, is one of the plugin's own.
+    pub(super) fn owns(&self, name: &str) -> bool {
+        name.split_once('.')
+            .is_some_and(|(first, _)| first == self.module)
+    }
+
+    /// How the plugin's own work is written down.
+    fn actor(&self, for_whom: wrapt_core::id::UserId) -> Actor {
+        Actor::Integration {
+            user_id: for_whom,
+            integration: format!("plugin:{}", self.plugin),
+        }
+    }
+
+    fn module_scopes(&self) -> impl Iterator<Item = Scope> + '_ {
+        // `people:read` and its like are no scopes of a principal: they only open paths.
+        let scopes = self.scopes.iter().filter_map(|s| s.parse().ok());
+        scopes.filter(|s| matches!(s, Scope::Module { .. }))
+    }
+
+    fn is_off(&self, module: &str) -> bool {
+        module == self.module || module == self.plugin
+    }
+
+    /// The scopes that both the plugin and `held` have. Without `held` it is somebody who has
+    /// them all.
+    fn narrowed(&self, held: Option<&ScopeSet>, classes: DataClassSet) -> ScopeSet {
+        let levels = [ScopeLevel::Admin, ScopeLevel::Write, ScopeLevel::Read];
+        let both = self.module_scopes().filter_map(|scope| {
+            let (Scope::Module { module, level }, Some(held)) = (scope, held) else {
+                return Some(scope);
+            };
+            let mut lower = levels.into_iter().filter(|l| *l <= level);
+            let level = lower.find(|l| held.grants_module(module, *l))?;
+            Some(Scope::Module { module, level })
+        });
+        let projects = held.into_iter().flat_map(ScopeSet::iter);
+        let projects = projects.filter(|s| matches!(s, Scope::Project(_))).copied();
+        both.chain(classes.iter().map(Scope::DataClass))
+            .chain(projects)
+            .collect()
+    }
+}
+
+/// See the module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Standing {
+    Asking,
+    Named,
+    Itself,
+}
+
+/// Who asks.
+pub(super) struct Asker {
+    pub standing: Standing,
+    /// The caller with the rights they have through the plugin.
+    pub caller: Caller,
+    /// The rights of a caller who is asking, without the plugin.
+    own: Option<Arc<Principal>>,
+}
+
+impl Asker {
+    pub(super) async fn of(
+        services: &Services,
+        accepted: &Accepted,
+        caller: Option<Caller>,
+        now: Timestamp,
+    ) -> Result<Self, Refused> {
+        // Wrapt's own work, which the plugin does a part of, counts as the plugin's.
+        if caller.as_ref().is_none_or(|c| c.principal.is_system()) {
+            let principal = services.account_of(accepted).await?;
+            let cx = Ctx::system("plugins.asks", services.clock.clone());
+            let base = caller.unwrap_or_else(|| Caller::of(&cx));
+            return Ok(Self {
+                standing: Standing::Itself,
+                caller: Caller {
+                    principal: Arc::new(principal),
+                    actor: accepted.actor(SYSTEM_USER_ID),
+                    credential: None,
+                    asked_at: None,
+                    ..base
+                },
+                own: None,
+            });
+        }
+        let Some(caller) = caller else {
+            return Err(Refused::new(
+                ErrorCode::Unauthenticated,
+                "There is no caller.",
+            ));
+        };
+        let asking = caller.is_asking(now);
+        let own = caller.principal.clone();
+        let principal = services.through(accepted, &own).await?;
+        Ok(Self {
+            standing: if asking {
+                Standing::Asking
+            } else {
+                Standing::Named
+            },
+            caller: Caller {
+                principal: Arc::new(principal),
+                asked_at: caller.asked_at.filter(|_| asking),
+                ..caller
+            },
+            own: asking.then_some(own),
+        })
+    }
+
+    /// The context for a service.
+    pub(super) fn cx(&self, services: &Services) -> Result<Ctx, Refused> {
+        self.cx_as(services, self.caller.principal.clone())
+    }
+
+    fn cx_as(&self, services: &Services, principal: Arc<Principal>) -> Result<Ctx, Refused> {
+        let caller = Caller {
+            principal,
+            ..self.caller.clone()
+        };
+        let cx = caller.ctx(services.clock.clone());
+        cx.map_err(|e| Refused::new(ErrorCode::Internal, e.to_string()))
+    }
+
+    /// The context for titles. Whoever is asking sees the titles they see everywhere in Wrapt, also
+    /// of modules that the plugin has no permission for: a list of tasks shows the names of the
+    /// notes linked to them. Data classes and projects are limited as always.
+    pub(super) fn cx_for_titles(&self, services: &Services) -> Result<Ctx, Refused> {
+        let mut principal = (*self.caller.principal).clone();
+        if let Some(own) = &self.own {
+            principal.scopes.clone_from(&own.scopes);
+        }
+        self.cx_as(services, Arc::new(principal))
+    }
+
+    /// The projects that exist for the caller. Whoever is asking hears of their own also where the
+    /// plugin is off, and then that it is off there.
+    pub(super) fn projects(&self) -> &ProjectSet {
+        let own = self.own.as_ref().unwrap_or(&self.caller.principal);
+        &own.projects
+    }
+
+    /// The caller of something that other people will see, such as a proposal: it names the plugin
+    /// beside the person, unless an agent is asking right now, whose work it then is.
+    pub(super) fn cx_for_writing(
+        &self,
+        services: &Services,
+        accepted: &Accepted,
+    ) -> Result<Ctx, Refused> {
+        let mut caller = self.caller.clone();
+        let asks = self.standing == Standing::Asking;
+        if !(asks && matches!(caller.actor, Actor::Agent { .. })) {
+            caller.actor = accepted.actor(caller.principal.user_id);
+            let mut principal = (*caller.principal).clone();
+            if let Some(agent) = &mut principal.agent {
+                // What an agent may do without a review is for the agent, not for a plugin that
+                // names it.
+                agent.policies = WritePolicies::new();
+            }
+            caller.principal = Arc::new(principal);
+        }
+        let cx = caller.ctx(services.clock.clone());
+        cx.map_err(|e| Refused::new(ErrorCode::Internal, e.to_string()))
+    }
+}
+
+impl Services {
+    /// The plugin as a caller of its own.
+    pub(super) async fn account_of(&self, accepted: &Accepted) -> Result<Principal, Refused> {
+        let spec = PluginAccountSpec {
+            plugin_id: accepted.plugin.clone(),
+            scopes: accepted.module_scopes().collect(),
+            data_classes: accepted.classes.iter().collect(),
+            projects: self.projects_of(accepted).await?.unwrap_or_default(),
+        };
+        let account = self.identity.plugin_accounts().principal_for(&spec).await;
+        account.map_err(|error| {
+            tracing::error!(%error, "a plugin's own rights cannot be read");
+            Refused::new(
+                ErrorCode::ServiceUnavailable,
+                "The rights of the plugin cannot be read.",
+            )
+        })
+    }
+
+    /// The projects where the plugin is on; `None` while projects are not isolated.
+    async fn projects_of(&self, accepted: &Accepted) -> Result<Option<Vec<uuid::Uuid>>, Refused> {
+        let names = [accepted.module.as_str(), accepted.plugin.as_str()];
+        self.projects.where_on(&names).await.map_err(|error| {
+            tracing::error!(%error, "the projects of a plugin cannot be read");
+            Refused::new(
+                ErrorCode::ServiceUnavailable,
+                "The projects cannot be read.",
+            )
+        })
+    }
+
+    /// `principal` as the plugin may use it: what both may do.
+    pub(super) async fn through(
+        &self,
+        accepted: &Accepted,
+        principal: &Principal,
+    ) -> Result<Principal, Refused> {
+        let classes = wrapt_authz::effective_classes(principal).intersection(accepted.classes);
+        let scopes = accepted.narrowed(principal.scopes.as_ref(), classes);
+        let off = |p: &uuid::Uuid| {
+            let mut pairs = principal.modules_off.iter();
+            pairs.any(|o| o.project == *p && accepted.is_off(&o.module))
+        };
+        let projects = match &principal.projects {
+            ProjectSet::List(ids) => ProjectSet::list(ids.iter().copied().filter(|p| !off(p))),
+            // Somebody who reaches everything reaches it as a list when the plugin is off anywhere.
+            ProjectSet::All => match self.projects_of(accepted).await? {
+                Some(on) => ProjectSet::list(on),
+                None => ProjectSet::Unscoped,
+            },
+            ProjectSet::Unscoped => ProjectSet::Unscoped,
+        };
+        Ok(principal
+            .clone()
+            .with_plugin(accepted.plugin.clone())
+            .with_data_classes(classes)
+            .with_scopes(scopes)
+            .with_projects(projects))
+    }
+}

@@ -12,6 +12,7 @@ pub(crate) mod ai;
 pub(crate) mod console;
 mod files;
 pub(crate) mod integrations;
+pub(crate) mod plugin_asks;
 pub(crate) mod plugin_delegations;
 pub(crate) mod plugin_programs;
 #[cfg(feature = "bundled-plugins")]

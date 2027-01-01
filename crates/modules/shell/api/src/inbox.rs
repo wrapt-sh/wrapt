@@ -167,6 +167,21 @@ pub struct RaiseOutcome {
     pub dropped: Vec<UserId>,
 }
 
+/// The event that calls for something in the Inbox, for whoever has read it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InboxEvent {
+    /// Its id: the same event does everything once.
+    pub id: Uuid,
+    /// Its type.
+    pub event_type: String,
+    /// When it happened.
+    pub occurred_at: Timestamp,
+    /// Who did it.
+    pub actor: Actor,
+    /// What it is about.
+    pub subject_ref: Ref,
+}
+
 /// What other modules and agents call to use the Inbox.
 #[wrapt_core::contract(remote = "inbox")]
 #[async_trait]
@@ -184,4 +199,22 @@ pub trait InboxService: Send + Sync {
     /// # Errors
     /// [`ShellError::UnknownType`] for an unregistered type.
     async fn resolve(&self, cx: &Ctx, type_id: &str, dedupe_key: &str) -> Result<u32, ShellError>;
+
+    /// What `event` does to Inboxes: puts `drafts` in them in the name of who caused it, and
+    /// resolves the open condition items of the types `ends` about its subject. For a plugin that
+    /// is a program of its own and reads its events itself; repeating it changes nothing. A
+    /// recipient who has the item already is among the dropped ones.
+    ///
+    /// # Errors
+    /// As [`raise`](Self::raise).
+    async fn on_event(
+        &self,
+        cx: &Ctx,
+        event: InboxEvent,
+        drafts: Vec<InboxDraft>,
+        ends: Vec<String>,
+    ) -> Result<RaiseOutcome, ShellError> {
+        let _ = (cx, event, drafts, ends);
+        Err(ShellError::Unavailable("inbox".to_owned()))
+    }
 }

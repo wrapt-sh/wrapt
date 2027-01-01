@@ -9510,6 +9510,7 @@ dependencies = [
 name = "wrapt-graph"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "futures-core",
  "futures-util",
  "rstest",

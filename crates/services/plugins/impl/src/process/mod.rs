@@ -34,7 +34,7 @@ use wrapt_config::Secret;
 use wrapt_core::refs::Ref;
 use wrapt_core::{Clock, Ctx};
 use wrapt_db::{Db, Tx};
-use wrapt_plugin_link::wire::{Describe, SettingValue};
+use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_link::{Link, Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::web::{self, WebFile};
@@ -117,6 +117,9 @@ pub trait SharedData: Send + Sync {
     /// must never take a missing setting for one that is off.
     async fn settings(&self, keys: &[String], fresh: bool) -> Result<Vec<SettingValue>, String>;
 
+    /// The key prefixes of the server's own modules.
+    fn prefixes(&self) -> Vec<KnownPrefix>;
+
     /// Whether a privacy request is under way: a handler of it waits or runs.
     ///
     /// # Errors
@@ -139,8 +142,9 @@ pub trait SharedData: Send + Sync {
 
 /// What a plugin may ask of the server.
 pub trait CoreSide: Send + Sync {
-    /// The routes below `/_core/v0` for this plugin. `sealer` makes the callers it gets back.
-    fn router(&self, plugin: &str, sealer: &Sealer) -> axum::Router;
+    /// The routes below `/_core/v0` for the plugin of this approved manifest. `sealer` makes the
+    /// callers it gets back.
+    fn router(&self, manifest: &Manifest, sealer: &Sealer) -> axum::Router;
 }
 
 /// A plugin that is a program of its own and has data in this instance.
@@ -484,6 +488,10 @@ impl Programs {
             changed
         };
         if changed {
+            // Every program knows the prefixes of the others.
+            for offer in self.offers().iter() {
+                self.wake(&offer.id);
+            }
             // The offers are read inside: of two changes at once, the older is never told last.
             let hooks = self.hooks();
             let offers = self.offers();

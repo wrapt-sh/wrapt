@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, QueryBuilder};
 use uuid::Uuid;
 use wrapt_core::refs::{ChildKey, HumanKey, KeyRef, Prefix, Ref};
@@ -17,7 +17,7 @@ use wrapt_authz::{ProjectFacts, Resource, Visible, contact_opens_in_crm};
 use wrapt_core::principal::Principal;
 
 /// What a viewer may know about a reference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResolveState {
     /// Live; a full chip.
@@ -35,7 +35,7 @@ pub enum ResolveState {
 }
 
 /// The result of resolving one reference.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resolution {
     /// The reference as given (anchor included).
     pub reference: Ref,
@@ -61,13 +61,25 @@ pub struct Resolution {
     /// may read the entity's content, `None` for an entity with no project and for every other
     /// state. A caller that shows it must still check the viewer reaches the project
     /// (`principal.projects`); the visibility predicate already hides other projects' entities.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_id: Option<Uuid>,
     /// The other projects the entity is shared with (`graph.entity.shared_project_ids`, PJ4S), for
     /// full chips only; empty for every other state and for entities that are not shared. A
     /// caller that shows them must keep only the projects the viewer reaches.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared_project_ids: Vec<Uuid>,
+}
+
+impl Resolution {
+    /// The same while the plugins of `modules` are off: a record of theirs is the same answer as
+    /// one that nobody can see.
+    #[must_use]
+    pub fn without(self, modules: &[String]) -> Self {
+        match &self.module {
+            Some(module) if modules.contains(module) => unavailable(&self.reference),
+            _ => self,
+        }
+    }
 }
 
 /// A `graph.entity` row with what the viewer may see of it.

@@ -26,26 +26,24 @@ use wrapt_core::time::Timestamp;
 use wrapt_core::{ErrorCode, FieldError, Problem};
 use wrapt_db::{Db, Tx};
 use wrapt_graph::{
-    EntityState, Graph, LinkCursor, LinkDirection as GraphDirection, LinkItem as GraphLink,
-    LinksQuery, Resolution, ResolveState,
+    EntityState, Graph, HiddenModules, LinkCursor, LinkDirection as GraphDirection,
+    LinkItem as GraphLink, LinksQuery, Resolution, ResolveState,
 };
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_projects_api::ProjectDirectory;
 
 /// The most references one batch resolves.
-const BATCH_MAX: usize = 100;
+const BATCH_MAX: usize = wrapt_graph::MOST_REFS;
 
 #[derive(Clone)]
 struct RefsHttp {
     db: Db,
     graph: Graph,
     projects: std::sync::Arc<dyn ProjectDirectory>,
+    /// The entities of these modules resolve as `unavailable` and are not listed as the other end
+    /// of a link.
     hidden: HiddenModules,
 }
-
-/// The module namespaces of the plugins that are not enabled: their entities resolve as
-/// `unavailable` and are not listed as the other end of a link.
-pub(crate) type HiddenModules = std::sync::Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 
 /// The refs routes, over the pool, the graph handle and the projects directory (a resolved
 /// reference names its project, ADR-0112).
@@ -65,32 +63,6 @@ pub(crate) fn routes(
         projects,
         hidden,
     })
-}
-
-/// `resolution` as the viewer sees it while its module's plugin is not enabled: unavailable, the
-/// same answer as for a ref nobody can see.
-fn hide(resolution: Resolution, hidden: &[String]) -> Resolution {
-    if !resolution
-        .module
-        .as_ref()
-        .is_some_and(|m| hidden.contains(m))
-    {
-        return resolution;
-    }
-    Resolution {
-        reference: resolution.reference,
-        canonical_ref: None,
-        id: None,
-        module: None,
-        entity_type: None,
-        title: None,
-        chip_state: None,
-        state: ResolveState::Unavailable,
-        url: None,
-        redirected_from: None,
-        project_id: None,
-        shared_project_ids: Vec::new(),
-    }
 }
 
 // ------------------------------------------------------------------------------ DTOs
@@ -333,7 +305,7 @@ async fn resolve_batch(
     let resolved = st.graph.resolve(&mut tx, ctx.principal(), &refs).await;
     tx.rollback().await?;
     let hidden = (st.hidden)();
-    let resolved: Vec<Resolution> = resolved?.into_iter().map(|r| hide(r, &hidden)).collect();
+    let resolved: Vec<Resolution> = resolved?.into_iter().map(|r| r.without(&hidden)).collect();
     // one lookup for the distinct projects of the whole batch
     let mut wanted: Vec<Uuid> = resolved
         .iter()
@@ -399,7 +371,7 @@ async fn resolve_one(
         .resolve_one(&mut tx, ctx.principal(), &reference)
         .await;
     tx.rollback().await?;
-    let resolution = hide(resolved?, &(st.hidden)());
+    let resolution = resolved?.without(&(st.hidden)());
     let project = resolution.project_id;
     let shared_ids = resolution.shared_project_ids.clone();
     let mut item = ResolvedRef::from(resolution);
@@ -535,7 +507,10 @@ async fn links_in(
     hidden: &[String],
 ) -> Result<LinksPage, ApiError> {
     let viewer = ctx.principal();
-    let resolved = hide(graph.resolve_one(tx, viewer, reference).await?, hidden);
+    let resolved = graph
+        .resolve_one(tx, viewer, reference)
+        .await?
+        .without(hidden);
     let live = matches!(
         resolved.state,
         ResolveState::Active | ResolveState::Archived
