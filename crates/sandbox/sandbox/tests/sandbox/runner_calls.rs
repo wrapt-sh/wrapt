@@ -305,6 +305,29 @@ async fn a_helper_that_still_copies_keeps_its_call_open() {
     assert_eq!(second.claim(), None);
 }
 
+/// The process lives on here: it gave the copy up after its deadline, and Docker answered that it
+/// does not remove the helper.
+#[tokio::test]
+async fn a_helper_that_cannot_be_removed_keeps_its_call_open() {
+    let after = afterwards(&FakeDocker::default(), |first, docker| async move {
+        let (_, workspace) = first.machine().await;
+        docker.hang_helpers().await;
+        docker.keep_helpers().await;
+        let token = "snapshot".parse().unwrap();
+        let (copied, ()) = tokio::join!(first.provider.snapshot(&workspace.id, &token), async {
+            docker.helper_started().await;
+            tokio::time::pause();
+        });
+        assert!(
+            matches!(copied, Err(SandboxError::Timeout(_))),
+            "{copied:?}"
+        );
+        first
+    })
+    .await;
+    assert_eq!(after, None);
+}
+
 #[tokio::test]
 async fn an_unreadable_record_says_nothing() {
     let whole = {

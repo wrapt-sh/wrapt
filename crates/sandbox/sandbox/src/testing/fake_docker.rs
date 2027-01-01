@@ -182,6 +182,7 @@ struct State {
     /// A started helper never exits on its own: `wait_container` returns only once the
     /// helper is removed (a stuck daemon-side copy).
     hang_helper_wait: bool,
+    keep_helpers: bool,
     removed: Arc<Notify>,
     helper_started: Arc<Notify>,
     next_subnet: u16,
@@ -323,6 +324,7 @@ impl Default for FakeDocker {
                 gate: None,
                 helper_create_gate: None,
                 hang_helper_wait: false,
+                keep_helpers: false,
                 removed: Arc::new(Notify::new()),
                 helper_started: Arc::new(Notify::new()),
                 next_subnet: 1,
@@ -405,6 +407,10 @@ impl FakeDocker {
     /// Make the helpers started from now on hang until removed.
     pub async fn hang_helpers(&self) {
         self.state.lock().await.hang_helper_wait = true;
+    }
+    /// Docker refuses to remove a helper from now on.
+    pub async fn keep_helpers(&self) {
+        self.state.lock().await.keep_helpers = true;
     }
     pub async fn fail_next_helper(&self, failure: HelperFailure) {
         self.state.lock().await.helper_failure = Some(failure);
@@ -1029,6 +1035,10 @@ impl DockerOps for FakeDocker {
         let c = s.containers.get(name).ok_or(DockerError::NotFound)?;
         if c.info.running && !force {
             return Err(DockerError::InUse);
+        }
+        if s.keep_helpers && c.info.labels.get("harness.kind").map(String::as_str) == Some("helper")
+        {
+            return Err(fail("injected remove failure"));
         }
         s.containers.remove(name);
         s.removed.notify_waiters();
