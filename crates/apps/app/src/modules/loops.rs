@@ -252,7 +252,7 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
         ),
         // Mail is an optional plugin: its namespace is `outreach` (`module_enabled("mail")` always
         // passes).
-        mail_probe: Arc::new(p.plugin_gate.clone()),
+        modules: Arc::new(p.plugin_gate.clone()),
         plugin_tools: Arc::new(GatePluginTools {
             gate: p.plugin_gate.clone(),
             clock: p.clock.clone(),

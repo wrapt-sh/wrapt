@@ -217,7 +217,8 @@ pub struct Capabilities {
     /// The ids of the templates whose `workflow` body is registered.
     pub workflow_bodies: BTreeSet<String>,
     /// The modules of our plugins that this server does not contain. A shipped template that
-    /// needs one is not listed, and a loop or run that was made from it says what is missing.
+    /// needs one is not listed, and a loop or run that was made from it says what is missing. What
+    /// was built without a plugin gets it from a package: see [`LoopsDeps::capabilities`].
     pub not_installed: BTreeSet<String>,
 }
 
@@ -251,10 +252,10 @@ pub struct LoopsDeps {
     /// Notes: where a run creates a page and reads what changed (the digest). Optional, like
     /// `tasks`.
     pub notes: wrapt_plugins_api::Optional<dyn NotesService>,
-    /// Whether Mail is enabled right now (ADR-0115, PL7 Mail): asked for the namespace
-    /// `outreach` (`wrapt_outreach_api::MODULE`), never for the plugin id `mail`. A run of a
-    /// loop that drafts mail gets no `outreach` scope, toolset or tool while Mail is not enabled.
-    pub mail_probe: Arc<dyn wrapt_plugins_api::ModuleProbe>,
+    /// Which modules are on the server and enabled right now (ADR-0115). Mail is asked for by the
+    /// namespace `outreach` (`wrapt_outreach_api::MODULE`), never by the plugin id `mail`: a run
+    /// of a loop that drafts mail gets no `outreach` scope, toolset or tool while it is off.
+    pub modules: Arc<dyn wrapt_plugins_api::ModuleProbe>,
     /// The tools of enabled service plugins a loop may declare (PL8-4); [`NoPluginTools`] in a
     /// deployment without service plugins.
     pub plugin_tools: Arc<dyn PluginToolCatalog>,
@@ -331,7 +332,13 @@ impl LoopsDeps {
         // unavailable host of a deployment without Threads turns it off whatever was declared.
         caps.sandbox_host = caps.sandbox_host && self.host.available();
         caps.workflow_bodies.extend(self.bodies.ids());
+        caps.not_installed.retain(|m| self.is_absent(m));
         caps
+    }
+
+    /// Whether this server was built without the module and nobody has installed it.
+    fn is_absent(&self, module: &str) -> bool {
+        self.capabilities.not_installed.contains(module) && !self.modules.installed(module)
     }
 
     /// Whether a module a template may require is enabled now. Tasks and Notes are optional
@@ -342,8 +349,8 @@ impl LoopsDeps {
         match module {
             "tasks" => self.tasks.is_available(),
             "notes" => self.notes.is_available(),
-            "outreach" => self.mail_probe.enabled("outreach"),
-            _ => !self.capabilities.not_installed.contains(module),
+            "outreach" => self.modules.enabled("outreach"),
+            _ => !self.capabilities.not_installed.contains(module) || self.modules.enabled(module),
         }
     }
 
@@ -352,7 +359,7 @@ impl LoopsDeps {
         RunError::module_unavailable(
             module,
             name,
-            if self.capabilities.not_installed.contains(module) {
+            if self.is_absent(module) {
                 "not installed on this server"
             } else {
                 "not enabled"
