@@ -22,6 +22,7 @@ wrapt-mcp-api = { path = "../../mcp/api" }
 wrapt-shell-api = { path = "../../../modules/shell/api" }
 wrapt-projects-api = { path = "../../projects/api" }
 wrapt-privacy-api = { path = "../../privacy/api" }
+wrapt-relocation-api = { path = "../../relocation/api" }
 async-trait.workspace = true
 axum.workspace = true
 garde.workspace = true

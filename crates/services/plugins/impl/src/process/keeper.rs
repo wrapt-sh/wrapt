@@ -4,6 +4,11 @@
 //! ends and when somebody needs the program of a plugin that is off. Every step takes the slot's
 //! lock, the same lock an install, an update and a purge hold, so a program never starts while its
 //! schema changes.
+//!
+//! While the instance is copied to another server no plugin works: its program stays, paused, and
+//! works for a moment only when an erasure needs it. On the new server the same holds until the
+//! move is over. Every program that may write is counted ([`Instance`](super::Instance)), and the
+//! copy waits until none is.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -16,6 +21,7 @@ use wrapt_db::lease::{AdvisoryKey, CompatLock};
 use wrapt_plugin_link::wire::{Describe, SettingValue};
 use wrapt_plugin_link::{Mode, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_relocation_api::Mode as InstanceMode;
 
 use super::area::{self, Problem};
 use super::change::NotActive;
@@ -30,6 +36,8 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(300);
 const STEADY: Duration = Duration::from_secs(60);
 /// How long the program of a plugin that is off stays after its last piece of work.
 const LINGER: Duration = Duration::from_secs(20);
+/// How long a program that still writes gets before it is asked to pause again.
+const AGAIN: Duration = Duration::from_secs(1);
 /// How often the keeper checks that this server still holds the plugin's lock.
 const LOCK_CHECK: Duration = Duration::from_secs(10);
 /// How long a call waits for a program that is starting for privacy work.
@@ -213,6 +221,7 @@ impl Programs {
                     for id in &ids {
                         self.slot(id);
                     }
+                    self.follow_the_instance();
                 }
                 Err(problem) => {
                     tracing::error!(problem, "the installed plugins cannot be started yet");
@@ -250,6 +259,32 @@ impl Programs {
         if let Some(slot) = self.known(id) {
             slot.wake.notify_one();
         }
+    }
+
+    /// Lets every keeper look again when the instance begins to move, or stops moving.
+    fn follow_the_instance(&self) {
+        let programs = self.clone();
+        self.0.keepers.spawn(async move {
+            let instance = &programs.0.deps.instance;
+            loop {
+                let seen = instance.mode();
+                let slots: Vec<_> = programs
+                    .0
+                    .slots
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .values()
+                    .cloned()
+                    .collect();
+                for slot in slots {
+                    slot.wake.notify_one();
+                }
+                tokio::select! {
+                    () = programs.0.stop.cancelled() => return,
+                    () = instance.changed(seen) => {}
+                }
+            }
+        });
     }
 
     fn keep(&self, slot: Arc<Slot>) {
@@ -310,6 +345,13 @@ impl Programs {
                 if state.not_before.is_some_and(|t| t > Instant::now()) {
                     return state.pause_left();
                 }
+                let _hold = self.0.deps.instance.hold();
+                if self.0.deps.instance.mode() != InstanceMode::Normal {
+                    // It goes on when the move is over.
+                    state.stop().await;
+                    slot.status.send_replace(Status::Stopped);
+                    return LATER;
+                }
                 let done = match step {
                     Step::Purging => self.finish_purge(slot, state).await,
                     Step::Activating => match self.activate(slot, state).await {
@@ -356,9 +398,20 @@ impl Programs {
                 self.deliver_settings(program).await;
                 return state.look_again();
             }
-            if program.version == version && self.begin_work(state, wanted.mode).await.is_ok() {
-                publish(slot, state);
-                return state.look_again();
+            let still = wanted.mode == Mode::Paused;
+            if program.version == version {
+                match self.begin_work(state, wanted.mode).await {
+                    Ok(()) => {
+                        publish(slot, state);
+                        return state.look_again();
+                    }
+                    // It finishes what it has begun, and the move waits for it.
+                    Err(problem) if still && state.program.as_ref().is_some_and(Program::runs) => {
+                        tracing::info!(plugin = slot.id, problem, "a plugin is not quiet yet");
+                        return AGAIN;
+                    }
+                    Err(_) => {}
+                }
             }
             state.stop().await;
         }
@@ -367,6 +420,8 @@ impl Programs {
             return state.pause_left();
         }
         slot.status.send_replace(Status::Starting);
+        // A start writes down the plugin's rights.
+        let _hold = self.0.deps.instance.hold();
         let started = async {
             let program = self.start(&wanted.manifest, Some(wanted.described)).await?;
             state.program = Some(program);
@@ -474,7 +529,14 @@ impl Programs {
         let Some((plugin_state, manifest, described)) = row else {
             return Ok(None);
         };
+        let instance = self.0.deps.instance.mode();
         let mode = match plugin_state.as_str() {
+            "enabled" | "disabled" | "maintenance" if instance != InstanceMode::Normal => {
+                match self.while_moving(slot, state, instance, plugin_state == "enabled") {
+                    Some(mode) => mode,
+                    None => return Ok(None),
+                }
+            }
             "enabled" => {
                 state.linger = None;
                 Mode::Normal
@@ -504,6 +566,36 @@ impl Programs {
             described,
             mode,
         }))
+    }
+
+    /// What the program does while the instance moves.
+    fn while_moving(
+        &self,
+        slot: &Slot,
+        state: &mut State,
+        instance: InstanceMode,
+        enabled: bool,
+    ) -> Option<Mode> {
+        let needed = slot.care.load(Ordering::SeqCst) > 0;
+        if needed {
+            state.linger = Some(Instant::now() + LINGER);
+        }
+        let stays = match instance {
+            // People still read here.
+            InstanceMode::Normal | InstanceMode::Moving => enabled,
+            // The new server shows that each of them runs.
+            InstanceMode::Receiving => true,
+            InstanceMode::Moved => false,
+        };
+        let lingers = state.linger.is_some_and(|t| t > Instant::now());
+        if !lingers {
+            state.linger = None;
+        }
+        (stays || lingers).then_some(if needed {
+            Mode::Maintenance
+        } else {
+            Mode::Paused
+        })
     }
 
     /// Whether a privacy request is under way. It asks a plugin more than once, with other parts
@@ -595,14 +687,23 @@ impl Programs {
         }
     }
 
-    /// Lets a program that was started work.
+    /// Lets a program that was started work in `mode`, or pauses it. An instance that has begun to
+    /// move in between lets it stay paused.
     pub(super) async fn begin_work(&self, state: &mut State, mode: Mode) -> Result<(), Problem> {
         self.load_offers().await?;
         let Some(program) = state.program.as_mut() else {
             return Err("the program is not running".to_owned());
         };
+        let hold = self.0.deps.instance.hold();
+        let moves = self.0.deps.instance.mode() != InstanceMode::Normal;
+        if mode == Mode::Paused || (mode == Mode::Normal && moves) {
+            return match program.mode {
+                Mode::Paused => Ok(()),
+                Mode::Normal | Mode::Maintenance => program.pause().await,
+            };
+        }
         let settings = self.settings_of(&program.describe, true).await?;
-        program.resume(mode, settings).await
+        program.resume(mode, settings, hold).await
     }
 
     /// Every setting the program may read. `fresh`: as the database has them now.
@@ -700,11 +801,13 @@ impl Programs {
         }
     }
 
-    /// The program of an enabled plugin. A start that is under way gets a moment.
+    /// The program of an enabled plugin. A start that is under way gets a moment. A program that is
+    /// paused because the instance moves still answers who reads.
     pub(crate) async fn live(&self, id: &str, patience: Duration) -> Option<Arc<Live>> {
         let slot = self.known(id)?;
         let mut status = slot.status.subscribe();
-        let running = |s: &Status| matches!(s, Status::Running(live) if live.mode == Mode::Normal);
+        let running =
+            |s: &Status| matches!(s, Status::Running(live) if live.mode != Mode::Maintenance);
         if matches!(&*status.borrow(), Status::Stopped) {
             return None;
         }

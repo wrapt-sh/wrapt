@@ -119,6 +119,23 @@ pub trait SharedData: Send + Sync {
     -> Result<(), String>;
 }
 
+/// Counts as work under way until it is dropped.
+pub type Hold = Box<dyn std::any::Any + Send + Sync>;
+
+/// Whether this instance works, or moves to another server.
+#[async_trait]
+pub trait Instance: Send + Sync {
+    /// The mode as this server knows it now.
+    fn mode(&self) -> wrapt_relocation_api::Mode;
+
+    /// Counts a piece of work that writes. A move waits until nothing is counted, so count first
+    /// and read the mode afterwards: then the work is counted, or it sees the move.
+    fn hold(&self) -> Hold;
+
+    /// Ends when the mode is another than `seen`.
+    async fn changed(&self, seen: wrapt_relocation_api::Mode);
+}
+
 /// What a plugin may ask of the server.
 pub trait CoreSide: Send + Sync {
     /// The routes below `/_core/v0` for this plugin. `sealer` makes the callers it gets back.
@@ -175,6 +192,8 @@ pub struct ProgramsDeps {
     pub shared: Arc<dyn SharedData>,
     /// What a plugin may ask of the server.
     pub core: Arc<dyn CoreSide>,
+    /// Whether the instance works or moves: no plugin works while it is copied.
+    pub instance: Arc<dyn Instance>,
     /// The address people use for this instance.
     pub origin: String,
     /// The release of the server.

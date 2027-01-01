@@ -31,10 +31,13 @@ use wrapt_plugin_link::wire::{CORE, Describe, ResolveActor, ResolvedActor, Setti
 use wrapt_plugin_link::{Caller, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{
-    CoreSide, Offer, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData,
+    CoreSide, Hold, Instance, Offer, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps,
+    SharedData,
 };
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
+use wrapt_relocation::mode::ModeWatcher;
 use wrapt_relocation::pgtools::{PgConn, PgTools};
+use wrapt_relocation_api::Mode;
 use wrapt_search_api::SearchService;
 use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
 
@@ -50,6 +53,27 @@ const RESOLVED_FOR: Duration = Duration::from_secs(30);
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// Whether the instance works, or moves to another server.
+struct Moves(ModeWatcher);
+
+#[async_trait]
+impl Instance for Moves {
+    fn mode(&self) -> Mode {
+        self.0.mode()
+    }
+
+    fn hold(&self) -> Hold {
+        Box::new(self.0.inflight().enter())
+    }
+
+    async fn changed(&self, seen: Mode) {
+        let mut changes = self.0.subscribe();
+        if changes.wait_for(|now| now.mode != seen).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// Dumps of one schema with the Postgres tools of the server.
@@ -528,6 +552,7 @@ pub(crate) fn build(
                 guard: IdentityActorGuard::new(platform.identity.clone()),
                 clock: platform.clock.clone(),
             }),
+            instance: Arc::new(Moves(platform.mode.clone())),
             origin: platform.http.app_origin.clone(),
             wrapt: platform.release.version.clone(),
             first_pause: FIRST_PAUSE,

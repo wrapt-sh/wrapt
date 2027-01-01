@@ -19,6 +19,7 @@ use wrapt_plugin_link::{
     Call, Guard, Link, LinkError, Mode, Sealer, Side, SocketDir, Start, StartKey, socket,
 };
 
+use super::Hold;
 use super::area::Problem;
 use super::store::Folder;
 
@@ -67,6 +68,8 @@ pub(super) struct Program {
     /// The settings it was told last.
     settings: Vec<SettingValue>,
     pub since: Instant,
+    /// It may write: a move of the instance waits for it.
+    hold: Option<Hold>,
     /// Closing it tells the program to stop.
     input: Option<ChildStdin>,
     ended: watch::Receiver<Option<Ended>>,
@@ -162,6 +165,7 @@ impl Program {
             mode: Mode::Paused,
             settings: Vec::new(),
             since: Instant::now(),
+            hold: None,
             input,
             ended,
             kill,
@@ -250,6 +254,10 @@ impl Program {
         self.ended.borrow().clone()
     }
 
+    pub(super) fn runs(&self) -> bool {
+        self.ended.borrow().is_none()
+    }
+
     pub(super) async fn health(&self) -> Result<Health, Problem> {
         self.link
             .json(Call::new(Method::GET, &format!("{PLUGIN}/health")))
@@ -268,15 +276,19 @@ impl Program {
             return Err("the program is still writing".to_owned());
         }
         self.mode = Mode::Paused;
+        self.hold = None;
         Ok(())
     }
 
-    /// Lets it work in `mode`, with these settings.
+    /// Lets it work in `mode`, with these settings. `hold` counts that work.
     pub(super) async fn resume(
         &mut self,
         mode: Mode,
         settings: Vec<SettingValue>,
+        hold: Hold,
     ) -> Result<(), Problem> {
+        // Before the question: when the answer gets lost it works all the same.
+        self.hold = Some(hold);
         let input = Resume {
             mode,
             settings: settings.clone(),

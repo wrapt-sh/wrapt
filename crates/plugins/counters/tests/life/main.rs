@@ -20,6 +20,7 @@ mod answers;
 mod contacts;
 mod crash;
 mod install;
+mod moves;
 mod own;
 mod purge;
 mod refused;
