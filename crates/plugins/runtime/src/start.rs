@@ -14,7 +14,7 @@ use wrapt_core::wire;
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
 use wrapt_events::{BatchHold, EventFilter, Events, history_consumer};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
-use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
+use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers, openapi};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
 use wrapt_plugin_link::wire::{LinkKind, Live, Part, Period, Queue, Record, Retention, Route};
@@ -195,7 +195,9 @@ async fn serve_until_stopped(
         api = api.merge(routes(&host));
     }
     let api = api.split()?;
-    let paths = serde_json::to_value(&api.openapi.paths)?;
+    // As the server describes its own routes: each of them can also answer with a problem.
+    let described_api = openapi::finish(api.openapi);
+    let paths = serde_json::to_value(&described_api.paths)?;
     let http = HttpContext::new(
         HttpConfig {
             body_limit_bytes: wrapt_plugin_link::MAX_BODY,
@@ -324,7 +326,7 @@ async fn serve_until_stopped(
         search: data.searched(),
         openapi: serde_json::json!({
             "paths": paths,
-            "components": serde_json::to_value(&api.openapi.components)?,
+            "components": serde_json::to_value(&described_api.components)?,
         }),
     };
 
