@@ -193,9 +193,10 @@ pub(crate) async fn ensure_not_held_by_other(
 /// through [`renew`], which bumps the epoch. Nothing else changes: owner, epoch, `fenced` and
 /// `renewed_at` (the last seen of health) stay, which is what the passage of the grace would have
 /// done to the row. The caller must have proved that no call of `owner` is in flight (ADR-0117
-/// §5, amendment 2026-12-10: only the managed runner's supervisor does, through
-/// [`super::local::release_lease`]). Whether the lease was shortened: false when another owner,
-/// or nobody, holds it, or when it has already lapsed for the whole grace (a repeated release).
+/// §5: the managed runner's supervisor does, through [`super::local::release_lease`], and the
+/// machine of a paired runner, through [`super::ended`]). Whether the lease was shortened: false
+/// when another owner, or nobody, holds it, or when it has already lapsed for the whole grace (a
+/// repeated release).
 ///
 /// # Errors
 /// `Unavailable` when the row cannot be written.
@@ -218,6 +219,39 @@ pub(crate) async fn release(
     .await?
     .rows_affected();
     Ok(changed > 0)
+}
+
+/// Notes that `owner` waits for the leases of `profiles` that others still hold, so the screens say
+/// "starting" and not "online" ([`super::health`]). A poll that was refused wrote nothing, so this
+/// is a transaction of its own. Only for an owner whose account is bound to the profile.
+///
+/// # Errors
+/// `Unavailable` when the rows cannot be written.
+pub(crate) async fn note_waiting(
+    tx: &mut Tx,
+    profiles: &[String],
+    owner: &Owner,
+    account: &str,
+    now: Timestamp,
+) -> Result<(), Failure> {
+    let grace = jiff::SignedDuration::try_from(MAX_OPERATION).map_err(unavailable)?;
+    sqlx::query(
+        "UPDATE threads.runner_lease l
+         SET waiting_since = CASE WHEN waiting_owner = $2 THEN waiting_since ELSE $4 END,
+             waiting_ended = waiting_owner = $2 AND waiting_ended IS TRUE,
+             waiting_owner = $2, waiting_seen = $4
+         WHERE profile = ANY($1) AND owner_id <> $2 AND expires_at > $5
+           AND EXISTS (SELECT 1 FROM threads.runner_binding b
+                       WHERE b.profile = l.profile AND b.account = $3)",
+    )
+    .bind(profiles)
+    .bind(&owner.id)
+    .bind(account)
+    .bind(now)
+    .bind(Timestamp::from_jiff(now.as_jiff() - grace))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// The owner that holds the lease of `profile`, live or lapsed, when a lease exists.

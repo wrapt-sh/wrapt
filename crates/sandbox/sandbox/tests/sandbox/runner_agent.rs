@@ -35,6 +35,7 @@ use wrapt_sandbox::{
     cli::{CliError, Command, Scope},
     control::core_client::CoreClient,
     local::{LocalConfig, environment},
+    runner::calls::Computer,
     runner_agent::{
         self, AgentEnd, AgentEvent, AgentSettings, AgentTuning, StateWrite, TlsTrust, forward,
         status_report,
@@ -101,6 +102,7 @@ struct Machine {
     runtime: PathBuf,
     _dirs: Vec<tempfile::TempDir>,
     clock: TestClock,
+    docker_host: String,
 }
 struct Running {
     events: mpsc::UnboundedReceiver<AgentEvent>,
@@ -120,6 +122,7 @@ impl Machine {
             runtime: runtime.path().join("run"),
             _dirs: vec![state, runtime],
             clock: TestClock::new(),
+            docker_host: "unix:///fake-docker.sock".to_owned(),
         }
     }
     fn file(&self, name: &str) -> PathBuf {
@@ -129,7 +132,7 @@ impl Machine {
         let mut argv: Vec<String> = [
             "wrapt-sandbox",
             "--docker-host",
-            "unix:///fake-docker.sock",
+            &self.docker_host,
             "runner",
             "run",
             "--state-dir",
@@ -141,7 +144,7 @@ impl Machine {
             "--forward-ip",
             "127.0.0.1",
         ]
-        .map(String::from)
+        .map(str::to_owned)
         .to_vec();
         argv.extend(extra.iter().map(|s| (*s).to_owned()));
         Command::try_parse_from(argv).unwrap()
@@ -3477,4 +3480,196 @@ async fn a_new_pairing_after_a_cancelled_one_polls_as_a_new_owner() {
     let next = owner_after(&core, seen).await;
     assert_ne!(next, owner, "a new pairing is a new control plane");
     running.finish().await.unwrap();
+}
+
+// ---- After a restart: what the machine can say about the process before it ----
+
+const OWN_DOCKER: &str = "unix:///var/run/docker.sock";
+
+/// The computer of the runner in its boot `boot`; no time passes on it.
+fn computer(boot: &str) -> Computer {
+    Computer::new(
+        boot,
+        "machine-1",
+        Arc::new(|| Some(Duration::from_secs(60))),
+    )
+}
+
+/// A machine that serves the profile with the Docker daemon at `host`.
+fn machine_on(core: &fake_core::FakeCore, host: &str) -> Machine {
+    let mut d = core.data.lock().unwrap();
+    d.profiles.get_mut("pair-1").unwrap().config = serde_json::json!({"host": host});
+    Machine {
+        docker_host: host.to_owned(),
+        ..Machine::new()
+    }
+}
+
+/// A confirmed machine in the boot `boot-1` that serves, and its lease owner.
+async fn serving(
+    machine: &Machine,
+    core: &fake_core::FakeCore,
+    docker: &FakeDocker,
+) -> (Running, String) {
+    let mut running = machine.start_with(&[], docker.clone(), |t| {
+        t.computer = Some(computer("boot-1"));
+    });
+    let addr = running.listening().await;
+    join(addr, machine, &core.url, core).await;
+    core.data.lock().unwrap().pairing.status =
+        fake_core::StatusAnswer::Confirmed(confirmed(&core.url, "fictional-core-token"));
+    running
+        .event("serving", |e| *e == AgentEvent::Serving)
+        .await;
+    let owner = until("a poll", || poll_owners(core).last().cloned()).await;
+    (running, owner)
+}
+
+/// The next process of `machine`, in the boot `boot`, while the core still protects `owner`.
+async fn again(
+    machine: &Machine,
+    core: &fake_core::FakeCore,
+    docker: &FakeDocker,
+    owner: &str,
+    boot: &'static str,
+) -> Running {
+    core.data
+        .lock()
+        .unwrap()
+        .held
+        .insert("pair-1".into(), owner.to_owned());
+    let running = machine.start_with(&[], docker.clone(), |t| {
+        t.computer = Some(computer(boot));
+    });
+    // The second poll of the new process: it has done everything that follows the first.
+    let polled = || {
+        let owners = poll_owners(core);
+        owners.iter().filter(|polled| *polled != owner).count()
+    };
+    let before = polled();
+    until("two polls of the new process", || {
+        (polled() >= before + 2).then_some(())
+    })
+    .await;
+    running
+}
+
+fn releases(core: &fake_core::FakeCore) -> Vec<wrapt_threads_api::internal::RunnerRelease> {
+    let d = core.data.lock().unwrap();
+    d.releases.iter().map(|(_, body)| body.clone()).collect()
+}
+
+#[tokio::test]
+async fn a_runner_that_starts_again_speaks_for_its_former_process_and_serves() {
+    let core = core().await;
+    let machine = machine_on(&core, OWN_DOCKER);
+    let docker = FakeDocker::default();
+    let (running, owner) = serving(&machine, &core, &docker).await;
+    running.finish().await.unwrap();
+    core.data.lock().unwrap().release_answers = [
+        // The lease itself has to run out first.
+        wrapt_threads_api::internal::RunnerReleased {
+            released: false,
+            wait_ms: Some(1),
+        },
+        wrapt_threads_api::internal::RunnerReleased {
+            released: true,
+            wait_ms: None,
+        },
+    ]
+    .into();
+    let next = again(&machine, &core, &docker, &owner, "boot-1").await;
+    until("the lease", || {
+        let d = core.data.lock().unwrap();
+        (d.leases["pair-1"].0 != owner).then_some(())
+    })
+    .await;
+    let said = releases(&core);
+    assert_eq!(said.len(), 2);
+    for release in &said {
+        assert_eq!(release.ended, [owner.as_str()]);
+        assert_eq!(
+            release.incarnation,
+            core.data.lock().unwrap().leases["pair-1"].0
+        );
+        assert_eq!(release.locked_for_ms, 0);
+    }
+    next.finish().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_runner_whose_former_process_left_a_call_open_says_nothing_before_the_computer_restarts()
+{
+    let core = core().await;
+    let machine = machine_on(&core, OWN_DOCKER);
+    let docker = FakeDocker::default();
+    let held = hold_a_provider_call(&core, &docker).await;
+    let (running, owner) = serving(&machine, &core, &docker).await;
+    held.wait_created().await;
+    // The process is killed while Docker creates the container.
+    running.task.abort();
+    let _ = running.task.await;
+
+    let next = again(&machine, &core, &docker, &owner, "boot-1").await;
+    next.finish().await.unwrap();
+    assert_eq!(releases(&core), []);
+
+    let after = again(&machine, &core, &docker, &owner, "boot-2").await;
+    let said = until("the release", || releases(&core).first().cloned()).await;
+    assert!(said.ended.contains(&owner), "{said:?}");
+    after.finish().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_runner_with_another_docker_than_its_computers_says_nothing() {
+    let core = core().await;
+    let docker = FakeDocker::default();
+    let machine = machine_on(&core, "tcp://203.0.113.9:2375");
+    let (running, owner) = serving(&machine, &core, &docker).await;
+    running.finish().await.unwrap();
+    let next = again(&machine, &core, &docker, &owner, "boot-2").await;
+    next.finish().await.unwrap();
+    assert_eq!(releases(&core), []);
+}
+
+#[tokio::test]
+async fn a_runner_whose_profile_names_another_docker_says_nothing() {
+    let core = core().await;
+    let docker = FakeDocker::default();
+    let machine = machine_on(&core, OWN_DOCKER);
+    // An administrator changed the profile after the pairing.
+    machine_on(&core, "tcp://203.0.113.9:2375");
+    let (running, owner) = serving(&machine, &core, &docker).await;
+    running.finish().await.unwrap();
+    // And changes it back while the runner is down.
+    machine_on(&core, OWN_DOCKER);
+    let next = again(&machine, &core, &docker, &owner, "boot-2").await;
+    next.finish().await.unwrap();
+    assert_eq!(releases(&core), []);
+}
+
+#[tokio::test]
+async fn a_core_that_does_not_know_the_release_is_asked_like_before() {
+    let core = core().await;
+    let machine = machine_on(&core, OWN_DOCKER);
+    let docker = FakeDocker::default();
+    let (running, owner) = serving(&machine, &core, &docker).await;
+    running.finish().await.unwrap();
+    core.fail(
+        ":release",
+        wrapt_threads_api::internal::InternalErrorCode::NotFound,
+    );
+    let next = again(&machine, &core, &docker, &owner, "boot-1").await;
+    until("the release", || {
+        core.data.lock().unwrap().failures.is_empty().then_some(())
+    })
+    .await;
+    // It waits for the lease, and takes it when the core gives it.
+    core.data.lock().unwrap().held.clear();
+    until("the lease", || {
+        let d = core.data.lock().unwrap();
+        (d.leases["pair-1"].0 != owner).then_some(())
+    })
+    .await;
+    next.finish().await.unwrap();
 }

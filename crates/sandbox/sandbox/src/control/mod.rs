@@ -15,7 +15,7 @@ use self::{
 use crate::{
     GuestLink,
     provider::{MachineEntry, SandboxProvider},
-    runner::{DEFAULT_PROFILE, GuardedProvider, Profile, Registry},
+    runner::{DEFAULT_PROFILE, GuardedProvider, Profile, Registry, calls::CallRecord},
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -23,13 +23,17 @@ use std::{
         Arc,
         atomic::{AtomicI64, Ordering},
     },
+    time::Duration,
 };
 use tokio::{
     sync::{Semaphore, mpsc, watch},
     task::JoinSet,
     time::{Instant, interval, sleep_until},
 };
-use wrapt_threads_api::internal::{RunnerAnnounce, SandboxCommand};
+use wrapt_threads_api::internal::{RunnerAnnounce, RunnerRelease, SandboxCommand};
+
+/// The least wait before the core is asked again for a lease it is about to release.
+const RELEASE_PAUSE: Duration = Duration::from_secs(1);
 
 /// Wall time seeded from the provider daemon, advanced by Tokio's monotonic
 /// clock. Outside the core there is no Ctx; injecting this clock preserves the
@@ -130,6 +134,8 @@ pub struct Controller {
     /// one rebind of the managed local runner starts from it (OV3, plan D6). Only a profile whose
     /// identity is a `host-key:` one uses it.
     rebind_from: Option<String>,
+    /// A paired runner's record of its provider calls: what it knows about the processes before it.
+    record: Option<Arc<CallRecord>>,
     /// Profiles whose rebind the core refused: announced under the old identity from now on.
     announced_as: std::sync::Mutex<BTreeMap<String, String>>,
 }
@@ -211,6 +217,7 @@ impl Controller {
             owner: new_owner_id(),
             dial_out: None,
             rebind_from: None,
+            record: None,
             announced_as: std::sync::Mutex::default(),
         })
     }
@@ -239,6 +246,17 @@ impl Controller {
     #[must_use]
     pub fn with_rebind_from(mut self, from: impl Into<String>) -> Self {
         self.rebind_from = Some(from.into());
+        self
+    }
+
+    /// Writes the provider calls in flight into `record`, and asks the core for the lease of an
+    /// earlier owner that the record shows to have ended. Set the owner before.
+    #[must_use]
+    pub fn with_record(mut self, record: Option<Arc<CallRecord>>) -> Self {
+        if let Some(record) = &record {
+            record.serve_as(&self.owner);
+        }
+        self.record = record;
         self
     }
 
@@ -418,15 +436,51 @@ impl Controller {
             Err(CoreError::RunnerNotBound) => Self::drop_profile(profile),
             Err(CoreError::RunnerRetired) => Phase::Retired,
             Err(CoreError::RunnerOwned) => {
+                let left = self.release_ended(name).await;
+                if left == Some(Duration::ZERO) && self.acquire(profile).await.is_ok() {
+                    return Phase::Serving;
+                }
                 tracing::warn!(
                     profile = name,
                     "another control plane owns this runner profile; serving nothing for it"
                 );
-                retry(failures)
+                match (left, retry(failures)) {
+                    (Some(left), Phase::Pending { at, failures }) => Phase::Pending {
+                        at: at.min(Instant::now() + left.max(RELEASE_PAUSE)),
+                        failures,
+                    },
+                    (_, phase) => phase,
+                }
             }
             Err(error) => {
                 tracing::warn!(profile = name, %error, "acquiring a runner profile failed");
                 retry(failures)
+            }
+        }
+    }
+
+    /// Asks the core for the lease of `name` when an earlier owner holds it that the record shows
+    /// to have ended. How long the lease still has to run before the core releases it: zero when
+    /// it is released, `None` when it is not.
+    async fn release_ended(&self, name: &str) -> Option<Duration> {
+        let claim = self.record.as_ref()?.claim()?;
+        let body = RunnerRelease {
+            incarnation: self.owner.clone(),
+            ended: claim.owners,
+            locked_for_ms: u64::try_from(claim.locked_for.as_millis()).ok()?,
+        };
+        match self.core.release(name, &body).await {
+            Ok(answer) if answer.released => {
+                tracing::info!(
+                    profile = name,
+                    "the previous process of this runner has ended; taking its lease over"
+                );
+                Some(Duration::ZERO)
+            }
+            Ok(answer) => answer.wait_ms.map(Duration::from_millis),
+            Err(error) => {
+                tracing::debug!(profile = name, %error, "the core did not release the lease of the previous process");
+                None
             }
         }
     }
@@ -521,11 +575,14 @@ impl Controller {
                 .map(|p| {
                     (
                         p.name.clone(),
-                        Arc::new(GuardedProvider::new(
-                            p.provider.clone(),
-                            p.lease.clone(),
-                            self.clock.clone(),
-                        )),
+                        Arc::new(
+                            GuardedProvider::new(
+                                p.provider.clone(),
+                                p.lease.clone(),
+                                self.clock.clone(),
+                            )
+                            .with_record(self.record.clone()),
+                        ),
                     )
                 })
                 .collect(),

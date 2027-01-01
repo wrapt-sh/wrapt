@@ -36,6 +36,43 @@ pub struct RunnerRebind {
     pub incarnation: String,
 }
 
+/// `POST /sandbox/runners/{name}:release` (ADR-0117 section 5, a paired runner after a restart):
+/// the machine of a paired runner says that the earlier owners of its state folder have ended and
+/// that no provider call of theirs is in flight. Internal, not in OpenAPI.
+///
+/// The core releases the lease only when one of `ended` holds it, and only when that owner has not
+/// renewed it since the calling process took the lock of the state folder, `locked_for_ms` ago.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunnerRelease {
+    /// The calling controller's process incarnation id: the owner that waits for the lease.
+    pub incarnation: String,
+    /// The incarnation ids of the controllers that have ended.
+    pub ended: Vec<String>,
+    /// How long ago the calling process took the lock, in milliseconds.
+    pub locked_for_ms: u64,
+}
+
+/// Whether `host` is the Docker daemon of the runner's own computer: the socket the installer sets
+/// up. Any other address (TCP, a virtual machine's socket, a forwarded one) can lead to a daemon
+/// that goes on when the computer restarts, so a [`RunnerRelease`] proves nothing for it.
+#[must_use]
+pub fn is_own_docker(host: &str) -> bool {
+    matches!(
+        host.strip_prefix("unix://").unwrap_or(host),
+        "/var/run/docker.sock" | "/run/docker.sock"
+    )
+}
+
+/// The answer to a [`RunnerRelease`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct RunnerReleased {
+    /// The lease is free: the next poll of any bound owner takes it over.
+    pub released: bool,
+    /// The lease can be released this much later, when it has run out by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_ms: Option<u64>,
+}
+
 /// A profile as the control plane sees it: no secret value, only reference names.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunnerProfileView {

@@ -79,6 +79,11 @@ pub struct Data {
     /// carries hyper's `Date`, which is the real clock too.
     pub check_proof_time: bool,
     pub announces: Vec<(String, RunnerAnnounce)>,
+    /// `:release` calls: (profile, body).
+    pub releases: Vec<(String, RunnerRelease)>,
+    /// What the next `:release` calls are answered; without one the core releases nothing. A
+    /// released profile has no other live owner any more.
+    pub release_answers: VecDeque<RunnerReleased>,
     /// profile -> the backend identity the core recorded: an announce that carries another is
     /// answered `409 runner_identity_changed`. A profile without an entry accepts any.
     pub recorded_identity: BTreeMap<String, String>,
@@ -493,6 +498,15 @@ async fn handler(State(shared): State<Arc<Mutex<Data>>>, request: Request<Body>)
                 }
                 _ => problem(InternalErrorCode::NotFound),
             };
+        }
+        if let Some(name) = name.strip_suffix(":release") {
+            let release: RunnerRelease = serde_json::from_value(body.clone()).unwrap();
+            d.releases.push((name.into(), release));
+            let answer = d.release_answers.pop_front().unwrap_or_default();
+            if answer.released {
+                d.held.remove(name);
+            }
+            return Json(answer).into_response();
         }
         if let Some(name) = name.strip_suffix(":rebind") {
             let holder = d.leases.get(name).map(|(owner, _)| owner.clone());

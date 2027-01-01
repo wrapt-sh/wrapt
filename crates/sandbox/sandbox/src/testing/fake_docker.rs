@@ -176,13 +176,14 @@ struct State {
     helper_failure: Option<HelperFailure>,
     exec_failure: Option<(GuestOp, Vec<u8>)>,
     exec_peers: BTreeMap<String, VecDeque<ExecStream>>,
-    stop_failure: bool,
+    stop: Option<NextStop>,
     gate: Option<CreateGate>,
     helper_create_gate: Option<(String, HelperCreatePause)>,
     /// A started helper never exits on its own: `wait_container` returns only once the
     /// helper is removed (a stuck daemon-side copy).
     hang_helper_wait: bool,
     removed: Arc<Notify>,
+    helper_started: Arc<Notify>,
     next_subnet: u16,
     max_mounts: BTreeMap<String, usize>,
 }
@@ -205,6 +206,31 @@ enum WaitGate {
         release: Arc<Notify>,
     },
     Barrier(Arc<Barrier>),
+}
+
+/// What the next `stop_container` does instead of stopping.
+enum NextStop {
+    /// Docker answers with a refusal.
+    Refused,
+    /// The connection is gone before the answer.
+    Lost,
+    /// Docker has the request and does not answer before the release.
+    Held(HeldStop),
+}
+
+/// A stop that Docker has taken and not answered yet.
+#[derive(Clone)]
+pub struct HeldStop {
+    reached: Arc<Notify>,
+    release: Arc<Notify>,
+}
+impl HeldStop {
+    pub async fn wait_reached(&self) {
+        self.reached.notified().await;
+    }
+    pub fn release(&self) {
+        self.release.notify_one();
+    }
 }
 
 pub struct CreatePause {
@@ -293,11 +319,12 @@ impl Default for FakeDocker {
                 helper_failure: None,
                 exec_failure: None,
                 exec_peers: BTreeMap::new(),
-                stop_failure: false,
+                stop: None,
                 gate: None,
                 helper_create_gate: None,
                 hang_helper_wait: false,
                 removed: Arc::new(Notify::new()),
+                helper_started: Arc::new(Notify::new()),
                 next_subnet: 1,
                 max_mounts: BTreeMap::new(),
             })),
@@ -386,7 +413,25 @@ impl FakeDocker {
         self.state.lock().await.exec_failure = Some((op, stderr));
     }
     pub async fn fail_next_stop(&self) {
-        self.state.lock().await.stop_failure = true;
+        self.state.lock().await.stop = Some(NextStop::Refused);
+    }
+    /// The next stop reaches Docker, and the connection is gone before the answer.
+    pub async fn lose_next_stop(&self) {
+        self.state.lock().await.stop = Some(NextStop::Lost);
+    }
+    /// The next stop reaches Docker and is not answered before the release.
+    pub async fn hold_next_stop(&self) -> HeldStop {
+        let held = HeldStop {
+            reached: Arc::new(Notify::new()),
+            release: Arc::new(Notify::new()),
+        };
+        self.state.lock().await.stop = Some(NextStop::Held(held.clone()));
+        held
+    }
+    /// Returns once a helper was started (see [`FakeDocker::hang_helpers`]).
+    pub async fn helper_started(&self) {
+        let started = self.state.lock().await.helper_started.clone();
+        started.notified().await;
     }
     pub async fn container_spec(&self, name: &str) -> Option<ContainerSpec> {
         self.state
@@ -943,19 +988,31 @@ impl DockerOps for FakeDocker {
             c.info.running = false;
             c.info.exit_code = Some(result.exit_code);
             c.output = result;
+            s.helper_started.notify_one();
         }
         Ok(())
     }
     async fn stop_container(&self, name: &str, timeout_secs: u32) -> Result<(), DockerError> {
-        let mut s = self.state.lock().await;
-        s.calls.push(DockerCall::StopContainer {
-            name: name.into(),
-            timeout_secs,
-        });
-        if s.stop_failure {
-            s.stop_failure = false;
-            return Err(fail("injected stop failure"));
+        let next = {
+            let mut s = self.state.lock().await;
+            s.calls.push(DockerCall::StopContainer {
+                name: name.into(),
+                timeout_secs,
+            });
+            s.stop.take()
+        };
+        match next {
+            Some(NextStop::Refused) => return Err(fail("injected stop failure")),
+            Some(NextStop::Lost) => {
+                return Err(DockerError::Unanswered("injected lost connection".into()));
+            }
+            Some(NextStop::Held(held)) => {
+                held.reached.notify_one();
+                held.release.notified().await;
+            }
+            None => {}
         }
+        let mut s = self.state.lock().await;
         let c = s.containers.get_mut(name).ok_or(DockerError::NotFound)?;
         c.info.running = false;
         c.info.exit_code = Some(0);

@@ -50,6 +50,7 @@
 //! |---|---|
 //! | `GET /sandbox/commands?wait=20s&after=<cursor>` | [`CommandsResponse`], or `204` after the wait |
 //! | `POST /sandbox/runners/{name}:announce`, `GET /sandbox/runners/{name}` | [`RunnerAnnounce`] -> [`RunnerProfileView`]; the profile and its lease epoch |
+//! | `POST /sandbox/runners/{name}:release` | [`RunnerRelease`] -> [`RunnerReleased`]; a paired runner's machine says that the former controller has ended, so its lease need not be waited out |
 //! | `POST /sandbox/runners/{name}:rebind` | [`RunnerRebind`] -> [`RunnerProfileView`]; the managed local runner's one identity move (OV3); `409 runner_identity_changed` in every other case |
 //! | `GET /sandbox/runners/{name}/secrets/{secret}?owner=` | [`RunnerSecretDelivery`] (`Cache-Control: no-store`); `404` unless the profile references `store:{secret}`; `409 runner_owned` while another owner holds the lease; acquires no lease |
 //! | `POST /sandbox/{id}/state` | [`StateReport`] -> [`StateAck`] |
@@ -108,7 +109,8 @@ pub use pairing::{
     PairingProblem, RUNNER_LINK_PATH, STATUS_PATH as PAIRING_STATUS_PATH, runner_proxy_paths,
 };
 pub use runner::{
-    RunnerAnnounce, RunnerProfileView, RunnerRebind, RunnerSecretDelivery, RunnerSecretQuery,
+    RunnerAnnounce, RunnerProfileView, RunnerRebind, RunnerRelease, RunnerReleased,
+    RunnerSecretDelivery, RunnerSecretQuery, is_own_docker,
 };
 pub use seat::{
     LimitAck, LimitReport, LimitSignal, SeatDelivery, SeatQuery, SeatSecret, WriteBack,

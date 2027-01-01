@@ -44,7 +44,7 @@ fn engine_error(operation: &str, error: &Error) -> DockerError {
         Error::DockerResponseServerError { status_code, .. } => {
             DockerError::Other(format!("{operation} failed (HTTP {status_code})"))
         }
-        _ => DockerError::Other(format!(
+        _ => DockerError::Unanswered(format!(
             "{operation} failed (Docker transport or response error)"
         )),
     }
@@ -191,6 +191,8 @@ fn container_request(
             cap_add: Some(spec.cap_add.clone()),
             publish_all_ports: Some(false),
             auto_remove: Some(false),
+            // Nothing of ours starts by itself when the computer does: a runner that starts again
+            // after that relies on it (`runner::calls`).
             restart_policy: Some(RestartPolicy {
                 name: Some(RestartPolicyNameEnum::NO),
                 maximum_retry_count: None,
@@ -579,17 +581,17 @@ impl DockerOps for BollardDocker {
             .await
             .map_err(|error| engine_error("start exec", &error))?
         else {
-            return Err(DockerError::Other("exec unexpectedly detached".into()));
+            return Err(DockerError::Unanswered("exec unexpectedly detached".into()));
         };
         let send = async {
             input
                 .write_all(stdin.unwrap_or_default())
                 .await
-                .map_err(|_| DockerError::Other("exec stdin write failed".into()))?;
+                .map_err(|_| DockerError::Unanswered("exec stdin write failed".into()))?;
             input
                 .shutdown()
                 .await
-                .map_err(|_| DockerError::Other("exec stdin shutdown failed".into()))
+                .map_err(|_| DockerError::Unanswered("exec stdin shutdown failed".into()))
         };
         // Drain output while writing: large streams cannot deadlock the socket.
         let ((), (stdout, stderr)) = tokio::try_join!(send, collect_output(output))?;
@@ -600,7 +602,7 @@ impl DockerOps for BollardDocker {
             .map_err(|error| engine_error("inspect exec", &error))?;
         let exit_code = inspected
             .exit_code
-            .ok_or_else(|| DockerError::Other("exec ended without an exit status".into()))?;
+            .ok_or_else(|| DockerError::Unanswered("exec ended without an exit status".into()))?;
         Ok(ExecOutput {
             exit_code,
             stdout,
@@ -693,6 +695,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
     use super::*;
     use crate::local::docker::{ContainerSpec, NetworkAttachment, VolumeMount};
+    use crate::local::{guest::HelperOp, spec};
     use bollard::models::{HostConfigCgroupnsModeEnum, MountType, RestartPolicyNameEnum};
 
     #[test]
@@ -821,6 +824,33 @@ mod tests {
         );
         assert_eq!(body.exposed_ports, None);
         assert_eq!(body.networking_config, None);
+    }
+
+    /// What a runner says about its former process after a restart of the computer rests on this
+    /// (`runner::calls`): no thread and no helper of before works again before the runner starts it.
+    #[test]
+    fn neither_a_machine_nor_a_helper_starts_by_itself_after_a_restart_of_the_computer() {
+        let helper = spec::helper_container(
+            "harness-helper-demo".into(),
+            "sha256:fictional".into(),
+            &HelperOp::RestoreSnapshotToWorkspace {
+                token: "demo".into(),
+                from: "harness-snap-demo".into(),
+            },
+            spec().mounts,
+        );
+        // `spec()` has the fields of `spec::machine_container`; the policy is not one of them, so
+        // no spec can ask for another.
+        for container in [spec(), helper] {
+            let (_, body) = container_request(&container).unwrap();
+            let policy = body.host_config.unwrap().restart_policy.unwrap();
+            assert_eq!(
+                policy.name,
+                Some(RestartPolicyNameEnum::NO),
+                "{container:?}"
+            );
+            assert_eq!(policy.maximum_retry_count, None);
+        }
     }
 
     #[test]

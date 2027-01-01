@@ -62,6 +62,7 @@ async fn a_docker_profile_shows_its_capability_facts() {
             runs_as: None,
             state: Some(wrapt_threads_api::RunnerState::Online),
             last_seen: Some(fx.now()),
+            starting_until: None,
             running: Some(1),
             max_running: None,
             console: None,

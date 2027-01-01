@@ -33,6 +33,11 @@ pub(crate) const LINK_ALLOWED: &[(StreamKind, &str, &str)] = &[
     (
         Control,
         "POST",
+        "/api/internal/sandbox/runners/{name}:release",
+    ),
+    (
+        Control,
+        "POST",
         "/api/internal/sandbox/v1/tunnel-identities",
     ),
     (Control, "GET", "/api/internal/sandbox/{sandbox}"),
@@ -190,6 +195,11 @@ mod tests {
             (
                 Control,
                 "POST",
+                "/api/internal/sandbox/runners/{name}:release",
+            ),
+            (
+                Control,
+                "POST",
                 "/api/internal/sandbox/v1/tunnel-identities",
             ),
             (Control, "GET", "/api/internal/sandbox/{sandbox}"),
@@ -254,7 +264,7 @@ mod tests {
             ),
         ];
         assert_eq!(LINK_ALLOWED, expected);
-        assert_eq!(LINK_ALLOWED.iter().filter(|e| e.0 == Control).count(), 23);
+        assert_eq!(LINK_ALLOWED.iter().filter(|e| e.0 == Control).count(), 24);
         assert_eq!(LINK_ALLOWED.iter().filter(|e| e.0 == ThreadCore).count(), 4);
     }
 
