@@ -15,6 +15,9 @@
 //!   backoff (after 30 s of failures the sockets close with 1013). A failure *of* `COMMIT` leaves
 //!   the outcome unknown, so the actor retires (sessions close with 1013) and the next join loads
 //!   the truth from Postgres.
+//! * **Stop.** A drain saves what the document holds at that moment, retries a failed write until
+//!   its deadline, says whether everything is saved and ends the actor. Frames that arrive later
+//!   are not acknowledged, so their clients send them again.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -24,7 +27,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep_until, timeout_at};
 use uuid::Uuid;
 use wrapt_doc_format::yjs;
 use yrs::updates::decoder::Decode;
@@ -100,6 +103,10 @@ pub(crate) enum ActorMsg {
     UnloadIfIdle,
     State(oneshot::Sender<Vec<u8>>),
     Exec(Box<ExecJob>),
+    Drain {
+        until: Instant,
+        saved: oneshot::Sender<bool>,
+    },
 }
 
 /// A server operation for the actor (plan D10): the request, who asks, and the `doc_request` row
@@ -240,6 +247,21 @@ impl DocHandle {
         let (reply, answer) = oneshot::channel();
         self.send(ActorMsg::Flush(reply)).await?;
         answer.await.map_err(|_| DocGone)
+    }
+
+    /// Saves what the document holds and ends its actor. `false` when `until` passed first, a
+    /// commit's outcome is unknown or the actor broke; `true` when there was nothing to save.
+    pub(crate) async fn drain(&self, until: Instant) -> bool {
+        let (saved, answer) = oneshot::channel();
+        match timeout_at(until, self.send(ActorMsg::Drain { until, saved })).await {
+            Err(_) => return false,
+            // It ended before, with nothing that waits to be saved.
+            Ok(Err(DocGone)) => return true,
+            Ok(Ok(())) => {}
+        }
+        // The actor looks at the time itself; this is for one that hangs.
+        let answer = timeout_at(until + Duration::from_millis(500), answer).await;
+        matches!(answer, Ok(Ok(true)))
     }
 
     /// The document's full state as one Yjs v1 update.
@@ -429,6 +451,13 @@ impl Actor {
                         }
                         let _ = reply.send(result);
                         ended
+                    }
+                    Some(ActorMsg::Drain { until, saved }) => {
+                        let all = timeout_at(until, self.drain()).await.unwrap_or(false);
+                        rx.close();
+                        self.retire(Retire::StepDown);
+                        let _ = saved.send(all);
+                        true
                     }
                     Some(msg) => self.on_msg(msg),
                     None => true,
@@ -646,6 +675,8 @@ impl Actor {
                 let _ = job.reply.send(Err(OpError::Unavailable));
                 false
             }
+            // Handled in `run` too.
+            ActorMsg::Drain { .. } => false,
         };
         self.publish_stats();
         ended
@@ -1049,6 +1080,29 @@ impl Actor {
             }
             if failed {
                 return Err(false);
+            }
+        }
+    }
+
+    /// Writes until nothing is buffered or in flight, and says whether that came about. The
+    /// caller limits the time.
+    async fn drain(&mut self) -> bool {
+        loop {
+            if self.inflight.is_none() {
+                if self.buffer.is_empty() {
+                    return true;
+                }
+                self.start_flush();
+            }
+            let done = poll_inflight(&mut self.inflight).await;
+            let gone = matches!(done.result, Err(FlushError::NoteGone));
+            let failed = matches!(done.result, Err(FlushError::Certain));
+            if self.on_flush_done(done) {
+                // A deleted document has nothing to save; every other end leaves it open.
+                return gone;
+            }
+            if failed {
+                sleep_until(self.next_flush_at).await;
             }
         }
     }

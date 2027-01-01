@@ -6,11 +6,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::json;
 use uuid::Uuid;
-use wrapt_collab::CollabError;
+use wrapt_collab::{CollabError, DocOps};
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseAction, EraseMode, EraseReport, ExpireReport,
     ExportBundle, ExportRow, ExportSection, Finding, LegalBasis, PrivacyCtx, PrivacyEntry,
-    PrivacyError, PrivacyHandler, Redactor, Retention, RetentionRule, SubjectIdentifiers,
+    PrivacyError, PrivacyHandler, Retention, RetentionRule, SubjectIdentifiers,
 };
 
 use crate::MODULE;
@@ -27,7 +27,7 @@ const HISTORY: &str = "counters.change_history";
 
 /// What the plugin says about its data. Wrapt asks the handler when a person asks for their data
 /// or wants it gone, also while the plugin is off or removed.
-pub(crate) fn entry(counters: Counters) -> PrivacyEntry {
+pub(crate) fn entry(counters: Counters, notes: DocOps) -> PrivacyEntry {
     PrivacyEntry {
         categories: vec![CategoryUse::new(
             Category::Work,
@@ -51,12 +51,12 @@ pub(crate) fn entry(counters: Counters) -> PrivacyEntry {
             Enforcement::Sweeper,
         )],
         maintenance_jobs: vec![TIDY.kind],
-        handler: Some(Arc::new(Care(counters))),
+        handler: Some(Arc::new(Care(counters, notes))),
         ..PrivacyEntry::new(MODULE)
     }
 }
 
-struct Care(Counters);
+struct Care(Counters, DocOps);
 
 fn unavailable(error: impl Into<CountersError>) -> PrivacyError {
     PrivacyError::Unavailable(error.into().to_string())
@@ -182,8 +182,7 @@ impl PrivacyHandler for Care {
         _mode: EraseMode,
     ) -> Result<EraseReport, PrivacyError> {
         let mut report = EraseReport::new();
-        let names = Redactor::new(who)?;
-        let changed = self.0.forget_in_notes(&cx.ctx, &names).await;
+        let changed = self.0.forget_in_notes(&self.1, &cx.ctx, who).await;
         report.add(
             SNAPSHOT,
             EraseAction::Redacted,

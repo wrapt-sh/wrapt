@@ -28,6 +28,7 @@ use super::Wrapt;
 use crate::actor::{DocHandle, JoinInfo};
 use crate::authority::{ClosedReason, DocId};
 use crate::config::CollabConfig;
+use crate::error::NotSaved;
 use crate::leader::CollabRuntime;
 use crate::loader::{LoadOptions, load_document};
 use crate::registry::DocRegistry;
@@ -58,7 +59,7 @@ pub fn person(n: u128) -> Uuid {
 pub struct Collab {
     pub rt: CollabRuntime,
     token: CancellationToken,
-    task: Option<JoinHandle<()>>,
+    task: Option<JoinHandle<Result<(), NotSaved>>>,
 }
 
 impl Collab {
@@ -89,14 +90,28 @@ impl Collab {
         self.rt.registry()
     }
 
-    /// Cancels the run loop (a graceful shutdown) and waits for it.
+    /// Cancels the run loop (a graceful shutdown) and waits for it: everything is saved.
     pub async fn stop(&mut self) {
+        assert_eq!(self.stopped().await, Ok(()));
+    }
+
+    /// Cancels the run loop and answers what it says.
+    pub async fn stopped(&mut self) -> Result<(), NotSaved> {
         self.token.cancel();
+        let Some(task) = self.task.take() else {
+            return Ok(());
+        };
+        tokio::time::timeout(Duration::from_secs(20), task)
+            .await
+            .expect("the runtime stops")
+            .unwrap()
+    }
+
+    /// Breaks the run loop off, as a panic does: nothing is told to end.
+    pub async fn broken(&mut self) {
         if let Some(task) = self.task.take() {
-            tokio::time::timeout(Duration::from_secs(20), task)
-                .await
-                .expect("the runtime stops")
-                .unwrap();
+            task.abort();
+            assert!(task.await.unwrap_err().is_cancelled());
         }
     }
 }

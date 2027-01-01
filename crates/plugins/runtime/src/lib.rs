@@ -41,6 +41,6 @@ pub use builder::{ContractHandler, EnableStep, Host, PluginBuilder, Provided, Pu
 pub use core::{ActorError, Core};
 pub use keys::with_key;
 pub use start::{run, run_at};
-pub use websocket::{Run, SignIn, WebSockets};
+pub use websocket::{NotSaved, Run, SignIn, WebSockets};
 pub use wrapt_plugin_link::LinkError;
 pub use wrapt_plugin_link::wire::Purged;

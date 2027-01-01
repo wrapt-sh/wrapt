@@ -42,7 +42,7 @@ pub struct CollabConfig {
     pub memory_budget: usize,
     /// How long a load waits for the document's write barrier (D7: 30 s).
     pub load_lock_timeout: Duration,
-    /// How long a graceful shutdown waits for the flush of every actor.
+    /// How long a graceful shutdown tries to save every document.
     pub graceful_flush_timeout: Duration,
     /// The `Retry-After` of a standby's `503`, in seconds.
     pub retry_after_secs: u64,

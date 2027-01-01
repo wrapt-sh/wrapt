@@ -225,7 +225,7 @@ impl RunDocs {
         let guard = CancelOnDrop(token.clone());
         let task = {
             let rt = Arc::clone(&runtime);
-            tokio::spawn(async move { rt.run(token).await })
+            tokio::spawn(async move { stopped(rt.run(token).await) })
         };
         let polls = leader_wait.as_millis() / 100;
         for _ in 0..polls {
@@ -250,6 +250,13 @@ impl RunDocs {
             guard.0.cancel();
             let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
         }
+    }
+}
+
+/// Says in the log what a stop could not save. Pages that are open send it again.
+fn stopped(ended: Result<(), impl std::fmt::Display>) {
+    if let Err(error) = ended {
+        tracing::warn!(%error, "the boards stopped before everything was saved");
     }
 }
 
@@ -400,7 +407,7 @@ fn build(app: &mut AppBuilder) -> BoardsLate {
             router,
             tasks: vec![
                 Task::new("boards.collab", move |token| async move {
-                    rt.run(token).await;
+                    stopped(rt.run(token).await);
                     Ok::<(), Infallible>(())
                 }),
                 Task::new("boards.collab.nudge", move |token| async move {

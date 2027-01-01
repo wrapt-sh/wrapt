@@ -348,6 +348,19 @@ pub async fn without_a_leader_the_call_is_unavailable_after_the_deadline_and_is_
     assert_eq!(results(h, note).await, [json!({"abandoned": true})]);
 }
 
+pub async fn in_the_only_process_a_call_waits_for_the_start_and_queues_nothing(h: &dyn Wrapt) {
+    let note = h.create_doc().await;
+    let writer = h.caller(Rights::Writer);
+    let mut collab = Collab::start(h, config_with(None));
+    let only = DocOps::in_process(collab.rt.clone());
+    let done = only.call(note, noop("first"), &writer).await.unwrap();
+    assert_eq!(done, json!({"noop": "first"}));
+    collab.stop().await;
+    let late = only.call(note, noop("late"), &writer).await;
+    assert_eq!(late.unwrap_err(), OpError::Unavailable);
+    assert!(results(h, note).await.is_empty(), "no request is stored");
+}
+
 pub async fn a_request_abandoned_while_the_leader_holds_it_is_never_applied(h: &dyn Wrapt) {
     let note = h.create_doc().await;
     let hooks = OpHooks::new();

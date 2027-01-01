@@ -36,11 +36,13 @@ fn main() -> ExitCode {
 }
 
 fn register(plugin: &mut PluginBuilder) {
+    let notes = note::OpenNotes::default();
+    let (live, care) = (notes.clone(), notes);
     plugin
         .graph(counters::records())
         .events(counters::events())
         .routes_with(|host| routes::router(Counters::new(host)))
-        .websocket_with(note::PATH, note::live)
+        .websocket_with(note::PATH, move |host| note::live(host, &live))
         .mcp_tool_with(|host| routes::list_tool(Counters::new(host)))
         .setting(
             counters::LARGEST_STEP
@@ -75,5 +77,5 @@ fn register(plugin: &mut PluginBuilder) {
         .registry_source_with(|host| Arc::new(records::Kept(Counters::new(host))))
         // Who may change a counter may give it files.
         .attachment_policy_with(|_| Arc::new(BaseRules))
-        .privacy_with(|host| privacy::entry(Counters::new(host)));
+        .privacy_with(move |host| privacy::entry(Counters::new(host), care.changes(host)));
 }

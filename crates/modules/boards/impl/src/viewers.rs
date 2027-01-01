@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_authz::Action;
 use wrapt_boards_api::{
@@ -38,6 +39,8 @@ const ORIGIN: &str = "TIMESTAMPTZ '2001-01-01 00:00:00+00'";
 pub struct ViewerSampler {
     db: Db,
     clock: Arc<dyn Clock>,
+    /// The writes under way.
+    writing: TaskTracker,
 }
 
 impl std::fmt::Debug for ViewerSampler {
@@ -50,7 +53,11 @@ impl ViewerSampler {
     /// A sampler over `db`, reading the time from `clock`.
     #[must_use]
     pub fn new(db: Db, clock: Arc<dyn Clock>) -> Self {
-        Self { db, clock }
+        Self {
+            db,
+            clock,
+            writing: TaskTracker::new(),
+        }
     }
 
     /// Records `counts` for `board` in the current bucket: peaks only go up within a bucket.
@@ -71,7 +78,15 @@ impl ViewerSampler {
             return;
         }
         let sampler = self.clone();
-        tokio::spawn(async move { sampler.record(board, counts).await });
+        self.writing
+            .spawn(async move { sampler.record(board, counts).await });
+    }
+
+    /// Waits for the writes that [`record_in_background`](Self::record_in_background) began.
+    pub async fn finish(&self) {
+        self.writing.close();
+        self.writing.wait().await;
+        self.writing.reopen();
     }
 
     async fn write(&self, board: Uuid, counts: SessionCounts) -> Result<(), String> {

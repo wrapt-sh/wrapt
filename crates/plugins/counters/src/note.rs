@@ -6,7 +6,7 @@
 //! connects the next time, so a pause or a crash loses nothing.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -24,8 +24,8 @@ use wrapt_core::Ctx;
 use wrapt_core::principal::Principal;
 use wrapt_db::{DbError, Tx};
 use wrapt_doc_format::yjs;
-use wrapt_plugin_runtime::{Host, WebSockets};
-use wrapt_privacy_api::Redactor;
+use wrapt_plugin_runtime::{Host, NotSaved, WebSockets};
+use wrapt_privacy_api::{Redactor, SubjectIdentifiers};
 use yrs::{GetString as _, Text as _, Transact as _, WriteTxn as _};
 
 use crate::MODULE;
@@ -35,26 +35,44 @@ use crate::counters::{Counters, SCHEMA, reaches};
 pub(crate) const PATH: &str = "/api/v1/counters/live";
 /// The name of the text in the document.
 const TEXT: &str = "t";
-/// The request that puts another text in the place of a note.
-const REPLACE: &str = "replace";
-/// How long a pause waits for the last changes. The runtime waits a little longer.
-const SAVE: Duration = Duration::from_secs(3);
+/// The request that takes a person's names out of a note.
+const FORGET: &str = "forget";
+/// How long a stop tries to save the last changes. A pause waits two seconds longer.
+const SAVE: Duration = Duration::from_secs(5);
+
+/// The notes that are open. The sockets and whoever changes a note without one share them.
+#[derive(Clone, Default)]
+pub(crate) struct OpenNotes(Arc<OnceLock<CollabRuntime>>);
+
+impl OpenNotes {
+    fn engine(&self, host: &Host) -> CollabRuntime {
+        let engine = || {
+            CollabRuntime::with_config(
+                CollabDeps {
+                    db: host.db.clone(),
+                    clock: host.clock.clone(),
+                    store: store(),
+                    authority: Arc::new(Access(Counters::new(host))),
+                },
+                CollabConfig {
+                    graceful_flush_timeout: SAVE,
+                    request_handler: Some(Arc::new(Requests)),
+                    ..CollabConfig::default()
+                },
+            )
+        };
+        self.0.get_or_init(engine).clone()
+    }
+
+    /// Changes notes, also those that people write in at this moment.
+    pub(crate) fn changes(&self, host: &Host) -> DocOps {
+        DocOps::in_process(self.engine(host))
+    }
+}
 
 /// What the plugin answers at [`PATH`].
-pub(crate) fn live(host: &Host) -> WebSockets {
-    let collab = CollabRuntime::with_config(
-        CollabDeps {
-            db: host.db.clone(),
-            clock: host.clock.clone(),
-            store: store(),
-            authority: Arc::new(Access(Counters::new(host))),
-        },
-        CollabConfig {
-            graceful_flush_timeout: SAVE,
-            request_handler: Some(Arc::new(Requests)),
-            ..CollabConfig::default()
-        },
-    );
+pub(crate) fn live(host: &Host, notes: &OpenNotes) -> WebSockets {
+    let collab = notes.engine(host);
     let sign_in = host.sign_in.clone();
     let socket = SocketDeps {
         realtime: sign_in.realtime(),
@@ -66,7 +84,7 @@ pub(crate) fn live(host: &Host) -> WebSockets {
         routes: wrapt_collab::routes(collab.clone(), socket, PATH),
         run: Arc::new(move |end| {
             let collab = collab.clone();
-            Box::pin(async move { collab.run(end).await })
+            Box::pin(async move { collab.run(end).await.map_err(|_| NotSaved) })
         }),
     }
 }
@@ -177,14 +195,24 @@ impl RequestHandler for Requests {
 
     async fn handle(&self, tx: &mut Tx, cx: &RequestCx<'_>) -> Result<HandledRequest, OpError> {
         let refused = |why: String| OpError::Refused { message: why };
-        let Some(text) = cx.body["text"].as_str().filter(|_| cx.kind == REPLACE) else {
+        if cx.kind != FORGET {
             return Err(refused("there is no such request".to_owned()));
+        }
+        let who: SubjectIdentifiers =
+            serde_json::from_value(cx.body.clone()).map_err(|e| refused(e.to_string()))?;
+        let names = Redactor::new(&who).map_err(|e| refused(e.to_string()))?;
+        // The text is read here, where the change is written: what somebody wrote a moment ago is
+        // neither overwritten nor left as it is.
+        let note = cx.live.get_or_insert_text(TEXT);
+        let text = note.get_string(&cx.live.transact());
+        let Some(text) = names.redact(&text) else {
+            return Ok(HandledRequest::result(json!(false)));
         };
         let update = yjs::diff_update(cx.live, None, |change, _| {
             let note = change.get_or_insert_text(TEXT);
             let length = note.len(change);
             note.remove_range(change, 0, length);
-            note.insert(change, 0, text);
+            note.insert(change, 0, &text);
         })
         .map_err(|e| refused(e.to_string()))?;
         let row = AppendRow {
@@ -194,7 +222,7 @@ impl RequestHandler for Requests {
         };
         let seq = cx.store.append_updates(tx, cx.doc, &[row], cx.now).await?;
         Ok(HandledRequest {
-            result: json!(null),
+            result: json!(true),
             update: Some(update),
             doc_seq: Some(seq),
             awareness: Vec::new(),
@@ -211,14 +239,12 @@ impl Counters {
         Ok(note.get_string(&loaded.doc.transact()))
     }
 
-    /// Makes one of the many stored changes of each note, and forgets old requests.
+    /// Makes one of the many stored changes of each note.
     pub(crate) async fn fold_notes(&self) -> Result<(), CollabError> {
         let (db, store, clock) = (self.db(), store(), self.clock());
         for note in compact::candidates(db, &*store, &clock, 1000).await? {
             compact::compact_doc(db, &*store, &clock, None, note, compact::MIN_ROW_AGE).await?;
         }
-        let day = Duration::from_secs(24 * 3600);
-        wrapt_collab::purge_requests(db, &*store, &clock, day).await?;
         Ok(())
     }
 
@@ -226,8 +252,9 @@ impl Counters {
     /// moment and out of what was deleted from it before. Answers how many notes changed.
     pub(crate) async fn forget_in_notes(
         &self,
+        open: &DocOps,
         cx: &Ctx,
-        names: &Redactor,
+        who: &SubjectIdentifiers,
     ) -> Result<u64, CollabError> {
         let mut tx = Tx::begin(self.db(), SCHEMA, cx).await?;
         let written: Vec<Uuid> = sqlx::query_scalar(
@@ -237,25 +264,14 @@ impl Counters {
         .await
         .map_err(DbError::from_sqlx)?;
         tx.rollback().await?;
-        // Whoever has the documents open makes the change, and everybody sees it at once.
-        let open = DocOps::queue_only(
-            self.db().clone(),
-            self.clock(),
-            store(),
-            CollabConfig::default().request_deadline,
-        );
         let itself = Caller::new(cx.actor().clone(), Principal::system());
         let mut changed = 0;
         for note in written {
-            if let Some(text) = names.redact(&self.note(note).await?) {
-                let request = DocRequest::new(REPLACE, json!({ "text": text }));
-                let done: Value = open
-                    .call(note, request, &itself)
-                    .await
-                    .map_err(|e| CollabError::Hook(e.to_string()))?;
-                debug_assert!(done.is_null());
-                changed += 1;
-            }
+            // Whoever has the note open makes the change, and everybody sees it at once.
+            let request = DocRequest::new(FORGET, json!(who));
+            let named = open.call(note, request, &itself).await;
+            let named = named.map_err(|e| CollabError::Hook(e.to_string()))?;
+            changed += u64::from(named == Value::Bool(true));
             // The stored changes keep what was deleted until they become one.
             let (store, clock) = (store(), self.clock());
             compact::compact_doc(self.db(), &*store, &clock, None, note, Duration::ZERO).await?;

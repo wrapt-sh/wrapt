@@ -32,13 +32,19 @@ use wrapt_realtime::RealtimeConfig;
 use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
 
 use crate::core::{ActorError, Core, seconds_between};
-use crate::gate::{Gate, Work};
+use crate::gate::{Busy, Gate, Work};
 
 /// How long the work behind the sockets waits when it ended without being asked.
 const AGAIN: Duration = Duration::from_secs(1);
 
-/// The work behind the sockets: it runs until the token is cancelled, then saves and ends.
-pub type Run = Arc<dyn Fn(CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>;
+/// The work behind the sockets: it runs until the token is cancelled, then saves and ends. `Ok` is
+/// a promise: everything it was given is saved, and nothing of it writes any more.
+pub type Run =
+    Arc<dyn Fn(CancellationToken) -> BoxFuture<'static, Result<(), NotSaved>> + Send + Sync>;
+
+/// The work behind the sockets could not save something, or something of it may still write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotSaved;
 
 /// What a plugin answers at the path of a WebSocket.
 pub struct WebSockets {
@@ -46,8 +52,9 @@ pub struct WebSockets {
     pub routes: Router,
     /// The work behind it, such as the documents that are open. It runs whenever the plugin may
     /// change its data: also while the plugin is off and only takes care of what it holds about
-    /// people, when nobody can connect. When the token is cancelled it has about three seconds to
-    /// save, to close its sockets and to end.
+    /// people, when nobody can connect. When the token is cancelled it has about six seconds to
+    /// save, to close its sockets and to end. A pause waits for it: without its `Ok` the pause
+    /// fails, and Wrapt makes no copy of the data and begins no update or move.
     pub run: Run,
 }
 
@@ -223,9 +230,11 @@ pub(crate) async fn open(
 }
 
 /// Keeps `run` running while the plugin may write, until `stop`. Whoever pauses the plugin waits
-/// for its end, as for everything else that writes.
+/// for its end, as for everything else that writes. After an end that is not clean something may
+/// still write: then it counts as busy, and every pause fails, until the next one is clean.
 pub(crate) async fn keep(run: Run, gate: Gate, stop: CancellationToken) {
     let mut modes = gate.changes();
+    let mut unclean: Option<Busy> = None;
     while !stop.is_cancelled() {
         let mode = *modes.borrow_and_update();
         if mode == Mode::Paused {
@@ -235,28 +244,51 @@ pub(crate) async fn keep(run: Run, gate: Gate, stop: CancellationToken) {
             }
             continue;
         }
-        let Ok(busy) = gate.enter(Work::Care) else {
+        let Some(busy) = unclean.take().or_else(|| gate.enter(Work::Care).ok()) else {
             continue;
         };
         let end = CancellationToken::new();
         let mut working = tokio::spawn(run(end.clone()));
-        let ended = tokio::select! {
+        let by_itself = tokio::select! {
             () = stop.cancelled() => None,
-            _ = modes.wait_for(|now| *now != mode) => None,
+            () = must_end(&gate, mode) => None,
             ended = &mut working => Some(ended),
         };
-        if let Some(ended) = ended {
-            tracing::error!(
-                failed = ended.is_err(),
-                "the work behind the WebSockets ended; starting it again"
-            );
-            drop(busy);
-            let _ = tokio::time::timeout(AGAIN, stop.cancelled()).await;
-            continue;
-        }
+        // Also for what it began itself and did not end.
         end.cancel();
-        let _ = working.await;
-        drop(busy);
+        let asked = by_itself.is_none();
+        let ended = match by_itself {
+            Some(ended) => ended,
+            None => working.await,
+        };
+        match ended {
+            Ok(Ok(())) => drop(busy),
+            Ok(Err(NotSaved)) => {
+                tracing::error!("the work behind the WebSockets could not save everything");
+                unclean = Some(busy);
+            }
+            Err(_) => {
+                tracing::error!("the work behind the WebSockets failed");
+                unclean = Some(busy);
+            }
+        }
+        if !asked {
+            tracing::error!("the work behind the WebSockets ended by itself; it begins again");
+            let _ = tokio::time::timeout(AGAIN, stop.cancelled()).await;
+        }
+    }
+}
+
+/// Returns when the work that began in `mode` must end. For a pause that is when nothing else
+/// writes: a request under way may need the open documents, and a pause that is given up before
+/// leaves them open.
+async fn must_end(gate: &Gate, mode: Mode) {
+    let mut modes = gate.changes();
+    while let Ok(Mode::Paused) = modes.wait_for(|now| *now != mode).await.map(|now| *now) {
+        tokio::select! {
+            () = gate.only_one() => return,
+            _ = modes.wait_for(|now| *now != Mode::Paused) => {}
+        }
     }
 }
 
@@ -276,6 +308,7 @@ mod tests {
                 end.cancelled().await;
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 saved.fetch_add(1, Ordering::SeqCst);
+                Ok(())
             })
         })
     }
@@ -313,25 +346,78 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn work_that_ends_by_itself_begins_again() {
-        let begun = Arc::new(AtomicU32::new(0));
-        let run: Run = {
-            let begun = begun.clone();
-            Arc::new(move |_| {
-                let begun = begun.clone();
-                Box::pin(async move {
-                    assert!(begun.fetch_add(1, Ordering::SeqCst) > 0, "the first fails");
-                })
-            })
-        };
+    async fn the_documents_stay_open_while_other_work_needs_them() {
+        let (saved, begun) = (Arc::default(), Arc::default());
         let gate = Gate::new(Mode::Normal);
         let stop = CancellationToken::new();
-        let kept = tokio::spawn(keep(run, gate.clone(), stop.clone()));
-        reaches(&begun, 3).await;
-        // It does not hold up a pause either.
+        let kept = tokio::spawn(keep(slow(&saved, &begun), gate.clone(), stop.clone()));
+        reaches(&begun, 1).await;
+        // A request that takes too long: the pause is given up, and nobody lost a socket.
+        let request = gate.enter(Work::Write).unwrap();
+        let health = gate.set(Mode::Paused, Duration::from_secs(8)).await;
+        assert_eq!(health.busy, 2);
+        gate.set(Mode::Normal, Duration::ZERO).await;
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(
+            (begun.load(Ordering::SeqCst), saved.load(Ordering::SeqCst)),
+            (1, 0)
+        );
+        // One that ends soon.
+        let paused = tokio::spawn({
+            let gate = gate.clone();
+            async move { gate.set(Mode::Paused, Duration::from_secs(8)).await }
+        });
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(saved.load(Ordering::SeqCst), 0);
+        drop(request);
+        assert_eq!(paused.await.unwrap().busy, 0);
+        assert_eq!(saved.load(Ordering::SeqCst), 1);
+        stop.cancel();
+        kept.await.unwrap();
+    }
+
+    /// Work whose first time `how` decides; every later one is clean.
+    fn at_first(begun: &Arc<AtomicU32>, how: fn(bool) -> Result<(), NotSaved>) -> Run {
+        let begun = begun.clone();
+        Arc::new(move |end| {
+            let begun = begun.clone();
+            Box::pin(async move {
+                let first = begun.fetch_add(1, Ordering::SeqCst) == 0;
+                if first {
+                    // Fails at once or when it is told to end.
+                    how(true)?;
+                }
+                end.cancelled().await;
+                if first { how(false) } else { Ok(()) }
+            })
+        })
+    }
+
+    /// A pause after the first time fails, and the next one is good.
+    async fn only_the_second_pause_succeeds(how: fn(bool) -> Result<(), NotSaved>) {
+        let begun = Arc::default();
+        let gate = Gate::new(Mode::Normal);
+        let stop = CancellationToken::new();
+        let kept = tokio::spawn(keep(at_first(&begun, how), gate.clone(), stop.clone()));
+        reaches(&begun, 1).await;
+        let health = gate.set(Mode::Paused, Duration::from_secs(8)).await;
+        assert_eq!(health.busy, 1, "Wrapt makes no copy");
+        // Wrapt lets the plugin work again.
+        gate.set(Mode::Normal, Duration::ZERO).await;
+        reaches(&begun, 2).await;
         let health = gate.set(Mode::Paused, Duration::from_secs(8)).await;
         assert_eq!(health.busy, 0);
         stop.cancel();
         kept.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_fails_when_something_is_not_saved() {
+        only_the_second_pause_succeeds(|begins| if begins { Ok(()) } else { Err(NotSaved) }).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_fails_while_broken_work_may_still_write() {
+        only_the_second_pause_succeeds(|_| panic!("the engine breaks")).await;
     }
 }

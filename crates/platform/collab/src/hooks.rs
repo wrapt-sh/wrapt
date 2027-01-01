@@ -114,6 +114,12 @@ pub trait CollabHooks: Send + Sync {
     /// nothing, so a module that does not count viewers (Notes) pays nothing.
     fn sessions_changed(&self, _doc: DocId, _counts: SessionCounts) {}
 
+    /// Waits until everything has ended that the module still writes by itself, such as what
+    /// [`sessions_changed`](Self::sessions_changed) began. Called when every document has ended.
+    /// A stop that does not see the end of it in time is not a clean one
+    /// ([`NotSaved`](crate::NotSaved)).
+    async fn finish(&self) {}
+
     /// How often [`sessions_changed`](Self::sessions_changed) repeats while sessions stay open.
     fn session_report_interval(&self) -> Duration {
         Duration::from_secs(60)

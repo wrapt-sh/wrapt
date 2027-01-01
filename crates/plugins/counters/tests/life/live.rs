@@ -172,15 +172,7 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
     let mut maya = page(&world, Who::Maya, note).await;
     let mut tom = page(&world, Who::Tom, note).await;
 
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO relocation.attempt (id, state, created_at, updated_at) \
-         VALUES ($1, 'draft', now(), now())",
-    )
-    .bind(id)
-    .execute(world.test.admin())
-    .await
-    .unwrap();
+    let id = an_attempt(&world).await;
     let freezer = world.app().freezer();
     let (by_maya, by_tom, ()) = tokio::join!(
         write_until_it_ends(&mut maya, "m"),
@@ -246,6 +238,77 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
     same(&mut maya, &mut tom).await;
     assert!(maya.text().contains("honey "));
     assert_eq!(between.seen(Fate::Lost), 0);
+}
+
+/// A move that begins as soon as somebody freezes the instance for it.
+async fn an_attempt(world: &World) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO relocation.attempt (id, state, created_at, updated_at) \
+         VALUES ($1, 'draft', now(), now())",
+    )
+    .bind(id)
+    .execute(world.test.admin())
+    .await
+    .unwrap();
+    id
+}
+
+/// The database refuses what a page writes. Then the plugin does not become quiet: nobody gets a
+/// copy of its data, and the page still has its words and saves them later.
+#[tokio::test(flavor = "multi_thread")]
+async fn while_a_word_cannot_be_saved_nothing_is_copied() {
+    let mut world = World::with_plugin().await;
+    let (_, note) = a_note(&world).await;
+    let mut maya = page(&world, Who::Maya, note).await;
+    maya.insert(0, "first ").await;
+    maya.await_saved().await;
+    let admin = world.test.admin().clone();
+    let run = async |sql: &'static str| sqlx::raw_sql(sql).execute(&admin).await.unwrap();
+    run(
+        "CREATE FUNCTION public.refuse() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'no space'; END $$; \
+         CREATE TRIGGER refuse BEFORE INSERT ON counters.doc_update \
+         FOR EACH ROW EXECUTE FUNCTION public.refuse();",
+    )
+    .await;
+    world
+        .publish(&[Version {
+            number: "1.1.0",
+            ..Version::default()
+        }])
+        .await;
+
+    // An update, which saves the data before.
+    maya.insert(0, "second ").await;
+    let (status, answer) = world.update("1.1.0").await;
+    assert!((400..600).contains(&status), "{answer}");
+    let why = "the program is still writing";
+    assert!(
+        world.log().contains(why) || answer.to_string().contains(why),
+        "{answer}"
+    );
+    listen(&mut maya, Duration::from_secs(1)).await;
+    assert_eq!(maya.end, Some(Some(1012)));
+    world.running().await;
+    assert_eq!(world.plugin().await["program"]["version"], "1.0.0");
+
+    // A move. It waits for the plugin until it gives up or somebody cancels it.
+    maya.ws = connect(&world, Who::Maya).await;
+    maya.end = None;
+    maya.join().await;
+    listen(&mut maya, Duration::from_secs(1)).await;
+    let id = an_attempt(&world).await;
+    let freezer = world.app().freezer();
+    let quiet = tokio::time::timeout(Duration::from_secs(12), freezer.freeze(id)).await;
+    assert!(quiet.is_err(), "{quiet:?}");
+    freezer.unfreeze(id).await.unwrap();
+
+    run("DROP FUNCTION public.refuse() CASCADE").await;
+    back(&world, Who::Maya, &mut maya).await;
+    assert_eq!(shown(&world, note).await, "second first ");
+    let (status, answer) = world.update("1.1.0").await;
+    assert_eq!(status, 200, "{answer}\n{}", world.log());
 }
 
 /// Two people write while the instance moves to another server, and go on there.

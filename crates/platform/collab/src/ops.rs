@@ -45,7 +45,7 @@ use crate::authority::{AuthzError, DocId};
 use crate::caller::Caller;
 use crate::error::CollabError;
 use crate::hooks::{CommitFault, CommitSite, RequestCx, SyntheticAwareness};
-use crate::leader::{CollabRuntime, FencedTx};
+use crate::leader::{CollabRuntime, FencedTx, LeaderState};
 use crate::registry::OpenError;
 use crate::store::{CollabStore, NewRequest};
 
@@ -345,8 +345,13 @@ pub struct DocOps {
     clock: Arc<dyn Clock>,
     store: Arc<dyn CollabStore>,
     runtime: Option<CollabRuntime>,
+    /// Whether another process may hold the documents.
+    queue: bool,
     deadline: Duration,
 }
+
+/// How long [`DocOps::in_process`] waits for the runtime that just starts.
+const STARTING: Duration = Duration::from_secs(2);
 
 impl std::fmt::Debug for DocOps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -368,6 +373,19 @@ impl DocOps {
             store: Arc::clone(&deps.store),
             deadline: runtime.config().request_deadline,
             runtime: Some(runtime),
+            queue: true,
+        }
+    }
+
+    /// Operations through `runtime` in the only process that holds documents (a plugin that is a
+    /// program of its own). Nothing goes through the queue, so no request lies in the database: a
+    /// program that is paused writes nothing, and an erasure leaves no names there. While
+    /// `runtime` does not lead, a call waits two seconds and is then [`OpError::Unavailable`].
+    #[must_use]
+    pub fn in_process(runtime: CollabRuntime) -> Self {
+        Self {
+            queue: false,
+            ..Self::with_runtime(runtime)
         }
     }
 
@@ -385,6 +403,7 @@ impl DocOps {
             clock,
             store,
             runtime: None,
+            queue: true,
             deadline,
         }
     }
@@ -399,6 +418,14 @@ impl DocOps {
         request: DocRequest,
         caller: &Caller,
     ) -> Result<Value, OpError> {
+        if let Some(runtime) = self.runtime.as_ref().filter(|_| !self.queue) {
+            let mut state = runtime.watch();
+            let leads = state.wait_for(|now| *now != LeaderState::Standby);
+            let leads = tokio::time::timeout(STARTING, leads).await;
+            if !matches!(leads, Ok(Ok(_))) {
+                return Err(OpError::Unavailable);
+            }
+        }
         if let Some(runtime) = &self.runtime
             && runtime.is_leader()
         {
@@ -416,6 +443,9 @@ impl DocOps {
                 // Leadership ended in between: use the queue.
                 Err(OpenError::NotLeader) => {}
             }
+        }
+        if !self.queue {
+            return Err(OpError::Unavailable);
         }
         self.call_queued(doc, request, caller).await
     }
