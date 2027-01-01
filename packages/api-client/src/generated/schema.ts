@@ -2960,7 +2960,8 @@ export interface paths {
     /**
      * Allows new starts on a profile (administrators). A recent sign-in is required (ending a drain included). A
      *     `shared` profile also needs, on an instance with more than one person, `acknowledge: true`
-     *     (`409 acknowledgement_required` without it).
+     *     (`409 acknowledgement_required` without it). The profile becomes the instance default while there
+     *     is none and nobody ever chose one; a chosen "none" stays, and a temporary runner never does.
      */
     post: operations['admin_runners_enable'];
     delete?: never;

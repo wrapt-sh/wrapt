@@ -91,7 +91,7 @@ The files origin must differ from the app origin. Only `https` origins (or `http
 
 ## Which runner? (ADR-0117)
 
-A fresh instance has **no thread runner enabled**; `wrapt server up` never enables one. An admin chooses a runner profile in the admin settings (or with `wrapt runner`). The runner that runs agents directly on the server's machine (host worktree) gives agents the server's own file access, so it is off by default, you turn it on knowingly and only on a personal machine, and it is never offered when the instance has more than one person. Prefer a container, VM or remote runner for anything shared.
+A fresh instance has **no thread runner enabled**; `wrapt server up` never enables one. An admin chooses a runner profile in the admin settings (or with `wrapt runner`). The first runner an admin enables becomes the default, unless somebody already chose one, or chose to have none. The runner that runs agents directly on the server's machine (host worktree) gives agents the server's own file access, so it is off by default, you turn it on knowingly and only on a personal machine, and it is never offered when the instance has more than one person. Prefer a container, VM or remote runner for anything shared.
 
 The managed local runner (a host-worktree runner the server starts itself, switched on from the web) is not available when the server runs in Docker: the Docker image reports `server_in_container` and the switch is refused. It works only on a native single-person local install (public origin on loopback, server not running as root); see [dev-setup](dev-setup.md), "Local runner on the native dev server (OV2)".
 

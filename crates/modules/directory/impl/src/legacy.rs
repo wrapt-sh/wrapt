@@ -136,46 +136,6 @@ pub(crate) async fn write_affiliation(
     Ok(())
 }
 
-/// Deletes the legacy copy of an address the Directory holds no more, of a person the CRM has not
-/// adopted. An adopted person's address is the CRM's.
-pub(crate) async fn forget_email(
-    c: &mut PgConnection,
-    project: Uuid,
-    email: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "DELETE FROM crm.person_email e USING crm.person p \
-         WHERE e.person_id = p.id AND e.project_id = $1 AND e.email = $2 AND p.origin = $3 \
-           AND NOT EXISTS (SELECT 1 FROM directory.identifier i WHERE i.project_id = $1 \
-             AND i.kind = 'email' AND i.value_norm = $2 AND i.valid_to IS NULL)",
-    )
-    .bind(project)
-    .bind(email)
-    .bind(UNADOPTED)
-    .execute(c)
-    .await?;
-    Ok(())
-}
-
-/// Deletes the legacy copy of where a person the CRM has not adopted works.
-pub(crate) async fn forget_affiliation(
-    c: &mut PgConnection,
-    person: Uuid,
-    organization: Uuid,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "DELETE FROM crm.affiliation a USING crm.person p \
-         WHERE a.person_id = p.id AND p.id = $1 AND a.company_id = $2 AND p.origin = $3 \
-           AND a.source = $3",
-    )
-    .bind(person)
-    .bind(organization)
-    .bind(UNADOPTED)
-    .execute(c)
-    .await?;
-    Ok(())
-}
-
 /// Whether a legacy row holds `domain` in `project`, whatever the state of its company.
 pub(crate) async fn domain_held(
     c: &mut PgConnection,
@@ -225,31 +185,5 @@ pub(crate) async fn write_company(
     .bind(o.project)
     .execute(c)
     .await?;
-    Ok(())
-}
-
-/// Deletes the legacy rows the Directory wrote for records it is deleting (a purge left them with
-/// no source): the unadopted people and companies with their addresses, domains and
-/// affiliations. A row with another origin is the CRM's (adopted) and stays.
-pub(crate) async fn delete_unadopted(
-    c: &mut PgConnection,
-    ids: &[Uuid],
-) -> Result<(), sqlx::Error> {
-    for sql in [
-        "DELETE FROM crm.person_email e USING crm.person p \
-         WHERE e.person_id = p.id AND p.id = ANY($1) AND p.origin = $2",
-        "DELETE FROM crm.affiliation a USING crm.person p \
-         WHERE a.person_id = p.id AND p.id = ANY($1) AND p.origin = $2",
-        "DELETE FROM crm.person WHERE id = ANY($1) AND origin = $2",
-        "DELETE FROM crm.company_domain d USING crm.company c \
-         WHERE d.company_id = c.id AND c.id = ANY($1) AND c.origin = $2",
-        "DELETE FROM crm.company WHERE id = ANY($1) AND origin = $2",
-    ] {
-        sqlx::query(sql)
-            .bind(ids)
-            .bind(UNADOPTED)
-            .execute(&mut *c)
-            .await?;
-    }
     Ok(())
 }

@@ -134,7 +134,7 @@ for (const theme of ['light', 'dark'] as const) {
         .getByRole('button', { name: 'Continue' })
         .click();
       const dialog = page.getByRole('dialog', { name: 'Add a machine' });
-      await expect(dialog.getByText(/wrapt-install\.sh --runner --sandbox-url/)).toBeVisible();
+      await expect(dialog.getByText(/wrapt-install\.sh --runner --release/)).toBeVisible();
       await dialog.getByRole('button', { name: 'Find machines on this network' }).click();
       await expect(dialog.getByRole('list', { name: 'Machines found' })).toBeVisible();
       await expect(dialog.getByLabel('Replace an existing runner')).toContainText('lab-docker');

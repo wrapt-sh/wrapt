@@ -24,8 +24,8 @@ use uuid::Uuid;
 use wrapt_core::principal::DataClass;
 use wrapt_core::{Ctx, HasErrorCode};
 use wrapt_db::{Db, Tx};
+use wrapt_directory_api::DirectoryError;
 use wrapt_directory_api::MODULE;
-use wrapt_graph::GraphError;
 use wrapt_identifiers::normalize_email;
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseAction, EraseMode, EraseReport, ExpireReport,
@@ -35,6 +35,7 @@ use wrapt_privacy_api::{
 };
 
 use crate::SCHEMA;
+use crate::functions::{call_with, context};
 
 /// The retention rule of the merge snapshots (the CRM's `crm.merge_record` rule is 90 days too).
 pub const MERGE_RECORD_RULE: &str = "directory.merge_record";
@@ -497,9 +498,12 @@ async fn erase_in(
         return Ok(Vec::new());
     }
     let before = counts(tx, &ids).await.map_err(sql)?;
-    for id in &ids {
-        crate::writes::erase_values(tx, *id).await.map_err(sql)?;
-    }
+    sqlx::query("SELECT directory_api_v1.erase_people($1, $2)")
+        .bind(context(tx, wrapt_directory_api::MODULE, false, false))
+        .bind(&ids)
+        .execute(&mut **tx)
+        .await
+        .map_err(sql)?;
     Ok(before)
 }
 
@@ -583,54 +587,20 @@ impl DirectoryPrivacyHandler {
     }
 
     async fn purge_one(&self, tx: &mut Tx, id: Uuid) -> Result<(), PrivacyError> {
-        let losers: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT id, status FROM directory.person WHERE merged_into = $1 ORDER BY id FOR UPDATE",
-        )
-        .bind(id)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(sql_failure)?;
-        let live: Vec<Uuid> = losers
-            .iter()
-            .filter(|(_, status)| status != "erased")
-            .map(|(l, _)| *l)
-            .collect();
-        if let Some(graph) = &self.graph {
-            // Deleted goes to purged; active or archived is deleted first. Anything else (no
-            // entity, erased, purged) has nothing left to take.
-            match graph.delete(tx, id).await {
-                Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => {}
-                Err(e) => return Err(graph_failure(&e)),
+        let context = context(tx, wrapt_directory_api::MODULE, false, self.graph.is_some());
+        let done: Result<(), DirectoryError> = call_with!(
+            tx,
+            context,
+            "SELECT directory_api_v1.purge_person($1, $2)",
+            id
+        );
+        done.map_err(|e| match e {
+            DirectoryError::Internal(code) | DirectoryError::Transient(code) => {
+                PrivacyError::Unavailable(code)
             }
-            match graph.purge(tx, id).await {
-                Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => {}
-                Err(e) => return Err(graph_failure(&e)),
-            }
-            for loser in &live {
-                match graph.erase(tx, *loser).await {
-                    Ok(()) | Err(GraphError::NotFound | GraphError::InvalidState(_)) => {}
-                    Err(e) => return Err(graph_failure(&e)),
-                }
-            }
-        }
-        let mut ids = vec![id];
-        ids.extend(live);
-        let failed =
-            |_| PrivacyError::Unavailable("a directory row could not be deleted".to_owned());
-        let others = crate::writes::delete_entity_rows(tx, &ids)
-            .await
-            .map_err(failed)?;
-        if let Some(graph) = &self.graph {
-            crate::openers::align(graph, tx, &others)
-                .await
-                .map_err(failed)?;
-        }
-        Ok(())
+            _ => PrivacyError::Unavailable("a directory row could not be deleted".to_owned()),
+        })
     }
-}
-
-fn graph_failure(error: &GraphError) -> PrivacyError {
-    PrivacyError::Unavailable(error.error_code().as_str().to_owned())
 }
 
 /// Adds a section of `rows` to the bundle, each row with the ACL of its person.
@@ -774,6 +744,7 @@ pub fn privacy_entry(handler: DirectoryPrivacyHandler) -> PrivacyEntry {
             "directory.domain_rule",
             "directory.creation_source",
             "directory.creation_backfill",
+            "directory.declaration",
             "directory.sync_state",
         ])
         .handler(handler)

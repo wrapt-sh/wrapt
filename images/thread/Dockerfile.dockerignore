@@ -32,6 +32,7 @@ images/thread/build.sh
 images/thread/clean.sh
 images/thread/promote.sh
 images/thread/check-versions.sh
+images/thread/collect-sources.sh
 images/thread/Dockerfile.dockerignore
 **/target/
 **/node_modules/

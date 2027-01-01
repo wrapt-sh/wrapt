@@ -25,7 +25,7 @@ import {
   setProjectDefaultRunner,
   unpairRunner,
 } from './requests';
-import { runnerRefusal } from './runner-copy';
+import { runnerRefusal, SHARED_RISK } from './runner-copy';
 import {
   allowedText,
   capabilityRows,
@@ -432,15 +432,12 @@ export function RunnerDrawer({
                       'an administrator'
                     )}
                     {runner.acknowledged_at ? ` on ${skillDay(runner.acknowledged_at)}` : ''}
-                    {
-                      '. Threads of different people can reach each other’s data through this backend.'
-                    }
+                    {`. ${SHARED_RISK}`}
                   </Note>
                 ) : (
                   <>
                     <Note icon={Info} warn>
-                      Threads of different people share this backend, so one can reach another’s
-                      data. An administrator must acknowledge that before it is enabled.
+                      {SHARED_RISK} An administrator must acknowledge that before it is enabled.
                     </Note>
                     <div className="flex items-center gap-2 text-md">
                       <Checkbox

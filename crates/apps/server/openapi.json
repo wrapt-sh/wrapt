@@ -11353,7 +11353,7 @@
         "tags": [
           "threads"
         ],
-        "summary": "Allows new starts on a profile (administrators). A recent sign-in is required (ending a drain included). A\n`shared` profile also needs, on an instance with more than one person, `acknowledge: true`\n(`409 acknowledgement_required` without it).",
+        "summary": "Allows new starts on a profile (administrators). A recent sign-in is required (ending a drain included). A\n`shared` profile also needs, on an instance with more than one person, `acknowledge: true`\n(`409 acknowledgement_required` without it). The profile becomes the instance default while there\nis none and nobody ever chose one; a chosen \"none\" stays, and a temporary runner never does.",
         "operationId": "admin_runners_enable",
         "parameters": [
           {

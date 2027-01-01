@@ -32,7 +32,7 @@ pub async fn compare(p: &Platform) -> Result<u64, String> {
         return Err("the instance is moving".to_owned());
     };
     let cx = Ctx::system("directory.openers", p.clock.clone());
-    let repaired = wrapt_directory::OpenersCheck::new(p.db.clone(), p.graph.clone())
+    let repaired = wrapt_directory::OpenersCheck::new(p.db.clone())
         .run(&cx)
         .await
         .map_err(|e| e.to_string())?;
