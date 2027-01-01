@@ -249,7 +249,8 @@ impl Plugins {
             .filter(|r| r.removed_at.is_none())
             .ok_or(PluginsError::NotFound)?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        if row.trust == MarketplaceTrust::FirstParty.as_str() {
+        // What the build has is not read from anywhere.
+        if row.id == crate::install::FIRST_PARTY {
             return Err(refusal(&Refusal::FirstPartyManaged));
         }
         let source = self.index_source(&MarketplaceSource {
@@ -319,7 +320,7 @@ impl Plugins {
                 .versions
                 .iter()
                 .find(|v| v.version.to_string() == version)
-                && v.sha256 != sha256
+                && !crate::install::pins(v, &sha256)
             {
                 return Err(refusal(&Refusal::VersionRepublished(format!(
                     "{plugin} {version}"
@@ -328,7 +329,12 @@ impl Plugins {
         }
         let keys = if keys_changed { proposed } else { stored };
         let signed = !keys.is_empty();
-        let trust = if signed {
+        // A marketplace of ours is one because of the keys that a release of Wrapt gave it. New
+        // keys were approved by an administrator, as those of any other marketplace.
+        let ours = row.trust == MarketplaceTrust::FirstParty.as_str();
+        let trust = if signed && ours && !keys_changed {
+            MarketplaceTrust::FirstParty
+        } else if signed {
             MarketplaceTrust::Verified
         } else {
             MarketplaceTrust::Unverified

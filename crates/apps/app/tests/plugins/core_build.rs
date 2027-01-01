@@ -38,6 +38,7 @@ const SCHEMAS: &[&str] = &[
     "settings",
     "shell",
     "threads",
+    // The database functions for plugins, and the tables behind them.
     "wrapt_api_v1",
     "wrapt_foundation_v1",
 ];

@@ -2,7 +2,8 @@
 //   cargo metadata --no-deps --format-version 1 --locked | node dev/test-legs/legs.mjs args <leg>
 //       one line of cargo selection arguments for `cargo nextest archive`
 //   cargo metadata ... | node dev/test-legs/legs.mjs core
-//       the same for the build without our plugins: wrapt-app and the programs made of it
+//       the same for the build without our plugins: wrapt-app, the programs made of it and the
+//       plugins that are tested in it
 //   node dev/test-legs/legs.mjs names           the leg names, one per line
 // Any validation error goes to stderr with exit 1, so a stale configuration fails loudly.
 import { readFileSync } from 'node:fs';
@@ -171,8 +172,9 @@ const PLUGINS = 'bundled-plugins';
 
 /**
  * One line of `cargo nextest archive` selection arguments for the core build: the packages that
- * have the feature `bundled-plugins`, without it. The core build is what a release ships, and it is the
- * same code as the build with every plugin in all other packages.
+ * have the feature `bundled-plugins`, without it, and the packages whose tests run a server of the
+ * core. The core build is what a release ships, and it is the same code as the build with every
+ * plugin in all other packages.
  */
 export function coreArgs(metadata) {
   const packages = metadata.packages.filter((p) => PLUGINS in (p.features ?? {})).map((p) => p.name).sort(byName);
@@ -183,6 +185,11 @@ export function coreArgs(metadata) {
     }
   }
   if (!packages.includes(APP)) fail(`${APP} has no feature "${PLUGINS}"`);
+  const ofTheCore = (d) => d.name === APP && d.kind === 'dev' && d.uses_default_features === false;
+  for (const p of metadata.packages) {
+    if (!packages.includes(p.name) && (p.dependencies ?? []).some(ofTheCore)) packages.push(p.name);
+  }
+  packages.sort(byName);
   return [...packages.flatMap((p) => ['-p', p]), '--no-default-features', '--lib', '--bins', '--tests'].join(' ');
 }
 

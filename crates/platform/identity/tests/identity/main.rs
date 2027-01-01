@@ -7,6 +7,7 @@ mod admin_grants;
 mod batch;
 mod config_guard;
 mod csrf;
+mod current;
 mod first_invite;
 mod fixtures;
 mod invites;

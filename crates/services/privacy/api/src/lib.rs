@@ -14,7 +14,8 @@
 //! * [`report`]: findings, export bundles, erase and expire reports, [`Cutoffs`];
 //! * [`registry`]: categories, retention rules, entries, the registry and the RoPA;
 //! * [`redactor`]: [`Redactor`], case-insensitive literal redaction of free text;
-//! * [`service`]: [`PrivacyService`], [`SubjectResolver`] and consent records.
+//! * [`service`]: [`PrivacyService`], [`SubjectResolver`] and consent records;
+//! * [`wire`]: the input of a handler that runs in another program.
 #![warn(missing_docs)]
 
 pub mod dto;
@@ -25,6 +26,7 @@ pub mod registry;
 pub mod report;
 pub mod service;
 pub mod subject;
+pub mod wire;
 
 pub use dto::{
     ExportDownload, HoldView, Intake, OverrideView, Request, RequestDetail, RequestFilter,

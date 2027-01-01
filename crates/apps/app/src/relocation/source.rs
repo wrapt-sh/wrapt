@@ -563,6 +563,7 @@ impl Platform {
                 "Type the fingerprint the new server printed: Wrapt connects to a server on your home network only with it.",
             ));
         }
+        self.no_programs_stay().await?;
         let attempts = self.move_attempts();
         attempts.sealer().map_err(|_| {
             MoveError::conflict("seal_key_missing", "Run `wrapt server upgrade` first.")
@@ -692,6 +693,7 @@ impl Platform {
             return Err(MoveError::WrongState(self.state_name(&attempts).await));
         };
         self.refuse_unchecked(&row).await?;
+        self.no_programs_stay().await?;
         let admin = cx.principal().user_id;
         let (passes, has_method) = self.move_start_guard(cx, admin).await?;
         if !passes {
@@ -713,6 +715,29 @@ impl Platform {
         )
         .await;
         Ok(row.id)
+    }
+
+    /// Refuses a move while a plugin that is a program of its own has data here. The copy takes
+    /// neither its package nor its place in the database along.
+    pub(crate) async fn no_programs_stay(&self) -> Result<(), MoveError> {
+        let cx = Ctx::system("relocation.plugins", self.clock.clone());
+        let programs = wrapt_plugins::kept_programs(&self.db, &cx)
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "move: the plugins could not be read");
+                MoveError::Unavailable("the installed plugins could not be read".to_owned())
+            })?;
+        if programs.is_empty() {
+            return Ok(());
+        }
+        Err(MoveError::conflict(
+            "plugins_installed",
+            &format!(
+                "Wrapt cannot take these plugins along yet: {}. To move, remove and purge them \
+                 first. That deletes their data.",
+                names(&programs)
+            ),
+        ))
     }
 
     async fn state_name(&self, attempts: &Attempts) -> String {
@@ -827,6 +852,16 @@ impl Platform {
         let _ = attempts
             .log(attempt, "exporting", "started", serde_json::json!({}))
             .await;
+        // The instance is still, so nobody installs anything any more.
+        if let Err(error) = self.no_programs_stay().await {
+            let (reason, detail) = match error {
+                MoveError::Conflict { reason, detail } => (reason, detail),
+                other => ("export_failed".to_owned(), format!("{other:?}")),
+            };
+            self.step_failed(attempts, attempt, Step::Exporting, &reason, &detail)
+                .await;
+            return false;
+        }
         let Ok(env) = self.move_env_ref() else {
             self.step_failed(
                 attempts,
@@ -1767,6 +1802,18 @@ async fn release_claimed(
     if let Err(error) = client.write("POST", &path, Bytes::from(body), &[]).await {
         tracing::warn!(%error, "move: a claimed server could not be told to release");
     }
+}
+
+/// The names of plugins for a sentence.
+pub(super) fn names(programs: &[wrapt_plugins::KeptProgram]) -> String {
+    let name = |p: &wrapt_plugins::KeptProgram| {
+        if p.removed {
+            format!("{} (removed, its data is still here)", p.name)
+        } else {
+            p.name.clone()
+        }
+    };
+    programs.iter().map(name).collect::<Vec<_>>().join(", ")
 }
 
 fn connect_refusal(error: ClientError) -> MoveError {

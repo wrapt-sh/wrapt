@@ -202,6 +202,10 @@ pub(crate) fn effective(manifest: &Manifest, v: Option<&Validated>) -> Effective
             }
         }
     }
+    if !manifest.uses.settings.is_empty() {
+        let keys = manifest.uses.settings.iter().cloned().collect();
+        extras.insert("uses_settings", sorted(keys));
+    }
     Effective {
         permissions,
         extras,

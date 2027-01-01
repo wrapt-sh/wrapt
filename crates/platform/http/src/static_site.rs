@@ -5,6 +5,10 @@
 //! rules the old web server had: a regular file under the root is served, a missing path under
 //! `/assets/` is a 404, any other path gets `index.html` (the SPA fallback). Reserved prefixes,
 //! other methods and anything that tries to leave the root are the standard 404 problem.
+//!
+//! `/plugins/<id>/<version>/<file>` is a file of an installed plugin's screens
+//! ([`StaticSite::with_plugins`]), never `index.html`. Other paths below `/plugins/`, such as
+//! `/plugins/<id>/panels/<panel>`, are pages of the app.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -86,6 +90,14 @@ pub struct StaticSite {
     canonical_root: PathBuf,
     security: SecurityHeaders,
     frames: Option<Arc<FrameSources>>,
+    plugins: Option<Arc<dyn PluginFolders>>,
+}
+
+/// Where the built screens of the installed plugins are on the disk. The files of a version never
+/// change.
+pub trait PluginFolders: Send + Sync + std::fmt::Debug {
+    /// The folder with the screens of `plugin` in this version, when the server has it.
+    fn folder(&self, plugin: &str, version: &str) -> Option<PathBuf>;
 }
 
 /// Where the origins a page may frame come from (PL8-2: the panel origins of the installed
@@ -167,7 +179,15 @@ impl StaticSite {
             canonical_root,
             security,
             frames: None,
+            plugins: None,
         })
+    }
+
+    /// Serves the files of the plugins' screens too.
+    #[must_use]
+    pub fn with_plugins(mut self, folders: Arc<dyn PluginFolders>) -> Self {
+        self.plugins = Some(folders);
+        self
     }
 
     /// Adds a `frame-src 'self' <origins>` directive to every response's policy, with the origins
@@ -261,11 +281,20 @@ impl StaticSite {
         }
         let head = *method == Method::HEAD;
         let site = self.clone();
-        let relative = segments.join("/");
-        let under_assets = segments.len() > 1 && segments[0] == "assets";
-        let found = tokio::task::spawn_blocking(move || site.read(&relative, under_assets, head))
-            .await
-            .ok()??;
+        let found = tokio::task::spawn_blocking(move || match segments.as_slice() {
+            // A version begins with a digit, and no page below `/plugins/<id>/` does.
+            [first, id, version, file @ ..]
+                if first == "plugins" && version.starts_with(|c: char| c.is_ascii_digit()) =>
+            {
+                site.read_plugin(id, version, &file.join("/"), head)
+            }
+            _ => {
+                let under_assets = segments.len() > 1 && segments[0] == "assets";
+                site.read(&segments.join("/"), under_assets, head)
+            }
+        })
+        .await
+        .ok()??;
         let csp = self.csp().await;
         Some(self.respond(found, csp))
     }
@@ -298,22 +327,18 @@ impl StaticSite {
                 (index, INDEX_FILE.to_owned())
             }
         };
-        let (body, length) = if head {
-            (
-                Vec::new(),
-                usize::try_from(std::fs::metadata(&path).ok()?.len()).ok()?,
-            )
-        } else {
-            let bytes = std::fs::read(&path).ok()?;
-            let length = bytes.len();
-            (bytes, length)
-        };
-        Some(Found {
-            immutable: name.starts_with("assets/"),
-            content_type: content_type(&name),
-            body,
-            length,
-        })
+        Found::read(&path, &name, name.starts_with("assets/"), head)
+    }
+
+    /// Reads `relative` in the folder of a plugin's version; a link out of it is not followed.
+    fn read_plugin(&self, id: &str, version: &str, relative: &str, head: bool) -> Option<Found> {
+        let folder = self.plugins.as_ref()?.folder(id, version)?;
+        let folder = folder.canonicalize().ok()?;
+        let path = folder.join(relative).canonicalize().ok()?;
+        if !path.starts_with(&folder) || !path.is_file() {
+            return None;
+        }
+        Found::read(&path, relative, true, head)
     }
 
     fn respond(&self, found: Found, csp: HeaderValue) -> Response {
@@ -343,6 +368,27 @@ struct Found {
     length: usize,
     content_type: &'static str,
     immutable: bool,
+}
+
+impl Found {
+    fn read(path: &Path, name: &str, immutable: bool, head: bool) -> Option<Self> {
+        let (body, length) = if head {
+            (
+                Vec::new(),
+                usize::try_from(std::fs::metadata(path).ok()?.len()).ok()?,
+            )
+        } else {
+            let bytes = std::fs::read(path).ok()?;
+            let length = bytes.len();
+            (bytes, length)
+        };
+        Some(Self {
+            immutable,
+            content_type: content_type(name),
+            body,
+            length,
+        })
+    }
 }
 
 /// The decoded, validated path segments, or `None` for anything that must be a 404: bad

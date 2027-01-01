@@ -33,6 +33,7 @@ mod merge;
 mod openers;
 mod peek;
 mod privacy;
+mod programs;
 mod purge;
 mod reads;
 mod registration;
@@ -56,6 +57,7 @@ pub use openers::OpenersCheck;
 pub use privacy::{
     DirectoryPrivacyHandler, DirectorySubjectResolver, PERSON_TRASH_RULE, privacy_entry,
 };
+pub use programs::{admit_program, dismiss_program};
 pub use purge::{
     DELETE_ORDER, DirectoryPluginPurge, DirectoryServicePluginPurge, clear_purge_fence_before,
 };

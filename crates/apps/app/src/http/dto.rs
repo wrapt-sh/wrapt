@@ -283,6 +283,25 @@ pub struct Bootstrap {
     /// unaffected (a missing block means Ask is unavailable).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<wrapt_shell::AskAvailability>,
+    /// The installed plugins that are on; what this server was built with is in `modules`. Always
+    /// set by the server; optional in the schema so earlier clients and typed fixtures are
+    /// unaffected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugins: Option<Vec<BootstrapPlugin>>,
+}
+
+/// An installed plugin of the bootstrap payload.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BootstrapPlugin {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The installed version.
+    pub version: String,
+    /// Its screens, with paths from the root of this address; absent when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub web: Option<wrapt_plugin_sdk::web::WebFile>,
 }
 
 /// The `move` block of `bootstrap`.

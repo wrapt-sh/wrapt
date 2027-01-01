@@ -7,6 +7,7 @@ mod admin;
 mod cache;
 mod gate_props;
 mod mail_guard;
+mod plugins;
 mod projects;
 mod refresh;
 mod registry;

@@ -16,8 +16,50 @@ use wrapt_http::{ApiError, Ctx, Json};
 struct Deps {
     db: Db,
     events: Events,
+    plugins: wrapt_plugins::Plugins,
 }
-pub(super) fn routes(db: Db, events: Events) -> wrapt_http::ApiRouter {
+
+impl Deps {
+    /// The plugin whose own program has the consumer `name`.
+    fn plugin_of(&self, name: &str) -> Option<(&wrapt_plugins::Programs, String)> {
+        let programs = self.plugins.process_plugins()?;
+        Some((programs, programs.consumer_owner(name)?))
+    }
+
+    /// The state of a consumer as `cx` may see it. One in a plugin's program is registered, too.
+    fn visible(&self, cx: &Ctx, mut row: admin::ConsumerStatus) -> ConsumerStatus {
+        row.registered |= self.plugin_of(&row.name).is_some();
+        ConsumerStatus::visible(cx, row)
+    }
+
+    /// Hands an event that a plugin's consumer has set aside to the plugin again.
+    async fn retry_in_plugin(
+        &self,
+        cx: &Ctx,
+        programs: &wrapt_plugins::Programs,
+        plugin: &str,
+        row: &admin::DeadLetter,
+    ) -> Result<Option<bool>, ApiError> {
+        admin::request_retry(&self.db, cx, row).await?;
+        let resolved = programs
+            .retry_event(cx, plugin, &row.consumer, row.id)
+            .await
+            .map_err(|error| {
+                tracing::warn!(plugin, %error, "an event could not be tried again");
+                ApiError::from_code(ErrorCode::ServiceUnavailable)
+            })?;
+        if let Some(resolved) = resolved {
+            admin::record_retry(&self.db, cx, row, resolved).await?;
+        }
+        Ok(resolved)
+    }
+}
+
+pub(super) fn routes(
+    db: Db,
+    events: Events,
+    plugins: wrapt_plugins::Plugins,
+) -> wrapt_http::ApiRouter {
     let api = wrapt_http::ApiRouter::<Deps>::new()
         .routes(routes!(admin_consumers_list))
         .routes(routes!(admin_consumers_unblock))
@@ -28,7 +70,11 @@ pub(super) fn routes(db: Db, events: Events) -> wrapt_http::ApiRouter {
         .routes(routes!(admin_dead_letters_skip));
     wrapt_http::ApiRouter::new()
         .nest("/api/v1", api)
-        .with_state(Deps { db, events })
+        .with_state(Deps {
+            db,
+            events,
+            plugins,
+        })
 }
 #[derive(Serialize, ToSchema)]
 struct ConsumerStatus {
@@ -127,18 +173,66 @@ struct ResetBody {
     to_feed_seq: i64,
 }
 fn registered(state: &Deps, name: &str) -> Result<(), ApiError> {
-    if state.events.consumer_names().contains(&name) {
+    if state.events.consumer_names().contains(&name) || state.plugin_of(name).is_some() {
         Ok(())
     } else {
         Err(ApiError::from_code(ErrorCode::NotFound))
     }
+}
+/// Tries every event again that a plugin's consumer has set aside, oldest first.
+async fn replay_in_plugin(
+    state: &Deps,
+    cx: &Ctx,
+    programs: &wrapt_plugins::Programs,
+    plugin: &str,
+    consumer: String,
+) -> Result<ReplayOutcome, ApiError> {
+    let filter = DeadLetterFilter {
+        consumer: Some(consumer),
+        state: DeadLetterState::Open,
+    };
+    let mut rows = Vec::new();
+    loop {
+        let after = rows.last().map(admin::DeadLetter::cursor);
+        let page = admin::dead_letters(&state.db, cx, &filter, after, 200).await?;
+        if page.is_empty() {
+            break;
+        }
+        rows.extend(page);
+    }
+    rows.sort_by_key(|row| row.feed_seq);
+    let mut outcome = ReplayOutcome {
+        replayed: 0,
+        resolved: 0,
+        still_parked: 0,
+    };
+    for row in rows {
+        // Without its event nothing can be tried.
+        let tried = if row.error_event.is_some() {
+            state.retry_in_plugin(cx, programs, plugin, &row).await?
+        } else {
+            Some(false)
+        };
+        match tried {
+            Some(true) => {
+                outcome.replayed += 1;
+                outcome.resolved += 1;
+            }
+            Some(false) => {
+                outcome.replayed += u32::from(row.error_event.is_some());
+                outcome.still_parked += 1;
+            }
+            None => {}
+        }
+    }
+    Ok(outcome)
 }
 async fn status(state: &Deps, cx: &Ctx, name: &str) -> Result<ConsumerStatus, ApiError> {
     admin::consumer_statuses(&state.events, &state.db, cx)
         .await?
         .into_iter()
         .find(|r| r.name == name)
-        .map(|r| ConsumerStatus::visible(cx, r))
+        .map(|r| state.visible(cx, r))
         .ok_or_else(|| ApiError::from_code(ErrorCode::NotFound))
 }
 
@@ -156,7 +250,7 @@ async fn admin_consumers_list(State(s): State<Deps>, cx: Ctx) -> Result<Json<Con
         items: admin::consumer_statuses(&s.events, &s.db, &cx)
             .await?
             .into_iter()
-            .map(|r| ConsumerStatus::visible(&cx, r))
+            .map(|r| s.visible(&cx, r))
             .collect(),
     }))
 }
@@ -236,6 +330,11 @@ async fn admin_consumers_replay(
 ) -> Result<Json<ReplayOutcome>, ApiError> {
     require_admin(cx.principal())?;
     registered(&s, &name)?;
+    if let Some((programs, plugin)) = s.plugin_of(&name) {
+        return Ok(Json(
+            replay_in_plugin(&s, &cx, programs, &plugin, name).await?,
+        ));
+    }
     let r = admin::replay_parked(&s.events, &s.db, &cx, &name).await?;
     Ok(Json(ReplayOutcome {
         replayed: r.replayed,
@@ -304,6 +403,18 @@ async fn admin_dead_letters_retry(
 ) -> Result<Json<DeadLetterOutcome>, ApiError> {
     require_admin(cx.principal())?;
     let id: Uuid = id.parse().map_err(|_| super::invalid("id"))?;
+    let row = admin::dead_letter(&s.db, &cx, id).await?;
+    if let Some((programs, plugin)) = s.plugin_of(&row.consumer) {
+        let resolved = s
+            .retry_in_plugin(&cx, programs, &plugin, &row)
+            .await?
+            .ok_or_else(|| ApiError::from_code(ErrorCode::Conflict))?;
+        let row = admin::dead_letter(&s.db, &cx, id).await?;
+        return Ok(Json(DeadLetterOutcome {
+            resolved,
+            dead_letter: DeadLetter::visible(&cx, row),
+        }));
+    }
     let r = admin::retry_dead_letter(&s.events, &s.db, &cx, id).await?;
     Ok(Json(DeadLetterOutcome {
         resolved: r.resolved,

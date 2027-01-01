@@ -130,6 +130,43 @@ impl Events {
         Ok(u64::try_from(gone).unwrap_or(0))
     }
 
+    /// Removes what a purged plugin left here: the content of its published events and of its
+    /// lines of history (the rows leave with their normal retention), its events that were never
+    /// published, and the cursors and set-aside events of its consumers. The audit trail stays as
+    /// it is. `module` is the first part of the plugin's event types and consumer names.
+    /// Idempotent.
+    ///
+    /// # Errors
+    /// A database failure.
+    pub async fn purge_module(
+        &self,
+        db: &wrapt_db::Db,
+        cx: &wrapt_core::Ctx,
+        module: &str,
+    ) -> Result<(), EventsError> {
+        self.drop_outbox_for_module(db, cx, module).await?;
+        let own = format!("{module}.");
+        let mut tx = wrapt_db::Tx::begin(db, SCHEMA, cx).await?;
+        for statement in [
+            "UPDATE events.outbox SET payload = '{}', facets = NULL, client_key = NULL \
+             WHERE starts_with(type, $1) AND (payload <> '{}' OR facets IS NOT NULL)",
+            "UPDATE events.activity a SET summary = '', data = '{}' FROM events.outbox o \
+             WHERE o.id = a.event_id AND starts_with(o.type, $1) \
+               AND (a.summary <> '' OR a.data <> '{}')",
+            "DELETE FROM events.dead_letter WHERE starts_with(consumer, $1)",
+            "DELETE FROM events.consumer_gap WHERE starts_with(consumer, $1)",
+            "DELETE FROM events.consumer WHERE starts_with(name, $1)",
+        ] {
+            sqlx::query(statement)
+                .bind(&own)
+                .execute(&mut *tx)
+                .await
+                .map_err(wrapt_db::DbError::from)?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// How many events of `event_type` whose payload member `field` equals `value` the consumer
     /// `consumer` has not been delivered yet: published after its cursor, or not published at
     /// all, or parked unresolved in the dead letters (a failed delivery advances the cursor). A module that must settle an obligation before it deletes its data (the Mail purge,

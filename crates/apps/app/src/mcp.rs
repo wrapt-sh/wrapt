@@ -74,7 +74,8 @@ pub(crate) fn registry(
     // A tool of one of our plugins that is not in this build: the caller learns that, not that
     // nobody knows the tool.
     if crate::absent::owners().next().is_some() {
-        registry.set_not_installed(Arc::new(crate::absent::tool));
+        let gate = gate.clone();
+        registry.set_not_installed(Arc::new(move |name| crate::absent::tool(name, &gate)));
     }
     // The tools of service plugins (PL8 D6): offered while the plugin is enabled, checked against
     // the approved manifest on every listing, held for review when they write.
@@ -82,17 +83,21 @@ pub(crate) fn registry(
     Ok(registry)
 }
 
-/// The service plugins' tools, reached through the plugin gate that holds the plugins service
+/// The tools of service plugins and of plugins that are programs, reached through the plugin gate that holds the plugins service
 /// once it is built (the registry is built before the service exists).
 struct PluginTools(crate::plugin_gate::PluginGate);
 
 #[async_trait::async_trait]
 impl wrapt_mcp_api::ProxyToolSource for PluginTools {
     async fn tools(&self, cx: &Ctx) -> Vec<wrapt_mcp_api::ProxyTool> {
-        match self.0.service() {
-            Some(plugins) => wrapt_mcp_api::ProxyToolSource::tools(plugins, cx).await,
-            None => Vec::new(),
+        let Some(plugins) = self.0.service() else {
+            return Vec::new();
+        };
+        let mut tools = wrapt_mcp_api::ProxyToolSource::tools(plugins, cx).await;
+        if let Some(programs) = plugins.process_plugins() {
+            tools.extend(wrapt_plugins::ProcessTools(programs.clone()).tools());
         }
+        tools
     }
 
     async fn call(
@@ -100,6 +105,15 @@ impl wrapt_mcp_api::ProxyToolSource for PluginTools {
         tool: &wrapt_mcp_api::ProxyTool,
         call: wrapt_mcp_api::ProxyCall,
     ) -> Result<wrapt_mcp_api::ProxyResult, wrapt_mcp_api::ToolError> {
+        let programs = self
+            .0
+            .service()
+            .and_then(wrapt_plugins::Plugins::process_plugins);
+        if let Some(programs) = programs.cloned().map(wrapt_plugins::ProcessTools)
+            && programs.has(tool)
+        {
+            return programs.call(tool, call).await;
+        }
         match self.0.service() {
             Some(plugins) => wrapt_mcp_api::ProxyToolSource::call(plugins, tool, call).await,
             None => Err(wrapt_mcp_api::ToolError::new(
