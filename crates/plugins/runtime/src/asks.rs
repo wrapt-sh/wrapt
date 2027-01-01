@@ -86,8 +86,14 @@ impl Carrier for ToWrapt {
                 Err(problem.unwrap_or_else(|| LinkError::Broken(answer.status.to_string())))
             });
             answer.map_err(|error| {
+                // Another plugin that is not there is no fault.
+                let off = matches!(&error, LinkError::Refused { code, .. } if code == OFF);
                 let lost = lost(error);
-                tracing::warn!(path, error = %lost, "Wrapt gave no answer");
+                if off {
+                    tracing::debug!(path, error = %lost, "the other plugin is not there");
+                } else {
+                    tracing::warn!(path, error = %lost, "Wrapt gave no answer");
+                }
                 lost
             })
         })
