@@ -272,7 +272,8 @@ impl Waits {
     }
 
     /// What `rendezvous` (the 32 bytes a computer sent) matches. Every live row is compared, in
-    /// constant time, whatever the first one says; nothing is written.
+    /// constant time, whatever the first one says; nothing is written. The computer of a cancelled
+    /// move is still let in while it has to be told, until the next wait takes the connection.
     ///
     /// # Errors
     /// A database failure.
@@ -281,7 +282,10 @@ impl Waits {
         let mut tx = self.tx().await?;
         let rows = sqlx::query(
             "SELECT w.id, w.rendezvous_hash, w.state, w.expires_at, \
-                    (w.state = 'attached' AND a.id IS NOT NULL AND a.state <> 'cancelled' \
+                    (w.state = 'attached' AND a.id IS NOT NULL \
+                     AND (a.state <> 'cancelled' OR (a.target_release_pending \
+                          AND NOT EXISTS (SELECT 1 FROM relocation.reverse_wait n \
+                                          WHERE (n.created_at, n.id) > (w.created_at, w.id)))) \
                      AND NOT EXISTS (SELECT 1 FROM relocation.attempt_event e \
                                      WHERE e.attempt_id = a.id AND e.kind = 'settled') \
                      AND NOT EXISTS (SELECT 1 FROM relocation.instance i \

@@ -7948,7 +7948,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Releases the connected new server: it forgets the move and is a fresh server again. Only\nwhile the move is a draft.",
+        "summary": "Releases the connected new server: once told, it forgets the move and is a fresh server again.\nOnly while the move is a draft.",
         "operationId": "admin_move_target_release",
         "responses": {
           "200": {
@@ -8161,7 +8161,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Cancels the move: a running step stops, the new server is told to release, the bundle is\ndeleted, and this computer opens for writes again. Threads that were suspended stay suspended.",
+        "summary": "Cancels the move: a running step stops, the bundle is deleted, and this computer opens for\nwrites again. The new server is told to let go after the answer (`target_release_pending`).\nThreads that were suspended stay suspended.",
         "operationId": "admin_move_cancel",
         "responses": {
           "200": {
@@ -8225,7 +8225,7 @@
         "tags": [
           "admin"
         ],
-        "summary": "Retries a failed move from the step that failed: the new server is reset unless the failure\nwas before the upload, and a fresh bundle is made from this computer.",
+        "summary": "Retries a failed move: from the freeze when that failed, otherwise the new server is reset\nand a fresh bundle is made from this computer. The answer does not wait for the reset: when\nthe new server cannot be reset, the move fails again, at the export with `target_unreachable`.",
         "operationId": "admin_move_retry",
         "responses": {
           "200": {
@@ -8259,7 +8259,7 @@
             }
           },
           "409": {
-            "description": "wrong_state, or target_unreachable",
+            "description": "wrong_state, or fingerprint_unchecked",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -83519,7 +83519,7 @@
           },
           "target_release_pending": {
             "type": "boolean",
-            "description": "The new server could not be told to release; it still holds a fenced copy."
+            "description": "The move is cancelled and the new server has not confirmed yet that it let go: until then\nit holds a copy that serves nothing, and refuses another move. It is asked again until it\nconfirms."
           }
         }
       },

@@ -163,7 +163,7 @@ async fn fault_layer(State(faults): State<Arc<Faults>>, request: Request, next: 
     }
 }
 
-async fn serve_http(app: wrapt_http::HttpApp) -> SocketAddr {
+pub async fn serve_http(app: wrapt_http::HttpApp) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -770,6 +770,26 @@ async fn with_no_connection_a_request_fails_as_unreachable_and_retry_works_after
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_computer_that_was_away_at_the_cancel_dials_again_and_is_released() {
+    let Some(bin) = pg_bin() else { return };
+    let mut rev = Rev::new(&bin).await;
+    rev.connect().await;
+    rev.net.block(true);
+    rev.net.sever();
+    let (status, body) = rev.rig.post("/api/v1/admin/move:cancel", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["attempt"]["state"], "cancelled", "{body}");
+    assert_eq!(rev.rig.dst.receive().await.0, "claimed");
+    // The computer is back: its dial is still answered, so it can be told.
+    rev.net.block(false);
+    rev.rig.released().await;
+    rev.eventually("the dial stops", || async {
+        rev.dial_state().await == "stopped"
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_new_dial_after_a_cancelled_move_back_is_not_stopped_by_the_old_release() {
     let Some(bin) = pg_bin() else { return };
     let mut rev = Rev::new(&bin).await;
@@ -781,10 +801,7 @@ async fn a_new_dial_after_a_cancelled_move_back_is_not_stopped_by_the_old_releas
         rev.dial_state().await == "stopped"
     })
     .await;
-    let released: String = rev
-        .computer_scalar("SELECT state FROM relocation.receive")
-        .await;
-    assert_eq!(released, "released");
+    rev.rig.released().await;
 
     // The next attempt, some time later: a new code, a new dial. The old release is not about it.
     rev.rig.dst.t.clock.advance(SignedDuration::from_mins(5));

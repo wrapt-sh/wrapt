@@ -869,7 +869,33 @@ impl Attempts {
         Ok(done == 1)
     }
 
-    /// The target could not be told to release (or now has been).
+    /// The cancelled attempts whose target has not confirmed the release yet. Not those with a
+    /// newer attempt to the same address (only an empty server takes one) or, for the way back,
+    /// with a newer computer on the connection; nor those to a server that was destroyed, whose
+    /// address may be somebody else's by now.
+    ///
+    /// # Errors
+    /// A database failure.
+    pub async fn releases_pending(&self) -> Result<Vec<AttemptRow>, RelocationError> {
+        let mut tx = self.tx().await?;
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLS} FROM relocation.attempt a \
+             WHERE state = 'cancelled' AND target_release_pending \
+             AND NOT EXISTS (SELECT 1 FROM relocation.attempt n \
+                             WHERE (n.created_at, n.id) > (a.created_at, a.id) \
+                             AND (n.target_address = a.target_address \
+                                  OR (n.via = 'reverse' AND a.via = 'reverse'))) \
+             AND NOT EXISTS (SELECT 1 FROM relocation.server s \
+                             WHERE s.id = a.server_id AND s.state IN ('destroyed', 'gone'))"
+        )))
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.rollback().await?;
+        rows.iter().map(AttemptRow::from_row).collect()
+    }
+
+    /// Whether the target still has to confirm the release. A cancel sets it, in the transaction
+    /// that ends the attempt; the target's answer clears it.
     ///
     /// # Errors
     /// A database failure.
@@ -920,7 +946,8 @@ impl Attempts {
         self.transition(
             id,
             AttemptEvent::Cancel,
-            ", finished_at = now(), cancel_requested = false",
+            ", finished_at = now(), cancel_requested = false, \
+             target_release_pending = target_receive_id IS NOT NULL",
             "attempt",
             "cancelled",
             serde_json::json!({}),

@@ -2008,8 +2008,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Releases the connected new server: it forgets the move and is a fresh server again. Only
-     *     while the move is a draft.
+     * Releases the connected new server: once told, it forgets the move and is a fresh server again.
+     *     Only while the move is a draft.
      */
     post: operations['admin_move_target_release'];
     delete?: never;
@@ -2066,8 +2066,9 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Cancels the move: a running step stops, the new server is told to release, the bundle is
-     *     deleted, and this computer opens for writes again. Threads that were suspended stay suspended.
+     * Cancels the move: a running step stops, the bundle is deleted, and this computer opens for
+     *     writes again. The new server is told to let go after the answer (`target_release_pending`).
+     *     Threads that were suspended stay suspended.
      */
     post: operations['admin_move_cancel'];
     delete?: never;
@@ -2086,8 +2087,9 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Retries a failed move from the step that failed: the new server is reset unless the failure
-     *     was before the upload, and a fresh bundle is made from this computer.
+     * Retries a failed move: from the freeze when that failed, otherwise the new server is reset
+     *     and a fresh bundle is made from this computer. The answer does not wait for the reset: when
+     *     the new server cannot be reset, the move fails again, at the export with `target_unreachable`.
      */
     post: operations['admin_move_retry'];
     delete?: never;
@@ -26071,7 +26073,11 @@ export interface components {
       /** @description Always the six steps, in order. */
       steps: components['schemas']['MoveStepView'][];
       target?: components['schemas']['MoveTargetView'] | null;
-      /** @description The new server could not be told to release; it still holds a fenced copy. */
+      /**
+       * @description The move is cancelled and the new server has not confirmed yet that it let go: until then
+       *     it holds a copy that serves nothing, and refuses another move. It is asked again until it
+       *     confirms.
+       */
       target_release_pending: boolean;
     };
     /** @description What `target:await` takes: the computer's setup code (or the whole setup link). */
@@ -44479,7 +44485,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, or target_unreachable */
+      /** @description wrong_state, or fingerprint_unchecked */
       409: {
         headers: {
           [name: string]: unknown;

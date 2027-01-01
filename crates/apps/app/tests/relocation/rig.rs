@@ -542,6 +542,39 @@ impl Rig {
         self.until(&["ready", "failed"]).await
     }
 
+    /// Waits until the new server of the last cancelled attempt has let go and this Wrapt knows.
+    pub async fn released(&self) {
+        for _ in 0..1200 {
+            let pending: bool = sqlx::query_scalar(
+                "SELECT target_release_pending FROM relocation.attempt WHERE state = 'cancelled' \
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+            )
+            .fetch_one(self.w.t.test.admin())
+            .await
+            .unwrap();
+            if !pending {
+                assert_eq!(self.dst.receive().await.0, "released");
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!(
+            "the new server did not let go: {:?}",
+            self.dst.receive().await
+        );
+    }
+
+    /// Waits until a request that `faults.hold` names is on its way.
+    pub async fn held(&self) {
+        for _ in 0..1200 {
+            if self.faults.held.load(Ordering::SeqCst) > 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("no request was held");
+    }
+
     pub async fn attempt_id(&self) -> Uuid {
         sqlx::query_scalar("SELECT id FROM relocation.attempt ORDER BY created_at DESC LIMIT 1")
             .fetch_one(self.w.t.test.admin())
