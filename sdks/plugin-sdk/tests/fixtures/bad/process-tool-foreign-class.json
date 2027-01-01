@@ -1,0 +1,84 @@
+{
+  "plugin": {
+    "id": "acme-counters",
+    "name": "Counters",
+    "version": "1.2.0",
+    "kind": "module",
+    "tier": "process",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt-plugins/counters",
+    "description": "Counts things."
+  },
+  "compat": {
+    "wrapt": ">=0.1, <2",
+    "plugin_api": "1"
+  },
+  "provides": {
+    "contracts": {
+      "acme_counters": 1
+    }
+  },
+  "uses": {
+    "contracts": {
+      "tasks": 1
+    },
+    "settings": [
+      "projects.isolation"
+    ]
+  },
+  "process": {
+    "program": "counters",
+    "protocol": 0,
+    "paths": [
+      "/api/v1/counters"
+    ]
+  },
+  "database": {
+    "oldest_program": "1.0.0",
+    "key_prefixes": [
+      "CT"
+    ],
+    "link_kinds": [
+      "acme_counters_next"
+    ],
+    "extensions": [
+      "pg_trgm"
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "acme_counters:read",
+      "acme_counters:write",
+      "acme_counters:admin"
+    ],
+    "events_publish": [
+      "acme_counters.counter.raised"
+    ],
+    "events_consume": [
+      "projects.project.created"
+    ],
+    "jobs": [
+      "acme_counters.tidy"
+    ],
+    "mcp_tools": [
+      {
+        "name": "acme_counters.get",
+        "access": "read",
+        "scopes": [
+          "acme_counters:read",
+          "dc:crm.pii"
+        ]
+      }
+    ],
+    "toolsets": [
+      "acme-counters",
+      "acme-counters-write"
+    ],
+    "settings": [
+      "acme_counters.step"
+    ],
+    "data_classes": [
+      "revenue"
+    ]
+  }
+}

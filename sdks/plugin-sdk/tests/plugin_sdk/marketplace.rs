@@ -243,6 +243,29 @@ fn perms(scopes: &[&str], egress: &[&str]) -> Permissions {
     }
 }
 
+/// Fewer scopes of a tool let more agents use it.
+#[test]
+fn an_administrator_approves_which_agents_may_use_a_tool() {
+    let with = |scopes: serde_json::Value| -> Permissions {
+        let mut tool = serde_json::json!({"name": "counters.get", "access": "read"});
+        if !scopes.is_null() {
+            tool["scopes"] = scopes;
+        }
+        serde_json::from_value(serde_json::json!({"mcp_tools": [tool]})).unwrap()
+    };
+    let all = with(serde_json::Value::Null);
+    let two = with(serde_json::json!(["counters:read", "people:read"]));
+    let one = with(serde_json::json!(["counters:read"]));
+    for (old, new) in [(&all, &two), (&all, &one), (&two, &one), (&one, &two)] {
+        let diff = permission_diff(Some(old), new);
+        assert!(diff.widened(), "{diff:?}");
+    }
+    let asked = &permission_diff(Some(&two), &one).lists["mcp_tools"];
+    assert_eq!(asked.added, ["counters.get:read with counters:read"]);
+    let other_order = with(serde_json::json!(["people:read", "counters:read"]));
+    assert!(permission_diff(Some(&two), &other_order).is_empty());
+}
+
 #[test]
 fn install_diff_adds_everything() {
     let d = permission_diff(None, &perms(&["notes:read"], &["api.example"]));

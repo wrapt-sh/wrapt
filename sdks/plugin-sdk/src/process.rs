@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::{Kind, Manifest, ManifestError, RESERVED_IDS, Tier, valid_key_prefix};
+use crate::manifest::{
+    Kind, Manifest, ManifestError, RESERVED_IDS, Tier, ToolAccess, valid_key_prefix,
+};
 
 /// The major version of the contract this SDK describes.
 pub const PROTOCOL: u32 = 0;
@@ -83,7 +85,8 @@ pub const EXTENSIONS: &[&str] = &["pg_trgm", "unaccent"];
 /// A rule of the process tier.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProcessRule {
-    /// A `process`, `database`, `uses` or `provides.contracts` block on another tier.
+    /// A `process`, `database`, `uses` or `provides.contracts` block, or the scopes of a tool, on
+    /// another tier.
     #[error("only for tier process")]
     OtherTier,
     /// A process plugin without one of the two blocks.
@@ -122,6 +125,9 @@ pub enum ProcessRule {
     /// A scope a plugin may never hold.
     #[error("a plugin may not hold this scope")]
     Scope,
+    /// The scopes of a tool leave out the plugin's own, or name one the plugin does not have.
+    #[error("name {0}, and only scopes and data classes of the plugin")]
+    ToolScopes(String),
     /// A contract name or version that is not usable.
     #[error(
         "use a lower-case name and a major version from 1; a contract the plugin provides begins \
@@ -201,6 +207,10 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
             ("/database", m.database.is_some()),
             ("/uses", !m.uses.is_empty()),
             ("/provides/contracts", !m.provides.contracts.is_empty()),
+            (
+                "/permissions/mcp_tools",
+                m.permissions.mcp_tools.iter().any(|t| t.scopes.is_some()),
+            ),
         ] {
             if present {
                 return Err(bad(pointer, ProcessRule::OtherTier));
@@ -355,6 +365,24 @@ fn permissions(m: &Manifest) -> Result<(), ManifestError> {
                 format!("/permissions/mcp_tools/{i}"),
                 ProcessRule::Namespace(namespace),
             ));
+        }
+        if let Some(scopes) = &tool.scopes {
+            let level = match tool.access {
+                ToolAccess::Read => "read",
+                ToolAccess::Write => "write",
+            };
+            let least = format!("{}:{level}", m.namespace());
+            let has = |scope: &String| {
+                let class = scope.strip_prefix("dc:");
+                p.scopes.contains(scope)
+                    || class.is_some_and(|c| p.data_classes.iter().any(|own| own == c))
+            };
+            if !scopes.contains(&least) || !scopes.iter().all(has) {
+                return Err(bad(
+                    format!("/permissions/mcp_tools/{i}/scopes"),
+                    ProcessRule::ToolScopes(least),
+                ));
+            }
         }
     }
     Ok(())
