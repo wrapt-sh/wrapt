@@ -610,8 +610,8 @@ fn info_of(p: &Proxied) -> Option<ToolInfo> {
         data_classes: p.classes.clone(),
         untrusted_output: answers.is_none_or(|a| a.untrusted_output),
         external_channel: answers.is_some_and(|a| a.external_channel),
-        // The plugin answers: the arguments leave the company's data.
-        proxied: true,
+        // The arguments leave the company's data, unless it is one of our own programs.
+        proxied: answers.is_none(),
     })
 }
 

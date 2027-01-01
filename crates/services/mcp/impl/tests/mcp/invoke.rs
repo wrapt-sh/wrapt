@@ -555,6 +555,15 @@ async fn an_agent_with_the_plugin_toolset_calls_a_proxied_tool_and_the_answer_is
     // ADR-0129: a service plugin's tool is marked proxied; the static one is not.
     assert!(info.proxied && !listed[0].proxied);
     assert_eq!(info.input_schema["type"], "object");
+    // The same tool, while the source believes the plugin: it is like one of the server.
+    fake.tools.lock().unwrap()[0].answers = Some(wrapt_mcp_api::ProxyAnswers {
+        schema: json!({"type": "object"}).as_object().unwrap().clone(),
+        untrusted_output: false,
+        external_channel: true,
+    });
+    let believed = &r.invoker.tools(&ctx(&r, &who)).await[1];
+    assert!(!believed.proxied && !believed.untrusted_output && believed.external_channel);
+    fake.tools.lock().unwrap()[0].answers = None;
     let out = r
         .invoker
         .call(
