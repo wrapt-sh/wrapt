@@ -83,11 +83,6 @@ pub const MCP_TIMEOUT: Duration = Duration::from_secs(60);
 const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(30);
 /// The handler deadline of `/api/v1/analytics`: pool wait plus the 30 s query limit (plan DT4 D14).
 pub const ANALYTICS_TIMEOUT: Duration = Duration::from_secs(40);
-/// The timeout of the move protocol's routes (`/api/move/v1`). A discard empties the database and
-/// runs every migration again, and a restore start or a commit does heavy work too: more than the
-/// ordinary 10 s on a slow machine, where the request was cut off and answered 503 every time it
-/// was sent again. The source's own request timeout is 60 s, so the target answers before it.
-const MOVE_TIMEOUT: Duration = Duration::from_secs(55);
 /// The handler timeout of the move's servers (`/api/v1/admin/move/servers`): `:connect` runs a
 /// home-network server's handshake, `hello` and `claim`, which the client allows 60 s each, so the
 /// answer outlives both. The other server routes only gain headroom.
@@ -418,7 +413,7 @@ pub fn app_with_extensions(
     // The move gate (OV4f, plan D2): next to it, outermost of the two, so a frozen instance
     // refuses writes before anything else looks at them.
     let router = move_gate::apply(router, platform.mode.clone(), parts.routes.clone());
-    let cx = crate::relocation::protocol_body_limits(
+    let cx = crate::relocation::protocol_limits(
         context(app, platform.http.clone()).with_csrf_delegated(CSRF_DELEGATED),
     );
     Ok(layers::apply_with_site(
@@ -567,7 +562,6 @@ fn context(app: &App, config: wrapt_http::HttpConfig) -> HttpContext {
     // Analytics queries wait for a pool slot (a few seconds) and run up to the 30 s server limit
     // (plan DT4 D14, D16), so the executor's own errors reach the caller.
     .with_route_timeout("/api/v1/analytics", ANALYTICS_TIMEOUT)
-    .with_route_timeout("/api/move/v1", MOVE_TIMEOUT)
     .with_route_timeout("/api/v1/admin/move/servers", MOVE_SERVERS_TIMEOUT)
     .with_route_timeout("/api/v1/plugins", PLUGINS_TIMEOUT)
     .with_route_timeout("/api/v1/plugins:plan", PLUGINS_TIMEOUT)
