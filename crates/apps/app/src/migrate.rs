@@ -340,6 +340,10 @@ pub enum PlatformCrate {
 
 /// Every platform role that gets another platform crate's derived grants. Today:
 /// identity, settings, projects, plugins, events and jobs write the security audit through `wrapt-events`.
+///
+/// Relocation has a migration for its own, as a module has. It is here too because a server that a
+/// cancelled move empties keeps the schema `relocation`: that migration does not run again, while
+/// the schemas it gives rights on are new.
 pub const PLATFORM_GRANTS: &[PlatformGrant] = &[
     PlatformGrant {
         role_schema: wrapt_identity::SCHEMA,
@@ -363,6 +367,10 @@ pub const PLATFORM_GRANTS: &[PlatformGrant] = &[
     },
     PlatformGrant {
         role_schema: wrapt_jobs::SCHEMA,
+        from: PlatformCrate::Events,
+    },
+    PlatformGrant {
+        role_schema: wrapt_relocation::SCHEMA,
         from: PlatformCrate::Events,
     },
 ];
@@ -423,6 +431,10 @@ mod tests {
                 "GRANT USAGE ON SCHEMA audit TO harness_jobs",
                 "GRANT INSERT ON events.outbox TO harness_jobs",
                 "GRANT INSERT ON audit.entry TO harness_jobs",
+                "GRANT USAGE ON SCHEMA events TO harness_relocation",
+                "GRANT USAGE ON SCHEMA audit TO harness_relocation",
+                "GRANT INSERT ON events.outbox TO harness_relocation",
+                "GRANT INSERT ON audit.entry TO harness_relocation",
             ]
         );
     }

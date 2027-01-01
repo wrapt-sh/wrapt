@@ -217,7 +217,7 @@ fn context(config: &AppConfig, rt: &MiniRuntime) -> HttpContext {
     )
     .with_session_cookie(rt.identity.session_cookie_name())
     .with_csrf_delegated(["/auth"]);
-    super::protocol_body_limits(cx)
+    super::protocol_limits(cx)
 }
 
 /// The served application around `router`: the standard stack (request ids, security headers,
@@ -321,6 +321,9 @@ fn gone_json(status: StatusCode, code: &str) -> Response {
     response
 }
 
+/// How long a fenced server that stops waits for the requests under way.
+const STOP_GRACE: Duration = Duration::from_secs(10);
+
 /// Serves the fenced target until `token` is cancelled (a restart, or the signal that stops the
 /// process). A change of the instance mode made by another process (`move discard`, a commit by
 /// `move accept`) asks for a restart through `restart`.
@@ -383,7 +386,16 @@ pub async fn serve_fenced(
         token.clone(),
         wrapt_relocation::reverse::DialTuning::default(),
     );
-    let result = listen(config, router, &runtime, token).await;
+    // A stop waits for the requests under way, but not for one that waits for the emptying of this
+    // server: that is rolled back, and the next start takes it up when it is asked again.
+    let stop = async {
+        token.cancelled().await;
+        tokio::time::sleep(STOP_GRACE).await;
+    };
+    let result = tokio::select! {
+        result = listen(config, router, &runtime, token.clone()) => result,
+        () = stop => Ok(()),
+    };
     watch.abort();
     // The dialer finishes the request it is answering (a claim's answer) before it lets go.
     let _ = tokio::time::timeout(Duration::from_secs(6), dialer).await;

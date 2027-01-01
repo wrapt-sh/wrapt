@@ -307,6 +307,13 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
     assert_eq!(dst.mode().await, "normal");
     assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 0);
     assert!(n(&dst, "SELECT count(*) FROM settings._sqlx_migrations").await > 0);
+    // And it starts: the move's own schema stays, so its rights on the others are given again.
+    let platform = &dst.t.app.platform;
+    platform
+        .events
+        .check_database(&platform.db, &[wrapt_relocation::SCHEMA])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

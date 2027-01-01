@@ -19,6 +19,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 use uuid::Uuid;
 use wrapt_core::time::Clock;
+use wrapt_db::Db;
 use wrapt_relocation::client::{
     ClientError, Connected, HelloParams, MemorySeqStore, ProtocolClient, Reply, Retry, SeqStore,
     Transport, WireRequest, WireResponse, connect, connect_checked, connect_with_features,
@@ -181,6 +182,77 @@ struct CountingEmpty(Arc<AtomicUsize>);
 impl DiscardHooks for CountingEmpty {
     async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
         self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// How a [`ScriptedEmpty`] goes.
+#[derive(Debug, Clone, Copy)]
+enum Emptying {
+    /// It takes this long.
+    Takes(Duration),
+    /// It waits until the test lets it go on.
+    Held,
+    Fails,
+    Panics,
+}
+
+/// Each emptying goes as the next entry says, and the last one counts for all that follow.
+#[derive(Clone)]
+struct ScriptedEmpty {
+    script: Arc<Mutex<Vec<Emptying>>>,
+    started: Arc<AtomicUsize>,
+    done: Arc<AtomicUsize>,
+    go: Arc<tokio::sync::Notify>,
+}
+
+impl ScriptedEmpty {
+    fn new(script: &[Emptying]) -> Self {
+        Self {
+            script: Arc::new(Mutex::new(script.to_vec())),
+            started: Arc::default(),
+            done: Arc::default(),
+            go: Arc::default(),
+        }
+    }
+
+    fn counts(&self) -> (usize, usize) {
+        (
+            self.started.load(Ordering::SeqCst),
+            self.done.load(Ordering::SeqCst),
+        )
+    }
+
+    async fn has_started(&self, times: usize) {
+        for _ in 0..1000 {
+            if self.counts().0 >= times {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("the emptying did not start");
+    }
+}
+
+#[async_trait]
+impl DiscardHooks for ScriptedEmpty {
+    async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
+        let how = {
+            let mut script = self.script.lock().unwrap();
+            if script.len() > 1 {
+                script.remove(0)
+            } else {
+                script[0]
+            }
+        };
+        self.started.fetch_add(1, Ordering::SeqCst);
+        match how {
+            Emptying::Takes(time) => tokio::time::sleep(time).await,
+            Emptying::Held => self.go.notified().await,
+            Emptying::Fails => return Err("the disk is full".into()),
+            Emptying::Panics => panic!("the emptying panicked, as the test wants"),
+        }
+        self.done.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -359,6 +431,21 @@ impl World {
             restore: Arc::clone(restore),
             discard: Arc::new(CountingEmpty(empties.clone())),
             reexec: Arc::new(restarts.clone()),
+        })
+    }
+
+    /// The target over `db` with another emptying.
+    fn emptied_by(&self, discard: &ScriptedEmpty, db: Db) -> Arc<TargetServices> {
+        let clock: Arc<dyn Clock> = self.clock.clone();
+        TargetServices::new(TargetParts {
+            db,
+            clock,
+            sealer: Ok(Sealer::new(Key32::new(self.sealer_key))),
+            host: self.host.clone(),
+            parts: Arc::new(self.parts.clone()),
+            restore: Arc::clone(&self.pipeline),
+            discard: Arc::new(discard.clone()),
+            reexec: Arc::new(self.restarts.clone()),
         })
     }
 
@@ -1786,6 +1873,173 @@ async fn the_host_can_discard_a_failed_receive_and_the_server_is_fresh_again() {
     assert_eq!(w.receive_value::<String>("state").await, "released");
     assert_eq!(w.mode().await, "normal");
     assert_eq!(w.empties.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_emptying_may_take_longer_than_a_transaction_may_be_idle() {
+    let w = World::new().await;
+    w.connect().await;
+    let pool = Db::pool_options(2, Duration::from_secs(10))
+        .connect_with(
+            w.test
+                .connect_options()
+                .options([("idle_in_transaction_session_timeout", "300")]),
+        )
+        .await
+        .unwrap();
+    let slow = ScriptedEmpty::new(&[Emptying::Takes(Duration::from_secs(1))]);
+    let services = w.emptied_by(&slow, Db::from_pool(pool, w.test.db().statement_timeout()));
+    wrapt_relocation::protocol::host_discard(&services)
+        .await
+        .unwrap();
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+    assert_eq!(w.mode().await, "normal");
+}
+
+/// Sends the release of a cancelled move, the same request each time.
+async fn release(client: &ProtocolClient, connected: &Connected) -> Result<Reply, ClientError> {
+    client
+        .write(
+            "POST",
+            &receive_path(&connected.receive_id.to_string(), ":discard"),
+            json(&DiscardRequestV1 {
+                then: DiscardThen::Release,
+            }),
+            &[],
+        )
+        .await
+}
+
+fn once() -> Retry {
+    Retry {
+        attempts: 1,
+        backoff: Duration::from_millis(1),
+    }
+}
+
+#[tokio::test]
+async fn an_emptying_goes_on_without_its_request_and_the_same_request_gets_its_answer() {
+    let w = World::new().await;
+    let connected = w.connect().await;
+    let held = ScriptedEmpty::new(&[Emptying::Held]);
+    w.wire
+        .replace(router(w.emptied_by(&held, w.test.db().clone())));
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq).with_retry(once());
+    // The limit of a request ends it, again and again, while the server is emptied.
+    for _ in 0..3 {
+        let cut = tokio::time::timeout(Duration::from_millis(300), release(&client, &connected));
+        assert!(cut.await.is_err(), "the request ended by its limit");
+        held.has_started(1).await;
+    }
+    assert_eq!(w.receive_value::<String>("state").await, "claimed");
+    // One more waits when the work is done.
+    let (reply, ()) = tokio::join!(release(&client, &connected), async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        held.go.notify_one();
+    });
+    let reply = reply.unwrap();
+    assert_eq!(
+        reply.json::<StateResponseV1>().unwrap().state.as_str(),
+        "released",
+        "{:?}",
+        reply.error_code()
+    );
+    assert_eq!(held.counts(), (1, 1), "the server was emptied once");
+    assert_eq!(w.mode().await, "normal");
+    assert_eq!(
+        *w.restarts.0.lock().unwrap(),
+        [ReexecReason::Claimed, ReexecReason::Released],
+        "the work asks for the restart, once"
+    );
+}
+
+#[tokio::test]
+async fn an_emptying_that_fails_or_panics_holds_nothing_and_the_next_request_starts_over() {
+    let w = World::new().await;
+    let connected = w.connect().await;
+    let script = [
+        Emptying::Fails,
+        Emptying::Panics,
+        Emptying::Takes(Duration::ZERO),
+    ];
+    let broken = ScriptedEmpty::new(&script);
+    w.wire
+        .replace(router(w.emptied_by(&broken, w.test.db().clone())));
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq).with_retry(once());
+    for times in 1..=2 {
+        let error = release(&client, &connected).await.unwrap_err();
+        assert!(matches!(error, ClientError::Transport(_)), "{error}");
+        assert_eq!(broken.counts(), (times, 0));
+        // Nothing is recorded and nobody holds the receive.
+        let state: String = sqlx::query_scalar(
+            "SELECT state FROM relocation.receive WHERE id = $1 FOR UPDATE NOWAIT",
+        )
+        .bind(connected.receive_id)
+        .fetch_one(w.test.admin())
+        .await
+        .unwrap();
+        assert_eq!(state, "claimed");
+    }
+    assert_eq!(*w.restarts.0.lock().unwrap(), [ReexecReason::Claimed]);
+    release(&client, &connected).await.unwrap();
+    assert_eq!(broken.counts(), (3, 1));
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+}
+
+#[tokio::test]
+async fn a_server_that_stops_while_it_is_emptied_starts_over_when_it_is_asked_again() {
+    let w = Arc::new(World::new().await);
+    let connected = w.connect().await;
+    let seq = MemorySeqStore::default();
+    let held = ScriptedEmpty::new(&[Emptying::Held, Emptying::Takes(Duration::ZERO)]);
+    // The first process: a runtime of its own with its own connections, which stops in the middle.
+    let options = w.test.connect_options();
+    let first = {
+        let (w, held) = (Arc::clone(&w), held.clone());
+        let client = w.client(&connected, &seq).with_retry(once());
+        let receive_id = connected.receive_id;
+        move || {
+            let process = tokio::runtime::Runtime::new().unwrap();
+            process.block_on(async {
+                let pool = Db::pool_options(2, Duration::from_secs(10))
+                    .connect_with(options)
+                    .await
+                    .unwrap();
+                let db = Db::from_pool(pool, w.test.db().statement_timeout());
+                w.wire.replace(router(w.emptied_by(&held, db)));
+                let request = async {
+                    client
+                        .write(
+                            "POST",
+                            &receive_path(&receive_id.to_string(), ":discard"),
+                            json(&DiscardRequestV1 {
+                                then: DiscardThen::Release,
+                            }),
+                            &[],
+                        )
+                        .await
+                };
+                tokio::select! {
+                    _ = request => panic!("the emptying is held"),
+                    () = held.has_started(1) => {}
+                }
+            });
+            process.shutdown_background();
+        }
+    };
+    tokio::task::spawn_blocking(first).await.unwrap();
+    assert_eq!(w.receive_value::<String>("state").await, "claimed");
+    assert_eq!(w.mode().await, "receiving");
+    // The next start, asked again.
+    w.wire
+        .replace(router(w.emptied_by(&held, w.test.db().clone())));
+    let client = w.client(&connected, &seq);
+    release(&client, &connected).await.unwrap();
+    assert_eq!(held.counts(), (2, 1));
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+    assert_eq!(w.mode().await, "normal");
 }
 
 #[tokio::test]

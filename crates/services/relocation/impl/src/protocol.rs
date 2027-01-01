@@ -95,11 +95,17 @@ pub struct TargetServices {
     hellos: Mutex<HashMap<Uuid, PendingHello>>,
     /// The running restore of each receive, so a discard can stop it before it empties.
     runs: Mutex<HashMap<Uuid, tokio::task::JoinHandle<()>>>,
+    /// Held by the task that empties this server, for as long as it lives.
+    emptying: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// How long a discard waits for a cancelled restore to wind down before it gives up (the discard
 /// is then not recorded and can be sent again).
 const RESTORE_STOP_WAIT: Duration = Duration::from_secs(30);
+
+/// How long emptying this server may take before it is given up, so that one that hangs does not
+/// hold the receive for ever. The next request starts over; files that are deleted stay deleted.
+const EMPTY_LIMIT: Duration = Duration::from_secs(60 * 60);
 
 impl std::fmt::Debug for TargetServices {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -142,6 +148,7 @@ impl TargetServices {
             reexec: parts.reexec,
             hellos: Mutex::new(HashMap::new()),
             runs: Mutex::new(HashMap::new()),
+            emptying: Arc::default(),
         })
     }
 
@@ -749,6 +756,12 @@ impl Route {
         !matches!(self, Self::Status | Self::ProviderTestResult { .. })
     }
 
+    /// The two writes that empty this server (`clean_receive`). That can take longer than any
+    /// request may, so they go on when their request has ended ([`outlive_request`]).
+    fn empties(&self) -> bool {
+        matches!(self, Self::Discard | Self::Abort)
+    }
+
     fn body_limit(&self) -> usize {
         if matches!(self, Self::PutPart { .. }) {
             PART_BODY_LIMIT
@@ -927,18 +940,16 @@ async fn receive(State(services): State<Arc<TargetServices>>, request: Request) 
         return refuse(403, "bad_mac", "the request is not authentic");
     };
     let hash = request_hash(&method, &path, n, &body);
-    match write(&services, sealer, receive_id, &route, n, hash, &body).await {
-        Ok((answer, recorded_keys)) => {
+    let written = if route.empties() {
+        outlive_request(&services, receive_id, route, n, hash, body).await
+    } else {
+        write_and_act(&services, receive_id, &route, n, hash, &body).await
+    };
+    match written {
+        Ok((status, body, recorded_keys)) => {
             let keys = recorded_keys.unwrap_or(keys);
-            let mac = answer_mac(&keys.k_auth_t, answer.status, Binding::Seq(n), &answer.body);
-            match answer.after {
-                After::Nothing => {}
-                After::Restore(job) => {
-                    services.start_restore(*job);
-                }
-                After::Reexec(why) => services.reexec.request(why),
-            }
-            json_response(answer.status, answer.body, Some(mac))
+            let mac = answer_mac(&keys.k_auth_t, status, Binding::Seq(n), &body);
+            json_response(status, body, Some(mac))
         }
         Err(error) => internal(error),
     }
@@ -1007,6 +1018,72 @@ async fn read(
 }
 
 // ---- writes: exactly once ----
+
+/// A recorded write: the status and the body of its answer, and the keys it must be MAC'd with
+/// when they are not the session's.
+type Written = (u16, Vec<u8>, Option<SessionKeys>);
+
+/// [`write`], and then what its answer asks for: a restore or a restart.
+async fn write_and_act(
+    services: &TargetServices,
+    receive_id: Uuid,
+    route: &Route,
+    n: u64,
+    hash: [u8; 32],
+    body: &Bytes,
+) -> Result<Written, RelocationError> {
+    let sealer = services
+        .sealer()
+        .map_err(|reason| RelocationError::Invalid(reason.to_owned()))?;
+    let (answer, keys) = write(services, sealer, receive_id, route, n, hash, body).await?;
+    match answer.after {
+        After::Nothing => {}
+        After::Restore(job) => services.start_restore(*job),
+        After::Reexec(why) => services.reexec.request(why),
+    }
+    Ok((answer.status, answer.body, keys))
+}
+
+/// [`write_and_act`] in a task of its own: the request only waits for it. When the request ends
+/// first, the work goes on and records its answer, and the same request, sent again, gets that.
+///
+/// The same request cannot start the work a second time: while it runs, another one waits until it
+/// is done or until its own limit. (Another process, `move discard`, meets the row that the work's
+/// transaction holds.) When the work fails, panics or takes too long, or this process stops, the
+/// transaction is rolled back and both locks are free: nothing is recorded, and the next request
+/// starts over.
+async fn outlive_request(
+    services: &Arc<TargetServices>,
+    receive_id: Uuid,
+    route: Route,
+    n: u64,
+    hash: [u8; 32],
+    body: Bytes,
+) -> Result<Written, RelocationError> {
+    let only = Arc::clone(&services.emptying).lock_owned().await;
+    let services = Arc::clone(services);
+    let work = tokio::spawn(async move {
+        let _only = only;
+        let work = write_and_act(&services, receive_id, &route, n, hash, &body);
+        let written = tokio::time::timeout(EMPTY_LIMIT, work)
+            .await
+            .unwrap_or_else(|_| {
+                Err(RelocationError::Invalid(
+                    "emptying this server took too long".into(),
+                ))
+            });
+        if let Err(error) = &written {
+            // Perhaps nobody waits for the answer any more.
+            tracing::warn!(%error, "move: this server was not emptied");
+        }
+        written
+    });
+    work.await.unwrap_or_else(|gone| {
+        Err(RelocationError::Invalid(format!(
+            "emptying this server broke off: {gone}"
+        )))
+    })
+}
 
 /// The one write path: lock the receive, decide from the sequence, apply and record in one
 /// transaction. Returns the answer and, for a commit, the keys the answer must be MAC'd with
@@ -1386,6 +1463,11 @@ async fn clean_receive(
     tx: &mut Tx,
     row: &ReceiveRow,
 ) -> Result<(), RelocationError> {
+    // This transaction holds the receive and waits meanwhile, longer than the pool's idle limit
+    // on a slow machine. The emptying has a limit of its own ([`EMPTY_LIMIT`]).
+    sqlx::query("SET LOCAL idle_in_transaction_session_timeout = 0")
+        .execute(&mut **tx)
+        .await?;
     services.stop_restore(row.id).await?;
     services
         .discard
