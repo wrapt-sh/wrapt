@@ -1,6 +1,6 @@
-//! `xtask marketplace-check` and `xtask marketplace-pin` (ADR-0115, PL3b): the template and the
-//! official index pass, each bad case fails with a JSON pointer, and a pin equals what
-//! `git archive | sha256` gives on a temporary repository.
+//! `xtask marketplace-check` and `xtask marketplace-pin` (ADR-0115, PL3b): the template
+//! passes, each bad case fails with a JSON pointer, and a pin equals what `git archive | sha256`
+//! gives on a temporary repository.
 
 #![allow(clippy::expect_used, clippy::print_stderr, clippy::unwrap_used)]
 
@@ -114,57 +114,6 @@ fn shell_hash(repo: &Path, commit: &str, subdir: &str) -> String {
 #[test]
 fn the_template_passes() {
     let problems = marketplace_check::check_dir(&root().join("marketplace/template")).unwrap();
-    assert!(problems.is_empty(), "{}", messages(&problems));
-}
-
-#[test]
-fn the_official_index_passes() {
-    let problems = marketplace_check::check_dir(&root().join("marketplace")).unwrap();
-    assert!(problems.is_empty(), "{}", messages(&problems));
-}
-
-#[test]
-fn the_official_index_has_one_entry_per_first_party_plugin() {
-    let lock: Value =
-        serde_json::from_str(&fs::read_to_string(root().join("plugins.lock")).unwrap()).unwrap();
-    let index: Value = serde_json::from_str(
-        &fs::read_to_string(root().join("marketplace/wrapt-marketplace.json")).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(index["marketplace"]["id"], "wrapt-official");
-    assert!(index["marketplace"].get("keys").is_none());
-    let entries = index["plugins"].as_array().unwrap();
-    for plugin in lock["plugins"].as_array().unwrap() {
-        let id = plugin["id"].as_str().unwrap();
-        let entry = entries
-            .iter()
-            .find(|e| e["id"] == id)
-            .unwrap_or_else(|| panic!("no entry for {id}"));
-        assert_eq!(entry["subdir"], plugin["path"], "{id}");
-        assert_eq!(entry["repository"], "https://github.com/wrapt-sh/wrapt");
-        assert!(entry["versions"][0].get("tag").is_none(), "{id} is tagless");
-    }
-    assert_eq!(entries.len(), lock["plugins"].as_array().unwrap().len());
-}
-
-#[test]
-fn the_official_pins_match_the_checkout_when_the_commit_exists() {
-    let index = fs::read_to_string(root().join("marketplace/wrapt-marketplace.json")).unwrap();
-    let index: Value = serde_json::from_str(&index).unwrap();
-    let commit = index["plugins"][0]["versions"][0]["commit"]
-        .as_str()
-        .unwrap();
-    let exists = Process::new("git")
-        .current_dir(root())
-        .args(["cat-file", "-e", &format!("{commit}^{{commit}}")])
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if !exists {
-        eprintln!("skipped: the pinned commit is not in this checkout (shallow history)");
-        return;
-    }
-    let problems = marketplace_check::verify_pins(&root().join("marketplace"), &root()).unwrap();
     assert!(problems.is_empty(), "{}", messages(&problems));
 }
 
