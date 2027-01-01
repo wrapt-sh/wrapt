@@ -13,6 +13,8 @@ use wrapt_collab::contract::socket::{Peer, Ws};
 use wrapt_identity::FIXTURE_PEOPLE;
 
 use crate::between::{Between, Fate};
+use crate::remove::{REQUESTS, privacy};
+use crate::target::{Target, start, switch};
 use crate::world::{ID, ORIGIN, Version, Who, World};
 
 const SOON: Duration = Duration::from_secs(20);
@@ -246,6 +248,46 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
     assert_eq!(between.seen(Fate::Lost), 0);
 }
 
+/// Two people write while the instance moves to another server, and go on there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_takes_along_every_word_that_a_page_saw_as_saved() {
+    let target = Target::new().await;
+    let mut world = World::with_hooks(Some(target.hooks())).await;
+    world.publish(&[Version::default()]).await;
+    let (status, plugin) = world.install("1.0.0").await;
+    assert_eq!(status, 200, "{plugin}");
+    let (_, note) = a_note(&world).await;
+    let mut maya = page(&world, Who::Maya, note).await;
+    let mut tom = page(&world, Who::Tom, note).await;
+    target.connect(&world).await;
+    let (by_maya, by_tom, _) = tokio::join!(
+        write_until_it_ends(&mut maya, "m"),
+        write_until_it_ends(&mut tom, "t"),
+        async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            start(&world, "ready").await
+        }
+    );
+    assert!(!by_maya.is_empty() && !by_tom.is_empty());
+    maya.insert(0, "honey ").await;
+
+    switch(&world, &target, false).await.cancel();
+    world.hooks = None;
+    world.arrive(target).await;
+    world.running().await;
+    let after = shown(&world, note).await;
+    for word in by_maya.iter().chain(&by_tom) {
+        assert!(after.contains(word.as_str()), "{word} is lost");
+    }
+    assert!(!after.contains("honey"));
+    tokio::join!(
+        back(&world, Who::Maya, &mut maya),
+        back(&world, Who::Tom, &mut tom)
+    );
+    same(&mut maya, &mut tom).await;
+    assert!(maya.text().contains("honey "));
+}
+
 /// An update that is taken back: the new version never let a page in.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_update_that_fails_loses_no_word() {
@@ -432,10 +474,10 @@ async fn connect_after(world: &World, who: Who) {
         .await;
 }
 
-/// A plugin that is off or removed has no sockets, and still takes a person's name out of the
-/// notes, with its own document engine.
+/// A plugin that is off or removed has no sockets. It still hands out the notes that a person wrote
+/// in, and takes the person's name out of them with its own document engine.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_removed_plugin_still_forgets_people_in_its_notes() {
+async fn a_removed_plugin_still_answers_for_people_in_its_notes() {
     let world = World::with_plugin().await;
     let (_, note) = a_note(&world).await;
     let tom = &FIXTURE_PEOPLE[1];
@@ -444,7 +486,7 @@ async fn a_removed_plugin_still_forgets_people_in_its_notes() {
         .insert(0, &format!("Ask {} about the tea", tom.email))
         .await;
     by_tom.await_saved().await;
-    // Something he deleted again is still in the stored changes.
+    // His name is in the stored changes.
     let named = format!(
         "SELECT EXISTS (SELECT 1 FROM counters.doc_update \
          WHERE position('{}'::bytea IN update) > 0)",
@@ -452,25 +494,29 @@ async fn a_removed_plugin_still_forgets_people_in_its_notes() {
     );
     assert!(world.is(&named).await);
 
-    world
-        .post(&format!("/plugins/{ID}:remove"), json!({}))
-        .await;
+    let switch = async |how: &str| {
+        let path = format!("/plugins/{ID}:{how}");
+        world.post(&path, json!({})).await;
+    };
+    switch("disable").await;
     by_tom.until(SOON, |p| p.end.is_some()).await;
     assert_eq!(open(&world, Who::Maya).await.err(), Some(404));
-    world.forget_tom().await;
-    world
-        .until("Tom is forgotten", async || {
-            let done = "SELECT EXISTS (SELECT 1 FROM privacy.request WHERE status = 'completed')";
-            world.is(done).await.then_some(())
-        })
-        .await;
+    switch("enable").await;
+    back(&world, Who::Tom, &mut by_tom).await;
+    switch("remove").await;
+    by_tom.until(SOON, |p| p.end.is_some()).await;
+    assert_eq!(open(&world, Who::Maya).await.err(), Some(404));
+
+    let id = privacy(&world, json!({"request_type": "access"})).await;
+    let export = world.get(&format!("{REQUESTS}/{id}/export")).await;
+    assert!(export.to_string().contains("about the tea"), "{export}");
+    let erasure = json!({"request_type": "erasure", "erase_mode": "pseudonymize"});
+    privacy(&world, erasure).await;
     assert!(!world.is(&named).await);
     let hints = "SELECT EXISTS (SELECT 1 FROM counters.doc_client WHERE actor_id = '";
     assert!(!world.is(&format!("{hints}{}')", tom.id)).await);
 
-    world
-        .post(&format!("/plugins/{ID}:enable"), json!({}))
-        .await;
+    switch("enable").await;
     let text = shown(&world, note).await;
     assert!(
         text.starts_with("Ask ") && text.ends_with(" about the tea"),

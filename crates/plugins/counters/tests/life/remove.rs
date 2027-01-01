@@ -6,10 +6,10 @@ use wrapt_identity::FIXTURE_PEOPLE;
 
 use crate::world::{ID, Version, Who, World};
 
-const REQUESTS: &str = "/admin/privacy/requests";
+pub(crate) const REQUESTS: &str = "/admin/privacy/requests";
 
 /// Asks for a person's data or its erasure and waits for the end.
-async fn privacy(world: &World, mut request: Value) -> String {
+pub(crate) async fn privacy(world: &World, mut request: Value) -> String {
     let tom = &FIXTURE_PEOPLE[1];
     request["subject_kind"] = json!("staff");
     request["identifiers"] = json!({"user_ids": [tom.id], "emails": [tom.email]});
