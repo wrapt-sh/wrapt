@@ -17,8 +17,10 @@ use wrapt_app::relocation::serve::{
 };
 use wrapt_app::relocation::startup;
 use wrapt_http::HttpApp;
+use wrapt_relocation::client::MemorySeqStore;
 use wrapt_relocation::target::{Reexec, ReexecReason};
 use wrapt_relocation_api::Mode;
+use wrapt_relocation_api::protocol::{DiscardRequestV1, DiscardThen};
 
 use crate::support::{body_json, body_text, config, send};
 use crate::tgt::Target;
@@ -141,6 +143,33 @@ async fn a_claimed_target_serves_the_page_health_version_and_the_move_and_nothin
     // The target takes no second claim: it is not fresh any more.
     let again = wrapt_relocation::client::connect(&t.wire, &t.code, &t.params()).await;
     assert!(again.is_err());
+}
+
+#[tokio::test]
+async fn a_receiving_server_does_not_cut_off_the_moves_requests() {
+    // As on the whole application (`the_move_routes_are_not_cut_off_by_the_ordinary_handler_
+    // timeout`): this server is the one that a cancelled move empties. 1 ms stands in for the
+    // slow machine.
+    let t = Target::with(&[("WRAPT__HTTP__HANDLER_TIMEOUT_MS", "1")]).await;
+    let connected = t.connect().await;
+    let web = web_dir();
+    *t.wire.0.lock().unwrap() = fenced_app(&t, web.path()).await;
+    let reply = t
+        .client(&connected, &MemorySeqStore::default())
+        .write(
+            "POST",
+            &wrapt_relocation::wire::receive_path(&connected.receive_id.to_string(), ":discard"),
+            serde_json::to_vec(&DiscardRequestV1 {
+                then: DiscardThen::Release,
+            })
+            .unwrap()
+            .into(),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(reply.is_ok(), "{:?}", reply.error_code());
+    assert_eq!(t.mode().await, "normal");
 }
 
 #[tokio::test]

@@ -19,6 +19,7 @@ use http_body_util::BodyExt;
 use tower::ServiceExt;
 use uuid::Uuid;
 use wrapt_core::time::Clock;
+use wrapt_db::Db;
 use wrapt_relocation::client::{
     ClientError, Connected, HelloParams, MemorySeqStore, ProtocolClient, Reply, Retry, SeqStore,
     Transport, WireRequest, WireResponse, connect, connect_checked,
@@ -175,6 +176,17 @@ struct CountingEmpty(Arc<AtomicUsize>);
 impl DiscardHooks for CountingEmpty {
     async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
         self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// An emptying that takes longer than a connection may sit idle in a transaction.
+struct SlowEmpty(Duration);
+
+#[async_trait]
+impl DiscardHooks for SlowEmpty {
+    async fn empty(&self, _receive_id: Uuid) -> Result<(), String> {
+        tokio::time::sleep(self.0).await;
         Ok(())
     }
 }
@@ -1757,6 +1769,36 @@ async fn the_host_can_discard_a_failed_receive_and_the_server_is_fresh_again() {
     assert_eq!(w.receive_value::<String>("state").await, "released");
     assert_eq!(w.mode().await, "normal");
     assert_eq!(w.empties.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_emptying_may_take_longer_than_a_transaction_may_be_idle() {
+    let w = World::new().await;
+    w.connect().await;
+    let pool = Db::pool_options(2, Duration::from_secs(10))
+        .connect_with(
+            w.test
+                .connect_options()
+                .options([("idle_in_transaction_session_timeout", "300")]),
+        )
+        .await
+        .unwrap();
+    let clock: Arc<dyn Clock> = w.clock.clone();
+    let services = TargetServices::new(TargetParts {
+        db: Db::from_pool(pool, w.test.db().statement_timeout()),
+        clock,
+        sealer: Ok(Sealer::new(Key32::new(w.sealer_key))),
+        host: w.host.clone(),
+        parts: Arc::new(w.parts.clone()),
+        restore: Arc::clone(&w.pipeline),
+        discard: Arc::new(SlowEmpty(Duration::from_secs(1))),
+        reexec: Arc::new(w.restarts.clone()),
+    });
+    wrapt_relocation::protocol::host_discard(&services)
+        .await
+        .unwrap();
+    assert_eq!(w.receive_value::<String>("state").await, "released");
+    assert_eq!(w.mode().await, "normal");
 }
 
 #[tokio::test]

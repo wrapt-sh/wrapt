@@ -62,14 +62,24 @@ pub fn host_hooks() -> MoveHooks {
     }
 }
 
-/// The body limit of the move protocol's uploads on `cx`: parts are up to 8 MiB of ciphertext
-/// (plus its tag), every other protocol body is far smaller and the handler bounds it itself.
+/// The timeout of the move protocol's routes (`/api/move/v1`). A discard empties the database and
+/// runs every migration again, and a restore start or a commit does heavy work too: more than the
+/// ordinary 10 s on a slow machine, where the request was cut off and answered 503 every time it
+/// was sent again. The source's own request timeout is 60 s, so the target answers before it.
+const MOVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(55);
+
+/// The limits of the move protocol's requests on `cx`, for every server that answers them: the
+/// whole application, and the one that serves only the move while it receives.
+///
+/// Parts are up to 8 MiB of ciphertext (plus its tag); every other protocol body is far smaller
+/// and the handler bounds it itself.
 #[must_use]
-pub fn protocol_body_limits(cx: wrapt_http::HttpContext) -> wrapt_http::HttpContext {
-    cx.with_route_body_limit(
-        "/api/move/v1/receives",
-        wrapt_relocation::protocol::PART_BODY_LIMIT,
-    )
+pub fn protocol_limits(cx: wrapt_http::HttpContext) -> wrapt_http::HttpContext {
+    cx.with_route_timeout("/api/move/v1", MOVE_TIMEOUT)
+        .with_route_body_limit(
+            "/api/move/v1/receives",
+            wrapt_relocation::protocol::PART_BODY_LIMIT,
+        )
 }
 
 use crate::App;

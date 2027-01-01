@@ -217,7 +217,7 @@ fn context(config: &AppConfig, rt: &MiniRuntime) -> HttpContext {
     )
     .with_session_cookie(rt.identity.session_cookie_name())
     .with_csrf_delegated(["/auth"]);
-    super::protocol_body_limits(cx)
+    super::protocol_limits(cx)
 }
 
 /// The served application around `router`: the standard stack (request ids, security headers,

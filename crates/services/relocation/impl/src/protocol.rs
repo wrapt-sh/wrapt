@@ -1382,6 +1382,11 @@ async fn clean_receive(
     tx: &mut Tx,
     row: &ReceiveRow,
 ) -> Result<(), RelocationError> {
+    // This transaction holds the receive and waits meanwhile. Emptying takes longer than the
+    // pool's idle limit on a slow machine; the request has its own, and ends before this one.
+    sqlx::query("SET LOCAL idle_in_transaction_session_timeout = '60s'")
+        .execute(&mut **tx)
+        .await?;
     services.stop_restore(row.id).await?;
     services
         .discard
