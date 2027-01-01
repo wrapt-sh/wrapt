@@ -69,6 +69,8 @@ pub struct Describe {
     pub uses_settings: Vec<String>,
     /// The collections browsers can watch.
     pub live: Vec<Live>,
+    /// The paths at which it speaks WebSocket with the browsers of people.
+    pub websockets: Vec<String>,
     /// The kinds of proposal it applies.
     pub review_kinds: Vec<ReviewKind>,
     /// The types of Inbox item it raises.

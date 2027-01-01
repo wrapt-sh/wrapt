@@ -124,7 +124,7 @@ impl Core {
         self.callers.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn now(&self) -> Timestamp {
+    pub(crate) fn now(&self) -> Timestamp {
         self.link.clock().now()
     }
 
@@ -211,6 +211,11 @@ impl Core {
             ResolvedActor::Active(text) => Ok(text),
             ResolvedActor::Refused { code, message } => Err(ActorError::Refused { code, message }),
         }
+    }
+
+    /// A fresh text for the caller of `text`.
+    pub(crate) async fn again(&self, text: String) -> Result<String, ActorError> {
+        self.exchange(&ResolveActor::Again(text)).await
     }
 
     /// What `actor` may do at this moment. Work without a request asks before every attempt, so a
@@ -322,7 +327,7 @@ impl Core {
     }
 }
 
-fn seconds_between(from: Timestamp, to: Timestamp) -> i64 {
+pub(crate) fn seconds_between(from: Timestamp, to: Timestamp) -> i64 {
     to.as_jiff().as_second() - from.as_jiff().as_second()
 }
 

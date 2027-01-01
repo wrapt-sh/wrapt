@@ -40,6 +40,13 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
             format!("the path {} is not in process.paths", route.path),
         );
     }
+    let approved = manifest.process.as_ref().map(|p| p.websockets.as_slice());
+    for path in &d.websockets {
+        check(
+            approved.unwrap_or_default().contains(path),
+            format!("the path {path} is not in process.websockets"),
+        );
+    }
     let mut set = |what: &str, approved: &[String], offered: Vec<&String>| {
         let approved: BTreeSet<&String> = approved.iter().collect();
         for name in offered {

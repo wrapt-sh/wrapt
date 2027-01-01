@@ -28,6 +28,7 @@ mod crash;
 mod data;
 mod install;
 mod journey;
+mod live;
 mod moves;
 mod own;
 mod purge;

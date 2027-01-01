@@ -10,7 +10,7 @@ use wrapt_authz::{module_readable, module_writable};
 use wrapt_core::error::HasErrorCode;
 use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::{Clock, Ctx, ErrorCode, Timestamp};
-use wrapt_db::{DbError, Schema, Tx};
+use wrapt_db::{Db, DbError, Schema, Tx};
 use wrapt_events::{
     AclSnapshot, ActivityDescriber, ActivityDraft, Emitter, Event, EventDraft, EventId, EventSpec,
     EventsError, ModuleEvents, Subject,
@@ -23,7 +23,7 @@ use wrapt_settings::SettingKey;
 use crate::MODULE;
 use crate::work::{ADD, AddArgs};
 
-const SCHEMA: Schema = Schema::new(MODULE);
+pub(crate) const SCHEMA: Schema = Schema::new(MODULE);
 pub(crate) const PREFIX: Prefix = Prefix::new("CNT");
 pub(crate) const CREATED: &str = "counters.counter.created";
 pub(crate) const CHANGED: &str = "counters.counter.changed";
@@ -202,6 +202,10 @@ impl Counters {
 
     pub(crate) async fn begin(&self, cx: &Ctx) -> Result<Tx> {
         Ok(Tx::begin(&self.0.db, SCHEMA, cx).await?)
+    }
+
+    pub(crate) fn db(&self) -> &Db {
+        &self.0.db
     }
 
     pub(crate) fn clock(&self) -> Arc<dyn Clock> {

@@ -28,7 +28,7 @@ const START: Duration = Duration::from_secs(60);
 /// How long a program that was asked to stop may take before it is ended.
 const STOP: Duration = Duration::from_secs(12);
 /// How long `pause` may take: the program finishes what it is writing.
-const PAUSE: Duration = Duration::from_secs(15);
+pub(super) const PAUSE: Duration = Duration::from_secs(15);
 /// The size at which the log starts again; the one before is kept.
 const LOG_BYTES: u64 = 5 * 1024 * 1024;
 /// The longest line that the log keeps.

@@ -9,6 +9,7 @@
 //! * [`moving`]: taking the plugins along when the instance moves to another server;
 //! * [`check`]: whether a program offers what its approved manifest says;
 //! * [`calls`]: what the rest of the server asks of a running plugin;
+//! * [`websocket`]: the WebSockets it speaks with browsers;
 //! * [`contracts`]: the contracts that plugins answer;
 //! * [`shell`]: the same for the review queue and the Inbox.
 
@@ -25,6 +26,7 @@ mod program;
 pub(crate) mod repo;
 mod shell;
 mod store;
+mod websocket;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -53,6 +55,7 @@ pub use moving::{
 };
 pub use shell::ShellParts;
 pub use store::PROGRAMS;
+pub use websocket::{PluginSocket, WebSocketPath};
 
 use crate::PluginsPolicy;
 

@@ -19,7 +19,8 @@
 //! Register all work, as a job, a schedule or an event consumer, and start none by yourself. A
 //! program also runs where it must change and send nothing: while the instance is copied to
 //! another server, and on the new server before people use it. The runtime holds back there what
-//! is registered, but knows nothing of a thread or a timer that the plugin starts itself.
+//! is registered, but knows nothing of a thread or a timer that the plugin starts itself. What
+//! people edit together in an open page is registered too: [`PluginBuilder::websocket_with`].
 
 mod asks;
 mod builder;
@@ -33,11 +34,13 @@ mod replies;
 mod serve;
 mod shell;
 mod start;
+mod websocket;
 mod work;
 
 pub use builder::{ContractHandler, EnableStep, Host, PluginBuilder, Provided, PurgeHandler};
 pub use core::{ActorError, Core};
 pub use keys::with_key;
 pub use start::{run, run_at};
+pub use websocket::{Run, SignIn, WebSockets};
 pub use wrapt_plugin_link::LinkError;
 pub use wrapt_plugin_link::wire::Purged;

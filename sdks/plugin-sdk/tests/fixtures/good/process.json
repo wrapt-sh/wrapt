@@ -31,6 +31,9 @@
     "protocol": 0,
     "paths": [
       "/api/v1/counters"
+    ],
+    "websockets": [
+      "/api/v1/counters/live"
     ]
   },
   "database": {

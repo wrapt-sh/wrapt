@@ -14,7 +14,8 @@
   "process": {
     "program": "wrapt-plugin-counters",
     "protocol": 0,
-    "paths": ["/api/v1/counters"]
+    "paths": ["/api/v1/counters"],
+    "websockets": ["/api/v1/counters/live"]
   },
   "database": { "oldest_program": "1.0.0", "key_prefixes": ["CNT"] },
   "permissions": {

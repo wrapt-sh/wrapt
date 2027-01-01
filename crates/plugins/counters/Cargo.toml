@@ -9,8 +9,10 @@ license.workspace = true
 
 [dependencies]
 wrapt-authz = { path = "../../platform/authz" }
+wrapt-collab = { path = "../../platform/collab" }
 wrapt-core = { path = "../../platform/core" }
 wrapt-db = { path = "../../platform/db" }
+wrapt-doc-format = { path = "../../platform/doc-format" }
 wrapt-events = { path = "../../platform/events" }
 wrapt-files-api = { path = "../../services/files/api" }
 wrapt-graph = { path = "../../platform/graph" }
@@ -34,11 +36,13 @@ thiserror.workspace = true
 utoipa.workspace = true
 utoipa-axum.workspace = true
 uuid.workspace = true
+yrs.workspace = true
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
 # The tests install the example in a real server.
 wrapt-app = { path = "../../apps/app", default-features = false }
+wrapt-collab = { path = "../../platform/collab", features = ["contract"] }
 wrapt-config = { path = "../../platform/config" }
 wrapt-core = { path = "../../platform/core", features = ["samples"] }
 wrapt-files = { path = "../../services/files/impl", features = ["testing"] }

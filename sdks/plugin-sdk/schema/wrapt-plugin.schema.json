@@ -363,6 +363,15 @@
             "pattern": "^/api/v1/[a-z0-9][a-z0-9-]*$"
           },
           "description": "The public paths the plugin owns, each with everything under it."
+        },
+        "websockets": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^/api/v1(/[a-z0-9][a-z0-9-]*){2,}$"
+          },
+          "description": "The paths at which the plugin speaks WebSocket with browsers, each below one of `paths`."
         }
       }
     },

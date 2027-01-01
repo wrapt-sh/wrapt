@@ -19,7 +19,7 @@ pub mod start;
 pub mod wire;
 
 pub use caller::{Caller, CallerError, Rights, Sealer};
-pub use client::{Answer, Call, Link, LinkError};
+pub use client::{Answer, Call, Link, LinkError, Opened, Pipe};
 pub use server::{CallerOf, Guard, IdempotencyKey};
 pub use sign::{Side, StartKey};
 pub use socket::SocketDir;

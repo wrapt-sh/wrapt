@@ -149,7 +149,7 @@ async fn connect(deps: &Deps, mut request: Request) -> Result<Response, StatusCo
     Ok(response)
 }
 
-fn wants_websocket(headers: &HeaderMap) -> bool {
+pub(crate) fn wants_websocket(headers: &HeaderMap) -> bool {
     headers
         .get(UPGRADE)
         .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"))
@@ -203,9 +203,9 @@ async fn handshake(
     Ok(sender.send_request(request).await?)
 }
 
-/// Ends when the session the terminal was opened with is over: at a sign-out or a revoked session
+/// Ends when the session a connection was opened with is over: at a sign-out or a revoked session
 /// at once, and otherwise as `/api/v1/ws` finds out.
-async fn session_ended(
+pub(crate) async fn session_ended(
     mut session: AuthSession,
     mut recheck: broadcast::Receiver<RecheckTarget>,
     person: Uuid,

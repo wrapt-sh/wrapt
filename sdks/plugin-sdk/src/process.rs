@@ -68,6 +68,10 @@ pub struct Process {
     /// The public paths the plugin owns, each with everything under it: `/api/v1/counters`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
+    /// The paths at which the plugin speaks WebSocket with the browsers of people, each below one
+    /// of `paths`: `/api/v1/counters/live`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub websockets: Vec<String>,
 }
 
 /// The `database` table (tier process only).
@@ -116,6 +120,9 @@ pub enum ProcessRule {
     /// A path that is not `/api/v1/<name>`, or is listed twice.
     #[error("use /api/v1/<name>, each once")]
     Path,
+    /// A path of a WebSocket that is not one below a path of the plugin, or is listed twice.
+    #[error("use a path below one of process.paths, each once")]
+    WebSocket,
     /// `database.oldest_program` is newer than the plugin itself.
     #[error("cannot be newer than the plugin's own version")]
     OldestProgram,
@@ -204,14 +211,17 @@ fn link_kind(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// One part of a public path: `[a-z0-9][a-z0-9-]*`.
+fn path_part(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn public_path(path: &str) -> bool {
-    path.strip_prefix("/api/v1/").is_some_and(|name| {
-        !name.is_empty()
-            && !name.starts_with('-')
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    })
+    path.strip_prefix("/api/v1/").is_some_and(path_part)
 }
 
 /// The rules of the tier that serde cannot express.
@@ -254,6 +264,20 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     for (i, path) in process.paths.iter().enumerate() {
         if !public_path(path) || !seen.insert(path) {
             return Err(bad(format!("/process/paths/{i}"), ProcessRule::Path));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for (i, path) in process.websockets.iter().enumerate() {
+        let below = |owned: &String| {
+            path.strip_prefix(owned)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|rest| rest.split('/').all(path_part))
+        };
+        if !process.paths.iter().any(below) || !seen.insert(path) {
+            return Err(bad(
+                format!("/process/websockets/{i}"),
+                ProcessRule::WebSocket,
+            ));
         }
     }
     let database = m

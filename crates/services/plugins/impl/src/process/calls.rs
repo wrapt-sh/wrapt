@@ -35,7 +35,7 @@ use super::check::owns;
 use super::{Live, Offer, Programs};
 
 /// How long a call waits for a program that is starting or being updated.
-const PATIENCE: Duration = Duration::from_secs(3);
+pub(super) const PATIENCE: Duration = Duration::from_secs(3);
 /// How long a second try of an event may take, with the pauses between its attempts.
 const RETRY: Duration = Duration::from_secs(60);
 /// How long the server asks again when the answer to a call that writes gets lost. A program that

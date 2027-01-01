@@ -201,7 +201,7 @@ impl Programs {
         slot
     }
 
-    fn known(&self, id: &str) -> Option<Arc<Slot>> {
+    pub(super) fn known(&self, id: &str) -> Option<Arc<Slot>> {
         self.0
             .slots
             .read()

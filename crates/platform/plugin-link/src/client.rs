@@ -7,6 +7,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use http_body_util::{BodyExt as _, Full, Limited};
+use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -95,6 +96,26 @@ pub struct Answer {
     /// The body.
     pub body: Bytes,
 }
+
+/// What became of a request to change the protocol, see [`Link::open`].
+#[derive(Debug)]
+pub enum Opened {
+    /// The other side agreed.
+    Agreed {
+        /// The headers of its answer.
+        headers: HeaderMap,
+        /// Everything after that answer, in both directions.
+        pipe: Pipe,
+    },
+    /// It answered like to any other request, such as a refusal.
+    Answered(Answer),
+}
+
+/// A connection that no longer speaks HTTP. It ends when it is dropped.
+pub type Pipe = TokioIo<hyper::upgrade::Upgraded>;
+
+type Sender = hyper::client::conn::http1::SendRequest<Full<Bytes>>;
+type Connection = hyper::client::conn::http1::Connection<TokioIo<UnixStream>, Full<Bytes>>;
 
 /// Why there is no answer, or none that can be used. As a text, also for debugging, it has none of
 /// the other side's words: they may name people, and the text goes into logs.
@@ -191,6 +212,58 @@ impl Link {
     }
 
     async fn exchange(&self, call: Call<'_>) -> Result<Answer, LinkError> {
+        let (signature, request) = self.signed(call)?;
+        let (mut sender, connection) = self.connect().await?;
+        let connection = AbortOnDrop(tokio::spawn(async move {
+            if let Err(error) = connection.await {
+                tracing::debug!(%error, "a plugin connection ended early");
+            }
+        }));
+        let response = sender.send_request(request).await.map_err(broken)?;
+        self.check(&signature, &response)?;
+        let answer = Answer::read(response).await;
+        drop(connection);
+        answer
+    }
+
+    /// Sends `call`, which asks to change the connection to another protocol, such as a
+    /// WebSocket. When the other side agrees, what both write from then on goes through unread
+    /// and unchanged; neither side limits or checks it here.
+    ///
+    /// # Errors
+    /// As [`send`](Self::send). `timeout` counts until the other side has agreed.
+    pub async fn open(&self, call: Call<'_>) -> Result<Opened, LinkError> {
+        let timeout = call.timeout;
+        let open = async {
+            let (signature, request) = self.signed(call)?;
+            let (mut sender, connection) = self.connect().await?;
+            let connection = AbortOnDrop(tokio::spawn(async move {
+                if let Err(error) = connection.with_upgrades().await {
+                    tracing::debug!(%error, "a plugin connection ended early");
+                }
+            }));
+            let mut response = sender.send_request(request).await.map_err(broken)?;
+            self.check(&signature, &response)?;
+            if response.status() != StatusCode::SWITCHING_PROTOCOLS {
+                let answer = Answer::read(response).await?;
+                drop(connection);
+                return Ok(Opened::Answered(answer));
+            }
+            let pipe = hyper::upgrade::on(&mut response).await.map_err(broken)?;
+            let mut headers = std::mem::take(response.headers_mut());
+            headers.remove(ANSWER);
+            Ok(Opened::Agreed {
+                headers,
+                pipe: TokioIo::new(pipe),
+            })
+        };
+        tokio::time::timeout(timeout, open)
+            .await
+            .unwrap_or(Err(LinkError::Timeout(timeout)))
+    }
+
+    /// The request with its signature.
+    fn signed(&self, call: Call<'_>) -> Result<(String, http::Request<Full<Bytes>>), LinkError> {
         if call.body.len() > MAX_BODY {
             return Err(LinkError::TooLarge);
         }
@@ -226,48 +299,30 @@ impl Link {
                     .insert(HeaderName::from_static(name), value);
             }
         }
+        Ok((signature, request))
+    }
 
+    async fn connect(&self) -> Result<(Sender, Connection), LinkError> {
         let stream = UnixStream::connect(&self.socket)
             .await
             .map_err(|e| LinkError::Unreachable(e.to_string()))?;
-        let broken = |e: hyper::Error| LinkError::Broken(e.to_string());
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        hyper::client::conn::http1::handshake(TokioIo::new(stream))
             .await
-            .map_err(broken)?;
-        let connection = AbortOnDrop(tokio::spawn(async move {
-            if let Err(error) = connection.await {
-                tracing::debug!(%error, "a plugin connection ended early");
-            }
-        }));
-        let response = sender.send_request(request).await.map_err(broken)?;
-        let (head, body) = response.into_parts();
-        let signed = head
-            .headers
+            .map_err(broken)
+    }
+
+    /// Whether the answer comes from the holder of the key.
+    fn check<B>(&self, signature: &str, response: &http::Response<B>) -> Result<(), LinkError> {
+        response
+            .headers()
             .get(ANSWER)
             .and_then(|v| v.to_str().ok())
-            .is_some_and(|a| self.key.accepts_answer(&signature, head.status.as_u16(), a));
-        if !signed {
-            return Err(LinkError::NotSigned);
-        }
-        let body = Limited::new(body, MAX_BODY)
-            .collect()
-            .await
-            .map_err(|e| {
-                if e.is::<http_body_util::LengthLimitError>() {
-                    LinkError::TooLarge
-                } else {
-                    LinkError::Broken(e.to_string())
-                }
-            })?
-            .to_bytes();
-        drop(connection);
-        let mut headers = head.headers;
-        headers.remove(ANSWER);
-        Ok(Answer {
-            status: head.status,
-            headers,
-            body,
-        })
+            .is_some_and(|a| {
+                let status = response.status().as_u16();
+                self.key.accepts_answer(signature, status, a)
+            })
+            .then_some(())
+            .ok_or(LinkError::NotSigned)
     }
 
     /// Sends `call` and reads a successful answer as JSON. An empty answer reads as `null`.
@@ -280,6 +335,27 @@ impl Link {
 }
 
 impl Answer {
+    async fn read(response: http::Response<Incoming>) -> Result<Self, LinkError> {
+        let (mut head, body) = response.into_parts();
+        let body = Limited::new(body, MAX_BODY)
+            .collect()
+            .await
+            .map_err(|e| {
+                if e.is::<http_body_util::LengthLimitError>() {
+                    LinkError::TooLarge
+                } else {
+                    LinkError::Broken(e.to_string())
+                }
+            })?
+            .to_bytes();
+        head.headers.remove(ANSWER);
+        Ok(Self {
+            status: head.status,
+            headers: head.headers,
+            body,
+        })
+    }
+
     /// The body as JSON.
     ///
     /// # Errors
@@ -305,6 +381,11 @@ impl Answer {
         wrapt_core::wire::from_slice(body)
             .map_err(|e| LinkError::Unreadable(wrapt_core::wire::why_unread(&e)))
     }
+}
+
+#[allow(clippy::needless_pass_by_value)] // For `map_err`.
+fn broken(error: hyper::Error) -> LinkError {
+    LinkError::Broken(error.to_string())
 }
 
 /// Ends the task of a connection with the call, also when the call is dropped half way.

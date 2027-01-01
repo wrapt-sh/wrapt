@@ -36,6 +36,7 @@ use crate::gate::{Gate, Work};
 use crate::keys;
 use crate::replies::{Claim, Fingerprint, Kept, Replies};
 use crate::shell::{self, Shell};
+use crate::websocket;
 
 /// How long `pause` waits for writes, jobs and events that are under way.
 const PAUSE_PATIENCE: Duration = Duration::from_secs(8);
@@ -56,6 +57,8 @@ pub(crate) struct Served {
     /// Restores what the plugin always has.
     pub(crate) enable: Option<EnableStep>,
     pub(crate) public: HttpApp,
+    /// The path of the WebSocket and what answers there.
+    pub(crate) websocket: Option<(&'static str, Router)>,
     pub(crate) replies: Replies,
     /// The registry with the plugin's consumers.
     pub(crate) consuming: Events,
@@ -166,6 +169,7 @@ async fn settings(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refu
 async fn recheck(State(plugin): Plugin, body: Bytes) -> Result<StatusCode, Refused> {
     let input: wire::Recheck = input(&body)?;
     plugin.host.core.recheck(input.user);
+    plugin.host.sign_in.rights_changed(input.user);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -452,6 +456,14 @@ async fn public(
     IdempotencyKey(key): IdempotencyKey,
     mut request: Request,
 ) -> Response {
+    if let Some((path, routes)) = &plugin.websocket
+        && *path == request.uri().path()
+    {
+        return match plugin.gate.mode() {
+            Mode::Normal => websocket::open(routes, &plugin.host.sign_in, who, request).await,
+            mode => unavailable(mode),
+        };
+    }
     let work = if matches!(*request.method(), Method::GET | Method::HEAD) {
         Work::Read
     } else {

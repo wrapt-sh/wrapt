@@ -4,15 +4,43 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::middleware::from_fn_with_state;
+use axum::response::IntoResponse as _;
 use axum::routing::{get, post};
-use http::{Method, StatusCode};
+use http::{HeaderValue, Method, StatusCode, header};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, SystemClock};
-use wrapt_plugin_link::sign::CALLER;
+use wrapt_plugin_link::server::refuse;
+use wrapt_plugin_link::sign::{ANSWER, CALLER};
 use wrapt_plugin_link::{
-    Answer, Call, Caller, CallerOf, Guard, IdempotencyKey, Link, LinkError, MAX_BODY, Sealer, Side,
-    SocketDir, StartKey, socket,
+    Answer, Call, Caller, CallerOf, Guard, IdempotencyKey, Link, LinkError, MAX_BODY, Opened,
+    Sealer, Side, SocketDir, StartKey, socket,
 };
+
+/// Speaks another protocol with who asks for it: it answers every byte in capitals.
+async fn upper(mut request: axum::extract::Request) -> axum::response::Response {
+    if !request.headers().contains_key(header::UPGRADE) {
+        return refuse(StatusCode::UPGRADE_REQUIRED, "upgrade_required", "");
+    }
+    tokio::spawn(async move {
+        let io = hyper::upgrade::on(&mut request).await.unwrap();
+        let (mut from, mut to) = tokio::io::split(hyper_util::rt::TokioIo::new(io));
+        let mut some = [0; 64];
+        while let Ok(n @ 1..) = from.read(&mut some).await {
+            some[..n].make_ascii_uppercase();
+            to.write_all(&some[..n]).await.unwrap();
+        }
+        to.shutdown().await.unwrap();
+    });
+    let headers = [(header::CONNECTION, "upgrade"), (header::UPGRADE, "upper")];
+    (StatusCode::SWITCHING_PROTOCOLS, headers).into_response()
+}
+
+fn ask_for_upper(call: &mut Call<'_>) {
+    for (name, value) in [(header::CONNECTION, "upgrade"), (header::UPGRADE, "upper")] {
+        call.headers.insert(name, HeaderValue::from_static(value));
+    }
+}
 
 struct Plugin {
     dir: SocketDir,
@@ -49,6 +77,7 @@ impl Plugin {
                 "/slow",
                 get(|| async { tokio::time::sleep(std::time::Duration::from_secs(60)).await }),
             )
+            .route("/upper", get(upper))
             .layer(from_fn_with_state(
                 Guard::of_plugin(key.clone(), "counters", clock.clone()),
                 Guard::check,
@@ -90,6 +119,39 @@ async fn a_signed_request_gets_through_with_its_caller() {
         matches!(&refused, Err(LinkError::Refused { code, .. }) if code == "caller_missing"),
         "{refused:?}"
     );
+}
+
+#[tokio::test]
+async fn a_connection_carries_bytes_both_ways_once_the_plugin_has_agreed() {
+    let plugin = Plugin::start();
+    let link = plugin.link(plugin.key.clone(), Side::Wrapt);
+    let mut call = Call::new(Method::GET, "/upper");
+    ask_for_upper(&mut call);
+    let Opened::Agreed { headers, mut pipe } = link.open(call.clone()).await.unwrap() else {
+        panic!("the plugin agrees");
+    };
+    assert_eq!(headers[header::UPGRADE], "upper");
+    assert!(!headers.contains_key(ANSWER));
+    // More than one body may have: nothing is kept.
+    for _ in 0..=MAX_BODY / (1 << 20) {
+        let (mut from, mut to) = tokio::io::split(&mut pipe);
+        let sent = vec![b'x'; 1 << 20];
+        let mut back = vec![0; 1 << 20];
+        let (sent, back_came) = tokio::join!(to.write_all(&sent), from.read_exact(&mut back));
+        sent.unwrap();
+        back_came.unwrap();
+        assert!(back.iter().all(|b| *b == b'X'));
+    }
+    // The end of one side reaches the other.
+    pipe.shutdown().await.unwrap();
+    assert_eq!(pipe.read(&mut [0; 8]).await.unwrap(), 0);
+
+    // An answer that is no agreement arrives like any other.
+    let refused = link.open(Call::new(Method::GET, "/upper")).await.unwrap();
+    assert!(matches!(&refused, Opened::Answered(a) if a.status == StatusCode::UPGRADE_REQUIRED));
+    // Without the key there is neither.
+    let stranger = plugin.link(StartKey::generate(), Side::Wrapt);
+    assert_eq!(stranger.open(call).await.unwrap_err(), LinkError::NotSigned);
 }
 
 /// An error of the link is logged, and what the other side wrote may name people.
@@ -193,8 +255,10 @@ async fn another_program_cannot_speak_for_wrapt() {
 async fn another_program_cannot_speak_for_the_plugin() {
     let dir = SocketDir::create(&std::env::temp_dir()).unwrap();
     let listener = socket::listen(&dir.plugin()).unwrap();
-    // It answers everything with 200 but cannot sign.
-    let router = Router::new().fallback(|| async { "ok" });
+    // It answers everything with 200, or agrees to another protocol, but cannot sign.
+    let router = Router::new()
+        .route("/upper", get(upper))
+        .fallback(|| async { "ok" });
     tokio::spawn(async move { axum::serve(listener, router).await });
     let link = Link::new(
         dir.plugin(),
@@ -206,6 +270,9 @@ async fn another_program_cannot_speak_for_the_plugin() {
         link.send(Call::new(Method::GET, "/who")).await.unwrap_err(),
         LinkError::NotSigned
     );
+    let mut call = Call::new(Method::GET, "/upper");
+    ask_for_upper(&mut call);
+    assert_eq!(link.open(call).await.unwrap_err(), LinkError::NotSigned);
 }
 
 #[tokio::test]

@@ -21,6 +21,7 @@ use wrapt_shell_api::{ApplyHandler, ConditionCheck, InboxDescriber, InboxTypeSpe
 
 use crate::core::Core;
 use crate::inbox::Describers;
+use crate::websocket::{SignIn, WebSockets};
 
 /// What a plugin's code gets to work with, like the platform handles of a module in the server.
 #[derive(Clone)]
@@ -44,6 +45,8 @@ pub struct Host {
     pub settings: Settings,
     /// What Wrapt answers.
     pub core: Core,
+    /// Who is at the other end of an open WebSocket.
+    pub sign_in: SignIn,
     /// The address people open, such as `https://wrapt.example`.
     pub origin: String,
 }
@@ -106,6 +109,7 @@ pub(crate) type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
 #[derive(Default)]
 pub struct PluginBuilder {
     pub(crate) routes: Vec<Factory<ApiRouter>>,
+    pub(crate) websocket: Option<(&'static str, Factory<WebSockets>)>,
     pub(crate) tools: Vec<Factory<ToolSpec>>,
     pub(crate) reviewed_tools: Vec<Factory<ToolSpec>>,
     pub(crate) apply_handlers: Vec<Factory<Vec<Arc<dyn ApplyHandler>>>>,
@@ -142,6 +146,23 @@ impl PluginBuilder {
     /// the manifest (`process.paths`).
     pub fn routes_with(&mut self, factory: impl FnOnce(&Host) -> ApiRouter + 'static) -> &mut Self {
         self.routes.push(Box::new(factory));
+        self
+    }
+
+    /// Registers the WebSocket at `path`, which the manifest lists (`process.websockets`). Wrapt lets
+    /// people in who are signed in and come from one of its own pages, and passes everything on
+    /// unread. What a person may see and do there is the plugin's to decide, and to decide again:
+    /// [`Host::sign_in`] says who is there now. The plugin also limits the size of a message and
+    /// pings the browser at least every minute; Wrapt ends a connection that is silent for two.
+    ///
+    /// The sockets close when the plugin is paused or switched off, so a browser connects again by
+    /// itself, and whatever it was told is saved must be saved.
+    pub fn websocket_with(
+        &mut self,
+        path: &'static str,
+        factory: impl FnOnce(&Host) -> WebSockets + 'static,
+    ) -> &mut Self {
+        self.websocket = Some((path, Box::new(factory)));
         self
     }
 

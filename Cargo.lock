@@ -10427,9 +10427,11 @@ dependencies = [
  "workspace-hack",
  "wrapt-app",
  "wrapt-authz",
+ "wrapt-collab",
  "wrapt-config",
  "wrapt-core",
  "wrapt-db",
+ "wrapt-doc-format",
  "wrapt-events",
  "wrapt-files",
  "wrapt-files-api",
@@ -10448,6 +10450,7 @@ dependencies = [
  "wrapt-settings",
  "wrapt-shell-api",
  "wrapt-testkit",
+ "yrs",
  "zip",
 ]
 

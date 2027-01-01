@@ -1,12 +1,16 @@
-//! What Counters holds about people: who created a counter and who changed one.
+//! What Counters holds about people: who created a counter, who changed one, and who wrote what in
+//! the notes.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use serde_json::json;
+use uuid::Uuid;
+use wrapt_collab::CollabError;
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseAction, EraseMode, EraseReport, ExpireReport,
     ExportBundle, ExportRow, ExportSection, Finding, LegalBasis, PrivacyCtx, PrivacyEntry,
-    PrivacyError, PrivacyHandler, Retention, RetentionRule, SubjectIdentifiers,
+    PrivacyError, PrivacyHandler, Redactor, Retention, RetentionRule, SubjectIdentifiers,
 };
 
 use crate::MODULE;
@@ -15,6 +19,9 @@ use crate::work::TIDY;
 
 const COUNTER: &str = "counters.counter";
 const CHANGE: &str = "counters.change";
+const UPDATE: &str = "counters.doc_update";
+const SNAPSHOT: &str = "counters.doc_snapshot";
+const CLIENT: &str = "counters.doc_client";
 /// The rule that ends the history of a counter.
 const HISTORY: &str = "counters.change_history";
 
@@ -24,11 +31,18 @@ pub(crate) fn entry(counters: Counters) -> PrivacyEntry {
     PrivacyEntry {
         categories: vec![CategoryUse::new(
             Category::Work,
-            "Who created and changed a counter",
+            "Who created and changed a counter, and what people write in the notes",
             LegalBasis::LegitimateInterest,
-            &[COUNTER, CHANGE],
+            &[
+                COUNTER,
+                CHANGE,
+                UPDATE,
+                SNAPSHOT,
+                CLIENT,
+                "counters.doc_request",
+            ],
         )],
-        not_personal: vec!["counters.processed_event"],
+        not_personal: vec!["counters.processed_event", "counters.collab_leader"],
         retention: vec![RetentionRule::new(
             HISTORY,
             Category::Work,
@@ -46,6 +60,10 @@ struct Care(Counters);
 
 fn unavailable(error: impl Into<CountersError>) -> PrivacyError {
     PrivacyError::Unavailable(error.into().to_string())
+}
+
+fn not_now(error: &CollabError) -> PrivacyError {
+    PrivacyError::Unavailable(error.to_string())
 }
 
 fn count(n: i64) -> u64 {
@@ -75,6 +93,11 @@ impl PrivacyHandler for Care {
                 CHANGE,
                 "made_by",
                 "SELECT count(*) FROM counters.change WHERE made_by = ANY($1)",
+            ),
+            (
+                CLIENT,
+                "wrote_in",
+                "SELECT count(DISTINCT doc_id) FROM counters.doc_client WHERE actor_id = ANY($1)",
             ),
         ] {
             let n: i64 = sqlx::query_scalar(sql)
@@ -126,18 +149,47 @@ impl PrivacyHandler for Care {
                     .collect(),
             });
         }
+        // A note has no authors line by line, so whoever wrote in one gets all of it.
+        let notes: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT DISTINCT c.id, c.key FROM counters.doc_client w \
+             JOIN counters.counter c ON c.id = w.doc_id WHERE w.actor_id = ANY($1) ORDER BY c.key",
+        )
+        .bind(&who.user_ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        tx.rollback().await.map_err(unavailable)?;
+        let mut rows = Vec::new();
+        for (id, key) in notes {
+            let text = self.0.note(id).await.map_err(|e| not_now(&e))?;
+            rows.push(ExportRow {
+                acl: None,
+                data: json!({"counter": key, "note": text}),
+            });
+        }
+        bundle.sections.push(ExportSection {
+            store: SNAPSHOT.to_owned(),
+            rows,
+        });
         Ok(bundle)
     }
 
-    /// The counters stay, without the name of the person.
+    /// The counters and the notes stay, without the name of the person.
     async fn erase(
         &self,
         cx: &PrivacyCtx,
         who: &SubjectIdentifiers,
         _mode: EraseMode,
     ) -> Result<EraseReport, PrivacyError> {
-        let mut tx = self.0.begin(&cx.ctx).await.map_err(unavailable)?;
         let mut report = EraseReport::new();
+        let names = Redactor::new(who)?;
+        let changed = self.0.forget_in_notes(&cx.ctx, &names).await;
+        report.add(
+            SNAPSHOT,
+            EraseAction::Redacted,
+            changed.map_err(|e| not_now(&e))?,
+        );
+        let mut tx = self.0.begin(&cx.ctx).await.map_err(unavailable)?;
         for (store, sql) in [
             (
                 COUNTER,
@@ -146,6 +198,10 @@ impl PrivacyHandler for Care {
             (
                 CHANGE,
                 "UPDATE counters.change SET made_by = NULL WHERE made_by = ANY($1)",
+            ),
+            (
+                CLIENT,
+                "DELETE FROM counters.doc_client WHERE actor_id = ANY($1)",
             ),
         ] {
             let done = sqlx::query(sql)
