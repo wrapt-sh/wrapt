@@ -1634,6 +1634,9 @@ impl Fx {
     pub fn advance(&self, secs: i64) {
         self.clock.advance(jiff::SignedDuration::from_secs(secs));
     }
+    pub fn advance_ms(&self, ms: i64) {
+        self.clock.advance(jiff::SignedDuration::from_millis(ms));
+    }
     pub async fn thread_count(&self) -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM threads.thread")
             .fetch_one(self.test.admin())

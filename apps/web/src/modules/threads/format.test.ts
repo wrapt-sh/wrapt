@@ -278,6 +278,18 @@ describe('queueReasonText (D16.2)', () => {
       ).toBe('Mac Mini has not connected yet; the thread will start when it connects.');
     });
 
+    it('says that the runner starts, and about how long', () => {
+      expect(
+        queueReasonText('runner_offline', 'claude', {
+          name: 'lab-docker',
+          running: 0,
+          last_seen: lastSeen,
+          state: 'offline',
+          starting_until: new Date(Date.now() + 90_000).toISOString(),
+        }),
+      ).toBe('lab-docker is starting (about 2 min); the thread will start when it is ready.');
+    });
+
     it('tells a person who may not use the runner to ask an administrator', () => {
       expect(
         queueReasonText('runner_not_allowed', 'claude', { name: 'Mac Mini', running: 0 }),

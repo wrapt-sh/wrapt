@@ -7,6 +7,7 @@
 //! * [`resolve`]: thread, then project, then instance; the pin is written once, at the first
 //!   sandbox insert.
 //! * [`lease`]: TTL, takeover, epoch and the stale-epoch check of reports.
+//! * [`ended`]: a paired runner after a restart: its machine says the former owner has ended.
 //! * [`health`]: lease-derived health and per-runner running counts (OV4a).
 //! * [`binding`]: which control-plane account acts for which profile (OV4a).
 //! * [`secrets`]: the delivery of `store:NAME` secrets to a control plane.
@@ -24,6 +25,7 @@ pub mod binding;
 pub mod chart_tgz;
 pub(crate) mod choice;
 pub mod cloud;
+pub(crate) mod ended;
 pub(crate) mod guest;
 pub(crate) mod health;
 pub mod join;

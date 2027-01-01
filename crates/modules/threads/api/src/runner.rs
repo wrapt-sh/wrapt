@@ -167,6 +167,10 @@ pub struct ThreadRunner {
     /// When the lease was last renewed (OV4e). Additive; absent when it never was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<Timestamp>,
+    /// Set while the runner's computer runs again and waits until no call of before can still
+    /// run: when it takes its threads back. `state` is `offline` until then. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_until: Option<Timestamp>,
     /// Threads running on the runner now (OV4e). Additive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub running: Option<i64>,
@@ -199,6 +203,7 @@ impl ThreadRunner {
             runs_as,
             state: None,
             last_seen: None,
+            starting_until: None,
             running: None,
             max_running: None,
         }
@@ -276,6 +281,10 @@ pub struct RunnerProfile {
     pub health: crate::RunnerHealth,
     /// When the lease was last renewed; `null` when no control plane ever polled. Additive.
     pub last_seen: Option<Timestamp>,
+    /// Set while the runner's computer runs again and waits until no call of before can still
+    /// run: when it takes its threads back. `state` is `offline` until then. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_until: Option<Timestamp>,
     /// Threads running on the runner now (the same count admission uses). Additive.
     pub running: i64,
     /// The `max_running` the runner announced; `null` for no cap. Additive.
@@ -443,6 +452,10 @@ pub struct RunnerOption {
     /// When the lease was last renewed; absent when it never was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<Timestamp>,
+    /// Set while the runner's computer runs again and waits until no call of before can still
+    /// run: when it takes its threads back. `state` is `offline` until then. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_until: Option<Timestamp>,
     /// Threads running on the runner now.
     pub running: i64,
     /// The `max_running` the runner announced; absent for no cap.
@@ -477,6 +490,10 @@ pub struct RunnerRef {
     /// When the lease was last renewed; absent when it never was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<Timestamp>,
+    /// Set while the runner's computer runs again and waits until no call of before can still
+    /// run: when it takes its threads back. `state` is `offline` until then. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_until: Option<Timestamp>,
     /// Whether `allowed_for` permits the viewer to name it.
     pub allowed: bool,
 }

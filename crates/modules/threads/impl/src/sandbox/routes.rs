@@ -35,9 +35,9 @@ use wrapt_http::idempotency::{ClaimAdmitter, NotAdmitted, OmitStoredBody};
 use wrapt_runner_pairing::{PROOF_HEADER, ProofCheck, verify_proof};
 use wrapt_threads_api::internal::{
     CommandsQuery, CredentialsQuery, DriverCommandAck, DriverCommandsQuery, EventBatch,
-    InternalErrorCode, LimitReport, RepoConfig, RunnerAnnounce, RunnerRebind, RunnerSecretQuery,
-    SeatQuery, SessionArchivePart, SessionArchiveQuery, SkillQuery, StateReport, StepReport,
-    TunnelIdentityRequest, WriteBack, paths,
+    InternalErrorCode, LimitReport, RepoConfig, RunnerAnnounce, RunnerRebind, RunnerRelease,
+    RunnerSecretQuery, SeatQuery, SessionArchivePart, SessionArchiveQuery, SkillQuery, StateReport,
+    StepReport, TunnelIdentityRequest, WriteBack, paths,
 };
 use wrapt_threads_api::{CredentialId, RunnerPairingState, ThreadsError};
 
@@ -132,7 +132,8 @@ pub fn router_as_service_account(
 fn routes() -> Router<RouteState> {
     Router::new()
         .route(paths::COMMANDS, get(commands))
-        // `/sandbox/runners/{name}`: GET the profile; POST `<name>:announce` or `<name>:rebind`.
+        // `/sandbox/runners/{name}`: GET the profile; POST `<name>:announce`, `<name>:rebind` or
+        // `<name>:release`.
         .route(paths::RUNNER, get(runner).post(runner_action))
         .route(paths::RUNNER_SECRET, get(runner_secret))
         .route(paths::SANDBOX, get(one))
@@ -604,7 +605,8 @@ async fn runner(
     Ok(Json(crate::runner::profile_view(&s.deps, &name).await?).into_response())
 }
 
-/// `POST /sandbox/runners/{name}:announce` and `:rebind`: the segment is the whole `{name}`.
+/// `POST /sandbox/runners/{name}:announce`, `:rebind` and `:release`: the segment is the whole
+/// `{name}`.
 async fn runner_action(
     State(s): State<RouteState>,
     account_id: axum::Extension<AccountId>,
@@ -628,6 +630,22 @@ async fn runner_action(
         )
         .await?;
         return Ok(Json(view).into_response());
+    }
+    if let Some(name) = segment.strip_suffix(":release") {
+        // Only the machine of a paired runner can know it, and it says so over its own link.
+        let link = request
+            .extensions()
+            .get::<crate::runner::link::LinkCaller>();
+        let Some(pairing) = paired.filter(|_| link.is_some()).map(|p| p.0.pairing_id) else {
+            return Err(ThreadsError::Forbidden.into());
+        };
+        let body = match Json::<RunnerRelease>::from_request(request, &s).await {
+            Ok(Json(body)) => body,
+            Err(rejection) => return Ok(rejection.into_response()),
+        };
+        let account = &account_name.0.0;
+        let answer = crate::runner::ended::release(&s.deps, name, &body, account, pairing).await?;
+        return Ok(Json(answer).into_response());
     }
     let body = match Json::<RunnerAnnounce>::from_request(request, &s).await {
         Ok(Json(body)) => body,

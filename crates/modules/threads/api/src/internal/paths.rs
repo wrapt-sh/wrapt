@@ -7,7 +7,8 @@ pub const PREFIX: &str = "/api/internal";
 /// `GET` the sandboxes whose desired state differs from their state (long poll).
 pub const COMMANDS: &str = "/sandbox/commands";
 /// `GET` the profile a control plane serves; `POST` `<name>:announce` (the segment is the whole
-/// `{name}`, as for the other action routes) to announce its provider (OS4b).
+/// `{name}`, as for the other action routes) to announce its provider (OS4b), `<name>:rebind` or
+/// `<name>:release`.
 pub const RUNNER: &str = "/sandbox/runners/{name}";
 /// `GET` the value of a `store:NAME` secret a profile references (OS4b-4); `{secret}` is the NAME.
 /// `?owner=<id>` is the controller's lease owner; `404` unless the profile references

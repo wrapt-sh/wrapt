@@ -142,6 +142,9 @@ pub enum DockerError {
     InUse,
     #[error("Docker error: {0}")]
     Other(String),
+    /// Docker gave no answer (a lost connection, a timeout): the operation may still go on.
+    #[error("Docker error: {0}")]
+    Unanswered(String),
 }
 
 impl From<DockerError> for crate::provider::SandboxError {
@@ -152,7 +155,9 @@ impl From<DockerError> for crate::provider::SandboxError {
             }
             DockerError::NotFound => Self::Backend("Docker resource disappeared".into()),
             DockerError::InUse => Self::Conflict("Docker resource is in use".into()),
-            DockerError::Other(message) => Self::Backend(message),
+            DockerError::Other(message) | DockerError::Unanswered(message) => {
+                Self::Backend(message)
+            }
         }
     }
 }
