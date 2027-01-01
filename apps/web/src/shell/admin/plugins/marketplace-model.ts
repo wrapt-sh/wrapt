@@ -1,5 +1,6 @@
 import type {
   InstallPlan,
+  MarketplaceLeftOut,
   MarketplacePlugin,
   MarketplaceVersion,
   MarketplaceView,
@@ -46,20 +47,70 @@ export const UNAVAILABLE_COPY: Record<
   ],
 };
 
-/** `1.1.0 (yanked)`, `1.3.0 (incompatible)`, `1.2.0 (latest)`, as the mockup's version select. */
+/** What the page offers for a plugin of a marketplace. */
+export type PluginOffer =
+  | { kind: 'install' }
+  | { kind: 'update'; version: string }
+  | { kind: 'current' }
+  /** Only versions with a suffix such as `-rc.1` are left: somebody has to choose one by name. */
+  | { kind: 'choose' }
+  /** It is there already, from somewhere else. */
+  | { kind: 'taken'; by: string }
+  | { kind: 'none' };
+
+export const isTestVersion = (version: string): boolean => version.includes('-');
+
+const installable = (v: Pick<MarketplaceVersion, 'yanked' | 'compatible'>): boolean =>
+  !v.yanked && v.compatible;
+
+export function offerOf(p: MarketplacePlugin): PluginOffer {
+  if (p.taken_by) return { kind: 'taken', by: p.taken_by };
+  if (p.update) return { kind: 'update', version: p.update };
+  const has = p.installed_version ?? null;
+  if (has === null && p.latest_version) return { kind: 'install' };
+  if (has !== null && has === p.latest_version) return { kind: 'current' };
+  // The list has the newest version first.
+  const at = p.versions.findIndex((v) => v.version === has);
+  const newer = at < 0 ? p.versions : p.versions.slice(0, at);
+  if (newer.some((v) => installable(v) && isTestVersion(v.version))) return { kind: 'choose' };
+  const newest = p.versions.find(installable)?.version;
+  return has !== null && newest === has ? { kind: 'current' } : { kind: 'none' };
+}
+
+/** The version the install drawer opens with. Nobody gets a test version without choosing it. */
+export const firstChoice = (p: MarketplacePlugin): string | null =>
+  (hasInstalled(p) ? p.update : p.latest_version) ?? null;
+
+/** The publisher took the installed version back. */
+export const isWithdrawn = (p: MarketplacePlugin): boolean =>
+  p.versions.some((v) => v.version === p.installed_version && v.yanked);
+
+/** The versions of one plugin that need a newer Wrapt, and the plugins that do as a whole. */
+export function leftOut(list: readonly MarketplaceLeftOut[]): {
+  versions: (plugin: string) => string[];
+  plugins: string[];
+} {
+  return {
+    versions: (plugin) =>
+      list.flatMap((l) => (l.plugin === plugin && l.version ? [l.version] : [])),
+    plugins: list.flatMap((l) => (l.version ? [] : [l.plugin])),
+  };
+}
+
+/** `1.1.0 (withdrawn)`, `1.3.0 (incompatible)`, `1.2.0 (latest)`, as the mockup's version select. */
 export function versionOptionLabel(
   v: Pick<MarketplaceVersion, 'version' | 'yanked' | 'compatible'>,
   latest: string | null,
 ): string {
-  const flag = v.yanked ? ' (yanked)' : !v.compatible ? ' (incompatible)' : '';
+  const flag = v.yanked ? ' (withdrawn)' : !v.compatible ? ' (incompatible)' : '';
   return `${v.version}${flag}${v.version === latest ? ' (latest)' : ''}`;
 }
 
-/** The tag text of a version in the plugin list: yanked and incompatible ones say so. */
+/** The tag text of a version in the plugin list: withdrawn and incompatible ones say so. */
 export function versionTagLabel(
   v: Pick<MarketplaceVersion, 'version' | 'yanked' | 'compatible'>,
 ): string {
-  return `${v.version}${v.yanked ? ' · yanked' : !v.compatible ? ' · incompatible' : ''}`;
+  return `${v.version}${v.yanked ? ' · withdrawn' : !v.compatible ? ' · incompatible' : ''}`;
 }
 
 export const hasInstalled = (p: Pick<MarketplacePlugin, 'installed_version'>): boolean =>
@@ -170,7 +221,10 @@ export function dependencyLine(d: InstallPlan['dependencies'][number]): string {
 
 export const TIER_LABEL: Record<string, string> = {
   native: 'Native tier',
-  process: 'Process tier',
+  process: 'Program',
   service: 'Service tier',
   content: 'Content tier',
 };
+
+/** The tier beside the kind: `module · program`. The same word as the tag of the review. */
+export const tierName = (tier: string): string => (tier === 'process' ? 'program' : tier);

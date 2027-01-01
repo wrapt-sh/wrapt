@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, screen, userEvent, within } from 'storybook/test';
-import { mockInstallPlan, mockMarketplaceList, mockMarketplacePlugins } from '@/mocks/marketplaces';
+import {
+  MOCK_OFFICIAL,
+  mockInstallPlan,
+  mockMarketplaceList,
+  mockMarketplacePlugins,
+} from '@/mocks/marketplaces';
 import { mockPluginList } from '@/mocks/plugins';
 import {
   answer,
@@ -11,6 +16,7 @@ import {
 } from '@/shell/states/story-support';
 import { createFixtureServices } from '@/test/fixtures/services';
 import { withShell } from '@/test/with-shell';
+import type { MarketplaceView } from './marketplaces-api';
 import { PluginsSection } from './PluginsSection';
 
 const meta = {
@@ -20,6 +26,8 @@ const meta = {
 } satisfies Meta<typeof PluginsSection>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+const OFFICIAL = mockMarketplaceList().items[0] as MarketplaceView;
 
 function decorators(extra: StoryRoutes = {}) {
   const services = createFixtureServices({
@@ -59,13 +67,48 @@ export const List: Story = {
 /** The first day of a Wrapt without the keys of the official marketplace. */
 export const PluginsComeLater: Story = {
   decorators: decorators({
-    'GET /api/v1/marketplaces': () => answer({ items: mockMarketplaceList().items.slice(0, 1) }),
+    'GET /api/v1/marketplaces': () =>
+      answer({ items: [{ ...OFFICIAL, ...MOCK_OFFICIAL.no_keys }] }),
   }),
   play: async ({ canvasElement }) => {
     const table = await openTab(canvasElement);
     await expect(table.getByText('Official')).toBeVisible();
     await expect(
       within(canvasElement).getByText('Plugins from Wrapt come with a later version.'),
+    ).toBeVisible();
+  },
+};
+
+/** One plugin of the official marketplace for each state. */
+export const OfficialDetail: Story = {
+  decorators: decorators({
+    'GET /api/v1/marketplaces/{id}/plugins': () => answer(mockMarketplacePlugins('wrapt-official')),
+  }),
+  play: async ({ canvasElement }) => {
+    const table = await openTab(canvasElement);
+    await userEvent.click(table.getByText('Wrapt'));
+    const detail = within(
+      await within(canvasElement).findByRole('region', { name: 'Wrapt marketplace' }),
+    );
+    await expect(await detail.findByText('Part of this build')).toBeVisible();
+    await expect(detail.getByText('The publisher withdrew 0.1.0')).toBeVisible();
+    await expect(detail.getByText('Only test versions so far')).toBeVisible();
+  },
+};
+
+/** The marketplace showed an older list at the last check. */
+export const OlderList: Story = {
+  decorators: decorators({
+    'GET /api/v1/marketplaces': () => answer({ items: [{ ...OFFICIAL, ...MOCK_OFFICIAL.older }] }),
+    'GET /api/v1/marketplaces/{id}/plugins': () => answer(mockMarketplacePlugins('wrapt-official')),
+  }),
+  play: async ({ canvasElement }) => {
+    const table = await openTab(canvasElement);
+    await userEvent.click(table.getByText('Last check failed'));
+    // A click of a script leaves the row in the look for the keyboard; one of the mouse does not.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    await expect(
+      await within(canvasElement).findByText('This list is older than the one Wrapt already has.'),
     ).toBeVisible();
   },
 };
@@ -79,7 +122,7 @@ export const Detail: Story = {
       await within(canvasElement).findByRole('region', { name: 'Acme plugins marketplace' }),
     );
     await expect(detail.getByText('acme.sales-digest')).toBeVisible();
-    await expect(detail.getByRole('button', { name: 'Upgrade' })).toBeVisible();
+    await expect(detail.getByRole('button', { name: 'Update to 1.1.0' })).toBeVisible();
   },
 };
 
@@ -119,8 +162,10 @@ export const UpgradeReview: Story = {
   play: async ({ canvasElement }) => {
     const table = await openTab(canvasElement);
     await userEvent.click(table.getByText('Acme plugins'));
-    await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Upgrade' }));
-    const drawer = within(await screen.findByRole('dialog', { name: /^Upgrade/ }));
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Update to 1.1.0' }),
+    );
+    const drawer = within(await screen.findByRole('dialog', { name: /^Update/ }));
     await expect((await drawer.findAllByText('Widened')).length).toBe(3);
     await expect(drawer.getByText('Removed')).toBeVisible();
   },

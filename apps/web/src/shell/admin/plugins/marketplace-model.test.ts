@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   dependencyLine,
+  firstChoice,
+  offerOf,
   permissionLists,
   permissionSections,
   readsInBackground,
@@ -10,7 +12,7 @@ import {
   versionOptionLabel,
   versionTagLabel,
 } from './marketplace-model';
-import type { InstallPlan } from './marketplaces-api';
+import type { InstallPlan, MarketplacePlugin, MarketplaceVersion } from './marketplaces-api';
 
 const plan = (over: Partial<InstallPlan> = {}): InstallPlan => ({
   marketplace: 'acme-plugins',
@@ -53,12 +55,12 @@ describe('sourceLine', () => {
 });
 
 describe('versions', () => {
-  it('labels yanked, incompatible and latest versions', () => {
+  it('labels withdrawn, incompatible and latest versions', () => {
     const ok = { version: '1.1.0', yanked: false, compatible: true };
     expect(versionOptionLabel(ok, '1.1.0')).toBe('1.1.0 (latest)');
-    expect(versionOptionLabel({ ...ok, yanked: true }, null)).toBe('1.1.0 (yanked)');
+    expect(versionOptionLabel({ ...ok, yanked: true }, null)).toBe('1.1.0 (withdrawn)');
     expect(versionOptionLabel({ ...ok, compatible: false }, null)).toBe('1.1.0 (incompatible)');
-    expect(versionTagLabel({ ...ok, yanked: true })).toBe('1.1.0 · yanked');
+    expect(versionTagLabel({ ...ok, yanked: true })).toBe('1.1.0 · withdrawn');
     expect(versionTagLabel({ ...ok, compatible: false })).toBe('1.1.0 · incompatible');
     expect(versionTagLabel(ok)).toBe('1.1.0');
   });
@@ -160,5 +162,91 @@ describe('signatureLine and dependencyLine', () => {
     expect(dependencyLine({ ...d, installed: '0.0.9', satisfied: false })).toBe(
       'Too old or switched off (0.0.9)',
     );
+  });
+});
+
+describe('offerOf', () => {
+  const release = (version: string, over: Partial<MarketplaceVersion> = {}) => ({
+    version,
+    commit: 'a'.repeat(40),
+    sha256: 'b'.repeat(64),
+    yanked: false,
+    compatible: true,
+    ...over,
+  });
+  const offered = (over: Partial<MarketplacePlugin>): MarketplacePlugin => ({
+    id: 'acme.theme',
+    name: 'Theme',
+    repository: 'https://git.example/theme',
+    subdir: '',
+    kind: 'skin',
+    tier: 'content',
+    license: 'MIT',
+    prefixes: [],
+    versions: [release('1.1.0'), release('1.0.0')],
+    latest_version: '1.1.0',
+    ...over,
+  });
+
+  it('follows what the server says about the installed plugin', () => {
+    expect(offerOf(offered({}))).toEqual({ kind: 'install' });
+    expect(offerOf(offered({ installed_version: '1.0.0', update: '1.1.0' }))).toEqual({
+      kind: 'update',
+      version: '1.1.0',
+    });
+    expect(offerOf(offered({ installed_version: '1.1.0' }))).toEqual({ kind: 'current' });
+    expect(offerOf(offered({ taken_by: 'first-party' }))).toEqual({
+      kind: 'taken',
+      by: 'first-party',
+    });
+  });
+
+  it('never offers an older version, or one that cannot run here', () => {
+    // 1.2.0 was withdrawn and is installed; the newest that is left is 1.1.0.
+    expect(offerOf(offered({ installed_version: '1.2.0' }))).toEqual({ kind: 'none' });
+    const none = { latest_version: null, versions: [release('9.0.0', { compatible: false })] };
+    expect(offerOf(offered(none))).toEqual({ kind: 'none' });
+  });
+
+  it('asks for a choice when there are only test versions', () => {
+    const p = offered({
+      latest_version: null,
+      versions: [release('1.0.0-rc.3', { yanked: true }), release('1.0.0-rc.2')],
+    });
+    expect(offerOf(p)).toEqual({ kind: 'choose' });
+    expect(firstChoice(p)).toBeNull();
+    expect(firstChoice(offered({}))).toBe('1.1.0');
+  });
+
+  it('lets somebody go from one test version to the next, and never picks it', () => {
+    const p = offered({
+      latest_version: null,
+      versions: [release('1.0.0-rc.2'), release('1.0.0-rc.1')],
+      installed_version: '1.0.0-rc.1',
+    });
+    expect(offerOf(p)).toEqual({ kind: 'choose' });
+    expect(firstChoice(p)).toBeNull();
+    expect(offerOf({ ...p, installed_version: '1.0.0-rc.2' })).toEqual({ kind: 'current' });
+    // The publisher took the installed version out of the list.
+    expect(offerOf({ ...p, installed_version: '1.0.0-beta.1' })).toEqual({ kind: 'choose' });
+    // The release after it is an update like any other.
+    const out = offered({
+      latest_version: '1.0.0',
+      update: '1.0.0',
+      versions: [release('1.0.0'), ...p.versions],
+      installed_version: '1.0.0-rc.1',
+    });
+    expect(offerOf(out)).toEqual({ kind: 'update', version: '1.0.0' });
+    expect(firstChoice(out)).toBe('1.0.0');
+  });
+
+  it('offers test versions only to those who have one', () => {
+    const versions = [release('1.1.0-rc.2'), release('1.1.0-rc.1'), release('1.0.0')];
+    const p = offered({ latest_version: '1.0.0', versions });
+    expect(offerOf({ ...p, installed_version: '1.0.0' })).toEqual({ kind: 'current' });
+    const testing = { ...p, installed_version: '1.1.0-rc.1' };
+    expect(offerOf(testing)).toEqual({ kind: 'choose' });
+    // Not the release before it either.
+    expect(firstChoice(testing)).toBeNull();
   });
 });

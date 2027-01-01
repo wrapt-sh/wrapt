@@ -70,6 +70,10 @@ interface MockPlugin {
   installedPermissions?: Lists;
   dependencies: Dependency[];
   installed: string | null;
+  /** Where a plugin with this id comes from instead, such as `first-party`. */
+  takenBy?: string;
+  /** Versions that need a newer Wrapt, so the server leaves them out. */
+  leftOut?: string[];
   /** The state of the installed copy; `enabled` unless a test moves it (usage reads it). */
   state?: UsageState;
 }
@@ -110,6 +114,8 @@ function plugin(
     installedPermissions?: Lists;
     dependencies?: Dependency[];
     installed?: string | null;
+    takenBy?: string;
+    leftOut?: string[];
     repository?: string;
   },
 ): MockPlugin {
@@ -132,6 +138,8 @@ function plugin(
     ...(o.installedPermissions ? { installedPermissions: o.installedPermissions } : {}),
     dependencies: o.dependencies ?? [],
     installed: o.installed ?? null,
+    ...(o.takenBy === undefined ? {} : { takenBy: o.takenBy }),
+    ...(o.leftOut ? { leftOut: o.leftOut } : {}),
   };
 }
 
@@ -160,6 +168,68 @@ const view = (
 interface MockMarketplace {
   view: MarketplaceView;
   plugins: MockPlugin[];
+  /** Whole plugins that need a newer Wrapt. */
+  leftOut?: string[];
+}
+
+/** The official marketplace, one plugin for each state. Tasks is part of this build; the other
+ * names are invented. */
+function official(): MockMarketplace {
+  const ours = (
+    id: string,
+    name: string,
+    description: string,
+    o: Pick<Parameters<typeof plugin>[2], 'versions' | 'installed' | 'takenBy' | 'leftOut'>,
+  ) =>
+    plugin(id, name, {
+      kind: 'module',
+      tier: 'process',
+      license: 'Apache-2.0',
+      publisher: 'Wrapt',
+      description,
+      permissions: lists({ data_classes: ['business'] }),
+      installedPermissions: lists({ data_classes: ['business'] }),
+      repository: 'https://github.com/wrapt-sh/wrapt',
+      ...o,
+    });
+  return {
+    view: view({
+      id: 'wrapt-official',
+      name: 'Wrapt',
+      url: 'https://github.com/wrapt-sh/marketplace',
+      trust: 'first-party',
+      signed: true,
+      keys: [keyOf(MOCK_FINGERPRINTS.b), keyOf(MOCK_FINGERPRINTS.c)],
+      index_commit: 'e07b1c52f9a4d8b3c6e1f0a7b2d5c8e9f4a1b6d3',
+      serial: 12,
+      refreshed_at: '2026-11-23T06:41:00Z',
+      last_check: { at: '2026-11-23T06:41:00Z', problem: null },
+      added_at: null,
+      owner: { name: 'Wrapt' },
+    }),
+    plugins: [
+      ours('tasks', 'Tasks', 'The tracker for all work.', {
+        versions: [version('1.0.0')],
+        takenBy: 'first-party',
+      }),
+      ours('ledger', 'Ledger', 'Money in and out.', {
+        versions: [version('0.2.0'), version('0.1.0', { yanked: true })],
+        installed: '0.1.0',
+        leftOut: ['0.3.0'],
+      }),
+      ours('survey-forms', 'Surveys', 'Forms and surveys.', {
+        versions: [version('0.2.0')],
+        installed: '0.2.0',
+      }),
+      ours('bookings', 'Bookings', 'Rooms and equipment.', {
+        versions: [version('1.1.0'), version('1.0.0')],
+      }),
+      ours('stocktaking', 'Stocktaking', 'What is on the shelf.', {
+        versions: [version('0.1.0-rc.2'), version('0.1.0-rc.1')],
+      }),
+    ],
+    leftOut: ['floor-plans'],
+  };
 }
 
 function initial(): MockMarketplace[] {
@@ -280,19 +350,7 @@ function initial(): MockMarketplace[] {
     }),
   ];
   return [
-    {
-      // A build without the keys of the official marketplace, as every Wrapt before 0.2.0.
-      view: view({
-        id: 'wrapt-official',
-        name: 'Wrapt',
-        url: 'https://github.com/wrapt-sh/marketplace',
-        trust: 'first-party',
-        signed: true,
-        added_at: null,
-        unavailable: 'no_keys',
-      }),
-      plugins: [],
-    },
+    official(),
     {
       view: view({
         id: 'acme-plugins',
@@ -354,10 +412,36 @@ export function resetMockMarketplaces(): void {
   held.clear();
 }
 
-/** Changes what the server knows about the official marketplace (tests). */
-export function setMockOfficial(change: Partial<MarketplaceView>): void {
+/** A build without its keys, or a server that never read its list. */
+const NOTHING_KNOWN: Partial<MarketplaceView> = {
+  index_commit: null,
+  serial: null,
+  refreshed_at: null,
+  last_check: null,
+};
+/** What the server knows about the official marketplace, by the name of a state (tests, stories). */
+export const MOCK_OFFICIAL = {
+  no_keys: { ...NOTHING_KNOWN, keys: [], owner: null, unavailable: 'no_keys' },
+  id_taken: { ...NOTHING_KNOWN, unavailable: 'id_taken' },
+  unread: NOTHING_KNOWN,
+  older: {
+    last_check: {
+      at: '2026-11-24T06:41:00Z',
+      problem: {
+        code: 'index_older',
+        message: 'the index is older than the known one (11, here is 12)',
+        details: { found: 11, known: 12 } as unknown as Record<string, never>,
+      },
+    },
+  },
+} satisfies Record<string, Partial<MarketplaceView>>;
+
+/** Puts the official marketplace into a state; its list comes with the next refresh (tests). */
+export function setMockOfficial(state: keyof typeof MOCK_OFFICIAL): void {
   const { m } = find('wrapt-official');
-  if (m) m.view = { ...m.view, ...change };
+  if (!m) return;
+  m.view = { ...m.view, ...MOCK_OFFICIAL[state] };
+  if (m.view.refreshed_at === null) m.plugins = [];
 }
 
 /** Nobody added a marketplace, as on the first day (tests). */
@@ -439,12 +523,27 @@ const takeQueued = (step: Step): Response | undefined => {
   return refuse(next.code, next.details, next.status);
 };
 
-const latestOf = (p: MockPlugin) => p.versions.find((v) => !v.yanked && v.compatible)?.version;
-const catalog = (p: MockPlugin): MarketplacePlugin => ({
-  ...p.entry,
-  latest_version: latestOf(p) ?? null,
-  installed_version: p.installed,
-  versions: p.versions,
+const isTest = (v: MarketplaceVersion) => v.version.includes('-');
+const latestOf = (p: MockPlugin) =>
+  p.versions.find((v) => !v.yanked && v.compatible && !isTest(v))?.version;
+const catalog = (p: MockPlugin): MarketplacePlugin => {
+  const latest = latestOf(p) ?? null;
+  return {
+    ...p.entry,
+    latest_version: latest,
+    installed_version: p.installed,
+    // The fixtures list the newest version first, and none is installed that is newer.
+    update: p.installed !== null && p.installed !== latest ? latest : null,
+    taken_by: p.takenBy ?? null,
+    versions: p.versions,
+  };
+};
+const pluginListOf = (m: MockMarketplace): MarketplacePluginList => ({
+  items: m.plugins.map(catalog),
+  left_out: [
+    ...(m.leftOut ?? []).map((plugin) => ({ plugin, version: null })),
+    ...m.plugins.flatMap((p) => (p.leftOut ?? []).map((v) => ({ plugin: p.entry.id, version: v }))),
+  ],
 });
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
@@ -519,6 +618,8 @@ function plan(
   if (m.view.unavailable) return refuse('marketplace_unavailable');
   const chosen = requested ?? latestOf(p);
   const v = p.versions.find((x) => x.version === chosen);
+  if (p.takenBy !== undefined) return refuse('plugin_id_taken');
+  if (chosen === undefined && p.versions.some(isTest)) return refuse('only_test_versions');
   if (!v) return refuse('version_not_found');
   if (v.yanked) return refuse('version_yanked');
   if (!v.compatible) return refuse('version_incompatible');
@@ -683,9 +784,7 @@ export const marketplaceHandlers = [
     const denied = gate();
     if (denied) return denied;
     const { m } = find(String(params['id']));
-    return m
-      ? HttpResponse.json({ items: m.plugins.map(catalog), left_out: [] }, { headers: noStore })
-      : problem(404, 'not_found');
+    return m ? HttpResponse.json(pluginListOf(m), { headers: noStore }) : problem(404, 'not_found');
   }),
   http.get('/api/v1/marketplaces/:id/pending-builds', ({ params }) => {
     const denied = gate();
@@ -784,7 +883,12 @@ export const marketplaceHandlers = [
       m.view = { ...m.view, keys: proposed.map(keyOf) };
       keysChanged.delete(id);
     }
-    m.view = { ...m.view, refreshed_at: NOW };
+    if (m.view.trust === 'first-party' && m.view.refreshed_at === null) {
+      const read = official();
+      m.view = read.view;
+      m.plugins = read.plugins;
+    }
+    m.view = { ...m.view, refreshed_at: NOW, last_check: { at: NOW, problem: null } };
     return HttpResponse.json(countOf(m), { headers: noStore });
   }),
   http.post('/api/v1/marketplaces/:id\\:remove', ({ request, params }) => {
@@ -845,10 +949,10 @@ export const mockMarketplaceList = (): MarketplaceList => ({
 });
 
 /** The fixture of `GET /api/v1/marketplaces/{id}/plugins`, for stories. */
-export const mockMarketplacePlugins = (id: string): MarketplacePluginList => ({
-  items: (initial().find((m) => m.view.id === id)?.plugins ?? []).map(catalog),
-  left_out: [],
-});
+export const mockMarketplacePlugins = (id: string): MarketplacePluginList => {
+  const m = initial().find((x) => x.view.id === id);
+  return m ? pluginListOf(m) : { items: [], left_out: [] };
+};
 
 /** The fixture plan of one plugin of a marketplace (the newest installable version), or null. */
 export function mockInstallPlan(

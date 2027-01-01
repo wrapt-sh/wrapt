@@ -2,7 +2,7 @@ import { newIdempotencyKey } from '@wrapt/api-client/query';
 import { Button, cn, Icon } from '@wrapt/ui';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { notify } from '@/data/notify';
 import { guardedMutationFn, useWriteState } from '@/data/write-guard';
 import { useStepUp } from '@/shell/auth/StepUp';
@@ -15,10 +15,20 @@ import {
   RefreshMarketplaceDialog,
   RemoveMarketplaceDialog,
 } from './AddMarketplaceDialog';
+import { DailyCheck, useDailyCheck } from './DailyCheck';
 import { InstallDrawer } from './InstallDrawer';
 import { marketplaceErrorMessage, type MarketplaceErrorMessage } from './marketplace-errors';
-import { hasInstalled, sourceLine, versionTagLabel } from './marketplace-model';
 import {
+  hasInstalled,
+  isWithdrawn,
+  leftOut,
+  offerOf,
+  sourceLine,
+  tierName,
+  versionTagLabel,
+} from './marketplace-model';
+import {
+  CheckNote,
   Eyebrow,
   Note,
   RefusalNote,
@@ -32,6 +42,7 @@ import {
   marketplacePluginsQuery,
   marketplacesQuery,
   refreshAfterMarketplaceChange,
+  refreshMarketplace,
   removeMarketplace,
   type MarketplacePlugin,
   type MarketplaceView,
@@ -39,7 +50,7 @@ import {
 } from './marketplaces-api';
 import { PluginTabs, type PluginsTab } from './PluginTabs';
 
-const COLUMNS = ['Marketplace', 'Trust', 'Plugins', 'Last refreshed', ''];
+const COLUMNS = ['Marketplace', 'Trust', 'Plugins', 'Last check', ''];
 const PLUGIN_COLUMNS = [
   'Plugin',
   'Kind / tier',
@@ -51,6 +62,60 @@ const PLUGIN_COLUMNS = [
   '',
 ];
 
+/** One plugin of one marketplace, whose install or update is reviewed. */
+export interface PluginToReview {
+  marketplace: string;
+  plugin: string;
+}
+
+/**
+ * Reads the official marketplace once by itself, so that nobody has to find Refresh on the first
+ * day. Not when the daily check is off: then the server contacts nobody without being asked.
+ */
+function useFirstRead(list: readonly MarketplaceView[]): string | null {
+  const { api } = useShellServices();
+  const allowed = useDailyCheck();
+  const write = useWriteState();
+  const asked = useRef(false);
+  const unread = list.find(
+    (m) => m.trust === 'first-party' && !m.unavailable && !m.refreshed_at && !m.last_check,
+  )?.id;
+  const { mutate, isPending } = useMutation({
+    mutationFn: guardedMutationFn((input: { id: string; key: string }) =>
+      refreshMarketplace(api, input.id, {}, input.key),
+    ),
+    // A failure is in the list too, with its reason.
+    onSettled: () => {
+      refreshAfterMarketplaceChange(api);
+    },
+  });
+  const go = unread !== undefined && allowed === true && !write.disabled;
+  useEffect(() => {
+    if (!go || asked.current) return;
+    asked.current = true;
+    mutate({ id: unread, key: newIdempotencyKey() });
+  }, [go, unread, mutate]);
+  return isPending ? (unread ?? null) : null;
+}
+
+/** When a marketplace was read the last time, and how old its list is when that did not work. */
+function LastCheck({ marketplace, reading }: { marketplace: MarketplaceView; reading: boolean }) {
+  const { last_check: check, refreshed_at: from, unavailable } = marketplace;
+  if (reading) return <span className="text-fg-3">Reading…</span>;
+  if (check?.problem)
+    return (
+      <>
+        <span className="text-warn-ink">Last check failed</span>
+        <div className="text-sm text-fg-3">
+          {from ? `List from ${formatDateTime(from)}` : 'No list yet'}
+        </div>
+      </>
+    );
+  const at = check?.at ?? from;
+  if (at) return formatDateTime(at);
+  return <span className="text-fg-3">{unavailable ? 'Not in use' : 'Not read yet'}</span>;
+}
+
 /**
  * The Marketplaces tab of Admin > Plugins (PL3b, ADR-0115): the added marketplaces with their
  * trust, Add, Refresh and Remove, and the plugins one lists with Install and Upgrade. The reads run
@@ -60,26 +125,31 @@ export function MarketplacesPanel({
   tab,
   onTab,
   installedCount,
+  updates,
+  review,
 }: {
   tab: PluginsTab;
   onTab: (tab: PluginsTab) => void;
   installedCount: number;
+  /** How many installed plugins have a newer version. */
+  updates: number;
+  /** The update to review at once, when the person comes from an installed plugin. */
+  review: PluginToReview | null;
 }) {
   const { api } = useShellServices();
   const query = useQuery(marketplacesQuery(api));
   const stepUp = useStepUp();
   const write = useWriteState();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState(review?.marketplace ?? null);
   const [adding, setAdding] = useState(false);
   const [refreshing, setRefreshing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
-  const [installing, setInstalling] = useState<{ marketplace: string; plugin: string } | null>(
-    null,
-  );
+  const [installing, setInstalling] = useState(review);
   const [note, setNote] = useState<MarketplaceErrorMessage | null>(null);
 
   const items = query.data?.items;
   const list = items ?? [];
+  const reading = useFirstRead(list);
   const sel = list.find((m) => m.id === selected);
   const refreshTarget = list.find((m) => m.id === refreshing);
   const removeTarget = list.find((m) => m.id === removing);
@@ -139,6 +209,7 @@ export function MarketplacesPanel({
           tab={tab}
           onTab={onTab}
           installed={installedCount}
+          updates={updates}
           {...(items === undefined ? {} : { marketplaces: items.length })}
         />
         {stepUp.prompt && <div className="px-3.5 pt-3">{stepUp.prompt}</div>}
@@ -177,13 +248,7 @@ export function MarketplacesPanel({
                   {m.refreshed_at ? m.plugin_count : <span className="text-fg-3">—</span>}
                 </td>
                 <td>
-                  {m.refreshed_at ? (
-                    formatDateTime(m.refreshed_at)
-                  ) : (
-                    <span className="text-fg-3">
-                      {m.unavailable ? 'Not in use' : 'Not read yet'}
-                    </span>
-                  )}
+                  <LastCheck marketplace={m} reading={reading === m.id} />
                 </td>
                 <td>
                   {!m.unavailable && (
@@ -226,6 +291,7 @@ export function MarketplacesPanel({
               </div>
             ),
         )}
+        {list.some((m) => !m.unavailable) && <DailyCheck />}
       </Panel>
       {sel ? (
         <MarketplaceDetail
@@ -292,7 +358,7 @@ function InstallDrawerHost({
   onClose,
 }: {
   marketplaces: readonly MarketplaceView[];
-  target: { marketplace: string; plugin: string };
+  target: PluginToReview;
   onClose: () => void;
 }) {
   const { api } = useShellServices();
@@ -314,7 +380,20 @@ function Installed({
   /** A build request of this plugin waits for an admin. */
   requested: boolean;
 }) {
-  if (hasInstalled(plugin)) return <span className="font-mono">{plugin.installed_version}</span>;
+  if (plugin.taken_by === 'first-party')
+    return <span className="text-fg-3">Part of this build</span>;
+  if (plugin.taken_by) return <span className="text-fg-3">Installed from {plugin.taken_by}</span>;
+  if (hasInstalled(plugin))
+    return (
+      <>
+        <span className="font-mono">{plugin.installed_version}</span>
+        {isWithdrawn(plugin) && (
+          <div className="text-sm text-warn-ink">
+            The publisher withdrew {plugin.installed_version}
+          </div>
+        )}
+      </>
+    );
   if (requested) return <span className="text-warn-ink">Build requested</span>;
   return <span className="text-fg-3">{known ? 'Not installed' : '—'}</span>;
 }
@@ -353,14 +432,32 @@ function PendingBuilds({ builds }: { builds: readonly PendingBuild[] }) {
 }
 
 function PluginAction({ plugin, onInstall }: { plugin: MarketplacePlugin; onInstall: () => void }) {
-  const installed = hasInstalled(plugin);
-  if (installed && plugin.latest_version === plugin.installed_version)
-    return <span className="text-fg-3">Up to date</span>;
-  return (
-    <Button size="sm" variant="primary" onClick={onInstall}>
-      {installed ? 'Upgrade' : 'Install'}
-    </Button>
-  );
+  const offer = offerOf(plugin);
+  switch (offer.kind) {
+    case 'taken':
+    case 'none':
+      return null;
+    case 'current':
+      return <span className="text-fg-3">Up to date</span>;
+    case 'choose':
+      return (
+        <div className="flex flex-col items-start gap-1">
+          <span className="text-sm text-fg-3">
+            {plugin.latest_version ? 'Newer test versions' : 'Only test versions so far'}
+          </span>
+          <Button size="sm" onClick={onInstall}>
+            Choose a version
+          </Button>
+        </div>
+      );
+    case 'update':
+    case 'install':
+      return (
+        <Button size="sm" variant="primary" onClick={onInstall}>
+          {offer.kind === 'update' ? `Update to ${offer.version}` : 'Install'}
+        </Button>
+      );
+  }
 }
 
 /** One marketplace: its stored index's plugins with their versions and what is installed. */
@@ -382,8 +479,11 @@ function MarketplaceDetail({
   });
   const pending = pendingQuery.data?.items ?? [];
   const plugins = query.data?.items ?? [];
+  const missing = leftOut(query.data?.left_out ?? []);
+  const read = used && marketplace.refreshed_at != null;
   const meta = [
-    used ? `${String(plugins.length)} plugins` : null,
+    read ? `${String(plugins.length)} plugins` : null,
+    marketplace.serial ? `list ${String(marketplace.serial)}` : null,
     marketplace.index_commit ? `index at ${marketplace.index_commit.slice(0, 7)}` : null,
     marketplace.owner?.name ?? null,
   ].filter((part): part is string => part !== null);
@@ -407,6 +507,11 @@ function MarketplaceDetail({
           <UnavailableNote why={marketplace.unavailable} />
         </div>
       )}
+      {used && (marketplace.last_check?.problem ?? !read) && (
+        <div className="p-3.5">
+          <CheckNote marketplace={marketplace} />
+        </div>
+      )}
       {used && pendingQuery.isPending && <LoadingState label="Loading pending builds" />}
       {pendingQuery.isError && (
         <ErrorState
@@ -426,7 +531,7 @@ function MarketplaceDetail({
           }}
         />
       )}
-      {query.data && (
+      {read && query.data && (
         <Table label={`Plugins of ${marketplace.name}`} columns={PLUGIN_COLUMNS}>
           {plugins.map((p) => (
             <tr key={p.id}>
@@ -439,7 +544,7 @@ function MarketplaceDetail({
               </td>
               <td>
                 {p.kind}
-                <span className="text-fg-3"> · {p.tier}</span>
+                <span className="text-fg-3"> · {tierName(p.tier)}</span>
               </td>
               <td>{p.license}</td>
               <td>{p.publisher ?? '—'}</td>
@@ -469,6 +574,11 @@ function MarketplaceDetail({
                     </span>
                   ))}
                 </span>
+                {missing.versions(p.id).map((v) => (
+                  <div key={v} className="mt-1 text-sm text-fg-3">
+                    {v} needs a newer Wrapt
+                  </div>
+                ))}
               </td>
               <td>
                 <PluginAction
@@ -481,6 +591,12 @@ function MarketplaceDetail({
             </tr>
           ))}
         </Table>
+      )}
+      {read && missing.plugins.length > 0 && (
+        <p className="p-3.5 text-md text-fg-3">
+          Not shown, because they need a newer Wrapt:{' '}
+          <span className="font-mono">{missing.plugins.join(', ')}</span>
+        </p>
       )}
     </section>
   );

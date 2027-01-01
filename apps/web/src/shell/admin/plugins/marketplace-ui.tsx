@@ -1,7 +1,8 @@
 import { cn } from '@wrapt/ui';
 import { Info, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { MarketplaceErrorMessage } from './marketplace-errors';
+import { formatDateTime } from '@/shell/settings/format';
+import { checkProblemCopy, type MarketplaceErrorMessage } from './marketplace-errors';
 import { trustKind, TRUST_COPY, UNAVAILABLE_COPY, type TrustKind } from './marketplace-model';
 import type { MarketplaceView } from './marketplaces-api';
 
@@ -94,7 +95,7 @@ export function Note({
         aria-hidden="true"
         className={cn('mt-px size-3.5 flex-none', tone === 'warn' ? 'text-warn-ink' : 'text-fg-3')}
       />
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
     </div>
   );
 }
@@ -108,6 +109,30 @@ export function UnavailableNote({ why }: { why: NonNullable<MarketplaceView['una
       <br />
       {detail}
     </Note>
+  );
+}
+
+/** What the last check of a marketplace found, when its list is missing or may be old. */
+export function CheckNote({ marketplace }: { marketplace: MarketplaceView }) {
+  const problem = marketplace.last_check?.problem;
+  const from = marketplace.refreshed_at;
+  if (problem) {
+    const { title, detail } = checkProblemCopy(problem);
+    return (
+      <Note tone="warn">
+        <b>{title}</b>
+        <br />
+        {detail}
+        <br />
+        <span className="text-fg-2">
+          Last check {formatDateTime(marketplace.last_check?.at ?? null)}.
+          {from ? ` The list below is from ${formatDateTime(from)}.` : ''}
+        </span>
+      </Note>
+    );
+  }
+  return from ? null : (
+    <Note>This marketplace was not read yet. Choose Refresh to read its list.</Note>
   );
 }
 

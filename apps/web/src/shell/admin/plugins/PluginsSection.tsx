@@ -29,9 +29,10 @@ import {
   type PluginRow,
   type PluginState,
 } from './model';
-import { MarketplacesPanel } from './MarketplacesSection';
+import { MarketplacesPanel, type PluginToReview } from './MarketplacesSection';
 import { PluginDrawer, StateBadge } from './PluginDrawer';
 import { PluginTabs, type PluginsTab } from './PluginTabs';
+import { tierName } from './marketplace-model';
 import { PurgeCounts } from './PurgeCounts';
 import { PurgeDialog } from './PurgeDialog';
 import { RestoreDialog } from './RestoreDialog';
@@ -106,6 +107,8 @@ function PluginsPanel() {
   const [tab, setTab] = useState<PluginsTab>('installed');
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The update that was chosen at an installed plugin; the Marketplaces tab opens its review. */
+  const [updating, setUpdating] = useState<PluginToReview | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [purging, setPurging] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: PluginErrorMessage } | null>(null);
@@ -212,6 +215,11 @@ function PluginsPanel() {
   };
   const refused = (id: string) => (refusal?.id === id ? refusal.message : null);
   const enabled = count('enabled');
+  const updates = all.filter((p) => p.update).length;
+  const onTab = (next: PluginsTab) => {
+    setUpdating(null);
+    setTab(next);
+  };
   // Threads and Loops are Wrapt itself: with nothing beside them, no plugin is installed.
   const onlyCore = all.length > 0 && all.every((p) => p.core);
 
@@ -221,7 +229,13 @@ function PluginsPanel() {
       lead="The installed plugins, what each needs and what needs it. Only admins can switch one on or off."
     >
       {tab === 'marketplaces' && (
-        <MarketplacesPanel tab={tab} onTab={setTab} installedCount={onlyCore ? 0 : all.length} />
+        <MarketplacesPanel
+          tab={tab}
+          onTab={onTab}
+          installedCount={onlyCore ? 0 : all.length}
+          updates={updates}
+          review={updating}
+        />
       )}
       {tab === 'installed' && query.isPending && <LoadingState label="Loading plugins" />}
       {tab === 'installed' && query.isError && (
@@ -239,7 +253,7 @@ function PluginsPanel() {
       )}
       {tab === 'installed' && onlyCore && (
         <Panel title="Installed plugins">
-          <PluginTabs tab={tab} onTab={setTab} installed={0} />
+          <PluginTabs tab={tab} onTab={onTab} installed={0} />
           <div className="p-3.5">
             <EmptyState
               title="No plugins installed"
@@ -271,7 +285,7 @@ function PluginsPanel() {
               </span>
             }
           >
-            <PluginTabs tab={tab} onTab={setTab} installed={all.length} />
+            <PluginTabs tab={tab} onTab={onTab} installed={all.length} updates={updates} />
             <div className="px-3.5 pt-3">
               <SegmentedControl<Filter>
                 label="Filter by state"
@@ -299,10 +313,18 @@ function PluginsPanel() {
                       <div className="font-medium">{p.name}</div>
                       <div className="font-mono text-sm text-fg-3">{p.id}</div>
                     </td>
-                    <td className="font-mono">{p.version}</td>
+                    <td>
+                      <div className="font-mono">{p.version}</div>
+                      {p.withdrawn === true && (
+                        <div className="text-sm text-warn-ink">Withdrawn</div>
+                      )}
+                      {p.update && (
+                        <div className="text-sm text-accent-ink">{p.update} is there</div>
+                      )}
+                    </td>
                     <td>
                       {p.kind}
-                      <span className="text-fg-3"> · {p.tier}</span>
+                      <span className="text-fg-3"> · {tierName(p.tier)}</span>
                     </td>
                     <td>
                       <span className="flex flex-wrap items-center gap-1.5">
@@ -367,6 +389,11 @@ function PluginsPanel() {
           prompt={purgeOpen === undefined ? stepUp.prompt : null}
           onAction={(action) => {
             start(open, action);
+          }}
+          onUpdate={() => {
+            close();
+            setUpdating({ marketplace: open.marketplace, plugin: open.id });
+            setTab('marketplaces');
           }}
           onClose={close}
         />
