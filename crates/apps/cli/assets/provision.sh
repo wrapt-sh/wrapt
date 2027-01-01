@@ -261,12 +261,13 @@ preflight() {
     case $arch in amd64|arm64) ;; *) die "unsupported architecture $arch (amd64 or arm64)" ;; esac
 }
 
-# start_docker VERB: start or restart. Docker's unit allows three starts in a minute, and on a computer
-# that has just come up its own start and those of the package have used them. A person who has to help
-# needs Docker's own reason, which systemctl does not print.
-start_docker() {
+# Docker's unit allows three starts in a minute, and on a computer that has just come up its own start
+# and those of the package have used them. The socket restarts too: one that is left from Ubuntu's
+# Docker counts as running and no longer works. A person who has to help needs Docker's own reason,
+# which systemctl does not print.
+restart_docker() {
     systemctl reset-failed docker.service docker.socket || true
-    if ! systemctl "$1" docker.service; then
+    if ! systemctl restart docker.socket docker.service; then
         journalctl -u docker.service --no-pager -n 20 -o cat >&2 || true
         die 'Docker does not start; the lines above are from its log'
     fi
@@ -305,9 +306,9 @@ install_docker() {
     systemctl enable docker.service
     if [ "$DOCKER_CHANGED" = true ]; then
         # Only a changed configuration or a fresh install restarts Docker: a repeat run must not kill running threads.
-        start_docker restart
+        restart_docker
     else
-        systemctl is-active --quiet docker.service || start_docker start
+        systemctl is-active --quiet docker.service || restart_docker
     fi
 }
 

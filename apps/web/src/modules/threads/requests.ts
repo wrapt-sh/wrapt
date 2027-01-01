@@ -205,6 +205,23 @@ export async function sendMessage(
   );
 }
 
+/**
+ * `POST /api/v1/threads/{key}/messages/{seq}:resend`: sends a message again that may not have
+ * reached the agent (`message.undelivered`); resumes a suspended thread.
+ */
+export async function resendMessage(
+  key: string,
+  seq: number,
+  idempotencyKey: string = newIdempotencyKey(),
+): Promise<MessagePosted> {
+  return unwrap(
+    await moduleRequest<MessagePosted>('POST', '/api/v1/threads/{key}/messages/{seq}:resend', {
+      pathParams: { key, seq: String(seq) },
+      idempotencyKey,
+    }),
+  );
+}
+
 /** `POST /api/v1/threads/{key}:presence`: at most once a minute (THR-FR-101). */
 export async function presence(key: string): Promise<void> {
   unwrap(

@@ -152,6 +152,10 @@ pub struct DriverCommandsResponse {
     pub commands: Vec<DriverCommand>,
 }
 
+/// The `detail` of a `failed` acknowledgement with which a driver refuses a command of another
+/// generation than its own: it did nothing with it.
+pub const ACK_STALE_GENERATION: &str = "stale generation";
+
 /// `POST /sandbox/{id}/driver-commands/{seq}:ack`: the driver's acknowledgement. Idempotent;
 /// answers `204`. The ack of `scrub_credentials` or `stop` is the barrier that frees the seat
 /// lease; a stale generation answers `409 stale_generation` and changes nothing.

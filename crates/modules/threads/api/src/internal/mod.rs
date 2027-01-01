@@ -98,7 +98,7 @@ pub use credentials::{
     AgentCredential, CredentialsQuery, DeliveredCredential, GithubCredential, SandboxCredentials,
 };
 pub use driver::{
-    DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery,
+    ACK_STALE_GENERATION, DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery,
     DriverCommandsResponse, SendAttachment,
 };
 pub use error::{InternalErrorCode, InternalProblem};

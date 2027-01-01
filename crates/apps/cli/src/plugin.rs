@@ -239,6 +239,17 @@ fn review_hint(command: &str, plan: &Value) -> String {
     }
 }
 
+/// The plan is not the approved one: the server answers with the plan to review now. The next
+/// command approves it, so the same is said as before the first approval.
+fn reviewed_again(mut e: CliError, command: &str) -> CliError {
+    if e.body["module_code"] == "permission_review_required"
+        && e.body["details"]["plan_digest"].is_string()
+    {
+        e.body["hint"] = Value::from(review_hint(command, &e.body["details"]));
+    }
+    e
+}
+
 fn review_required(command: &str, plan: &Value) -> CliError {
     let mut error = CliError::with_exit(
         6,
@@ -355,15 +366,13 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
         }
         Plugin::Install(a) => {
             let (id, version) = split(&a.plugin);
+            let command = format!(
+                "wrapt plugin install {} --marketplace {}",
+                a.plugin, a.marketplace
+            );
             let Some(digest) = &a.approve else {
                 let plan = plan_of(client, &a.marketplace, id, version).await?;
-                return Err(review_required(
-                    &format!(
-                        "wrapt plugin install {} --marketplace {}",
-                        a.plugin, a.marketplace
-                    ),
-                    &plan,
-                ));
+                return Err(review_required(&command, &plan));
             };
             let mut body = json!({"marketplace": a.marketplace, "id": id, "approve": digest});
             if let Some(v) = version {
@@ -376,7 +385,8 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
                     &post_headers()?,
                     Some(&body),
                 )
-                .await?;
+                .await
+                .map_err(|e| reviewed_again(e, &command))?;
             Ok((Shape::Plain, value))
         }
         Plugin::Upgrade(a) => {
@@ -392,15 +402,7 @@ pub(crate) async fn run(command: &Plugin, client: &Client) -> Result<(Shape, Val
             let value = client
                 .api(&Method::POST, &path, &post_headers()?, Some(&body))
                 .await
-                .map_err(|mut e| {
-                    if e.body["module_code"] == "permission_review_required"
-                        && e.body["details"]["plan_digest"].is_string()
-                    {
-                        let command = format!("wrapt plugin update {}", a.plugin);
-                        e.body["hint"] = Value::from(review_hint(&command, &e.body["details"]));
-                    }
-                    e
-                })?;
+                .map_err(|e| reviewed_again(e, &format!("wrapt plugin update {}", a.plugin)))?;
             Ok((Shape::Plain, value))
         }
         Plugin::Service(c) => run_service(c, client).await,

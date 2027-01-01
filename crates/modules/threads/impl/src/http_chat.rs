@@ -123,6 +123,25 @@ pub(crate) async fn post_message(
         .map_err(problem)
 }
 
+/// Sends a message again that may not have reached the agent because its container stopped
+/// (the chat's `message.undelivered` note), as a new message with `resend_of`. Resumes the thread
+/// if it is suspended. `409` when the message is on its way, arrived or was already sent again.
+#[utoipa::path(post, path = "/threads/{key}/messages/{seq}:resend", operation_id = "threads_resend_message", tag = "threads",
+    params(("key" = String, Path), ("seq" = u64, Path), ("Idempotency-Key" = Option<String>, Header)),
+    responses((status = 201, description = "The message was stored again", body = MessagePosted)))]
+pub(crate) async fn resend_message(
+    State(s): State<Service>,
+    cx: Ctx,
+    Path((key, seq)): Path<(String, u64)>,
+    _key: IdempotencyKey,
+) -> Result<(StatusCode, Json<MessagePosted>), ApiError> {
+    service(&s)
+        .resend_message(&cx, &key, seq)
+        .await
+        .map(|m| (StatusCode::CREATED, Json(m)))
+        .map_err(problem)
+}
+
 /// Releases the first message of a thread created with `hold_first_input`, with the files
 /// uploaded for it. `409` when no message is held.
 #[utoipa::path(post, path = "/threads/{key}/first-input", operation_id = "threads_first_input", tag = "threads",
@@ -239,6 +258,7 @@ pub(crate) fn add(api: wrapt_http::ApiRouter<Service>) -> wrapt_http::ApiRouter<
     api.routes(routes!(events))
         .routes(routes!(blob))
         .routes(routes!(post_message))
+        .routes(routes!(resend_message))
         .routes(routes!(first_input))
         .routes(routes!(interrupt))
         .routes(routes!(presence))

@@ -410,12 +410,23 @@ async fn a_program_is_not_approved_without_the_warning() {
     let commands = [
         vec!["plugin", "plan", "notes-pack", "--marketplace", "m"],
         vec!["plugin", "install", "notes-pack", "--marketplace", "m"],
+        // The plan changed since the approval: the answer has a new digest.
+        vec![
+            "plugin",
+            "install",
+            "notes-pack",
+            "--marketplace",
+            "m",
+            "--approve",
+            "old",
+        ],
         vec!["plugin", "update", "notes-pack"],
+        vec!["plugin", "update", "notes-pack", "--approve", "old"],
     ];
     for command in commands {
         for (plan, warned) in [(program(), true), (plan(), false)] {
             let server = ToolServer::start().await;
-            if command[1] == "update" {
+            if command[1] == "update" || command.contains(&"--approve") {
                 server.raw(409, &problem("permission_review_required", &plan));
             } else {
                 server.raw(200, &serde_json::to_vec(&plan).unwrap());
@@ -428,6 +439,11 @@ async fn a_program_is_not_approved_without_the_warning() {
             };
             let said = said[field].as_str().unwrap_or_default();
             assert_eq!(said.starts_with(warning), warned, "{command:?}: {out:?}");
+            assert_eq!(
+                said.ends_with("--approve digest-1"),
+                command[1] != "plan",
+                "{command:?}: {out:?}"
+            );
             assert_eq!(
                 said.contains("is a program"),
                 warned,

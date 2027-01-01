@@ -95,6 +95,21 @@ impl Service {
         kind: DriverCommandKind,
         payload: &Value,
     ) -> Result<(), Failure> {
+        self.insert_command(tx, cx, thread, kind, payload, None)
+            .await
+    }
+
+    /// Inserts a command of the current generation and wakes the driver; `message` is the `seq` of
+    /// the chat message a `send` carries.
+    pub(crate) async fn insert_command(
+        &self,
+        tx: &mut Tx,
+        cx: &Ctx,
+        thread: Uuid,
+        kind: DriverCommandKind,
+        payload: &Value,
+        message: Option<i64>,
+    ) -> Result<(), Failure> {
         let generation: Option<i64> =
             sqlx::query_scalar("SELECT generation FROM threads.sandbox WHERE thread_id = $1")
                 .bind(thread)
@@ -104,12 +119,14 @@ impl Service {
             "WITH t AS (UPDATE threads.thread SET last_command_seq = last_command_seq + 1
                         WHERE id = $1 RETURNING last_command_seq)
              INSERT INTO threads.driver_command
-                 (thread_id, seq, generation, kind, payload, created_by, created_at, release_leases)
+                 (thread_id, seq, generation, kind, payload, created_by, created_at, release_leases,
+                  message_seq)
              SELECT $1, last_command_seq, $2, $3, $4, $5, $6,
                     CASE WHEN $3 IN ('scrub_credentials', 'stop', 'restart_driver') THEN
                         ARRAY(SELECT id FROM threads.pool_lease
                               WHERE thread_id = $1 AND state = 'releasing')
-                    END
+                    END,
+                    $7
              FROM t",
         )
         .bind(thread)
@@ -118,6 +135,7 @@ impl Service {
         .bind(payload)
         .bind(cx.actor().user_id().as_uuid())
         .bind(cx.now())
+        .bind(message)
         .execute(&mut **tx)
         .await?;
         // Wake the driver's long poll (delivered when this transaction commits).

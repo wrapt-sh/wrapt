@@ -88,6 +88,7 @@ pub async fn idle_suspend(deps: &ThreadsDeps) -> Result<usize, ThreadsError> {
                 }
                 let extra = Extra {
                     reason: "idle",
+                    messages_wake: true,
                     ..Extra::default()
                 };
                 let applied = service

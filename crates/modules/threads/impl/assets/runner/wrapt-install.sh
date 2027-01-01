@@ -253,15 +253,26 @@ preflight() {
 }
 
 # ---- Docker, as provision.sh does ----
-# start_docker VERB: start or restart. Docker's unit allows three starts in a minute, and on a computer
-# that has just come up its own start and those of the package have used them. A person who has to help
-# needs Docker's own reason, which systemctl does not print.
-start_docker() {
+# Docker's unit allows three starts in a minute, and on a computer that has just come up its own start
+# and those of the package have used them. The socket restarts too: one that is left from Ubuntu's
+# Docker counts as running and no longer works. A person who has to help needs Docker's own reason,
+# which systemctl does not print.
+restart_docker() {
     systemctl reset-failed docker.service docker.socket || true
-    if ! systemctl "$1" docker.service; then
+    if ! systemctl restart docker.socket docker.service; then
         journalctl -u docker.service --no-pager -n 20 -o cat >&2 || true
         die 'Docker does not start; the lines above are from its log'
     fi
+}
+
+# Ubuntu has a Docker of its own. Its packages and Docker's cannot be mixed: apt would remove the
+# running Docker and then stop halfway, with everything that runs in it.
+refuse_ubuntu_docker() {
+    local package found=''
+    for package in docker.io docker-compose-v2 docker-buildx podman-docker; do
+        [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" != installed ] || found="$found $package"
+    done
+    [ -z "$found" ] || die "the Docker of this machine comes from Ubuntu, and a runner needs the one from Docker itself. Remove Ubuntu's with \"sudo apt-get remove$found\" and run this command again, which installs the other one. Your containers, images and volumes stay, but nothing in them runs until then."
 }
 
 install_docker() {
@@ -272,6 +283,7 @@ install_docker() {
     distro=ubuntu
     installed=$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)
     if [ "$installed" != "$v" ]; then
+        refuse_ubuntu_docker
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
         apt-get install -y ca-certificates curl gnupg
@@ -300,9 +312,9 @@ install_docker() {
     systemctl enable docker.service
     if [ "$changed" = true ]; then
         # Only a changed configuration or a fresh install restarts Docker: a repeat run must not kill running threads.
-        start_docker restart
+        restart_docker
     else
-        systemctl is-active --quiet docker.service || start_docker start
+        systemctl is-active --quiet docker.service || restart_docker
     fi
 }
 
@@ -692,7 +704,7 @@ show_status() {
             printf 'Wrapt connects to this server on port %s\n' "$PAIR_PORT" >> "$CONSOLE"
         fi
         say "Wrapt connects to this server on port $PAIR_PORT; compare the fingerprint above with the one Wrapt shows"
-    elif [ -z "$SERVER" ]; then
+    elif [ -z "$SERVER" ] && grep -qi '^pairing code:' <<<"$out"; then
         echo "In Wrapt: Admin → Runners → Add a machine, then type this machine's address and the code above."
     fi
 }

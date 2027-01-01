@@ -287,6 +287,15 @@ pub trait ThreadsService: Send + Sync {
         key: &str,
         input: PostMessage,
     ) -> Result<MessagePosted, ThreadsError>;
+    /// Sends the message with this `seq` again, which may not have reached the agent
+    /// (`message.undelivered`), and resumes a suspended thread (owner, collaborator). `Conflict`
+    /// when the message is on its way, arrived or was sent again; `NotFound` for no such message.
+    async fn resend_message(
+        &self,
+        cx: &Ctx,
+        key: &str,
+        seq: u64,
+    ) -> Result<MessagePosted, ThreadsError>;
     /// Releases the first message of a thread created with `hold_first_input`, with its
     /// attachments (owner, collaborator). `Conflict` when no draft is held.
     async fn first_input(
