@@ -14,6 +14,7 @@ use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
 
 mod acl;
+mod apart;
 mod classes;
 mod consistency;
 mod entity;
@@ -42,6 +43,7 @@ mod unmerge;
 mod visible;
 
 pub use acl::{Access, Acl};
+pub use apart::{AskWrapt, Shown};
 pub use consistency::{ConsistencyReport, Mismatch, MismatchField, ModuleConsistency};
 pub use entity_acl::{EntityAcl, openers_before_merge};
 pub use error::{GraphError, RegistryError, StartupCheckError, StartupProblem};
@@ -89,6 +91,8 @@ pub fn migrator_spec() -> MigratorSpec {
 pub struct Graph {
     registry: Arc<GraphRegistry>,
     sink: Arc<dyn GraphEventSink>,
+    /// Set in the program of a plugin, whose database login may not read the graph's tables.
+    wrapt: Option<AskWrapt>,
 }
 
 impl std::fmt::Debug for Graph {
@@ -112,6 +116,18 @@ impl Graph {
         Graph {
             registry: Arc::new(registry),
             sink,
+            wrapt: None,
+        }
+    }
+
+    /// The graph of a plugin that is a program of its own: it reads through the interface for
+    /// plugins, and gets the titles of other modules' records from Wrapt. `registry` has what the
+    /// plugin itself registers. Wrapt writes the events.
+    #[must_use]
+    pub fn of_plugin(registry: GraphRegistry, wrapt: AskWrapt) -> Graph {
+        Graph {
+            wrapt: Some(wrapt),
+            ..Self::new(registry)
         }
     }
 

@@ -8,8 +8,9 @@ use wrapt_core::refs::{Anchor, ChildKey, Fragment, HumanKey, KeyRef, Prefix, Ref
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 
+use crate::apart::push_links;
 use crate::sql::push_visible;
-use crate::{EntityState, Graph, GraphError};
+use crate::{EntityState, Graph, GraphError, GraphRegistry};
 use wrapt_authz::{Visible, require_admin};
 use wrapt_core::principal::Principal;
 
@@ -229,7 +230,8 @@ impl Row {
                 canonical_ref,
                 module: self.module.ok_or_else(|| missing("module"))?,
                 entity_type: self.entity_type.ok_or_else(|| missing("entity type"))?,
-                title: self.title.ok_or_else(|| missing("title"))?,
+                // `NULL` only in the program of a plugin, which then asks for it.
+                title: self.title.unwrap_or_default(),
                 chip_state: self.chip_state,
                 state,
             },
@@ -247,10 +249,14 @@ enum Targets<'a> {
 }
 
 /// The links statement: one row per link of each target, or one row for a target without links.
+///
+/// `apart` is the registry of a plugin whose login may not read the tables: then the names stand for
+/// what the interface for plugins says.
 fn links_sql(
     viewer: &Principal,
     targets: Targets<'_>,
     q: &LinksQuery,
+    apart: Option<&GraphRegistry>,
 ) -> Result<QueryBuilder<Postgres>, GraphError> {
     // The target as seen inside the lateral join: a bound id, or the outer row's id.
     fn push_target(qb: &mut QueryBuilder<Postgres>, targets: Targets<'_>) {
@@ -263,7 +269,17 @@ fn links_sql(
             }
         }
     }
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Postgres>::new("");
+    let graph = if let Some(registry) = apart {
+        match targets {
+            Targets::One(id) => push_links(&mut qb, registry, &[id]),
+            Targets::Many(ids) => push_links(&mut qb, registry, ids),
+        }
+        ""
+    } else {
+        "graph."
+    };
+    qb.push(
         "SELECT t.id AS target_id, t.ok AS target_ok, i.link_id, i.kind, i.source, i.anchor, \
          i.link_created_at, i.symmetric, i.incoming, i.other_id, i.prefix, i.number, \
          i.external_key, i.child_kind, i.child_number, i.parent_number, i.module, i.entity_type, \
@@ -273,7 +289,7 @@ fn links_sql(
         qb.push(format!("t0.state IN {LIVE} AND "));
     }
     push_visible(&mut qb, viewer, "t0", Visible::Content)?;
-    qb.push(" AS ok FROM graph.entity t0 WHERE ");
+    qb.push(format!(" AS ok FROM {graph}entity t0 WHERE "));
     match targets {
         Targets::One(id) => {
             qb.push("t0.id = ");
@@ -290,17 +306,24 @@ fn links_sql(
          l.created_at AS link_created_at, k.symmetric, (l.to_id = ",
     );
     push_target(&mut qb, targets);
-    qb.push(
+    let (parent, join) = if apart.is_some() {
+        ("e.parent_number", "")
+    } else {
+        (
+            "p.number AS parent_number",
+            " LEFT JOIN graph.entity p ON p.id = e.parent_id",
+        )
+    };
+    qb.push(format!(
         ") AS incoming, e.id AS other_id, e.prefix, e.number, e.external_key, e.child_kind, \
-         e.child_number, p.number AS parent_number, e.module, e.entity_type, e.title, \
-         e.chip_state, e.state FROM graph.link l JOIN graph.link_kind k ON k.kind = l.kind \
-         JOIN graph.entity e ON e.id = CASE WHEN l.to_id = ",
-    );
+         e.child_number, {parent}, e.module, e.entity_type, e.title, e.chip_state, e.state \
+         FROM {graph}link l JOIN {graph}link_kind k ON k.kind = l.kind \
+         JOIN {graph}entity e ON e.id = CASE WHEN l.to_id = ",
+    ));
     push_target(&mut qb, targets);
-    qb.push(
-        " THEN l.from_id ELSE l.to_id END LEFT JOIN graph.entity p ON p.id = e.parent_id \
-         WHERE t.ok AND ",
-    );
+    qb.push(format!(
+        " THEN l.from_id ELSE l.to_id END{join} WHERE t.ok AND "
+    ));
     let (mine, theirs) = match q.direction {
         LinkDirection::In => ("l.to_id", Some("l.from_id")),
         LinkDirection::Out => ("l.from_id", Some("l.to_id")),
@@ -357,7 +380,9 @@ impl Graph {
     /// id desc`), as one statement: the target check and the page are the same query, so they see
     /// one snapshot. The other end must be readable by the viewer (content level) and, unless
     /// `include_inactive`, active or archived. Unreadable items are omitted without a trace.
-    /// A symmetric link shows in every direction, with direction `Both`.
+    /// A symmetric link shows in every direction, with direction `Both`. In the program of a plugin,
+    /// Wrapt gives the titles of other modules' records, which are empty while it does not answer. A
+    /// page can have fewer items than `limit` there and still be followed by another.
     ///
     /// # Errors
     /// [`GraphError::Forbidden`] for `include_inactive` unless the viewer passes `wrapt_authz::require_admin`;
@@ -381,7 +406,7 @@ impl Graph {
                 LinksQuery::MAX_LIMIT
             )));
         }
-        let mut qb = links_sql(viewer, Targets::One(target), q)?;
+        let mut qb = links_sql(viewer, Targets::One(target), q, self.apart())?;
         let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
         if !rows.first().is_some_and(|r| r.target_ok) {
             return Err(GraphError::NotFound);
@@ -402,6 +427,7 @@ impl Graph {
         } else {
             None
         };
+        self.add_titles(viewer, vec![&mut items]).await;
         Ok(LinksPage { items, next })
     }
 
@@ -449,7 +475,7 @@ impl Graph {
         if distinct.is_empty() {
             return Ok(out);
         }
-        let mut qb = links_sql(viewer, Targets::Many(&distinct), q)?;
+        let mut qb = links_sql(viewer, Targets::Many(&distinct), q, self.apart())?;
         let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
         for row in rows {
             if !row.target_ok {
@@ -461,6 +487,7 @@ impl Graph {
                 items.push(item);
             }
         }
+        self.add_titles(viewer, out.values_mut().collect()).await;
         Ok(out)
     }
 }

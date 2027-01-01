@@ -31,6 +31,6 @@ mod work;
 
 pub use builder::{ContractHandler, EnableStep, Host, PluginBuilder, Provided, PurgeHandler};
 pub use core::{ActorError, Core};
-pub use start::run;
+pub use start::{run, run_at};
 pub use wrapt_plugin_link::LinkError;
 pub use wrapt_plugin_link::wire::Purged;

@@ -272,17 +272,6 @@ async fn check_owners(
         if let Some(owner) = owner.filter(|o| *o != prefix.module) {
             return Err(taken("prefix", prefix.prefix.as_str(), owner, &p.id));
         }
-        // The search keeps its documents by kind.
-        let owner: Option<String> = query_scalar(
-            "SELECT module FROM graph.prefix WHERE entity_type = $1 AND module <> $2 LIMIT 1",
-        )
-        .bind(&prefix.entity_type)
-        .bind(&prefix.module)
-        .fetch_optional(&mut *conn)
-        .await?;
-        if let Some(owner) = owner {
-            return Err(taken("record kind", &prefix.entity_type, owner, &p.id));
-        }
     }
     for kind in &p.link_kinds {
         if let Some(owner) = owner_of_kind(conn, &kind.kind)

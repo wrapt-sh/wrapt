@@ -8,6 +8,7 @@ use uuid::Uuid;
 use wrapt_core::refs::{ChildKey, HumanKey, KeyRef, Prefix, Ref};
 use wrapt_db::Tx;
 
+use crate::apart::{RECORDS, RECORDS_END};
 use crate::entity_acl::openers_of;
 use crate::lookup::{Found, find_entities};
 use crate::registry::GraphRegistry;
@@ -94,7 +95,8 @@ struct Row {
     parent_number: Option<i64>,
     module: String,
     entity_type: String,
-    title: String,
+    /// `None` in the program of a plugin for a record of another module.
+    title: Option<String>,
     chip_state: Option<String>,
     state: String,
     project_id: Option<Uuid>,
@@ -110,25 +112,37 @@ async fn fetch_rows(
     tx: &mut Tx,
     viewer: &Principal,
     ids: &[Uuid],
+    apart: bool,
 ) -> Result<HashMap<Uuid, Row>, GraphError> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
     let mut qb = QueryBuilder::<Postgres>::new(
         "SELECT e.id, e.prefix, e.number, e.external_key, e.child_kind, e.child_number, \
-         p.number AS parent_number, e.module, e.entity_type, e.title, e.chip_state, e.state, e.project_id, e.shared_project_ids, e.openers, ",
+         e.module, e.entity_type, e.state, e.project_id, e.shared_project_ids, e.openers, ",
     );
+    qb.push(if apart {
+        "e.parent_number, m.title, m.chip_state, "
+    } else {
+        "p.number AS parent_number, e.title, e.chip_state, "
+    });
     // coalesce: a row with no project under a project term gives null, which is "not visible"
     qb.push("coalesce(");
     push_visible(&mut qb, viewer, "e", Visible::Existence)?;
     qb.push(", false) AS can_exist, coalesce(");
     push_visible(&mut qb, viewer, "e", Visible::Content)?;
-    qb.push(
-        ", false) AS can_read FROM graph.entity e LEFT JOIN graph.entity p ON p.id = e.parent_id \
-         WHERE e.id = ANY(",
-    );
+    qb.push(", false) AS can_read ");
+    let (from, end) = if apart {
+        (RECORDS, RECORDS_END)
+    } else {
+        (
+            "FROM graph.entity e LEFT JOIN graph.entity p ON p.id = e.parent_id WHERE e.id = ANY(",
+            ")",
+        )
+    };
+    qb.push(from);
     qb.push_bind(ids.to_vec());
-    qb.push(")");
+    qb.push(end);
     let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
     Ok(rows.into_iter().map(|r| (r.id, r)).collect())
 }
@@ -239,7 +253,7 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
-fn unavailable(reference: &Ref) -> Resolution {
+pub(crate) fn unavailable(reference: &Ref) -> Resolution {
     Resolution {
         reference: reference.clone(),
         canonical_ref: None,
@@ -264,6 +278,7 @@ fn map_one(
     reference: &Ref,
     found: Option<Found>,
     rows: &HashMap<Uuid, Row>,
+    apart: bool,
 ) -> Result<Resolution, GraphError> {
     let Some(found) = found else {
         return Ok(unavailable(reference));
@@ -287,10 +302,11 @@ fn map_one(
     if !target.can_exist {
         return Ok(unavailable(reference));
     }
-    let Some(url) = target.url(registry, viewer)? else {
+    let url = target.url(registry, viewer)?;
+    if url.is_none() && !apart {
         // the prefix, child kind or namespace is no longer registered
         return Ok(unavailable(reference));
-    };
+    }
     let redirected_from = (merged_loser || found.via_alias).then(|| reference.clone());
     let canonical_ref = Some(target.canonical()?);
     let target_state =
@@ -315,9 +331,9 @@ fn map_one(
     res.id = Some(target.id);
     match target_state {
         EntityState::Active | EntityState::Archived => {
-            res.title = Some(target.title.clone());
-            res.chip_state = target.chip_state.clone();
-            res.url = Some(url);
+            res.title.clone_from(&target.title);
+            res.chip_state.clone_from(&target.chip_state);
+            res.url = url;
             res.project_id = target.project_id;
             res.shared_project_ids
                 .clone_from(&target.shared_project_ids);
@@ -349,6 +365,9 @@ impl Graph {
     /// loser resolves to the survivor's own mapping, `merged` when that is a full chip; an alias
     /// resolves to its target. `redirected_from` is set for aliases and merged losers.
     ///
+    /// In the program of a plugin, Wrapt says what the records of other modules are; while it does
+    /// not answer they have no title and no url.
+    ///
     /// # Errors
     /// [`GraphError::Db`] on a database failure; [`GraphError::Registry`] for a row whose columns
     /// are inconsistent.
@@ -367,11 +386,14 @@ impl Graph {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        let rows = fetch_rows(tx, viewer, &ids).await?;
-        refs.iter()
+        let apart = self.wrapt.is_some();
+        let rows = fetch_rows(tx, viewer, &ids, apart).await?;
+        let found = refs
+            .iter()
             .zip(found)
-            .map(|(r, f)| map_one(self.registry(), viewer, r, f, &rows))
-            .collect()
+            .map(|(r, f)| map_one(self.registry(), viewer, r, f, &rows, apart))
+            .collect::<Result<_, _>>()?;
+        Ok(self.complete(viewer, found).await)
     }
 
     /// Resolves one reference.

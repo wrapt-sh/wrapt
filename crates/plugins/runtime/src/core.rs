@@ -124,6 +124,11 @@ impl Core {
         self.link.clock().now()
     }
 
+    /// The context of the plugin's own work.
+    pub(crate) fn itself(&self) -> Ctx {
+        Ctx::system(self.plugin.clone(), self.link.clock().clone())
+    }
+
     /// Asks `path` below `/_core/v0`. `cx` is the context of the request or job this is for, as
     /// Wrapt gave it to the plugin; `None`, or a system context of the plugin's own, when the
     /// plugin asks for itself.

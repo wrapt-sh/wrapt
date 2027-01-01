@@ -33,12 +33,13 @@ use wrapt_core::refs::Ref;
 use wrapt_core::remote::{Call, Carried, Carrier, Lost};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_files_api::{FilesService, RemoteFilesService};
-use wrapt_graph::{MOST_REFS, Records, RecordsError, RemoteRecords, Resolution};
+use wrapt_graph::{AskWrapt, MOST_REFS, Records, RecordsError, RemoteRecords, Resolution};
 use wrapt_identity::{People, PeopleError, Person, PersonBrief, RemotePeople};
 use wrapt_integrations_api::domain::{GithubApi, RemoteGithubApi};
 use wrapt_plugin_link::wire::{AskRights, OFF, WriteSetting};
 use wrapt_plugin_link::{LinkError, Rights};
 use wrapt_projects_api::{ProjectDirectory, RemoteProjectDirectory};
+use wrapt_settings::{ChangeSetting, SettingsError};
 use wrapt_shell_api::{
     InboxService, ProposalService, RemoteInboxService, RemoteProposalService,
     RemoteSavedViewReader, RemoteTimeZones, SavedViewReader, TimeZones,
@@ -115,6 +116,43 @@ fn lost(error: LinkError) -> Lost {
         },
         _ => Lost::NoAnswer(error.to_string()),
     }
+}
+
+/// What Wrapt shows of records, for the graph of the plugin. About the present caller Wrapt has the
+/// last word. For everybody else the plugin asks for itself: then a title is a title, and a record
+/// it may not see says nothing about the viewer.
+pub(crate) fn records_for_the_graph(core: &Core) -> AskWrapt {
+    let core = core.clone();
+    Arc::new(move |viewer, refs| {
+        let way = ToWrapt {
+            core: core.clone(),
+            path: "",
+        };
+        let its_own = caller().filter(|cx| cx.principal() == viewer);
+        Box::pin(async move {
+            let for_viewer = its_own.is_some();
+            let cx = its_own.unwrap_or_else(|| way.core.itself());
+            let records = RecordsOfWrapt(RemoteRecords::new(Arc::new(way)));
+            let shown = records.resolve(&cx, &refs).await?;
+            let shown = shown.into_iter();
+            Ok(shown
+                .map(|r| (for_viewer || r.title.is_some()).then_some(r))
+                .collect())
+        })
+    })
+}
+
+/// How the plugin changes a setting of its own: Wrapt does it.
+pub(crate) fn change_setting(core: &Core) -> ChangeSetting {
+    let core = core.clone();
+    Arc::new(move |key, patch| {
+        let core = core.clone();
+        Box::pin(async move {
+            let change = WriteSetting { key, patch };
+            let changed = core.ask(None, "settings/write", &change).await;
+            changed.map_err(|error| SettingsError::Away(error.to_string()))
+        })
+    })
 }
 
 /// The people of Wrapt.

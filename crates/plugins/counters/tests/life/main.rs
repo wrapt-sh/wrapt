@@ -12,8 +12,11 @@
 )]
 
 mod between;
+mod counters;
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]
 mod market;
+mod packages;
+mod plugin;
 mod world;
 
 mod answers;

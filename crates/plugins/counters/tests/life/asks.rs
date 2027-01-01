@@ -451,7 +451,8 @@ fn a_program_that_asks() {
         let prefixes = [PrefixSpec {
             prefix: Prefix::new(prefix),
             module,
-            entity_type: "counter",
+            // A kind of record belongs to one plugin.
+            entity_type: if is == ID { "counter" } else { OTHER },
             children: &[],
             autodetect: true,
             route,

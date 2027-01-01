@@ -27,7 +27,7 @@ use wrapt_db::Tx;
 use wrapt_identity::{People, PeopleError};
 use wrapt_integrations_api::{IntegrationsError, domain::GithubApi};
 use wrapt_privacy_api::SubjectIdentifiers;
-use wrapt_settings::{SettingPatch, Settings, SettingsError};
+use wrapt_settings::{Settings, SettingsError};
 
 use super::settings::{GITHUB, GithubSettings};
 
@@ -186,12 +186,7 @@ pub(crate) async fn forget_people(
         .map(|login| (login.clone(), Value::Null))
         .collect();
     settings_service
-        .update(
-            cx,
-            GITHUB.name(),
-            SettingPatch::Merge(json!({ "people": removal })),
-            None,
-        )
+        .change_own(cx, GITHUB.name(), json!({ "people": removal }))
         .await?;
     Ok(())
 }
