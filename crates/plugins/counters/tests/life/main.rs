@@ -17,6 +17,7 @@ mod market;
 mod world;
 
 mod answers;
+mod contacts;
 mod crash;
 mod install;
 mod own;
