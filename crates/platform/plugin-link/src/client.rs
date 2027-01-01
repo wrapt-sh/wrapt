@@ -96,7 +96,8 @@ pub struct Answer {
     pub body: Bytes,
 }
 
-/// Why there is no answer, or none that can be used.
+/// Why there is no answer, or none that can be used. As a text it has none of the other side's
+/// words: they may name people, and the text goes into logs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LinkError {
     /// Nobody listens at the other end.
@@ -115,7 +116,7 @@ pub enum LinkError {
     #[error("the body is over {MAX_BODY} bytes")]
     TooLarge,
     /// The other side refused.
-    #[error("the other side answered {status}: {code}")]
+    #[error("the other side answered {status}")]
     Refused {
         /// The status.
         status: u16,
@@ -295,7 +296,8 @@ impl Answer {
         } else {
             self.body.as_ref()
         };
-        wrapt_core::wire::from_slice(body).map_err(|e| LinkError::Unreadable(e.to_string()))
+        wrapt_core::wire::from_slice(body)
+            .map_err(|e| LinkError::Unreadable(wrapt_core::wire::why_unread(&e)))
     }
 }
 
