@@ -522,7 +522,8 @@ mod tests {
                 "user={}&password={}&options=-c%20search_path%3Didentity&application_name=wrapt\
                  &sslmode=disable",
                 own.username(),
-                own.password().unwrap()
+                // A server that trusts everybody has none, and does not look at it.
+                own.password().unwrap_or("none")
             )
         })
         .await;
