@@ -88,6 +88,41 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
     let cfg = config(&test, &[]);
     let store: Arc<dyn ObjectStore> = garage.store.clone();
     let t = build_with_files(test, cfg, Some((store, FilesConfig::new(garage.prefix)))).await;
+    a_file_comes_and_goes(t).await;
+}
+/// As on a server without S3.
+#[tokio::test]
+async fn task_attachments_work_with_files_in_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let listen = crate::support::realtime::free_addr();
+    let test = tasks_form::database().await;
+    grant_platform_roles(&test).await;
+    let cfg = config(
+        &test,
+        &[
+            ("WRAPT__FILES__BACKEND", "local"),
+            ("WRAPT__FILES__LOCAL__DIR", dir.path().to_str().unwrap()),
+            ("WRAPT__FILES__LOCAL__BLOB_LISTEN", &listen.to_string()),
+            (
+                "WRAPT__FILES__LOCAL__BLOB_ORIGIN",
+                &format!("http://{listen}"),
+            ),
+        ],
+    );
+    let t = build_on(test, cfg, ProcessRole::Server, vec![]).await;
+    let platform = &t.app.platform;
+    let blob = platform.files.local_blob.clone().unwrap();
+    let blobs = wrapt_files::blob_router(
+        blob.store,
+        platform.clock.clone(),
+        Some(platform.files_deps()),
+    );
+    let listener = tokio::net::TcpListener::bind(listen).await.unwrap();
+    let served = tokio::spawn(async move { axum::serve(listener, blobs).await });
+    a_file_comes_and_goes(t).await;
+    served.abort();
+}
+async fn a_file_comes_and_goes(t: TestApp) {
     let cx = wrapt_core::Ctx::system("tasks.files.tests", t.clock.clone());
     t.app
         .platform
@@ -164,6 +199,17 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
             "content_url":format!("/api/v1/files/{id}/content"),
         }])
     );
+    let content = format!("/api/v1/files/{id}/content");
+    let read = async |br: &Browser| {
+        let request = Request::get(&content).header(header::COOKIE, &br.cookie);
+        send(&app, request.body(Body::empty()).unwrap(), None).await
+    };
+    let found = read(&maya).await;
+    assert_eq!(found.status(), 302);
+    let address = found.headers()[header::LOCATION].to_str().unwrap();
+    let got = reqwest::get(address).await.unwrap();
+    assert_eq!(got.bytes().await.unwrap().as_ref(), data);
+    assert_eq!(read(&tom).await.status(), 404);
     let (status, denied) = call((&t, &tasks), &app, &tom, "GET", &task_path, Value::Null).await;
     assert_eq!(status, 404, "{denied}");
     assert_eq!(denied["code"], "not_found");

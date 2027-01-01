@@ -159,10 +159,14 @@ impl Tasks {
         p.graph.sync_registry(&p.db, &cx).await.unwrap();
         let folder = folder(&t.test);
         std::fs::create_dir_all(&folder).unwrap();
-        let clock = folder.join("clock");
-        program::follow(&t.clock, &clock);
+        // A server that uses a real store has the real time, and so has its program.
+        let follows = std::ptr::addr_eq(Arc::as_ptr(&p.clock), Arc::as_ptr(&t.clock));
+        let clock = follows.then(|| folder.join("clock"));
+        if let Some(clock) = &clock {
+            program::follow(&t.clock, clock);
+        }
 
-        let script = program::script(&clock);
+        let script = program::script(clock.as_deref());
         let mut shop = Packages::new();
         let entry = shop.pack(&Version {
             script: Some(&script),

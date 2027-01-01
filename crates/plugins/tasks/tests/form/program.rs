@@ -6,7 +6,7 @@ use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 use std::sync::Arc;
 
-use wrapt_core::time::{Clock, ManualClock, Timestamp};
+use wrapt_core::time::{Clock, ManualClock, SystemClock, Timestamp};
 use wrapt_plugin_runtime::Provided;
 use wrapt_tasks_api::serve_tasks_service;
 
@@ -37,11 +37,12 @@ pub(crate) fn follow(clock: &ManualClock, file: &Path) {
     });
 }
 
-/// The script in the package that becomes the program.
-pub(crate) fn script(clock: &Path) -> String {
+/// The script in the package that becomes the program. It has the time in `clock`, or the real one.
+pub(crate) fn script(clock: Option<&Path>) -> String {
+    let clock = clock.map(|file| format!("{CLOCK}='{}' ", file.display()));
     format!(
-        "{CLOCK}='{}' exec '{}' --exact program::tasks_in_a_program --ignored --nocapture",
-        clock.display(),
+        "{}exec '{}' --exact program::tasks_in_a_program --ignored --nocapture",
+        clock.unwrap_or_default(),
         std::env::current_exe().unwrap().display(),
     )
 }
@@ -50,8 +51,11 @@ pub(crate) fn script(clock: &Path) -> String {
 #[test]
 #[ignore = "started by the tests"]
 fn tasks_in_a_program() {
-    let clock = File::open(std::env::var(CLOCK).unwrap()).unwrap();
-    let _ = wrapt_plugin_runtime::run_at(Arc::new(TestClock(clock)), |plugin| {
+    let clock: Arc<dyn Clock> = match std::env::var(CLOCK) {
+        Ok(file) => Arc::new(TestClock(File::open(file).unwrap())),
+        Err(_) => Arc::new(SystemClock),
+    };
+    let _ = wrapt_plugin_runtime::run_at(clock, |plugin| {
         wrapt_plugin_tasks::register(plugin);
         let whole = Provided {
             name: WHOLE,
