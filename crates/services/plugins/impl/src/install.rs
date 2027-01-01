@@ -776,7 +776,11 @@ impl Plugins {
                     .map_err(|e| internal(&e))?
                     .map_err(|e| refusal(&e))?;
             }
-            return self.commit_install(cx, &r, approved, projects, None).await;
+            let mut done = self.commit_install(cx, &r, approved, projects, None).await;
+            if let Ok(InstallOutcome::Installed { plugin }) = &mut done {
+                self.complete(cx, plugin).await;
+            }
+            return done;
         }
         self.commit_build(cx, &r, approved).await
     }

@@ -105,9 +105,14 @@ async fn the_number_only_goes_up(w: &World, fx: &Fixture, opts: &IndexOpts) {
     assert_eq!(code(&e), "index_invalid");
     assert!(e.to_string().contains("/serial"), "{e}");
 
-    // Nothing of that changed anything, and each refusal is in the audit log.
+    // Nothing of that changed the list, and each refusal is in the audit log.
     let after = w.plugins.marketplace_get(&w.admin(), &opts.id).await;
-    assert_eq!(after.unwrap(), now);
+    let last_check = now.last_check.clone();
+    let after = MarketplaceView {
+        last_check,
+        ..after.unwrap()
+    };
+    assert_eq!(after, now);
     let refused = w.audit_details("plugins.refused").await;
     assert_eq!(
         refused,

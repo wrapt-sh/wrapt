@@ -24836,6 +24836,12 @@ export interface components {
       /** @description A git URL (see the preview). */
       url: string;
     };
+    /** @description One read of a marketplace. */
+    MarketplaceCheck: {
+      /** @description When it was. */
+      at: components['schemas']['Timestamp'];
+      problem?: components['schemas']['MarketplaceProblem'] | null;
+    };
     /** @description A signing key with its fingerprint, for the admin to approve. */
     MarketplaceKey: {
       /** @description The `SHA256:...` fingerprint, as `ssh-keygen -l` prints it. */
@@ -24935,6 +24941,18 @@ export interface components {
        */
       url: string;
     };
+    /** @description Why a marketplace could not be read. */
+    MarketplaceProblem: {
+      /**
+       * @description The code that a refresh by hand is refused with (`fetch_failed`, `index_older`,
+       *     `marketplace_keys_changed`, ...).
+       */
+      code: string;
+      /** @description The facts behind it, such as the two numbers of `index_older`. */
+      details?: Record<string, never> | null;
+      /** @description What is wrong, in a sentence. */
+      message: string;
+    };
     /** @description `POST /marketplaces/{id}:refresh`. */
     MarketplaceRefreshBody: {
       /** @description The new key set's fingerprints, after the admin reviewed them. */
@@ -24990,6 +25008,7 @@ export interface components {
       index_commit?: string | null;
       /** @description The approved signing keys. */
       keys: components['schemas']['MarketplaceKey'][];
+      last_check?: components['schemas']['MarketplaceCheck'] | null;
       /** @description True when the source is a path or `file://` URL on this machine. */
       local: boolean;
       /** @description The display name. */
@@ -30409,10 +30428,14 @@ export interface components {
       state: components['schemas']['PluginState'];
       /** @description `native`, `service`, `content` or `process`. */
       tier: string;
+      /** @description A newer version in its marketplace that this Wrapt can run, as of the last check. */
+      update?: string | null;
       /** @description The last state change. */
       updated_at: components['schemas']['Timestamp'];
       /** @description The installed version. */
       version: string;
+      /** @description Its marketplace took the installed version back. Left out of the JSON unless true. */
+      withdrawn?: boolean;
     };
     /** @description What a package says about its screens. In the package the paths are relative to [`FOLDER`]. */
     PluginWeb: {

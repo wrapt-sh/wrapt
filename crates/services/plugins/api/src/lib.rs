@@ -39,10 +39,10 @@ pub use install::{
     PlanOutcome, PlanRequest, PluginInstallService, SignatureStatus, UpgradeRequest,
 };
 pub use marketplace::{
-    AddMarketplace, MarketplaceKey, MarketplaceLeftOut, MarketplaceOwner, MarketplacePlugin,
-    MarketplacePluginList, MarketplacePreview, MarketplaceSource, MarketplaceTrust,
-    MarketplaceUnavailable, MarketplaceUsage, MarketplaceVersion, MarketplaceView,
-    MarketplacesService, RefreshMarketplace, UsagePlugin,
+    AddMarketplace, MarketplaceCheck, MarketplaceKey, MarketplaceLeftOut, MarketplaceOwner,
+    MarketplacePlugin, MarketplacePluginList, MarketplacePreview, MarketplaceProblem,
+    MarketplaceSource, MarketplaceTrust, MarketplaceUnavailable, MarketplaceUsage,
+    MarketplaceVersion, MarketplaceView, MarketplacesService, RefreshMarketplace, UsagePlugin,
 };
 pub use optional::{AlwaysOn, ModuleProbe, Optional};
 pub use prefs::PluginPrefsStore;

@@ -44,7 +44,7 @@ pub(crate) fn signed_with(key: &Signer) -> IndexOpts {
 }
 
 /// Publishes one plugin and signs the index with `key`.
-fn publish(fx: &Fixture, key: &Signer) {
+pub(crate) fn publish(fx: &Fixture, key: &Signer) {
     let v1 = fx.release(Release::content("acme-theme", "1.0.0").repo(&new_repository()));
     fx.publish(&signed_with(key), vec![fx.entry(&[&v1])]);
 }

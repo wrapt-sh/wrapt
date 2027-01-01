@@ -17,6 +17,7 @@ use crate::error::{db, refusal, refusal_with, sqlx_err};
 use crate::marketplace::{fingerprints, key_views};
 use crate::repo::{self, MarketRow};
 use crate::service::Plugins;
+use crate::updates::last_check;
 
 /// The file as it was compiled in.
 pub const OFFICIAL_MARKETPLACE: &str =
@@ -177,7 +178,7 @@ impl Plugins {
     }
 
     /// The official marketplace as people see it. It is there without a row too.
-    pub(crate) fn official_view(&self, row: Option<&MarketRow>) -> MarketplaceView {
+    pub(crate) fn official_view(&self, row: Option<&MarketRow>, admin: bool) -> MarketplaceView {
         let official = &self.deps.official;
         let unavailable = self.unavailable(row);
         let row = row.filter(|_| unavailable.is_none());
@@ -205,6 +206,7 @@ impl Plugins {
             refreshed_at: read.and_then(|r| r.refreshed_at),
             added_at: row.map(|r| r.added_at),
             unavailable,
+            last_check: row.and_then(|r| last_check(r, admin)),
         }
     }
 

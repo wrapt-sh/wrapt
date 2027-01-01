@@ -225,6 +225,7 @@ impl PluginPrefsStore for FakePrefs {
 pub struct TestPolicy {
     pub allow_local: std::sync::atomic::AtomicBool,
     pub auto_approve: std::sync::atomic::AtomicBool,
+    pub check_updates: std::sync::atomic::AtomicBool,
     pub store: tempfile::TempDir,
 }
 
@@ -237,6 +238,9 @@ impl PluginsPolicy for TestPolicy {
     }
     fn auto_approve_unwidened_upgrades(&self) -> bool {
         self.auto_approve.load(Ordering::SeqCst)
+    }
+    fn check_updates(&self) -> bool {
+        self.check_updates.load(Ordering::SeqCst)
     }
     fn core_version(&self) -> semver::Version {
         semver::Version::new(1, 0, 0)
@@ -453,6 +457,7 @@ impl World {
         let policy = Arc::new(TestPolicy {
             allow_local: std::sync::atomic::AtomicBool::new(false),
             auto_approve: std::sync::atomic::AtomicBool::new(false),
+            check_updates: std::sync::atomic::AtomicBool::new(true),
             store: tempfile::tempdir().unwrap(),
         });
         let identity = Arc::new(FakeIdentity::default());

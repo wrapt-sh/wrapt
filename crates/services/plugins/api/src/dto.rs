@@ -94,6 +94,12 @@ pub struct PluginView {
     /// The program of a plugin that is a program of its own (`process`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<Box<PluginProgram>>,
+    /// A newer version in its marketplace that this Wrapt can run, as of the last check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
+    /// Its marketplace took the installed version back. Left out of the JSON unless true.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub withdrawn: bool,
 }
 
 /// What is known about the program of a process plugin.

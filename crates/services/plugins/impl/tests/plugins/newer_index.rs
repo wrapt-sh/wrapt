@@ -45,7 +45,11 @@ fn left_out(list: &MarketplacePluginList) -> Vec<String> {
     .collect()
 }
 
-async fn install(w: &World, id: &str, version: Option<&str>) -> Result<String, PluginsError> {
+pub(crate) async fn install(
+    w: &World,
+    id: &str,
+    version: Option<&str>,
+) -> Result<String, PluginsError> {
     let version = version.map(str::to_owned);
     let request = PlanRequest {
         marketplace: OFFICIAL.into(),

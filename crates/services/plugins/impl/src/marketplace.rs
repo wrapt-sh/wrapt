@@ -32,7 +32,17 @@ use crate::error::{db, internal, refusal, refusal_with, sqlx_err};
 use crate::fetch::{self, FetchedIndex, IndexSource};
 use crate::install::build_instructions;
 use crate::repo::{self, MarketRow, MarketWrite};
-use crate::service::{Plugins, gate};
+use crate::service::{Plugins, gate, gate_admin_read};
+use crate::updates::last_check;
+
+/// Who reads a marketplace again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadFor {
+    /// An administrator, by hand.
+    Somebody,
+    /// The daily check. A list that did not change is not worth a line in the audit log.
+    TheCheck,
+}
 
 fn invalid(pointer: &str, code: &str, message: &str) -> PluginsError {
     PluginsError::Invalid(vec![FieldError::new(pointer, code, message)])
@@ -131,9 +141,9 @@ fn plugin_dto(
 
 impl Plugins {
     /// A marketplace as people see it.
-    fn market_view(&self, row: &MarketRow) -> MarketplaceView {
+    fn market_view(&self, row: &MarketRow, admin: bool) -> MarketplaceView {
         if self.is_official(&row.id) {
-            return self.official_view(Some(row));
+            return self.official_view(Some(row), admin);
         }
         let index = self.stored_index(row);
         MarketplaceView {
@@ -158,6 +168,7 @@ impl Plugins {
             refreshed_at: row.refreshed_at,
             added_at: Some(row.added_at),
             unavailable: None,
+            last_check: last_check(row, admin),
         }
     }
 
@@ -243,20 +254,30 @@ impl Plugins {
         }
     }
 
-    /// Replaces nothing yet: reads the new index of `row`'s source and decides what it may do.
-    async fn refresh_inner(
+    /// Reads a marketplace again, and notes why when that does not work.
+    pub(crate) async fn refresh_inner(
         &self,
         cx: &Ctx,
         id: &str,
         input: &RefreshMarketplace,
+        who: ReadFor,
     ) -> Result<MarketplaceView, PluginsError> {
-        let official = self.is_official(id);
+        let row = self.readable(cx, id).await?;
+        let result = self.read_again(cx, &row, input, who).await;
+        if let Err(error) = &result {
+            self.note_failed_check(cx, id, error).await?;
+        }
+        result
+    }
+
+    /// The row of a marketplace that can be read at all.
+    async fn readable(&self, cx: &Ctx, id: &str) -> Result<MarketRow, PluginsError> {
         // The network read happens outside any transaction; the row is read again under the lock.
         let mut tx = self.begin(cx).await?;
         let mut row = self.market_row(&mut tx, id).await?;
         self.must_be_available(id, row.as_ref())?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        if official {
+        if self.is_official(id) {
             // The start may not have written it, or the database came from another server.
             self.write_official(cx).await?;
             let mut tx = self.begin(cx).await?;
@@ -268,13 +289,26 @@ impl Plugins {
         if row.id == crate::install::FIRST_PARTY {
             return Err(refusal(&Refusal::FirstPartyManaged));
         }
+        Ok(row)
+    }
+
+    /// Replaces nothing yet: reads the new index of `row`'s source and decides what it may do.
+    async fn read_again(
+        &self,
+        cx: &Ctx,
+        row: &MarketRow,
+        input: &RefreshMarketplace,
+        who: ReadFor,
+    ) -> Result<MarketplaceView, PluginsError> {
+        let id = row.id.as_str();
+        let official = self.is_official(id);
         let source = self.index_source(&MarketplaceSource {
             url: row.url.clone(),
             ref_name: row.ref_name.clone(),
             subdir: Some(row.subdir.clone()),
         })?;
         let mut fetched = self.fetch_index(source).await?;
-        let stored = self.keys_of(&row);
+        let stored = self.keys_of(row);
         if !stored.is_empty() {
             // Whatever the index says about keys: first it has to be signed by one of these.
             fetched = self.verify_index(fetched, stored.clone()).await?;
@@ -344,6 +378,8 @@ impl Plugins {
             }
         }
         let signed = !keys.is_empty();
+        let sha256 = fetched.sha256();
+        let news = current.index_sha256.as_ref() != Some(&sha256);
         let trust = if official {
             MarketplaceTrust::FirstParty
         } else if signed {
@@ -372,26 +408,29 @@ impl Plugins {
                 index: &document,
                 index_commit: &fetched.commit,
                 serial: serial.and_then(|n| i64::try_from(n).ok()),
-                index_sha256: &fetched.sha256(),
+                index_sha256: &sha256,
+                checked_at: cx.now(),
             },
         )
         .await
         .map_err(sqlx_err)?;
-        audit::record_details(
-            &mut tx,
-            cx,
-            "marketplace_refresh",
-            AuditOutcome::Success,
-            json!({
-                "marketplace": id,
-                "trust": trust.as_str(),
-                "keys_changed": keys_changed,
-                "plugins": index.plugins.len(),
-            }),
-        )
-        .await?;
+        if news || who == ReadFor::Somebody {
+            audit::record_details(
+                &mut tx,
+                cx,
+                "marketplace_refresh",
+                AuditOutcome::Success,
+                json!({
+                    "marketplace": id,
+                    "trust": trust.as_str(),
+                    "keys_changed": keys_changed,
+                    "plugins": index.plugins.len(),
+                }),
+            )
+            .await?;
+        }
         tx.commit().await.map_err(|e| db(&e))?;
-        Ok(self.market_view(&updated))
+        Ok(self.market_view(&updated, true))
     }
 
     async fn add_inner(
@@ -476,6 +515,7 @@ impl Plugins {
                 index_commit: &fetched.commit,
                 serial: serial.and_then(|n| i64::try_from(n).ok()),
                 index_sha256: &fetched.sha256(),
+                checked_at: cx.now(),
             },
             cx.principal().user_id,
         )
@@ -495,7 +535,7 @@ impl Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))?;
-        Ok(self.market_view(&row))
+        Ok(self.market_view(&row, true))
     }
 
     async fn remove_inner(&self, cx: &Ctx, id: &str) -> Result<(), PluginsError> {
@@ -654,8 +694,9 @@ impl MarketplacesService for Plugins {
         let others = rows.iter().filter(|r| {
             !self.is_official(&r.id) && (bundled || r.id != crate::install::FIRST_PARTY)
         });
-        Ok(std::iter::once(self.official_view(official))
-            .chain(others.map(|r| self.market_view(r)))
+        let admin = gate_admin_read(cx).is_ok();
+        Ok(std::iter::once(self.official_view(official, admin))
+            .chain(others.map(|r| self.market_view(r, admin)))
             .collect())
     }
 
@@ -664,7 +705,11 @@ impl MarketplacesService for Plugins {
         let mut tx = self.begin(cx).await?;
         let row = self.market_row(&mut tx, id).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        Ok(row.map_or_else(|| self.official_view(None), |r| self.market_view(&r)))
+        let admin = gate_admin_read(cx).is_ok();
+        Ok(row.map_or_else(
+            || self.official_view(None, admin),
+            |r| self.market_view(&r, admin),
+        ))
     }
 
     async fn marketplace_plugins(
@@ -787,7 +832,7 @@ impl MarketplacesService for Plugins {
         input: RefreshMarketplace,
     ) -> Result<MarketplaceView, PluginsError> {
         gate(cx, true)?;
-        let result = self.refresh_inner(cx, id, &input).await;
+        let result = self.refresh_inner(cx, id, &input, ReadFor::Somebody).await;
         self.audited(cx, "marketplace_refresh", result).await
     }
 

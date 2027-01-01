@@ -280,6 +280,7 @@ async fn the_module_gates_are_registered_and_the_full_registry_has_eight_keys() 
             "outreach.enabled",
             "plugins.allow_local_sources",
             "plugins.auto_approve_unwidened_upgrades",
+            "plugins.check_updates",
             "plugins.store_dir",
             "product.default_dashboard",
             "product.enabled",

@@ -100,6 +100,9 @@ impl PluginsPolicy for Policy {
     fn auto_approve_unwidened_upgrades(&self) -> bool {
         false
     }
+    fn check_updates(&self) -> bool {
+        false
+    }
     fn core_version(&self) -> semver::Version {
         semver::Version::new(1, 0, 0)
     }

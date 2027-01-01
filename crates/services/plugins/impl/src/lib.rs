@@ -20,6 +20,7 @@ mod process;
 mod repo;
 mod service;
 mod service_tier;
+mod updates;
 
 use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
@@ -44,6 +45,7 @@ pub use service_tier::{
     webhook_consumer,
 };
 
+pub use updates::ChecksReport;
 pub use wrapt_plugin_sdk::official::{Checkpoint, OfficialMarketplace};
 
 /// The schema this crate owns.

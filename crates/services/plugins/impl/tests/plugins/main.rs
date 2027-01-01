@@ -4,6 +4,7 @@
 mod support;
 
 mod catalog;
+mod daily_check;
 mod foundation;
 mod http;
 mod http_marketplace;

@@ -167,6 +167,30 @@ pub struct MarketplaceView {
     pub added_at: Option<Timestamp>,
     /// Why nothing can be read or installed from it. Only the official marketplace has this.
     pub unavailable: Option<MarketplaceUnavailable>,
+    /// The last time it was read, by hand or by the daily check. Empty when it never was.
+    pub last_check: Option<MarketplaceCheck>,
+}
+
+/// One read of a marketplace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceCheck {
+    /// When it was.
+    pub at: Timestamp,
+    /// Why it did not work; what was known before stays. Only administrators are told.
+    pub problem: Option<MarketplaceProblem>,
+}
+
+/// Why a marketplace could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceProblem {
+    /// The code that a refresh by hand is refused with (`fetch_failed`, `index_older`,
+    /// `marketplace_keys_changed`, ...).
+    pub code: String,
+    /// What is wrong, in a sentence.
+    pub message: String,
+    /// The facts behind it, such as the two numbers of `index_older`.
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<serde_json::Value>,
 }
 
 /// Why the official marketplace cannot be used (`409 marketplace_unavailable`).

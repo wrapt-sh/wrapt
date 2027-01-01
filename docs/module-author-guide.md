@@ -590,6 +590,8 @@ A plugin is published by listing it in a marketplace index (`wrapt-marketplace.j
 
 **The number.** `serial` at the top of the index goes up with every change. Wrapt keeps the number of the last list and refuses a lower one (`index_older`) and another list with the same one (`index_number_reused`). A signed index must have a number.
 
+**When people see a new version.** A server reads each index once a day, or when an administrator chooses _Refresh_. It then says at the installed plugin that there is a newer version, or that the installed one was withdrawn (`yanked`). It installs nothing by itself, and new keys wait for the administrator.
+
 **Test versions.** A version with a suffix (`1.1.0-rc.1`) is installed only when somebody names it. Nobody is offered one as an update.
 
 **An index may be newer than the Wrapt that reads it.** A server takes what it understands:
