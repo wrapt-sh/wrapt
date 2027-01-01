@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # Production images (ADR-0093) of Wrapt itself, without any plugin (ADR-0135). Two targets:
-#   harness      harness-server, harness-worker and harness-sandbox (the thread control plane), the
+#   harness      harness-server, harness-worker and harness-sandbox (the thread control plane),
+#                wrapt-gateway (the server starts it for the terminal of threads), the
 #                `wrapt` program (the paired-machine install runs it from the pinned image, OV4g2
 #                D10), config/ and ffmpeg. Runs as uid 10001.
 #   harness-web  the built SPA only, FROM scratch. nginx mounts it as a Kubernetes image volume.
@@ -43,7 +44,7 @@ RUN cargo chef prepare --recipe-path recipe.json
 FROM chef AS rust-build
 COPY --from=rust-planner /src/recipe.json recipe.json
 RUN cargo chef cook --release --locked --recipe-path recipe.json --no-default-features \
-    -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-cli
+    -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-gateway -p wrapt-cli
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo/ .cargo/
 COPY .config/ .config/
@@ -62,10 +63,10 @@ COPY workspace-hack/ workspace-hack/
 ARG HARNESS_RELEASE=dev
 RUN if [ "$HARNESS_RELEASE" != "dev" ]; then export WRAPT_RELEASE="$HARNESS_RELEASE"; fi \
  && cargo build --release --locked --no-default-features \
-    -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-cli \
+    -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-gateway -p wrapt-cli \
  && mkdir -p /out \
  && cp target/release/wrapt-server target/release/wrapt-worker target/release/wrapt-sandbox \
-    target/release/wrapt /out/ \
+    target/release/wrapt-gateway target/release/wrapt /out/ \
  && for b in server worker sandbox; do ln -s "wrapt-$b" "/out/harness-$b"; ln -s "wrapt-$b" "/out/workplace-$b"; done
 
 # JS output is architecture-independent, so this stage runs natively on the build host.
@@ -122,6 +123,7 @@ COPY --chmod=0644 THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/
 COPY --chmod=0644 crates/apps/server/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/server.md
 COPY --chmod=0644 crates/apps/worker/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/worker.md
 COPY --chmod=0644 crates/sandbox/sandbox/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/sandbox.md
+COPY --chmod=0644 crates/sandbox/gateway/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/gateway.md
 COPY --chmod=0644 crates/apps/cli/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/cli.md
 COPY --chmod=0644 apps/web/THIRD_PARTY_NOTICES.md /usr/share/doc/workplace/notices/web.md
 COPY --chmod=0755 dev/licences/image-inventory.sh /usr/local/share/workplace/image-inventory.sh

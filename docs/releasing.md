@@ -74,7 +74,7 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 
 | Binary | Targets | Extra contents |
 |---|---|---|
-| `wrapt-server` | all four | `config/`, `dist/` (the web app; `[web] dir = "dist"` is stamped into `config/default.toml`), `compose.selfhost.yaml` (OS3d; `docs/self-hosting.md`) |
+| `wrapt-server` | all four | `wrapt-gateway` with its notices (the server starts it for the terminal of threads), `config/`, `dist/` (the web app; `[web] dir = "dist"` is stamped into `config/default.toml`), `compose.selfhost.yaml` (OS3d; `docs/self-hosting.md`) |
 | `wrapt-worker` | all four | `config/`, `dist/` |
 | `wrapt` | all four | none |
 | `wrapt-sandbox`, `wrapt-threadd` | all four | none |

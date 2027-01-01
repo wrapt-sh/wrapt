@@ -31,7 +31,13 @@ use crate::host_toolchain;
 use crate::plugin_check;
 
 /// The programs in the image `wrapt`.
-const IMAGE_PROGRAMS: &[&str] = &["wrapt-server", "wrapt-worker", "wrapt-sandbox", "wrapt"];
+const IMAGE_PROGRAMS: &[&str] = &[
+    "wrapt-server",
+    "wrapt-worker",
+    "wrapt-sandbox",
+    "wrapt-gateway",
+    "wrapt",
+];
 /// The names before the rename, which are links to a program of [`IMAGE_PROGRAMS`].
 const IMAGE_LINK_PREFIXES: &[&str] = &["harness", "workplace"];
 /// The programs that contain the modules of the core.
@@ -48,6 +54,7 @@ const IMAGE_FILES: &[&str] = &[
     "usr/share/doc/workplace/notices/server.md",
     "usr/share/doc/workplace/notices/worker.md",
     "usr/share/doc/workplace/notices/sandbox.md",
+    "usr/share/doc/workplace/notices/gateway.md",
     "usr/share/doc/workplace/notices/cli.md",
     "usr/share/doc/workplace/notices/web.md",
 ];
