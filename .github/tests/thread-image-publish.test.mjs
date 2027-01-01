@@ -66,9 +66,9 @@ test("the source comes first, then both images by digest, and the version last",
       `docker buildx imagetools create -t ${IMAGE}:2027.01.01.1 ${IMAGE}@${images.amd64.manifest} ${IMAGE}@${images.arm64.manifest}`,
     ],
   );
-  // Each line with its section: the two keys have the same name, and nothing reads one that is at the end of the file.
-  const line = 'thread_image = "registry.example/wrapt-thread:2027.01.01.1@sha256:list"';
-  assert.deepEqual(stdout.match(/^\[.*\]\n.*$/gm), [`[threads.pairing]\n${line}`, `[runners.lima]\n${line}`]);
+  // With its section: [runners.lima] has a key with the same name, which is not meant.
+  assert.match(stdout, /^\[threads\.pairing\]\nthread_image = "registry\.example\/wrapt-thread:2027\.01\.01\.1@sha256:list"$/m);
+  assert.doesNotMatch(stdout, /lima/);
 });
 
 test("Docker's newer image store names an image by its manifest: the same image", (t) => {

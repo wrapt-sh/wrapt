@@ -43,12 +43,10 @@ skopeo copy --preserve-digests --retry-times 3 "oci-archive:$dir/image-amd64.tar
 skopeo copy --preserve-digests --retry-times 3 "oci-archive:$dir/image-arm64.tar" "docker://$image@${digests[1]}"
 docker buildx imagetools create -t "$image:$version" "${refs[@]}"
 digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:$version")"
-# shellcheck disable=SC2016 # the backticks are Markdown
 {
-  # Two settings with one name: each needs its section, or nothing reads it.
-  line="thread_image = \"$image:$version@$digest\""
   echo "Published. For \`config/default.toml\`:"
-  printf '```toml\n[threads.pairing]\n%s\n```\n' "$line"
-  echo "The Lima VM on a Mac has a setting of its own. Add it only when a release is to set up such a VM: a server built from source then takes this image too, and no longer builds its own."
-  printf '```toml\n[runners.lima]\n%s\n```\n' "$line"
+  echo '```'
+  echo "[threads.pairing]"
+  echo "thread_image = \"$image:$version@$digest\""
+  echo '```'
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
