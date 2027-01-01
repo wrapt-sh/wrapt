@@ -1,11 +1,20 @@
 //! What a restored copy does before it is ready, how a discard empties it, the one-time links and
 //! the interrupted step (OV4f Group D2, plan D6 steps 9 and 10, D7, the failure matrix).
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
 use serde_json::json;
 use uuid::Uuid;
+use wrapt_app::relocation::host_cli::run_accept;
 use wrapt_core::time::Clock as _;
+use wrapt_files::store::memory::MemoryStore;
+use wrapt_relocation::client::{Retry, SeqStore as _};
+use wrapt_relocation::protocol::{SourceAnswer, SourceProbe};
 use wrapt_relocation::target::mark_interrupted;
-use wrapt_relocation_api::protocol::{DiscardRequestV1, DiscardThen};
+use wrapt_relocation::wire::receive_path;
+use wrapt_relocation_api::protocol::{CommitRequestV1, DiscardRequestV1, DiscardThen};
 
 use crate::freeze::published_loop;
 use crate::mv::{Dst, PFX, Upload, pg_bin, row, source, upload};
@@ -314,6 +323,94 @@ async fn a_discard_empties_the_database_and_the_stores_a_retry_restores_again_an
         .check_database(&platform.db, &[wrapt_relocation::SCHEMA])
         .await
         .unwrap();
+}
+
+/// The old server is gone.
+struct Gone;
+
+#[async_trait::async_trait]
+impl SourceProbe for Gone {
+    async fn probe(&self, _origin: &str) -> SourceAnswer {
+        SourceAnswer::Unreachable
+    }
+}
+
+#[tokio::test]
+async fn a_copy_that_lost_a_file_to_an_emptying_is_never_taken_into_use() {
+    let Some(bin) = pg_bin() else { return };
+    let (w, attempt) = source(&bin, &[]).await;
+    let files = Arc::new(MemoryStore::new());
+    let dst = Dst::build(&bin, &[], files.clone(), PFX).await;
+    row(&w, "A task that moves").await;
+    let bucket = format!("{PFX}-files");
+    for name in ["a/report.txt", "b/report.txt"] {
+        let store = &w.t.app.platform.files.store;
+        store
+            .put_object(&bucket, name, "text/plain", b"numbers".to_vec())
+            .await
+            .unwrap();
+    }
+    w.freeze(attempt).await;
+    let connected = dst.connect(&w.t.app).await;
+    let client = dst.client(&connected).with_retry(Retry {
+        attempts: 1,
+        backoff: Duration::from_millis(1),
+    });
+    let path = |action| receive_path(&connected.receive_id.to_string(), action);
+    let retry = serde_json::to_vec(&DiscardRequestV1 {
+        then: DiscardThen::Retry,
+    });
+    for (action, body, end) in [
+        (":discard", Bytes::from(retry.unwrap()), "claimed"),
+        (":abort", Bytes::new(), "aborted"),
+    ] {
+        let bundle = w.t.app.export_move_bundle(attempt).await.unwrap();
+        let sent = upload(&w.t.app, &dst, &connected, &bundle, Upload::default()).await;
+        assert!(sent.is_ok(), "{:?}", sent.error_code());
+        let (state, reason, detail) = dst.settle().await;
+        assert_eq!(state, "ready", "{reason:?} {detail:?}");
+        let ready: Vec<u8> = sqlx::query_scalar("SELECT ready_mac FROM relocation.receive")
+            .fetch_one(dst.t.test.admin())
+            .await
+            .unwrap();
+
+        // The store gives the first file away and then fails.
+        files.fail_delete_once(&bucket, "b/report.txt");
+        let cut = client.write("POST", &path(action), body.clone(), &[]).await;
+        assert!(cut.is_err(), "{action}: {cut:?}");
+        assert_eq!(files.keys(&bucket), ["b/report.txt"]);
+
+        // A start of the server changes nothing, and neither the old server nor the operator gets
+        // what is left into use.
+        let platform = &dst.t.app.platform;
+        let marked = mark_interrupted(&platform.db, &platform.clock).await;
+        assert_eq!(marked.unwrap(), None);
+        dst.seq.ack(dst.seq.get().acked).await.unwrap();
+        let commit = CommitRequestV1 {
+            bundle_id: bundle.bundle_id.clone(),
+            ready_mac: wrapt_relocation::crypto::hex_encode(&ready),
+        };
+        let commit = Bytes::from(serde_json::to_vec(&commit).unwrap());
+        let late = client.write("POST", &path(":commit"), commit, &[]).await;
+        assert_eq!(
+            late.unwrap().error_code().as_deref(),
+            Some("not_ready"),
+            "{action}"
+        );
+        let services = wrapt_app::relocation::target::services_for(&dst.t.app);
+        let accepted = run_accept(&services, &Gone, true).await;
+        assert!(accepted.unwrap_err().contains("not ready"), "{action}");
+        assert_eq!(dst.mode().await, "receiving");
+        assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 1);
+
+        // Asked again it is emptied, and a retry of the move sends everything again.
+        let again = client.write("POST", &path(action), body, &[]).await;
+        assert!(again.unwrap().is_ok(), "{action}");
+        assert_eq!(dst.receive().await.0, end);
+        assert!(files.keys(&bucket).is_empty());
+        assert_eq!(n(&dst, "SELECT count(*) FROM shell.saved_view").await, 0);
+    }
+    assert_eq!(dst.mode().await, "normal");
 }
 
 #[tokio::test]

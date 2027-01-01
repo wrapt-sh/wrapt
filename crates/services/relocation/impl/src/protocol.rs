@@ -44,7 +44,7 @@ use wrapt_relocation_api::protocol::{
     ProtocolErrorV1, ProviderTestRequestV1, ProviderTestResultV1, PublicStatusV1, ReceiveStatusV1,
     StateResponseV1, TargetKeyV1,
 };
-use wrapt_relocation_api::{PROTOCOL, ReceiveState};
+use wrapt_relocation_api::{FailureReason, PROTOCOL, ReceiveState, Step};
 
 use crate::crypto::{
     Binding, Ephemeral, Key32, Sealer, SessionKeys, SetupKey, answer_mac, b64_decode, b64_encode,
@@ -102,7 +102,8 @@ pub struct TargetServices {
 const RESTORE_STOP_WAIT: Duration = Duration::from_secs(30);
 
 /// How long emptying this server may take before it is given up, so that one that hangs does not
-/// hold the receive for ever. The next request starts over; files that are deleted stay deleted.
+/// hold the receive for ever. The next request starts over; what is deleted stays deleted
+/// ([`retire`]).
 const EMPTY_LIMIT: Duration = Duration::from_secs(60 * 60);
 
 impl std::fmt::Debug for TargetServices {
@@ -712,9 +713,15 @@ async fn record_claim(
 async fn status(State(services): State<Arc<TargetServices>>) -> Response {
     match crate::target::latest_receive(&services.db, &services.clock).await {
         Ok(row) => {
-            let body = to_json(&PublicStatusV1 {
-                state: row.map(|r| r.state),
+            // While the copy is deleted the move has not failed: somebody cancelled it or tries
+            // again, and this server waits for a move again when it is empty.
+            let state = row.map(|r| match r.failure_reason.as_deref() {
+                Some(FailureReason::EMPTYING) if r.state == ReceiveState::Failed => {
+                    ReceiveState::Claimed
+                }
+                _ => r.state,
             });
+            let body = to_json(&PublicStatusV1 { state });
             json_response(200, body, None)
         }
         Err(error) => internal(error),
@@ -756,6 +763,17 @@ impl Route {
     /// request may, so they go on when their request has ended ([`outlive_request`]).
     fn empties(&self) -> bool {
         matches!(self, Self::Discard | Self::Abort)
+    }
+
+    /// What such a write makes of the receive, when its body is valid.
+    fn emptying(&self, body: &Bytes) -> Option<ReceiveEvent> {
+        match self {
+            Self::Abort => Some(ReceiveEvent::Abort),
+            Self::Discard => serde_json::from_slice::<DiscardRequestV1>(body)
+                .ok()
+                .map(|request| discard_event(request.then)),
+            _ => None,
+        }
     }
 
     fn body_limit(&self) -> usize {
@@ -1046,8 +1064,8 @@ async fn write_and_act(
 /// The same request cannot start the work a second time: while it runs, another one waits until it
 /// is done or until its own limit. (Another process, `move discard`, meets the row that the work's
 /// transaction holds.) When the work fails, panics or takes too long, or this process stops, the
-/// transaction is rolled back and both locks are free: nothing is recorded, and the next request
-/// starts over.
+/// transaction is rolled back and both locks are free: no answer is recorded, and the next request
+/// starts over. What is left of the copy cannot be committed any more ([`retire`]).
 async fn outlive_request(
     services: &Arc<TargetServices>,
     receive_id: Uuid,
@@ -1164,6 +1182,14 @@ async fn write(
             },
             None,
         ));
+    }
+    if let Some(event) = route.emptying(body)
+        && receive_next(row.state, event).is_ok()
+        && retire(&mut tx, &row).await?
+    {
+        tx.commit().await?;
+        // Everything is asked again under the next lock: another request may come in between.
+        return Box::pin(write(services, sealer, receive_id, route, n, hash, body)).await;
     }
     let answer = apply(services, sealer, &mut tx, &mut row, &keys, route, body).await?;
     record_write(&mut tx, receive_id, n, hash, &answer).await?;
@@ -1452,6 +1478,33 @@ async fn finish(
     })
 }
 
+/// The copy is about to be deleted: from now on nobody can take it into use. The deletion may be
+/// cut off in the middle, and what it deleted does not come back with the transaction of
+/// [`clean_receive`], so this is committed before. Nothing leads from `failed` to a commit, only to
+/// another emptying.
+///
+/// `false` when there is nothing to do: a receive that restored nothing yet has no copy, and one
+/// that failed cannot be committed.
+async fn retire(tx: &mut Tx, row: &ReceiveRow) -> Result<bool, RelocationError> {
+    let step = match row.state {
+        ReceiveState::Restoring => Step::Restoring,
+        ReceiveState::Verifying | ReceiveState::Ready => Step::Verifying,
+        _ => return Ok(false),
+    };
+    sqlx::query(
+        "UPDATE relocation.receive SET state = $2, failed_step = $3, failure_reason = $4, \
+         failure_detail = 'The new server was told to delete the copy.', ready_mac = NULL, \
+         updated_at = now(), version = version + 1 WHERE id = $1",
+    )
+    .bind(row.id)
+    .bind(ReceiveState::Failed.as_str())
+    .bind(step.as_str())
+    .bind(FailureReason::EMPTYING)
+    .execute(&mut **tx)
+    .await?;
+    Ok(true)
+}
+
 /// Deletes what a receive staged: parts, imported keys, links and provider tests, and forgets the
 /// bundle. After the emptying hook of Group D2 has run.
 async fn clean_receive(
@@ -1504,6 +1557,13 @@ async fn back_to_fresh(tx: &mut Tx) -> Result<(), RelocationError> {
     notify_mode(tx, "normal").await
 }
 
+fn discard_event(then: DiscardThen) -> ReceiveEvent {
+    match then {
+        DiscardThen::Retry => ReceiveEvent::DiscardRetry,
+        DiscardThen::Release => ReceiveEvent::DiscardRelease,
+    }
+}
+
 async fn discard(
     services: &TargetServices,
     tx: &mut Tx,
@@ -1517,11 +1577,7 @@ async fn discard(
             "the discard request is not valid",
         ));
     };
-    let event = match request.then {
-        DiscardThen::Retry => ReceiveEvent::DiscardRetry,
-        DiscardThen::Release => ReceiveEvent::DiscardRelease,
-    };
-    let next = match receive_next(row.state, event) {
+    let next = match receive_next(row.state, discard_event(request.then)) {
         Ok(next) => next,
         Err(error) => return Ok(refusal_of(&error)),
     };
@@ -2033,12 +2089,18 @@ async fn open_receive_id(services: &TargetServices) -> Result<Uuid, HostError> {
 /// [`HostError::NoReceive`] when nothing is open, or a failure of the emptying.
 pub async fn host_discard(services: &TargetServices) -> Result<(), HostError> {
     let id = open_receive_id(services).await?;
-    let mut tx = Tx::begin(&services.db, SCHEMA, &services.cx()).await?;
-    let Some(row) = lock_receive(&mut tx, id).await? else {
-        return Err(HostError::NoReceive);
+    let (mut tx, row, next) = loop {
+        let mut tx = Tx::begin(&services.db, SCHEMA, &services.cx()).await?;
+        let Some(row) = lock_receive(&mut tx, id).await? else {
+            return Err(HostError::NoReceive);
+        };
+        let next =
+            receive_next(row.state, ReceiveEvent::DiscardRelease).map_err(RelocationError::from)?;
+        if !retire(&mut tx, &row).await? {
+            break (tx, row, next);
+        }
+        tx.commit().await.map_err(RelocationError::from)?;
     };
-    let next =
-        receive_next(row.state, ReceiveEvent::DiscardRelease).map_err(RelocationError::from)?;
     // The state moves first: a `failed` receive keeps its failed step until it is no longer
     // `failed` (the table's check), and `clean_receive` clears the failure columns.
     set_state(&mut tx, row.id, next).await?;
