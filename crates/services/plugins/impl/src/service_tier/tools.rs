@@ -23,7 +23,7 @@ use wrapt_core::principal::{DataClass, ModuleName, Scope, ScopeLevel};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_mcp_api::{
     Access, MAX_SCHEMA_BYTES, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource, ToolError,
-    Toolset,
+    Toolset, changed_modules,
 };
 use wrapt_plugin_sdk::manifest::{Manifest, McpToolEntry, ToolAccess};
 use wrapt_plugins_api::{PluginsError, ServiceToolsView};
@@ -338,6 +338,11 @@ impl Plugins {
                 out.push(ProxyTool {
                     name: row.name.clone(),
                     plugin: service.id.clone(),
+                    // A call that writes is filed as a proposal of this module.
+                    changes: changed_modules(
+                        wrapt_plugins_api::MODULE,
+                        &service.manifest.permissions.scopes,
+                    ),
                     title: row.title.clone(),
                     description: row.description.clone(),
                     input_schema: schema,

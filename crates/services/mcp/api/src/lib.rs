@@ -26,6 +26,7 @@ pub use error::{PLUGIN_UNAVAILABLE, ToolError};
 pub use invoke::{ToolInfo, ToolInvoker};
 pub use proxy::{
     MAX_SCHEMA_BYTES, ProxyAnswers, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource,
+    changed_modules,
 };
 pub use run_gate::{GateDecision, RunToolGate};
 pub use spec::{Access, ToolSpec, wire_name};

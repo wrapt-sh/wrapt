@@ -487,6 +487,7 @@ fn proxy_tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]
     ProxyTool {
         name: name.to_owned(),
         plugin: "acme-sync".to_owned(),
+        changes: vec!["plugins".to_owned()],
         title: "Run".to_owned(),
         description: "Runs a sync.".to_owned(),
         input_schema: json!({

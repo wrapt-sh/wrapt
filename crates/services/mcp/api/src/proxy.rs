@@ -10,7 +10,7 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use uuid::Uuid;
-use wrapt_core::principal::DataClass;
+use wrapt_core::principal::{DataClass, Scope};
 use wrapt_core::{Ctx, Timestamp};
 
 use crate::call::Outcome;
@@ -31,6 +31,8 @@ pub struct ProxyTool {
     pub name: String,
     /// The plugin that serves the tool.
     pub plugin: String,
+    /// The modules that the tool may change ([`changed_modules`]), its own first.
+    pub changes: Vec<String>,
     /// A short title.
     pub title: String,
     /// The description the plugin gave, cut to the gateway's limit.
@@ -70,6 +72,40 @@ impl ProxyTool {
     pub fn wire_name(&self) -> String {
         crate::wire_name(&self.name)
     }
+
+    /// The scope whose write policy decides about a change by the tool: that of its own module. A
+    /// rule for files must not decide about a plugin's records.
+    #[must_use]
+    pub fn write_scope(&self) -> Option<Scope> {
+        self.changes.first().and_then(|own| write_scope_of(own))
+    }
+
+    /// The same of every module that the tool may change. An agent whose policy denies one of
+    /// them may not use the tool, whatever its own module's policy says.
+    pub fn write_scopes(&self) -> impl Iterator<Item = Scope> {
+        self.changes
+            .iter()
+            .filter_map(|module| write_scope_of(module))
+    }
+}
+
+fn write_scope_of(module: &str) -> Option<Scope> {
+    format!("{module}:write").parse().ok()
+}
+
+/// The modules that a tool of the module `own` may change when its plugin asks for `scopes`: its
+/// own, and each one it may write to.
+#[must_use]
+pub fn changed_modules(own: &str, scopes: &[String]) -> Vec<String> {
+    let mut all = vec![own.to_owned()];
+    for scope in scopes {
+        if let Some((module, "write" | "admin")) = scope.rsplit_once(':')
+            && !all.iter().any(|known| known == module)
+        {
+            all.push(module.to_owned());
+        }
+    }
+    all
 }
 
 /// One call to forward, after the gateway admitted it.

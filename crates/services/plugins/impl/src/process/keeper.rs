@@ -776,6 +776,16 @@ impl Programs {
         }
     }
 
+    /// Puts a line of Wrapt into the log of the program of `id`, when it runs.
+    pub(super) fn add_to_log(&self, id: &str, line: String) {
+        if let Some(slot) = self.known(id)
+            && let Status::Running(live) = &*slot.status.borrow()
+            && let Some(log) = live.log.upgrade()
+        {
+            let _ = log.try_send(line);
+        }
+    }
+
     /// The last lines the program of `id` wrote.
     pub(crate) async fn log(&self, id: &str, lines: usize) -> String {
         let folder = self.folder(id);
@@ -793,6 +803,7 @@ pub(super) fn publish(slot: &Slot, state: &State) {
             sealer: program.sealer.clone(),
             mode: program.mode,
             version: program.version.clone(),
+            log: program.log.clone(),
         })));
     }
 }

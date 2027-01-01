@@ -128,6 +128,9 @@ pub enum ProcessRule {
     /// The scopes of a tool leave out the plugin's own, or name one the plugin does not have.
     #[error("name {0}, and only scopes and data classes of the plugin")]
     ToolScopes(String),
+    /// A tool that writes, of a plugin that has no right to write its own records.
+    #[error("a tool that writes needs {0} among the scopes of the plugin")]
+    ToolWrites(String),
     /// A contract name or version that is not usable.
     #[error(
         "use a lower-case name and a major version from 1; a contract the plugin provides begins \
@@ -381,6 +384,18 @@ fn permissions(m: &Manifest) -> Result<(), ManifestError> {
                 return Err(bad(
                     format!("/permissions/mcp_tools/{i}/scopes"),
                     ProcessRule::ToolScopes(least),
+                ));
+            }
+        } else if tool.access == ToolAccess::Write {
+            // An agent needs the scopes of the plugin then, and one of them must be to write.
+            let own = |level: &str| format!("{}:{level}", m.namespace());
+            if !["write", "admin"]
+                .iter()
+                .any(|l| p.scopes.contains(&own(l)))
+            {
+                return Err(bad(
+                    format!("/permissions/mcp_tools/{i}"),
+                    ProcessRule::ToolWrites(own("write")),
                 ));
             }
         }

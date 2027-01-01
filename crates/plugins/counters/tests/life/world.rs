@@ -509,9 +509,19 @@ impl World {
 
     /// Calls the agent tool `name` without arguments, as a person's agent does.
     pub(crate) async fn tool(&self, token: &CreatedPat, name: &str) -> Value {
+        self.tool_with(token, name, json!({})).await
+    }
+
+    /// Calls the agent tool `name`, as a person's agent does.
+    pub(crate) async fn tool_with(
+        &self,
+        token: &CreatedPat,
+        name: &str,
+        arguments: Value,
+    ) -> Value {
         let params = json!({
             "name": name,
-            "arguments": {},
+            "arguments": arguments,
             "_meta": {
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientCapabilities": {}

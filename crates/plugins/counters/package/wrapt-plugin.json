@@ -21,7 +21,7 @@
     "scopes": ["counters:read", "counters:write"],
     "events_publish": ["counters.counter.created", "counters.counter.changed"],
     "events_consume": ["projects.project.created"],
-    "mcp_tools": [{ "name": "counters.list", "access": "read" }],
+    "mcp_tools": [{ "name": "counters.list", "access": "read", "scopes": ["counters:read"] }],
     "jobs": ["counters.add", "counters.tidy"],
     "settings": ["counters.largest_step"]
   },

@@ -440,6 +440,7 @@ impl ProxyToolSource for Plugins {
             .map(|(name, answers)| ProxyTool {
                 name: name.to_owned(),
                 plugin: "counters".to_owned(),
+                changes: vec!["counters".to_owned()],
                 title: "Echo".to_owned(),
                 description: "Answers with its arguments.".to_owned(),
                 input_schema: input.clone(),

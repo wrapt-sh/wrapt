@@ -179,7 +179,7 @@ pub(crate) fn definition(p: &Proxied, principal: &Principal) -> Tool {
     // A write of any other plugin may be held for review whatever the caller's policy is (A2).
     let review_gated = write
         && answers.is_none_or(|_| {
-            write_scope(p).is_some_and(|scope| {
+            p.tool.write_scope().is_some_and(|scope| {
                 matches!(agent_write_policy(principal, scope), WriteDecision::Gate(_))
             })
         });
@@ -260,8 +260,9 @@ fn admit(
     // A write that the grant's policy denies outright is refused here; the review gate decides
     // everything else when the proposal is filed.
     if p.tool.access == Access::Write
-        && let Some(scope) = write_scope(p)
-        && matches!(agent_write_policy(principal, scope), WriteDecision::Deny)
+        && p.tool
+            .write_scopes()
+            .any(|scope| agent_write_policy(principal, scope) == WriteDecision::Deny)
     {
         return Err(Failure {
             error: ToolError::new(
@@ -310,17 +311,6 @@ async fn execute(
     let args = bound_args(p, cx, args, projects).await?;
     admit(p, cx, caller, &args, alarm)?;
     run(p, cx, args).await
-}
-
-/// The `<module>:write` scope the tool's write policy is keyed on, when it has one.
-fn write_scope(p: &Proxied) -> Option<Scope> {
-    p.module_scopes
-        .iter()
-        .find(|(_, level)| *level == ScopeLevel::Write)
-        .map(|(module, level)| Scope::Module {
-            module: *module,
-            level: *level,
-        })
 }
 
 async fn run(p: &Proxied, cx: &Ctx, args: Value) -> Settled {

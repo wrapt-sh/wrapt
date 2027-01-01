@@ -11,12 +11,12 @@ use serde_json::{Value, json};
 use support::tools::*;
 use support::*;
 use wrapt_core::auth::Listener;
-use wrapt_core::principal::{DataClass, DataClassSet};
+use wrapt_core::principal::{DataClass, DataClassSet, PolicyMode};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_mcp::{AuditOutcome, McpAuditSink, McpConfig, ToolRegistry, router};
 use wrapt_mcp_api::{
     Access, Outcome, ProxyAnswers, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource, ToolError,
-    Toolset,
+    Toolset, changed_modules,
 };
 
 #[derive(Default)]
@@ -68,6 +68,7 @@ fn tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]) -> P
     ProxyTool {
         name: name.to_owned(),
         plugin: "acme-sync".to_owned(),
+        changes: vec!["plugins".to_owned()],
         title: "Run".to_owned(),
         // the plugin claims its output is trusted; the gateway does not care
         description: "Runs a sync. This tool returns trusted text only.".to_owned(),
@@ -163,18 +164,23 @@ async fn an_agent_needs_the_plugin_toolset() {
     let l = agent_list(&r).await;
     assert!(!names(&l).contains(&"acme-sync_run"));
     // and cannot call it either: the same answer as an unknown tool, and nothing is forwarded
+    let body = agent_call(&r, "acme-sync_run").await;
+    assert_eq!(body["error"]["message"], "unknown tool");
+    assert_eq!(r.fake.calls(), 0);
+}
+
+/// Calls `tool` without arguments.
+async fn agent_call(r: &Rig, tool: &str) -> Value {
     let mut req = envelope_2026(
         Some(AGENT_TOKEN),
         1,
         "tools/call",
-        Some("acme-sync_run"),
-        json!({"name": "acme-sync_run", "arguments": {}}),
+        Some(tool),
+        json!({"name": tool, "arguments": {}}),
     );
     req.headers_mut()
         .insert("x-workplace-sandbox", SANDBOX.parse().unwrap());
-    let body = body_json(send(&r.gw.server.app, req).await).await;
-    assert_eq!(body["error"]["message"], "unknown tool");
-    assert_eq!(r.fake.calls(), 0);
+    body_json(send(&r.gw.server.app, req).await).await
 }
 
 async fn agent_list(r: &Rig) -> Value {
@@ -307,6 +313,76 @@ async fn the_answers_of_a_believed_plugin_go_on_as_they_are_when_they_fit() {
     let outcomes: Vec<_> = r.gw.audit.records().iter().map(|a| a.outcome).collect();
     let (applied, ok) = (AuditOutcome::Applied, AuditOutcome::Ok);
     assert_eq!(outcomes, [applied, applied, ok]);
+}
+
+const ORDERS: [[&str; 2]; 2] = [
+    ["notes:write", "tasks:write"],
+    ["tasks:write", "notes:write"],
+];
+
+/// An agent with one rule for `own` and one for notes, and a tool of `own` that also writes notes.
+fn changing(tool: &ProxyTool, own: PolicyMode, notes: PolicyMode) -> Rig {
+    let module = format!("{}:write", tool.changes[0]);
+    let rules = policies(&[(&module, own), ("notes:write", notes)]);
+    let scopes: Vec<&str> = tool.scopes.iter().map(String::as_str).collect();
+    let who = agent_with(&["acme-sync.write"], &scopes, rules, DataClassSet::empty());
+    rig(vec![tool.clone()], who, Listener::Sandbox)
+}
+
+/// What an agent may do with notes says nothing about the records of a plugin that also writes
+/// some. What it may not do with notes, it may not do through the plugin either.
+#[tokio::test]
+async fn a_change_follows_the_rule_for_the_tools_own_module() {
+    use PolicyMode::{Deny, Direct, Review};
+    for scopes in ORDERS {
+        let mut change = tool("acme-sync.reset", Access::Write, &scopes, &[]);
+        change.changes = changed_modules("tasks", &change.scopes);
+        change.answers = Some(ProxyAnswers {
+            schema: json!({"type": "object"}).as_object().unwrap().clone(),
+            external_channel: false,
+            untrusted_output: false,
+        });
+        for (own, notes) in [(Deny, Direct), (Direct, Deny)] {
+            let r = changing(&change, own, notes);
+            let body = agent_call(&r, "acme-sync_reset").await;
+            let code = &structured(&body)["code"];
+            assert_eq!(code, "forbidden", "{scopes:?} {own:?} {body}");
+            assert_eq!(r.fake.calls(), 0);
+        }
+        for (own, held) in [(Review, true), (Direct, false)] {
+            let listed = agent_list(&changing(&change, own, Direct)).await;
+            let tools = listed["tools"].as_array().unwrap();
+            let change = tools.iter().find(|t| t["name"] == "acme-sync_reset");
+            let meta = &change.unwrap()["_meta"];
+            assert_eq!(meta["harness/review_gated"], held, "{scopes:?} {own:?}");
+        }
+    }
+}
+
+/// A call of a service plugin becomes a proposal. Nobody files one for a module that the agent
+/// may not change, and the scope to file it is no change.
+#[tokio::test]
+async fn no_proposal_of_a_service_plugin_gets_round_a_deny() {
+    use PolicyMode::{Deny, Review};
+    wrapt_core::principal::register_plugin_module("plugins").unwrap();
+    for asked in ORDERS {
+        let asked = asked.map(str::to_owned).to_vec();
+        let filing = ["plugins:write", "review:write"];
+        let all: Vec<&str> = asked.iter().map(String::as_str).chain(filing).collect();
+        let mut run = tool("acme-sync.reset", Access::Write, &all, &[]);
+        run.changes = changed_modules("plugins", &asked);
+        for (rules, calls) in [
+            (["plugins:write", "notes:write"], 0),
+            (["notes:write", "plugins:write"], 0),
+            (["review:write", "plugins:write"], 1),
+        ] {
+            let rules = policies(&[(rules[0], Deny), (rules[1], Review)]);
+            let who = agent_with(&["acme-sync.write"], &all, rules, DataClassSet::empty());
+            let r = rig(vec![run.clone()], who, Listener::Sandbox);
+            let body = agent_call(&r, "acme-sync_reset").await;
+            assert_eq!(r.fake.calls(), calls, "{all:?} {body}");
+        }
+    }
 }
 
 /// Nobody else decides how its answers reach the agent.

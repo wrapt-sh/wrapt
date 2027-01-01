@@ -227,6 +227,7 @@ pub(crate) struct Live {
     pub sealer: Sealer,
     pub mode: Mode,
     pub version: String,
+    pub log: tokio::sync::mpsc::WeakSender<String>,
 }
 
 /// An installed process plugin as the server knows it, also while its program does not run.
