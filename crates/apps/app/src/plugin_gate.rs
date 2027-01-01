@@ -6,7 +6,8 @@
 //! schedules, search documents and review kinds ask it whether their owner is enabled. Anything
 //! but `enabled` is gated; a plugin without a row (a composition with no database yet) passes, except an opt-in plugin (`plugin.opt_in`, not installed by default), which stays inactive until its row exists. After a failed first load ([`PluginGate::deny_until_loaded`]) every plugin is gated until a load succeeds. A refresh never overwrites a state the change hook wrote after the refresh started.
 //! Names owned by no plugin (the platform and its services) are never gated. A plugin of ours that
-//! is not in this build ([`crate::absent`]) is never enabled.
+//! is not in this build ([`crate::absent`]) is off until its package is installed: only then does
+//! the service give it a state.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -481,15 +482,27 @@ impl PluginGate {
         let Some(plugin) = plugin else {
             return true;
         };
-        if self.inner.unloaded.load(Ordering::SeqCst) || self.inner.absent.contains(plugin) {
+        if self.inner.unloaded.load(Ordering::SeqCst) {
             return false;
         }
+        let without_state =
+            || !self.inner.opt_in.contains(plugin) && !self.inner.absent.contains(plugin);
         self.inner
             .states
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(plugin)
-            .map_or(!self.inner.opt_in.contains(plugin), |(s, _)| s.is_active())
+            .map_or_else(without_state, |(s, _)| s.is_active())
+    }
+
+    /// Whether the plugin `id` has a state and was not purged.
+    pub(crate) fn is_installed(&self, id: &str) -> bool {
+        self.inner
+            .states
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(id)
+            .is_some_and(|(s, _)| *s != PluginState::Purged)
     }
 
     /// Whether the plugin that owns module namespace `module` (a route origin, a search module)
@@ -653,6 +666,12 @@ pub(crate) fn refresher_task(gate: PluginGate, plugins: Plugins) -> Task {
         loop {
             if let Err(error) = gate.refresh(&plugins).await {
                 tracing::warn!(%error, "the plugin gate could not refresh");
+            }
+            // What the plugins that are programs offer: another process may have changed it.
+            if let Some(programs) = plugins.process_plugins()
+                && let Err(problem) = programs.load_offers().await
+            {
+                tracing::warn!(problem, "the programs of plugins could not be read");
             }
             tokio::select! {
                 () = token.cancelled() => return Ok::<(), String>(()),

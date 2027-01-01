@@ -1,0 +1,40 @@
+{
+  "marketplace": {
+    "id": "example-community",
+    "name": "Example Community Plugins"
+  },
+  "plugins": [
+    {
+      "id": "acme-counters",
+      "repository": "https://git.example/wrapt-plugins/counters",
+      "kind": "module",
+      "tier": "process",
+      "license": "Apache-2.0",
+      "prefixes": [
+        "CT"
+      ],
+      "versions": [
+        {
+          "version": "1.2.0",
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "archives": [
+            {
+              "platform": "windows",
+              "url": "https://git.example/wrapt-plugins/counters/acme-counters-1.2.0-aarch64-apple-darwin.zip",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "platform": "x86_64-unknown-linux-gnu",
+              "url": "https://git.example/wrapt-plugins/counters/acme-counters-1.2.0-x86_64-unknown-linux-gnu.zip",
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ],
+          "compat": {
+            "wrapt": ">=0.1, <2",
+            "plugin_api": "1"
+          }
+        }
+      ]
+    }
+  ]
+}

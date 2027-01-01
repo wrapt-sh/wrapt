@@ -56,8 +56,8 @@ pub use project::ProjectParam;
 pub use proxied::{OffPath, PROXY_KEY_HEADER, ProxiedPaths};
 pub use router::{ActionRoute, OperationPath, RouteTable, UNMATCHED_OPERATION};
 pub use static_site::{
-    DEFAULT_FRAME_SOURCE_TTL, FrameSourceProvider, SECURITY_HEADERS_FILE, StaticSite,
-    StaticSiteError,
+    DEFAULT_FRAME_SOURCE_TTL, FrameSourceProvider, PluginFolders, SECURITY_HEADERS_FILE,
+    StaticSite, StaticSiteError,
 };
 
 /// The schema this crate owns (`api`; role `harness_api`).

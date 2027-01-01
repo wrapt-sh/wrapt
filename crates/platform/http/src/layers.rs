@@ -177,6 +177,40 @@ pub fn apply_with_site(
     }
 }
 
+/// [`apply`] for a program that a Wrapt server stands in front of (a plugin that runs on its
+/// own). The server has already checked the sign-in, CSRF, the rate limits and the idempotency
+/// key, so this stack has none of them: whoever calls the returned service puts the
+/// [`Authentication`](crate::auth::Authentication) the server handed over into the request's
+/// extensions first. A request without one is anonymous.
+///
+/// The extractors, the request context, the time limit and the problem answers are the same as in
+/// the server, so a module's routes do not notice where they run.
+#[must_use]
+pub fn apply_behind_server(router: Router, routes: &RouteTable, cx: Arc<HttpContext>) -> HttpApp {
+    install_panic_hook();
+    let table = Arc::new(routes.clone());
+    let body_limit = cx.config().body_limit_bytes;
+    let shared = Shared {
+        cx,
+        routes: table.clone(),
+    };
+    let layered = |router: Router| {
+        router
+            .fallback(not_found)
+            .method_not_allowed_fallback(method_not_allowed)
+            .layer(from_fn(catch_panic))
+            .layer(from_fn(finalize_problems))
+            .layer(DefaultBodyLimit::max(body_limit))
+            .layer(from_fn_with_state(shared.clone(), handler_timeout))
+            .layer(from_fn_with_state(shared.clone(), request_context))
+    };
+    HttpApp {
+        router: layered(router),
+        hidden: layered(Router::new()),
+        table,
+    }
+}
+
 /// The fallbacks and the layer stack around `router`.
 fn layered(router: Router, shared: &Shared, site: Option<Arc<StaticSite>>) -> Router {
     let config = shared.cx.config();

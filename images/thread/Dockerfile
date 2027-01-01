@@ -22,6 +22,7 @@ ENV SQLX_OFFLINE=true CARGO_TERM_COLOR=never
 WORKDIR /src
 RUN apt-get update \
     && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential \
+        libclang-dev \
     && rm -rf /var/lib/apt/lists/* \
     && cargo install --locked cargo-chef --version 0.1.78
 

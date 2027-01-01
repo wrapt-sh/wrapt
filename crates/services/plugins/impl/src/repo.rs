@@ -19,6 +19,13 @@ pub(crate) struct PluginRow {
     pub cascade_from: Option<String>,
 }
 
+impl PluginRow {
+    /// A process plugin that was purged: nothing of it is left, so it can be installed again.
+    pub(crate) fn is_purged_program(&self) -> bool {
+        self.tier == "process" && self.state == "purged"
+    }
+}
+
 const COLUMNS: &str =
     "id, marketplace_id, tier, kind, installed_version, state, updated_at, cascade_from";
 
@@ -323,8 +330,10 @@ pub(crate) async fn recorded_sha(
     id: &str,
     version: &str,
 ) -> Result<Option<String>, sqlx::Error> {
+    // What a build contained says nothing about the packages of a marketplace.
     sqlx::query_scalar(
-        "SELECT sha256 FROM plugins.plugin_version WHERE plugin_id = $1 AND version = $2",
+        "SELECT v.sha256 FROM plugins.plugin_version v JOIN plugins.plugin p ON p.id = v.plugin_id \
+         WHERE v.plugin_id = $1 AND v.version = $2 AND p.marketplace_id <> 'first-party'",
     )
     .bind(id)
     .bind(version)
@@ -358,7 +367,7 @@ pub(crate) struct VersionWrite<'a> {
     pub permissions: &'a serde_json::Value,
 }
 
-/// Inserts a new plugin row, enabled.
+/// Inserts a new plugin row, enabled. A process plugin that was purged takes its old row again.
 pub(crate) async fn insert_plugin(
     tx: &mut Tx,
     market: &str,
@@ -369,7 +378,12 @@ pub(crate) async fn insert_plugin(
 ) -> Result<PluginRow, sqlx::Error> {
     let sql = format!(
         "INSERT INTO plugins.plugin (id, marketplace_id, tier, kind, installed_version, state, \
-           installed_by) VALUES ($1, $2, $3, $4, $5, 'enabled', $6) RETURNING {COLUMNS}"
+           installed_by) VALUES ($1, $2, $3, $4, $5, 'enabled', $6) \
+         ON CONFLICT (id) DO UPDATE SET marketplace_id = EXCLUDED.marketplace_id, \
+           kind = EXCLUDED.kind, installed_version = EXCLUDED.installed_version, \
+           state = 'enabled', installed_by = EXCLUDED.installed_by, installed_at = now(), \
+           updated_at = now() \
+         WHERE plugin.tier = 'process' AND plugin.state = 'purged' RETURNING {COLUMNS}"
     );
     sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(w.id)
@@ -380,6 +394,29 @@ pub(crate) async fn insert_plugin(
         .bind(by)
         .fetch_one(&mut **tx)
         .await
+}
+
+/// Deletes the row that the build of our plugin `id` left in the registry, with its versions: a
+/// package of the plugin takes its place in the same transaction. Nothing happens to the row of a
+/// package.
+pub(crate) async fn give_up_row(tx: &mut Tx, id: &str) -> Result<(), sqlx::Error> {
+    let of_a_build: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM plugins.plugin WHERE id = $1 AND marketplace_id = 'first-party'",
+    )
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if of_a_build.is_none() {
+        return Ok(());
+    }
+    for sql in [
+        "DELETE FROM plugins.approval WHERE plugin_id = $1",
+        "DELETE FROM plugins.plugin_version WHERE plugin_id = $1",
+        "DELETE FROM plugins.plugin WHERE id = $1",
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut **tx).await?;
+    }
+    Ok(())
 }
 
 /// Records a version and the approval of its permissions. A version already recorded keeps its

@@ -10,6 +10,7 @@ use semver::{Version, VersionReq};
 use serde::{Deserialize, Serialize};
 
 use crate::directory::{DirectoryRule, ProvidesDirectory};
+use crate::process::{Database, Process, ProcessRule};
 
 /// The file name of a manifest in a plugin repository.
 pub const FILE_NAME: &str = "wrapt-plugin.json";
@@ -22,7 +23,9 @@ pub const LEGACY_FILE_NAME: &str = "workplace-plugin.json"; // legacy (ADR-0124)
 pub const LOOKUP_FILE_NAMES: [&str; 2] = [FILE_NAME, LEGACY_FILE_NAME];
 
 /// Ids reserved for the platform and the first-party plugins (ADR-0115 section 1). Only a
-/// validator started with [`Options::first_party`] accepts them.
+/// validator started with [`Options::first_party`] accepts them. One of our plugins may come as a
+/// package of its own ([`CORE_IDS`] may not): from a marketplace of ours, into a server that does
+/// not contain the plugin.
 pub const RESERVED_IDS: &[&str] = &[
     "wrapt",
     // legacy (ADR-0124): the id before the Wrapt rename stays reserved; removed in WR3
@@ -44,6 +47,9 @@ pub const RESERVED_IDS: &[&str] = &[
     "loops",
     "notes-docs-look",
 ];
+
+/// The reserved ids that are Wrapt itself: no package has one of them.
+pub const CORE_IDS: &[&str] = &["wrapt", "workplace", "shell", "threads", "loops"];
 
 /// Why a manifest was refused.
 #[derive(Debug, thiserror::Error)]
@@ -169,6 +175,14 @@ pub enum ManifestError {
     /// A `permissions.data_collections` entry that is invalid or repeated.
     #[error("invalid permissions.data_collections entry: {0}")]
     BadDataCollection(String),
+    /// The manifest of a process plugin breaks one of the tier's rules.
+    #[error("invalid {pointer}: {rule}")]
+    Process {
+        /// JSON pointer of the value.
+        pointer: String,
+        /// The rule.
+        rule: ProcessRule,
+    },
     /// `kind = harness` on a tier other than content.
     #[error("a plugin of kind harness must have tier content, not {0}")]
     HarnessKindTier(Tier),
@@ -261,6 +275,8 @@ pub enum Tier {
     Service,
     /// Data only.
     Content,
+    /// A program that Wrapt installs, starts and updates on the server itself.
+    Process,
 }
 
 impl std::fmt::Display for Tier {
@@ -269,6 +285,7 @@ impl std::fmt::Display for Tier {
             Tier::Native => "native",
             Tier::Service => "service",
             Tier::Content => "content",
+            Tier::Process => "process",
         })
     }
 }
@@ -398,6 +415,30 @@ pub struct Provides {
     /// What the plugin adds to people, organizations and accounts.
     #[serde(default, skip_serializing_if = "ProvidesDirectory::is_empty")]
     pub directory: ProvidesDirectory,
+    /// Contracts between plugins this plugin answers, by name and major version (tier process).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contracts: BTreeMap<String, u32>,
+}
+
+/// The `uses` table.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Uses {
+    /// Contracts of other plugins this plugin calls, by name and major version (tier process).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub contracts: BTreeMap<String, u32>,
+    /// Settings of Wrapt or of other plugins this plugin reads, such as `projects.isolation`.
+    /// Wrapt delivers their values and changes. Reading any other key is an error in the plugin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings: Vec<String>,
+}
+
+impl Uses {
+    /// True when the plugin calls no contract and reads no setting of others.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.contracts.is_empty() && self.settings.is_empty()
+    }
 }
 
 /// The `native` table (tier native only).
@@ -896,6 +937,9 @@ pub struct Permissions {
     /// Events consumed.
     #[serde(default)]
     pub events_consume: Vec<String>,
+    /// The shared kinds of link the plugin uses, such as `created_from` (process tier).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub link_kinds: Vec<String>,
     /// Job kinds.
     #[serde(default)]
     pub jobs: Vec<String>,
@@ -951,6 +995,15 @@ pub struct Manifest {
     /// The `service` table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service: Option<Service>,
+    /// The `process` table (tier process only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<Process>,
+    /// The `database` table (tier process only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database: Option<Database>,
+    /// The `uses` table (tier process only).
+    #[serde(default, skip_serializing_if = "Uses::is_empty")]
+    pub uses: Uses,
     /// The `runner` table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runner: Option<Runner>,
@@ -968,7 +1021,8 @@ pub struct Manifest {
 /// Validator options.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
-    /// Accept the reserved first-party ids (the repository's own manifests).
+    /// Accept the reserved first-party ids: the repository's own manifests, and packages from a
+    /// marketplace of ours.
     pub first_party: bool,
 }
 
@@ -1020,7 +1074,7 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn valid_key_prefix(p: &str) -> bool {
+pub(crate) fn valid_key_prefix(p: &str) -> bool {
     (1..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_uppercase())
 }
 
@@ -1030,10 +1084,13 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
     if !valid_id(&p.id) {
         return Err(ManifestError::InvalidId(p.id.clone()));
     }
-    if !options.first_party && RESERVED_IDS.contains(&p.id.as_str()) {
+    let id = p.id.as_str();
+    // Whoever offers it: Wrapt itself does not come as a package.
+    let package = p.tier == Tier::Process;
+    if (!options.first_party && RESERVED_IDS.contains(&id)) || (package && CORE_IDS.contains(&id)) {
         return Err(ManifestError::ReservedId(p.id.clone()));
     }
-    if !options.first_party && p.core {
+    if p.core && (package || !options.first_party) {
         return Err(ManifestError::CoreNotAllowed);
     }
     if p.opt_in && (p.kind != Kind::Connector || p.core) {
@@ -1071,6 +1128,7 @@ fn validate(m: &Manifest, options: &Options) -> Result<(), ManifestError> {
             tier: p.tier,
         });
     }
+    crate::process::validate(m)?;
     if let Some(runner) = &m.runner {
         validate_runner(runner, p.kind, p.tier)?;
     }
@@ -1382,6 +1440,7 @@ fn validate_service(m: &Manifest) -> Result<(), ManifestError> {
     for (name, list) in [
         ("review_handlers", &perms.review_handlers),
         ("jobs", &perms.jobs),
+        ("link_kinds", &perms.link_kinds),
         ("search_providers", &perms.search_providers),
         ("toolsets", &perms.toolsets),
     ] {

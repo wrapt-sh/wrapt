@@ -35,8 +35,8 @@ use wrapt_core::refs::Ref;
 use wrapt_core::time::Timestamp;
 use wrapt_core::{ErrorCode, Version};
 use wrapt_http::idempotency::{
-    ClaimAdmission, ClaimAdmitter, NotAdmitted, OmitStoredBody, ReplayGuard, StoredOutcome,
-    purge_expired,
+    ClaimAdmission, ClaimAdmitter, KeptAnswer, NotAdmitted, OmitStoredBody, ReplayGuard,
+    StoredOutcome, purge_expired,
 };
 use wrapt_http::testing::StaticAuthenticator;
 use wrapt_http::{ApiError, HttpContext, IdempotencyKey, IfNoneMatch, RouteTable, Versioned};
@@ -93,6 +93,13 @@ async fn secret(State(s): State<Shared>) -> Response {
     )
         .into_response();
     res.extensions_mut().insert(OmitStoredBody);
+    res
+}
+
+/// The answer to an earlier request that never reached this layer.
+async fn kept(State(s): State<Shared>) -> Response {
+    let mut res = create(State(s)).await;
+    res.extensions_mut().insert(KeptAnswer);
     res
 }
 
@@ -189,6 +196,7 @@ fn router(s: &Shared) -> Router {
         .route("/w", post(create).patch(amend).get(list))
         .route("/w:query", post(query))
         .route("/plain", post(plain))
+        .route("/kept", post(kept))
         .route("/gate", post(gate))
         .route("/gate-unmarked", post(gate_unmarked))
         .route("/secret", post(secret))
@@ -1135,6 +1143,33 @@ async fn a_marked_response_is_stored_as_omitted_and_never_replayed() {
     assert_eq!(body["completed_status"], 201);
     assert!(!body.to_string().contains("hrn_pat"));
     assert_eq!(f.calls(), 1, "the handler ran once");
+}
+
+#[tokio::test]
+async fn an_answer_that_was_kept_before_follows_the_rules_of_a_replay() {
+    let f = fx(Some(Mode::Allow)).await;
+    for _ in 0..2 {
+        let res = f
+            .send(req("POST", "/kept", "pat-1", Some(KEY), &json!({})))
+            .await;
+        assert_eq!(res.status(), StatusCode::CREATED);
+        assert_eq!(header_str(&res, "idempotent-replayed"), "true");
+        assert_eq!(header_str(&res, "location"), "/w/W-1");
+        assert_eq!(body_json(res).await["key"], "W-1");
+    }
+    assert_eq!(f.calls(), 1);
+    let seen = f.guard.as_ref().unwrap().seen();
+    assert_eq!(seen.len(), 2, "the first answer was guarded, too");
+    assert_eq!((seen[0].path.as_str(), seen[0].status), ("/kept", 201));
+
+    let f = fx(Some(Mode::Refuse)).await;
+    let res = f
+        .send(req("POST", "/kept", "pat-1", Some(KEY), &json!({})))
+        .await;
+    assert_refused_replay(&res, 201);
+    let body = body_json(res).await;
+    assert_eq!(body["completed_status"], 201);
+    assert!(!body.to_string().contains("Brass hinge"), "{body}");
 }
 
 #[tokio::test]

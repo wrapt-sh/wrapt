@@ -95,7 +95,7 @@ async fn every_table_of_every_schema_is_listed_by_exactly_one_entry() {
         !tables.iter().any(|t| t.starts_with("threads.event_20")),
         "{tables:?}"
     );
-    let problems = coverage_problems(registry, &tables, &partitions);
+    let problems = coverage_problems(&registry, &tables, &partitions);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     if cfg!(not(feature = "bundled-plugins")) {
         return;
@@ -130,7 +130,7 @@ async fn the_coverage_check_names_an_uncovered_table_a_double_listing_and_a_typo
     let mut tables = tables(&t).await;
     // A table nobody lists.
     tables.insert("loops.brand_new_table".to_owned());
-    let problems = coverage_problems(registry, &tables, &partitions);
+    let problems = coverage_problems(&registry, &tables, &partitions);
     assert_eq!(
         problems,
         ["table `brand_new_table` of schema `loops` is listed by no privacy entry"]
@@ -138,7 +138,7 @@ async fn the_coverage_check_names_an_uncovered_table_a_double_listing_and_a_typo
     // A listed store that does not exist: drop a real table from the set.
     let mut tables = self::tables(&t).await;
     tables.remove("loops.loop");
-    let problems = coverage_problems(registry, &tables, &partitions);
+    let problems = coverage_problems(&registry, &tables, &partitions);
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].contains("`loops.loop`") && problems[0].contains("not a table"));
     // A table listed twice: a second entry for it.
@@ -295,7 +295,7 @@ async fn sweeper_rules_and_entries_have_their_handlers_and_the_ropa_names_every_
         assert_eq!(rule.default, Retention::Days(30), "`{key}`");
     }
     if cfg!(feature = "bundled-plugins") {
-        the_rules_of_contacts_meetings_and_campaigns(registry);
+        the_rules_of_contacts_meetings_and_campaigns(&registry);
     }
     // Finished loop runs, page versions, detached inbox occurrences, old A/B snapshots and payloads and superseded ad rows expire through their modules' sweepers.
     for (module, key) in [

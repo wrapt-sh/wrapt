@@ -325,7 +325,11 @@ impl ModuleSchedules<'_> {
 }
 
 impl Jobs {
-    async fn upsert_in(&self, tx: &mut Tx, s: &ModuleSchedule) -> Result<UpsertOutcome, JobsError> {
+    pub(crate) async fn upsert_in(
+        &self,
+        tx: &mut Tx,
+        s: &ModuleSchedule,
+    ) -> Result<UpsertOutcome, JobsError> {
         let now = self.clock.now();
         let actor = tx.actor().cloned().ok_or(JobsError::NoActor)?;
         let actor_json = serde_json::to_value(&actor)
