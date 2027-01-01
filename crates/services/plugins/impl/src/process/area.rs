@@ -8,6 +8,7 @@
 //! * A migration runs in a session of that login, so it cannot get back to a stronger role.
 
 use sha2::Digest as _;
+use sqlx::error::DatabaseError;
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions as _, Connection as _, PgConnection};
 use wrapt_config::Secret;
@@ -23,7 +24,16 @@ pub(crate) struct Area {
 }
 
 fn failed(doing: &str) -> impl Fn(sqlx::Error) -> Problem + '_ {
-    move |e| format!("{doing} failed: {e}")
+    move |e| {
+        let code = e.as_database_error().and_then(DatabaseError::code);
+        // Somebody's own Postgres: the one that Wrapt brings allows 300.
+        let advice = if code.as_deref() == Some("53300") {
+            ". The database has no free connection: set `max_connections` of your Postgres to 300"
+        } else {
+            ""
+        };
+        format!("{doing} failed: {e}{advice}")
+    }
 }
 
 /// A connection that may create roles.
@@ -605,6 +615,20 @@ mod tests {
         assert!(failed.nothing_saved, "{failed:?}");
         migrate(&mut place, table).await.unwrap();
         assert!(has_table(&place).await);
+        place.leave().await;
+    }
+
+    /// Somebody's own Postgres can have fewer connections than Wrapt and its plugins take.
+    #[tokio::test]
+    async fn a_database_without_a_free_connection_says_what_to_do() {
+        let mut place = Place::new("area-full").await;
+        // The same refusal (SQLSTATE 53300) as of a full server, for this login alone.
+        let sql = format!("ALTER ROLE \"{}\" CONNECTION LIMIT 0", place.area.login());
+        run(&mut place.test.admin().acquire().await.unwrap(), sql)
+            .await
+            .unwrap();
+        let problem = place.open().await.map(drop).unwrap_err();
+        assert!(problem.contains("`max_connections`"), "{problem}");
         place.leave().await;
     }
 

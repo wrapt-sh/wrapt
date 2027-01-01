@@ -213,6 +213,22 @@ fn load(vars: HashMap<String, String>) -> Result<AppConfig, wrapt_config::Config
     AppConfig::load(&Loader::new().dir(root().join("config")).environment(vars))
 }
 
+/// The default of Postgres (100) is too small: the server takes up to 44 connections and every
+/// plugin that is a program up to 8 more.
+#[test]
+fn postgres_has_connections_for_the_plugins() {
+    let text = compose();
+    let service = text
+        .split_once("\n  postgres:\n")
+        .and_then(|(_, rest)| rest.split_once("\n\n"))
+        .unwrap()
+        .0;
+    assert!(
+        service.contains("command: [\"postgres\", \"-c\", \"max_connections=300\"]"),
+        "{service}"
+    );
+}
+
 #[test]
 fn the_server_settings_load_in_the_selfhost_profile_with_nothing_else_set() {
     let vars = server_env(&sample_env());

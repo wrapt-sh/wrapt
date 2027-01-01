@@ -878,7 +878,8 @@ async fn postgres_listens_on_loopback_over_tcp_with_no_unix_socket() {
     assert_eq!(
         line,
         format!(
-            "postgres -D {pg} -c listen_addresses=127.0.0.1 -p {port} -c unix_socket_directories=",
+            "postgres -D {pg} -c listen_addresses=127.0.0.1 -p {port} -c unix_socket_directories= \
+             -c max_connections=300",
             pg = fx.home.join("pg").display(),
         )
     );
