@@ -21,6 +21,7 @@ use crate::agent::{
 use serde_json::{Map, Value};
 use uuid::Uuid;
 use wrapt_core::actor::Actor;
+use wrapt_privacy_api::{Redactor, SubjectIdentifiers};
 
 /// Why a document operation failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -137,16 +138,27 @@ pub trait BoardDocs: Send + Sync {
         self.apply_ops(board, ops, cx.actor()).await
     }
 
-    /// The privacy path's maintenance write: like [`BoardDocs::apply_ops`], but it also reaches a
-    /// board the ordinary write path refuses, an archived one. It is for redaction only; the
-    /// runtime admits it for the platform principal and nobody else.
-    async fn redact_ops(
+    /// The privacy path's maintenance write: rewrites every item of the document that names
+    /// `subject`. Unlike [`BoardDocs::apply_ops`] it also reaches a board the ordinary write
+    /// path refuses: an archived one, and one above the size limits. The runtime admits it for
+    /// the platform principal and nobody else.
+    ///
+    /// The items are read, worked out and written in **one step of the document's queue**, so
+    /// what a person saved a moment before is neither overwritten nor left unread. The default
+    /// is for stores nobody edits at the same time.
+    async fn redact(
         &self,
         board: Uuid,
-        ops: Vec<ItemOp>,
+        subject: &SubjectIdentifiers,
         actor: &Actor,
-    ) -> Result<i64, DocsError> {
-        self.apply_ops(board, ops, actor).await
+    ) -> Result<(), DocsError> {
+        let redactor = Redactor::new(subject).map_err(|e| DocsError::Invalid(e.to_string()))?;
+        let items = self.load_items(board).await?;
+        let ops = crate::collab::erase::redaction_ops(&items, &|v| redactor.redact_json(v));
+        if !ops.is_empty() {
+            self.apply_ops(board, ops, actor).await?;
+        }
+        Ok(())
     }
 
     /// A direct agent write, run by the board's actor (ADR-0103): idempotent replay, the

@@ -80,6 +80,19 @@ async fn a_flush_is_refused_under_the_fence_and_a_privacy_request_is_exempt() {
     editor.join(running.rt.registry(), true, true).await;
     editor.insert(0, "Fictional").await;
     editor.await_persisted(1, Duration::from_secs(5)).await;
+    let docs = YrsDocs::new(DocOps::with_runtime(running.rt.clone()));
+    let system = Actor::System {
+        user_id: wrapt_core::principal::SYSTEM_USER_ID,
+        component: "boards.tests".to_owned(),
+    };
+    let item: wrapt_boards_api::BoardItem = serde_json::from_value(serde_json::json!({
+        "id": "aaaaaaaaaaaa", "t": "sticky", "x": 1.0, "y": 1.0, "w": 100.0, "h": 100.0,
+        "z": "a0", "s": {"c": "yellow"}, "text": "Ask Rowan Vale",
+    }))
+    .unwrap();
+    docs.apply_ops(board, vec![ItemOp::Add(Box::new(item))], &system)
+        .await
+        .unwrap();
     let before = max_seq(&f, board).await;
 
     sqlx::query("UPDATE boards.purge_fence SET purging_since = clock_timestamp()")
@@ -92,27 +105,26 @@ async fn a_flush_is_refused_under_the_fence_and_a_privacy_request_is_exempt() {
 
     // A server operation of the platform is refused too, a privacy redaction is not: it settles
     // the dirty document under the exemption and applies.
-    let docs = YrsDocs::new(DocOps::with_runtime(running.rt.clone()));
-    let system = Actor::System {
-        user_id: wrapt_core::principal::SYSTEM_USER_ID,
-        component: "boards.tests".to_owned(),
-    };
-    let item: wrapt_boards_api::BoardItem = serde_json::from_value(serde_json::json!({
-        "id": "aaaaaaaaaaaa", "t": "sticky", "x": 1.0, "y": 1.0, "w": 100.0, "h": 100.0,
-        "z": "a0", "s": {"c": "yellow"}, "text": "kept",
-    }))
-    .unwrap();
     let refused = docs
-        .apply_ops(board, vec![ItemOp::Add(Box::new(item.clone()))], &system)
+        .apply_ops(
+            board,
+            vec![ItemOp::Remove("aaaaaaaaaaaa".to_owned())],
+            &system,
+        )
         .await;
     assert!(
         matches!(refused, Err(DocsError::Unavailable)),
         "{refused:?}"
     );
-    docs.redact_ops(board, vec![ItemOp::Add(Box::new(item))], &system)
+    let mut subject =
+        wrapt_privacy_api::SubjectIdentifiers::new(wrapt_privacy_api::SubjectKind::Staff);
+    subject.names = vec!["Rowan Vale".to_owned()];
+    docs.redact(board, &subject, &system)
         .await
         .expect("a redaction runs under the fence");
     assert!(max_seq(&f, board).await > before);
+    let items = docs.load_items(board).await.unwrap();
+    assert_eq!(items[0].text.as_deref(), Some(r"Ask \[erased\]"));
 
     sqlx::query("UPDATE boards.purge_fence SET purging_since = NULL")
         .execute(f.test.admin())

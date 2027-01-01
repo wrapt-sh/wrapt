@@ -199,7 +199,7 @@ pub(crate) fn privacy_active(board: Uuid) -> bool {
 pub(crate) async fn privacy_queued(tx: &mut Tx, board: Uuid) -> Result<bool, sqlx::Error> {
     let found: Option<i32> = sqlx::query_scalar(
         "SELECT 1 FROM boards.doc_request \
-         WHERE doc_id = $1 AND kind IN ('redact', 'items_privacy') AND finished_at IS NULL LIMIT 1",
+         WHERE doc_id = $1 AND kind = 'redact' AND finished_at IS NULL LIMIT 1",
     )
     .bind(board)
     .fetch_optional(&mut **tx)

@@ -1161,3 +1161,232 @@ async fn the_ledger_rows_of_a_held_board_survive_erasure_and_expiry() {
     assert_eq!(titled().await, 0);
     w.stop().await;
 }
+
+/// Real documents on which a person edits the board in the moment before an erasure writes.
+struct EditFirst {
+    inner: Arc<wrapt_boards::collab::YrsDocs>,
+    edit: std::sync::Mutex<Option<Vec<ItemOp>>>,
+}
+
+#[async_trait::async_trait]
+impl BoardDocs for EditFirst {
+    async fn load_items(&self, board: Uuid) -> Result<Vec<BoardItem>, wrapt_boards::DocsError> {
+        self.inner.load_items(board).await
+    }
+    async fn decode_state(&self, s: &[u8]) -> Result<Vec<BoardItem>, wrapt_boards::DocsError> {
+        self.inner.decode_state(s).await
+    }
+    async fn apply_ops(
+        &self,
+        board: Uuid,
+        ops: Vec<ItemOp>,
+        actor: &wrapt_core::actor::Actor,
+    ) -> Result<i64, wrapt_boards::DocsError> {
+        self.inner.apply_ops(board, ops, actor).await
+    }
+    async fn redact(
+        &self,
+        board: Uuid,
+        subject: &SubjectIdentifiers,
+        actor: &wrapt_core::actor::Actor,
+    ) -> Result<(), wrapt_boards::DocsError> {
+        let edit = self.edit.lock().unwrap().take();
+        if let Some(edit) = edit {
+            self.inner.apply_ops(board, edit, actor).await?;
+        }
+        self.inner.redact(board, subject, actor).await
+    }
+    async fn full_state(
+        &self,
+        board: Uuid,
+    ) -> Result<wrapt_boards::DocState, wrapt_boards::DocsError> {
+        self.inner.full_state(board).await
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_edit_made_while_a_board_is_erased_is_kept_and_erased_too() {
+    let real = Real::new()
+        .await
+        .layered(|docs| {
+            let text = |id: &str, text: &str| ItemOp::Set {
+                id: id.to_owned(),
+                set: serde_json::json!({ "text": text })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+                unset: Vec::new(),
+            };
+            Arc::new(EditFirst {
+                inner: docs,
+                edit: std::sync::Mutex::new(Some(vec![
+                    text(A, "Ask Rowan Vale on Monday"),
+                    text(B, "Rowan Vale agreed"),
+                ])),
+            })
+        })
+        .await;
+    let fx = &real.fx;
+    let cx = fx.cx_of(MAYA).await;
+    let board = fx.board(MAYA, "Retro").await;
+    let id = board.id.as_uuid();
+    real.docs
+        .apply_ops(
+            id,
+            vec![
+                ItemOp::Add(Box::new(item(A, "Ask Rowan Vale", None))),
+                ItemOp::Add(Box::new(item(B, "Nobody yet", None))),
+            ],
+            cx.actor(),
+        )
+        .await
+        .unwrap();
+    BoardsPrivacy::new(fx.deps.clone())
+        .erase(
+            &pcx(fx, LegalHolds::empty()),
+            &subject(NOOR),
+            EraseMode::Pseudonymize,
+        )
+        .await
+        .unwrap();
+    let mut items = real.docs.load_items(id).await.unwrap();
+    items.sort_by(|a, b| a.id.cmp(&b.id));
+    let texts: Vec<_> = items.iter().filter_map(|i| i.text.as_deref()).collect();
+    assert_eq!(
+        texts,
+        [r"Ask \[erased\] on Monday", r"\[erased\] agreed"],
+        "the edit stays and the name it repeats goes"
+    );
+    real.stop().await;
+}
+
+/// A board's state above the hard size limit, with one item that names the person. Such a board
+/// is read-only for people; only an older Wrapt or several large pastes at once leave one.
+fn oversized_state() -> Vec<u8> {
+    use yrs::{Map as _, MapPrelim, Transact as _};
+    let doc = wrapt_doc_format::yjs::new_doc(Some(7));
+    let items = doc.get_or_insert_map("items");
+    let filler = "x".repeat(1024 * 1024);
+    let mut txn = doc.transact_mut();
+    let named: yrs::MapRef = items.insert(&mut txn, A, MapPrelim::default());
+    named.insert(&mut txn, "t", "sticky");
+    let data: yrs::MapRef = named.insert(&mut txn, "d", MapPrelim::default());
+    data.insert(&mut txn, "note", "Ask Rowan Vale");
+    for n in 0..=wrapt_boards_api::MAX_DOC_BYTES / filler.len() {
+        let item: yrs::MapRef =
+            items.insert(&mut txn, format!("filler{n:06}"), MapPrelim::default());
+        item.insert(&mut txn, "t", "sticky");
+        let data: yrs::MapRef = item.insert(&mut txn, "d", MapPrelim::default());
+        data.insert(&mut txn, "filler", filler.as_str());
+    }
+    drop(txn);
+    let state = wrapt_doc_format::yjs::encode_state(&doc);
+    assert!(state.len() > wrapt_boards_api::MAX_DOC_BYTES);
+    state
+}
+
+/// The stored snapshot of a board, decompressed.
+async fn stored_state(fx: &Fx, board: Uuid) -> Vec<u8> {
+    let state: Vec<u8> =
+        sqlx::query_scalar("SELECT state FROM boards.doc_snapshot WHERE doc_id = $1")
+            .bind(board)
+            .fetch_one(fx.test.admin())
+            .await
+            .unwrap();
+    wrapt_collab::unzip(&state).unwrap()
+}
+
+fn names_rowan(bytes: &[u8]) -> bool {
+    bytes.windows(5).any(|w| w == b"Rowan")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_board_above_the_size_limit_is_erased_live_in_the_trash_and_in_its_versions() {
+    let real = Real::new().await;
+    let fx = &real.fx;
+    let cx = fx.cx_of(MAYA).await;
+    let live = fx.board(MAYA, "Large").await;
+    let trashed = fx.board(MAYA, "Large and deleted").await;
+    let state = oversized_state();
+    let packed = zstd::bulk::compress(&state, 3).unwrap();
+    for board in [live.id.as_uuid(), trashed.id.as_uuid()] {
+        sqlx::query(
+            "INSERT INTO boards.doc_snapshot (doc_id, upto_seq, state, state_vector, created_at)
+             VALUES ($1, 0, $2, '\\x00', now())
+             ON CONFLICT (doc_id) DO UPDATE SET state = EXCLUDED.state",
+        )
+        .bind(board)
+        .bind(&packed)
+        .execute(fx.test.admin())
+        .await
+        .unwrap();
+    }
+    let version = fx
+        .service
+        .create_version(&cx, &live.key, "Before the meeting")
+        .await
+        .unwrap();
+    fx.service.delete(&cx, &trashed.key, None).await.unwrap();
+
+    let handler = BoardsPrivacy::new(fx.deps.clone());
+    let p = pcx(fx, LegalHolds::empty());
+    let s = subject(NOOR);
+    handler
+        .erase(&p, &s, EraseMode::Pseudonymize)
+        .await
+        .unwrap();
+
+    for board in [live.id.as_uuid(), trashed.id.as_uuid()] {
+        assert!(!names_rowan(&stored_state(fx, board).await), "{board}");
+        assert_eq!(raw_hits(fx, board).await.0, 0);
+    }
+    let named = real.docs.load_items(live.id.as_uuid()).await.unwrap();
+    let named = named.iter().find(|i| i.id == A).unwrap();
+    assert!(
+        serde_json::to_string(named)
+            .unwrap()
+            .contains("Ask [erased]"),
+        "{named:?}"
+    );
+    let versions: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM boards.version WHERE board_id = $1")
+            .bind(live.id.as_uuid())
+            .fetch_all(fx.test.admin())
+            .await
+            .unwrap();
+    assert!(!versions.contains(&version.id), "the version is deleted");
+    let again = handler
+        .erase(&p, &s, EraseMode::Pseudonymize)
+        .await
+        .unwrap();
+    assert_eq!(again.total_changed(), 0, "{again:?}");
+    real.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_text_that_outgrows_its_limit_by_the_replacement_is_erased() {
+    let real = Real::new().await;
+    let fx = &real.fx;
+    let cx = fx.cx_of(MAYA).await;
+    let board = fx.board(MAYA, "Names").await;
+    let id = board.id.as_uuid();
+    // A name shorter than its replacement, in a text as long as a text may be.
+    let text = "Ada ".repeat(wrapt_boards_api::MAX_TEXT_CHARS / 4);
+    real.docs
+        .apply_ops(
+            id,
+            vec![ItemOp::Add(Box::new(item(A, text.trim_end(), None)))],
+            cx.actor(),
+        )
+        .await
+        .unwrap();
+    let mut s = SubjectIdentifiers::new(SubjectKind::Staff);
+    s.names = vec!["Ada".to_owned()];
+    BoardsPrivacy::new(fx.deps.clone())
+        .erase(&pcx(fx, LegalHolds::empty()), &s, EraseMode::Pseudonymize)
+        .await
+        .unwrap();
+    let items = real.docs.load_items(id).await.unwrap();
+    assert!(!items[0].text.as_deref().unwrap().contains("Ada"));
+    real.stop().await;
+}

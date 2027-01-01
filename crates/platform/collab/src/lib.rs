@@ -64,7 +64,7 @@ pub use hooks::{
 pub use leader::{
     CollabRuntime, Fence, FenceError, FencedTx, LeaderState, StepDown, UpdateGate, UpdateHold,
 };
-pub use loader::{LoadOptions, LoadedDocument, build_document, load_document};
+pub use loader::{LoadOptions, LoadedDocument, build_document, load_document, unzip};
 pub use ops::{DocOps, DocRequest, OpError, purge_requests};
 pub use pg::{DocMeta, PgCollabStore, Watermark};
 pub use registry::{DocRegistry, OpenError, Retire};

@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 use wrapt_authz::Visibility;
-use wrapt_boards_api::{BoardItem, BoardJson, MAX_DOC_BYTES, PREFIX};
+use wrapt_boards_api::{BoardItem, BoardJson, PREFIX};
 use wrapt_core::Ctx;
 use wrapt_core::actor::Actor;
 use wrapt_core::principal::SYSTEM_USER_ID;
@@ -240,15 +240,21 @@ fn cut_chars(text: String, max: usize) -> String {
 /// The subject's identifiers as redaction needles plus the `ILIKE` patterns that select
 /// candidate rows.
 struct Needles {
+    subject: SubjectIdentifiers,
     redactor: Redactor,
     patterns: Vec<String>,
 }
 
 impl Needles {
     fn new(s: &SubjectIdentifiers) -> Result<Self, PrivacyError> {
-        let redactor = Redactor::new(&s.normalized())?;
+        let subject = s.normalized();
+        let redactor = Redactor::new(&subject)?;
         let patterns = redactor.like_patterns();
-        Ok(Self { redactor, patterns })
+        Ok(Self {
+            subject,
+            redactor,
+            patterns,
+        })
     }
 
     fn json(&self, value: &mut Value) -> bool {
@@ -267,7 +273,7 @@ fn items_match(n: &Needles, items: &[BoardItem]) -> bool {
 /// the encoding, so a byte search cannot be trusted. Bytes that are not a document are matched
 /// as raw text, which can only over-delete.
 fn bytes_match(n: &Needles, bytes: &[u8]) -> bool {
-    let plain = zstd::bulk::decompress(bytes, MAX_DOC_BYTES).unwrap_or_else(|_| bytes.to_vec());
+    let plain = wrapt_collab::unzip(bytes).unwrap_or_else(|_| bytes.to_vec());
     match erase::stored_items(None, std::slice::from_ref(&plain)) {
         Ok(items) => items_match(n, &items),
         Err(_) => n.redactor.matches(&String::from_utf8_lossy(&plain)),
@@ -367,20 +373,11 @@ impl BoardsPrivacy {
         // From the first read on: the actor flushes a dirty document before it answers, and the
         // purge fence must not refuse that flush.
         let _privacy = crate::fence::PrivacyGuard::new(board);
-        let items = self
-            .deps
+        self.deps
             .docs
-            .load_items(board)
+            .redact(board, &n.subject, &Self::system())
             .await
             .map_err(|e| docs_failure(&e))?;
-        let ops = erase::redaction_ops(&items, &|v| n.json(v));
-        if !ops.is_empty() {
-            self.deps
-                .docs
-                .redact_ops(board, ops, &Self::system())
-                .await
-                .map_err(|e| docs_failure(&e))?;
-        }
         // The board row's sequence follows the update log (a server operation does not move it
         // itself), then the projection reads the new state, so the compaction below may fold
         // every update row.
