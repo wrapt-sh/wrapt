@@ -28,6 +28,7 @@ t_check "dockerd is active" docker exec "$c" systemctl is-active docker.service
 t_eq "data-root is /data/docker" "/data/docker" "$(docker exec "$c" docker info --format '{{.DockerRootDir}}' 2>&1)"
 t_check "data-root is on the /data volume" docker exec "$c" sh -c 'test "$(df --output=target /data/docker | tail -1)" = /data'
 t_eq "daemon uses the configured mirror" "http://$mirror/" "$(docker exec "$c" docker info --format '{{index .RegistryConfig.Mirrors 0}}' 2>&1)"
+t_eq "a registry on localhost may use plain HTTP, as without a mirror" "true true" "$(docker exec "$c" docker info --format '{{json .RegistryConfig.InsecureRegistryCIDRs}}' 2>&1 | jq -r '"\(index("127.0.0.0/8") != null) \(index("::1/128") != null)"')"
 t_eq "docker server version matches versions.toml" "$(docker exec "$c" bash -c '. /usr/local/lib/wrapt/lib/common.sh; version docker.engine')" "$(docker exec "$c" docker version --format '{{.Server.Version}}' 2>&1)"
 t_eq "compose version matches versions.toml" "$(docker exec "$c" bash -c '. /usr/local/lib/wrapt/lib/common.sh; version docker.compose')" "$(docker exec -u dev "$c" docker compose version --short 2>&1 | sed 's/^v//')"
 t_check "buildx version matches versions.toml" docker exec -u dev "$c" bash -c '. /usr/local/lib/wrapt/lib/common.sh; docker buildx version | grep -F "$(version docker.buildx)"'
