@@ -239,6 +239,6 @@ fi
 
 say "The same command once more, as for an update"
 install
-on 'person online && person again "$(cat rehearsal/thread.claude)"'
+on 'person online && person again "$(cat rehearsal/thread.claude)" && person terminal "$(cat rehearsal/thread.claude)"'
 
 say "Done: agents work on what was set up from release files"

@@ -56,7 +56,22 @@ class Terminal {
   frames = [];
   closed = false;
 
+  /** As the page: it tries again while the machine of the thread is not connected yet. */
   static async open(headers = mine) {
+    for (const end = Date.now() + PATIENCE; ; await sleep(500)) {
+      const terminal = await Terminal.attempt(headers);
+      const mode = () => terminal.frames.find((frame) => frame.t === 'mode');
+      while (!terminal.closed && !mode() && Date.now() < end) await sleep(50);
+      if (mode()?.readOnly) fail('the owner can only watch');
+      if (mode()) {
+        console.log('ok: the terminal is open');
+        return terminal;
+      }
+      if (Date.now() > end) fail(`no terminal: ${JSON.stringify(terminal.frames)}`);
+    }
+  }
+
+  static async attempt(headers) {
     const { url, ticket: value } = await ticket(headers);
     if (new URL(url).host !== new URL(base).host)
       fail(`the terminal is at another address: ${url}`);
@@ -71,11 +86,8 @@ class Terminal {
       if (typeof data === 'string') terminal.frames.push(JSON.parse(data));
       else terminal.text += new TextDecoder().decode(data);
     };
+    socket.onopen = () => terminal.send({ t: 'resize', cols: 100, rows: 30 });
     socket.onclose = () => (terminal.closed = true);
-    await terminal.until('the terminal is open', () => socket.readyState === WebSocket.OPEN);
-    terminal.send({ t: 'resize', cols: 100, rows: 30 });
-    const mode = await terminal.frame('mode');
-    if (mode.readOnly) fail('the owner can only watch');
     return terminal;
   }
 
