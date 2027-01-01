@@ -25,7 +25,7 @@ use wrapt_runner_link::{
 };
 use wrapt_runner_pairing::MachineKey;
 use wrapt_threads::runner::link::{
-    LinkClock, LinkHub, LinkHubHandle, LinkOptions, LinkTargets, LinkTiming,
+    ConsoleTarget, LinkClock, LinkHub, LinkHubHandle, LinkOptions, LinkTargets, LinkTiming,
 };
 use wrapt_threads::runner::link_key::load_or_create;
 use wrapt_threads::runner::pairing::{LinkDirectionSetting, PairingRuntime, PairingSettings};
@@ -107,6 +107,11 @@ pub(super) async fn echo() -> SocketAddr {
     addr
 }
 
+/// The echo target as a gateway at a fixed address.
+pub(super) async fn fixed_echo() -> ConsoleTarget {
+    ConsoleTarget::Fixed(echo().await.to_string())
+}
+
 /// Answers a request the link marked `OffPath` with the 404 the real listener's layer gives, so
 /// a test application shows the allow-list (RS2) as the real one does.
 pub(super) fn with_allow_list(router: Router) -> Router {
@@ -151,7 +156,7 @@ pub(super) struct World {
     pub(super) sandbox: SocketAddr,
     /// The application the hub serves `/control` and `/thread-core` with.
     pub(super) app: Router,
-    pub(super) console: SocketAddr,
+    pub(super) console: ConsoleTarget,
     pub(super) clock: Arc<TestClock>,
     pub(super) handles: Mutex<Vec<LinkHubHandle>>,
 }
@@ -170,7 +175,7 @@ impl World {
         Self {
             sandbox: echo().await,
             app: with_allow_list(Router::new().fallback(|| async { "pong" })),
-            console: echo().await,
+            console: fixed_echo().await,
             clock: TestClock::new(),
             handles: Mutex::new(Vec::new()),
         }
@@ -191,7 +196,7 @@ impl World {
             key,
             LinkTargets {
                 sandbox: self.sandbox,
-                console: self.console.to_string(),
+                console: self.console.clone(),
                 app: self.app.clone(),
             },
             self.options(versions),
@@ -495,7 +500,7 @@ async fn runner_hub_dials_a_confirmed_pairing_and_routes_all_three_kinds() {
     let world = World {
         sandbox: sandbox_of(fx, &p).await,
         app: sandbox_app_of(fx, &p),
-        console: echo().await,
+        console: fixed_echo().await,
         clock: TestClock::new(),
         handles: Mutex::new(Vec::new()),
     };
@@ -535,6 +540,32 @@ async fn runner_hub_dials_a_confirmed_pairing_and_routes_all_three_kinds() {
     assert_eq!(status, 404);
     // /console reaches the echo target of the console address.
     assert!(echoes(&link, StreamKind::Console).await);
+    world.stop().await;
+}
+
+/// The gateway a server runs itself has another address after every start, and sometimes none.
+#[tokio::test]
+async fn runner_hub_a_console_stream_goes_where_the_gateway_is_now() {
+    let api = dials_api().await;
+    let (_, end) = dialed(&api, true).await;
+    let gateway: Arc<Mutex<Option<SocketAddr>>> = Arc::default();
+    let mut world = World::new().await;
+    world.console = ConsoleTarget::Live({
+        let gateway = gateway.clone();
+        Arc::new(move || *gateway.lock().unwrap())
+    });
+    let _hub = world.hub(&api.fx, &[1]).await;
+    let (link, _) = end.next_link().await;
+    assert!(!echoes(&link, StreamKind::Console).await, "there is none");
+    let first = echo().await;
+    *gateway.lock().unwrap() = Some(first);
+    assert!(echoes(&link, StreamKind::Console).await);
+    *gateway.lock().unwrap() = None;
+    assert!(!echoes(&link, StreamKind::Console).await);
+    *gateway.lock().unwrap() = Some(echo().await);
+    assert!(echoes(&link, StreamKind::Console).await);
+    // The link itself was never in doubt.
+    assert!(echoes(&link, StreamKind::Control).await);
     world.stop().await;
 }
 
@@ -1449,7 +1480,7 @@ async fn runner_hub_a_remote_host_profile_is_adopted_through_a_wrapt_dials_pairi
     let world = World {
         sandbox: sandbox_of(fx, &p).await,
         app: sandbox_app_of(fx, &p),
-        console: echo().await,
+        console: fixed_echo().await,
         clock: TestClock::new(),
         handles: Mutex::new(Vec::new()),
     };

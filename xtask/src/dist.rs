@@ -97,6 +97,14 @@ struct Kind {
     /// The input is a directory (the output of `host-toolchain --with-deps`), packed as
     /// `toolchain/` instead of one binary.
     bundle_dir: bool,
+    /// A second program, which this one starts and looks for beside itself. It is built into the
+    /// same folder, and the archive carries it with its notices ([`notices_beside`]).
+    beside: Option<&'static str>,
+}
+
+/// The name of the notices file of a second program in an archive.
+fn notices_beside(program: &str) -> String {
+    format!("THIRD_PARTY_NOTICES-{program}.md")
 }
 
 const KINDS: &[Kind] = &[
@@ -105,30 +113,36 @@ const KINDS: &[Kind] = &[
         server_side: true,
         serves_web: true,
         bundle_dir: false,
+        // The terminal of threads.
+        beside: Some("wrapt-gateway"),
     },
     Kind {
         id: "wrapt-worker",
         server_side: true,
         serves_web: false,
         bundle_dir: false,
+        beside: None,
     },
     Kind {
         id: "wrapt",
         server_side: false,
         serves_web: false,
         bundle_dir: false,
+        beside: None,
     },
     Kind {
         id: "wrapt-sandbox",
         server_side: false,
         serves_web: false,
         bundle_dir: false,
+        beside: None,
     },
     Kind {
         id: "wrapt-threadd",
         server_side: false,
         serves_web: false,
         bundle_dir: false,
+        beside: None,
     },
     // LC1: the console gateway the server runs beside the managed local runner.
     Kind {
@@ -136,12 +150,14 @@ const KINDS: &[Kind] = &[
         server_side: false,
         serves_web: false,
         bundle_dir: false,
+        beside: None,
     },
     Kind {
         id: "toolchain",
         server_side: false,
         serves_web: false,
         bundle_dir: true,
+        beside: None,
     },
 ];
 
@@ -391,6 +407,16 @@ pub fn assemble(args: &DistArgs) -> Result<PathBuf> {
     if !notices.is_file() {
         bail!("missing notices file {}", notices.display());
     }
+    if let Some(program) = kind.beside {
+        for file in [
+            args.bin_path.with_file_name(program),
+            notices_path(root, program)?,
+        ] {
+            if !file.is_file() {
+                bail!("{} needs {}", kind.id, file.display());
+            }
+        }
+    }
     if kind.server_side {
         match &args.web_dir {
             Some(d) => require_dir(d).with_context(|| format!("{} needs --web-dir", kind.id))?,
@@ -429,6 +455,15 @@ fn stage_and_pack(
     copy_file(&root.join("LICENSE"), &top.join("LICENSE"))?;
     copy_file(&root.join("NOTICE"), &top.join("NOTICE"))?;
     copy_file(notices, &top.join("THIRD_PARTY_NOTICES.md"))?;
+    if let Some(program) = kind.beside {
+        let to = top.join(program);
+        copy_file(&args.bin_path.with_file_name(program), &to)?;
+        fs::set_permissions(&to, fs::Permissions::from_mode(0o755))?;
+        copy_file(
+            &notices_path(root, program)?,
+            &top.join(notices_beside(program)),
+        )?;
+    }
     if kind.server_side {
         let config = root.join("config");
         require_dir(&config)?;
@@ -560,6 +595,9 @@ pub fn check(archive: &Path, kind: Option<&str>, root: &Path) -> Result<()> {
     } else {
         required_files.push(kind.id.to_string());
     }
+    if let Some(program) = kind.beside {
+        required_files.extend([program.to_owned(), notices_beside(program)]);
+    }
     let mut required_dirs: Vec<String> = Vec::new();
     if kind.server_side {
         required_dirs.push("dist".into());
@@ -606,7 +644,12 @@ fn belongs(kind: Kind, rel: &str) -> bool {
         "config" => {
             kind.server_side && (rest.is_empty() || release_contents::is_settings_file(rest))
         }
-        program => !kind.bundle_dir && program == kind.id && rest.is_empty(),
+        name => {
+            let beside = kind
+                .beside
+                .is_some_and(|program| name == program || name == notices_beside(program));
+            rest.is_empty() && !kind.bundle_dir && (name == kind.id || beside)
+        }
     }
 }
 
@@ -627,15 +670,21 @@ fn check_contents(
     ])?;
     let top = scratch.join(stem);
 
-    let expected_path = notices_path(root, kind.id)?;
-    let expected =
-        fs::read(&expected_path).with_context(|| format!("read {}", expected_path.display()))?;
-    if fs::read(top.join("THIRD_PARTY_NOTICES.md"))? != expected {
-        bail!(
-            "THIRD_PARTY_NOTICES.md is not the notices file of {} ({})",
-            kind.id,
-            expected_path.display()
-        );
+    let mut notices = vec![(kind.id, "THIRD_PARTY_NOTICES.md".to_owned())];
+    notices.extend(
+        kind.beside
+            .map(|program| (program, notices_beside(program))),
+    );
+    for (id, name) in notices {
+        let expected_path = notices_path(root, id)?;
+        let expected = fs::read(&expected_path)
+            .with_context(|| format!("read {}", expected_path.display()))?;
+        if fs::read(top.join(&name))? != expected {
+            bail!(
+                "{name} is not the notices file of {id} ({})",
+                expected_path.display()
+            );
+        }
     }
     if kind.bundle_dir {
         for (rel, exe) in TOOLCHAIN_FILES {
@@ -651,13 +700,15 @@ fn check_contents(
         }
         release_contents::check_agent_texts(&top.join("toolchain"), root, report)?;
     } else {
-        let mode = fs::metadata(top.join(kind.id))?.permissions().mode();
-        if mode & 0o111 == 0 {
-            bail!("binary {} in the archive is not executable", kind.id);
-        }
         let plugins = release_contents::optional_plugins(root)?;
-        let bytes = fs::read(top.join(kind.id))?;
-        release_contents::check_program(kind.id, &bytes, &plugins, report)?;
+        for program in [Some(kind.id), kind.beside].into_iter().flatten() {
+            let mode = fs::metadata(top.join(program))?.permissions().mode();
+            if mode & 0o111 == 0 {
+                bail!("binary {program} in the archive is not executable");
+            }
+            let bytes = fs::read(top.join(program))?;
+            release_contents::check_program(program, &bytes, &plugins, report)?;
+        }
         if kind.server_side {
             let dist = top.join("dist");
             let files = release_contents::files_below(&dist, "")?;

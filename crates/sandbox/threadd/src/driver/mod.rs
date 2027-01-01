@@ -192,7 +192,7 @@ pub struct StartOutcome {
     pub session_id: Option<String>,
     /// Local or restored session evidence selected resume.
     pub resumed: bool,
-    /// Idempotent start found an already-running chat driver.
+    /// Idempotent start found the agent running, in the chat or in the console.
     pub already_running: bool,
 }
 

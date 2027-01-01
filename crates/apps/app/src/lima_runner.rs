@@ -446,6 +446,7 @@ pub fn build_lima_supervisor(
             tokens: Arc::new(crate::local_runner::IdentityTokens {
                 identity: platform.identity.clone(),
                 clock: platform.clock.clone(),
+                actor: "local_runner",
             }),
             probe: Arc::new(LimaProbe(threads)),
             lock: Arc::new(PgLock::with_key(platform.db.pool().clone(), lock_key())),

@@ -578,7 +578,7 @@ async fn nothing_is_delivered_before_the_fingerprint_is_confirmed() {
     let world = World {
         sandbox,
         app: link_app,
-        console: super::runner_link_hub::echo().await,
+        console: super::runner_link_hub::fixed_echo().await,
         clock: super::runner_link_hub::TestClock::new(),
         handles: Mutex::new(Vec::new()),
     };

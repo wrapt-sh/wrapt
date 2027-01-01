@@ -223,3 +223,67 @@ async fn binary_default_serve_health_and_sigterm_shutdown() {
         assert!(status.success());
     }
 }
+
+/// A server that runs a gateway of its own holds the other end of the gateway's standard input.
+/// When the server ends, also by a crash, the gateway ends with it.
+#[tokio::test]
+async fn with_parent_stops_when_standard_input_closes() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+        time::Duration,
+    };
+    let core = common::FakeCore::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    TunnelCa::generate(wrapt_gateway::now())
+        .unwrap()
+        .write_dir(dir.path())
+        .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wrapt-gateway"))
+        .args(["serve", "--with-parent"])
+        .env_clear()
+        .env(
+            "WRAPT_CONFIG_DIR",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/config"),
+        )
+        .env("WRAPT__GATEWAY__CORE_URL", &core.url)
+        .env("WRAPT__GATEWAY__CORE_TOKEN", common::TOKEN)
+        .env("WRAPT__GATEWAY__TUNNEL_CA_DIR", dir.path())
+        .env("WRAPT__GATEWAY__PUBLIC_LISTEN", "127.0.0.1:0")
+        .env("WRAPT__GATEWAY__TUNNEL_LISTEN", "127.0.0.1:0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let output = child.stdout.take().unwrap();
+    // The bound is for the cold start of a freshly linked program, as above.
+    let first = tokio::time::timeout(
+        Duration::from_secs(90),
+        tokio::task::spawn_blocking(move || {
+            let mut line = String::new();
+            BufReader::new(output).read_line(&mut line).unwrap();
+            line
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(first.contains("listening"), "{first}");
+    assert!(child.try_wait().unwrap().is_none());
+
+    drop(child.stdin.take());
+    let ended = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                return status;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+    if ended.is_err() {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+    assert!(ended.expect("the gateway outlived its parent").success());
+}

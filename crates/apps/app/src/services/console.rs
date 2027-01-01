@@ -46,14 +46,18 @@ struct FilesRecordingStore {
     store: Arc<dyn ObjectStore>,
     bucket: String,
     clock: Arc<dyn Clock>,
+    /// The gateway that uploads the recordings runs beside this server.
+    beside: bool,
     verified: Mutex<HashMap<String, String>>,
 }
 
 /// Uses a separate purpose bucket; an unavailable files store leaves recordings disabled.
+/// `beside` is whether the gateway that uploads them runs beside this server.
 pub(crate) async fn recording_store(
     files: &crate::FilesHandle,
     clock: Arc<dyn Clock>,
     prepare: bool,
+    beside: bool,
     http: &wrapt_http::HttpConfig,
 ) -> Option<Arc<dyn RecordingStore>> {
     // Registered whatever the provisioning says: the move's inventory (OV4f D4).
@@ -93,6 +97,7 @@ pub(crate) async fn recording_store(
                 crate::relocation::storage::suffix::RECORDINGS,
             ),
             clock,
+            beside,
             verified: Mutex::default(),
         }) as Arc<dyn RecordingStore>
     })
@@ -104,10 +109,15 @@ impl RecordingStore for FilesRecordingStore {
         if !key.starts_with("incoming/recordings/") {
             return Err(StoreError);
         }
-        self.store
-            .presign_put(&self.bucket, key, ttl, self.clock.now())
-            .await
-            .map_err(|_| StoreError)
+        let now = self.clock.now();
+        let url = if self.beside {
+            self.store
+                .presign_put_beside(&self.bucket, key, ttl, now)
+                .await
+        } else {
+            self.store.presign_put(&self.bucket, key, ttl, now).await
+        };
+        url.map_err(|_| StoreError)
     }
     async fn head(&self, key: &str) -> Result<Option<u64>, StoreError> {
         self.store

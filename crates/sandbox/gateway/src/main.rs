@@ -19,7 +19,12 @@ struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Run the HTTP and mTLS gRPC listeners (default).
-    Serve,
+    Serve {
+        /// Stop when standard input closes. A server that runs this gateway keeps the other end
+        /// open, so the gateway cannot outlive it, whatever ends the server.
+        #[arg(long)]
+        with_parent: bool,
+    },
     /// Manage the tunnel certificate authority.
     TunnelCa {
         #[command(subcommand)]
@@ -57,7 +62,7 @@ enum CertCommand {
 #[tokio::main(worker_threads = 4)]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
-    match run(cli.command.unwrap_or(Command::Serve)).await {
+    match run(cli.command.unwrap_or(Command::Serve { with_parent: false })).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             let _ = wrapt_telemetry::init(&wrapt_telemetry::TelemetryConfig::default());
@@ -105,13 +110,18 @@ async fn run(command: Command) -> Result<(), String> {
             write_new(&out.join("cert.pem"), cert.cert_pem.as_bytes(), false)?;
             write_new(&out.join("ca.pem"), ca.cert_pem().as_bytes(), false)
         }
-        Command::Serve => {
+        Command::Serve { with_parent } => {
             let config = GatewayConfig::load(&Loader::new()).map_err(|error| error.to_string())?;
             wrapt_telemetry::init(&config.telemetry).map_err(|error| error.to_string())?;
             let shutdown = shutdown_signal()?;
             let running = start(config.gateway, Timings::default()).await?;
             tracing::info!(public=%running.public_addr,tunnel=%running.tunnel_addr,"wrapt-gateway listening");
-            shutdown.await;
+            if with_parent {
+                let parent = input_closed()?;
+                tokio::select! { () = shutdown => {}, () = parent => {} }
+            } else {
+                shutdown.await;
+            }
             running.shutdown().await;
             Ok(())
         }
@@ -134,6 +144,22 @@ fn write_new(path: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|error| error.to_string())
+}
+
+/// Ends when standard input closes. A thread of its own reads it: a read that waits cannot be
+/// cancelled, and the runtime would wait for it at the end.
+fn input_closed() -> Result<impl std::future::Future<Output = ()>, String> {
+    let (closed, gone) = tokio::sync::oneshot::channel::<()>();
+    std::thread::Builder::new()
+        .name("parent".into())
+        .spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            drop(closed);
+        })
+        .map_err(|error| error.to_string())?;
+    Ok(async move {
+        let _ = gone.await;
+    })
 }
 
 fn shutdown_signal() -> Result<impl std::future::Future<Output = ()>, String> {

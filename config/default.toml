@@ -33,6 +33,10 @@ recordings_retention_days = 365
 # Service-account ids, not token ids. Each must also hold sandbox:admin. Empty denies access
 # to the gateway's internal API, including ticket consumption and internal JWKS.
 gateway_accounts = []
+# Whether the server runs the gateway itself when `gateway_url` is not set, for the terminal only
+# (no SSH and no previews). selfhost.toml turns it on. It needs `[files.local] dir`, where its
+# certificate authority is kept, and `wrapt-gateway` beside the server's program.
+managed = false
 
 # [sandbox]
 # Service-account ids (not token ids) of the egress tier. Each must also hold sandbox:admin.

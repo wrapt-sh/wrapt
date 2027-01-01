@@ -3,7 +3,10 @@ use crate::lock;
 use axum::extract::ws::Message;
 use bytes::{Bytes, BytesMut};
 use std::{collections::VecDeque, sync::Mutex};
-use tokio::{sync::Notify, time::Instant};
+use tokio::{
+    sync::Notify,
+    time::{Instant, Interval},
+};
 use tokio_util::sync::CancellationToken;
 use wrapt_console_api::frames::GatewayFrame;
 use wrapt_tunnel_api::timing::{OUTPUT_BATCH_BYTES, OUTPUT_BATCH_INTERVAL, VIEWER_BUFFER_BYTES};
@@ -211,4 +214,41 @@ impl Outbox {
 pub(crate) fn message(frame: &GatewayFrame) -> Message {
     // GatewayFrame contains only infallibly serializable strings, integers and enums.
     Message::Text(serde_json::to_string(frame).unwrap_or_default().into())
+}
+
+/// What the socket sends next. A ping that is due goes before output that waits: a program that
+/// prints without end must not stop the pings, by whose answers a proxy or a server in between
+/// knows that the browser is still there.
+pub(crate) async fn next_or_ping(outbox: &Outbox, ping: &mut Interval) -> Outgoing {
+    tokio::select! {biased;
+        _ = ping.tick() => Outgoing::Message(Message::Ping(Bytes::new())),
+        outgoing = outbox.next() => outgoing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_due_ping_goes_before_output_that_waits() {
+        let outbox = Outbox::default();
+        let every = Duration::from_secs(30);
+        let mut ping = tokio::time::interval_at(Instant::now() + every, every);
+        assert!(outbox.push(Bytes::from(vec![b'x'; 4 * OUTPUT_BATCH_BYTES])));
+        assert!(matches!(
+            next_or_ping(&outbox, &mut ping).await,
+            Outgoing::Message(Message::Binary(_))
+        ));
+        tokio::time::advance(every).await;
+        assert!(matches!(
+            next_or_ping(&outbox, &mut ping).await,
+            Outgoing::Message(Message::Ping(_))
+        ));
+        assert!(matches!(
+            next_or_ping(&outbox, &mut ping).await,
+            Outgoing::Message(Message::Binary(_))
+        ));
+    }
 }

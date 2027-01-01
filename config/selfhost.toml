@@ -12,6 +12,12 @@ auto_migrate = true
 # it. The server reaches a runner through its SSH link, and that brings the runner's calls back here.
 sandbox_listen = "127.0.0.1:8081"
 
+[console]
+# The terminal of threads: the server starts `wrapt-gateway`, the program beside it, and passes the
+# browsers' WebSockets on to it. Nothing else listens for it outside of this machine. A
+# `gateway_url` switches to a gateway of your own; `false` leaves threads with their chat.
+managed = true
+
 [telemetry]
 environment = "selfhost"
 
