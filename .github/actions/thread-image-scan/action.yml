@@ -94,9 +94,9 @@ runs:
           echo "## High with a fix, in an Ubuntu package, Node or Go ($ARCH)"
           echo
           echo '```'
-          echo "${found:-none}"
+          case $rc in 0) echo none ;; 1) echo "$found" ;; *) echo "The report could not be read." ;; esac
           echo '```'
-          echo "Move the version in images/thread/versions.toml."
+          [ "$rc" != 1 ] || echo "A newer version in images/thread/versions.toml fixes these."
         } | tee -a "$GITHUB_STEP_SUMMARY"
         [ "$HIGH" = report ] || exit "$rc"
     - name: Upload the Grype report

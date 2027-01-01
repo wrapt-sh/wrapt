@@ -52,6 +52,24 @@ test('a report that cannot be read stops', (t) => {
   for (const broken of ['', '{}', '{"matches": [']) assert.notEqual(gate(t, broken).code, 0, JSON.stringify(broken));
 });
 
+test('the step says what it found, and only `report` lets it pass', (t) => {
+  const text = read('actions/thread-image-scan/action.yml').split('- name: Vulnerability gate (high')[1];
+  const script = /\n      run: \|\n((?:        .*\n)+)/.exec(text)[1].replace(/^ {8}/gm, '');
+  const step = (high, report) => {
+    const dir = mkdtempSync(join(tmpdir(), 'step-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    if (report) writeFileSync(join(dir, 'grype.json'), JSON.stringify(report));
+    const env = { ...process.env, ARCH: 'arm64', HIGH: high, RUNNER_TEMP: dir, GITHUB_ACTION_PATH: join(github, 'actions/thread-image-scan'), GITHUB_STEP_SUMMARY: join(dir, 'summary.md') };
+    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], { encoding: 'utf8', env });
+    return [r.status === 0, /^```\n(.*)\n```$/m.exec(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8'))[1]];
+  };
+  const row = 'CVE-2099-0001  libexample1 1.0  fix 2.0  /var/lib/dpkg/status';
+  assert.deepEqual(step('stop', { matches: [ubuntu()] }), [false, row]);
+  assert.deepEqual(step('report', { matches: [ubuntu()] }), [true, row]);
+  assert.deepEqual(step('stop', { matches: [] }), [true, 'none']);
+  assert.deepEqual(step('stop'), [false, 'The report could not be read.']);
+});
+
 // A weakness that becomes known overnight is not the fault of a pull request about something else.
 test('the image that is published stops, and the nightly run; a pull request only reports', () => {
   const action = read('actions/thread-image-scan/action.yml');
