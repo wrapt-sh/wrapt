@@ -213,3 +213,52 @@ async fn switched_off_it_answers_nothing_and_does_its_upkeep() {
     world.running().await;
     assert_eq!(world.value(&key).await, Some(0));
 }
+
+/// A project where the plugin is switched off is as good as not there, for its members too.
+#[tokio::test(flavor = "multi_thread")]
+async fn where_the_plugin_is_off_nobody_sees_makes_or_changes_a_counter() {
+    let world = World::with_plugin().await;
+    let platform = &world.app().platform;
+    let isolation = wrapt_settings::GuardedWrite::for_key("projects.isolation").unwrap();
+    let cx = world.maya();
+    let set = platform.settings.write_guarded(&cx, isolation, json!(true));
+    set.await.unwrap();
+    platform.identity.evict_cached_all();
+    let mut projects = Vec::new();
+    for slug in ["halcyon", "saltmarsh"] {
+        let project = json!({"name": slug, "slug": slug});
+        let project = world.post("/projects", project).await;
+        let counter = json!({"name": slug, "project_id": project["id"]});
+        let counter = world.post("/counters", counter).await;
+        let key = counter["key"].as_str().unwrap().to_owned();
+        projects.push((project["id"].clone(), key));
+    }
+    // Whether the counter is in the list, and the answers to a new one and to a change.
+    let tried = async |(project, key): &(Value, String)| {
+        let listed = world.value(key).await.is_some();
+        let new = json!({"name": "Another", "project_id": project});
+        let (made, _) = world.call(Method::POST, "/counters", new).await;
+        let add = format!("/counters/{key}:add");
+        let (added, _) = world.call(Method::POST, &add, json!({"amount": 1})).await;
+        (listed, made, added)
+    };
+    let works = (true, 201, 202);
+    assert_eq!(tried(&projects[0]).await, works);
+
+    let module = format!("/projects/halcyon/modules/{ID}");
+    world.post(&format!("{module}:disable"), json!({})).await;
+    // The server hears of it a moment later, as with its own modules.
+    world
+        .until("the plugin is off there", async || {
+            (tried(&projects[0]).await == (false, 403, 404)).then_some(())
+        })
+        .await;
+    assert_eq!(tried(&projects[1]).await, works, "the other project");
+
+    world.post(&format!("{module}:enable"), json!({})).await;
+    world
+        .until("the plugin is on again", async || {
+            (tried(&projects[0]).await == works).then_some(())
+        })
+        .await;
+}
