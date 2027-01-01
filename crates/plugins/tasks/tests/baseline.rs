@@ -2,23 +2,26 @@
 //! its own migrations. The two are the same.
 
 #![cfg(feature = "bundled-plugins")]
+#![allow(clippy::unwrap_used)]
 
 use sqlx::PgPool;
 use wrapt_testkit::TestDb;
 
 const BASELINE: &str = include_str!("../package/migrations/20270101090000_baseline.sql");
 
-/// Everything in the schema that the code of Tasks or the database could tell apart.
+/// Everything in the schema that the code of Tasks or the database could tell apart. The list of
+/// the migrations that ran is Wrapt's, which keeps it elsewhere for a plugin.
 async fn tables(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
         "WITH t AS (SELECT c.oid, c.relname, c.relkind FROM pg_class c \
-                    JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'tasks') \
+                    JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'tasks' \
+                      AND c.relname NOT LIKE '\\_sqlx%') \
          SELECT line FROM ( \
            SELECT format('%s %s (%s)', t.relkind, t.relname, string_agg(format('%s %s%s%s%s', \
                 a.attname, format_type(a.atttypid, a.atttypmod), \
                 CASE WHEN a.attnotnull THEN ' not null' END, \
-                CASE WHEN a.attidentity <> '' THEN ' identity ' || a.attidentity END, \
-                CASE WHEN a.attgenerated <> '' THEN ' generated ' || a.attgenerated ELSE ' default' \
+                CASE WHEN a.attidentity <> '' THEN ' identity ' || a.attidentity::text END, \
+                CASE WHEN a.attgenerated <> '' THEN ' generated ' || a.attgenerated::text ELSE ' default' \
                 END || ' ' || pg_get_expr(d.adbin, d.adrelid)), ', ' ORDER BY a.attname)) AS line \
            FROM t JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped \
            LEFT JOIN pg_attrdef d ON d.adrelid = t.oid AND d.adnum = a.attnum \

@@ -46,7 +46,7 @@ async fn a_server_without_plugins_installs_tasks_and_everybody_works_with_it() {
     world
         .until("the item in Tom's Inbox", async || {
             let (_, inbox) = world
-                .call_as(Who::Tom, Method::GET, "/inbox", Value::Null)
+                .call_as(Who::Tom, Method::GET, "/inbox/items", Value::Null)
                 .await;
             inbox.to_string().contains("\"T-1\"").then_some(())
         })
@@ -66,7 +66,13 @@ async fn a_server_without_plugins_installs_tasks_and_everybody_works_with_it() {
     let items = &searched["result"]["structuredContent"]["items"];
     assert_eq!(items[0]["key"], key, "{searched}");
 
-    // The first setup of the server is finished later: what was installed stays on.
+    // The first setup of the server goes on afterwards: what was installed stays on.
+    sqlx::query(
+        "UPDATE identity.instance SET setup_completed_at = NULL, setup_completed_by = NULL",
+    )
+    .execute(world.test.admin())
+    .await
+    .unwrap();
     let applied = world
         .post("/admin/instance/presets/company:apply", json!({}))
         .await;

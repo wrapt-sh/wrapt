@@ -16,7 +16,8 @@
     clippy::expect_used,
     clippy::too_many_lines,
     clippy::too_many_arguments,
-    clippy::type_complexity
+    clippy::type_complexity,
+    clippy::print_stdout
 )]
 
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]

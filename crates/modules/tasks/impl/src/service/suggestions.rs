@@ -138,7 +138,7 @@ impl Service {
         let own = caller.agent.as_ref().map(|agent| &agent.subject);
         let missing = own
             .filter(|own| source.and_then(|s| s.parse().ok()).as_ref() == Some(*own))
-            .and_then(|own| self.subject_scope(own));
+            .and_then(Self::subject_scope);
         let (Some(scope), Some(scopes)) = (missing, &caller.scopes) else {
             return Some(Cow::Borrowed(caller));
         };
@@ -146,17 +146,19 @@ impl Service {
         Some(Cow::Owned(caller.clone().with_scopes(scopes)))
     }
 
-    /// The right to read what an agent works for: threads for a thread, loops for a run.
-    fn subject_scope(&self, subject: &Ref) -> Option<Scope> {
+    /// The right to read what an agent works for: threads for a thread, loops for a run. Both are in
+    /// every Wrapt; the registry of a program knows only the prefixes of its own plugin.
+    fn subject_scope(subject: &Ref) -> Option<Scope> {
         let Ref::Key(key) = subject else { return None };
-        let module = self.deps.graph.registry().prefix(&key.key.prefix())?.module;
-        matches!(module, "threads" | "loops")
-            .then(|| module.parse().ok())
-            .flatten()
-            .map(|module| Scope::Module {
-                module,
-                level: ScopeLevel::Read,
-            })
+        let module = match key.key.prefix().as_str() {
+            "TH" => "threads",
+            "L" => "loops",
+            _ => return None,
+        };
+        Some(Scope::Module {
+            module: module.parse().ok()?,
+            level: ScopeLevel::Read,
+        })
     }
 
     /// With whose rights a link to the source is written.

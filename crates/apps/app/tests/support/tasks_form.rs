@@ -4,7 +4,7 @@
 //! installs from a package. It has this module in another version, and nothing else is different.
 
 // Each test program uses a part of it.
-#![allow(dead_code)]
+#![allow(dead_code, clippy::unwrap_used)]
 
 use std::sync::Arc;
 

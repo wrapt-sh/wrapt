@@ -54,7 +54,7 @@ async fn server(settings: &[(String, String)]) -> (Api, Tasks) {
     let test = tasks_form::database().await;
     support::grant_platform_roles(&test).await;
     let config = support::config(&test, &borrowed(settings));
-    let t = support::realtime::app_from_config(test, config, true).await;
+    let t = Box::pin(support::realtime::app_from_config(test, config, true)).await;
     let tasks = Tasks::start(&t).await;
     let mut api = Api::from_app(t).await;
     api.spec = Spec::new(&tasks.document(&api.t));

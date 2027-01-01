@@ -11,9 +11,9 @@ Each artifact we distribute has its own notices file, generated from its real de
 | web | js | [apps/web/THIRD_PARTY_NOTICES.md](apps/web/THIRD_PARTY_NOTICES.md) |
 | wrapt | rust | [crates/apps/cli/THIRD_PARTY_NOTICES.md](crates/apps/cli/THIRD_PARTY_NOTICES.md) |
 | wrapt-collect | rust | [crates/apps/collect/THIRD_PARTY_NOTICES.md](crates/apps/collect/THIRD_PARTY_NOTICES.md) |
-| wrapt-plugin-tasks | rust | [crates/plugins/tasks/package/THIRD_PARTY_NOTICES.md](crates/plugins/tasks/package/THIRD_PARTY_NOTICES.md) |
 | wrapt-server | rust | [crates/apps/server/THIRD_PARTY_NOTICES.md](crates/apps/server/THIRD_PARTY_NOTICES.md) |
 | wrapt-worker | rust | [crates/apps/worker/THIRD_PARTY_NOTICES.md](crates/apps/worker/THIRD_PARTY_NOTICES.md) |
+| wrapt-plugin-tasks | rust | [crates/plugins/tasks/package/THIRD_PARTY_NOTICES.md](crates/plugins/tasks/package/THIRD_PARTY_NOTICES.md) |
 | wrapt-gateway | rust | [crates/sandbox/gateway/THIRD_PARTY_NOTICES.md](crates/sandbox/gateway/THIRD_PARTY_NOTICES.md) |
 | wrapt-sandbox | rust | [crates/sandbox/sandbox/THIRD_PARTY_NOTICES.md](crates/sandbox/sandbox/THIRD_PARTY_NOTICES.md) |
 | wrapt-threadd | rust | [crates/sandbox/threadd/THIRD_PARTY_NOTICES.md](crates/sandbox/threadd/THIRD_PARTY_NOTICES.md) |

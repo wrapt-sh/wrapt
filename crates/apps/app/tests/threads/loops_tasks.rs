@@ -6,7 +6,8 @@ use crate::loops_world::{Options, World, failed};
 use crate::tasks_form::{self, Tasks};
 
 async fn world() -> (World, Tasks) {
-    let w = World::on(tasks_form::database().await, Options::default()).await;
+    let w = World::on(tasks_form::database().await, Options::default());
+    let w = Box::pin(w).await;
     let tasks = Tasks::start(&w.t).await;
     (w, tasks)
 }

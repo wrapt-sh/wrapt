@@ -61,7 +61,7 @@ async fn call(
         path
     };
     if !body.is_null() {
-        crate::support::spec::Spec::new(&tasks.document(&t)).check(
+        crate::support::spec::Spec::new(&tasks.document(t)).check(
             method,
             template,
             status,

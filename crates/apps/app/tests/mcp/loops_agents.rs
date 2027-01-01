@@ -1,6 +1,8 @@
 //! The people and agents of the tests about loops: a token of Maya's, and the agent of a run with
 //! the grant that the engine gives it.
 
+#![allow(clippy::unwrap_used)]
+
 use std::sync::Arc;
 
 use serde_json::{Value, json};
