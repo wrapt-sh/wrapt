@@ -25,9 +25,9 @@
 # It deletes only what it made itself: its machines and its registry carry a mark. When something without
 # the mark has the name already, it stops. threads-rehearsal/test-threads-rehearsal.sh checks that.
 #
-# Each virtual machine takes 8 GB of memory and up to 40 GB of disk. With one machine it takes about 12
-# minutes, 2 of them for the restart, and with two about 10. It has run on a Mac with an Arm processor; the
-# image for Intel and AMD is in machine.yaml, but nobody has tried it yet. Fictional data only.
+# Each virtual machine takes 8 GB of memory and up to 40 GB of disk. With one machine or with two it
+# takes about 10 minutes. It has run on a Mac with an Arm processor; the image for Intel and AMD is in
+# machine.yaml, but nobody has tried it yet. Fictional data only.
 #
 # The images on the stranger's computer are copies with two additions: they trust the certificates of
 # that internet, and the server gets the address of this thread image in a variable, which goes before
