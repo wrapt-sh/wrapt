@@ -70,6 +70,7 @@ impl Plugins {
                 m["plugin"]["id"] = json!("tallies");
                 m["plugin"]["name"] = json!("Tallies");
                 m["process"]["paths"] = json!(["/api/v1/tallies"]);
+                m["process"]["websockets"] = json!([]);
                 m["database"]["key_prefixes"] = json!([]);
                 m["permissions"] = json!({});
                 m["uses"] = json!({});

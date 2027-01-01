@@ -83,6 +83,7 @@ pub(crate) fn manifest(m: &mut Value) {
     m["plugin"]["id"] = json!("tasks");
     m["plugin"]["name"] = json!("Tasks");
     m["process"]["paths"] = json!(["/api/v1/tasks"]);
+    m["process"]["websockets"] = json!([]);
     m["database"]["key_prefixes"] = json!(["T"]);
     m["permissions"] = json!({
         "scopes": ["tasks:read"],

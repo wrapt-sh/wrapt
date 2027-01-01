@@ -586,6 +586,7 @@ fn of_other(m: &mut Value) {
     m["plugin"]["id"] = json!(OTHER);
     m["plugin"]["name"] = json!("Tally");
     m["process"]["paths"] = json!(["/api/v1/tally"]);
+    m["process"]["websockets"] = json!([]);
     m["database"]["key_prefixes"] = json!(["TLY"]);
     m["permissions"] = json!({"scopes": [], "jobs": ["tally.ask"]});
     m["provides"] = json!({"contracts": {"tally_calls": 1}});
@@ -597,6 +598,7 @@ fn of_first(m: &mut Value) {
     m["plugin"]["id"] = json!(FIRST);
     m["plugin"]["name"] = json!("Relay");
     m["process"]["paths"] = json!(["/api/v1/relay"]);
+    m["process"]["websockets"] = json!([]);
     m["database"]["key_prefixes"] = json!(["RLY"]);
     m["permissions"] = json!({"scopes": ["tasks:read", "crm:read"], "jobs": ["relay.ask"]});
     m["provides"] = json!({});
