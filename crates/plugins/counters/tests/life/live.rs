@@ -298,10 +298,8 @@ async fn whoever_loses_access_loses_the_open_note_at_once() {
     let member = format!("{members}/{tom}");
     let (status, gone) = world.call(Method::DELETE, &member, Value::Null).await;
     assert_eq!(status, 204, "{gone}");
-    let began = std::time::Instant::now();
     by_tom.until(SOON, |p| p.closed.is_some()).await;
     assert_eq!(by_tom.closed.as_deref(), Some("removed"));
-    eprintln!("closed after {:?}", began.elapsed());
     maya.insert(0, "a secret ").await;
     maya.await_saved().await;
     listen(&mut by_tom, Duration::from_millis(500)).await;
@@ -310,7 +308,7 @@ async fn whoever_loses_access_loses_the_open_note_at_once() {
     assert_eq!(by_tom.closed.as_deref(), Some("not_found"));
     assert!(maya.end.is_none());
 
-    // He comes back to the project, and signs out.
+    // He comes back to the project.
     world.post(members, json!({"user_id": tom})).await;
     world
         .until("Tom sees the counter", async || {
@@ -321,11 +319,29 @@ async fn whoever_loses_access_loses_the_open_note_at_once() {
         })
         .await;
     let mut by_tom = page(&world, Who::Tom, note).await;
+
+    // The plugin is switched off in this project, for everybody, and on again.
+    let module = format!("/projects/halcyon/modules/{ID}");
+    world.post(&format!("{module}:disable"), json!({})).await;
+    for page in [&mut maya, &mut by_tom] {
+        page.until(SOON, |p| p.closed.is_some()).await;
+        assert_eq!(page.closed.as_deref(), Some("removed"));
+    }
+    world.post(&format!("{module}:enable"), json!({})).await;
+    world
+        .until("the note opens again", async || {
+            let mut page = Peer::new(open(&world, Who::Maya).await.ok()?, note);
+            page.join().await;
+            page.joined.is_some().then_some(())
+        })
+        .await;
+    let mut maya = page(&world, Who::Maya, note).await;
+    let mut by_tom = page(&world, Who::Tom, note).await;
+
+    // He signs out.
     let cookie = world.server().cookie(Who::Tom).to_owned();
     sign_out(&world, Who::Tom).await;
-    let began = std::time::Instant::now();
     by_tom.until(SOON, |p| p.end.is_some()).await;
-    eprintln!("ended after {:?}", began.elapsed());
     let again = handshake(&world, "/counters/live", &cookie, ORIGIN).await;
     assert_eq!(again.err(), Some(401));
     maya.insert(0, "still here ").await;
