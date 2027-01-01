@@ -21,6 +21,8 @@ CREATE TABLE tasks.code_link (
     repo_id bigint NOT NULL,
     repo_full_name text NOT NULL,
     kind text NOT NULL,
+    -- The number of an issue or a pull request on GitHub, as in the module's table.
+    -- squawk-ignore prefer-bigint-over-int
     number integer,
     branch text,
     url text NOT NULL,
