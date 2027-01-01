@@ -51,7 +51,11 @@ fake shred 'rm -f "${@: -1}"'
 fake systemd-tmpfiles
 fake ufw 'if [ "$1" = status ]; then if [ "${FAKE_UFW:-}" = active ]; then echo "Status: active"; else echo "Status: inactive"; fi; fi'
 fake id 'exit 1'
-fake dpkg-query 'for p in ${FAKE_PACKAGES:-}; do if [ "${@: -1}" = "$p" ]; then echo installed; exit 0; fi; done; exit 1'
+# FAKE_PACKAGES: what is installed, as `name` or `name=version`.
+fake dpkg-query 'for p in ${FAKE_PACKAGES:-}; do
+  if [ "${@: -1}" = "${p%%=*}" ]; then case "$*" in *Version*) echo "installed ${p#*=}" ;; *) echo installed ;; esac; exit 0; fi
+done; exit 1'
+fake dpkg '[ "$1 $3" = "--compare-versions ge" ] && [ "$(printf "%s\n" "$2" "$4" | sort -V | tail -1)" = "$2" ]'
 fake gpg 'echo "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:"'
 fake uname 'echo "${FAKE_MACHINE:-x86_64}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
@@ -270,6 +274,32 @@ cmp -s "$TMP/unit.before" "$ROOT/etc/systemd/system/wrapt-runner.service" || fai
 ok 'a re-run succeeds and rewrites the same unit'
 lacks "$OUT" 'the code above' 'there is no code any more'
 ok 'a machine that Wrapt knows already is not asked to be added again'
+
+# --- Docker: a missing or an older one is installed, a newer one stays ---
+pin() { sed -n "s/^    $1=\"\(.*\)\$DOCKER_V_SUFFIX\"\$/\1ubuntu.24.04~noble/p" "$INSTALLER"; }
+V=$(pin v) C=$(pin c) B=$(pin b)
+if [ -z "$V" ] || [ -z "$C" ] || [ -z "$B" ]; then fail 'the versions of Docker were not found in the installer'; fi
+# docker_run NAME PACKAGES WANT: what apt has to install from Docker; empty: nothing, and Docker's source stays away.
+docker_run() {
+    local got
+    FAKE_PACKAGES=$2 run_installer "$1" "${BASE[@]}"
+    [ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail "$1 failed"; }
+    got=$(sed -n 's/^install -y \(.*=.*\)$/\1/p' "$LOGS/apt-get.log" 2>/dev/null || true)
+    [ "$got" = "$3" ] || fail "$1: apt installs '$got', not '$3'"
+    if [ -n "$3" ]; then want=1; else want=0; fi
+    [ "$(find "$ROOT/etc/apt" -name docker.list 2>/dev/null | wc -l | tr -d ' ')" = "$want" ] || fail "$1: the package source"
+}
+docker_run docker-none '' "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+S='ubuntu.24.04~noble'
+docker_run docker-ours-before "docker-ce=5:29.8.2-1~$S docker-ce-cli=5:29.8.2-1~$S containerd.io=2.4.2-3~$S docker-buildx-plugin=0.38.1-1~$S" \
+    "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+contains "$LOGS/systemctl.log" 'restart docker.socket docker.service' 'the newer Docker is started'
+ok 'a machine without Docker, or with an older one of ours, gets the version of the thread image'
+docker_run docker-current "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B" ''
+docker_run docker-newer "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S containerd.io=99.1.0-1~$S docker-buildx-plugin=99.1.0-1~$S" ''
+ok 'the current Docker and a newer one stay as they are'
+docker_run docker-part "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S containerd.io=$C" "docker-buildx-plugin=$B"
+ok 'a newer Docker without a builder gets only the builder'
 
 # --- loopback http is allowed ---
 run_installer loop "${BASE[@]}" --server http://127.0.0.1:8080 --pairing-token-file "$TMP/loop/token"

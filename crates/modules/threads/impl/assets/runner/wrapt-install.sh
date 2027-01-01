@@ -275,14 +275,25 @@ refuse_ubuntu_docker() {
     [ -z "$found" ] || die "the Docker of this machine comes from Ubuntu, and a runner needs the one from Docker itself. Remove Ubuntu's with \"sudo apt-get remove$found\" and run this command again, which installs the other one. Your containers, images and volumes stay, but nothing in them runs until then."
 }
 
+# Of these packages (name=version), the ones that are missing or older here. Never one that is newer: this
+# computer may have a newer Docker of its own, and an older one would stop it or what runs in it.
+missing_or_older() {
+    local package have
+    for package in "$@"; do
+        have=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "${package%%=*}" 2>/dev/null) || have=''
+        if [ "${have%% *}" = installed ] && dpkg --compare-versions "${have#* }" ge "${package#*=}"; then continue; fi
+        echo "$package"
+    done
+}
+
 install_docker() {
-    local installed changed=false v c b url distro
-    v="5:29.8.2-1~$DOCKER_V_SUFFIX"
-    c="2.4.2-3~$DOCKER_V_SUFFIX"
-    b="0.38.1-1~$DOCKER_V_SUFFIX"
+    local wanted changed=false v c b url distro
+    v="5:29.10.2-1~$DOCKER_V_SUFFIX"
+    c="2.4.3-1~$DOCKER_V_SUFFIX"
+    b="0.39.1-1~$DOCKER_V_SUFFIX"
     distro=ubuntu
-    installed=$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)
-    if [ "$installed" != "$v" ]; then
+    wanted=$(missing_or_older "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" "docker-buildx-plugin=$b")
+    if [ -n "$wanted" ]; then
         refuse_ubuntu_docker
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
@@ -295,7 +306,8 @@ install_docker() {
         mkdir -p "$R/etc/apt/sources.list.d"
         echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$distro $OS_CODENAME stable" > "$R/etc/apt/sources.list.d/docker.list"
         apt-get update
-        apt-get install -y --allow-downgrades "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" "docker-buildx-plugin=$b"
+        # shellcheck disable=SC2086 # one word for each package
+        apt-get install -y $wanted
         changed=true
     fi
     mkdir -p "$R/etc/docker"

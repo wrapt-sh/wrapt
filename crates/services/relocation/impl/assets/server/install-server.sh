@@ -30,6 +30,7 @@ SHA256SUM=${WRAPT_INSTALL_SHA256SUM:-sha256sum}
 SYSTEMCTL=${WRAPT_INSTALL_SYSTEMCTL:-systemctl}
 GPG=${WRAPT_INSTALL_GPG:-gpg}
 DPKG=${WRAPT_INSTALL_DPKG:-dpkg}
+DPKG_QUERY=${WRAPT_INSTALL_DPKG_QUERY:-dpkg-query}
 PYTHON=${WRAPT_INSTALL_PYTHON:-python3}
 KEYRING_DIR=${WRAPT_INSTALL_KEYRING_DIR:-/etc/apt/keyrings}
 APT_SOURCES_DIR=${WRAPT_INSTALL_APT_SOURCES_DIR:-/etc/apt/sources.list.d}
@@ -147,9 +148,18 @@ GOT=$(printf '%s' "$GOT" | tr 'A-F' 'a-f')
 # containerd image store and Compose 2.35 or newer).
 DOCKER_V_SUFFIX='ubuntu.24.04~noble'
 DOCKER_KEY_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# As missing_or_older in wrapt-install.sh: a newer Docker of this machine stays.
+missing_or_older() {
+    for package in "$@"; do
+        # shellcheck disable=SC2016 # the fields are dpkg-query's
+        have=$("$DPKG_QUERY" -W -f='${db:Status-Status} ${Version}' "${package%%=*}" 2>/dev/null) || have=''
+        if [ "${have%% *}" = installed ] && "$DPKG" --compare-versions "${have#* }" ge "${package#*=}"; then continue; fi
+        echo "$package"
+    done
+}
 install_docker() {
-    v="5:29.8.2-1~$DOCKER_V_SUFFIX"
-    c="2.4.2-3~$DOCKER_V_SUFFIX"
+    v="5:29.10.2-1~$DOCKER_V_SUFFIX"
+    c="2.4.3-1~$DOCKER_V_SUFFIX"
     "$APT_GET" update
     "$APT_GET" install -y ca-certificates curl gnupg
     mkdir -p "$KEYRING_DIR" "$APT_SOURCES_DIR"
@@ -161,7 +171,8 @@ install_docker() {
     echo "deb [arch=$arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
         > "$APT_SOURCES_DIR/docker.list"
     "$APT_GET" update
-    "$APT_GET" install -y --allow-downgrades "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" docker-compose-plugin
+    # shellcheck disable=SC2046 # one word for each package
+    "$APT_GET" install -y $(missing_or_older "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c") docker-compose-plugin
 }
 
 # The self-host compose file mounts the web app as an image volume, which needs the containerd

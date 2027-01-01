@@ -116,6 +116,11 @@ restart_docker() { sed -n "/^# Docker's unit allows three starts/,/^}/p" "$1"; }
     || fail 'provision and wrapt-install start Docker in different ways'
 [ "$(grep -cE 'systemctl (re)?start docker' "$DIR/provision.sh")" -eq 1 ] || fail 'provision starts Docker past restart_docker'
 ok 'provision starts Docker as the installer of a runner does'
+missing_or_older() { sed -n '/^# Of these packages (name=version)/,/^}/p' "$1"; }
+[ -n "$(missing_or_older "$DIR/provision.sh")" ] || fail 'provision has no missing_or_older'
+[ "$(missing_or_older "$DIR/provision.sh")" = "$(missing_or_older "$ROOT/crates/modules/threads/impl/assets/runner/wrapt-install.sh")" ] \
+    || fail 'provision and wrapt-install choose the packages of Docker in different ways'
+ok 'provision keeps a newer Docker as the installer of a runner does'
 
 # provision --print
 "$DIR/provision.sh" --print "$FIP" 8081,8091 > "$TMP/p-default.out"

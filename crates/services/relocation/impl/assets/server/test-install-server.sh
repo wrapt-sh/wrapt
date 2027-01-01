@@ -36,7 +36,11 @@ fake() {
 fake apt-get
 fake systemctl
 fake gpg 'echo "fpr:::::::::${FAKE_FPR:-9DC858229FC7DD38854AE2D88D81803C0EBFCD88}:"'
-fake dpkg 'echo amd64'
+# FAKE_PACKAGES: what is installed, as `name=version`.
+fake dpkg '[ "$1" = --compare-versions ] || { echo amd64; exit 0; }
+[ "$3" = ge ] && [ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -1)" = "$2" ]'
+fake dpkg-query 'for a in "$@"; do name=$a; done
+for p in ${FAKE_PACKAGES:-}; do if [ "$name" = "${p%%=*}" ]; then echo "installed ${p#*=}"; exit 0; fi; done; exit 1'
 fake id 'echo "${FAKE_UID:-0}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
 fake curl 'out=""; prev=""; for a in "$@"; do if [ "$prev" = -o ]; then out=$a; fi; prev=$a; done
@@ -69,7 +73,7 @@ run domain --domain wrapt.example.com $BASE_ARGS
 contains "$LOGS/wrapt.log" "server up --domain wrapt.example.com --setup-token-sha256-file $ROOT/etc/wrapt/setup-token.sha256 --runner-links" "domain flags"
 lacks "$LOGS/wrapt.log" --files-domain "no files domain unless given"
 lacks "$LOGS/wrapt.log" --home-network "no home network unless given"
-contains "$LOGS/apt-get.log" "docker-ce=5:29.8.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.8.2-1~ubuntu.24.04~noble containerd.io=2.4.2-3~ubuntu.24.04~noble docker-compose-plugin" "Docker packages"
+contains "$LOGS/apt-get.log" "install -y docker-ce=5:29.10.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.10.2-1~ubuntu.24.04~noble containerd.io=2.4.3-1~ubuntu.24.04~noble docker-compose-plugin" "Docker packages"
 lacks "$LOGS/apt-get.log" docker.io "no distribution docker.io"
 contains "$ROOT/etc/sources/docker.list" "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" "Docker repository line"
 contains "$ROOT/etc/docker/daemon.json" '"containerd-snapshotter": true' "containerd image store on"
@@ -116,6 +120,19 @@ env PATH="$FAKES:$PATH" FAKE_LOGS="$ROOT/logs" FAKE_CLI_BODY="$CLI_BODY" WRAPT_I
 cmp -s "$ROOT/etc/docker/daemon.json" "$ROOT/daemon.before" || fail "a repeat run changed daemon.json"
 lacks "$ROOT/logs/systemctl.log" "restart docker.service" "no restart when the store is already on"
 ok "repeat run keeps daemon.json and does not restart Docker"
+
+# an older Docker is updated, a newer one stays
+FAKE_PACKAGES='docker-ce=5:29.8.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.8.2-1~ubuntu.24.04~noble containerd.io=99.1.0-1~ubuntu.24.04~noble'; export FAKE_PACKAGES
+run older --domain wrapt.example.com $BASE_ARGS
+[ "$RC" -eq 0 ] || { cat "$ERR" >&2; fail "run beside an older Docker failed ($RC)"; }
+contains "$LOGS/apt-get.log" "install -y docker-ce=5:29.10.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.10.2-1~ubuntu.24.04~noble docker-compose-plugin" "an older Docker is updated, a newer containerd stays"
+FAKE_PACKAGES='docker-ce=5:99.1.0-1~ubuntu.24.04~noble docker-ce-cli=5:99.1.0-1~ubuntu.24.04~noble containerd.io=99.1.0-1~ubuntu.24.04~noble'
+run newer --domain wrapt.example.com $BASE_ARGS
+unset FAKE_PACKAGES
+[ "$RC" -eq 0 ] || { cat "$ERR" >&2; fail "run beside a newer Docker failed ($RC)"; }
+contains "$LOGS/apt-get.log" "install -y docker-compose-plugin" "only Compose is installed beside a newer Docker"
+lacks "$LOGS/apt-get.log" "docker-ce=" "a newer Docker stays"
+ok "an older Docker is updated, a newer one stays"
 
 # a wrong Docker signing key stops the install
 FAKE_FPR=0000 ; export FAKE_FPR
