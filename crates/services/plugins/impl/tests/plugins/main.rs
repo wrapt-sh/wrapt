@@ -14,6 +14,7 @@ mod marketplace;
 mod matrix;
 mod migration;
 mod move_probe;
+mod official;
 mod service;
 mod service_client;
 mod service_data;

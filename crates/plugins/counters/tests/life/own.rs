@@ -13,7 +13,7 @@ use wrapt_graph::{ModuleGraph, PrefixSpec};
 use wrapt_http::{ApiRouter, Json};
 use wrapt_mcp_api::{Access, ToolOutput, ToolSpec, Toolset};
 
-use crate::world::{MARKET, Version, World};
+use crate::world::{MARKET, OFFICIAL, Version, World};
 
 /// The tasks of this plugin: there are never any.
 #[utoipa::path(get, path = "/api/v1/tasks", operation_id = "tasks_list", tag = "tasks",
@@ -137,7 +137,7 @@ async fn is_absent(world: &World) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
-    let mut world = World::new().await;
+    let mut world = World::with_official().await;
     world.id = "tasks";
     world.prefixes = vec!["T"];
     // The program waits until the test lets it start.
@@ -168,10 +168,12 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
 
     // Not from a marketplace that an administrator added, whoever signs it.
     world.is_refused("0.1.0").await;
-    world.trusts("first-party").await;
-    let refresh = format!("/marketplaces/{MARKET}:refresh");
-    let refreshed = world.post(&refresh, json!({})).await;
-    assert_eq!(refreshed["trust"], "first-party", "{refreshed}");
+    // The official one is there without anybody adding it.
+    let official = world.get(&format!("/marketplaces/{OFFICIAL}")).await;
+    assert_eq!(official["trust"], "first-party", "{official}");
+    assert_eq!(official["plugin_count"], 0, "{official}");
+    world.publish_official(&[]).await;
+    world.from = OFFICIAL;
 
     let (status, plan) = world.plan("0.1.0").await;
     if is_listed(&world).await {
@@ -184,17 +186,15 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
     has_room(&world).await;
     is_absent(&world).await;
 
-    // What was planned from a marketplace of ours is not installed from another.
-    world.trusts("verified").await;
+    // What was planned from the official marketplace is not installed from another.
     let install = json!({
         "marketplace": MARKET, "id": "tasks", "version": "0.1.0", "approve": plan["plan_digest"],
     });
     let (status, refused) = world.call(Method::POST, "/plugins:install", install).await;
     assert_eq!(status, 409, "{refused}");
     assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
-    world.trusts("first-party").await;
 
-    // The same when the marketplace becomes another during the installation.
+    // A version that is withdrawn during the installation does not get in any more.
     let other = async {
         world
             .until("the installation is under way", async || {
@@ -204,14 +204,14 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
                     .then_some(())
             })
             .await;
-        world.trusts("verified").await;
+        world.publish_official(&["0.1.0"]).await;
         std::fs::write(&gate, "").unwrap();
     };
     let ((status, refused), ()) = tokio::join!(world.install("0.1.0"), other);
     assert_eq!(status, 409, "{refused}");
-    assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
+    assert_eq!(refused["module_code"], "version_yanked", "{refused}");
     assert_eq!(row(&world).await, ours);
-    world.trusts("first-party").await;
+    world.publish_official(&[]).await;
 
     // An installation that does not work leaves everything as it was.
     let (status, failed) = world.install("0.2.0").await;
@@ -223,7 +223,7 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
 
     let (status, installed) = world.install("0.1.0").await;
     assert_eq!(status, 200, "{installed}\n{}", world.log());
-    let theirs = |version: &str, state: &str| (MARKET.into(), version.into(), state.into());
+    let theirs = |version: &str, state: &str| (OFFICIAL.into(), version.into(), state.into());
     assert_eq!(row(&world).await, theirs("0.1.0", "enabled"));
     works(&world).await;
     let bootstrap = world.get("/bootstrap").await;

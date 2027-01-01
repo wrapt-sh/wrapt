@@ -166,13 +166,13 @@ async fn add_stores_keys_index_commit_and_trust_of_a_signed_marketplace() {
         row.get::<serde_json::Value, _>("index")["plugins"][0]["id"],
         "acme-theme"
     );
-    // The reads see it; the first-party row comes first.
+    // The reads see it, after the official one and the plugins of the build.
     let list = w.plugins.marketplace_list(&w.member()).await.unwrap();
     assert_eq!(
         list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
-        vec!["first-party", "example-market"]
+        vec!["wrapt-official", "first-party", "example-market"]
     );
-    assert_eq!(list[0].trust, MarketplaceTrust::FirstParty);
+    assert_eq!(list[1].trust, MarketplaceTrust::FirstParty);
     assert_eq!(
         w.plugins
             .marketplace_get(&w.member(), "example-market")
@@ -657,7 +657,7 @@ async fn remove_follows_the_in_use_rules_and_keeps_provenance() {
     );
     assert_eq!(
         w.plugins.marketplace_list(&w.admin()).await.unwrap().len(),
-        1
+        2
     );
     assert_eq!(
         w.plugins
@@ -695,7 +695,7 @@ async fn remove_follows_the_in_use_rules_and_keeps_provenance() {
     assert_eq!(back.id, "example-market");
     assert_eq!(
         w.plugins.marketplace_list(&w.admin()).await.unwrap().len(),
-        2
+        3
     );
     // The first-party marketplace is never removed.
     let e = w

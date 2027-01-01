@@ -15,7 +15,7 @@ use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
 use wrapt_core::time::ManualClock;
 use wrapt_db::Db;
-use wrapt_plugins::{Plugins, PluginsDeps, PluginsPolicy};
+use wrapt_plugins::{OfficialMarketplace, Plugins, PluginsDeps, PluginsPolicy};
 use wrapt_plugins_api::{
     ContentBundle, ContentSink, CoreInputs, MintedAccount, PluginPref, PluginPrefsStore,
     PluginPurge, PluginPurges, PluginState, PluginsError, PurgeBlocker, PurgeCtx, PurgeFailure,
@@ -107,6 +107,17 @@ pub fn catalog_with(extra: Vec<wrapt_plugins::CatalogEntry>) -> wrapt_plugins::P
     entries.push(wrapt_plugins::CatalogEntry::from_manifest(&linkedin));
     entries.extend(extra);
     wrapt_plugins::PluginCatalog::new(entries)
+}
+
+/// The official marketplace of a build without keys. The tests do not use the file of the
+/// repository: it changes when the real keys are there.
+pub fn without_keys() -> OfficialMarketplace {
+    OfficialMarketplace {
+        id: "wrapt-official".to_owned(),
+        name: "Wrapt".to_owned(),
+        url: "https://marketplace.example/wrapt".to_owned(),
+        keys: Vec::new(),
+    }
 }
 
 /// The fake privacy side: whatever the test sets.
@@ -389,6 +400,8 @@ pub struct World {
     pub plugins: Plugins,
     /// The catalog the service runs with.
     pub catalog: wrapt_plugins::PluginCatalog,
+    /// The official marketplace that is part of the build.
+    pub official: OfficialMarketplace,
     pub template_validator: Option<Arc<dyn TemplateValidator>>,
     pub sinks: Vec<Arc<dyn ContentSink>>,
 }
@@ -448,10 +461,12 @@ impl World {
             vault: vault.clone(),
         });
         let catalog = catalog_with(extra);
+        let official = without_keys();
         let plugins = Plugins::new(PluginsDeps {
             policy: policy.clone(),
             db: db.clone(),
             catalog: catalog.clone(),
+            official: official.clone(),
             safeguards: safeguards.clone(),
             purges: purges.clone(),
             prefs: prefs.clone(),
@@ -474,6 +489,7 @@ impl World {
             prefs,
             plugins,
             catalog,
+            official,
             template_validator,
             sinks,
         }
@@ -543,6 +559,7 @@ impl World {
         Plugins::new(PluginsDeps {
             db: self.db.clone(),
             catalog: self.catalog.clone(),
+            official: self.official.clone(),
             safeguards: self.safeguards.clone(),
             purges: self.purges.clone(),
             prefs: self.prefs.clone(),
@@ -553,6 +570,14 @@ impl World {
             sinks: self.sinks.clone(),
             core: CoreInputs::default(),
         })
+    }
+
+    /// Starts a build whose official marketplace is `official`, on the same database.
+    pub async fn start_with(&mut self, official: OfficialMarketplace) {
+        self.official = official;
+        self.plugins = self.rebuilt();
+        let cx = Ctx::system("plugins.start", self.clock.clone());
+        self.plugins.write_official(&cx).await.unwrap();
     }
 
     /// Records a released plugin as installed from the marketplace `fixture-market` (rows only,

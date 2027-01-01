@@ -129,7 +129,7 @@ pub(crate) async fn try_hold_installs(tx: &mut Tx) -> Result<bool, sqlx::Error> 
         .await
 }
 
-/// Every marketplace, first-party first (removed ones included; the caller filters).
+/// Every marketplace, those of ours first (removed ones included; the caller filters).
 pub(crate) async fn markets(tx: &mut Tx) -> Result<Vec<MarketRow>, sqlx::Error> {
     let sql = format!(
         "SELECT {MARKET_COLUMNS} FROM plugins.marketplace \
@@ -200,6 +200,42 @@ pub(crate) async fn upsert_market(
         .bind(w.index_commit)
         .fetch_one(&mut **tx)
         .await
+}
+
+/// Writes what the build says about its official marketplace. `keep` leaves the stored index, else
+/// nothing of the row stays but the day it was added.
+pub(crate) async fn write_official(
+    tx: &mut Tx,
+    id: &str,
+    name: &str,
+    url: &str,
+    keys: &serde_json::Value,
+    keep: bool,
+) -> Result<(), sqlx::Error> {
+    if !keep {
+        sqlx::query(
+            "UPDATE plugins.marketplace SET description = NULL, owner = NULL, signed = false, \
+               index = '{}', index_commit = NULL, refreshed_at = NULL, added_by = NULL \
+             WHERE id = $1",
+        )
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO plugins.marketplace (id, name, url, keys, trust) \
+         VALUES ($1, $2, $3, $4, 'first-party') \
+         ON CONFLICT (id) DO UPDATE SET \
+           name = EXCLUDED.name, url = EXCLUDED.url, keys = EXCLUDED.keys, \
+           trust = EXCLUDED.trust, subdir = '', ref_name = NULL, removed_at = NULL",
+    )
+    .bind(id)
+    .bind(name)
+    .bind(url)
+    .bind(keys)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Replaces the verified index of a marketplace (a refresh).

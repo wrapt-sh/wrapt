@@ -187,6 +187,9 @@ pub enum ServerCommand {
     /// Print the event catalog (every type and version with its JSON Schema) as JSON. Needs no
     /// configuration, environment or database.
     Events,
+    /// Print the official marketplace this build has: its address and its keys. The release compares
+    /// it with the file in the repository. Needs no configuration, environment or database.
+    OfficialMarketplace,
     /// Announce this build's release to clients on other releases (GO1 runs it after the SPA is published).
     AnnounceRelease,
     /// Manage service accounts (the egress tier's credential).
@@ -416,7 +419,10 @@ async fn run_server(command: ServerCommand) -> Result<(), CliError> {
     let name = command_name(&command);
     if matches!(
         command,
-        ServerCommand::Console { .. } | ServerCommand::Events | ServerCommand::Openapi
+        ServerCommand::Console { .. }
+            | ServerCommand::Events
+            | ServerCommand::Openapi
+            | ServerCommand::OfficialMarketplace
     ) {
         return Ok(run_static_command(command).await?);
     }
@@ -433,6 +439,11 @@ async fn run_static_command(command: ServerCommand) -> Result<(), String> {
         );
         print!("{}", ca.private_key);
         println!("{}", ca.public_key);
+        return Ok(());
+    }
+
+    if matches!(command, ServerCommand::OfficialMarketplace) {
+        print!("{}", wrapt_plugins::OFFICIAL_MARKETPLACE);
         return Ok(());
     }
 
@@ -458,6 +469,7 @@ async fn run_static_command(command: ServerCommand) -> Result<(), String> {
 async fn run_app_command(app: App, command: ServerCommand) -> Result<(), String> {
     match command {
         ServerCommand::Openapi
+        | ServerCommand::OfficialMarketplace
         | ServerCommand::Events
         | ServerCommand::Console { .. }
         | ServerCommand::Move { .. } => Ok(()),
@@ -1232,6 +1244,7 @@ fn command_name(command: &ServerCommand) -> &'static str {
         ServerCommand::Seed(_) => "wrapt-server seed",
         ServerCommand::Fixtures { .. } => "wrapt-server fixtures",
         ServerCommand::Openapi => "wrapt-server openapi",
+        ServerCommand::OfficialMarketplace => "wrapt-server official-marketplace",
         ServerCommand::Events => "wrapt-server events",
         ServerCommand::AnnounceRelease => "wrapt-server announce-release",
         ServerCommand::ServiceAccounts { .. } => "wrapt-server service-accounts",

@@ -40,8 +40,8 @@ pub use install::{
 };
 pub use marketplace::{
     AddMarketplace, MarketplaceKey, MarketplaceOwner, MarketplacePlugin, MarketplacePreview,
-    MarketplaceSource, MarketplaceTrust, MarketplaceUsage, MarketplaceVersion, MarketplaceView,
-    MarketplacesService, RefreshMarketplace, UsagePlugin,
+    MarketplaceSource, MarketplaceTrust, MarketplaceUnavailable, MarketplaceUsage,
+    MarketplaceVersion, MarketplaceView, MarketplacesService, RefreshMarketplace, UsagePlugin,
 };
 pub use optional::{AlwaysOn, ModuleProbe, Optional};
 pub use prefs::PluginPrefsStore;

@@ -139,6 +139,7 @@ async fn second_process(t: &TestApp) -> wrapt_app::App {
             host_facts: None,
             move_hooks: None,
             pairing_join_port: None,
+            official_marketplace: None,
         },
     )
     .await

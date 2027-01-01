@@ -831,6 +831,7 @@ async fn a_piece_the_core_owns_is_dropped_from_another_harness() {
     let again = wrapt_plugins::Plugins::new(wrapt_plugins::PluginsDeps {
         db: w.db.clone(),
         catalog: support::catalog(),
+        official: w.official.clone(),
         safeguards: w.safeguards.clone(),
         purges: w.purges.clone(),
         prefs: w.prefs.clone(),

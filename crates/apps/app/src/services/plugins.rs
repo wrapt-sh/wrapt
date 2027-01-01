@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use async_trait::async_trait;
 use wrapt_core::Ctx;
 use wrapt_db::Db;
-use wrapt_plugins::{PluginCatalog, Plugins, PluginsDeps};
+use wrapt_plugins::{OfficialMarketplace, PluginCatalog, Plugins, PluginsDeps};
 use wrapt_plugins_api::{
     ContentBundle, ContentFilter, ContentRegistry, ContentSink, MintedAccount, PluginPref,
     PluginPrefsStore, PluginPurges, PluginsError, PurgeBlocker, PurgeSafeguards,
@@ -658,6 +658,7 @@ fn core_version(release: &str) -> semver::Version {
 
 /// Builds the service over the database and the first-party catalog, with the purge handler
 /// registry modules register into.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build(
     db: &Db,
     privacy: &wrapt_privacy::Privacy,
@@ -666,16 +667,21 @@ pub(crate) fn build(
     gate: &crate::plugin_gate::PluginGate,
     policy: SettingsPolicy,
     content_steps: &Arc<ContentSteps>,
+    official: Option<OfficialMarketplace>,
 ) -> Result<(Plugins, PluginPurges), BuildError> {
     let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
         .map_err(|e| BuildError::Registration {
             problems: vec![format!("a first-party plugin manifest is invalid: {e}")],
         })?
         .with_absent(crate::absent::ids());
+    let official = official
+        .map_or_else(wrapt_plugins::official_marketplace, Ok)
+        .map_err(|e| BuildError::Registration { problems: vec![e] })?;
     let purges = PluginPurges::default();
     let plugins = Plugins::new(PluginsDeps {
         db: db.clone(),
         catalog,
+        official,
         safeguards: Arc::new(PrivacySafeguards {
             privacy: privacy.clone(),
             gate: gate.clone(),

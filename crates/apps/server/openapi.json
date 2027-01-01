@@ -80482,7 +80482,7 @@
             "items": {
               "$ref": "#/components/schemas/MarketplaceView"
             },
-            "description": "Every marketplace that was not removed, first-party first."
+            "description": "Every marketplace that was not removed, the official one first."
           }
         }
       },
@@ -80732,6 +80732,14 @@
           "unverified"
         ]
       },
+      "MarketplaceUnavailable": {
+        "type": "string",
+        "description": "Why the official marketplace cannot be used (`409 marketplace_unavailable`).",
+        "enum": [
+          "no_keys",
+          "id_taken"
+        ]
+      },
       "MarketplaceUsage": {
         "type": "object",
         "description": "What removing a marketplace would meet (`GET /marketplaces/{id}/usage`).",
@@ -80744,7 +80752,7 @@
         "properties": {
           "first_party": {
             "type": "boolean",
-            "description": "The first-party marketplace, which is never removed."
+            "description": "The official marketplace or the plugins linked into the build: neither is ever removed."
           },
           "pending_builds": {
             "type": "integer",
@@ -80817,13 +80825,19 @@
           "local",
           "signed",
           "keys",
-          "plugin_count",
-          "added_at"
+          "plugin_count"
         ],
         "properties": {
           "added_at": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "When it was added."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it was added. Empty for an official marketplace that was never there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": [
@@ -80903,6 +80917,17 @@
           "trust": {
             "$ref": "#/components/schemas/MarketplaceTrust",
             "description": "The trust level."
+          },
+          "unavailable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketplaceUnavailable",
+                "description": "Why nothing can be read or installed from it. Only the official marketplace has this."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "url": {
             "type": "string",

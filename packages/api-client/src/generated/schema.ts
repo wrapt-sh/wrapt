@@ -24842,7 +24842,7 @@ export interface components {
     };
     /** @description `GET /marketplaces`. */
     MarketplaceList: {
-      /** @description Every marketplace that was not removed, first-party first. */
+      /** @description Every marketplace that was not removed, the official one first. */
       items: components['schemas']['MarketplaceView'][];
     };
     /** @description Who runs a marketplace. */
@@ -24933,9 +24933,14 @@ export interface components {
      * @enum {string}
      */
     MarketplaceTrust: 'first-party' | 'verified' | 'unverified';
+    /**
+     * @description Why the official marketplace cannot be used (`409 marketplace_unavailable`).
+     * @enum {string}
+     */
+    MarketplaceUnavailable: 'no_keys' | 'id_taken';
     /** @description What removing a marketplace would meet (`GET /marketplaces/{id}/usage`). */
     MarketplaceUsage: {
-      /** @description The first-party marketplace, which is never removed. */
+      /** @description The official marketplace or the plugins linked into the build: neither is ever removed. */
       first_party: boolean;
       /**
        * Format: int32
@@ -24964,8 +24969,7 @@ export interface components {
     };
     /** @description A marketplace as the admin sees it. */
     MarketplaceView: {
-      /** @description When it was added. */
-      added_at: components['schemas']['Timestamp'];
+      added_at?: components['schemas']['Timestamp'] | null;
       /** @description What it is. */
       description?: string | null;
       /** @description The marketplace id (from its index). */
@@ -24990,6 +24994,7 @@ export interface components {
       subdir: string;
       /** @description The trust level. */
       trust: components['schemas']['MarketplaceTrust'];
+      unavailable?: components['schemas']['MarketplaceUnavailable'] | null;
       /** @description The git URL. */
       url: string;
     };

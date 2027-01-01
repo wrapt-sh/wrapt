@@ -77,23 +77,6 @@ fn kebab<T: serde::Serialize>(v: &T) -> String {
         .unwrap_or_default()
 }
 
-fn stored_keys(row: &MarketRow) -> Vec<String> {
-    row.keys
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
-    serde_json::from_value::<idx::Marketplace>(row.index.clone())
-        .ok()
-        .and_then(|i| i.plugins.into_iter().find(|p| p.id == id))
-}
-
 /// Whether the index pins these bytes for the version: one hash, or one for each platform.
 pub(crate) fn pins(v: &VersionEntry, sha256: &str) -> bool {
     v.sha256 == sha256 || v.archives.iter().any(|a| a.sha256 == sha256)
@@ -410,6 +393,20 @@ impl Plugins {
         Ok(InstallOutcome::Installed { plugin })
     }
 
+    /// The marketplace `id`, which must be there and usable.
+    async fn usable_market(&self, tx: &mut Tx, id: &str) -> Result<MarketRow, PluginsError> {
+        let row = repo::market(tx, id).await.map_err(sqlx_err)?;
+        self.must_be_available(id, row.as_ref())?;
+        row.filter(|r| r.removed_at.is_none())
+            .ok_or(PluginsError::NotFound)
+    }
+
+    /// What the stored index of `row` says about plugin `id`.
+    fn stored_entry(&self, row: &MarketRow, id: &str) -> Option<PluginEntry> {
+        let index = self.stored_index(row)?;
+        index.plugins.into_iter().find(|p| p.id == id)
+    }
+
     /// An id of ours stays ours. Only a marketplace of ours may offer it, as a package, to a build
     /// without the plugin. What the build itself has comes from no marketplace.
     fn may_offer(
@@ -441,11 +438,7 @@ impl Plugins {
         mode: Mode,
     ) -> Result<Resolved, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let market = repo::market(&mut tx, market_id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let market = self.usable_market(&mut tx, market_id).await?;
         let mut rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         rows.retain(|r| !(r.id == id && r.is_purged_program()));
         let catalog = self.catalog(&mut tx).await?;
@@ -468,7 +461,7 @@ impl Plugins {
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
-        let entry = stored_entry(&market, id);
+        let entry = self.stored_entry(&market, id);
         self.may_offer(&market, id, entry.as_ref(), existing.as_ref())?;
         match (mode, &existing) {
             (Mode::Install, Some(_)) => {
@@ -525,7 +518,7 @@ impl Plugins {
                 version.version
             ))));
         }
-        let keys = stored_keys(&market);
+        let keys = self.keys_of(&market);
         let mut package = None;
         let mut verified = None;
         let (release, parsed) = if entry.tier == Tier::Process {
@@ -778,17 +771,15 @@ impl Plugins {
         let id = &r.plan.plugin_id;
         let mut rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         rows.retain(|p| !(p.id == *id && p.is_purged_program()));
-        let market = repo::market(&mut tx, &r.market)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|m| m.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let market = self.usable_market(&mut tx, &r.market).await?;
         // The marketplace may have been refreshed since the plan (D13): verification used the
         // keys and the index read then, so what they decided must still hold now.
-        if stored_keys(&market).into_iter().collect::<BTreeSet<_>>() != r.keys {
+        if self.keys_of(&market).into_iter().collect::<BTreeSet<_>>() != r.keys {
             return Err(refusal(&Refusal::MarketplaceKeysChanged));
         }
-        let fresh = stored_entry(&market, id).ok_or(PluginsError::InvalidState("changed"))?;
+        let fresh = self
+            .stored_entry(&market, id)
+            .ok_or(PluginsError::InvalidState("changed"))?;
         let now = rows.iter().find(|p| p.id == *id);
         self.may_offer(&market, id, Some(&fresh), now)?;
         // Re-resolve against the index as it is now, whatever revision it is at: the version

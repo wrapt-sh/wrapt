@@ -38,6 +38,8 @@ pub struct PluginsDeps {
     pub db: Db,
     /// What the manifests say about each plugin.
     pub catalog: PluginCatalog,
+    /// The official marketplace of this build.
+    pub official: wrapt_plugin_sdk::official::OfficialMarketplace,
     /// The privacy-side checks before a purge.
     pub safeguards: Arc<dyn PurgeSafeguards>,
     /// The purge handlers plugins register.

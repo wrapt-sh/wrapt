@@ -23,8 +23,39 @@ fn bad_key(why: &str) -> Refusal {
     Refusal::invalid("/marketplace/keys", why)
 }
 
-/// Split a public key line into its type and base64 blob, checking that the blob decodes and
-/// names the same key type.
+/// The kind of key that the official marketplace is signed with.
+pub const OFFICIAL_KIND: &str = "ssh-ed25519";
+
+/// Any length but none at all.
+const ANY: usize = 0;
+
+/// The kinds of key that `ssh-keygen -Y` signs with, and the lengths of the fields behind the kind.
+const KINDS: &[(&str, &[usize])] = &[
+    (OFFICIAL_KIND, &[32]),
+    ("sk-ssh-ed25519@openssh.com", &[32, ANY]),
+    ("ecdsa-sha2-nistp256", &[8, 65]),
+    ("ecdsa-sha2-nistp384", &[8, 97]),
+    ("ecdsa-sha2-nistp521", &[8, 133]),
+    ("sk-ecdsa-sha2-nistp256@openssh.com", &[8, 65, ANY]),
+    ("ssh-rsa", &[ANY, ANY]),
+];
+
+/// The fields of a key, each of which has its length in front: none when one is cut off or
+/// something is left at the end.
+fn fields(mut raw: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut found = Vec::new();
+    while !raw.is_empty() {
+        let (len, rest) = raw.split_first_chunk::<4>()?;
+        let (field, rest) =
+            rest.split_at_checked(usize::try_from(u32::from_be_bytes(*len)).ok()?)?;
+        found.push(field);
+        raw = rest;
+    }
+    Some(found)
+}
+
+/// Split a public key line into its type and base64 blob, checking that the blob is a whole key of
+/// that type. `ssh-keygen` stops at a line that it cannot read, so such a key checks nothing.
 fn key_parts(line: &str) -> Result<(&str, &str, Vec<u8>), Refusal> {
     let mut parts = line.split_whitespace();
     let (Some(kind), Some(blob)) = (parts.next(), parts.next()) else {
@@ -33,13 +64,22 @@ fn key_parts(line: &str) -> Result<(&str, &str, Vec<u8>), Refusal> {
     let raw = STANDARD
         .decode(blob)
         .map_err(|_| bad_key("the key is not valid base64"))?;
-    let named = raw
-        .get(..4)
-        .and_then(|len| <[u8; 4]>::try_from(len).ok())
-        .map(u32::from_be_bytes)
-        .and_then(|n| raw.get(4..4 + usize::try_from(n).ok()?));
-    if named != Some(kind.as_bytes()) {
+    let fields = fields(&raw).ok_or_else(|| bad_key("the key is not complete"))?;
+    let Some((named, fields)) = fields.split_first() else {
+        return Err(bad_key("the key is empty"));
+    };
+    if *named != kind.as_bytes() {
         return Err(bad_key("the key blob does not match its type"));
+    }
+    let Some((_, lengths)) = KINDS.iter().find(|(known, _)| *known == kind) else {
+        return Err(bad_key("this kind of key is not supported"));
+    };
+    let fits = |(field, len): (&&[u8], &usize)| match *len {
+        ANY => !field.is_empty(),
+        len => field.len() == len,
+    };
+    if fields.len() != lengths.len() || !fields.iter().zip(*lengths).all(fits) {
+        return Err(bad_key("the key is not complete"));
     }
     Ok((kind, blob, raw))
 }

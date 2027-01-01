@@ -13,7 +13,8 @@ use crate::{PendingBuildItem, PluginState};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MarketplaceTrust {
-    /// The monorepo's own plugins, linked into the build (the UI's "official").
+    /// The official marketplace: its address and its keys are part of Wrapt. The id `first-party`
+    /// is something else, the plugins that are linked into a build from source.
     FirstParty,
     /// Added with approved signing keys: the index and the tags are signature-checked.
     Verified,
@@ -142,8 +143,20 @@ pub struct MarketplaceView {
     pub index_commit: Option<String>,
     /// The last successful refresh.
     pub refreshed_at: Option<Timestamp>,
-    /// When it was added.
-    pub added_at: Timestamp,
+    /// When it was added. Empty for an official marketplace that was never there.
+    pub added_at: Option<Timestamp>,
+    /// Why nothing can be read or installed from it. Only the official marketplace has this.
+    pub unavailable: Option<MarketplaceUnavailable>,
+}
+
+/// Why the official marketplace cannot be used (`409 marketplace_unavailable`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketplaceUnavailable {
+    /// This build of Wrapt has no keys for it.
+    NoKeys,
+    /// Plugins were installed from another marketplace with the same id.
+    IdTaken,
 }
 
 /// Where a marketplace lives.
@@ -243,7 +256,7 @@ pub struct UsagePlugin {
 /// What removing a marketplace would meet (`GET /marketplaces/{id}/usage`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MarketplaceUsage {
-    /// The first-party marketplace, which is never removed.
+    /// The official marketplace or the plugins linked into the build: neither is ever removed.
     pub first_party: bool,
     /// Every plugin of the marketplace that is not purged; each blocks the removal.
     pub plugins: Vec<UsagePlugin>,
@@ -283,7 +296,8 @@ pub trait MarketplacesService: Send + Sync {
         input: AddMarketplace,
     ) -> Result<MarketplaceView, PluginsError>;
 
-    /// Every marketplace that was not removed, first-party first.
+    /// Every marketplace that was not removed, the official one first. It is there also in a build
+    /// that cannot use it; `first-party` only in a build that has plugins linked in.
     ///
     /// # Errors
     /// `Forbidden`.

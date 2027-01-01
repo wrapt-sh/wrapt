@@ -1,9 +1,10 @@
 //! The marketplace service (ADR-0115 section 5, PL3b D1, D4, D5, D15): add a git marketplace
 //! after the admin approved its signing keys, list and browse it, refresh it against the
-//! stored keys and remove it.
+//! stored keys and remove it. The official marketplace is there from the start, see `official`.
 //!
 //! Git and `ssh-keygen` run in `spawn_blocking` (D13). The keys the index proposes are never
-//! trusted: the signature is checked with the keys the admin approved (D1, D4).
+//! trusted: the signature is checked with the keys the admin approved (D1, D4), or with those of
+//! the build.
 
 use std::collections::BTreeSet;
 
@@ -14,7 +15,7 @@ use wrapt_db::Tx;
 use wrapt_events::AuditOutcome;
 use wrapt_plugin_sdk::PLUGIN_API;
 use wrapt_plugin_sdk::git::Source;
-use wrapt_plugin_sdk::marketplace::{self as idx, Marketplace, PluginEntry};
+use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry};
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::signing::fingerprint;
 use wrapt_plugins_api::{
@@ -49,11 +50,11 @@ fn refused_code<T>(r: &Result<T, PluginsError>) -> Option<&'static str> {
 }
 
 /// Fingerprints of `keys`, as a set.
-fn fingerprints(keys: &[String]) -> Result<BTreeSet<String>, Refusal> {
+pub(crate) fn fingerprints(keys: &[String]) -> Result<BTreeSet<String>, Refusal> {
     keys.iter().map(|k| fingerprint(k)).collect()
 }
 
-fn key_views(keys: &[String]) -> Vec<MarketplaceKey> {
+pub(crate) fn key_views(keys: &[String]) -> Vec<MarketplaceKey> {
     keys.iter()
         .filter_map(|k| {
             fingerprint(k).ok().map(|f| MarketplaceKey {
@@ -69,7 +70,12 @@ fn approved(list: &[String]) -> BTreeSet<String> {
     list.iter().map(|s| s.trim().to_owned()).collect()
 }
 
-fn owner_dto(o: &idx::Owner) -> MarketplaceOwner {
+/// Whether the source is on this machine.
+pub(crate) fn is_local(url: &str) -> bool {
+    Source::parse(url, true).is_ok_and(|s| s.is_local())
+}
+
+pub(crate) fn owner_dto(o: &idx::Owner) -> MarketplaceOwner {
     MarketplaceOwner {
         name: o.name.clone(),
         url: o.url.clone(),
@@ -122,47 +128,48 @@ fn plugin_dto(
     }
 }
 
-fn stored_keys(row: &MarketRow) -> Vec<String> {
-    row.keys
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn stored_index(row: &MarketRow) -> Option<Marketplace> {
-    serde_json::from_value(row.index.clone()).ok()
-}
-
-fn view(row: &MarketRow) -> MarketplaceView {
-    let index = stored_index(row);
-    MarketplaceView {
-        id: row.id.clone(),
-        name: row.name.clone().unwrap_or_else(|| row.id.clone()),
-        description: row.description.clone(),
-        owner: row
-            .owner
-            .as_ref()
-            .and_then(|v| serde_json::from_value::<idx::Owner>(v.clone()).ok())
-            .map(|o| owner_dto(&o)),
-        url: row.url.clone(),
-        ref_name: row.ref_name.clone(),
-        subdir: row.subdir.clone(),
-        trust: MarketplaceTrust::parse(&row.trust).unwrap_or(MarketplaceTrust::Unverified),
-        local: Source::parse(&row.url, true).is_ok_and(|s| s.is_local()),
-        signed: row.signed,
-        keys: key_views(&stored_keys(row)),
-        plugin_count: index.map_or(0, |i| i.plugins.len()),
-        index_commit: row.index_commit.clone(),
-        refreshed_at: row.refreshed_at,
-        added_at: row.added_at,
-    }
-}
-
 impl Plugins {
+    /// A marketplace as people see it.
+    fn market_view(&self, row: &MarketRow) -> MarketplaceView {
+        if self.is_official(&row.id) {
+            return self.official_view(Some(row));
+        }
+        let index = self.stored_index(row);
+        MarketplaceView {
+            id: row.id.clone(),
+            name: row.name.clone().unwrap_or_else(|| row.id.clone()),
+            description: row.description.clone(),
+            owner: row
+                .owner
+                .as_ref()
+                .and_then(|v| serde_json::from_value::<idx::Owner>(v.clone()).ok())
+                .map(|o| owner_dto(&o)),
+            url: row.url.clone(),
+            ref_name: row.ref_name.clone(),
+            subdir: row.subdir.clone(),
+            trust: MarketplaceTrust::parse(&row.trust).unwrap_or(MarketplaceTrust::Unverified),
+            local: is_local(&row.url),
+            signed: row.signed,
+            keys: key_views(&self.keys_of(row)),
+            plugin_count: index.map_or(0, |i| i.plugins.len()),
+            index_commit: row.index_commit.clone(),
+            refreshed_at: row.refreshed_at,
+            added_at: Some(row.added_at),
+            unavailable: None,
+        }
+    }
+
+    /// The row of marketplace `id`, which must be there. The official marketplace is there without
+    /// a row too.
+    async fn market_row(&self, tx: &mut Tx, id: &str) -> Result<Option<MarketRow>, PluginsError> {
+        let row = repo::market(tx, id).await.map_err(sqlx_err)?;
+        let row = row.filter(|r| r.removed_at.is_none());
+        if row.is_none() && !self.is_official(id) {
+            return Err(PluginsError::NotFound);
+        }
+        Ok(row)
+    }
+
     /// Checks a source against the instance policy and the URL rules (D5, D12).
     fn index_source(&self, source: &MarketplaceSource) -> Result<IndexSource, PluginsError> {
         let subdir = clean(source.subdir.as_ref()).unwrap_or_default();
@@ -241,14 +248,20 @@ impl Plugins {
         id: &str,
         input: &RefreshMarketplace,
     ) -> Result<MarketplaceView, PluginsError> {
+        let official = self.is_official(id);
         // The network read happens outside any transaction; the row is read again under the lock.
         let mut tx = self.begin(cx).await?;
-        let row = repo::market(&mut tx, id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let mut row = self.market_row(&mut tx, id).await?;
+        self.must_be_available(id, row.as_ref())?;
         tx.rollback().await.map_err(|e| db(&e))?;
+        if official {
+            // The start may not have written it, or the database came from another server.
+            self.write_official(cx).await?;
+            let mut tx = self.begin(cx).await?;
+            row = self.market_row(&mut tx, id).await?;
+            tx.rollback().await.map_err(|e| db(&e))?;
+        }
+        let row = row.ok_or(PluginsError::NotFound)?;
         // What the build has is not read from anywhere.
         if row.id == crate::install::FIRST_PARTY {
             return Err(refusal(&Refusal::FirstPartyManaged));
@@ -268,12 +281,15 @@ impl Plugins {
                 ),
             }));
         }
-        let stored = stored_keys(&row);
+        let stored = self.keys_of(&row);
         let proposed = fetched.index.marketplace.keys.clone();
         let new_set = fingerprints(&proposed).map_err(|r| refusal(&r))?;
         let old_set = fingerprints(&stored).map_err(|r| refusal(&r))?;
         let mut keys_changed = false;
-        let fetched = if stored.is_empty() {
+        let fetched = if official {
+            // Whatever keys its index lists: only a release of Wrapt changes them.
+            self.verify_index(fetched, stored.clone()).await?
+        } else if stored.is_empty() {
             // An unsigned marketplace stays unsigned unless the admin approves the keys the
             // index now lists, and then the index must be signed by them.
             if proposed.is_empty() {
@@ -329,10 +345,7 @@ impl Plugins {
         }
         let keys = if keys_changed { proposed } else { stored };
         let signed = !keys.is_empty();
-        // A marketplace of ours is one because of the keys that a release of Wrapt gave it. New
-        // keys were approved by an administrator, as those of any other marketplace.
-        let ours = row.trust == MarketplaceTrust::FirstParty.as_str();
-        let trust = if signed && ours && !keys_changed {
+        let trust = if official {
             MarketplaceTrust::FirstParty
         } else if signed {
             MarketplaceTrust::Verified
@@ -347,7 +360,11 @@ impl Plugins {
                 url: &row.url,
                 subdir: &row.subdir,
                 ref_name: row.ref_name.as_deref(),
-                name: &meta.name,
+                name: if official {
+                    &self.deps.official.name
+                } else {
+                    &meta.name
+                },
                 description: meta.description.as_deref(),
                 owner: owner_json(meta.owner.as_ref()),
                 keys: json!(keys),
@@ -373,7 +390,7 @@ impl Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))?;
-        Ok(view(&updated))
+        Ok(self.market_view(&updated))
     }
 
     async fn add_inner(
@@ -406,6 +423,9 @@ impl Plugins {
             MarketplaceTrust::Unverified
         };
         let meta = &fetched.index.marketplace;
+        if self.is_official(&meta.id) {
+            return Err(refusal(&Refusal::MarketplaceIdTaken(meta.id.clone())));
+        }
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
         if let Some(existing) = repo::market(&mut tx, &meta.id).await.map_err(sqlx_err)? {
@@ -450,10 +470,13 @@ impl Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))?;
-        Ok(view(&row))
+        Ok(self.market_view(&row))
     }
 
     async fn remove_inner(&self, cx: &Ctx, id: &str) -> Result<(), PluginsError> {
+        if self.is_official(id) {
+            return Err(refusal(&Refusal::FirstPartyManaged));
+        }
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
         let row = repo::market(&mut tx, id)
@@ -461,7 +484,7 @@ impl Plugins {
             .map_err(sqlx_err)?
             .filter(|r| r.removed_at.is_none())
             .ok_or(PluginsError::NotFound)?;
-        if row.trust == MarketplaceTrust::FirstParty.as_str() {
+        if row.id == crate::install::FIRST_PARTY {
             return Err(refusal(&Refusal::FirstPartyManaged));
         }
         let plugins = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
@@ -486,15 +509,6 @@ impl Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))
-    }
-
-    async fn visible_markets(&self, tx: &mut Tx) -> Result<Vec<MarketRow>, PluginsError> {
-        Ok(repo::markets(tx)
-            .await
-            .map_err(sqlx_err)?
-            .into_iter()
-            .filter(|r| r.removed_at.is_none())
-            .collect())
     }
 }
 
@@ -576,19 +590,29 @@ impl MarketplacesService for Plugins {
     async fn marketplace_list(&self, cx: &Ctx) -> Result<Vec<MarketplaceView>, PluginsError> {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
-        let rows = self.visible_markets(&mut tx).await?;
+        let rows = repo::markets(&mut tx).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        Ok(rows.iter().map(view).collect())
+        let rows: Vec<MarketRow> = rows
+            .into_iter()
+            .filter(|r| r.removed_at.is_none())
+            .collect();
+        let official = rows.iter().find(|r| self.is_official(&r.id));
+        // A release has no plugins linked in, so there is nothing to show about them.
+        let bundled = self.deps.catalog.has_plugins();
+        let others = rows.iter().filter(|r| {
+            !self.is_official(&r.id) && (bundled || r.id != crate::install::FIRST_PARTY)
+        });
+        Ok(std::iter::once(self.official_view(official))
+            .chain(others.map(|r| self.market_view(r)))
+            .collect())
     }
 
     async fn marketplace_get(&self, cx: &Ctx, id: &str) -> Result<MarketplaceView, PluginsError> {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
-        let row = repo::market(&mut tx, id).await.map_err(sqlx_err)?;
+        let row = self.market_row(&mut tx, id).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        row.filter(|r| r.removed_at.is_none())
-            .map(|r| view(&r))
-            .ok_or(PluginsError::NotFound)
+        Ok(row.map_or_else(|| self.official_view(None), |r| self.market_view(&r)))
     }
 
     async fn marketplace_plugins(
@@ -598,16 +622,12 @@ impl MarketplacesService for Plugins {
     ) -> Result<Vec<MarketplacePlugin>, PluginsError> {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
-        let row = repo::market(&mut tx, id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let row = self.market_row(&mut tx, id).await?;
         let installed = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
         let core = self.deps.policy.core_version();
-        let Some(index) = stored_index(&row) else {
+        let Some(index) = row.and_then(|r| self.stored_index(&r)) else {
             return Ok(Vec::new());
         };
         Ok(index
@@ -630,14 +650,10 @@ impl MarketplacesService for Plugins {
     ) -> Result<Vec<PendingBuildItem>, PluginsError> {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
-        let row = repo::market(&mut tx, id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let row = self.market_row(&mut tx, id).await?;
         let pending = repo::pending_builds(&mut tx, id).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        let index = stored_index(&row);
+        let index = row.and_then(|r| self.stored_index(&r));
         Ok(pending
             .into_iter()
             .map(|p| {
@@ -679,16 +695,12 @@ impl MarketplacesService for Plugins {
     ) -> Result<MarketplaceUsage, PluginsError> {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
-        let row = repo::market(&mut tx, id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        self.market_row(&mut tx, id).await?;
         let plugins = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
         let pending = repo::pending_builds(&mut tx, id).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        let first_party = row.trust == MarketplaceTrust::FirstParty.as_str();
+        let first_party = self.is_official(id) || id == crate::install::FIRST_PARTY;
         let plugins: Vec<UsagePlugin> = plugins
             .into_iter()
             .filter_map(|(plugin_id, state, version)| {

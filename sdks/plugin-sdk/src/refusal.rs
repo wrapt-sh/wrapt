@@ -36,6 +36,9 @@ pub enum Refusal {
     /// A marketplace with this id exists with another source.
     #[error("marketplace id {0:?} is taken")]
     MarketplaceIdTaken(String),
+    /// This build cannot use its official marketplace.
+    #[error("{0}")]
+    MarketplaceUnavailable(&'static str),
     /// Plugins installed from the marketplace still exist.
     #[error("marketplace {0:?} is in use by installed plugins")]
     MarketplaceInUse(String),
@@ -221,6 +224,7 @@ impl Refusal {
             Refusal::MarketplaceKeysNotApproved => "marketplace_keys_not_approved",
             Refusal::MarketplaceKeysChanged => "marketplace_keys_changed",
             Refusal::MarketplaceIdTaken(_) => "marketplace_id_taken",
+            Refusal::MarketplaceUnavailable(_) => "marketplace_unavailable",
             Refusal::MarketplaceInUse(_) => "marketplace_in_use",
             Refusal::DirectoryKeyTypeChanged(_) => "directory_key_type_changed",
             Refusal::DirectoryKeyRemoved(_) => "directory_key_removed",

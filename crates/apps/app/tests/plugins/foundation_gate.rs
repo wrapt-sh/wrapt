@@ -20,7 +20,9 @@ use tower::ServiceExt;
 use wrapt_app::plugin_gate::PluginGate;
 use wrapt_core::Ctx;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
-use wrapt_plugins::{CatalogEntry, PluginCatalog, Plugins, PluginsDeps, PluginsPolicy};
+use wrapt_plugins::{
+    CatalogEntry, PluginCatalog, Plugins, PluginsDeps, PluginsPolicy, official_marketplace,
+};
 use wrapt_plugins_api::{
     CascadeRequest, CoreInputs, PluginChangeRequest, PluginPurges, PluginsService,
 };
@@ -154,6 +156,7 @@ async fn foundation_cascade_gate() {
             entry("dep", &["fnd"], &[], false),
             entry("opt", &[], &["fnd"], false),
         ]),
+        official: official_marketplace().unwrap(),
         safeguards: Arc::new(NoSafeguards),
         purges: PluginPurges::default(),
         prefs: Arc::new(NoPrefs),

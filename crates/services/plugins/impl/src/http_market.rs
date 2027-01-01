@@ -147,7 +147,7 @@ pub(crate) struct PluginUpgradeBody {
 /// `GET /marketplaces`.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct MarketplaceList {
-    /// Every marketplace that was not removed, first-party first.
+    /// Every marketplace that was not removed, the official one first.
     items: Vec<MarketplaceView>,
 }
 
