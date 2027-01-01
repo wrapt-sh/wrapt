@@ -162,7 +162,7 @@ async fn a_dump_that_dies_midway_fails_the_export_with_retry_and_cancel_and_the_
         .await
         .unwrap_or_default();
     assert!(parts.is_empty(), "{parts:?}");
-    assert_eq!(rig.dst.receive().await.0, "released");
+    rig.released().await;
     assert_source_intact_and_open(&rig, &before, "export").await;
 }
 
@@ -227,7 +227,7 @@ async fn a_restart_of_either_side_while_ready_keeps_the_move_ready_and_cancel_op
     let (status, body) = rig.post("/api/v1/admin/move:cancel", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["attempt"]["state"], "cancelled");
-    assert_eq!(rig.dst.receive().await.0, "released");
+    rig.released().await;
     assert_source_intact_and_open(&rig, &before, "ready").await;
 }
 
@@ -319,7 +319,7 @@ async fn cancel_during_the_freeze_drops_it_and_undoes_it_exactly() {
     assert_eq!(rig.w.capture.count(), 1);
     let (status, body) = rig.post(ROWS, Some(row_body("after the cancel"))).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(rig.dst.receive().await.0, "released");
+    rig.released().await;
 }
 
 #[tokio::test]

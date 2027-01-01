@@ -1,0 +1,16 @@
+{
+  "name": "rehearsal-claude",
+  "marker": "[[scenario:rehearsal-claude]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^Bash$",
+        "input": {
+          "command": "echo 'written by an agent' > /data/workspace/note.txt",
+          "description": "Write the note"
+        }
+      }
+    },
+    { "text": "The rehearsal's claude has written the note." }
+  ]
+}

@@ -1,0 +1,34 @@
+# The stranger's computer of dev/threads-rehearsal.sh: Ubuntu 24.04 as it comes, in a VM of Lima.
+# A VM and not a container, because the runner is a systemd service. It has no folder of this
+# computer and opens no port on it.
+minimumLimaVersion: 2.2.0
+images:
+  # Pinned by their content, from the SHA256SUMS of this release. Lima takes the one for this computer's
+  # processor. The Arm image is the one of dev/threads-vm/harness-threads.yaml.
+  - location: 'https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-arm64.img'
+    arch: aarch64
+    digest: 'sha256:50e24e1fb79e89116e939d90aa7738f7af48c442fa1bc2510131e0b39c50348e'
+  - location: 'https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img'
+    arch: x86_64
+    digest: 'sha256:04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94'
+cpus: 4
+memory: 8GiB
+disk: 60GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+  forwardX11: false
+portForwards:
+  - guestIP: '127.0.0.1'
+    guestPortRange: [1, 65535]
+    proto: any
+    ignore: true
+  - guestIP: '0.0.0.0'
+    guestIPMustBeZero: false
+    guestPortRange: [1, 65535]
+    proto: any
+    ignore: true
