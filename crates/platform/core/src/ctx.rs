@@ -127,7 +127,8 @@ impl Ctx {
         self.deadline
     }
 
-    /// How the work began. `None` when it began in this process.
+    /// How the work began. `None` when no request began it, such as in a job of the worker: then
+    /// nobody waits for it, whoever it is for.
     #[must_use]
     pub fn origin(&self) -> Option<&Origin> {
         self.origin.as_deref()

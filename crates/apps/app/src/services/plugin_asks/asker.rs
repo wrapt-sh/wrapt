@@ -5,7 +5,7 @@
 //! heard of it. So a caller counts for one of three things:
 //!
 //! * **asking**: the person or agent sent the plugin a request themselves, minutes ago at most;
-//! * **named**: the plugin works for somebody who is not asking;
+//! * **named**: the plugin, or a job of Wrapt, works for somebody who is not asking;
 //! * **the plugin itself**: there is no caller, or it is one of Wrapt's own, or the plugin is
 //!   switched off.
 //!
@@ -15,14 +15,15 @@
 //! A caller who came through other plugins has the rights that all of them have in common. Every
 //! question asks again whether each of them is still there, on, and allowed to
 //! ([`Services::along`]), and so does the renewal of a text, which also asks the session, token or
-//! account of whoever it began with.
+//! account of whoever it began with. A service account without its token ends at once, since
+//! nobody could say later whether it is still good.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use wrapt_core::principal::{
-    DataClass, DataClassSet, PolicyMode, Principal, ProjectSet, SYSTEM_USER_ID, Scope, ScopeLevel,
-    ScopeSet, WritePolicies,
+    DataClass, DataClassSet, PolicyMode, Principal, PrincipalKind, ProjectSet, SYSTEM_USER_ID,
+    Scope, ScopeLevel, ScopeSet, WritePolicies,
 };
 use wrapt_core::time::Timestamp;
 use wrapt_core::{Actor, Ctx, ErrorCode};
@@ -167,6 +168,23 @@ pub(super) fn no_more_than(now: Principal, before: &Principal) -> Principal {
         .with_projects(projects)
 }
 
+/// Whether this is work of the first plugin on the way itself, which has no credential. Somebody
+/// else's service account that came through that plugin can look the same in its principal. But it
+/// was not the plugin that acted.
+pub(super) fn is_own_work(caller: &Caller) -> bool {
+    let who = &*caller.principal;
+    let Actor::Integration { integration, .. } = &caller.actor else {
+        return false;
+    };
+    let plugin = integration.strip_prefix("plugin:");
+    who.kind == PrincipalKind::ServiceAccount
+        && caller.credential.is_none()
+        && who.came_through.first().is_some()
+        && who.came_through.first() == who.plugin_id.as_ref()
+        // What a plugin further on writes for it carries the name of that one.
+        && plugin.is_some_and(|id| who.came_through.iter().any(|p| p == id))
+}
+
 /// See the module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Standing {
@@ -219,6 +237,15 @@ impl Asker {
                 "There is no caller.",
             ));
         };
+        if caller.principal.kind == PrincipalKind::ServiceAccount
+            && caller.credential.is_none()
+            && !is_own_work(&caller)
+        {
+            return Err(Refused::new(
+                ErrorCode::Forbidden,
+                "A service account counts only with its token.",
+            ));
+        }
         let asking = caller.is_asking(now);
         // The text is some seconds old. The plugins it came through may have been switched off or
         // narrowed since.

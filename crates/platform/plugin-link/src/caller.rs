@@ -82,19 +82,18 @@ pub struct Caller {
     pub deadline: Option<Timestamp>,
     /// The credential, when the call began as a request with one.
     pub credential: Option<Credential>,
-    /// When they asked the plugin for something. `None`: the plugin named them, for work that
-    /// nobody asked for at that moment. See [`is_asking`](Self::is_asking).
+    /// When they asked for something. `None`: the plugin or a job of Wrapt named them, for work
+    /// that nobody waits for. See [`is_asking`](Self::is_asking).
     pub asked_at: Option<Timestamp>,
 }
 
 impl Caller {
-    /// The caller of a context. Work that began in this process counts as asked for now.
+    /// The caller of a context. Whoever a context is for asks only when it says that a request
+    /// began it. Wrapt's worker also makes contexts, hours after somebody caused the work, and
+    /// then that person is named.
     #[must_use]
     pub fn of(cx: &Ctx) -> Self {
-        let began = cx.origin().cloned().unwrap_or_else(|| Origin {
-            credential: None,
-            asked_at: Some(cx.now()),
-        });
+        let began = cx.origin().cloned().unwrap_or_default();
         Self {
             principal: Arc::new(cx.principal().clone()),
             actor: cx.actor().clone(),

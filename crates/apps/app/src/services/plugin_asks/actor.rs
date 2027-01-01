@@ -13,7 +13,7 @@ use wrapt_jobs::{ActorGuard as _, ActorRejection, JobActor};
 use wrapt_plugin_link::wire::{ResolveActor, ResolvedActor};
 use wrapt_plugin_link::{Caller, Sealer};
 
-use super::asker::{Accepted, no_more_than};
+use super::asker::{Accepted, is_own_work, no_more_than};
 use super::{Refused, Services};
 
 /// How long the actor of a piece of work stays resolved; the plugin asks before each attempt.
@@ -92,13 +92,8 @@ async fn current(services: &Services, old: &Caller) -> Result<Option<Principal>,
 /// Whoever stands at the beginning of the way, as they are now.
 async fn began_with(services: &Services, old: &Caller) -> Result<Option<Principal>, Refused> {
     let held = &*old.principal;
-    // The work of the first plugin itself, which has no credential. The account of a plugin that
-    // runs elsewhere has one, and ends with it.
-    if let Some(first) = held.came_through.first()
-        && held.kind == PrincipalKind::ServiceAccount
-        && held.plugin_id.as_ref() == Some(first)
-        && old.credential.is_none()
-    {
+    // Every other service account has a token, and ends with it.
+    if let Some(first) = held.came_through.first().filter(|_| is_own_work(old)) {
         let Some(plugin) = services.program(first) else {
             return Ok(None);
         };
@@ -133,10 +128,7 @@ async fn stored(
     };
     match services.guard.context(asked).await {
         // The plugin names them; nobody asked.
-        Ok(cx) => Ok(Active::Yes(Box::new(Caller {
-            asked_at: None,
-            ..Caller::of(&cx)
-        }))),
+        Ok(cx) => Ok(Active::Yes(Box::new(Caller::of(&cx)))),
         Err(e @ ActorRejection::GrantRevoked) => Ok(Active::No("grant_revoked", e.to_string())),
         Err(e @ ActorRejection::Inactive) => Ok(Active::No("actor_inactive", e.to_string())),
         Err(ActorRejection::Unavailable(error)) => Err(unavailable(error)),

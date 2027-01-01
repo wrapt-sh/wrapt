@@ -715,7 +715,7 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 Every other method of these traits is refused. What you get depends on whom you ask for, and Wrapt decides it, not your program:
 
 - **For somebody who asks you right now**: pass on the `Ctx` of their request. They see what they see everywhere in Wrapt, within the scopes and data classes of your manifest. Titles are the exception: whoever asks also sees the titles of records for which you have no scope, as in every list of links. Ten minutes after the request they count as the next kind.
-- **For somebody you name**, such as the person a job belongs to: the same, without that exception, and only in projects where your plugin is on. Their proposals always wait for a review and carry the name of your plugin.
+- **For somebody you name**, such as the person a job belongs to, or for whom a job of Wrapt calls you: the same, without that exception, and only in projects where your plugin is on. Their proposals always wait for a review and carry the name of your plugin.
 - **For yourself**, in a consumer, a schedule or a task of your own: what your manifest allows, in every project where the plugin is on. You are never `system`. Name a reviewer for a proposal, since no person stands behind it.
 
 A method that takes no `Ctx` asks for the caller of the request or job it runs in. `tokio::spawn` loses that caller, and the question then counts as your own. Ask few things at once: Wrapt answers six questions of a plugin at a time. One that waits longer than five seconds for its turn, or a contract of a plugin that is off, fails with `Lost::NotReached`: nothing was done. After `Lost::NoAnswer` it may have been done.

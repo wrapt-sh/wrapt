@@ -1046,6 +1046,101 @@ async fn a_credential_is_asked_again_behind_another_plugin() {
     assert!(end.renewed(&came).await.is_none());
 }
 
+/// A service account of Wrapt is no plugin. Without its token nobody can say whether it is still
+/// good, so it opens nothing, and it does not become the plugin that it came through.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_account_without_its_token_ends_at_the_first_plugin() {
+    let mut world = World::new().await;
+    let _other = beside(&mut world, OTHER).await;
+    let _counters = installed(&mut world).await;
+    installed_beside(&world, OTHER).await;
+    let (first, second) = (End::of(&world, OTHER), End::of(&world, ID));
+    let system = wrapt_core::principal::SYSTEM_USER_ID;
+    let plain = || {
+        Principal::new(system, Role::Member, PrincipalKind::ServiceAccount)
+            .with_scopes(["tasks:read".parse().unwrap()].into_iter().collect())
+    };
+    let account = |who: Principal, credential: Option<Uuid>| Caller {
+        actor: Actor::Integration {
+            user_id: system,
+            integration: "service_account".to_owned(),
+        },
+        ..first.caller(who, credential)
+    };
+    let pass = async |who: &Caller| {
+        let question = json!({"about": []});
+        first.ask(who, "contract/counters/seen", question).await
+    };
+    // Here a text for the second plugin would be made.
+    let (status, why) = pass(&account(plain(), None)).await;
+    assert_eq!(status, 403, "{why}");
+    assert!(why["detail"].as_str().unwrap().contains("token"), "{why}");
+    let (status, seen) = pass(&account(plain(), Some(Uuid::now_v7()))).await;
+    assert_eq!(status, 200, "{seen}\n{}", world.log());
+    assert_eq!(seen["ok"]["through"], json!([OTHER]));
+
+    // If there were one, it would end, and not become the work of the first plugin itself.
+    let came = account(plain().through_plugin(OTHER), None);
+    assert!(second.renewed(&came).await.is_none());
+    let (status, _) = second
+        .ask(&came, "records/resolve", json!({"refs": []}))
+        .await;
+    assert_eq!(status, 403);
+    // That work still counts, also when the second plugin has written something for it.
+    let own = Principal::new(system, Role::Member, PrincipalKind::ServiceAccount);
+    let own = second.caller(own.with_plugin(OTHER).through_plugin(OTHER), None);
+    assert!(second.renewed(&own).await.is_some());
+    let written = Caller {
+        principal: Arc::new((*own.principal).clone().through_plugin(ID)),
+        actor: Actor::Integration {
+            user_id: system,
+            integration: format!("plugin:{ID}"),
+        },
+        ..own
+    };
+    assert!(second.renewed(&written).await.is_some());
+}
+
+/// A job of Wrapt's worker for a person is not that person asking.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_of_wrapt_names_the_person_it_is_for() {
+    let mut world = World::new().await;
+    let _counters = installed(&mut world).await;
+    let thread = world.a_thread().await;
+    let platform = &world.app().platform;
+    let counters = RemoteSeen::new(Arc::new(platform.plugins.carrier(1)));
+    let about: Vec<Ref> = vec![thread.parse().unwrap()];
+    let actor = Actor::User {
+        user_id: UserId::from_uuid(person(1)),
+    };
+    // The context that every job of a person runs with.
+    let now = platform.clock.now().as_jiff();
+    let job = wrapt_jobs::JobActor {
+        actor: &actor,
+        correlation_id: wrapt_core::id::CorrelationId::new(),
+        clock: &platform.clock,
+        deadline: (now + Duration::from_mins(5)).into(),
+    };
+    let guard = world.app().actor_guard();
+    let cx = wrapt_jobs::ActorGuard::context(&guard, job).await.unwrap();
+    let seen = counters.seen(&cx, &about).await.unwrap();
+    assert_eq!(seen["user"], json!(person(1)));
+    assert_eq!(seen["titles"], json!([null]), "{seen}");
+
+    // The same person in a request of their own.
+    let asks = Ctx::builder(
+        actor.clone(),
+        cx.principal().clone(),
+        platform.clock.clone(),
+    );
+    let asks = asks.origin(wrapt_core::ctx::Origin {
+        credential: None,
+        asked_at: Some(platform.clock.now()),
+    });
+    let seen = counters.seen(&asks.build().unwrap(), &about).await.unwrap();
+    assert_eq!(seen["titles"], json!(["A thread"]), "{seen}");
+}
+
 /// The same when the plugin that was asked has the text renewed: the administrator stays one who
 /// came through the other plugin.
 #[tokio::test(flavor = "multi_thread")]
@@ -1124,9 +1219,17 @@ impl End {
             fingerprint: String::new(),
         });
         let user_id = who.user_id;
-        let cx = Ctx::builder(Actor::User { user_id }, who, self.clock.clone());
+        let actor = match (who.kind, &who.plugin_id) {
+            (PrincipalKind::ServiceAccount, Some(id)) => Actor::Integration {
+                user_id,
+                integration: format!("plugin:{id}"),
+            },
+            _ => Actor::User { user_id },
+        };
+        let cx = Ctx::builder(actor, who, self.clock.clone());
         Caller {
             credential,
+            asked_at: Some(self.clock.now()),
             ..Caller::of(&cx.build().unwrap())
         }
     }
