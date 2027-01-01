@@ -117,7 +117,7 @@ impl Door {
         while let Ok((mut caller, _)) = listener.accept().await {
             let shut = self
                 .shut_for
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
             if shut.is_ok() {
                 unanswered.push(caller);
                 continue;
