@@ -147,9 +147,9 @@ for (const theme of ['light', 'dark'] as const) {
         await detail
           .getByText(id, { exact: true })
           .locator('xpath=ancestor::tr')
-          .getByRole('button', { name: /^(Install|Upgrade)$/ })
+          .getByRole('button', { name: /^(Install|Update to .*)$/ })
           .click();
-        const drawer = page.getByRole('dialog', { name: /^(Install|Upgrade) / });
+        const drawer = page.getByRole('dialog', { name: /^(Install|Update) / });
         await expect(drawer.getByRole('region', { name: 'Signature' })).toBeVisible();
         await expect(drawer.getByRole('region', { name: 'Pinned source' })).toBeVisible();
         await page.waitForTimeout(600);

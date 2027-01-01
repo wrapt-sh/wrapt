@@ -12,6 +12,9 @@ pub trait PluginsPolicy: Send + Sync {
     /// `plugins.auto_approve_unwidened_upgrades` (default false): an upgrade that adds no
     /// permission needs no approval.
     fn auto_approve_unwidened_upgrades(&self) -> bool;
+    /// `plugins.check_updates` (default true): the server reads the list of each marketplace once
+    /// a day.
+    fn check_updates(&self) -> bool;
     /// The version of the running core, for `Compat::fits_wrapt`.
     fn core_version(&self) -> semver::Version;
 }
@@ -25,6 +28,8 @@ pub struct StaticPolicy {
     pub store_dir: PathBuf,
     /// See [`PluginsPolicy::auto_approve_unwidened_upgrades`].
     pub auto_approve_unwidened_upgrades: bool,
+    /// See [`PluginsPolicy::check_updates`].
+    pub check_updates: bool,
     /// See [`PluginsPolicy::core_version`].
     pub core_version: semver::Version,
 }
@@ -35,6 +40,7 @@ impl Default for StaticPolicy {
             allow_local_sources: false,
             store_dir: PathBuf::from(DEFAULT_STORE_DIR),
             auto_approve_unwidened_upgrades: false,
+            check_updates: true,
             core_version: semver::Version::new(0, 1, 0),
         }
     }
@@ -52,6 +58,9 @@ impl PluginsPolicy for StaticPolicy {
     }
     fn auto_approve_unwidened_upgrades(&self) -> bool {
         self.auto_approve_unwidened_upgrades
+    }
+    fn check_updates(&self) -> bool {
+        self.check_updates
     }
     fn core_version(&self) -> semver::Version {
         self.core_version.clone()

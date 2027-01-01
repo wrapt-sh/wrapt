@@ -19,7 +19,7 @@ use wrapt_plugin_sdk::PLUGIN_API;
 use wrapt_plugin_sdk::directory::{changed_keys, removed_keys};
 use wrapt_plugin_sdk::git::Source;
 use wrapt_plugin_sdk::manifest::{self, Manifest, Options, Permissions, Tier};
-use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry, VersionEntry};
+use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry, Reading, VersionEntry};
 use wrapt_plugin_sdk::package;
 use wrapt_plugin_sdk::process::{PROTOCOL, platform};
 use wrapt_plugin_sdk::refusal::Refusal;
@@ -70,28 +70,30 @@ pub(crate) struct Resolved {
     plan: InstallPlan,
 }
 
+/// A plugin in the stored index, next to what else the index says.
+struct Offered {
+    index: Reading,
+    entry: PluginEntry,
+}
+
+impl Offered {
+    /// The version to install: the one that is asked for, or the newest for this Wrapt.
+    fn choose(
+        &self,
+        core: &semver::Version,
+        requested: Option<&str>,
+    ) -> Result<&VersionEntry, PluginsError> {
+        self.index
+            .choose_version(&self.entry, core, PLUGIN_API, requested)
+            .map_err(|r| refusal(&r))
+    }
+}
+
 fn kebab<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_value(v)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
         .unwrap_or_default()
-}
-
-fn stored_keys(row: &MarketRow) -> Vec<String> {
-    row.keys
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_owned))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
-    serde_json::from_value::<idx::Marketplace>(row.index.clone())
-        .ok()
-        .and_then(|i| i.plugins.into_iter().find(|p| p.id == id))
 }
 
 /// Whether the index pins these bytes for the version: one hash, or one for each platform.
@@ -410,6 +412,23 @@ impl Plugins {
         Ok(InstallOutcome::Installed { plugin })
     }
 
+    /// The marketplace `id`, which must be there and usable.
+    async fn usable_market(&self, tx: &mut Tx, id: &str) -> Result<MarketRow, PluginsError> {
+        let row = repo::market(tx, id).await.map_err(sqlx_err)?;
+        self.must_be_available(id, row.as_ref())?;
+        row.filter(|r| r.removed_at.is_none())
+            .ok_or(PluginsError::NotFound)
+    }
+
+    /// What the stored index of `row` says about plugin `id`.
+    fn offered(&self, row: &MarketRow, id: &str) -> Result<Option<Offered>, PluginsError> {
+        let Some(index) = self.stored_index(row) else {
+            return Ok(None);
+        };
+        let entry = index.find(id).map_err(|r| refusal(&r))?.cloned();
+        Ok(entry.map(|entry| Offered { index, entry }))
+    }
+
     /// An id of ours stays ours. Only a marketplace of ours may offer it, as a package, to a build
     /// without the plugin. What the build itself has comes from no marketplace.
     fn may_offer(
@@ -441,11 +460,7 @@ impl Plugins {
         mode: Mode,
     ) -> Result<Resolved, PluginsError> {
         let mut tx = self.begin(cx).await?;
-        let market = repo::market(&mut tx, market_id)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|r| r.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let market = self.usable_market(&mut tx, market_id).await?;
         let mut rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         rows.retain(|r| !(r.id == id && r.is_purged_program()));
         let catalog = self.catalog(&mut tx).await?;
@@ -468,8 +483,9 @@ impl Plugins {
         let old_permissions = old_manifest.map(|m| m.permissions);
         tx.rollback().await.map_err(|e| db(&e))?;
 
-        let entry = stored_entry(&market, id);
-        self.may_offer(&market, id, entry.as_ref(), existing.as_ref())?;
+        let offered = self.offered(&market, id)?;
+        let entry = offered.as_ref().map(|o| &o.entry);
+        self.may_offer(&market, id, entry, existing.as_ref())?;
         match (mode, &existing) {
             (Mode::Install, Some(_)) => {
                 return Err(refusal(&Refusal::PluginIdTaken(id.to_owned())));
@@ -491,7 +507,8 @@ impl Plugins {
                 _ => {}
             }
         }
-        let entry = entry.ok_or(PluginsError::NotFound)?;
+        let offered = offered.ok_or(PluginsError::NotFound)?;
+        let entry = &offered.entry;
         // A runner (kind `runner`, tier `service`) stays as built (PL8 amendment A4): refused
         // here as before. An HTTP service plugin needs identity and the vault.
         if entry.tier == Tier::Service
@@ -500,9 +517,7 @@ impl Plugins {
             return Err(refusal(&Refusal::ServiceTierUnsupported));
         }
         let core = self.deps.policy.core_version();
-        let version = idx::choose_version(&entry, &core, PLUGIN_API, requested)
-            .map_err(|r| refusal(&r))?
-            .clone();
+        let version = offered.choose(&core, requested)?.clone();
         if let Some(row) = &existing
             && semver::Version::parse(&row.installed_version)
                 .is_ok_and(|have| version.version <= have)
@@ -525,7 +540,7 @@ impl Plugins {
                 version.version
             ))));
         }
-        let keys = stored_keys(&market);
+        let keys = self.keys_of(&market);
         let mut package = None;
         let mut verified = None;
         let (release, parsed) = if entry.tier == Tier::Process {
@@ -535,7 +550,7 @@ impl Plugins {
             package = Some(Arc::new(fetched));
             (release, parsed)
         } else {
-            let got = self.fetch_source(&entry, &version, &keys).await?;
+            let got = self.fetch_source(entry, &version, &keys).await?;
             let parsed = manifest::parse_with(&got.manifest_text, &Options { first_party: false })
                 .map_err(|e| refusal(&Refusal::from_manifest_error(&e)))?;
             let release = Release {
@@ -546,7 +561,7 @@ impl Plugins {
             verified = Some(got);
             (release, parsed)
         };
-        compare_manifest(&entry, &version, &parsed).map_err(|r| refusal(&r))?;
+        compare_manifest(entry, &version, &parsed).map_err(|r| refusal(&r))?;
         // The values the installed version stored keep their type (ADR-0126 section 7).
         let new_directory_keys = parsed.provides.directory.key_types();
         if let Some((key, _, _)) = changed_keys(&old_directory_keys, &new_directory_keys)
@@ -709,7 +724,7 @@ impl Plugins {
             market: market_id.to_owned(),
             keys: keys.iter().cloned().collect(),
             installed: plan.installed_version.clone(),
-            entry,
+            entry: offered.entry,
             version,
             manifest: parsed,
             manifest_json,
@@ -761,7 +776,11 @@ impl Plugins {
                     .map_err(|e| internal(&e))?
                     .map_err(|e| refusal(&e))?;
             }
-            return self.commit_install(cx, &r, approved, projects, None).await;
+            let mut done = self.commit_install(cx, &r, approved, projects, None).await;
+            if let Ok(InstallOutcome::Installed { plugin }) = &mut done {
+                self.complete(cx, plugin).await;
+            }
+            return done;
         }
         self.commit_build(cx, &r, approved).await
     }
@@ -778,29 +797,22 @@ impl Plugins {
         let id = &r.plan.plugin_id;
         let mut rows = self.rows(&mut tx, true).await.map_err(sqlx_err)?;
         rows.retain(|p| !(p.id == *id && p.is_purged_program()));
-        let market = repo::market(&mut tx, &r.market)
-            .await
-            .map_err(sqlx_err)?
-            .filter(|m| m.removed_at.is_none())
-            .ok_or(PluginsError::NotFound)?;
+        let market = self.usable_market(&mut tx, &r.market).await?;
         // The marketplace may have been refreshed since the plan (D13): verification used the
         // keys and the index read then, so what they decided must still hold now.
-        if stored_keys(&market).into_iter().collect::<BTreeSet<_>>() != r.keys {
+        if self.keys_of(&market).into_iter().collect::<BTreeSet<_>>() != r.keys {
             return Err(refusal(&Refusal::MarketplaceKeysChanged));
         }
-        let fresh = stored_entry(&market, id).ok_or(PluginsError::InvalidState("changed"))?;
+        let offered = self
+            .offered(&market, id)?
+            .ok_or(PluginsError::InvalidState("changed"))?;
+        let fresh = &offered.entry;
         let now = rows.iter().find(|p| p.id == *id);
-        self.may_offer(&market, id, Some(&fresh), now)?;
+        self.may_offer(&market, id, Some(fresh), now)?;
         // Re-resolve against the index as it is now, whatever revision it is at: the version
         // must still be installable (not yanked, compatible).
         let requested = r.version.version.to_string();
-        idx::choose_version(
-            &fresh,
-            &self.deps.policy.core_version(),
-            PLUGIN_API,
-            Some(&requested),
-        )
-        .map_err(|e| refusal(&e))?;
+        offered.choose(&self.deps.policy.core_version(), Some(&requested))?;
         // The verified bytes must still be what the index pins, from where it says.
         let same = fresh
             .versions
@@ -1278,17 +1290,16 @@ impl PluginInstallService for Plugins {
             let result = self.install_opt_in(cx, &input.id).await;
             return self.audited(cx, "install", result).await;
         }
-        let result = self
-            .run(
-                cx,
-                &input.marketplace,
-                &input.id,
-                input.version.as_deref(),
-                input.approve.as_deref(),
-                Mode::Install,
-                &input.projects,
-            )
-            .await;
+        let result = Box::pin(self.run(
+            cx,
+            &input.marketplace,
+            &input.id,
+            input.version.as_deref(),
+            input.approve.as_deref(),
+            Mode::Install,
+            &input.projects,
+        ))
+        .await;
         self.audited(cx, "install", result).await
     }
 

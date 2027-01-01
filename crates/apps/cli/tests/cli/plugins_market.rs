@@ -221,6 +221,66 @@ async fn list_refresh_and_remove() {
     );
 }
 
+/// The cells of a table's line that has `name`, by the title of their column.
+fn cells(table: &str, name: &str) -> std::collections::BTreeMap<String, String> {
+    let titles = table.lines().next().unwrap();
+    let line = table.lines().find(|l| l.contains(name)).expect(table);
+    let starts: Vec<usize> = titles
+        .char_indices()
+        .filter(|(at, c)| *c != ' ' && (*at == 0 || titles[..*at].ends_with("  ")))
+        .map(|(at, _)| at)
+        .collect();
+    let part = |text: &str, at: usize| {
+        let end = starts.iter().find(|next| **next > at);
+        let end = end.map_or(text.len(), |end| (*end).min(text.len()));
+        text.get(at..end).unwrap_or("").trim().to_owned()
+    };
+    let named = starts.iter().map(|at| (part(titles, *at), part(line, *at)));
+    named.collect()
+}
+
+#[tokio::test]
+async fn a_list_says_when_it_was_checked_and_what_is_new_or_withdrawn() {
+    let server = ToolServer::start().await;
+    let mut old = view();
+    old["last_check"] = json!({"at": "2026-12-31T04:41:00Z",
+        "problem": {"code": "index_older", "message": "older than the list it has"}});
+    let official = json!({"id": "wrapt-official", "name": "Wrapt", "trust": "first-party",
+        "url": "https://github.com/wrapt-sh/marketplace", "signed": true, "plugin_count": 0,
+        "unavailable": "no_keys"});
+    let list = json!({"items": [official, old]});
+    server.raw(200, &serde_json::to_vec(&list).unwrap());
+    let out = server
+        .run(&["--format", "table", "marketplace", "list"])
+        .await;
+    let row = cells(&out.stdout, "acme-market");
+    assert_eq!(row["LAST CHECK"], "2026-12-31T04:41:00Z", "{out:?}");
+    assert_eq!(row["PROBLEM"], "index_older", "{out:?}");
+    assert_eq!(row["UNAVAILABLE"], "", "{out:?}");
+    let row = cells(&out.stdout, "wrapt-official");
+    assert_eq!(row["UNAVAILABLE"], "no_keys", "{out:?}");
+
+    let server = ToolServer::start().await;
+    let plugin = |id: &str, more: Value| {
+        let mut one = json!({"id": id, "name": id, "version": "1.2.0", "state": "enabled",
+            "tier": "content", "marketplace": "acme-market"});
+        one.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        one
+    };
+    let list = json!({"items": [
+        plugin("notes-pack", json!({"update": "1.3.0", "withdrawn": true})),
+        plugin("dark-theme", json!({})),
+    ]});
+    server.raw(200, &serde_json::to_vec(&list).unwrap());
+    let out = server.run(&["--format", "table", "plugin", "list"]).await;
+    let row = cells(&out.stdout, "notes-pack");
+    assert_eq!((&*row["UPDATE"], &*row["WITHDRAWN"]), ("1.3.0", "true"));
+    let row = cells(&out.stdout, "dark-theme");
+    assert_eq!((&*row["UPDATE"], &*row["WITHDRAWN"]), ("", ""));
+}
+
 #[tokio::test]
 async fn refresh_with_changed_keys_keeps_the_module_code() {
     let server = ToolServer::start().await;

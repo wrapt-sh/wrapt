@@ -608,7 +608,7 @@ impl Plugins {
                 drop(state);
                 programs.wake(id);
                 if let InstallOutcome::Installed { plugin } = &mut outcome {
-                    self.add_program(cx, plugin).await;
+                    self.complete(cx, plugin).await;
                 }
                 Ok(outcome)
             }

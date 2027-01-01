@@ -94,6 +94,49 @@ const view = (id: string, name: string, over: Record<string, unknown> = {}) => (
   ...over,
 });
 
+describe('Admin › Plugins: newer and withdrawn versions', () => {
+  const from = { marketplace: 'wrapt-official', tier: 'process', removable: true };
+
+  it('marks them in the list, counts the updates and opens the review from the drawer', async () => {
+    server.use(
+      http.get('/api/v1/plugins', () =>
+        HttpResponse.json({
+          items: [
+            view('loops', 'Loops', { core: true }),
+            view('ledger', 'Ledger', { ...from, update: '0.2.0', withdrawn: true }),
+            view('bookings', 'Bookings', { ...from, update: '1.1.0' }),
+            view('survey-forms', 'Surveys', { ...from, withdrawn: true }),
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    await mount();
+    const cell = await within(await table()).findByText('ledger');
+    const row = within(cell.closest('tr') as HTMLElement);
+    expect(row.getByText('Withdrawn')).toBeVisible();
+    expect(row.getByText('0.2.0 is there')).toBeVisible();
+    expect(screen.getByText('2 updates')).toBeVisible();
+    // A program has a plain name here, the one of the review.
+    expect(row.getByText(/· program$/)).toBeVisible();
+
+    let drawer = within(await openPlugin(user, 'bookings'));
+    expect(drawer.getByText('Version 1.1.0 is there.')).toBeVisible();
+    expect(drawer.getByText(/^Removable plugin · .* · program$/)).toBeVisible();
+    await user.click(drawer.getByRole('button', { name: 'Close' }));
+    drawer = within(await openPlugin(user, 'survey-forms'));
+    expect(drawer.getByText('The publisher withdrew 0.1.0.')).toBeVisible();
+    expect(drawer.getByText(/There is no newer version yet\./)).toBeVisible();
+    expect(drawer.queryByRole('button', { name: /^Update to/ })).toBeNull();
+    await user.click(drawer.getByRole('button', { name: 'Close' }));
+    drawer = within(await openPlugin(user, 'ledger'));
+    await user.click(drawer.getByRole('button', { name: 'Update to 0.2.0' }));
+    const review = within(await screen.findByRole('dialog', { name: 'Update Ledger' }));
+    expect(await review.findByRole('button', { name: 'Update to 0.2.0' })).toBeVisible();
+    expect(review.getByText('Program')).toBeVisible();
+  });
+});
+
 describe('Admin › Plugins: the list', () => {
   it('shows a loading state, then every plugin with its state and Core or Removable', async () => {
     let release: () => void = () => undefined;

@@ -1,6 +1,12 @@
 import { ApiError, type ProblemDocument } from '@wrapt/api-client/query';
 import { describe, expect, it } from 'vitest';
-import { marketplaceErrorMessage, refusalCopy, REFUSAL_CODES } from './marketplace-errors';
+import {
+  checkProblemCopy,
+  marketplaceErrorMessage,
+  refusalCopy,
+  REFUSAL_CODES,
+} from './marketplace-errors';
+import type { MarketplaceProblem } from './marketplaces-api';
 
 /** Every code of PL3b plan section 5, plus the checks upgrade adds. */
 const PLAN_CODES = [
@@ -12,6 +18,9 @@ const PLAN_CODES = [
   'marketplace_keys_changed',
   'marketplace_id_taken',
   'marketplace_in_use',
+  'marketplace_unavailable',
+  'index_older',
+  'index_number_reused',
   'source_not_allowed',
   'tag_missing',
   'tag_unsigned',
@@ -24,6 +33,8 @@ const PLAN_CODES = [
   'version_not_found',
   'version_yanked',
   'version_incompatible',
+  'version_needs_newer_wrapt',
+  'only_test_versions',
   'plugin_dependency_missing',
   'plugin_id_taken',
   'key_prefix_taken',
@@ -121,5 +132,28 @@ describe('marketplaceErrorMessage: every refusal code has human copy', () => {
     );
     expect(forbidden.detail).toBe("You can't add the marketplace.");
     expect(forbidden.uncertain).toBe(false);
+  });
+});
+
+describe('checkProblemCopy', () => {
+  const problem = (code: string, details: unknown = null) =>
+    checkProblemCopy({ code, message: 'the words of the server', details } as MarketplaceProblem);
+
+  it('names the numbers of a list that is too old or was published twice', () => {
+    expect(problem('index_older', { found: 11, known: 12 }).detail).toMatch(
+      /^It has the number 11, and Wrapt has number 12\. Nothing was changed\./,
+    );
+    expect(problem('index_number_reused', { serial: 12 }).detail).toMatch(
+      /^Both have the number 12\. Nothing was changed\./,
+    );
+    expect(problem('index_older').detail).toMatch(/^Nothing was changed\./);
+  });
+
+  it('names the two programs that are needed, instead of blaming the network', () => {
+    expect(problem('tool_missing').title).toBe('This server needs git and ssh-keygen.');
+  });
+
+  it('shows the words of the server for a reason it does not know', () => {
+    expect(problem('something_new').detail).toBe('the words of the server');
   });
 });

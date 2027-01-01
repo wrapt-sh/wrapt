@@ -274,6 +274,70 @@ Restore the files volume first when you are on a new machine (the reverse of the
 
 **A move fallback restored by hand.** The old computer keeps a fallback for 30 days after a move (see "Move to another server"). If you restore it by hand instead of using `wrapt-server move reopen`, repeat every erasure that was made on the new server after the move, before any traffic. The fallback does not know about them (ADR-0019).
 
+## A plugin was malicious
+
+For the day when a publisher says that a version of a plugin did harm.
+
+A plugin of the kind "program" runs with the rights of the Wrapt server. It could read and change everything that the server can, and the server's passwords and keys too. **Disabling or removing the plugin, a withdrawn version, an update of Wrapt and going back to an older version do not undo anything it did.** Go through all of this.
+
+**1. Was it here?** Compare the version in the announcement with Admin → Plugins, and think of versions that you had in between. With Docker, this lists the versions that Wrapt installed, with their SHA-256. The server stays stopped for it:
+
+```sh
+WP_COMPOSE="docker compose --project-directory $HOME/.workplace/server -f $HOME/.workplace/server/compose.selfhost.yaml --env-file $HOME/.workplace/server/.env"
+$WP_COMPOSE stop server && $WP_COMPOSE up -d postgres
+$WP_COMPOSE exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT plugin_id, version, sha256 FROM plugins.plugin_version"'
+```
+
+Without Docker, stop Wrapt first, then start only its database:
+
+```sh
+cd ~/.workplace/server-native
+PG=/opt/homebrew/opt/postgresql@17/bin    # where your PostgreSQL 17 is
+PORT=$(sed -n 's/.*"postgres": *\([0-9]*\).*/\1/p' ports.json)
+LC_ALL=C $PG/pg_ctl -D pg -w -l logs/postgres.log -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=" start
+PGPASSWORD=$(sed -n 's/^WRAPT_PG_PASSWORD=//p' server.env) $PG/psql -h 127.0.0.1 -p $PORT -U postgres -d workplace \
+  -c 'SELECT plugin_id, version, sha256 FROM plugins.plugin_version'
+$PG/pg_ctl -D pg -m fast stop
+```
+
+No hit is not a proof: the program could change the database, an installation that failed after the program had started may leave no line, and deleting a plugin's data deletes its lines. When the version was offered while you installed or updated, treat it as a hit.
+
+**2. Stop Wrapt, not the plugin.** With Docker: `wrapt server down`. Without Docker: quit Wrapt, or press Ctrl-C in its window, and take the computer off the network. Do not use "Disable" or "Remove" for this: Wrapt starts the program of such a plugin again when it has to export, erase or clean up data. **Do not start Wrapt again with this data.** It would start the program.
+
+**3. Keep a copy,** if somebody is to look into it: the volumes `workplace_postgres-data`, `workplace_files-data` and `workplace_plugins-data` (the `docker run … tar` command under Backup, once for each) and the folder `~/.workplace/server`. Without Docker, copy `~/.workplace/server-native`. Do not run anything from the copy.
+
+**4. Start from something the program could not touch.**
+
+- **With Docker:** a backup from **before** the version was installed, into new, empty volumes. `wrapt server down --delete-data` deletes the old ones. Then take the passwords and keys out of `.env` (step 5), run `wrapt server up`, which makes new ones, and go on with [Restore](#restore), with this new `.env`. The server's container has no access to the computer around it, so that can stay, unless it also runs agents (next point).
+- **Computers that run agents:** the server starts work on them, so the program could too. Look for threads that nobody started, and set the computer up again when in doubt.
+- **Without Docker:** the program had the rights of your user account. Treat the whole computer as read by others, and set it up again or go back to a backup of the computer from before.
+- **Files in an S3 bucket** belong to this too: the server's key for it was readable.
+- **Without a backup from before** there is no state you can trust. Set up a new Wrapt, and take over by hand only what you can check.
+
+The programs of your plugins are not in the backup, and that is good: none of them comes back by itself. A plugin without its program says so in Admin → Plugins. After step 6, install the same version again with `wrapt plugin upgrade <id>@<version>`. Its data stays.
+
+**5. Change every password and key that the server could read,** before the new Wrapt is on the network:
+
+- In `.env` (without Docker `server.env`): the passwords of the database (`WRAPT_PG_…`) and the keys that the table under [Install and start](#install-and-start) names. Delete these lines, and the next start writes new ones. **Keep the privacy pepper** (`WRAPT__PRIVACY__PEPPER`): without it Wrapt does not know who asked to be erased. What was stored with the old keys, such as AI accounts and connections, can then not be read, and you enter it again.
+- At the other services: AI accounts, GitHub, Google, Stripe, mail, the S3 bucket, the sign-in provider.
+- Without Docker, everything that was on that computer: SSH keys, browser sessions, password files.
+- In Wrapt, sign everybody out and end all access tokens and open invitations. The backup also brought the old password of the database back. Do both in the restored database, before the last line of Restore starts the server:
+
+```sh
+$WP_COMPOSE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -v new="$POSTGRES_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+ALTER ROLE CURRENT_USER PASSWORD :'new';
+UPDATE identity.session SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.pat SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.agent_token SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.service_account_token SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.invite SET revoked_at = now(), revoke_reason = 'revoked' WHERE revoked_at IS NULL AND redeemed_at IS NULL;
+SQL
+```
+
+After the start, pair the computers that run agents again. Whoever had a password in Wrapt sets a new one.
+
+**6. Update Wrapt** to the version in the announcement before you install plugins again. What people entered after the backup is lost. Tell them, and tell those whose data the program could read.
+
 ## Move to another server
 
 Settings → "Move Wrapt" moves this instance to another server in one guided run: the database, the files and the keys. People sign in at the new address afterwards. Only an admin can start it, and every step asks for a fresh sign-in (step-up).
@@ -384,6 +448,26 @@ wrapt server down --delete-data  # also deletes the volumes: asks you to type "w
 ## Settings reference
 
 Every variable of `.env` is documented in `.env.selfhost.example` (the repository file; `wrapt` carries the same text). Server settings not in `.env` go in `extra.env`.
+
+## What the server contacts by itself
+
+Wrapt sends no usage data, and the server does not look for new versions of itself. Without being asked, and before you connect anything, it contacts one place:
+
+| What | When | What the other side sees | How to switch it off |
+|---|---|---|---|
+| The list of Wrapt's marketplace, `https://github.com/wrapt-sh/marketplace`, read with `git`. Also the list of each marketplace that you add | Once a day, an hour after a failure, and when you choose _Refresh_ | Your server's address and that it runs `git`. Nothing about your Wrapt, its version or its plugins | `WRAPT_PLUGINS_CHECK_UPDATES=false` in `extra.env` (without Docker in the environment of `wrapt server run`) **before the first start**. Later: Admin → System, the setting `plugins.check_updates`, which wins over the variable |
+
+Nothing is installed by this: Admin → Plugins says that there is a newer version, and an administrator installs it. _Refresh_ works with the check switched off too.
+
+What you set up is used from then on, also at times when nobody clicks:
+
+- AI accounts: a check every five minutes that the account still works.
+- Connected services (GitHub, Google and others): new data, and new access before the old one ends.
+- Sign-in with Google or another provider, mail, notifications in the browser (through the push service of that browser), files in an S3 bucket.
+- Runners and cloud servers that you added. Agents contact their makers and whatever their work needs; a project's settings say what they may reach.
+- With the `caddy` profile: Let's Encrypt, for the certificates.
+
+Without Docker, the server also installs the agents' command line tools from npm after the first start and after an update, and asks them every six hours which models they have. They may contact their makers for it.
 
 ## Without Docker (binary mode)
 

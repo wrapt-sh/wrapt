@@ -392,6 +392,12 @@ impl Platform {
     /// disabled plugin never runs on a missing answer. Finishes the enable of a plugin that a
     /// stopped process left with its purge fence.
     pub async fn load_plugin_states(&self) {
+        // Without the row the official marketplace is there as well. Installing from it needs the
+        // row, and a refresh writes it too.
+        let cx = Ctx::system("plugins.start", self.clock.clone());
+        if let Err(error) = self.plugins.write_official(&cx).await {
+            tracing::warn!(%error, "the official marketplace could not be written");
+        }
         self.plugin_gate.deny_until_loaded();
         let started = SystemClock.now();
         match self.plugin_gate.refresh(&self.plugins).await {
@@ -604,6 +610,8 @@ pub struct Overrides {
     /// Use this port as the join port of laptop servers (the one their firewall opens and Wrapt
     /// dials) instead of the pairing port (tests run the machine end on an ephemeral port).
     pub pairing_join_port: Option<u16>,
+    /// Use this official marketplace instead of the one the build has (tests bring their own keys).
+    pub official_marketplace: Option<wrapt_plugins::OfficialMarketplace>,
     /// Registrations made after the platform's and the modules': the way tests register the
     /// fixture modules through adapters.
     pub extra: Vec<Registration>,
@@ -946,6 +954,7 @@ async fn compose(
             .with_link_transports(),
     );
     let pairing_join_port = overrides.pairing_join_port;
+    let official_marketplace = overrides.official_marketplace;
     let host_facts = overrides
         .host_facts
         .unwrap_or_else(|| Arc::new(crate::host_facts::HostFacts::system()));
@@ -1158,6 +1167,7 @@ async fn compose(
         &plugin_gate,
         services::plugins::SettingsPolicy::new(settings.clone(), &release.version),
         &content_steps,
+        official_marketplace,
     )?;
     plugin_gate.bind(plugins.clone());
     // `plugin_data` resolves its project through the registry (ADR-0112).
