@@ -394,8 +394,7 @@ async fn a_tool_of_our_own_plugin_is_like_one_of_the_server() {
     check(&g, &cx, "tasks_create", Some(&create)).await.unwrap();
     let decided = before(&g, &cx, &create, &json!({"title": "one"})).await;
     assert!(matches!(decided, Ok(GateDecision::Dispatch)), "{decided:?}");
-    // It is a task and no proposal.
-    assert_eq!(counters(&f, &key, 1).await.1, 0);
+    assert_eq!(counters(&f, &key, 1).await.2, 1);
     let refused = before(&g, &cx, &create, &json!({"title": "two"}))
         .await
         .unwrap_err();
