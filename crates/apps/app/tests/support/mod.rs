@@ -70,6 +70,11 @@ pub fn repo_config() -> std::path::PathBuf {
 pub fn config(test: &TestDb, settings: &[(&str, &str)]) -> AppConfig {
     let mut env: HashMap<String, String> = HashMap::new();
     env.insert("WRAPT__DB__URL".to_owned(), test.url_with_password());
+    // A plugin runs these tests too, and its package asks for the release that supports it. A
+    // server that is no release counts as the version in `Cargo.toml`, which is older.
+    if env!("CARGO_PKG_NAME").starts_with("wrapt-plugin-") {
+        env.insert("WRAPT__RELEASE__VERSION".to_owned(), "0.2.0".to_owned());
+    }
     for (k, v) in settings {
         env.insert((*k).to_owned(), (*v).to_owned());
     }

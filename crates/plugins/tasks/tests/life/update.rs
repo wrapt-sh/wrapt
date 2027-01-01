@@ -1,4 +1,5 @@
-//! A new version of Tasks, and the way back from one that does not work.
+//! The versions of Wrapt that Tasks is for, a new version of Tasks, and the way back from one that
+//! does not work.
 
 use crate::plugin::VERSION;
 use crate::world::{Version, Who, World};
@@ -8,6 +9,17 @@ const TIES: &str = "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oi
      JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'tasks'";
 const GUARDS: &str = "SELECT count(*) FROM pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid \
      JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'tasks'";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrapt_before_0_2_refuses_tasks_and_says_which_one_it_needs() {
+    let mut world = World::of_release("0.1.9").await;
+    world.publish(&[Version::default()]).await;
+    let (status, refused) = world.plan(VERSION).await;
+    assert_eq!(status, 409, "{refused}");
+    assert_eq!(refused["module_code"], "version_incompatible", "{refused}");
+    let sentence = "tasks 0.1.0 needs Wrapt >=0.2.0. This is Wrapt 0.1.9.";
+    assert_eq!(refused["detail"], sentence, "{refused}");
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_update_keeps_the_tasks() {

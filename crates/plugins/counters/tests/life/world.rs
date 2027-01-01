@@ -38,6 +38,7 @@ const TURN: i64 = 0x0043_4f55_4e54;
 const PATIENCE: Duration = Duration::from_secs(90);
 
 pub(crate) struct World {
+    release: &'static str,
     shop: Packages,
     /// The official marketplace, in a world that has one.
     official: Option<Fixture>,
@@ -163,22 +164,27 @@ impl World {
     /// A server with the marketplace, which has nothing in it yet. A plugin of ours comes from the
     /// official one.
     pub(crate) async fn new() -> Self {
+        Self::of_release(plugin::RELEASE).await
+    }
+
+    /// The same on this release of Wrapt.
+    pub(crate) async fn of_release(release: &'static str) -> Self {
         if plugin::FIRST_PARTY {
-            let mut world = Self::with_official().await;
+            let mut world = Self::with(release, Some(Fixture::new()), true).await;
             world.from = OFFICIAL;
             return world;
         }
-        Self::with(None, false).await
+        Self::with(release, None, false).await
     }
 
     /// The same with an official marketplace, whose keys are in the server as in a release.
     pub(crate) async fn with_official() -> Self {
-        Self::with(Some(Fixture::new()), true).await
+        Self::with(plugin::RELEASE, Some(Fixture::new()), true).await
     }
 
     /// A server of a version that does not have the keys of the official marketplace yet.
     pub(crate) async fn without_keys() -> Self {
-        Self::with(Some(Fixture::new()), false).await
+        Self::with(plugin::RELEASE, Some(Fixture::new()), false).await
     }
 
     /// Updates Wrapt to a version that has them.
@@ -187,7 +193,7 @@ impl World {
         self.restart().await;
     }
 
-    async fn with(official: Option<Fixture>, has_keys: bool) -> Self {
+    async fn with(release: &'static str, official: Option<Fixture>, has_keys: bool) -> Self {
         let test = TestDb::new().await.expect("a test database");
         let mut turn = PgConnection::connect_with(&test.connect_options().database("postgres"))
             .await
@@ -205,6 +211,7 @@ impl World {
         }
         let (store, store_path) = store();
         let mut world = Self {
+            release,
             shop: Packages::new(),
             official,
             has_keys,
@@ -249,6 +256,10 @@ impl World {
         let mut env = HashMap::from([
             ("WRAPT__DB__URL".to_owned(), self.test.url_with_password()),
             ("WRAPT__SERVER__LISTEN".to_owned(), listen.to_owned()),
+            (
+                "WRAPT__RELEASE__VERSION".to_owned(),
+                self.release.to_owned(),
+            ),
             (
                 "WRAPT__WEB__DIR".to_owned(),
                 self.web_app().to_str().unwrap().to_owned(),

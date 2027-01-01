@@ -10,7 +10,7 @@
     "description": "The tracker for all work.",
     "removable": true
   },
-  "compat": { "wrapt": ">=0.1, <1", "plugin_api": "1" },
+  "compat": { "wrapt": ">=0.2.0", "plugin_api": "1" },
   "process": {
     "program": "wrapt-plugin-tasks",
     "protocol": 0,
