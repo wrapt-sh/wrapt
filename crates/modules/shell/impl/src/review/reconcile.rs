@@ -176,8 +176,8 @@ async fn run(deps: &ShellDeps, job: &JobCtx) -> Result<(), ShellError> {
                         deps,
                         &cx,
                         &row,
-                        "outcome_unknown",
-                        "the outcome is unknown; check the destination before sending again",
+                        attempt::OUTCOME_UNKNOWN,
+                        "the outcome is unknown; check the destination before doing it again",
                     )
                     .await?;
                 }

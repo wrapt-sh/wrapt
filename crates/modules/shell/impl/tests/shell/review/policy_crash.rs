@@ -93,6 +93,46 @@ async fn review_policy_crashes_before_and_after_commit_reconcile_once_and_replay
     }
 }
 
+/// Nobody knows whether the policy's apply took effect: that is an end. It does not go to a person
+/// for review, whose approval would do it a second time.
+#[tokio::test]
+async fn review_policy_apply_with_an_unknown_outcome_is_an_end() {
+    let fx = ReviewFx::new().await;
+    let cx = agent(&fx).await;
+    let (p, d) = drop_gate(&fx, &cx, CallMode::CrashBeforeCommit).await;
+    let uncertain = &fx.handler.controls.settle_uncertain;
+    uncertain.store(true, std::sync::atomic::Ordering::SeqCst);
+    fx.elapse_lease();
+    fx.reconcile().await;
+    let row = fx.stored(p.id).await;
+    assert_eq!(row["state"], "failed", "{row}");
+    assert!(row["op"].is_null());
+    assert_eq!(row["error"]["code"], "outcome_unknown");
+    let api = fx.api();
+    for action in ["approve", "retry", "revert"] {
+        let key = p.key.to_string();
+        let version = row["version"].as_i64();
+        let reply = api.decide_proposal("u1", &key, action, json!({}), version);
+        let reply = reply.await;
+        assert_eq!(reply.status, 409, "{action}: {:?}", reply.body);
+    }
+    // Neither does the queue, nor the agent that sends the same draft again.
+    fx.elapse_lease();
+    fx.reconcile().await;
+    let replay = fx.service().submit(&cx, d).await.unwrap();
+    assert!(replay.replayed && replay.proposal.state.as_str() == "failed");
+    assert_eq!(fx.stored(p.id).await["attempt"], row["attempt"]);
+    assert_eq!(fx.effects(p.id).await, 0);
+    let told: Vec<String> =
+        sqlx::query_scalar("SELECT title FROM shell.inbox_item WHERE source_ref=$1")
+            .bind(p.key.to_string())
+            .fetch_all(fx.test.admin())
+            .await
+            .unwrap();
+    let title = format!("Check whether {} was applied: nobody knows", p.key);
+    assert_eq!(told, [title]);
+}
+
 #[tokio::test]
 async fn review_policy_crash_after_commit_then_revocation_settles_before_authz() {
     let fx = ReviewFx::new().await;

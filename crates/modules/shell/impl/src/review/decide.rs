@@ -71,6 +71,13 @@ pub(crate) async fn revert(
         return Err(ShellError::VersionConflict.into());
     }
     require_decider_write(deps, &mut tx, cx, &row).await?;
+    if row.outcome_unknown() {
+        return Err(DecideError::Reasoned {
+            code: ErrorCode::Conflict,
+            reason: "revert_refused".into(),
+            message: "it is unknown whether this was undone; check the destination".into(),
+        });
+    }
     let applied = row
         .view()?
         .applied
@@ -301,11 +308,7 @@ pub(crate) async fn retry(
     require_decider_write(deps, &mut tx, cx, &row).await?;
     // The effect of an `outcome_unknown` failure cannot be told apart from success: a person
     // checks the destination and composes a new action instead (ADR-0090 amendment).
-    if row
-        .error
-        .as_ref()
-        .is_some_and(|e| e["code"] == "outcome_unknown")
-    {
+    if row.outcome_unknown() {
         return Err(DecideError::Reasoned {
             code: ErrorCode::Conflict,
             reason: "retry_refused".into(),
