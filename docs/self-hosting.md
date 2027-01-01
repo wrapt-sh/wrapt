@@ -132,6 +132,8 @@ Follow the steps above with two differences:
 
 **If the command says that the Docker of this machine comes from Ubuntu,** do not copy it again after you removed that Docker. Wrapt is off then, and the first half of the command downloads a file from Wrapt. That file, `wrapt-install.sh`, is already in the folder where you ran the command. So run only the second half there, from `sudo bash wrapt-install.sh` on, with everything that follows it. It installs the other Docker, and Wrapt starts again with its data.
 
+Make a [backup](#backup) first. Remove Ubuntu's Docker with `remove`, as the message says, and never with `purge`, also not later when you clean up: `purge` deletes Wrapt's database and everything else that Docker keeps, even while the new Docker uses it.
+
 ## Sign-in options
 
 Password and generic OpenID Connect sign-in are built in; Google is one optional provider. Admins configure providers in the app (the admin settings). Settings that come from files or variables, such as a Google client, go into `extra.env`:
