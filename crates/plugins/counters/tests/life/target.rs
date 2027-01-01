@@ -45,6 +45,8 @@ pub(crate) struct Target {
     files: Arc<MemoryStore>,
     code: String,
     way: Way,
+    /// The version that the program has from its next start on.
+    pub release: Arc<Mutex<Option<&'static str>>>,
     _app: App,
 }
 
@@ -105,12 +107,17 @@ impl TransportFactory for Way {
 }
 
 /// Makes the apps of the new server, as each start of its program does.
-struct Starts(Place);
+struct Starts {
+    place: Place,
+    /// See [`Target::release`].
+    release: Arc<Mutex<Option<&'static str>>>,
+}
 
 #[async_trait]
 impl AppSource for Starts {
     async fn build(&self, _overlay: bool) -> Result<App, String> {
-        let place = self.0.clone();
+        let mut place = self.place.clone();
+        place.release = *self.release.lock().unwrap();
         let handle = tokio::runtime::Handle::current();
         let app = move || handle.block_on(place.app("127.0.0.1:0", None));
         tokio::task::spawn_blocking(app)
@@ -132,8 +139,13 @@ impl Target {
             timeout: test.db().statement_timeout(),
             files: files.clone(),
             web: None,
+            release: None,
         };
-        let starts: Arc<dyn AppSource> = Arc::new(Starts(place.clone()));
+        let release = Arc::default();
+        let starts: Arc<dyn AppSource> = Arc::new(Starts {
+            place: place.clone(),
+            release: Arc::clone(&release),
+        });
         let hooks = MoveHooks {
             restore: Arc::new(AppRestore::new(
                 starts.clone(),
@@ -163,6 +175,7 @@ impl Target {
             files,
             code,
             way,
+            release,
             _app: app,
         }
     }

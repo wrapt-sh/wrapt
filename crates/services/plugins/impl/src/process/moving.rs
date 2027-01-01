@@ -417,6 +417,14 @@ impl Plugins {
             first_party,
             ..
         } = &approved;
+        // The old server asked the same of what this one said when it was connected.
+        let this = Destination {
+            platform: here.to_owned(),
+            protocol: PROTOCOL,
+            wrapt: self.deps.policy.core_version(),
+            free: None,
+        };
+        fits(&row, &approved, &this)?;
         let refused = |problem: String| {
             MoveProblem(format!(
                 "The package of {} {} that arrived is not usable: {problem}.",

@@ -286,6 +286,26 @@ async fn a_wrong_package_is_refused_by_the_new_server_and_a_retry_works() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_new_server_that_was_updated_meanwhile_checks_whether_a_plugin_fits() {
+    let target = Target::new().await;
+    let (world, _, _) = two_plugins(&target).await;
+    *target.release.lock().unwrap() = Some("2.0.0");
+    let view = start(&world, "failed").await;
+    let failure = &view["attempt"]["failure"];
+    assert_eq!(failure["reason"], "plugins", "{view}");
+    let detail = failure["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("Counters 1.0.0 does not run with Wrapt 2.0.0"),
+        "{detail}"
+    );
+    assert_eq!(target.programs(), [""; 0]);
+
+    *target.release.lock().unwrap() = None;
+    world.post("/admin/move:retry", json!({})).await;
+    reaches(&world, "ready").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_while_a_package_is_unpacked_leaves_nothing_on_the_new_server() {
     let target = Target::new().await;
     let mut world = World::with_hooks(Some(target.hooks())).await;

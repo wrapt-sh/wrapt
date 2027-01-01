@@ -205,6 +205,8 @@ pub(crate) struct Place {
     pub timeout: Duration,
     pub files: Arc<wrapt_files::store::memory::MemoryStore>,
     pub web: Option<PathBuf>,
+    /// The version of Wrapt, when it is not the one of this build.
+    pub release: Option<&'static str>,
 }
 
 impl Place {
@@ -219,6 +221,9 @@ impl Place {
                 "WRAPT__WEB__DIR".to_owned(),
                 web.to_str().unwrap().to_owned(),
             );
+        }
+        if let Some(release) = self.release {
+            env.insert("WRAPT__RELEASE__VERSION".to_owned(), release.to_owned());
         }
         if let Ok(tools) = std::env::var("WRAPT_TEST_PG_BIN") {
             env.insert("WRAPT__RELOCATION__PG_BIN_DIR".to_owned(), tools);
@@ -309,6 +314,7 @@ impl World {
             timeout: self.test.db().statement_timeout(),
             files: self.files.clone(),
             web: Some(self.web_app()),
+            release: None,
         }
     }
 
