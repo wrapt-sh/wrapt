@@ -317,8 +317,9 @@ impl Plugins {
         if kept.is_file() {
             match is_approved(&kept, hash, manifest, *first_party).await {
                 Ok(()) => return Ok(kept),
-                Err(problem) => {
-                    tracing::warn!(plugin = row.id, problem, "a kept package is fetched again");
+                // Why may quote the package, and the server's log takes only Wrapt's own words.
+                Err(_) => {
+                    tracing::warn!(plugin = row.id, "a kept package is fetched again");
                 }
             }
         }

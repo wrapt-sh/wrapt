@@ -424,8 +424,8 @@ impl Programs {
                         return state.look_again();
                     }
                     // It finishes what it has begun, and the move waits for it.
-                    Err(problem) if still && state.program.as_ref().is_some_and(Program::runs) => {
-                        tracing::info!(plugin = slot.id, problem, "a plugin is not quiet yet");
+                    Err(_) if still && state.program.as_ref().is_some_and(Program::runs) => {
+                        tracing::info!(plugin = slot.id, "a plugin is not quiet yet");
                         publish(slot, state);
                         return AGAIN;
                     }

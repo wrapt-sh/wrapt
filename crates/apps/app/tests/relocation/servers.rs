@@ -982,6 +982,53 @@ async fn a_target_that_is_not_fresh_fails_the_server_with_the_reason_the_target_
     assert_eq!(attempts, 0, "no move was started");
 }
 
+/// What is wrong with a plugin of this server says nothing against the new one.
+#[tokio::test]
+async fn a_server_waits_until_the_plugins_of_this_one_can_move() {
+    let s = sw().await;
+    let (id, _) = create_do(&s, "wrapt-home").await;
+    let ip = s.fake.droplets()[0].public_ipv4.clone();
+    let target = start_target(&hash_in(&s.fake.created()[0].user_data)).await;
+    *s.late.wire.lock().unwrap() = Some(target.wire.clone());
+    let admin = s.w.t.test.admin();
+    sqlx::query(
+        "INSERT INTO plugins.program (plugin_id, step, oldest_program) \
+         VALUES ('counters', 'installing', '1.0.0')",
+    )
+    .execute(admin)
+    .await
+    .unwrap();
+    s.dns.set(HOST, &[ip.as_str()]);
+    s.dns.set(FILES_HOST, &[ip.as_str()]);
+    s.probe.up(DOMAIN);
+    for _ in 0..6 {
+        s.tick().await;
+    }
+    assert_eq!(s.state(&id).await, "answering");
+    let (_, view) = s.maya("GET", &format!("{SERVERS}/{id}"), None).await;
+    let waiting = view["waiting_for"].as_str().unwrap();
+    assert!(
+        waiting.starts_with("counters is being installed"),
+        "{waiting}"
+    );
+    // An audit entry can leave the server, and the sentence may hold what a plugin said.
+    let audited: Vec<Value> =
+        sqlx::query_scalar("SELECT details FROM audit.entry WHERE action LIKE 'move.%'")
+            .fetch_all(admin)
+            .await
+            .unwrap();
+    let told = audited.iter().find(|d| d.to_string().contains("counters"));
+    assert_eq!(told, None);
+
+    sqlx::query("DELETE FROM plugins.program")
+        .execute(admin)
+        .await
+        .unwrap();
+    s.tick().await;
+    assert_eq!(s.state(&id).await, "connected");
+    assert_eq!(s.row_text(&id, "error").await, None);
+}
+
 #[tokio::test]
 async fn a_server_that_stops_answering_is_asked_again() {
     let s = sw().await;
