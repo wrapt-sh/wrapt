@@ -19,7 +19,9 @@ use wrapt_core::time::Clock;
 use wrapt_plugins_api::PluginState;
 use wrapt_testkit::TestDb;
 
-const TASKS_TEMPLATE_ID: &str = "plugin:acme-pack/task_ideas";
+/// The plugins' templates are one list for the whole process: no other test uses this plugin's id.
+const TASKS_PLUGIN: &str = "acme-gate-pack";
+const TASKS_TEMPLATE_ID: &str = "plugin:acme-gate-pack/task_ideas";
 
 const TASKS_TEMPLATE: &str = r#"id = "task_ideas"
 rev = 1
@@ -107,7 +109,7 @@ async fn templates_follow_the_real_gate_for_notes_and_tasks() {
     let t = app().await;
     load_fixture_people(&t).await;
     // No shipped template needs Tasks, so an invented plugin brings one.
-    wrapt_loops::register_plugin_templates("acme-pack", &[TASKS_TEMPLATE.to_owned()]).unwrap();
+    wrapt_loops::register_plugin_templates(TASKS_PLUGIN, &[TASKS_TEMPLATE.to_owned()]).unwrap();
     let all = templates(&t).await;
     assert!(available(&all, "weekly_digest"));
     assert!(!needs(&all, TASKS_TEMPLATE_ID, "tasks"));

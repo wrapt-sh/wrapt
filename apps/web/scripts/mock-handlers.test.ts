@@ -37,6 +37,8 @@ const NOT_MOCKED = new Set([
   '/api/v1/plugins/{id}/data/{collection}/{key}',
   // Content-tier bundle (PL6-1): read by threads, the CLI and agents; no web screen reads it yet.
   '/api/v1/plugins/{id}/content',
+  // What a plugin's program wrote to its log: read with the CLI; no web screen shows it yet.
+  '/api/v1/plugins/{id}/log',
   // Campaigns: the mock serves everything but the agent draft readout (decision 7 of CM3b).
   '/api/v1/campaigns/{key}/readouts:draft',
   // CRM pipeline summary (PF3): the layout will read it after PF4; the mock serves the board.

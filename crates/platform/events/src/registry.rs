@@ -344,6 +344,7 @@ pub struct EventsBuilder {
     without_platform_consumers: bool,
     consumer_gate: Option<ConsumerGate>,
     batch_gate: Option<BatchGate>,
+    types_of_others: bool,
 }
 
 impl EventsBuilder {
@@ -358,6 +359,15 @@ impl EventsBuilder {
     #[must_use]
     pub fn consumer_gate(mut self, gate: ConsumerGate) -> Self {
         self.consumer_gate = Some(gate);
+        self
+    }
+
+    /// Lets a consumer name event types that no module here registers. For the program of a
+    /// plugin, which reads events of others and does not know their schemas: such a consumer must
+    /// be [`envelope_only`](ConsumerSpec::envelope_only).
+    #[must_use]
+    pub fn with_types_of_others(mut self) -> Self {
+        self.types_of_others = true;
         self
     }
 
@@ -450,6 +460,7 @@ impl EventsBuilder {
             }
             match &c.filter {
                 EventFilter::All => {}
+                EventFilter::Types(_) if self.types_of_others && c.envelope_only => {}
                 EventFilter::Types(list) => {
                     if let Some(t) = list.iter().find(|t| !types.contains_key(**t)) {
                         return Err(RegistryError::UnknownFilterType {

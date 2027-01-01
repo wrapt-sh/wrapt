@@ -2,7 +2,7 @@
 //! reaches the database, the clock, events, the graph, jobs, the registry and the object store
 //! through.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use wrapt_authz::{require_admin, require_step_up};
 use wrapt_core::Ctx;
@@ -68,7 +68,7 @@ pub(crate) struct Core {
     pub(crate) store: Arc<dyn PrivacyStore>,
     pub(crate) pepper: Vec<u8>,
     // Built after every module registered its entry, so bound late.
-    pub(crate) registry: OnceLock<Arc<PrivacyRegistry>>,
+    pub(crate) registry: RwLock<Option<Arc<PrivacyRegistry>>>,
     pub(crate) resolvers: OnceLock<Vec<Arc<dyn SubjectResolver>>>,
     // Bound after the jobs registry is built, because that registry holds this service's
     // handlers; held weakly so the two do not form a cycle.
@@ -87,7 +87,7 @@ pub struct Privacy(pub(crate) Arc<Core>);
 impl std::fmt::Debug for Privacy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Privacy")
-            .field("registry", &self.0.registry.get().is_some())
+            .field("registry", &self.registry().is_ok())
             .finish_non_exhaustive()
     }
 }
@@ -96,10 +96,7 @@ impl Privacy {
     /// Builds the service.
     #[must_use]
     pub fn new(deps: PrivacyDeps) -> Self {
-        let registry = OnceLock::new();
-        if let Some(r) = deps.registry {
-            let _ = registry.set(r);
-        }
+        let registry = RwLock::new(deps.registry);
         let resolvers = OnceLock::new();
         if !deps.resolvers.is_empty() {
             let _ = resolvers.set(deps.resolvers);
@@ -133,9 +130,14 @@ impl Privacy {
         let _ = self.0.lookup_db.set(db);
     }
 
-    /// Binds the registry once every module has registered. Later calls leave the first in place.
+    /// Binds the registry once every module has registered. A later call replaces it: plugins
+    /// come and go while the server runs.
     pub fn bind_registry(&self, registry: Arc<PrivacyRegistry>) {
-        let _ = self.0.registry.set(registry);
+        *self
+            .0
+            .registry
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(registry);
     }
 
     /// Binds the identifier resolvers. Later calls leave the first binding in place.
@@ -205,8 +207,13 @@ impl Privacy {
     ///
     /// # Errors
     /// [`PrivacyAdminError::Unavailable`] before [`bind_registry`](Self::bind_registry).
-    pub fn registry(&self) -> AdminResult<&Arc<PrivacyRegistry>> {
-        self.0.registry.get().ok_or(PrivacyAdminError::Unavailable)
+    pub fn registry(&self) -> AdminResult<Arc<PrivacyRegistry>> {
+        self.0
+            .registry
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .ok_or(PrivacyAdminError::Unavailable)
     }
 
     pub(crate) fn resolvers(&self) -> &[Arc<dyn SubjectResolver>] {

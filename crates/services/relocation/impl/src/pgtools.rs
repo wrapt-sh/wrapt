@@ -389,6 +389,29 @@ impl PgTools {
         conn: &PgConn,
         input: &mut R,
     ) -> Result<u64, PgToolError> {
+        self.restore_part(conn, None, input).await
+    }
+
+    /// Restores the contents of one schema into that schema, which exists and is empty. Otherwise
+    /// as [`restore`](Self::restore).
+    ///
+    /// # Errors
+    /// [`PgToolError`].
+    pub async fn restore_schema<R: AsyncRead + Unpin + Send>(
+        &self,
+        conn: &PgConn,
+        schema: &str,
+        input: &mut R,
+    ) -> Result<u64, PgToolError> {
+        self.restore_part(conn, Some(schema), input).await
+    }
+
+    async fn restore_part<R: AsyncRead + Unpin + Send>(
+        &self,
+        conn: &PgConn,
+        schema: Option<&str>,
+        input: &mut R,
+    ) -> Result<u64, PgToolError> {
         const TOOL: &str = "pg_restore";
         let mut args: Vec<String> = [
             "--single-transaction",
@@ -400,6 +423,12 @@ impl PgTools {
         .into();
         if let Some(role) = &conn.role {
             args.push(format!("--role={role}"));
+        }
+        if let Some(schema) = schema {
+            if !is_identifier(schema) {
+                return Err(PgToolError::BadSchema);
+            }
+            args.push(format!("--schema={schema}"));
         }
         // `pg_restore` writes a script to stdout unless it is told which database to restore
         // into; the name is not a secret.

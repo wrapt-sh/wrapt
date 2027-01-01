@@ -1,0 +1,66 @@
+{
+  "plugin": {
+    "id": "acme-sync",
+    "name": "Sync",
+    "version": "1.3.0",
+    "kind": "connector",
+    "tier": "service",
+    "license": "Apache-2.0",
+    "description": "A fictional sync service."
+  },
+  "compat": {
+    "wrapt": ">=1.0, <2",
+    "plugin_api": "1"
+  },
+  "service": {
+    "endpoint": "https://sync.example:8443/api",
+    "health": "/healthz",
+    "mcp": "/mcp",
+    "webhooks": "/events",
+    "image": "registry.example/acme/sync:1.3.0",
+    "command": [
+      "/app/sync",
+      "--serve"
+    ],
+    "panels": [
+      {
+        "id": "overview",
+        "title": "Sync overview",
+        "path": "/panels/overview"
+      }
+    ]
+  },
+  "permissions": {
+    "scopes": [
+      "notes:read"
+    ],
+    "data_classes": [
+      "internal"
+    ],
+    "events_publish": [
+      "acme_sync.run.finished"
+    ],
+    "events_consume": [
+      "notes.page.updated"
+    ],
+    "mcp_tools": [
+      "acme_sync.run"
+    ],
+    "data_collections": [
+      {
+        "name": "state",
+        "data_class": "internal"
+      }
+    ],
+    "egress": [
+      "api.example"
+    ]
+  },
+  "process": {
+    "program": "counters",
+    "protocol": 0,
+    "paths": [
+      "/api/v1/counters"
+    ]
+  }
+}

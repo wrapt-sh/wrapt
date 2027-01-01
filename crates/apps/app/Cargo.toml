@@ -156,7 +156,8 @@ wrapt-privacy = { path = "../../services/privacy/impl" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-relocation = { path = "../../services/relocation/impl" }
 wrapt-relocation-api = { path = "../../services/relocation/api" }
-wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk", features = ["utoipa"] }
+wrapt-plugin-link = { path = "../../platform/plugin-link" }
 wrapt-plugin-db = { path = "../../platform/plugin-db" }
 wrapt-plugins = { path = "../../services/plugins/impl" }
 wrapt-plugins-api = { path = "../../services/plugins/api" }

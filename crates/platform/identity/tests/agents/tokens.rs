@@ -161,7 +161,7 @@ fn malformed_agent_tokens_are_not_well_formed() {
 async fn the_default_scopes_leave_out_a_module_this_server_does_not_have() {
     let f = seeded().await;
     let absent = vec!["tasks".to_owned(), "crm".to_owned()];
-    assert!(f.identity.set_absent_modules(absent));
+    f.identity.set_absent_modules(absent);
     let created = f
         .identity
         .tokens()

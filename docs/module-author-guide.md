@@ -675,6 +675,38 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 **Testing against a fake plugin.** Do not use a real service in tests. Run a small loopback HTTP server that serves `health`, `mcp` and `webhooks`, verifies signatures with `verify_signature`, records every request and can fail on demand; `crates/services/plugins/impl/tests/support/fake_service.rs` is the reference (it can return a chosen status, delay, redirect or oversized body). Loopback is allowed in tests for the approved endpoint only. Test that a bad signature is rejected, that a duplicate `Workplace-Delivery-Id` is idempotent, that a 500 is retried and a 400 is not, and that your tools refuse input outside their schema.
 
+## 26. Writing a plugin that is a program of its own (tier `process`)
+
+`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, one setting, and its privacy work. Copy it.
+
+**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
+
+**Who is asking.** Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Only Wrapt can make a caller. The runtime hands a sealed copy back with every question to Wrapt (`Host::core`), so pass on the `Ctx` you were given and never build one for a person. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
+
+**Settings.** Register your own with `setting` and list its key in `permissions.settings`; administrators change it where they change Wrapt's. Wrapt checks a value against the JSON Schema of your type. To read a setting of Wrapt or of another plugin, register it with `uses_setting` and list it in `uses.settings`. Values and changes are delivered to the program, and `Host::settings` reads them. A key you did not register is an error, not an empty value.
+
+**The package** is a folder:
+
+| Path | What |
+|---|---|
+| `wrapt-plugin.json` | The manifest. An administrator approves its `permissions`; a program that offers more than they say is not started |
+| `bin/<process.program>` | The program |
+| `web/` | The built screens, if there are any, with `plugin-web.json`, which says what the app loads. Everybody who can reach the server can read these files |
+| `migrations/<14 digits>_<name>.sql` | Your schema. Its name is the plugin's id with `-` as `_` |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | Required |
+
+`wrapt plugin pack <folder> --platform <platform>` checks the folder and writes the archive with its SHA-256, which goes into the marketplace index (section 23): `"archives": [{"platform": "…", "url": "https://…", "sha256": "…"}]`. One archive for each platform. Wrapt checks the folder again when it installs the package. The ids of the plugins that Wrapt's authors publish are reserved; pack one of those with `--first-party`, and Wrapt installs it only from our own marketplace.
+
+**Screens.** The start data of the app names every plugin that is on, and Wrapt serves the files of `web/` below `/plugins/<id>/<version>/`. A browser keeps them for a year, so a file never changes within a version. After an update the files of the version before stay until the next one, for pages that are still open. The pages begin with the path in the plugin's web manifest, such as `/counters`; Wrapt refuses the installation while a project has the plugin's id or that path as its address.
+
+**The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there. When you need `pg_trgm` or `unaccent`, list it in `database.extensions`; Wrapt creates it.
+
+**Going back.** `database.oldest_program` is the oldest version of your program that works on this version's tables. When an update fails and the old version is not older than that, it starts again on the new tables. Otherwise Wrapt first restores the data from before the update. Raise it only when you must: what people wrote is safe in both cases, but a restore takes time.
+
+**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A request or a tool call that writes comes again with the same key when its answer got lost; the runtime keeps the first answers in your schema (table `wrapt_reply`) and gives them again, so your handler runs once. A consumer works as the plugin, not as the person whose action it hears of: ask `Host::core.resolve` before you do something in a person's name. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
+
+**Being purged.** Wrapt drops your schema and everything it holds for you. Register `purge_with` only when something lies elsewhere, such as files at another service. Answer `Purged::More` after a part of the work and Wrapt asks again, also after a restart, until you answer `Purged::Done`.
+
 ## Checklist (keyed to the conformance gate)
 
 The gate covers a subset of this list (see the "As built" note in ADR-0010); the rest is checked in review.

@@ -35,6 +35,7 @@ mod authn;
 mod cache;
 mod config;
 mod csrf;
+mod current;
 mod directory;
 pub mod domain_events;
 mod epoch;
@@ -212,7 +213,7 @@ struct Inner {
     /// Where the read-only lookups run once the composition has set it (`set_lookup_db`).
     lookup_db: std::sync::OnceLock<Db>,
     /// The modules this server does not have (`set_absent_modules`).
-    absent_modules: std::sync::OnceLock<Vec<String>>,
+    absent_modules: std::sync::RwLock<Vec<String>>,
     env_name: String,
     clock: Arc<dyn Clock>,
     sink: Arc<dyn IdentityEventSink>,
@@ -295,7 +296,7 @@ impl Identity {
             inner: Arc::new(Inner {
                 db: deps.db,
                 lookup_db: std::sync::OnceLock::new(),
-                absent_modules: std::sync::OnceLock::new(),
+                absent_modules: std::sync::RwLock::default(),
                 env_name: env.env_name.clone(),
                 clock: deps.clock,
                 sink: deps.sink,
@@ -399,19 +400,28 @@ impl Identity {
     }
 
     /// Names the modules this server does not have: a token without a scope list of its own and
-    /// the consent pages leave them out (the first call wins and `false` says there was one).
-    pub fn set_absent_modules(&self, modules: Vec<String>) -> bool {
-        self.inner.absent_modules.set(modules).is_ok()
+    /// the consent pages leave them out. Replaces what was named before: a plugin may be installed
+    /// or purged while the server runs.
+    pub fn set_absent_modules(&self, modules: Vec<String>) {
+        *self
+            .inner
+            .absent_modules
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = modules;
     }
 
     /// The modules a person's token may be offered here, in the order people read them.
     pub(crate) fn offered_modules(&self) -> Vec<&'static str> {
-        let absent = self.inner.absent_modules.get();
+        let absent = self
+            .inner
+            .absent_modules
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         wrapt_core::principal::MODULES
             .iter()
             .copied()
             .filter(|m| !tokens::is_unlisted_module(m))
-            .filter(|m| !absent.is_some_and(|absent| absent.iter().any(|a| a == m)))
+            .filter(|m| !absent.iter().any(|a| a == m))
             .collect()
     }
 

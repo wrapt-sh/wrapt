@@ -314,6 +314,8 @@ Each setup code gives the server a new fingerprint. A server that runs an earlie
 
 **What pauses.** While the move runs, writes are refused ("Wrapt is moving"), threads are suspended, Loops are paused, and outbound sends are held. Reading and signing in still work.
 
+**Plugins with a program of their own.** Wrapt cannot take these along yet. While one is installed, or was removed and not purged, the move is refused and names it. Purging a plugin deletes its data. The new server must have none either.
+
 **What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), and the local-disk signing key for file URLs. The bundle holds no cluster roles: the new server keeps its own database logins.
 
 **Keys after a move.** The moved instance's keys travel in the bundle. The new server seals them in its database under its seal key. They replace the matching `.env` values, which are then unused. Keep the new server's `.env` with the seal key in the backup: without it the stored keys cannot be read.

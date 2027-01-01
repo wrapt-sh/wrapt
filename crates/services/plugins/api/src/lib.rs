@@ -30,7 +30,7 @@ pub use content::{
 };
 pub use dto::{
     CascadeRequest, PanelRef, PluginAvailability, PluginChangeRequest, PluginEnableRequest,
-    PluginPref, PluginState, PluginView, PurgeRequest,
+    PluginPref, PluginProgram, PluginState, PluginView, PurgeRequest,
 };
 pub use error::PluginsError;
 pub use install::{

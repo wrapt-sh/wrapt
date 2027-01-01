@@ -581,6 +581,7 @@ Logs, traces and the HTML report land in `apps/web/test-results/` and `apps/web/
 | Tool | Install |
 |---|---|
 | Rust toolchain | Install rustup if missing (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh`), then run `rustup toolchain install` in the repo. `rust-toolchain.toml` pins the version. |
+| A C compiler and libclang | For the parser of Postgres, which checks the migrations of plugins. On a Mac: `xcode-select --install`. On Debian and Ubuntu: `sudo apt-get install build-essential libclang-dev` |
 | Cargo tools | `cargo install --locked cargo-nextest@0.9.148 cargo-hakari@0.9.39 cargo-deny@0.20.2` |
 | sqlx-cli | `cargo install --locked sqlx-cli@0.9.0 --no-default-features --features postgres,rustls,sqlx-toml` (used by `cargo xtask sqlx-prepare`) |
 | squawk 2.70.0 | Download the binary for your platform from [the v2.70.0 release](https://github.com/sbdchd/squawk/releases/tag/v2.70.0), check its SHA-256, `chmod +x` it and put it on `PATH` (see below). `npm install --global squawk-cli@2.70.0` or `brew install squawk` also work; check that `squawk --version` prints 2.70.0. |
@@ -887,11 +888,11 @@ The `app` profile's startup order is checked the same way: `docker compose --env
 
 The last three are not part of `cargo xtask check`: run them yourself when you change `compose.yaml` or before pushing. The `jq` check keeps every published port on `127.0.0.1` and every service on a bridge network, which keeps the development stack private (section 6).
 
-**Two builds.** The feature `bundled-plugins` of `wrapt-app`, `wrapt-server` and `wrapt-worker` compiles our plugins into the server. It is on by default. A build with `--no-default-features` is the core alone: the platform, the services, the shell, Threads, Loops and projects. It has no plugin's crate, schema, role, job, tool or setting, and it answers a plugin's REST paths, agent tools and CLI commands with `plugin_unavailable`. A change to the app has to compile and pass its tests in both:
+**Two builds.** The feature `bundled-plugins` of `wrapt-app`, `wrapt-server` and `wrapt-worker` compiles our plugins into the server. It is on by default. A build with `--no-default-features` is the core alone: the platform, the services, the shell, Threads, Loops and projects. It has no plugin's crate, schema, role, job, tool or setting, and it answers a plugin's REST paths, agent tools and CLI commands with `plugin_unavailable`. A package of the plugin from a marketplace (tier `process`) can be installed there: it takes over the row, the paths, the scopes and the toolsets that are kept for it. A build that contains the plugin refuses the package. A change to the app has to compile and pass its tests in both:
 
 ```sh
 cargo run -p wrapt-server --no-default-features -- serve
-WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker --no-default-features
+WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker -p wrapt-plugin-counters --no-default-features
 ```
 
 `WRAPT_TEST_CORE_ONLY=1` makes `wrapt_testkit::TestDb` build databases with the core's schemas only; tests of the core build need it. A test that needs a plugin has `#[cfg(feature = "bundled-plugins")]`. A test that compares a list of the whole app keeps one list and takes the absent plugins' names out with `crates/apps/app/tests/support/build.rs`. `xtask`'s test `core_build` fails when a crate of a plugin gets into the core build, and `crates/apps/app/tests/plugins/core_build.rs` holds the lists of the core's schemas and roles.

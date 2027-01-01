@@ -16,6 +16,7 @@ mod error;
 mod gate;
 mod key;
 mod merge;
+mod plugins;
 mod refresh;
 mod registry;
 mod service;
@@ -32,7 +33,7 @@ pub use registry::SettingsRegistry;
 pub use service::{GUARDED_WRITE_KEYS, GuardedWrite, SettingPatch, SettingView};
 pub use settings::{ChangeHook, ClientView, ReloadPause, Settings, SettingsConfig};
 pub use snapshot::CachedEntry;
-pub use spec::{Decoded, SettingScope, SettingSpec, SpecBuilder};
+pub use spec::{Decoded, DescribedSetting, SettingScope, SettingSpec, SpecBuilder};
 pub use value::{SettingKind, SettingValue};
 
 /// The schema containing runtime setting overrides and their versions.

@@ -85,6 +85,8 @@ pub fn privacy_entry(handler: Arc<PluginsPrivacy>) -> PrivacyEntry {
         ))
         .not_personal(&[
             "plugins.plugin_version",
+            // How far the installation of a plugin's program is, and what the program can do.
+            "plugins.program",
             "plugins.service_credential",
             "plugins.webhook_delivery",
             "plugins.service_health",

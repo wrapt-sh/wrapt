@@ -172,13 +172,16 @@ impl Jobs {
         correlation_id: wrapt_core::id::CorrelationId,
     ) -> Result<Enqueued, JobsError> {
         let spec = self.registry.kinds.get(draft.kind.as_str()).map(|k| k.spec);
-        if spec.is_none() && !draft.of_plugin {
+        // A kind of a plugin, whose own program runs the job.
+        let of_plugin = self.plugin_kind(&draft.kind);
+        if spec.is_none() && of_plugin.is_none() && !draft.of_plugin {
             return Err(JobsError::UnknownKind(draft.kind));
         }
         let queue = draft
             .queue
             .clone()
             .or_else(|| spec.map(|s| s.queue.to_owned()))
+            .or_else(|| of_plugin.as_ref().map(|k| k.queue.clone()))
             .ok_or_else(|| JobsError::Invalid("the job names no queue".to_owned()))?;
         if spec.is_some() && !self.registry.queues.contains_key(queue.as_str()) {
             return Err(JobsError::UnknownQueue(queue));
@@ -190,6 +193,7 @@ impl Jobs {
         let max_attempts = draft
             .max_attempts
             .or(spec.map(|s| s.max_attempts))
+            .or(of_plugin.map(|k| k.max_attempts))
             .unwrap_or(DEFAULT_MAX_ATTEMPTS);
         if max_attempts == 0 {
             return Err(JobsError::Invalid(

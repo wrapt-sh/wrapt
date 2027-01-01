@@ -2008,8 +2008,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Releases the connected new server: it forgets the move and is a fresh server again. Only
-     *     while the move is a draft.
+     * Releases the connected new server: once told, it forgets the move and is a fresh server again.
+     *     Only while the move is a draft.
      */
     post: operations['admin_move_target_release'];
     delete?: never;
@@ -2066,8 +2066,9 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Cancels the move: a running step stops, the new server is told to release, the bundle is
-     *     deleted, and this computer opens for writes again. Threads that were suspended stay suspended.
+     * Cancels the move: a running step stops, the bundle is deleted, and this computer opens for
+     *     writes again. The new server is told to let go after the answer (`target_release_pending`).
+     *     Threads that were suspended stay suspended.
      */
     post: operations['admin_move_cancel'];
     delete?: never;
@@ -2086,8 +2087,9 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Retries a failed move from the step that failed: the new server is reset unless the failure
-     *     was before the upload, and a fresh bundle is made from this computer.
+     * Retries a failed move: from the freeze when that failed, otherwise the new server is reset
+     *     and a fresh bundle is made from this computer. The answer does not wait for the reset: when
+     *     the new server cannot be reset, the move fails again, at the export with `target_unreachable`.
      */
     post: operations['admin_move_retry'];
     delete?: never;
@@ -9411,6 +9413,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/plugins/{id}/log': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The last lines that the program of a process plugin wrote. A workspace admin; an agent is
+     *     refused (`403`); a plugin without a program is `404`.
+     */
+    get: operations['plugins_log'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/plugins/{id}/panel-data/{collection}': {
     parameters: {
       query?: never;
@@ -15058,6 +15080,12 @@ export interface components {
       move?: components['schemas']['MoveBlock'] | null;
       /** @description The first-run checklist state; the SPA goes to `/welcome` while `pending`. */
       onboarding: components['schemas']['OnboardingStateBlock'];
+      /**
+       * @description The installed plugins that are on; what this server was built with is in `modules`. Always
+       *     set by the server; optional in the schema so earlier clients and typed fixtures are
+       *     unaffected.
+       */
+      plugins?: components['schemas']['BootstrapPlugin'][] | null;
       /** @description The caller's preferences (the shell module's; the defaults until they change any). */
       preferences: components['schemas']['Preferences'];
       /**
@@ -15083,6 +15111,16 @@ export interface components {
       telemetry: components['schemas']['Telemetry'];
       /** @description The signed-in user. */
       user: components['schemas']['UserView'];
+    };
+    /** @description An installed plugin of the bootstrap payload. */
+    BootstrapPlugin: {
+      /** @description Its id. */
+      id: string;
+      /** @description Its name. */
+      name: string;
+      /** @description The installed version. */
+      version: string;
+      web?: components['schemas']['PluginWeb'] | null;
     };
     /** @description One project of the bootstrap payload. */
     BootstrapProject: {
@@ -26072,7 +26110,11 @@ export interface components {
       /** @description Always the six steps, in order. */
       steps: components['schemas']['MoveStepView'][];
       target?: components['schemas']['MoveTargetView'] | null;
-      /** @description The new server could not be told to release; it still holds a fenced copy. */
+      /**
+       * @description The move is cancelled and the new server has not confirmed yet that it let go: until then
+       *     it holds a copy that serves nothing, and refuses another move. It is asked again until it
+       *     confirms.
+       */
       target_release_pending: boolean;
     };
     /** @description What `target:await` takes: the computer's setup code (or the whole setup link). */
@@ -30177,6 +30219,11 @@ export interface components {
       /** @description Every plugin, by id. */
       items: components['schemas']['PluginView'][];
     };
+    /** @description `GET /plugins/{id}/log`. */
+    PluginLog: {
+      /** @description The last lines, oldest first. */
+      lines: string[];
+    };
     /** @description One plugin's outcome in a preset application. */
     PluginOutcome: {
       /** @description The plugin id. */
@@ -30213,6 +30260,21 @@ export interface components {
     PluginPrefList: {
       /** @description The caller's preferences for the plugin, by key. */
       items: components['schemas']['PluginPref'][];
+    };
+    /** @description What is known about the program of a process plugin. */
+    PluginProgram: {
+      /** @description The version of an installation or update that is under way. */
+      changing_to?: string | null;
+      /** @description Why it does not run, or why the last update was taken back. Only for administrators. */
+      problem?: string | null;
+      /**
+       * @description `running`, `starting`, `stopped`, `failed` (it starts again after a pause), `paused` (an
+       *     update is under way), `maintenance` (the plugin is off and the program works on its
+       *     data: a privacy request, retention) or `purging` (its data is being deleted).
+       */
+      state: string;
+      /** @description The version that runs. */
+      version?: string | null;
     };
     /** @description `POST /plugins/{id}:purge`. */
     PluginPurgeBody: {
@@ -30295,18 +30357,59 @@ export interface components {
        *     the JSON when empty.
        */
       optional?: string[];
+      program?: components['schemas']['PluginProgram'] | null;
       /** @description Whether the manifest allows removal. */
       removable: boolean;
       /** @description The plugins this one requires (ids). */
       requires: string[];
       /** @description The current state. */
       state: components['schemas']['PluginState'];
-      /** @description `native`, `service` or `content`. */
+      /** @description `native`, `service`, `content` or `process`. */
       tier: string;
       /** @description The last state change. */
       updated_at: components['schemas']['Timestamp'];
       /** @description The installed version. */
       version: string;
+    };
+    /** @description What a package says about its screens. In the package the paths are relative to [`FOLDER`]. */
+    PluginWeb: {
+      /** @description The JavaScript module that the app loads. */
+      entry: string;
+      /** @description The plugin's parts of the menu, known before any of its code runs. */
+      modules: components['schemas']['PluginWebModule'][];
+      /** @description What `entry` imports at once. */
+      preload?: string[];
+      /** @description The version of the SDK for screens they were built with. The app compares it with its own. */
+      sdk: string;
+      /** @description The style sheets. */
+      styles?: string[];
+    };
+    /** @description A module of a plugin, as the app shows it when its code did not load. */
+    PluginWebModule: {
+      /** @description The path its pages begin with, such as `/counters`. */
+      basePath: string;
+      /** @description The name of its icon. */
+      icon: string;
+      /** @description Its id. */
+      id: string;
+      /** @description Its name in the menu. */
+      label: string;
+      /** @description Its place in the menu. */
+      nav: components['schemas']['PluginWebNav'];
+      /** @description The key prefixes of its records. */
+      prefixes?: string[];
+    };
+    /** @description The place of a module in the menu. */
+    PluginWebNav: {
+      /**
+       * Format: double
+       * @description The lowest comes first.
+       */
+      order: number;
+      /** @description The module that a `tab` belongs to. */
+      parent?: string | null;
+      /** @description `top`, `tab` or `hidden`. */
+      placement: string;
     };
     /** @description One point of a series (plan D7). */
     Point: {
@@ -43600,7 +43703,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description A retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
+      /** @description plugins_installed; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44100,7 +44203,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description attempt_exists, or seal_key_missing */
+      /** @description plugins_installed, attempt_exists, or seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44179,7 +44282,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
+      /** @description plugins_installed, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44480,7 +44583,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, or target_unreachable */
+      /** @description wrong_state, or fingerprint_unchecked */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44537,7 +44640,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, checks_failed, or no_sign_in_method */
+      /** @description wrong_state, plugins_installed, checks_failed, or no_sign_in_method */
       409: {
         headers: {
           [name: string]: unknown;
@@ -60181,6 +60284,33 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublishedEvent'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  plugins_log: {
+    parameters: {
+      query?: {
+        /** @description How many lines: 200 when left out, at most 1,000. */
+        lines?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The plugin id. */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The end of the log */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PluginLog'];
         };
       };
       default: components['responses']['Problem'];

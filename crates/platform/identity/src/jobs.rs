@@ -65,7 +65,7 @@ impl Identity {
     /// Reads the grant now (never from a cache), checks it as resolution does and builds the
     /// principal from the owner's current state. `owner` must match the grant's user when given;
     /// `worker_only` refuses any grant that is not [`Binding::Worker`].
-    async fn live_grant_principal(
+    pub(crate) async fn live_grant_principal(
         &self,
         owner: Option<UserId>,
         grant: uuid::Uuid,

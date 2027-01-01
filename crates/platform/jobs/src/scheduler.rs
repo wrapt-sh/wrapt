@@ -126,7 +126,11 @@ impl Scheduler {
         kinds.extend(self.plugin_kinds().await?);
         let running: Vec<String> = kinds
             .iter()
-            .filter(|kind| self.jobs.kind_runs(kind))
+            // The kinds of a plugin that is off do not fire, except those that also run then.
+            .filter(|kind| match self.jobs.plugin_kind(kind) {
+                Some(of_plugin) => of_plugin.fires,
+                None => self.jobs.kind_runs(kind),
+            })
             .cloned()
             .collect();
         let batch = i64::from(self.config.batch);

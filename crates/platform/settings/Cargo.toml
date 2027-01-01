@@ -7,6 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+jsonschema.workspace = true
 wrapt-authz = { path = "../authz" }
 wrapt-core = { path = "../core", features = ["sqlx"] }
 wrapt-db = { path = "../db" }

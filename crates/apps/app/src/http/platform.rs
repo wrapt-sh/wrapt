@@ -36,10 +36,10 @@ use super::Readiness;
 use super::dto::InvitePerson;
 use super::dto::{
     AccountCreate, AdminGrant, AdminGrantCreate, AdminGrantList, AdminGrantPatch, AdminUser,
-    AdminUserPage, AdminUserPatch, AgentEpoch, AgentFreezeRequest, Bootstrap, BootstrapProject,
-    BootstrapProjectModule, CreatedPat, Environment, Me, MeUpdate, PasskeyItem, PasskeyList,
-    PasskeyRename, PasswordChange, PasswordResetLink, PasswordStatus, PatCreate, PatList, Release,
-    SessionList, Telemetry,
+    AdminUserPage, AdminUserPatch, AgentEpoch, AgentFreezeRequest, Bootstrap, BootstrapPlugin,
+    BootstrapProject, BootstrapProjectModule, CreatedPat, Environment, Me, MeUpdate, PasskeyItem,
+    PasskeyList, PasskeyRename, PasswordChange, PasswordResetLink, PasswordStatus, PatCreate,
+    PatList, Release, SessionList, Telemetry,
 };
 use crate::Platform;
 use crate::builder::ModuleInfo;
@@ -62,6 +62,7 @@ pub(crate) fn routes(
         modules: modules.iter().map(|m| m.id.clone()).collect(),
         integrations: Arc::new(platform.integrations.clone()),
         projects: platform.projects.clone(),
+        plugins: platform.plugins.clone(),
         mode: platform.mode.clone(),
         ai: platform.ai.service(),
         progress: super::invites::ProgressDeps {
@@ -140,6 +141,7 @@ struct PlatformHttp {
     modules: Arc<[String]>,
     integrations: Arc<dyn wrapt_integrations_api::IntegrationsService>,
     projects: wrapt_projects::Projects,
+    plugins: wrapt_plugins::Plugins,
     progress: super::invites::ProgressDeps,
     mode: wrapt_relocation::mode::ModeWatcher,
     /// The model API, asked only for the `shell.ask` route's status (no provider request).
@@ -215,7 +217,40 @@ async fn bootstrap(
             &who.principal,
             st.ai.as_ref(),
         )),
+        plugins: Some(bootstrap_plugins(&st.plugins, &ctx).await?),
     }))
+}
+
+/// The installed plugins that are on, with the addresses of their screens.
+async fn bootstrap_plugins(
+    plugins: &wrapt_plugins::Plugins,
+    ctx: &Ctx,
+) -> Result<Vec<BootstrapPlugin>, ApiError> {
+    let offers = plugins
+        .process_plugins()
+        .map(wrapt_plugins::Programs::offers)
+        .unwrap_or_default();
+    let installed = plugins.installed(ctx).await.map_err(ApiError::from)?;
+    Ok(installed
+        .into_iter()
+        .filter(|plugin| plugin.state == wrapt_plugins_api::PluginState::Enabled)
+        .filter_map(|plugin| {
+            let about = plugin.manifest?.plugin;
+            let (id, version) = (about.id, about.version.to_string());
+            let web = offers
+                .iter()
+                // Just after an update the program's side may still be at the version before.
+                .find(|o| o.id == id && o.manifest.plugin.version == about.version)
+                .and_then(|o| o.web.as_ref())
+                .map(|web| web.served_at(&format!("/plugins/{id}/{version}/")));
+            Some(BootstrapPlugin {
+                id,
+                name: about.name,
+                version,
+                web,
+            })
+        })
+        .collect())
 }
 
 /// The `move` block of the bootstrap: the mode this process last read.

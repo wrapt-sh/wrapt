@@ -15,6 +15,7 @@ mod install;
 mod marketplace;
 mod policy;
 mod privacy;
+mod process;
 mod repo;
 mod service;
 mod service_tier;
@@ -27,7 +28,12 @@ pub use http::routes;
 pub use http_service::service_routes;
 pub use policy::{DEFAULT_STORE_DIR, PluginsPolicy, StaticPolicy};
 pub use privacy::{PluginsPrivacy, privacy_entry};
-pub use service::{ChangeHook, InstalledPlugin, Plugins, PluginsDeps};
+pub use process::{
+    CallError, CoreSide, KeptProgram, Offer, OffersHook, PluginCall, ProcessPrivacy, ProcessTools,
+    Programs, ProgramsDeps, SchemaDumps, SharedData, WeakPrograms, described_settings,
+    forward_routes, kept_programs,
+};
+pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{
     ApprovedEndpoint, DeliveryGate, DeliveryHold, HealthReport, LatePlugins, Method,
     PLUGIN_EVENT_PUBLISHED, PluginEventPublishedV1, SERVICE_TOOL_CALL_KIND, ServiceCallError,

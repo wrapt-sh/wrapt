@@ -22,7 +22,8 @@ use wrapt_core::principal::PrincipalKind;
 
 use super::store::{self, Claim, Claimed, Outcome, Owned, Stored};
 use super::{
-    ClaimAdmission, IdempotencyState, NotAdmitted, OmitStoredBody, StoredOutcome, read_key,
+    ClaimAdmission, IdempotencyState, KeptAnswer, NotAdmitted, OmitStoredBody, StoredOutcome,
+    read_key,
 };
 use crate::auth::Authentication;
 use crate::classify::{bypasses_idempotency, is_read_class};
@@ -203,7 +204,7 @@ pub(crate) async fn idempotency(
                 .run(Request::from_parts(parts, Body::from(bytes)))
                 .await;
             guard.disarm();
-            finish(&call, &owned, response).await
+            finish(&call, &owned, method.as_str(), response).await
         }
     }
 }
@@ -263,8 +264,8 @@ impl Drop for ReleaseOnDrop {
 }
 
 /// Stores the handler's outcome, or releases the key after a 5xx, a 429 or a response marked
-/// [`NotAdmitted`].
-async fn finish(call: &Call<'_>, owned: &Owned<'_>, response: Response) -> Response {
+/// [`NotAdmitted`]. One marked [`KeptAnswer`] is given as a replay.
+async fn finish(call: &Call<'_>, owned: &Owned<'_>, method: &str, response: Response) -> Response {
     let status = response.status();
     // A refusal before the handler ran (`NotAdmitted`) does not use the key up, as for a 5xx.
     if status.is_server_error()
@@ -310,6 +311,17 @@ async fn finish(call: &Call<'_>, owned: &Owned<'_>, response: Response) -> Respo
     {
         // The client still gets its response; the claim ends as abandoned after 60 seconds.
         tracing::warn!(request_id = %call.info.request_id, %error, "could not store an idempotent outcome");
+    }
+    if parts.extensions.get::<KeptAnswer>().is_some() {
+        let stored = Stored {
+            method: method.to_owned(),
+            path: call.info.instance().to_owned(),
+            status: status.as_u16(),
+            response: value,
+            resource_ids: resources,
+            access_fingerprint: call.who.access_fingerprint.clone(),
+        };
+        return replay(call, stored).await;
     }
     parts.headers.remove(axum::http::header::CONTENT_LENGTH);
     Response::from_parts(parts, Body::from(bytes))

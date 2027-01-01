@@ -180,4 +180,58 @@ impl Graph {
         }
         Ok(Some(last))
     }
+
+    /// One page of the purge of a plugin that runs as a program of its own: the server does it, and
+    /// does not know the plugin's module. Every record of `module` after `after`, up to `limit`, is
+    /// taken to its last state: the title and the links go, the key stays taken, so an old `T-12`
+    /// never means something else. Returns the last id of the page, or `None` at the end. The
+    /// caller commits each page. Idempotent.
+    ///
+    /// # Errors
+    /// A database error.
+    #[tracing::instrument(skip_all, fields(module))]
+    pub async fn purge_plugin_page(
+        &self,
+        tx: &mut Tx,
+        module: &str,
+        after: Uuid,
+        limit: i64,
+    ) -> Result<Option<Uuid>, GraphError> {
+        let page: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT id, state::text FROM wrapt_api_v1.my_entity \
+             WHERE module = $1 AND id > $2 AND state NOT IN ('purged', 'erased') \
+             ORDER BY id LIMIT $3",
+        )
+        .bind(module)
+        .bind(after)
+        .bind(limit)
+        .fetch_all(&mut **tx)
+        .await?;
+        let origin = self.origin(tx)?;
+        let ids = |keep: &dyn Fn(&str) -> bool| -> Vec<Uuid> {
+            page.iter()
+                .filter(|(_, state)| keep(state))
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for (chosen, state) in [
+            (
+                ids(&|s| matches!(s, "active" | "archived")),
+                EntityState::Deleted,
+            ),
+            (ids(&|s| s != "merged"), EntityState::Purged),
+            // A record that was merged into another keeps no key of its own.
+            (ids(&|s| s == "merged"), EntityState::Erased),
+        ] {
+            if !chosen.is_empty() {
+                sqlx::query("SELECT count(*) FROM wrapt_api_v1.entity_state($1, $2, $3)")
+                    .bind(chosen)
+                    .bind(state.as_str())
+                    .bind(&origin)
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+        Ok(page.last().map(|(id, _)| *id))
+    }
 }
