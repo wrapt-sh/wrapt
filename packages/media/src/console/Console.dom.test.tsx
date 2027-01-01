@@ -192,6 +192,21 @@ describe('mockup console', () => {
     expect(gateway.tickets).toHaveLength(2);
   });
 
+  it('shows why there is no terminal and stops trying; Retry asks again', async () => {
+    gateway.setTicketStatus(409, 'Suspend the thread and resume it to have it now.');
+    render(<Console threadKey="TH-1" />);
+    expect(
+      await screen.findByText('Suspend the thread and resume it to have it now.'),
+    ).toBeVisible();
+    expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument();
+    gateway.setTicketStatus(200);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await open();
+    expect(
+      screen.queryByText('Suspend the thread and resume it to have it now.'),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows Catching up until binary output resumes', async () => {
     render(<Console threadKey="TH-1" />);
     await open();

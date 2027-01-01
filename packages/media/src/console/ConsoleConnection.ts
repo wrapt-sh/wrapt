@@ -13,6 +13,8 @@ export type ConnectionState = 'connecting' | 'open' | 'reconnecting' | 'catching
 export interface ConsoleError {
   code: ErrorCode;
   status?: number;
+  /** Why the server gives no ticket, in its own words, for the person to read. */
+  reason?: string;
   cause?: unknown;
 }
 export interface ConsoleConnectionEvents {
@@ -36,10 +38,13 @@ export interface ConsoleConnectionOptions {
 /** An HTTP failure issuing a ticket; 403/404/409 stop automatic retries. */
 export class ConsoleTicketError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  /** The `detail` of the server's problem, when it gave one. */
+  readonly reason: string | undefined;
+  constructor(status: number, reason?: string) {
     super(`Console ticket request failed (${String(status)})`);
     this.name = 'ConsoleTicketError';
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -60,7 +65,7 @@ export const getConsoleTicket: GetTicket = async (threadKey) => {
     body: { kind: 'console' },
     credentials: 'same-origin',
   });
-  if (!result.data) throw new ConsoleTicketError(result.response.status);
+  if (!result.data) throw new ConsoleTicketError(result.response.status, result.error.detail);
   return result.data;
 };
 
@@ -262,7 +267,13 @@ export class ConsoleConnection {
           : status === 403 || status === 404
             ? 'forbidden'
             : 'unavailable';
-      this.#emit('error', { code, cause, ...(status === undefined ? {} : { status }) });
+      const reason = cause instanceof ConsoleTicketError ? cause.reason : undefined;
+      this.#emit('error', {
+        code,
+        cause,
+        ...(status === undefined ? {} : { status }),
+        ...(reason === undefined ? {} : { reason }),
+      });
       if (code === 'unavailable') this.#reconnect();
       else {
         this.#invalidate();

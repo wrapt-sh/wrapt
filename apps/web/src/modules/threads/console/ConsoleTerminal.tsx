@@ -1,26 +1,9 @@
-import { Console, ConsoleTicketError, viewerTitle, type GetTicket } from '@wrapt/media/console';
+import { Console, viewerTitle } from '@wrapt/media/console';
 import { AgentMark } from '@wrapt/ui';
-import { moduleRequest, PersonAvatar, useCurrentUser } from '@/shell/sdk';
+import { PersonAvatar, useCurrentUser } from '@/shell/sdk';
 import { agentName } from '../format';
 import type { Thread } from '../types';
-
-/**
- * The browser console is AG4's `<Console>` (ADR-0053). It reuses the shell's API client for the
- * ticket, so the CSRF header, `Harness-Client` and the sign-in-again callback behave as for any
- * module call. The role decides read-only: the server answers a viewer with a read-only ticket and
- * the console shows its own "Read-only" mark. Module-level so the identity is stable across renders
- * (the console reconnects when `getTicket` changes).
- */
-const getTicket: GetTicket = async (key) => {
-  const result = await moduleRequest<Awaited<ReturnType<GetTicket>>>(
-    'POST',
-    '/api/v1/threads/{key}/console/ticket',
-    { pathParams: { key }, body: { kind: 'console' } },
-  );
-  if (result.data === undefined || !result.response.ok)
-    throw new ConsoleTicketError(result.response.status);
-  return result.data;
-};
+import { getTicket } from './ticket';
 
 /**
  * Reports real use of the terminal (typing, wheel, pointer) so presence stays fresh. The agent's

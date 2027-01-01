@@ -58,6 +58,8 @@ function ConsoleView({
   const connection = useRef<ConsoleConnection | undefined>(undefined);
   const readerMode = useRef(screenReaderMode);
   const [state, setState] = useState<ConnectionState>('connecting');
+  /** Why there is no terminal, when the server said so. */
+  const [reason, setReason] = useState<string>();
   const [readOnly, setReadOnly] = useState(false);
   const [status, setStatus] = useState<StatusFrame>();
   const [selectedWindow, setSelectedWindow] = useState('agent');
@@ -110,6 +112,7 @@ function ConsoleView({
         const unsubscribe = [
           transport.on('state', (next) => {
             setState(next);
+            if (next !== 'stopped') setReason(undefined);
             terminal.setInputEnabled(transport.interactive);
             if (next === 'open') scheduleFit();
           }),
@@ -137,6 +140,9 @@ function ConsoleView({
             setSelectedWindow(name);
           }),
           transport.on('output', terminal.write),
+          transport.on('error', ({ reason: next }) => {
+            setReason(next);
+          }),
         ];
         const observer = new ResizeObserver(scheduleFit);
         observer.observe(element);
@@ -275,7 +281,7 @@ function ConsoleView({
       </div>
       {lost ? (
         <div className="wrapt-console-lost" role="status">
-          <span>Console connection lost; the agent keeps working</span>
+          <span>{reason ?? 'Console connection lost; the agent keeps working'}</span>
           <Button
             size="sm"
             onClick={() => {
