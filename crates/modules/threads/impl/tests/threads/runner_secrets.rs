@@ -2,6 +2,7 @@
 //! listed control-plane account) is tested over HTTP in `crates/apps/app/tests`.
 
 use serde_json::json;
+use wrapt_core::Timestamp;
 use wrapt_threads::runner::{MAX_OPERATION, NewProfile, TTL, create_profile};
 use wrapt_threads::sandbox::{self, InternalError};
 use wrapt_threads_api::AllowedFor;
@@ -66,6 +67,40 @@ async fn leases(fx: &Fx) -> Vec<serde_json::Value> {
         .fetch_all(fx.test.admin())
         .await
         .unwrap()
+}
+
+/// The leases without the note about who waits for them: owner, epoch, fence and times.
+fn without_note(rows: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    let mut rows = rows.to_vec();
+    for row in &mut rows {
+        let row = row.as_object_mut().unwrap();
+        for column in [
+            "waiting_owner",
+            "waiting_since",
+            "waiting_seen",
+            "waiting_ended",
+        ] {
+            row.remove(column).expect(column);
+        }
+    }
+    rows
+}
+
+/// The note: who waits, since when, when it was last seen (in microseconds, as the database keeps
+/// them), and whether its machine showed that the holder has ended.
+type Note = (Option<String>, Option<i64>, Option<i64>, Option<bool>);
+
+async fn note(fx: &Fx, profile: &str) -> Note {
+    let (owner, since, seen, ended): (_, Option<Timestamp>, Option<Timestamp>, _) = sqlx::query_as(
+        "SELECT waiting_owner, waiting_since, waiting_seen, waiting_ended
+         FROM threads.runner_lease WHERE profile = $1",
+    )
+    .bind(profile)
+    .fetch_one(fx.test.admin())
+    .await
+    .unwrap();
+    let micros = |t: Timestamp| t.as_microsecond();
+    (owner, since.map(micros), seen.map(micros), ended)
 }
 
 async fn hold(fx: &Fx, profile: &str, owner: &str) {
@@ -135,22 +170,34 @@ async fn another_live_owner_is_409_and_the_lease_is_unchanged() {
     hold(&fx, "lima", "o1").await;
     let before = leases(&fx).await;
     assert_eq!(before.len(), 1);
-    let e = deliver(&fx, "lima", "kube", Some("o2")).await.unwrap_err();
-    assert_eq!(e.code, InternalErrorCode::RunnerOwned);
     let e = deliver(&fx, "lima", "kube", None).await.unwrap_err();
     assert_eq!(
         e.code,
         InternalErrorCode::RunnerOwned,
         "the legacy owner is another owner"
     );
-    assert_eq!(leases(&fx).await, before);
+    assert_eq!(
+        leases(&fx).await,
+        before,
+        "without an id it is not noted as the one who waits"
+    );
+    let e = deliver(&fx, "lima", "kube", Some("o2")).await.unwrap_err();
+    assert_eq!(e.code, InternalErrorCode::RunnerOwned);
+    let refused = leases(&fx).await;
+    assert_eq!(without_note(&refused), without_note(&before));
+    let now = Some(fx.now().as_microsecond());
+    assert_eq!(
+        note(&fx, "lima").await,
+        (Some("o2".to_owned()), now, now, Some(false)),
+        "the refused one waits, and nothing shows that the holder has ended"
+    );
     assert!(fx.secrets.opens().is_empty());
-    // The same owner id is served, and the call renews nothing.
+    // The same owner id is served, and the call renews nothing and changes no note.
     assert_eq!(
         deliver(&fx, "lima", "kube", Some("o1")).await.unwrap(),
         VALUE
     );
-    assert_eq!(leases(&fx).await, before);
+    assert_eq!(leases(&fx).await, refused);
     // Another profile's lease is no obstacle.
     hold(&fx, "plain", "o9").await;
     assert_eq!(
@@ -168,11 +215,20 @@ async fn an_expired_lease_is_served_only_after_the_longest_operation() {
     let secs = i64::try_from(over.as_secs()).unwrap();
     // Past the TTL but within MAX_OPERATION the former owner may still have a call in flight.
     fx.advance(i64::try_from(TTL.as_secs()).unwrap() + 1);
+    let since = Some(fx.now().as_microsecond());
     let e = deliver(&fx, "lima", "kube", Some("o2")).await.unwrap_err();
     assert_eq!(e.code, InternalErrorCode::RunnerOwned);
     fx.advance(secs - i64::try_from(TTL.as_secs()).unwrap() - 2);
+    let seen = Some(fx.now().as_microsecond());
     let e = deliver(&fx, "lima", "kube", Some("o2")).await.unwrap_err();
     assert_eq!(e.code, InternalErrorCode::RunnerOwned, "one second short");
+    let refused = leases(&fx).await;
+    assert_eq!(without_note(&refused), without_note(&before));
+    assert_eq!(
+        note(&fx, "lima").await,
+        (Some("o2".to_owned()), since, seen, Some(false)),
+        "it waits since its first refused request"
+    );
     fx.advance(3);
     assert_eq!(
         deliver(&fx, "lima", "kube", Some("o2")).await.unwrap(),
@@ -180,7 +236,7 @@ async fn an_expired_lease_is_served_only_after_the_longest_operation() {
     );
     assert_eq!(
         leases(&fx).await,
-        before,
+        refused,
         "a takeover is the poll's job, not the delivery's"
     );
 }
