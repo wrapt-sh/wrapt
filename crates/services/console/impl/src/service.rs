@@ -393,9 +393,10 @@ impl ConsoleService {
         Ok(())
     }
 
-    /// Whether the machine had the time to connect to this gateway and never did. A machine gets
-    /// its certificate when it starts, so one that started before there was an authority, or with
-    /// the authority of another server, cannot connect until its next start.
+    /// Whether the machine had the time to connect and never did since there is this authority. A
+    /// machine gets its certificate when it starts, so one that started before there was an
+    /// authority, or with the authority of another server, cannot connect until its next start. One
+    /// that did connect is back by itself when its runner is.
     async fn never_connected(
         &self,
         cx: &Ctx,
@@ -418,7 +419,7 @@ impl ConsoleService {
         )
         .bind(&sandbox.sandbox_id)
         .bind(&sandbox.machine_id)
-        .bind(live.since)
+        .bind(live.authority_since)
         .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;

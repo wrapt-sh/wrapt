@@ -7,6 +7,7 @@ use std::sync::Arc;
 use support::*;
 use wrapt_console::{ConsoleError, ConsoleService, LiveGateway, ManagedGateway, TerminalLimits};
 use wrapt_console_api::{TicketKind, dto::*};
+use wrapt_core::Timestamp;
 use wrapt_core::time::Clock;
 
 const URL: &str = "wss://wrapt.example/api/v1/terminal";
@@ -33,11 +34,16 @@ fn installation(w: &World) -> (ConsoleService, Arc<ManagedGateway>) {
 }
 
 fn start(w: &World, gateway: &ManagedGateway) {
+    start_with(w, gateway, w.clock.now());
+}
+
+fn start_with(w: &World, gateway: &ManagedGateway, authority_since: Timestamp) {
     gateway.set_account(Some(ACCOUNT));
     gateway.set_live(Some(LiveGateway {
         browser: "127.0.0.1:45671".parse().unwrap(),
         tunnel: "127.0.0.1:45672".parse().unwrap(),
         since: w.clock.now(),
+        authority_since,
     }));
 }
 
@@ -114,6 +120,7 @@ async fn a_machine_that_never_connected_waits_for_its_next_start() {
     let (svc, gateway) = installation(&w);
     *w.access.running_since.write().unwrap() = Some(w.clock.now().as_jiff());
     w.advance(3600);
+    let authority_since = w.clock.now();
     start(&w, &gateway);
 
     // Right after the gateway's start the machines are still on their way.
@@ -146,8 +153,13 @@ async fn a_machine_that_never_connected_waits_for_its_next_start() {
     w.advance(3600);
     ticket(&w, &svc, "TH-1", TicketKind::Console).await.unwrap();
 
-    // The connection of an earlier gateway does not count: after a move to another server the
-    // machine holds a certificate of the old one.
+    // A server that started again says nothing about the machine: it has the same certificate and
+    // is back when its runner is.
+    start_with(&w, &gateway, authority_since);
+    w.advance(61);
+    ticket(&w, &svc, "TH-1", TicketKind::Console).await.unwrap();
+
+    // With another authority, as after a move to another server, that certificate is no good.
     w.advance(10);
     start(&w, &gateway);
     w.advance(61);

@@ -53,6 +53,8 @@ pub struct LiveGateway {
     pub tunnel: SocketAddr,
     /// Since when it runs.
     pub since: Timestamp,
+    /// Since when there is the authority that signs the machines' certificates.
+    pub authority_since: Timestamp,
 }
 
 #[derive(Default)]
@@ -223,6 +225,7 @@ mod tests {
             browser: "127.0.0.1:45671".parse().unwrap(),
             tunnel: "127.0.0.1:45672".parse().unwrap(),
             since: Timestamp::from_jiff(jiff::Timestamp::UNIX_EPOCH),
+            authority_since: Timestamp::from_jiff(jiff::Timestamp::UNIX_EPOCH),
         }));
         let text = format!("{gateway:?}");
         assert!(

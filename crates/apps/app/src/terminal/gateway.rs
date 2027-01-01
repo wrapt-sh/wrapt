@@ -132,10 +132,10 @@ impl Supervisor {
             ready_timeout: READY,
         };
         let launch = plan.prepare(&core_url).await?.gateway;
+        let authority = wrapt_tunnel_api::TunnelCa::load_dir(self.terminal.ca_dir())
+            .map_err(|error| format!("the authority of the terminals cannot be used: {error}"))?;
         let account = self.account().await?;
         let token = self.tokens.issue(account).await?;
-        // Before the start: a machine may connect before the gateway's first answer is seen here.
-        let since = self.platform.clock.now();
         self.terminal.gateway.set_account(Some(account));
 
         let mut args = launch.args;
@@ -159,7 +159,8 @@ impl Supervisor {
                 let live = LiveGateway {
                     browser,
                     tunnel,
-                    since,
+                    since: self.platform.clock.now(),
+                    authority_since: authority.since().into(),
                 };
                 self.watch(spawned, &plan, live, token, stop).await
             }
