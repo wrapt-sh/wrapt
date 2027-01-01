@@ -6,9 +6,10 @@
 [image]
 name = "wrapt-thread"
 # Keep in sync with ARG BASE_IMAGE in the Dockerfile (check-versions.sh compares them).
-base = "ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac"
-# snapshot.ubuntu.com serves amd64 and arm64 (ports) under one URL.
-apt_snapshot = "20261024T000000Z"
+base = "ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09"
+# snapshot.ubuntu.com serves amd64 and arm64 (ports) under one URL. The day has to have two versions of glibc: the
+# newest, for the packages, and the source of the one inside docker-init (components.json, `glibc`), which is often older.
+apt_snapshot = "20261224T000000Z"
 
 [apt]
 # Installed by provision.d/00-base.sh; versions come from the snapshot.
@@ -53,19 +54,19 @@ packages = [
 [docker]
 # Docker CE 29.x, latest release on download.docker.com (noble). Package version is
 # <epoch>:<version>-<release> for docker-ce and docker-ce-cli, <version>-<release> for the rest.
-engine = "29.9.2"
-containerd = "2.4.2"
-compose = "5.6.1"
-buildx = "0.38.1"
+engine = "29.10.2"
+containerd = "2.4.3"
+compose = "5.8.1"
+buildx = "0.39.1"
 release = "1~ubuntu.24.04~noble"
 # containerd.io carries its own package revision.
-containerd_release = "3~ubuntu.24.04~noble"
+containerd_release = "1~ubuntu.24.04~noble"
 gpg_sha256 = "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570"
 
 [tools.gh]
-version = "2.103.2"
-sha256.arm64 = "4c3e99a50bd8b181a3fe9d69b25dd978bac768148d88f01507c6b4d1ef61a443"
-sha256.amd64 = "62ccf747115ddc61237efffdde66a3c8f70ba249433dc64f70801089b59c59c8"
+version = "2.108.0"
+sha256.arm64 = "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02"
+sha256.amd64 = "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
 
 [tools.git-lfs]
 # Upstream release (the Ubuntu package is built with an old Go and carries known criticals), assets
@@ -75,16 +76,16 @@ sha256.arm64 = "67895dd77b63329796bc5efdd47b57f218e1f7b98717ebaf936a8238dbcaec0f
 sha256.amd64 = "e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75"
 
 [tools.yq]
-version = "4.54.1"
-sha256.arm64 = "189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b"
-sha256.amd64 = "8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f"
+version = "4.55.1"
+sha256.arm64 = "69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9"
+sha256.amd64 = "6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
 
 [tools.just]
 version = "1.59.0"
 sha256.arm64 = "23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d"
 sha256.amd64 = "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e"
 
-# --- G2: toolchains (exact latest patch versions as of 2026-10-25) ---------------------------------
+# --- G2: toolchains (exact latest patch versions as of 2026-10-25; Node, Go and pnpm as of 2027-01-01) ---
 [tools.mise]
 version = "2026.10.19"
 sha256.arm64 = "4a4ca53b28e5433c527f4f73fac1f98f992a17cf32ca136a58e2e375f790f627"
@@ -93,17 +94,17 @@ sha256.amd64 = "3162760f40b6b5f706c60641e4ef5ee7322bc6c54f72fc26a7111b337aa18d9d
 [mise]
 # Installed system-wide by provision.d/20-mise.sh into /opt/mise; mise verifies each download
 # against the checksums its backends publish. `*_default` is first on PATH; `*_alt` is also installed.
-node_default = "24.22.1"
-node_alt = "22.23.4"
+node_default = "24.24.0"
+node_alt = "22.24.0"
 python_default = "3.13.18"
 python_alt = "3.12.16"
-go = "1.26.10"
+go = "1.26.12"
 uv = "0.13.5"
 
 [corepack]
 # Prepared into /opt/corepack at build time, so they work without a network. pnpm 11 needs Node >=22.13 (both
 # Node versions of the image qualify); pnpm 10 bundles a cross-spawn with a critical finding.
-pnpm = "11.29.0"
+pnpm = "11.29.1"
 yarn = "4.18.1"
 
 [tools.npm]

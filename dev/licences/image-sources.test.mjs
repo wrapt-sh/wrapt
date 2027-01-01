@@ -317,7 +317,7 @@ test('plan-sources: a part from Ubuntu joins the packages, and one archive serve
 test('repository: the packages of Docker in the thread image are marked as not from Ubuntu', () => {
   const { allowlist } = JSON.parse(readFileSync(join(here, 'images.json'), 'utf8')).images['wrapt-thread'];
   const docker = allowlist.filter((x) => /^(docker-|containerd)/.test(x.source));
-  assert.deepEqual(docker.map((e) => e.source), ['containerd.io', 'docker-buildx-plugin', 'docker-ce', 'docker-compose-plugin']);
+  assert.deepEqual(docker.map((e) => e.source), ['containerd.io', 'docker-buildx-plugin', 'docker-ce', 'docker-ce-cli', 'docker-compose-plugin']);
   for (const e of docker) {
     assert.equal(e.vendor, 'download.docker.com', e.source);
     assert.equal(e.class, 'copyleft', e.source);
