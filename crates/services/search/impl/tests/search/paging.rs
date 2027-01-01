@@ -205,6 +205,59 @@ async fn entities_admitted_by_one_retriever_each_are_scored_counted_and_paged() 
     assert_eq!(pages.concat().len(), 3);
 }
 
+/// A filter and a group know the word for a kind, and not whose word it is. Two plugins that both
+/// call their records a page share them, and the pages of the list hold each record once.
+#[tokio::test]
+async fn two_plugins_with_one_word_for_a_kind_share_its_group_and_its_pages() {
+    let w = world().await;
+    let mut added = Vec::new();
+    for i in 0..9 {
+        // Equal scores, so the order is that of the ids.
+        let add = w.add_as("Roadmap page", "page", Acl::org(), |acl| {
+            vec![SearchDoc::main("Roadmap page", acl)]
+        });
+        let record = add.await;
+        if i % 2 == 0 {
+            sqlx::query("UPDATE search.document SET module = 'acme_desk' WHERE entity_id = $1")
+                .bind(record.id)
+                .execute(w.w.env.test.admin())
+                .await
+                .unwrap();
+        }
+        added.push(record.reference.to_string());
+    }
+    let first = w
+        .query(
+            &alice_p(),
+            SearchRequest {
+                group: Group::Kind,
+                limit: Some(2),
+                ..request("roadmap")
+            },
+        )
+        .await;
+    let both = group(&first, "page");
+    assert_eq!(both.total_estimate, 9);
+    let mut seen: Vec<String> = both.items.iter().map(|h| h.reference.clone()).collect();
+    let mut cursor = both.next_cursor.clone();
+    while let Some(c) = cursor.take() {
+        let next = SearchRequest {
+            kinds: Some(vec!["page".into()]),
+            cursor: Some(c),
+            ..flat("roadmap", 2, None)
+        };
+        let r = w.query(&alice_p(), next).await;
+        seen.extend(refs(&r));
+        cursor = r.next_cursor;
+    }
+    let sorted = |list: &[String]| {
+        let mut list = list.to_vec();
+        list.sort();
+        list
+    };
+    assert_eq!(sorted(&seen), sorted(&added));
+}
+
 #[tokio::test]
 async fn a_group_cursor_continues_that_kind_without_repeats() {
     let w = world().await;

@@ -47,11 +47,14 @@ impl syn::parse::Parse for Whole {
         input.parse::<Token![=]>()?;
         let name: LitStr = input.parse()?;
         let text = name.value();
-        let is_name = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-        if text.is_empty() || !text.chars().all(is_name) {
+        // The manifest names the contracts of a plugin with `_`, after its namespace.
+        let is_name = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c);
+        let begins = text.starts_with(|c: char| c.is_ascii_lowercase());
+        if !begins || !text.chars().all(is_name) {
             return Err(Error::new(
                 name.span(),
-                "the name is part of a path: small letters, digits and `-`",
+                "the name is part of a path: a small letter, then small letters, digits, `_` and \
+                 `-`",
             ));
         }
         Ok(Self::Remote(name))
@@ -513,7 +516,14 @@ mod tests {
                 trait Bell {}
             )
         };
-        assert!(refused(quote!(remote = "Bell/1"), bell()).contains("part of a path"));
+        for name in ["", "Bell/1", "_bell", "1bell", "be.ll", "bell "] {
+            let text = refused(quote!(remote = #name), bell());
+            assert!(text.contains("part of a path"), "{name}: {text}");
+        }
+        for name in ["bell", "tasks_extra", "acme_desk", "saved-views"] {
+            let text = refused(quote!(remote = #name), bell());
+            assert!(text.starts_with("accepted"), "{name}: {text}");
+        }
         assert!(refused(quote!(far = "bell"), bell()).contains("in_process"));
     }
 }

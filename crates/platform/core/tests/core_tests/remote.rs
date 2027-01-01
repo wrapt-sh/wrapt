@@ -267,8 +267,9 @@ fn arguments_that_do_not_fit_reach_no_service() {
     }
 }
 
-/// A method without a body that another program cannot answer.
-#[wrapt_core::contract(remote = "door")]
+/// A method without a body that another program cannot answer. The name is one that the manifest of
+/// a plugin `acme-desk` allows.
+#[wrapt_core::contract(remote = "acme_desk_doors")]
 #[async_trait]
 pub trait Door: Send + Sync {
     /// Opens it.
@@ -296,4 +297,5 @@ fn a_client_that_cannot_be_the_whole_trait_has_the_other_methods() {
     )))));
     bell.knock();
     assert_eq!(done(bell.open("Maya")), Ok(true));
+    assert_eq!(RemoteDoor::CONTRACT, "acme_desk_doors");
 }
