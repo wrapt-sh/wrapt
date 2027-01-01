@@ -248,7 +248,7 @@ impl ConditionCheck for Condition {
 }
 
 /// Instead of what a plugin says when it does not know what became of a change: its words may name
-/// people, and the server's log can leave the server.
+/// people, and the server's log can leave the server. They go into the plugin's own log.
 const UNSURE: &str = "the plugin does not know what became of it";
 
 /// The handler of one kind of proposal.
@@ -308,7 +308,10 @@ impl Review {
             let result: ReviewAnswer<T, ApplyError> =
                 wrapt_core::wire::from_slice(&answer.body).or_else(|_| answer.json())?;
             Ok(Result::from(result).map_err(|error| match error {
-                ApplyError::Unknown(_) => ApplyError::Unknown(UNSURE.to_owned()),
+                ApplyError::Unknown(said) => {
+                    programs.keep_words(plugin, "nobody knows what became of a proposal", &said);
+                    ApplyError::Unknown(UNSURE.to_owned())
+                }
                 error => error,
             }))
         };
@@ -333,10 +336,11 @@ impl Review {
         let found = shared.own_records(self.module, &[id]).await?;
         let own = found.iter().any(|record| record.reference == *reference);
         if !own {
+            let (plugin, about) = (&self.program.plugin, "a proposal made a foreign record");
+            programs.keep_words(plugin, about, &reference.to_string());
             tracing::error!(
-                plugin = self.program.plugin,
+                plugin,
                 kind = self.kind,
-                record = %reference,
                 "the plugin says that a proposal made a record that is not its own"
             );
         }
@@ -439,8 +443,8 @@ impl ApplyHandler for Review {
         through: Attempt,
     ) -> Result<Settled, SettleError> {
         let away = |e: CallError| SettleError(e.to_string());
-        let clock = self.program.programs().map_err(away)?.0.deps.clock.clone();
-        let cx = Ctx::system("review.settle", clock);
+        let programs = self.program.programs().map_err(away)?;
+        let cx = Ctx::system("review.settle", programs.0.deps.clock.clone());
         let step = ReviewStep::Settle {
             proposal,
             operation,
@@ -449,8 +453,11 @@ impl ApplyHandler for Review {
         let (path, input) = (step.path(), self.call(step));
         let asked = self.program.question(&cx, path, &input).await;
         let answer: ReviewAnswer<Settled, SettleError> = asked.map_err(away)?;
-        let settled =
-            Result::from(answer).map_err(|_: SettleError| SettleError(UNSURE.to_owned()))?;
+        let settled = Result::from(answer).map_err(|SettleError(said)| {
+            let about = "nobody knows what became of a proposal";
+            programs.keep_words(&self.program.plugin, about, &said);
+            SettleError(UNSURE.to_owned())
+        })?;
         match settled {
             Settled::Applied(applied) => match self.is_own(&applied).await {
                 Ok(true) => Ok(Settled::Applied(applied)),
