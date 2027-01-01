@@ -10,8 +10,8 @@ use super::{Refused, json};
 /// Takes the two merged contacts out of each merge in the answer, and everything that says which
 /// they are when the caller does not reach their project. Such a merge stays in the list: whoever
 /// reads on from the last one would otherwise stop there for ever.
-pub(super) fn without_contacts(answer: Vec<u8>, projects: &ProjectSet) -> Result<Vec<u8>, Refused> {
-    let mut answer: Value = serde_json::from_slice(&answer)
+pub(super) fn without_contacts(answer: &[u8], projects: &ProjectSet) -> Result<Vec<u8>, Refused> {
+    let mut answer: Value = serde_json::from_slice(answer)
         .map_err(|e| Refused::new(ErrorCode::Internal, e.to_string()))?;
     let Some(Value::Array(merges)) = answer.get_mut("ok") else {
         return json(&answer);
@@ -50,7 +50,7 @@ mod tests {
                    "snapshot": {"name": "Ada"}, "moved": {"tasks": 1}, "choices": {"name": "from"}})
         };
         let sent = json!({"ok": [merge(here), merge(there)]});
-        let got = without_contacts(sent.to_string().into(), &ProjectSet::list([here])).unwrap();
+        let got = without_contacts(sent.to_string().as_bytes(), &ProjectSet::list([here])).unwrap();
         let got: Value = serde_json::from_slice(&got).unwrap();
         for (i, merge) in got["ok"].as_array().unwrap().iter().enumerate() {
             assert_eq!(merge["id"], sent["ok"][i]["id"]);
@@ -78,7 +78,7 @@ mod tests {
             json!({"error": "forbidden"}),
             json!({"ok": [{"kind": "person"}]}),
         ] {
-            let got = without_contacts(answer.to_string().into(), &ProjectSet::All).unwrap();
+            let got = without_contacts(answer.to_string().as_bytes(), &ProjectSet::All).unwrap();
             assert_eq!(serde_json::from_slice::<Value>(&got).unwrap(), answer);
         }
     }

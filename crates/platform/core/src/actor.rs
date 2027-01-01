@@ -108,9 +108,9 @@ pub enum Actor {
         /// Which agent run.
         agent: AgentInfo,
     },
-    /// An integration, recorded under the system user.
+    /// An integration or a plugin. It works for itself, or a plugin for a person.
     Integration {
-        /// The system user.
+        /// That person, or the system user.
         user_id: UserId,
         /// Integration name, e.g. `github`.
         integration: String,

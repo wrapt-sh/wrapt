@@ -20,12 +20,14 @@ use wrapt_core::time::Timestamp;
 use wrapt_core::{Actor, Ctx};
 use wrapt_plugin_link::caller::{RENEWABLE_SECONDS, VALID_SECONDS};
 use wrapt_plugin_link::wire::{CORE, ResolveActor, ResolvedActor};
-use wrapt_plugin_link::{Call, CallerOf, Link, LinkError, caller};
+use wrapt_plugin_link::{Answer, Call, CallerOf, Link, LinkError, caller};
 
 /// A text is exchanged for a fresh one this long before it ends.
 const MARGIN_SECONDS: i64 = 10;
 /// How long the caller of a job is known after its last use.
 const FORGOTTEN_SECONDS: i64 = 3600;
+/// How long an answer may take. Wrapt gives up earlier and says so.
+const ANSWER: Duration = Duration::from_secs(30);
 /// How often a job looks whether its actor still has the same rights when nobody tells it to.
 const LOOK: Duration = Duration::from_secs(60);
 
@@ -135,14 +137,25 @@ impl Core {
         path: &str,
         input: &impl Serialize,
     ) -> Result<O, LinkError> {
+        let input = serde_json::to_vec(input).map_err(|e| LinkError::Unreadable(e.to_string()))?;
+        self.send(cx, path, input).await?.json()
+    }
+
+    /// As [`ask`](Self::ask), with the JSON as it is and the answer as it came.
+    pub(crate) async fn send(
+        &self,
+        cx: Option<&Ctx>,
+        path: &str,
+        input: Vec<u8>,
+    ) -> Result<Answer, LinkError> {
         let sealed = match cx {
             Some(cx) => self.text_for(cx).await?,
             None => None,
         };
         let target = format!("{CORE}/{path}");
-        self.link
-            .json(Call::post(&target, input).caller(sealed.as_deref()))
-            .await
+        let mut call = Call::post(&target, &()).caller(sealed.as_deref());
+        call.body = input.into();
+        self.link.send(call.timeout(ANSWER)).await
     }
 
     /// The sealed text of the caller of `cx`, fresh enough to be used.

@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use wrapt_core::principal::{
-    DataClass, DataClassSet, Principal, ProjectSet, SYSTEM_USER_ID, Scope, ScopeLevel, ScopeSet,
-    WritePolicies,
+    DataClass, DataClassSet, PolicyMode, Principal, ProjectSet, SYSTEM_USER_ID, Scope, ScopeLevel,
+    ScopeSet, WritePolicies,
 };
 use wrapt_core::time::Timestamp;
 use wrapt_core::{Actor, Ctx, ErrorCode};
@@ -232,8 +232,14 @@ impl Asker {
             let mut principal = (*caller.principal).clone();
             if let Some(agent) = &mut principal.agent {
                 // What an agent may do without a review is for the agent, not for a plugin that
-                // names it.
-                agent.policies = WritePolicies::new();
+                // names it. What it may not do at all stays so.
+                let denied = agent
+                    .policies
+                    .iter()
+                    .filter(|(_, m)| **m == PolicyMode::Deny);
+                agent.policies = denied.fold(WritePolicies::new(), |kept, (scope, mode)| {
+                    kept.with(*scope, *mode)
+                });
             }
             caller.principal = Arc::new(principal);
         }

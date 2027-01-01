@@ -18,6 +18,7 @@ use wrapt_jobs::{
 };
 use wrapt_plugin_link::Mode;
 
+use crate::asks;
 use crate::builder::Host;
 use crate::core::{ActorError, Core};
 use crate::gate::{Gate, Work};
@@ -42,7 +43,7 @@ impl JobHandler for Gated {
                 return Err(JobError::Snooze(AGAIN));
             };
             tokio::select! {
-                done = self.inner.run(cx) => done,
+                done = asks::working_for(cx.cx().clone(), self.inner.run(cx)) => done,
                 // The next attempt begins with the present rights, or ends the job when there are
                 // none.
                 () = self.core.rights_changed(cx.cx()) => Err(JobError::Snooze(Duration::ZERO)),

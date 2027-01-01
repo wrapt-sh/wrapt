@@ -167,11 +167,7 @@ impl Settings {
                 "setting key is not registered with its handle type"
             );
         }
-        assert!(
-            !self.inner.config.strict,
-            "this plugin reads the setting {}, which it did not register",
-            key.name()
-        );
+        self.refuse_unregistered(key.name());
         debug_assert!(
             false,
             "setting key {} is not registered with its handle type",
@@ -230,12 +226,28 @@ impl Settings {
     }
 
     /// Returns one registered key's cached effective JSON and persistence metadata.
+    ///
+    /// # Panics
+    /// With [`strict`](SettingsConfig::strict), when the key is not registered.
     #[must_use]
     pub fn entry(&self, key: &str) -> Option<CachedEntry> {
-        self.snapshot()
+        let entry = self
+            .snapshot()
             .entries
             .get(key)
-            .map(crate::snapshot::SnapshotEntry::cached)
+            .map(crate::snapshot::SnapshotEntry::cached);
+        if entry.is_none() {
+            self.refuse_unregistered(key);
+        }
+        entry
+    }
+
+    fn refuse_unregistered(&self, key: &str) {
+        if self.inner.config.strict {
+            // The log of a panic does not say what it was about.
+            tracing::error!(key, "the plugin reads a setting that it did not register");
+            panic!("this plugin reads the setting {key}, which it did not register");
+        }
     }
 
     /// Changes the snapshot in one step.

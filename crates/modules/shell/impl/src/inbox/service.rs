@@ -547,7 +547,7 @@ impl InboxService for Store {
             emit_resolved(deps, &mut tx, &items, &event.event_type).await?;
         }
         let mut all = RaiseOutcome::default();
-        for draft in drafts {
+        for draft in drafts.into_iter().filter(|d| !d.recipients.is_empty()) {
             let one =
                 raise_with_known_subject(deps, &mut tx, cx, draft, None, Some(&event)).await?;
             all.raised.extend(one.raised);

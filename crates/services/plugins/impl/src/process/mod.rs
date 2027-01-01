@@ -332,6 +332,12 @@ impl Programs {
         }))
     }
 
+    /// What a plugin may ask of this server.
+    #[must_use]
+    pub fn core(&self) -> &Arc<dyn CoreSide> {
+        &self.0.deps.core
+    }
+
     /// See [`WeakPrograms`].
     #[must_use]
     pub fn downgrade(&self) -> WeakPrograms {
