@@ -1,5 +1,5 @@
 name: Scan a thread image
-description: The list of what is in the image (SBOM, Syft) and the vulnerability gate (Grype), ADR-0051. A critical vulnerability that has a fix fails the step. Both reports are kept as artifacts.
+description: The list of what is in the image (SBOM, Syft) and the vulnerability gate (Grype), ADR-0051. A critical vulnerability that has a fix fails the step, and a high one in an Ubuntu package, Node or Go. Both reports are kept as artifacts.
 inputs:
   image:
     description: An image on this machine.
@@ -7,6 +7,9 @@ inputs:
   arch:
     description: Its processor, for the names of the reports.
     required: true
+  high:
+    description: "`stop` fails on a high vulnerability with a fix in an Ubuntu package, Node or Go; `report` only lists it."
+    default: stop
 runs:
   using: composite
   steps:
@@ -78,6 +81,24 @@ runs:
           echo "Gate: fail-on-severity critical, only-fixed (images/thread/grype.yaml); exit status $rc"
         } >> "$GITHUB_STEP_SUMMARY"
         exit "$rc"
+    - name: Vulnerability gate (high with a fix, in what we pin ourselves)
+      if: ${{ !cancelled() }}
+      env:
+        ARCH: ${{ inputs.arch }}
+        HIGH: ${{ inputs.high }}
+      shell: bash
+      run: |
+        rc=0
+        found="$("$GITHUB_ACTION_PATH/high-gate.sh" "$RUNNER_TEMP/grype.json")" || rc=$?
+        {
+          echo "## High with a fix, in an Ubuntu package, Node or Go ($ARCH)"
+          echo
+          echo '```'
+          echo "${found:-none}"
+          echo '```'
+          echo "Move the version in images/thread/versions.toml."
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+        [ "$HIGH" = report ] || exit "$rc"
     - name: Upload the Grype report
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
