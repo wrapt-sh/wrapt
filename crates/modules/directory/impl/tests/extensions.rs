@@ -691,14 +691,11 @@ async fn asserted_and_announced(fx: &Fx) -> (i64, i64) {
     )
 }
 
-fn events(known: bool) -> Events {
-    let builder = Events::builder();
-    let builder = if known {
-        builder.module(wrapt_directory::module_events())
-    } else {
-        builder
-    };
-    builder.build().unwrap()
+fn events() -> Events {
+    Events::builder()
+        .module(wrapt_directory::module_events())
+        .build()
+        .unwrap()
 }
 
 /// A batch with a refused value writes nothing at all, so the caller that then places the values
@@ -707,7 +704,7 @@ fn events(known: bool) -> Events {
 async fn a_refused_batch_leaves_no_identifier_without_its_event() {
     let fx = Fx::new().await;
     let (a, b) = (person(&fx, 1, "Ada").await, person(&fx, 2, "Bea").await);
-    let w = plugin().with_events(events(true));
+    let w = plugin().with_events(events());
     let batch = [
         place(USER, "eu:u1", None, Some(a)),
         place(USER, "eu:u2", None, Some(b)),
@@ -738,7 +735,15 @@ async fn a_failed_call_leaves_nothing_behind() {
     put(&fx, &[place(USER, "eu:u0", None, Some(a))])
         .await
         .unwrap();
-    let mute = plugin().with_events(events(false));
+    for sql in [
+        "CREATE FUNCTION directory.refuse() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+        "CREATE TRIGGER refuse BEFORE INSERT ON events.outbox FOR EACH ROW \
+         EXECUTE FUNCTION directory.refuse()",
+    ] {
+        sqlx::query(sql).execute(fx.test.admin()).await.unwrap();
+    }
+    let mute = plugin().with_events(events());
     let mut tx = fx.begin().await;
     let placed = mute
         .place_identifiers(&mut tx, &[place(USER, "eu:u1", None, Some(b))])
@@ -766,8 +771,7 @@ async fn a_failed_call_leaves_nothing_behind() {
     assert_eq!(fx.count("SELECT count(*) FROM directory.person").await, 3);
 
     for sql in [
-        "CREATE FUNCTION directory.refuse() RETURNS trigger LANGUAGE plpgsql AS \
-         $$ BEGIN RAISE EXCEPTION 'refused'; END $$",
+        "DROP TRIGGER refuse ON events.outbox",
         "CREATE TRIGGER refuse BEFORE INSERT ON directory.identifier FOR EACH ROW \
          WHEN (NEW.value_norm = 'eu:u9') EXECUTE FUNCTION directory.refuse()",
     ] {
@@ -775,7 +779,7 @@ async fn a_failed_call_leaves_nothing_behind() {
     }
     let mut tx = fx.begin().await;
     let e = plugin()
-        .with_events(events(true))
+        .with_events(events())
         .place_identifiers(
             &mut tx,
             &[

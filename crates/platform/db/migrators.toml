@@ -112,6 +112,7 @@ crate = "wrapt-directory"
 path = "crates/modules/directory/impl"
 plugin = "directory"
 delegates = ["analytics", "campaigns", "crm", "mail", "meetings", "product-analytics", "revenue", "web-analytics"]
+api = ["directory_api_v1"]
 
 [[migrator]]
 schema = "shell"

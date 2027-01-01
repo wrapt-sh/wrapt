@@ -629,6 +629,9 @@ impl AppConfig {
                 })
                 .collect(),
         };
+        if config.telemetry.version == TelemetryConfig::default().version {
+            config.telemetry.version.clone_from(&config.release.version);
+        }
         config.check_environment()?;
         Ok(config)
     }

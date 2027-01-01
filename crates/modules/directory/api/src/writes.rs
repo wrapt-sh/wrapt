@@ -74,7 +74,8 @@ pub trait DirectoryWrites: Send + Sync {
     ) -> Result<Option<wrapt_core::Timestamp>, DirectoryError>;
 
     /// Which of `ids` exist only because a creation source made them, with the source: no rule
-    /// that always applies would have created them, and no plugin has taken them over.
+    /// that always applies would have created them, and no plugin has taken them over. A plugin
+    /// that runs as a program of its own gets an empty name for the source of another plugin.
     async fn source_made(
         &self,
         tx: &mut (dyn std::any::Any + Send),

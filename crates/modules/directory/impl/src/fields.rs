@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::Value;
+use sqlx::types::Json;
 use sqlx::{AssertSqlSafe, PgConnection};
 use uuid::Uuid;
 use wrapt_authz::effective_classes;
@@ -16,16 +17,15 @@ use wrapt_core::principal::{DataClass, ScopeLevel};
 use wrapt_core::{Ctx, FieldError};
 use wrapt_db::Tx;
 use wrapt_directory_api::DirectoryError;
-use wrapt_events::Events;
-use wrapt_graph::Graph;
 use wrapt_plugin_sdk::directory::{DirectoryEntity, ProvidesDirectory};
 use wrapt_projects_api::ProjectDirectory;
 
 use crate::SCHEMA;
-use crate::extensions::{ACCOUNT_PROJECT, check_values, entity_of, write_attributes};
+use crate::extensions::{ACCOUNT_PROJECT, check_values, entity_of, fields_by_record};
+use crate::functions::{call_with, context};
 use crate::http::dto::{DirectoryAttribute, DirectoryFields};
 use crate::peek::{Reader, attributes_of, may_read, parse_ref, row_by_number};
-use crate::writes::{Done, Fail, Who, ensure_open, finish};
+use crate::writes::{Done, Fail, ensure_open, finish};
 
 /// Why the fields were not set.
 #[derive(Debug)]
@@ -53,8 +53,8 @@ impl From<DirectoryError> for Denied {
 /// What the door writes with.
 #[derive(Clone)]
 pub(crate) struct Door {
-    pub(crate) events: Events,
-    pub(crate) graph: Option<Graph>,
+    /// Whether the graph is there; it keeps a copy of who opens a contact.
+    pub(crate) graph: bool,
     pub(crate) projects: Option<Arc<dyn ProjectDirectory>>,
 }
 
@@ -144,13 +144,17 @@ impl Reader {
                 DirectoryError::Refused(_) => Denied::Archived,
                 other => Denied::Directory(other),
             })?;
-        let who = Who::new(plugin, tx.actor().map(|a| a.user_id().as_uuid()), true);
-        write_attributes(tx, &who, provides, target.id, values)
-            .await
-            .map_err(failed)?;
-        crate::openers::settle(door.graph.as_ref(), Some(&door.events), tx, &who)
-            .await
-            .map_err(failed)?;
+        let fields = fields_by_record(provides, values);
+        let context = context(tx, plugin, true, door.graph);
+        let _: bool = call_with!(
+            tx,
+            context,
+            "SELECT directory_api_v1.write_attributes($1, $2, $3, $4)",
+            target.id,
+            Json(values),
+            fields
+        )
+        .map_err(Denied::Directory)?;
         Ok(target.id)
     }
 

@@ -64,11 +64,49 @@ fn shell_word(value: &str) -> String {
     }
 }
 
+/// Where the installer takes `wrapt-sandbox` from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RunnerProgram {
+    /// `[threads.pairing] runner_binary_url` with its checksum: one file, for one processor.
+    File { url: String, sha256: String },
+    /// The files of the release this server is: the installer picks its processor's.
+    Release(String),
+}
+
+impl RunnerProgram {
+    /// The settings win over the release. Half of them is a mistake, not a reason for the release.
+    fn of(s: &PairingSettings) -> Option<Self> {
+        match (&s.runner_binary_url, &s.runner_binary_sha256, &s.release) {
+            (Some(url), Some(sha256), _) => Some(Self::File {
+                url: url.clone(),
+                sha256: sha256.clone(),
+            }),
+            (None, None, Some(version)) => Some(Self::Release(version.clone())),
+            _ => None,
+        }
+    }
+
+    /// The installer's options.
+    fn args(&self) -> Vec<&str> {
+        match self {
+            Self::File { url, sha256 } => {
+                vec!["--sandbox-url", url, "--sandbox-sha256", sha256]
+            }
+            Self::Release(version) => vec!["--release", version],
+        }
+    }
+
+    /// The options as items of a YAML flow list.
+    fn yaml(&self) -> String {
+        let args: Vec<String> = self.args().into_iter().map(yaml_str).collect();
+        args.join(", ")
+    }
+}
+
 /// What the installer needs, all present.
 pub(crate) struct InstallerInputs {
     pub(crate) core_url: String,
-    pub(crate) sandbox_url: String,
-    pub(crate) sandbox_sha256: String,
+    pub(crate) program: RunnerProgram,
     pub(crate) thread_image: String,
     pub(crate) public_origin: String,
 }
@@ -76,6 +114,18 @@ pub(crate) struct InstallerInputs {
 /// The installer settings that are not set, in the order the message names them. `core_url` is
 /// not among them: it is the stable address, checked on its own (OV4d D1).
 pub(crate) fn missing_installer(s: &PairingSettings) -> Vec<&'static str> {
+    if matches!(RunnerProgram::of(s), Some(RunnerProgram::Release(_))) {
+        return match s.thread_image {
+            Some(_) => Vec::new(),
+            None => vec!["thread_image"],
+        };
+    }
+    missing_with_a_file(s)
+}
+
+/// Like [`missing_installer`] for the AWS template, which knows one file with its checksum and
+/// no release.
+pub(crate) fn missing_with_a_file(s: &PairingSettings) -> Vec<&'static str> {
     let mut missing = Vec::new();
     if s.runner_binary_url.is_none() {
         missing.push("runner_binary_url");
@@ -96,10 +146,9 @@ pub(crate) fn installer_inputs(s: &PairingSettings) -> Result<InstallerInputs, T
         missing.push("core_url");
     }
     missing.extend(missing_installer(s));
-    let (Some(core_url), Some(sandbox_url), Some(sandbox_sha256), Some(thread_image)) = (
+    let (Some(core_url), Some(program), Some(thread_image)) = (
         s.core_url.clone(),
-        s.runner_binary_url.clone(),
-        s.runner_binary_sha256.clone(),
+        RunnerProgram::of(s),
         s.thread_image.clone(),
     ) else {
         return Err(ThreadsError::PairingUnavailable(format!(
@@ -109,8 +158,7 @@ pub(crate) fn installer_inputs(s: &PairingSettings) -> Result<InstallerInputs, T
     };
     Ok(InstallerInputs {
         core_url,
-        sandbox_url,
-        sandbox_sha256,
+        program,
         thread_image,
         public_origin: s.public_origin.trim_end_matches('/').to_owned(),
     })
@@ -122,11 +170,7 @@ pub(crate) fn installer_inputs(s: &PairingSettings) -> Result<InstallerInputs, T
 /// # Errors
 /// `PairingUnavailable` naming the installer settings that are missing.
 pub(crate) fn installer_inputs_wait(s: &PairingSettings) -> Result<InstallerInputs, ThreadsError> {
-    let (Some(sandbox_url), Some(sandbox_sha256), Some(thread_image)) = (
-        s.runner_binary_url.clone(),
-        s.runner_binary_sha256.clone(),
-        s.thread_image.clone(),
-    ) else {
+    let (Some(program), Some(thread_image)) = (RunnerProgram::of(s), s.thread_image.clone()) else {
         return Err(ThreadsError::PairingUnavailable(format!(
             "The installer cannot be offered yet: set {} in [threads.pairing].",
             missing_installer(s).join(", ")
@@ -134,8 +178,7 @@ pub(crate) fn installer_inputs_wait(s: &PairingSettings) -> Result<InstallerInpu
     };
     Ok(InstallerInputs {
         core_url: String::new(),
-        sandbox_url,
-        sandbox_sha256,
+        program,
         thread_image,
         public_origin: s.public_origin.trim_end_matches('/').to_owned(),
     })
@@ -237,8 +280,7 @@ pub(crate) fn cloud_init(inputs: &InstallerInputs, token: &str) -> String {
             ),
             ("pairing_token", yaml_str(&format!("{token}\n"))),
             ("core_url", yaml_str(&inputs.core_url)),
-            ("sandbox_url", yaml_str(&inputs.sandbox_url)),
-            ("sandbox_sha256", yaml_str(&inputs.sandbox_sha256)),
+            ("program", inputs.program.yaml()),
             ("thread_image", yaml_str(&inputs.thread_image)),
         ],
     )
@@ -262,8 +304,7 @@ pub(crate) fn cloud_init_wait(
             ),
             ("pairing_token", yaml_str(&format!("{token}\n"))),
             ("wrapt_key", yaml_str(wrapt_key_line)),
-            ("sandbox_url", yaml_str(&inputs.sandbox_url)),
-            ("sandbox_sha256", yaml_str(&inputs.sandbox_sha256)),
+            ("program", inputs.program.yaml()),
             ("thread_image", yaml_str(&inputs.thread_image)),
         ],
     )
@@ -275,21 +316,19 @@ pub(crate) fn install_command(inputs: &InstallerInputs) -> String {
     render_install_command(
         &inputs.public_origin,
         Some(&inputs.core_url),
-        &inputs.sandbox_url,
-        &inputs.sandbox_sha256,
+        &inputs.program,
         &inputs.thread_image,
     )
 }
 
 /// The command for the code flow: no `--server` and no token, the machine shows a code the
-/// administrator types in Wrapt. `None` while the binary, its checksum or the thread image is
-/// not configured (the installer would refuse to start).
+/// administrator types in Wrapt. `None` while the thread image is not configured, or the program
+/// neither configured nor part of a release (the installer would refuse to start).
 pub(crate) fn code_install_command(s: &PairingSettings) -> Option<String> {
     Some(render_install_command(
         s.public_origin.trim_end_matches('/'),
         None,
-        s.runner_binary_url.as_deref()?,
-        s.runner_binary_sha256.as_deref()?,
+        &RunnerProgram::of(s)?,
         s.thread_image.as_deref()?,
     ))
 }
@@ -297,17 +336,16 @@ pub(crate) fn code_install_command(s: &PairingSettings) -> Option<String> {
 fn render_install_command(
     origin: &str,
     server: Option<&str>,
-    sandbox_url: &str,
-    sandbox_sha256: &str,
+    program: &RunnerProgram,
     thread_image: &str,
 ) -> String {
     let server = server.map_or_else(String::new, |s| format!(" --server {}", shell_word(s)));
+    let program: Vec<String> = program.args().into_iter().map(shell_word).collect();
     format!(
         "curl -fsSL {origin}/runner/install.sh -o wrapt-install.sh && sudo bash wrapt-install.sh \
-         --runner{server} --sandbox-url {url} --sandbox-sha256 {sha} --thread-image {image} --home",
+         --runner{server} {program} --thread-image {image} --home",
         origin = shell_word(origin),
-        url = shell_word(sandbox_url),
-        sha = shell_word(sandbox_sha256),
+        program = program.join(" "),
         image = shell_word(thread_image),
     )
 }
@@ -878,8 +916,10 @@ mod tests {
     fn inputs() -> InstallerInputs {
         InstallerInputs {
             core_url: String::new(),
-            sandbox_url: "https://downloads.wrapt.example/wrapt-sandbox".to_owned(),
-            sandbox_sha256: "a".repeat(64),
+            program: RunnerProgram::File {
+                url: "https://downloads.wrapt.example/wrapt-sandbox".to_owned(),
+                sha256: "a".repeat(64),
+            },
             thread_image: format!("registry.example/wrapt/thread@sha256:{}", "b".repeat(64)),
             public_origin: "https://wrapt.example".to_owned(),
         }
@@ -980,6 +1020,63 @@ mod tests {
         }
     }
 
+    /// A server that was installed from a release names that release: the installer finds the file
+    /// of its own processor there. Addresses that somebody set win.
+    #[test]
+    fn a_release_offers_its_own_files_to_the_installer() {
+        let released = PairingSettings {
+            release: Some("0.1.0-rc.2".to_owned()),
+            thread_image: Some(inputs().thread_image),
+            core_url: Some("https://core.wrapt.example".to_owned()),
+            public_origin: "https://wrapt.example".to_owned(),
+            ..PairingSettings::default()
+        };
+        assert!(missing_installer(&released).is_empty());
+        assert_eq!(
+            missing_with_a_file(&released),
+            ["runner_binary_url", "runner_binary_sha256"]
+        );
+        let image = inputs().thread_image;
+        assert_eq!(
+            code_install_command(&released).unwrap(),
+            format!(
+                "curl -fsSL https://wrapt.example/runner/install.sh -o wrapt-install.sh && sudo \
+                 bash wrapt-install.sh --runner --release 0.1.0-rc.2 --thread-image {image} --home"
+            )
+        );
+        let with_token = installer_inputs(&released).unwrap();
+        assert!(install_command(&with_token).contains(
+            " --runner --server https://core.wrapt.example --release 0.1.0-rc.2 --thread-image "
+        ));
+        for block in [
+            cloud_init(&with_token, TOKEN),
+            cloud_init_wait(&installer_inputs_wait(&released).unwrap(), TOKEN, KEY),
+        ] {
+            let run = run_of(&block);
+            let at = run.iter().position(|w| w == "--release").unwrap();
+            assert_eq!(run[at + 1], "0.1.0-rc.2");
+            assert!(!run.iter().any(|w| w.starts_with("--sandbox")), "{run:?}");
+        }
+
+        let mut set = released.clone();
+        set.runner_binary_url = Some("https://downloads.wrapt.example/wrapt-sandbox".to_owned());
+        assert_eq!(missing_installer(&set), ["runner_binary_sha256"]);
+        assert_eq!(code_install_command(&set), None, "half of the settings");
+        set.runner_binary_sha256 = Some("a".repeat(64));
+        let command = code_install_command(&set).unwrap();
+        assert!(command.contains("--sandbox-url https://downloads.wrapt.example/"));
+        assert!(!command.contains("--release"), "{command}");
+
+        let mut no_image = released;
+        no_image.thread_image = None;
+        assert_eq!(missing_installer(&no_image), ["thread_image"]);
+        assert_eq!(code_install_command(&no_image), None);
+        assert_eq!(
+            missing_installer(&PairingSettings::default()),
+            ["runner_binary_url", "runner_binary_sha256", "thread_image"]
+        );
+    }
+
     /// OV4g2 D4, review M3: Kubernetes (the chart and its Helm lines), AWS (its template) and
     /// everything of the desktop app's Lima VM never get `--home`.
     #[test]
@@ -1025,7 +1122,11 @@ mod tests {
     #[test]
     fn cloud_init_wait_quotes_every_value() {
         let mut hostile = inputs();
-        hostile.sandbox_url = "https://x.example/a\" b: c # d".to_owned();
+        let url = "https://x.example/a\" b: c # d".to_owned();
+        hostile.program = RunnerProgram::File {
+            url: url.clone(),
+            sha256: "a".repeat(64),
+        };
         hostile.thread_image = "img: [1, 2]\n- evil".to_owned();
         let block = cloud_init_wait(&hostile, TOKEN, "ssh-ed25519 AAAA key: \"x\" # c");
         let doc: serde_norway::Value = serde_norway::from_str(&block).expect("valid YAML");
@@ -1035,7 +1136,7 @@ mod tests {
             .iter()
             .map(|v| v.as_str().unwrap().to_owned())
             .collect();
-        assert!(run.contains(&hostile.sandbox_url));
+        assert!(run.contains(&url));
         assert!(run.contains(&hostile.thread_image));
         assert!(run.contains(&"ssh-ed25519 AAAA key: \"x\" # c".to_owned()));
         assert_eq!(doc["runcmd"].as_sequence().unwrap().len(), 1);

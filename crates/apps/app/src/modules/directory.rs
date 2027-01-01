@@ -111,8 +111,6 @@ pub fn writer_for(platform: &Platform, plugin: &str) -> Arc<dyn DirectoryWrites>
 pub fn merges(platform: &Platform) -> Arc<dyn wrapt_directory_api::DirectoryMerges> {
     Arc::new(wrapt_directory::DirectoryMerger::new(
         platform.db.clone(),
-        platform.graph.clone(),
-        platform.events.clone(),
         Some(Arc::new(platform.projects.clone())),
     ))
 }
@@ -621,7 +619,6 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
                 }),
                 sections: vec![super::revenue::billing_section(p)],
                 merges: merges(p),
-                events: p.events.clone(),
                 graph: Some(p.graph.clone()),
                 projects: Some(Arc::new(p.projects.clone())),
                 backfills: sources::wired(p),
@@ -696,7 +693,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
         ));
         // What a plugin that runs as its own service added goes with its purge.
         p.plugin_purges.register_for_service_plugins(Arc::new(
-            wrapt_directory::DirectoryServicePluginPurge::new(p.db.clone(), p.graph.clone()),
+            wrapt_directory::DirectoryServicePluginPurge::new(p.db.clone()),
         ));
         // The purge fence is cleared when the plugin is enabled again; the gate opens after it.
         let (db, clock) = (p.db.clone(), p.clock.clone());

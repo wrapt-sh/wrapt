@@ -1,0 +1,42 @@
+name: thread-image
+on:
+  workflow_dispatch:
+permissions: write-all
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo plan
+  image:
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Build into a file
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: images/thread/Dockerfile
+          target: image
+          outputs: type=docker,name=y,dest=image.tar
+      - name: Test
+        run: images/thread/tests/run.sh --image y
+      - name: Scan
+        uses: ./.github/actions/thread-image-scan
+        with:
+          image: y
+  sources:
+    needs: [plan, image]
+    runs-on: ubuntu-24.04
+    steps:
+      - run: images/thread/collect-sources.sh work
+  publish:
+    if: needs.plan.outputs.publish == 'true'
+    needs: [plan, image, sources]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in
+        run: echo x | docker login ghcr.io -u y --password-stdin
+      - run: images/thread/publish.sh work x 1

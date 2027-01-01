@@ -1,0 +1,10 @@
+{
+  "name": "codex-code-mode",
+  "marker": "[[scenario:codex-code-mode]]",
+  "steps": [
+    { "text": "I will write the file with a script.",
+      "tool": { "match": "^exec$",
+        "input": "const r = await tools.exec_command({ cmd: \"printf 'wrapt-code-mode\\\\n' > /data/workspace/code-mode.txt && echo written\" });\ntext(r.output);\n" } },
+    { "text": "codex-code-mode finished." }
+  ]
+}

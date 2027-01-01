@@ -72,9 +72,13 @@ pub enum ServiceAccountsCommand {
     },
 }
 
+/// The version of the server and the worker: the release they were built for, else the crate's.
+const VERSION: &str =
+    wrapt_core::program_version(option_env!("WRAPT_RELEASE"), env!("CARGO_PKG_VERSION"));
+
 /// `wrapt-worker`.
 #[derive(Debug, Parser, PartialEq, Eq)]
-#[command(name = "wrapt-worker", version, about = "The Wrapt worker")]
+#[command(name = "wrapt-worker", version = VERSION, about = "The Wrapt worker")]
 pub struct WorkerCli {
     /// What to do; `run` when absent.
     #[command(subcommand)]
@@ -105,7 +109,7 @@ impl WorkerCli {
 
 /// `wrapt-server`.
 #[derive(Debug, Parser, PartialEq, Eq)]
-#[command(name = "wrapt-server", version, about = "The Wrapt server")]
+#[command(name = "wrapt-server", version = VERSION, about = "The Wrapt server")]
 pub struct ServerCli {
     /// What to do; `serve` when absent.
     #[command(subcommand)]

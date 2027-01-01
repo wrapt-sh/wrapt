@@ -14,22 +14,18 @@ use std::sync::Arc;
 use serde_json::json;
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
-use wrapt_core::principal::{DataClassSet, PrincipalKind};
+use wrapt_core::principal::PrincipalKind;
 use wrapt_core::{Ctx, Timestamp, Version};
 use wrapt_db::{Db, Tx};
-use wrapt_directory_api::{
-    ClaimRecord, ClaimedRecord, DirectoryError, EntityKind, EntityUpdatedV1, IdentifierKind,
-    PluginLabels, SourceArrival, Visibility,
-};
+use wrapt_directory_api::{DirectoryError, PluginLabels, SourceArrival};
 use wrapt_events::audit;
 use wrapt_events::{AuditCategory, AuditDraft, AuditOutcome};
-use wrapt_graph::{Acl, EntityMetaPatch, Graph};
 use wrapt_plugin_sdk::directory::{CreatedRecord, CreationSource, LawfulBasis, ProvidesDirectory};
 use wrapt_privacy_api::{ActivitySource, LegalBasis, RopaActivity, RopaActivityState};
 
 use crate::SCHEMA;
 use crate::extensions::ExtensionCatalog;
-use crate::writes::{Done, Fail, Who, about, draft, ensure_open, finish, settled};
+use crate::writes::{Done, Fail, ensure_open, finish};
 
 /// Why a request about the sources has no answer.
 #[derive(Debug)]
@@ -212,105 +208,6 @@ pub(crate) async fn source_made_of(
     Ok(rows.into_iter().collect())
 }
 
-/// Makes the record an ordinary one: the mark goes, and with it the data class the source gave
-/// it. Its change time moves, so a plugin that follows the changed records sees it.
-pub(crate) async fn take_over(graph: &Graph, tx: &mut Tx, who: &Who<'_>, id: Uuid) -> Done<()> {
-    for (table, event) in [
-        ("person", "directory.person.updated"),
-        ("organization", "directory.organization.updated"),
-    ] {
-        let row: Option<(String, Vec<Uuid>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE directory.{table} SET creation_source = NULL, data_class = NULL, \
-             updated_at = now() WHERE id = $1 AND creation_source IS NOT NULL \
-             RETURNING visibility, acl_principals"
-        )))
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?;
-        let Some((visibility, principals)) = row else {
-            continue;
-        };
-        who.touch(id);
-        let acl = Acl {
-            visibility: if visibility == Visibility::Restricted.as_str() {
-                wrapt_graph::Visibility::Restricted
-            } else {
-                wrapt_graph::Visibility::Org
-            },
-            principals,
-            data_class: None,
-        };
-        settled(
-            graph
-                .set_acl(tx, id, &acl, DataClassSet::empty())
-                .await
-                .map(|_| ()),
-        )?;
-        if who.emit
-            && let Some(about) = about(tx, id).await?
-        {
-            who.push(draft(
-                event,
-                &about,
-                &EntityUpdatedV1 {
-                    id,
-                    reference: about.reference.clone(),
-                    source_plugin: who.source.to_owned(),
-                },
-            ));
-        }
-        return Ok(());
-    }
-    Ok(())
-}
-
-/// [`DirectoryWrites::claim_source_made`](wrapt_directory_api::DirectoryWrites::claim_source_made).
-pub(crate) async fn claim(
-    graph: &Graph,
-    tx: &mut Tx,
-    who: &Who<'_>,
-    claim: &ClaimRecord,
-) -> Done<Option<ClaimedRecord>> {
-    let (table, kind) = match claim.kind {
-        EntityKind::Person => ("person", IdentifierKind::Email),
-        EntityKind::Organization => ("organization", IdentifierKind::Domain),
-    };
-    let sql = format!(
-        "SELECT t.id, t.number FROM directory.identifier i \
-         JOIN directory.{table} t ON t.id = i.entity_id \
-         WHERE i.project_id = $1 AND i.kind = $2 AND i.valid_to IS NULL \
-           AND (i.value_norm = ANY($3) OR i.match_key = ANY($4)) \
-           AND t.status = 'active' AND {} \
-         ORDER BY i.value_norm = ANY($3) DESC, t.number LIMIT 1 FOR UPDATE OF t",
-        source_made("t")
-    );
-    let found: Option<(Uuid, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(claim.project)
-        .bind(kind.as_str())
-        .bind(&claim.values)
-        .bind(&claim.match_keys)
-        .fetch_optional(&mut **tx)
-        .await?;
-    let Some((id, number)) = found else {
-        return Ok(None);
-    };
-    take_over(graph, tx, who, id).await?;
-    crate::legacy::delete_unadopted(tx, &[id]).await?;
-    settled(
-        graph
-            .update_entity(
-                tx,
-                id,
-                EntityMetaPatch {
-                    title: Some(claim.title.clone()),
-                    ..EntityMetaPatch::default()
-                },
-            )
-            .await,
-    )?;
-    Ok(Some(ClaimedRecord { id, number }))
-}
-
 /// Since when the source creates records, `None` while it does not. Read in the caller's
 /// transaction: a switch-off waits for the creations that saw it on, and a creation that starts
 /// after the switch-off committed sees it off.
@@ -341,16 +238,6 @@ pub(crate) async fn takes(
         SourceArrival::At(at) => since.is_some_and(|since| at >= since),
         SourceArrival::Backfill => since.is_some(),
     })
-}
-
-/// Forgets the switches of a purged plugin, and then its back-fills: installed again, its
-/// sources start off.
-pub(crate) async fn forget_plugin(c: &mut PgConnection, plugin: &str) -> Done<()> {
-    sqlx::query("DELETE FROM directory.creation_source WHERE split_part(id, '.', 1) = $1")
-        .bind(plugin)
-        .execute(&mut *c)
-        .await?;
-    crate::backfill::forget_plugin(c, plugin).await
 }
 
 /// The sources of the installed plugins, for administrators.

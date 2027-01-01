@@ -67,7 +67,8 @@ version and licences. COMPONENTS.md lists Docker and what does not come from a
 package (tools, toolchains, agents) with its licence and where its source is.
 Some of these programs contain parts under the MPL, the LGPL or a similar
 licence. COMPONENTS.md names each part, its version, its licence and the
-address of its source; the licence texts are in licences/ and components/.
+address of its source. The licence texts of these and of all other parts are in
+licences/ and components/, or where COMPONENTS.md says.
 
 The corresponding source of the GPL, LGPL and other copyleft packages, and of
 these parts (in the directory parts/), is published next to the image, under
@@ -125,6 +126,7 @@ done < <(jq -r '.components[] | select((.copyleft // "") != "proprietary") | .id
     if [ "$(jq -r '(.licenceFiles // []) | length' <<<"$c")" -gt 0 ]; then
       printf -- '- Licence texts: components/%s/\n' "$(jq -r '.id' <<<"$c")"
     fi
+    jq -r 'if .partsReviewed then "- Licences of all its parts: " + (.partsTexts // "components/\(.id)/PARTS.txt") else empty end' <<<"$c"
     jq -r 'def path: if startswith("licences/") then . else "components/" + . end;
       if (.parts // []) == [] then empty else
         "- Contains these parts with terms of their own, each with its source and licence text:",

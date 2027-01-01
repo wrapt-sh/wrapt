@@ -33,7 +33,9 @@ use wrapt_threads_api::{
 
 use super::api::{changed, subject_id, subject_ref};
 use super::pairing::PairingSettings;
-use super::pairing_api::{InstallerInputs, cloud_init, cloud_init_wait, missing_installer};
+use super::pairing_api::{
+    InstallerInputs, cloud_init, cloud_init_wait, missing_installer, missing_with_a_file,
+};
 use super::schema::valid_name;
 use crate::service::{Failure, Service, invalid, unavailable};
 use crate::{SCHEMA, ThreadsDeps};
@@ -150,7 +152,7 @@ pub(crate) fn why_not(
                 return not_set_up(NOT_SET_UP_AWS);
             }
             address()
-                .or_else(|| installer(missing_installer(s)))
+                .or_else(|| installer(missing_with_a_file(s)))
                 .or_else(|| {
                     laptop::on_a_laptop(deps)
                         .then(|| laptop::aws_installer_reason(deps))

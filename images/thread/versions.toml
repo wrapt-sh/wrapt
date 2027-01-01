@@ -156,11 +156,12 @@ version = "1.64.1"
 
 # --- G3: agents (Codex), Wrapt CLI ------------------------------------------------------
 [tools.codex]
-# GitHub release rust-v<version> of openai/codex, assets codex-{aarch64,x86_64}-unknown-linux-musl.tar.gz
-# (sha256 = the asset digests published by GitHub). Installed as /usr/local/bin/codex.
+# GitHub release rust-v<version> of openai/codex, assets
+# codex-package-{aarch64,x86_64}-unknown-linux-musl.tar.gz (sha256 = the asset digests published by GitHub).
+# Installed: /usr/local/bin/codex and codex-code-mode-host (provision.d/40-agents.sh).
 version = "0.163.0"
-sha256.arm64 = "a7261e65f4a96d8f4ca65a069c6cf2dc2c33defc341e48078acefda9461fffe4"
-sha256.amd64 = "beb339e8ecd9ba057a6bb2dc81ad8ca474812edfbf0fc5056ca818797648dde4"
+sha256.arm64 = "9d8ecf2d19d3e184877983902d6c85de48b3888dcb72c382a8a0c975845927fb"
+sha256.amd64 = "582646c6bf0561eb0de540f7fc85b9121b0091a826bc6e96830b7f1722122182"
 
 [agents]
 # /opt/wrapt/agent-driver: package.json and package-lock.json (images/thread/agent-driver/) pin

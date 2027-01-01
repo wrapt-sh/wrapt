@@ -143,7 +143,7 @@ const COMMAND_FLAGS = {
   'check-inventory': { multi: ['inventory'], single: ['config', 'image', 'report'] },
   'check-files': { multi: [], single: ['config', 'image', 'root'] },
   'plan-sources': { multi: ['inventory'], single: ['config', 'image', 'components'] },
-  'check-config': { multi: [], single: ['config', 'root', 'release'] },
+  'check-config': { multi: [], single: ['config', 'root', 'release', 'thread'] },
 };
 
 function parseArgs(command, argv) {
@@ -424,11 +424,21 @@ export function buildPushSteps(text) {
       if (m[1] === 'file') step.file = value;
       else if (m[1] === 'target') step.target = value;
       else if (m[1] === 'push' && value === 'true') step.push = true;
-      else if (m[1] === 'outputs' && /(^|,)push=true(,|$)/.test(value)) step.push = true;
+      // Also inside an expression: what can push counts as a push.
+      else if (m[1] === 'outputs' && /\bpush=true\b/.test(value)) step.push = true;
     }
     steps.push(step);
   }
   return steps;
+}
+
+// The lines of one job of a workflow file.
+function jobText(text, name) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.trimEnd() === `  ${name}:`);
+  if (start < 0) return '';
+  const length = lines.slice(start + 1).findIndex((l) => !isBlankOrComment(l) && indentOf(l) <= 2);
+  return `${lines.slice(start + 1, length < 0 ? undefined : start + 1 + length).join('\n')}\n`;
 }
 
 // Job name -> needs[] from a workflow file's `jobs:` section.
@@ -471,6 +481,23 @@ export function parseJobNeeds(text) {
 
 // ---- check-config --------------------------------------------------------------------------------
 
+// The workflows that publish images, and what each job waits for: the source of the packages comes before the version tag.
+const PUBLISHING = [
+  {
+    option: 'release', file: 'release.yml', order: 'images, sources, images-manifest',
+    needs: { sources: ['plan', 'images', 'publish'], 'images-manifest': ['sources'] },
+  },
+  {
+    option: 'thread', file: 'thread-image.yml', order: 'image, sources, publish',
+    needs: { sources: ['image'], publish: ['image', 'sources'] },
+    // The image is built into a file, and tested and scanned. One job can write to a registry, when publishing is on.
+    checks: { job: 'image', uses: ['images/thread/tests/run.sh', './.github/actions/thread-image-scan'] },
+    publish: { job: 'publish', when: "needs.plan.outputs.publish == 'true'" },
+  },
+];
+
+const REACHES_REGISTRY = /packages:\s*write|write-all|\bdocker login\b|docker\/login-action@|\bpush:\s*(?:true|\$\{\{)|\bpush=true\b|--push\b|type=registry|\b(?:docker|podman|crane|oras) push\b|\bskopeo (?:copy|sync|login)\b|\bimagetools create\b|\bthread\/publish\.sh\b/;
+
 function checkConfig(opts) {
   const cfg = loadConfig(configPath(opts));
   const root = resolve(opts.root ?? join(here, '..', '..'));
@@ -502,36 +529,57 @@ function checkConfig(opts) {
       if (patterns && !isAllowedByDockerignore(input.src, patterns)) err.push(`image ${id}: ${input.src} is excluded by ${img.dockerignore} (add !${input.src})`);
     }
   }
-  const release = resolve(opts.release ?? join(root, '.github', 'workflows', 'release.yml'));
-  if (!existsSync(release)) {
-    err.push(`release workflow not found: ${release}`);
-  } else {
-    const text = readFileSync(release, 'utf8');
-    for (const step of buildPushSteps(text)) {
-      if (!step.push) continue;
+  for (const w of PUBLISHING) {
+    const file = resolve(opts[w.option] ?? join(root, '.github', 'workflows', w.file));
+    if (!existsSync(file)) {
+      err.push(`workflow not found: ${file}`);
+      continue;
+    }
+    const text = readFileSync(file, 'utf8');
+    const pushed = buildPushSteps(text).filter((step) => step.push || w.publish);
+    for (const step of pushed) {
       const found = Object.entries(cfg.images).find(([, img]) => img.dockerfile === step.file && (img.target ?? null) === step.target);
       const where = `${step.file} target ${step.target}`;
-      if (!found) err.push(`release workflow pushes ${where}, which is not listed in images.json`);
-      else if (found[1].published !== 'public-candidate') err.push(`release workflow pushes ${where} (${found[0]}), published is "${found[1].published}", not public-candidate`);
+      if (!found) err.push(`${w.file} pushes ${where}, which is not listed in images.json`);
+      else if (found[1].published !== 'public-candidate') err.push(`${w.file} pushes ${where} (${found[0]}), published is "${found[1].published}", not public-candidate`);
     }
     const jobs = parseJobNeeds(text);
-    const pushed = buildPushSteps(text).filter((step) => step.push);
     const names = Object.entries(cfg.images)
       .filter(([, i]) => i.published === 'public-candidate' && i.packageBased === true)
       .filter(([, i]) => pushed.some((step) => i.dockerfile === step.file && (i.target ?? null) === step.target))
       .map(([id]) => id);
     if (!jobs.has('sources')) {
       if (names.length > 0) {
-        err.push(`release workflow: image ${names.join(', ')} is package-based and public-candidate but release.yml has no sources job`);
-      } else out.push('workflow structure: sources job not required, release.yml pushes no package-based image');
-    } else {
-      for (const need of ['plan', 'images', 'publish']) {
-        if (!jobs.get('sources').includes(need)) err.push(`release workflow: job sources: needs must include ${need} (has: ${jobs.get('sources').join(', ') || 'none'})`);
-      }
-      if (!jobs.has('images-manifest')) err.push('release workflow: job images-manifest not found');
-      else if (!jobs.get('images-manifest').includes('sources')) err.push(`release workflow: job images-manifest: needs must include sources (has: ${jobs.get('images-manifest').join(', ') || 'none'})`);
-      out.push('workflow structure: sources and images-manifest ordering checked');
+        err.push(`${w.file}: image ${names.join(', ')} is package-based and public-candidate but the workflow has no sources job`);
+      } else out.push(`${w.file}: sources job not required, it pushes no package-based image`);
+      continue;
     }
+    for (const [job, needs] of Object.entries(w.needs)) {
+      if (!jobs.has(job)) {
+        err.push(`${w.file}: job ${job} not found`);
+        continue;
+      }
+      const has = jobs.get(job);
+      for (const need of needs) {
+        if (!has.includes(need)) err.push(`${w.file}: job ${job}: needs must include ${need} (has: ${has.join(', ') || 'none'})`);
+      }
+    }
+    if (w.checks) {
+      const steps = jobText(text, w.checks.job);
+      const built = steps.indexOf('uses: docker/build-push-action@');
+      for (const used of w.checks.uses) {
+        if (built < 0 || steps.indexOf(used) < built) err.push(`${w.file}: job ${w.checks.job} must use ${used} after the image is built`);
+      }
+    }
+    if (w.publish) {
+      const { job, when } = w.publish;
+      const last = jobText(text, job);
+      if (!last.split('\n').includes(`    if: ${when}`)) err.push(`${w.file}: job ${job} must have the condition ${when}`);
+      for (const line of text.replace(last.trimEnd(), '').split('\n')) {
+        if (!isBlankOrComment(line) && REACHES_REGISTRY.test(line)) err.push(`${w.file}: "${line.trim()}" is only allowed in the job ${job}`);
+      }
+    }
+    out.push(`${w.file}: order of ${w.order} checked`);
   }
   return { code: err.length ? 1 : 0, stdout: `${[...out, err.length ? '' : 'config ok'].filter(Boolean).join('\n')}\n`, stderr: err.length ? `${err.join('\n')}\n` : '' };
 }

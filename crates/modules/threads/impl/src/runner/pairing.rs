@@ -72,7 +72,10 @@ pub struct PairingSettings {
     pub thread_core_url: Option<String>,
     /// `host:port` of the console gateway's tunnel listener.
     pub thread_console_addr: Option<String>,
-    /// The `wrapt-sandbox` download.
+    /// The release this server is (`0.1.0`), whose files hold `wrapt-sandbox` for every
+    /// processor. `None` for a build from source.
+    pub release: Option<String>,
+    /// The `wrapt-sandbox` download; it wins over `release`.
     pub runner_binary_url: Option<String>,
     /// Its SHA-256.
     pub runner_binary_sha256: Option<String>,
@@ -112,6 +115,7 @@ impl Default for PairingSettings {
             core_url: None,
             thread_core_url: None,
             thread_console_addr: None,
+            release: None,
             runner_binary_url: None,
             runner_binary_sha256: None,
             thread_image: None,
