@@ -193,6 +193,21 @@ pub trait InboxService: Send + Sync {
     /// draft (a body over 2 KB, a test draft, no recipient).
     async fn raise(&self, cx: &Ctx, draft: InboxDraft) -> Result<RaiseOutcome, ShellError>;
 
+    /// As [`raise`](Self::raise), once for each `occurrence`: whoever did not hear the answer can
+    /// ask again, which changes nothing and answers the same.
+    ///
+    /// # Errors
+    /// As [`raise`](Self::raise).
+    async fn raise_once(
+        &self,
+        cx: &Ctx,
+        occurrence: Uuid,
+        draft: InboxDraft,
+    ) -> Result<RaiseOutcome, ShellError> {
+        let _ = (cx, occurrence, draft);
+        Err(ShellError::Unavailable("inbox".to_owned()))
+    }
+
     /// Resolves the open and snoozed items of `type_id` with exactly this dedupe key; returns
     /// how many.
     ///

@@ -33,6 +33,7 @@ use crate::builder::{EnableStep, Host, PurgeHandler};
 use crate::contracts::{self, Contracts};
 use crate::data::{self, Data};
 use crate::gate::{Gate, Work};
+use crate::keys;
 use crate::replies::{Claim, Fingerprint, Kept, Replies};
 use crate::shell::{self, Shell};
 
@@ -191,6 +192,7 @@ pub(crate) async fn once(
     let Some(key) = key else {
         return work.await;
     };
+    let work = keys::in_work(format!("call:{key}"), work);
     let replies = plugin.replies.clone();
     let done = async move {
         match replies.claim(&cx, &key, &call).await {

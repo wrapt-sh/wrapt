@@ -48,8 +48,10 @@ impl Carrier for PluginCarrier {
                 Some(cx) => cx.clone(),
                 None => self.programs()?.cx(),
             });
+            // A key of its own: what the server sends twice is for the method itself to notice.
+            let key = format!("contract:{}", uuid::Uuid::new_v4());
             let (contract, method) = (call.contract, call.method);
-            self.pass_on(&caller, contract, method, call.arguments.to_vec())
+            self.pass_on(&caller, contract, method, call.arguments.to_vec(), key)
                 .await
         })
     }
@@ -57,7 +59,8 @@ impl Carrier for PluginCarrier {
 
 impl PluginCarrier {
     /// As [`carry`](Carrier::carry), for a caller and a name that come from another plugin. The
-    /// plugin that answers sees exactly this caller.
+    /// plugin that answers sees exactly this caller. It does a call that writes once for each
+    /// `key`, and gives a repeat the first answer.
     ///
     /// # Errors
     /// [`Lost`], which says whether the call may have been done.
@@ -67,6 +70,7 @@ impl PluginCarrier {
         contract: &str,
         method: &str,
         arguments: Vec<u8>,
+        key: String,
     ) -> Result<Vec<u8>, Lost> {
         let programs = self.programs()?;
         let plugin = programs
@@ -89,13 +93,10 @@ impl PluginCarrier {
                 });
             }
         };
-        // A key of its own: a repeat after a lost answer finds the first one, and what the
-        // caller sends twice is for the method itself to notice.
-        let key = writes.then(|| format!("contract:{}", uuid::Uuid::new_v4()));
         let path = format!("{PLUGIN}/contract/{contract}/{method}");
         let mut request = Call::post(&path, &());
         request.body = arguments.into();
-        request.idempotency = key.as_deref();
+        request.idempotency = writes.then_some(&key);
         let asked = programs.ask(&plugin.id, Some(caller), &request).await;
         let answer = asked.map_err(lost).and_then(|(answer, _)| read(&answer));
         answer.inspect_err(|error| {

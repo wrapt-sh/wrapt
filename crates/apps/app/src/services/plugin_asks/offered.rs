@@ -27,6 +27,13 @@ pub(super) struct Offered {
     pub needs: Needs,
     /// Answering it can mean that Wrapt asks the plugin something in turn.
     pub asks_back: bool,
+    /// It would be done again when it is asked again, because its answer got lost. So it takes a
+    /// key, and the same key does it once.
+    ///
+    /// The other calls that change something need none: a proposal has a key in its draft, which
+    /// is kept with it, an event puts items into Inboxes once, and an item that is resolved or a
+    /// setting that is written stays so when it is done again.
+    pub takes_key: bool,
 }
 
 const fn read(contract: &'static str, method: &'static str, scope: &'static str) -> Offered {
@@ -35,6 +42,7 @@ const fn read(contract: &'static str, method: &'static str, scope: &'static str)
         method,
         needs: Needs::Scope(scope),
         asks_back: false,
+        takes_key: false,
     }
 }
 
@@ -76,13 +84,17 @@ pub(super) const OFFERED: &[Offered] = &[
     submit(PROPOSALS, "gate", "review:write"),
     read(PROPOSALS, "get", "review:read"),
     read(INBOX, "on_event", "inbox:write"),
-    read(INBOX, "raise", "inbox:write"),
+    Offered {
+        takes_key: true,
+        ..read(INBOX, "raise", "inbox:write")
+    },
     read(INBOX, "resolve", "inbox:write"),
     Offered {
         contract: WRITE_SETTING.0,
         method: WRITE_SETTING.1,
         needs: Needs::OwnSetting,
         asks_back: false,
+        takes_key: false,
     },
 ];
 

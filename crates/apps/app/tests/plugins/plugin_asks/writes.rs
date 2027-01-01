@@ -186,6 +186,62 @@ async fn items_are_of_the_plugins_own_types_and_about_what_it_may_read() {
     assert_eq!((ended, w.count(by).await), (json!(1), 0));
 }
 
+/// The answer of Wrapt can get lost after the work is done.
+#[tokio::test]
+async fn a_repeat_with_the_same_key_changes_nothing() {
+    let w = World::new().await;
+    let program = Program::new(&w.api, ALL, &[]);
+    let (here, _) = w.task("Here", "here").await;
+    // Without a word of its own that would make two of them one item.
+    let drafted = |about: Option<&str>| {
+        let mut draft = item("tasks.overdue", about);
+        draft["dedupe_key"] = Value::Null;
+        json!({ "draft": draft })
+    };
+    let raise = async |key: Option<&str>, about: Option<&str>| {
+        let draft = drafted(about);
+        let asked = program.ask_with(key, Who::Itself, "inbox/raise", draft);
+        asked.await
+    };
+    let items = async || w.count("SELECT count(*) FROM shell.inbox_item").await;
+    let first = raise(Some("a"), Some(&here)).await;
+    assert_eq!(first.0, 200, "{}", first.1);
+    assert_eq!(first.1["ok"]["raised"][0]["kind"], "created", "{}", first.1);
+    assert_eq!(raise(Some("a"), Some(&here)).await, first);
+    assert_eq!(items().await, 1);
+    // Another key, and the same key for something else, are calls of their own.
+    assert_ne!(raise(Some("b"), Some(&here)).await, first);
+    assert_ne!(raise(Some("a"), None).await, first);
+    assert_eq!(items().await, 3);
+    let tom = w.cx(TOM).await;
+    let draft = drafted(Some(&here));
+    let asked = program.ask_with(Some("a"), Who::Asking(&tom), "inbox/raise", draft);
+    assert_ne!(asked.await, first, "somebody else");
+
+    let (status, why) = raise(None, Some(&here)).await;
+    assert_eq!(
+        (status, &why["code"]),
+        (428, &json!("precondition_required"))
+    );
+    let question = json!({"ids": []});
+    let asked = program.ask_with(None, Who::Itself, "contract/boards/list", question);
+    let (status, why) = asked.await;
+    assert_eq!(
+        (status, &why["code"]),
+        (428, &json!("precondition_required"))
+    );
+    assert_eq!(items().await, 4);
+
+    // A proposal is kept with the key that its draft has.
+    let draft = json!({"draft": rename(&here, "same")});
+    for path in ["proposals/submit", "proposals/gate"] {
+        for _ in 0..2 {
+            program.ok(Who::Asking(&tom), path, draft.clone()).await;
+            assert_eq!(w.count(PROPOSALS).await, 1, "{path}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn an_event_brings_items_about_what_the_plugin_may_read() {
     let w = World::new().await;

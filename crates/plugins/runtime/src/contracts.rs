@@ -12,7 +12,7 @@ use http::{StatusCode, header};
 use wrapt_core::remote::Unserved;
 use wrapt_plugin_link::server::refuse;
 use wrapt_plugin_link::wire::Contract;
-use wrapt_plugin_link::{CallerOf, IdempotencyKey};
+use wrapt_plugin_link::{CallerOf, IdempotencyKey, Rights};
 
 use crate::builder::{ContractHandler, Factory, Host, Provided};
 use crate::gate::Work;
@@ -81,13 +81,29 @@ async fn answer(
         Ok(busy) => busy,
         Err(mode) => return Ok(unavailable(mode)),
     };
-    let call = Fingerprint::of(&[b"contract", contract.as_bytes(), method.as_bytes(), &body]);
+    let call = Fingerprint::of(&[
+        b"contract",
+        contract.as_bytes(),
+        method.as_bytes(),
+        &body,
+        &rights_of(&who),
+    ]);
     let answered = handler(cx.clone(), method, body);
     let run = async move {
         let _until_done = (known, busy);
         answer_of(answered.await)
     };
     Ok(once(&plugin, cx, key, call, run).await)
+}
+
+/// What the caller may do. A repeat with other rights does not get the first answer.
+fn rights_of(who: &CallerOf) -> Vec<u8> {
+    let mut rights = serde_json::to_value(Rights::of(&who.caller.principal)).unwrap_or_default();
+    // The groups come in any order.
+    if let Some(ids) = rights["principal_ids"].as_array_mut() {
+        ids.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+    }
+    rights.to_string().into_bytes()
 }
 
 /// What a `serve_<trait>` says, as the answer to the call.

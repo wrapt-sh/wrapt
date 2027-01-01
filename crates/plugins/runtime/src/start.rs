@@ -28,6 +28,7 @@ use crate::builder::{Host, PluginBuilder};
 use crate::core::Core;
 use crate::data::Data;
 use crate::gate::{Gate, Work};
+use crate::keys::Named;
 use crate::replies::Replies;
 use crate::serve::{self, Served};
 use crate::shell::Shell;
@@ -362,7 +363,11 @@ async fn serve_until_stopped(
             let busy = batches.enter(Work::Write).ok()?;
             Some(Box::new(busy) as BatchHold)
         }));
-    for consumer in consumers {
+    for mut consumer in consumers {
+        consumer.handler = Arc::new(Named {
+            consumer: consumer.name,
+            inner: consumer.handler,
+        });
         consuming = consuming.consumer(consumer);
     }
     let consuming = consuming.build()?;

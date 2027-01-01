@@ -4,6 +4,8 @@
 //! caller came from Wrapt with a sealed text, and [`Core`] hands that text back with each question.
 //! Plugin code passes the [`Ctx`] it works with and never sees the text.
 //!
+//! Every call carries a key ([`crate::keys`]), so one whose answer got lost is not done twice.
+//!
 //! Rights can change while the plugin works for somebody. Wrapt says so with `recheck`: from then on
 //! no text is used that is older, and a job looks whether it may go on.
 
@@ -21,6 +23,8 @@ use wrapt_core::{Actor, Ctx};
 use wrapt_plugin_link::caller::{RENEWABLE_SECONDS, VALID_SECONDS};
 use wrapt_plugin_link::wire::{CORE, ResolveActor, ResolvedActor};
 use wrapt_plugin_link::{Answer, Call, CallerOf, Link, LinkError, caller};
+
+use crate::keys;
 
 /// A text is exchanged for a fresh one this long before it ends.
 const MARGIN_SECONDS: i64 = 10;
@@ -158,9 +162,20 @@ impl Core {
             None => None,
         };
         let target = format!("{CORE}/{path}");
-        let mut call = Call::post(&target, &()).caller(sealed.as_deref());
+        let key = keys::next(cx, path, &input);
+        let mut call = Call::post(&target, &())
+            .caller(sealed.as_deref())
+            .idempotency(&key)
+            .timeout(ANSWER);
         call.body = input.into();
-        self.link.send(call.timeout(ANSWER)).await
+        match self.link.send(call.clone()).await {
+            // Wrapt may have done it. With the same key it does not do it a second time.
+            Err(LinkError::Broken(why)) => {
+                tracing::warn!(path, why, "the answer of Wrapt got lost; asking again");
+                self.link.send(call).await
+            }
+            answered => answered,
+        }
     }
 
     /// The sealed text of the caller of `cx`, fresh enough to be used.
@@ -321,7 +336,9 @@ mod tests {
     use axum::{Json, Router};
     use wrapt_core::principal::{Principal, PrincipalKind, Role};
     use wrapt_core::time::{Clock, ManualClock};
-    use wrapt_plugin_link::{Caller, Guard, Sealer, Side, SocketDir, StartKey, socket};
+    use wrapt_plugin_link::{
+        Caller, Guard, IdempotencyKey, Sealer, Side, SocketDir, StartKey, socket,
+    };
 
     use super::*;
 
@@ -333,6 +350,10 @@ mod tests {
         exchanged: Arc<AtomicU32>,
         /// What the next answers say about everybody.
         role: Arc<Mutex<Option<Role>>>,
+        /// How many of the next writes get no answer.
+        lose: Arc<AtomicU32>,
+        /// The keys of the writes that arrived.
+        keys: Arc<Mutex<Vec<Option<String>>>>,
         _dir: SocketDir,
     }
 
@@ -365,8 +386,26 @@ mod tests {
                 Json(ResolvedActor::Active(sealer.seal(&caller, clock.now())))
             }
         };
+        let lose = Arc::new(AtomicU32::new(0));
+        let keys = Arc::new(Mutex::new(Vec::new()));
+        let write = {
+            let (lose, keys) = (lose.clone(), keys.clone());
+            move |IdempotencyKey(key): IdempotencyKey| async move {
+                keys.lock().unwrap().push(key);
+                let left = |n: u32| n.checked_sub(1);
+                if lose
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, left)
+                    .is_ok()
+                {
+                    // Ends the connection, as a server does that stops here.
+                    std::panic::resume_unwind(Box::new("lost"));
+                }
+                Json(7)
+            }
+        };
         let router = Router::new()
             .route(&format!("{CORE}/who"), post(who))
+            .route(&format!("{CORE}/write"), post(write))
             .route(&format!("{CORE}/actor/resolve"), post(again))
             .layer(axum::middleware::from_fn_with_state(
                 Guard::of_wrapt(key.clone(), sealer.clone(), shared.clone()),
@@ -381,6 +420,8 @@ mod tests {
             clock,
             exchanged,
             role,
+            lose,
+            keys,
             _dir: dir,
         }
     }
@@ -441,6 +482,30 @@ mod tests {
         let who: Option<String> = s.core.ask(Some(&cx), "who", &()).await.unwrap();
         assert_eq!(who, Some(user_id.to_string()));
         assert_eq!(s.exchanged.load(Ordering::SeqCst), 2);
+    }
+
+    /// Wrapt does the work and the connection breaks before the answer is there.
+    #[tokio::test]
+    async fn a_call_whose_answer_got_lost_is_repeated_with_the_same_key() {
+        let s = server();
+        for lost in [1, 2] {
+            s.lose.store(lost, Ordering::SeqCst);
+            s.keys.lock().unwrap().clear();
+            let answer = s.core.ask::<u32>(None, "write", &()).await;
+            let keys = s.keys.lock().unwrap().clone();
+            assert_eq!(keys.len(), 2, "{keys:?}");
+            assert!(keys[0].is_some() && keys[0] == keys[1], "{keys:?}");
+            match lost {
+                1 => assert_eq!(answer.unwrap(), 7),
+                _ => assert!(matches!(answer, Err(LinkError::Broken(_))), "{answer:?}"),
+            }
+        }
+        s.keys.lock().unwrap().clear();
+        for _ in 0..2 {
+            s.core.ask::<u32>(None, "write", &()).await.unwrap();
+        }
+        let keys = s.keys.lock().unwrap().clone();
+        assert!(keys.len() == 2 && keys[0] != keys[1], "{keys:?}");
     }
 
     #[tokio::test]

@@ -55,6 +55,9 @@ const PROJECT: &str = "projects.project.created";
 const LOW: &str = "counters.low";
 const STEP: SettingKey<i64> = SettingKey::new("counters.largest_step", || 1000);
 
+/// What an order says whose job has to be repeated.
+const AGAIN: &str = "once more";
+
 const fn job(kind: &'static str, queue: &'static str) -> JobSpec {
     JobSpec {
         kind,
@@ -93,6 +96,9 @@ impl From<Lost> for NotSeen {
 trait Seen: Send + Sync {
     /// Who asks, and what this plugin learns in their name.
     async fn seen(&self, cx: &Ctx, about: &[Ref]) -> Result<Value, NotSeen>;
+
+    /// Writes: puts an item with this title into the Inbox of Tom.
+    async fn noted(&self, cx: &Ctx, title: &str) -> Result<Value, NotSeen>;
 }
 
 struct Sees(Host);
@@ -117,9 +123,18 @@ impl Seen for Sees {
             "titles": found.iter().map(|r| r.title.clone()).collect::<Vec<_>>(),
         }))
     }
+
+    async fn noted(&self, _: &Ctx, title: &str) -> Result<Value, NotSeen> {
+        let mut draft = item(vec![UserId::from_uuid(person(1))], None);
+        draft.title = title.to_owned();
+        let own = Ctx::system("noted", self.0.clock.clone());
+        let raised = self.0.inbox().raise(&own, draft).await;
+        serde_json::to_value(raised.map_err(|e| NotSeen(e.to_string()))?)
+            .map_err(|e| NotSeen(e.to_string()))
+    }
 }
 
-#[wrapt_core::contract(remote = "tally")]
+#[wrapt_core::contract(remote = "tally_calls")]
 #[async_trait]
 trait Passes: Send + Sync {
     /// What Counters answers when this plugin asks it.
@@ -215,6 +230,28 @@ impl Program {
             "raise" => {
                 let draft = item(of(with)?, None);
                 answer(host.inbox().raise(cx, draft).await.map_err(text)?)
+            }
+            // Raises two items. The first attempt ends after that, as a program that is stopped.
+            "attempt" => {
+                for _ in 0..2 {
+                    let draft = item(of(with)?, None);
+                    host.inbox().raise(cx, draft).await.map_err(text)?;
+                }
+                let before = self.folder.join("attempted");
+                if before.exists() {
+                    return answer("again");
+                }
+                std::fs::write(before, "").unwrap();
+                Err(AGAIN.to_owned())
+            }
+            // The author names the work.
+            "named" => {
+                let work = async || {
+                    let draft = item(vec![UserId::from_uuid(person(1))], None);
+                    host.inbox().raise(cx, draft).await.map_err(text)
+                };
+                wrapt_plugin_runtime::with_key(word, work()).await?;
+                answer(wrapt_plugin_runtime::with_key(word, work()).await?)
             }
             "setting" => {
                 let written = host.write_setting("counters.largest_step", with.clone());
@@ -326,6 +363,9 @@ impl JobHandler for Later {
         Box::pin(async move {
             let order: Order = cx.args()?;
             let answer = self.0.work(cx.cx(), &order).await;
+            if answer.as_ref().is_err_and(|why| why == AGAIN) {
+                return Err(JobError::snooze(Duration::from_millis(100)));
+            }
             let answer = answer.unwrap_or_else(Value::from);
             let to = self.0.folder.join("answer");
             std::fs::write(to.with_extension("part"), answer.to_string()).unwrap();
@@ -442,7 +482,7 @@ fn counters(plugin: &mut PluginBuilder) {
         name: RemoteSeen::CONTRACT,
         version: 1,
         reads: &["seen"],
-        writes: &[],
+        writes: &["noted"],
     };
     plugin.contract_with(provided, |host| {
         let service = Arc::new(Sees(host.clone()));
@@ -548,7 +588,7 @@ fn of_other(m: &mut Value) {
     m["process"]["paths"] = json!(["/api/v1/tally"]);
     m["database"]["key_prefixes"] = json!(["TLY"]);
     m["permissions"] = json!({"scopes": [], "jobs": ["tally.ask"]});
-    m["provides"] = json!({"contracts": {"tally": 1}});
+    m["provides"] = json!({"contracts": {"tally_calls": 1}});
     m["uses"] = json!({"contracts": {"counters": 1}});
 }
 
@@ -560,7 +600,7 @@ fn of_first(m: &mut Value) {
     m["database"]["key_prefixes"] = json!(["RLY"]);
     m["permissions"] = json!({"scopes": ["tasks:read", "crm:read"], "jobs": ["relay.ask"]});
     m["provides"] = json!({});
-    m["uses"] = json!({"contracts": {"tally": 1}});
+    m["uses"] = json!({"contracts": {"tally_calls": 1}});
 }
 
 fn script(folder: &Path, is: &str) -> String {
@@ -814,6 +854,54 @@ async fn a_name_opens_nothing_on_the_way_through_another_plugin() {
     assert!(why.contains("NotReached"), "{gone}");
 }
 
+/// The next attempt of a job, a repeat with the same key and work that has a name do nothing twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_done_once_however_often_it_is_made() {
+    let mut world = World::new().await;
+    let _other = beside(&mut world, OTHER).await;
+    let shared = installed(&mut world).await;
+    installed_beside(&world, OTHER).await;
+    let tom = person(1);
+    let done = world.later(ID, shared.path(), tom, "attempt", json!([tom]));
+    assert_eq!(done.await, "again", "{}", world.log());
+    assert_eq!(world.items("open").await, 2, "two calls, and not four");
+    world.told("named", json!("monthly")).await;
+    world.told("named", json!("monthly")).await;
+    assert_eq!(world.items("open").await, 3);
+
+    // A call to another plugin keeps the key that the asking one gave it.
+    let end = End::of(&world, OTHER);
+    let maya = end.caller(admin(), None);
+    let path = "contract/counters/noted";
+    let note = async |key: Option<&str>, who: &Caller, title: &str| {
+        let question = json!({"title": title});
+        end.ask_with(key, who, path, question).await
+    };
+    let first = note(Some("a"), &maya, "One").await;
+    assert_eq!(first.0, 200, "{}\n{}", first.1, world.log());
+    assert_eq!(world.items("open").await, 4);
+    assert_eq!(note(Some("a"), &maya, "One").await, first);
+    assert_eq!(world.items("open").await, 4);
+    // The same key is no way to hear an answer that somebody else got, or with other rights.
+    let less = admin().with_scopes(["tally:read".parse().unwrap()].into_iter().collect());
+    let less = end.caller(less, None);
+    for (who, title) in [(&maya, "Two"), (&less, "One")] {
+        let (status, why) = note(Some("a"), who, title).await;
+        assert_eq!(
+            (status, &why["code"]),
+            (422, &json!("idempotency_key_reused")),
+            "{title}: {why}"
+        );
+    }
+    assert_eq!(world.items("open").await, 4);
+    let tom = UserId::from_uuid(tom);
+    let tom = Principal::new(tom, Role::Member, PrincipalKind::Session);
+    let (status, answer) = note(Some("a"), &end.caller(tom, None), "One").await;
+    assert!(status == 200 && answer != first.1, "{answer}");
+    assert_eq!(world.items("open").await, 5);
+    assert_eq!(note(None, &maya, "One").await.0, 428);
+}
+
 /// The way of a call stays in it: Tom asks the first plugin, that one the other, and that one
 /// Counters, which hears all of it and sees what every one of them may see.
 #[tokio::test(flavor = "multi_thread")]
@@ -1044,9 +1132,21 @@ impl End {
     }
 
     async fn ask(&self, caller: &Caller, path: &str, input: Value) -> (u16, Value) {
+        let key = Uuid::new_v4().to_string();
+        self.ask_with(Some(&key), caller, path, input).await
+    }
+
+    async fn ask_with(
+        &self,
+        key: Option<&str>,
+        caller: &Caller,
+        path: &str,
+        input: Value,
+    ) -> (u16, Value) {
         let text = self.sealer.seal(caller, self.clock.now());
         let target = format!("{CORE}/{path}");
-        let call = Call::post(&target, &input).caller(Some(&text));
+        let mut call = Call::post(&target, &input).caller(Some(&text));
+        call.idempotency = key;
         let answer = self.link.send(call).await.unwrap();
         let body = serde_json::from_slice(&answer.body).unwrap_or(Value::Null);
         (answer.status.as_u16(), body)

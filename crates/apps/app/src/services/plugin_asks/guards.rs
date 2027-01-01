@@ -210,6 +210,8 @@ pub(super) struct OwnInbox<'a> {
     pub accepted: &'a Accepted,
     /// The caller with the rights they have through the plugin.
     pub reader: &'a Ctx,
+    /// The name of a call that is done once.
+    pub occurrence: Option<Uuid>,
 }
 
 impl OwnInbox<'_> {
@@ -260,7 +262,8 @@ impl InboxService for OwnInbox<'_> {
                 "the subject does not exist or cannot be read".to_owned(),
             ));
         }
-        self.inbox.raise(cx, draft).await
+        let occurrence = self.occurrence.ok_or(ShellError::Forbidden)?;
+        self.inbox.raise_once(cx, occurrence, draft).await
     }
 
     async fn resolve(&self, cx: &Ctx, type_id: &str, dedupe_key: &str) -> Result<u32, ShellError> {

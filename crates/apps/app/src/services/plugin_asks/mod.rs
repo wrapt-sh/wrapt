@@ -7,6 +7,9 @@
 //! 1. Is the method offered, and did an administrator accept the permission for it? ([`offered`])
 //! 2. Who asks, and what may they see through this plugin? ([`asker`])
 //! 3. Do the names in the arguments belong to the plugin? ([`guards`])
+//!
+//! An answer can get lost after Wrapt did the work, and then the plugin asks again. A call that
+//! would be done twice takes a key ([`Once`]).
 
 mod actor;
 mod asker;
@@ -26,6 +29,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use serde::Serialize;
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 use wrapt_core::id::UserId;
@@ -39,7 +43,7 @@ use wrapt_identity::{Identity, RemotePeople, serve_people};
 use wrapt_integrations_api::domain::{GithubApi, RemoteGithubApi, serve_github_api};
 use wrapt_plugin_link::server::refuse;
 use wrapt_plugin_link::wire::{AskRights, CORE, WriteSetting};
-use wrapt_plugin_link::{Caller, CallerOf, MAX_BODY, Rights, Sealer};
+use wrapt_plugin_link::{Caller, CallerOf, IdempotencyKey, MAX_BODY, Rights, Sealer};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{CoreSide, Offer, Plugins};
 use wrapt_projects::Projects;
@@ -267,6 +271,7 @@ async fn ask(
     State(door): State<Arc<Door>>,
     Path((contract, method)): Path<(String, String)>,
     who: Option<CallerOf>,
+    IdempotencyKey(key): IdempotencyKey,
     body: Bytes,
 ) -> Result<Response, Refused> {
     let offered = offered::find(&contract, &method).ok_or_else(|| {
@@ -287,7 +292,14 @@ async fn ask(
     };
     let answer = async {
         let asker = door.asker(who).await?;
-        door.answer(&asker, offered, &body).await
+        let once = if offered.takes_key {
+            let for_whom = json(&asker.caller.actor)?;
+            let call = [&for_whom, contract.as_bytes(), method.as_bytes(), &body];
+            Some(Once::of(&door.accepted.plugin, key, &call)?)
+        } else {
+            None
+        };
+        door.answer(&asker, offered, once, &body).await
     };
     in_turn(places, answer).await.map(answered)
 }
@@ -296,6 +308,7 @@ async fn ask_plugin(
     State(door): State<Arc<Door>>,
     Path((contract, method)): Path<(String, String)>,
     who: Option<CallerOf>,
+    IdempotencyKey(key): IdempotencyKey,
     body: Bytes,
 ) -> Result<Response, Refused> {
     let Some(version) = door.accepted.contracts.get(&contract).copied() else {
@@ -306,10 +319,47 @@ async fn ask_plugin(
     };
     let answer = async {
         let asker = door.asker(who).await?;
-        door.answer_of_plugin(&asker, &contract, version, &method, &body)
+        // The plugin that answers keeps its first answer, for the same caller only.
+        let for_whom = json(&asker.caller.actor)?;
+        let once = Once::of(&door.accepted.plugin, key, &[&for_whom])?;
+        door.answer_of_plugin(&asker, once, &contract, version, &method, &body)
             .await
     };
     in_turn(&door.asks_back, answer).await.map(answered)
+}
+
+/// The name under which a call is done once. It says which plugin asks, so nobody can take the name
+/// of somebody else's call.
+#[derive(Debug, Clone, Copy)]
+struct Once([u8; 32]);
+
+impl Once {
+    /// The name of a call that `plugin` makes with `key`, which `parts` belong to as well.
+    fn of(plugin: &str, key: Option<String>, parts: &[&[u8]]) -> Result<Self, Refused> {
+        let key = key.ok_or_else(|| {
+            Refused::new(
+                ErrorCode::PreconditionRequired,
+                "Send an Idempotency-Key with this call.",
+            )
+        })?;
+        let mut hash = Sha256::new();
+        for part in [plugin.as_bytes(), key.as_bytes()].iter().chain(parts) {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(part);
+        }
+        Ok(Self(hash.finalize().into()))
+    }
+
+    fn id(self) -> Uuid {
+        let mut id = [0; 16];
+        id.copy_from_slice(&self.0[..16]);
+        uuid::Builder::from_custom_bytes(id).into_uuid()
+    }
+
+    fn key(self) -> String {
+        let hex = self.0.iter().map(|byte| format!("{byte:02x}"));
+        format!("contract:{}", hex.collect::<String>())
+    }
 }
 
 impl Door {
@@ -323,6 +373,7 @@ impl Door {
         &self,
         asker: &Asker,
         offered: &offered::Offered,
+        once: Option<Once>,
         arguments: &[u8],
     ) -> Result<Vec<u8>, Refused> {
         let (s, accepted) = (&*self.services, &self.accepted);
@@ -384,6 +435,7 @@ impl Door {
                     records: &*s.records,
                     accepted,
                     reader: &cx,
+                    occurrence: once.map(Once::id),
                 };
                 serve_inbox_service(&inbox, &self.cx_of_plugin()?, method, arguments).await
             }
@@ -467,6 +519,7 @@ impl Door {
     async fn answer_of_plugin(
         &self,
         asker: &Asker,
+        once: Once,
         contract: &str,
         version: u32,
         method: &str,
@@ -482,7 +535,8 @@ impl Door {
                 return Err(way_ends(way));
             }
             let passed = plugins.carrier(version);
-            let passed = passed.pass_on(&asker.caller, contract, method, arguments.to_vec());
+            let (key, arguments) = (once.key(), arguments.to_vec());
+            let passed = passed.pass_on(&asker.caller, contract, method, arguments, key);
             return passed.await.map_err(|lost| match lost {
                 Lost::NotReached(_) => Refused::off(contract),
                 Lost::NoAnswer(why) => Refused {
@@ -540,5 +594,29 @@ impl Services {
     fn program(&self, id: &str) -> Option<Offer> {
         let offers = self.plugins.process_plugins()?.offers();
         offers.iter().find(|o| o.id == id).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_names_a_call_of_one_plugin() {
+        let of = |plugin: &str, key: &str, parts: &[&[u8]]| {
+            let once = Once::of(plugin, Some(key.to_owned()), parts);
+            once.ok().unwrap().key()
+        };
+        let first = of("tasks", "k", &[b"maya", b"x"]);
+        assert_eq!(of("tasks", "k", &[b"maya", b"x"]), first);
+        for other in [
+            of("boards", "k", &[b"maya", b"x"]),
+            of("tasks", "l", &[b"maya", b"x"]),
+            of("tasks", "k", &[b"tom", b"x"]),
+            of("tasks", "k", &[b"may", b"ax"]),
+        ] {
+            assert_ne!(other, first);
+        }
+        assert!(Once::of("tasks", None, &[]).is_err());
     }
 }

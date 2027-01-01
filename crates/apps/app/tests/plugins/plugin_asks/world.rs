@@ -110,8 +110,20 @@ impl Program {
         self.sealer.open(text, self.clock.now()).unwrap()
     }
 
-    /// Asks `/_core/v0/<path>`.
+    /// Asks `/_core/v0/<path>`, for the first time.
     pub(super) async fn ask(&self, who: Who<'_>, path: &str, input: Value) -> (u16, Value) {
+        let key = Uuid::new_v4().to_string();
+        self.ask_with(Some(&key), who, path, input).await
+    }
+
+    /// Asks with this key.
+    pub(super) async fn ask_with(
+        &self,
+        key: Option<&str>,
+        who: Who<'_>,
+        path: &str,
+        input: Value,
+    ) -> (u16, Value) {
         let sealed = match who {
             Who::Itself => None,
             Who::Asking(cx) => Some(self.sealed(cx, true)),
@@ -119,7 +131,8 @@ impl Program {
             Who::Text(text) => Some(text.to_owned()),
         };
         let target = format!("{CORE}/{path}");
-        let call = Call::post(&target, &input).caller(sealed.as_deref());
+        let mut call = Call::post(&target, &input).caller(sealed.as_deref());
+        call.idempotency = key;
         let answer = self
             .link
             .send(call.timeout(std::time::Duration::from_secs(60)))

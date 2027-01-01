@@ -388,7 +388,7 @@ pub(crate) async fn raise_in(
     cx: &Ctx,
     draft: InboxDraft,
 ) -> Result<RaiseOutcome, ShellError> {
-    raise_with_known_subject(deps, tx, cx, draft, None, None).await
+    raise_with_known_subject(deps, tx, cx, draft, None, Occasion::New).await
 }
 
 /// Internal producers may already hold an authoritative subject id (a durable review intent).
@@ -400,7 +400,18 @@ pub(crate) async fn raise_known_in(
     draft: InboxDraft,
     subject: Uuid,
 ) -> Result<RaiseOutcome, ShellError> {
-    raise_with_known_subject(deps, tx, cx, draft, Some(subject), None).await
+    raise_with_known_subject(deps, tx, cx, draft, Some(subject), Occasion::New).await
+}
+
+/// Why something is raised, which decides what a repeat does.
+#[derive(Debug, Clone, Copy)]
+enum Occasion<'a> {
+    /// A call: every one counts.
+    New,
+    /// A call with a name: a repeat changes nothing and answers the same.
+    Named(Uuid),
+    /// An event: its repeat changes nothing and answers that nobody got an item.
+    Event(&'a InboxEvent),
 }
 
 async fn raise_with_known_subject(
@@ -409,7 +420,7 @@ async fn raise_with_known_subject(
     cx: &Ctx,
     draft: InboxDraft,
     known: Option<Uuid>,
-    event: Option<&InboxEvent>,
+    occasion: Occasion<'_>,
 ) -> Result<RaiseOutcome, ShellError> {
     let spec = validate(deps, &draft)?;
     if draft.recipients.is_empty() {
@@ -451,15 +462,18 @@ async fn raise_with_known_subject(
         subject_id,
         project_id: draft.project_id,
     };
-    let occ = match event {
-        Some(event) => Occurrence {
+    let occ = match occasion {
+        Occasion::Event(event) => Occurrence {
             id: event.id,
             source_event_id: Some(event.id),
             actor: &event.actor,
             now: event.occurred_at.min(cx.now()),
         },
-        None => Occurrence {
-            id: Uuid::now_v7(),
+        Occasion::New | Occasion::Named(_) => Occurrence {
+            id: match occasion {
+                Occasion::Named(id) => id,
+                _ => Uuid::now_v7(),
+            },
             source_event_id: None,
             actor: cx.actor(),
             now: cx.now(),
@@ -470,6 +484,22 @@ async fn raise_with_known_subject(
         let principal = principals.get(&recipient).and_then(Option::as_ref);
         match deliver_one(deps, tx, &occ, &prep, recipient, principal).await? {
             Step::Raised(raised) => outcome.raised.push(raised),
+            Step::Skipped if matches!(occasion, Occasion::Named(_)) => {
+                let done = repo::done(tx, occ.id, recipient.as_uuid(), prep.spec.id);
+                let done = done.await.map_err(internal)?;
+                match done.item_id {
+                    Some(item_id) => outcome.raised.push(Raised {
+                        recipient_id: recipient,
+                        item_id: InboxItemId::from_uuid(item_id),
+                        kind: match done {
+                            repo::Done { folded: true, .. } => RaiseKind::Folded,
+                            repo::Done { created: true, .. } => RaiseKind::Created,
+                            _ => RaiseKind::Updated,
+                        },
+                    }),
+                    None => outcome.dropped.push(recipient),
+                }
+            }
             Step::Dropped | Step::Skipped => outcome.dropped.push(recipient),
         }
     }
@@ -493,9 +523,13 @@ pub(crate) async fn resolve_in(
     Ok(u32::try_from(items.len()).unwrap_or(u32::MAX))
 }
 
-#[async_trait]
-impl InboxService for Store {
-    async fn raise(&self, cx: &Ctx, draft: InboxDraft) -> Result<RaiseOutcome, ShellError> {
+impl Store {
+    async fn put(
+        &self,
+        cx: &Ctx,
+        draft: InboxDraft,
+        occasion: Occasion<'_>,
+    ) -> Result<RaiseOutcome, ShellError> {
         validate(&self.deps, &draft)?;
         let mut tx = Tx::begin(&self.deps.db, crate::SCHEMA, cx)
             .await
@@ -505,10 +539,28 @@ impl InboxService for Store {
         if let Some(reference) = &draft.subject_ref {
             subject_id(&self.deps, &mut tx, cx.principal(), reference, None).await?;
         }
-        let outcome = raise_in(&self.deps, &mut tx, cx, draft).await?;
+        let outcome =
+            raise_with_known_subject(&self.deps, &mut tx, cx, draft, None, occasion).await?;
         tx.commit().await.map_err(internal)?;
         Ok(outcome)
     }
+}
+
+#[async_trait]
+impl InboxService for Store {
+    async fn raise(&self, cx: &Ctx, draft: InboxDraft) -> Result<RaiseOutcome, ShellError> {
+        self.put(cx, draft, Occasion::New).await
+    }
+
+    async fn raise_once(
+        &self,
+        cx: &Ctx,
+        occurrence: Uuid,
+        draft: InboxDraft,
+    ) -> Result<RaiseOutcome, ShellError> {
+        self.put(cx, draft, Occasion::Named(occurrence)).await
+    }
+
     async fn resolve(&self, cx: &Ctx, type_id: &str, dedupe_key: &str) -> Result<u32, ShellError> {
         let mut tx = Tx::begin(&self.deps.db, crate::SCHEMA, cx)
             .await
@@ -549,7 +601,8 @@ impl InboxService for Store {
         let mut all = RaiseOutcome::default();
         for draft in drafts.into_iter().filter(|d| !d.recipients.is_empty()) {
             let one =
-                raise_with_known_subject(deps, &mut tx, cx, draft, None, Some(&event)).await?;
+                raise_with_known_subject(deps, &mut tx, cx, draft, None, Occasion::Event(&event))
+                    .await?;
             all.raised.extend(one.raised);
             all.dropped.extend(one.dropped);
         }

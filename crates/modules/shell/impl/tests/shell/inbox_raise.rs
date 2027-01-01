@@ -343,6 +343,26 @@ async fn resolve_resolves_exactly_the_items_with_that_key() {
     let _ = APPROVAL;
 }
 
+/// Whoever lost the answer asks again under the same name.
+#[tokio::test]
+async fn a_named_call_does_its_part_once_and_answers_the_same() {
+    let fx = Fx::new().await;
+    let svc = inbox_service(fx.deps.clone());
+    let cx = fx.system_ctx();
+    let secret = fx.restricted_entity("secret", &[user(2)]).await;
+    let told = || draft(SUGGESTED, &[user(2), user(4)], Some(&secret), "yours");
+    let name = uuid::Uuid::now_v7();
+    let first = svc.raise_once(&cx, name, told()).await.unwrap();
+    assert_eq!((first.raised.len(), &first.dropped), (1, &vec![user(4)]));
+    assert_eq!(first.raised[0].kind, RaiseKind::Created);
+    assert_eq!(svc.raise_once(&cx, name, told()).await.unwrap(), first);
+    assert_eq!(fx.item_count().await, 1);
+
+    let other = svc.raise_once(&cx, uuid::Uuid::now_v7(), told()).await;
+    assert_ne!(other.unwrap().raised, first.raised);
+    assert_eq!(fx.item_count().await, 2);
+}
+
 #[tokio::test]
 async fn an_event_does_its_part_once_and_in_the_name_of_who_caused_it() {
     let fx = Fx::new().await;

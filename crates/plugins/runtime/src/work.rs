@@ -22,6 +22,7 @@ use crate::asks;
 use crate::builder::Host;
 use crate::core::{ActorError, Core};
 use crate::gate::{Gate, Work};
+use crate::keys;
 use crate::replies::{Replies, TIDY};
 
 /// How long a job waits that was claimed in the moment the plugin was paused or switched off.
@@ -42,8 +43,9 @@ impl JobHandler for Gated {
             let Ok(_busy) = self.gate.enter(self.work) else {
                 return Err(JobError::Snooze(AGAIN));
             };
+            let work = asks::working_for(cx.cx().clone(), self.inner.run(cx));
             tokio::select! {
-                done = asks::working_for(cx.cx().clone(), self.inner.run(cx)) => done,
+                done = keys::in_work(format!("job:{}", cx.job_id()), work) => done,
                 // The next attempt begins with the present rights, or ends the job when there are
                 // none.
                 () = self.core.rights_changed(cx.cx()) => Err(JobError::Snooze(Duration::ZERO)),
