@@ -11,7 +11,10 @@
 //! * **The calls.** A call that an ended process began can go on in the Docker daemon. So each
 //!   call is written down (and synced) before it begins, and struck out only on a definite answer
 //!   of Docker, success or refusal. A call that was given up (a timeout, a lost connection, a
-//!   cancelled future) stays, until it is older than [`MAX_OPERATION`].
+//!   cancelled future) stays for twice [`MAX_OPERATION`]: a provider call makes its last change at
+//!   most once that time after its first one, and a later change is written down as a call of its
+//!   own ([`Scope::open`]). The assumption is the one of the core's wait: Docker needs at most
+//!   [`MAX_OPERATION`] for one request.
 //! * **The boot.** The record names the boot it was written in. After a restart of the computer
 //!   nothing of before runs, the Docker daemon included, and no container of ours starts by itself
 //!   (see `local::bollard`), so the calls of an earlier boot are struck out.
@@ -26,12 +29,13 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::MAX_OPERATION;
@@ -41,6 +45,10 @@ use crate::home::journal::write_durable;
 const VERSION: u32 = 1;
 /// How many earlier owners the record keeps.
 const OWNERS: usize = 16;
+/// How long after its first change an unanswered call still counts (see the module).
+const OVER: Duration = MAX_OPERATION.saturating_mul(2);
+/// What [`Uptime`] can be behind: Linux tells it in hundredths of a second.
+const UPTIME_STEP: Duration = Duration::from_millis(10);
 
 /// Time since this computer started, or `None` when it cannot be told.
 pub type Uptime = Arc<dyn Fn() -> Option<Duration> + Send + Sync>;
@@ -127,8 +135,9 @@ struct State {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
     pub owners: Vec<String>,
-    /// How long ago this process took the lock. Each earlier owner had ended by then.
-    pub locked_for: Duration,
+    /// When this process took the lock, on the core's clock and never later than it really did.
+    /// Each earlier owner had ended by then. `None` before [`CallRecord::core_says`].
+    pub locked_at: Option<Timestamp>,
 }
 
 /// The record could neither be written nor removed: what it says would be wrong.
@@ -143,6 +152,8 @@ pub struct CallRecord {
     /// Held until the process ends.
     _lock: File,
     locked_at: Duration,
+    /// [`Claim::locked_at`].
+    core_locked_at: OnceLock<Timestamp>,
     /// The owners the record named when this process took the lock.
     earlier: Vec<String>,
     state: Mutex<State>,
@@ -181,6 +192,7 @@ impl CallRecord {
         Some(Arc::new(Self {
             path,
             locked_at,
+            core_locked_at: OnceLock::new(),
             state: Mutex::new(State {
                 saved: Saved {
                     version: VERSION,
@@ -318,8 +330,34 @@ impl CallRecord {
         }
         Some(Claim {
             owners: self.earlier.clone(),
-            locked_for: now.checked_sub(self.locked_at)?,
+            locked_at: self.core_locked_at.get().copied(),
         })
+    }
+
+    /// The core said that its clock shows `now`, in an answer that has just arrived. The clock
+    /// showed that before the arrival, so the time from the lock to the arrival, taken off it,
+    /// gives a time that is never later than the lock, however long the answer took. The first
+    /// answer is the one that counts.
+    pub fn core_says(&self, now: Timestamp) {
+        let since_lock = (self.computer.uptime)()
+            .and_then(|up| up.checked_sub(self.locked_at))
+            .and_then(|held| jiff::SignedDuration::try_from(held + UPTIME_STEP).ok());
+        if let Some(since_lock) = since_lock
+            && let Ok(locked_at) = now.checked_sub(since_lock)
+        {
+            let _ = self.core_locked_at.set(locked_at);
+        }
+    }
+
+    /// Whether the call `id` may make another change: it began its first one less than
+    /// [`MAX_OPERATION`] ago.
+    fn goes_on(&self, id: u64) -> bool {
+        let state = self.state();
+        let Some(now) = (self.computer.uptime)().filter(|_| !state.withdrawn) else {
+            return true;
+        };
+        let mut calls = state.saved.calls.iter();
+        calls.any(|c| c.id == id && age(c, now) < MAX_OPERATION)
     }
 
     /// Runs one provider call. What it changes in Docker goes through [`Scope::change`] and is one
@@ -338,9 +376,13 @@ impl CallRecord {
     }
 }
 
-/// A call that began [`MAX_OPERATION`] ago or earlier no longer counts.
+fn age(call: &Call, now: Duration) -> Duration {
+    Duration::from_millis(millis(now).saturating_sub(call.began_ms))
+}
+
+/// A call that no longer counts.
 fn over(call: &Call, now: Duration) -> bool {
-    millis(now).saturating_sub(call.began_ms) >= millis(MAX_OPERATION)
+    age(call, now) >= OVER
 }
 
 fn millis(d: Duration) -> u64 {
@@ -354,7 +396,8 @@ tokio::task_local! {
 /// The changes of one provider call.
 pub(crate) struct Scope {
     record: Arc<CallRecord>,
-    call: Mutex<Option<u64>>,
+    /// What the record knows this provider call as, the newest last.
+    calls: Mutex<Vec<u64>>,
     /// Docker did not answer a change: it may go on.
     unanswered: AtomicBool,
     /// Containers this call started that work on their own until they end.
@@ -365,17 +408,19 @@ impl Scope {
     pub(crate) fn new(record: Arc<CallRecord>) -> Self {
         Self {
             record,
-            call: Mutex::default(),
+            calls: Mutex::default(),
             unanswered: AtomicBool::new(false),
             running: Mutex::default(),
         }
     }
 
-    /// Writes the call down before its first change.
+    /// Writes the call down before its first change, and once more before a change that comes later
+    /// than [`MAX_OPERATION`] after it: the computer slept meanwhile, and no timer of this process
+    /// ran.
     pub(crate) fn open(&self) -> Result<(), RecordStuck> {
-        let mut call = self.call.lock().unwrap_or_else(PoisonError::into_inner);
-        if call.is_none() {
-            *call = Some(self.record.begin()?);
+        let mut calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+        if !calls.last().is_some_and(|id| self.record.goes_on(*id)) {
+            calls.push(self.record.begin()?);
         }
         Ok(())
     }
@@ -419,20 +464,16 @@ impl Scope {
 
     /// Strikes the call out when nothing of it can still be in flight.
     pub(crate) fn close(&self) {
-        let call = self
-            .call
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let calls = std::mem::take(&mut *self.calls.lock().unwrap_or_else(PoisonError::into_inner));
         let running = !self
             .running
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .is_empty();
-        if let Some(call) = call
-            && !running
-            && !self.unanswered.load(Ordering::SeqCst)
-        {
+        if running || self.unanswered.load(Ordering::SeqCst) {
+            return;
+        }
+        for call in calls {
             self.record.end(call);
         }
     }

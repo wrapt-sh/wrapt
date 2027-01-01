@@ -423,8 +423,8 @@ impl CoreClient {
         body: &RunnerRelease,
     ) -> Result<RunnerReleased, CoreError> {
         let path = format!("{}:release", runner_path(name));
-        // Each request says for how long the lock has been held, so no two are the same.
-        let key = body_key("rel", &path, body)?;
+        // Each request is one of its own: the same one gets another answer when the lease has run out.
+        let key = format!("rel-{}", uuid::Uuid::now_v7().simple());
         self.post(&path, body, &key).await
     }
     /// The profile `name` as the core records it, with its lease epoch.

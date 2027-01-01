@@ -2,6 +2,7 @@
 //! announces about its provider and what the core answers about a profile.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::Timestamp;
 
 use super::SeatSecret;
 
@@ -41,15 +42,19 @@ pub struct RunnerRebind {
 /// that no provider call of theirs is in flight. Internal, not in OpenAPI.
 ///
 /// The core releases the lease only when one of `ended` holds it, and only when that owner has not
-/// renewed it since the calling process took the lock of the state folder, `locked_for_ms` ago.
+/// renewed it since the calling process took the lock of the state folder. Both times are of the
+/// core's clock, so it does not matter how long a request takes. A process that has no time of the
+/// core yet asks once without `locked_at`; nothing is released then, and the answer tells it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunnerRelease {
     /// The calling controller's process incarnation id: the owner that waits for the lease.
     pub incarnation: String,
     /// The incarnation ids of the controllers that have ended.
     pub ended: Vec<String>,
-    /// How long ago the calling process took the lock, in milliseconds.
-    pub locked_for_ms: u64,
+    /// When the calling process took the lock, and never later than it really did: a
+    /// [`RunnerReleased::now`] less the time from the lock to the arrival of that answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked_at: Option<Timestamp>,
 }
 
 /// Whether `host` is the Docker daemon of the runner's own computer: the socket the installer sets
@@ -64,8 +69,10 @@ pub fn is_own_docker(host: &str) -> bool {
 }
 
 /// The answer to a [`RunnerRelease`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunnerReleased {
+    /// The core's clock when it took the request.
+    pub now: Timestamp,
     /// The lease is free: the next poll of any bound owner takes it over.
     pub released: bool,
     /// The lease can be released this much later, when it has run out by itself.

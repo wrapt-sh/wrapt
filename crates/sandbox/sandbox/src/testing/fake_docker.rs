@@ -177,6 +177,7 @@ struct State {
     exec_failure: Option<(GuestOp, Vec<u8>)>,
     exec_peers: BTreeMap<String, VecDeque<ExecStream>>,
     stop: Option<NextStop>,
+    held_remove: Option<HeldCall>,
     gate: Option<CreateGate>,
     helper_create_gate: Option<(String, HelperCreatePause)>,
     /// A started helper never exits on its own: `wait_container` returns only once the
@@ -216,16 +217,22 @@ enum NextStop {
     /// The connection is gone before the answer.
     Lost,
     /// Docker has the request and does not answer before the release.
-    Held(HeldStop),
+    Held(HeldCall),
 }
 
-/// A stop that Docker has taken and not answered yet.
+/// A stop or a removal that Docker has taken and not answered yet.
 #[derive(Clone)]
-pub struct HeldStop {
+pub struct HeldCall {
     reached: Arc<Notify>,
     release: Arc<Notify>,
 }
-impl HeldStop {
+impl HeldCall {
+    fn new() -> Self {
+        Self {
+            reached: Arc::new(Notify::new()),
+            release: Arc::new(Notify::new()),
+        }
+    }
     pub async fn wait_reached(&self) {
         self.reached.notified().await;
     }
@@ -321,6 +328,7 @@ impl Default for FakeDocker {
                 exec_failure: None,
                 exec_peers: BTreeMap::new(),
                 stop: None,
+                held_remove: None,
                 gate: None,
                 helper_create_gate: None,
                 hang_helper_wait: false,
@@ -426,12 +434,15 @@ impl FakeDocker {
         self.state.lock().await.stop = Some(NextStop::Lost);
     }
     /// The next stop reaches Docker and is not answered before the release.
-    pub async fn hold_next_stop(&self) -> HeldStop {
-        let held = HeldStop {
-            reached: Arc::new(Notify::new()),
-            release: Arc::new(Notify::new()),
-        };
+    pub async fn hold_next_stop(&self) -> HeldCall {
+        let held = HeldCall::new();
         self.state.lock().await.stop = Some(NextStop::Held(held.clone()));
+        held
+    }
+    /// The next removal of a container reaches Docker and is not answered before the release.
+    pub async fn hold_next_remove(&self) -> HeldCall {
+        let held = HeldCall::new();
+        self.state.lock().await.held_remove = Some(held.clone());
         held
     }
     /// Returns once a helper was started (see [`FakeDocker::hang_helpers`]).
@@ -1027,11 +1038,19 @@ impl DockerOps for FakeDocker {
         Ok(())
     }
     async fn remove_container(&self, name: &str, force: bool) -> Result<(), DockerError> {
+        let held = {
+            let mut s = self.state.lock().await;
+            s.calls.push(DockerCall::RemoveContainer {
+                name: name.into(),
+                force,
+            });
+            s.held_remove.take()
+        };
+        if let Some(held) = held {
+            held.reached.notify_one();
+            held.release.notified().await;
+        }
         let mut s = self.state.lock().await;
-        s.calls.push(DockerCall::RemoveContainer {
-            name: name.into(),
-            force,
-        });
         let c = s.containers.get(name).ok_or(DockerError::NotFound)?;
         if c.info.running && !force {
             return Err(DockerError::InUse);

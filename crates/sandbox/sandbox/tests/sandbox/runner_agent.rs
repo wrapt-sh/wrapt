@@ -3566,18 +3566,13 @@ async fn a_runner_that_starts_again_speaks_for_its_former_process_and_serves() {
     let docker = FakeDocker::default();
     let (running, owner) = serving(&machine, &core, &docker).await;
     running.finish().await.unwrap();
-    core.data.lock().unwrap().release_answers = [
+    let now: jiff::Timestamp = "2026-12-10T08:00:00Z".parse().unwrap();
+    {
+        let mut d = core.data.lock().unwrap();
+        d.release_now = now;
         // The lease itself has to run out first.
-        wrapt_threads_api::internal::RunnerReleased {
-            released: false,
-            wait_ms: Some(1),
-        },
-        wrapt_threads_api::internal::RunnerReleased {
-            released: true,
-            wait_ms: None,
-        },
-    ]
-    .into();
+        d.release_answers = [(false, Some(1)), (true, None)].into();
+    }
     let next = again(&machine, &core, &docker, &owner, "boot-1").await;
     until("the lease", || {
         let d = core.data.lock().unwrap();
@@ -3585,14 +3580,19 @@ async fn a_runner_that_starts_again_speaks_for_its_former_process_and_serves() {
     })
     .await;
     let said = releases(&core);
-    assert_eq!(said.len(), 2);
+    // It asks for the core's clock once, and then says when it took the lock on that clock.
+    let locked_at = now - jiff::SignedDuration::from_millis(10);
+    let said_at: Vec<_> = said.iter().map(|r| r.locked_at).collect();
+    assert_eq!(
+        said_at,
+        [None, Some(locked_at.into()), Some(locked_at.into())]
+    );
     for release in &said {
         assert_eq!(release.ended, [owner.as_str()]);
         assert_eq!(
             release.incarnation,
             core.data.lock().unwrap().leases["pair-1"].0
         );
-        assert_eq!(release.locked_for_ms, 0);
     }
     next.finish().await.unwrap();
 }

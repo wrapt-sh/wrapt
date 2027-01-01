@@ -81,9 +81,12 @@ pub struct Data {
     pub announces: Vec<(String, RunnerAnnounce)>,
     /// `:release` calls: (profile, body).
     pub releases: Vec<(String, RunnerRelease)>,
-    /// What the next `:release` calls are answered; without one the core releases nothing. A
-    /// released profile has no other live owner any more.
-    pub release_answers: VecDeque<RunnerReleased>,
+    /// What the next `:release` calls that say when the lock was taken are answered: released, and
+    /// how long to wait. Without one the core releases nothing. A released profile has no other
+    /// live owner any more.
+    pub release_answers: VecDeque<(bool, Option<u64>)>,
+    /// What the core's clock shows in its `:release` answers.
+    pub release_now: jiff::Timestamp,
     /// profile -> the backend identity the core recorded: an announce that carries another is
     /// answered `409 runner_identity_changed`. A profile without an entry accepts any.
     pub recorded_identity: BTreeMap<String, String>,
@@ -501,12 +504,21 @@ async fn handler(State(shared): State<Arc<Mutex<Data>>>, request: Request<Body>)
         }
         if let Some(name) = name.strip_suffix(":release") {
             let release: RunnerRelease = serde_json::from_value(body.clone()).unwrap();
+            let (released, wait_ms) = match release.locked_at {
+                Some(_) => d.release_answers.pop_front().unwrap_or_default(),
+                None => Default::default(),
+            };
             d.releases.push((name.into(), release));
-            let answer = d.release_answers.pop_front().unwrap_or_default();
-            if answer.released {
+            if released {
                 d.held.remove(name);
             }
-            return Json(answer).into_response();
+            let now = d.release_now.into();
+            return Json(RunnerReleased {
+                now,
+                released,
+                wait_ms,
+            })
+            .into_response();
         }
         if let Some(name) = name.strip_suffix(":rebind") {
             let holder = d.leases.get(name).map(|(owner, _)| owner.clone());

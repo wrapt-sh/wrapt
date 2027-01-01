@@ -15,7 +15,10 @@ use self::{
 use crate::{
     GuestLink,
     provider::{MachineEntry, SandboxProvider},
-    runner::{DEFAULT_PROFILE, GuardedProvider, Profile, Registry, calls::CallRecord},
+    runner::{
+        DEFAULT_PROFILE, GuardedProvider, Profile, Registry,
+        calls::{CallRecord, Claim},
+    },
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -30,7 +33,7 @@ use tokio::{
     task::JoinSet,
     time::{Instant, interval, sleep_until},
 };
-use wrapt_threads_api::internal::{RunnerAnnounce, RunnerRelease, SandboxCommand};
+use wrapt_threads_api::internal::{RunnerAnnounce, RunnerRelease, RunnerReleased, SandboxCommand};
 
 /// The least wait before the core is asked again for a lease it is about to release.
 const RELEASE_PAUSE: Duration = Duration::from_secs(1);
@@ -463,26 +466,36 @@ impl Controller {
     /// to have ended. How long the lease still has to run before the core releases it: zero when
     /// it is released, `None` when it is not.
     async fn release_ended(&self, name: &str) -> Option<Duration> {
-        let claim = self.record.as_ref()?.claim()?;
+        let record = self.record.as_ref()?;
+        let mut claim = record.claim()?;
+        if claim.locked_at.is_none() {
+            let asked = self.ask_release(name, claim).await?;
+            record.core_says(asked.now.as_jiff());
+            claim = record.claim()?;
+        }
+        let answer = self.ask_release(name, claim).await?;
+        if answer.released {
+            tracing::info!(
+                profile = name,
+                "the previous process of this runner has ended; taking its lease over"
+            );
+            return Some(Duration::ZERO);
+        }
+        answer.wait_ms.map(Duration::from_millis)
+    }
+
+    async fn ask_release(&self, name: &str, claim: Claim) -> Option<RunnerReleased> {
         let body = RunnerRelease {
             incarnation: self.owner.clone(),
             ended: claim.owners,
-            locked_for_ms: u64::try_from(claim.locked_for.as_millis()).ok()?,
+            locked_at: claim.locked_at.map(Into::into),
         };
-        match self.core.release(name, &body).await {
-            Ok(answer) if answer.released => {
-                tracing::info!(
-                    profile = name,
-                    "the previous process of this runner has ended; taking its lease over"
-                );
-                Some(Duration::ZERO)
-            }
-            Ok(answer) => answer.wait_ms.map(Duration::from_millis),
-            Err(error) => {
+        let answer = self.core.release(name, &body).await;
+        answer
+            .inspect_err(|error| {
                 tracing::debug!(profile = name, %error, "the core did not release the lease of the previous process");
-                None
-            }
-        }
+            })
+            .ok()
     }
 
     /// The core says the account is not bound to `profile`: stop mutating it at once and never

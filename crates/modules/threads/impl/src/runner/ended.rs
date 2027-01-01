@@ -13,12 +13,11 @@
 //! * **That the owner is really gone.** A copy of the machine has the same key, state folder and
 //!   even boot, while the original works on. So the lease must have run out by itself, and must not
 //!   have been renewed since the caller took the lock of the state folder. An original that reaches
-//!   Wrapt renews with every poll, and keeps its lease.
+//!   Wrapt renews with every poll, and keeps its lease. The time of the lock comes on this core's
+//!   clock ([`RunnerRelease::locked_at`]), so a request that takes long hides no renewal.
 //!
 //! What is released is the time after the lease only. The next poll takes it over by the usual
 //! rule, with a new epoch, so a late report of the former owner is stale.
-
-use std::time::Duration;
 
 use sqlx::Row;
 use wrapt_core::Timestamp;
@@ -28,7 +27,7 @@ use wrapt_threads_api::internal::{RunnerRelease, RunnerReleased, is_own_docker};
 
 use super::{binding, lease};
 use crate::sandbox::{InternalError, system};
-use crate::service::{Failure, unavailable};
+use crate::service::Failure;
 use crate::{SCHEMA, ThreadsDeps};
 
 /// `POST /sandbox/runners/{name}:release` of the paired account `account` with the pairing
@@ -87,7 +86,14 @@ async fn decide(
     body: &RunnerRelease,
     now: Timestamp,
 ) -> Result<RunnerReleased, Failure> {
-    let refused = RunnerReleased::default();
+    let refused = RunnerReleased {
+        now,
+        released: false,
+        wait_ms: None,
+    };
+    let Some(locked_at) = body.locked_at else {
+        return Ok(refused);
+    };
     let row = sqlx::query(
         "SELECT owner_id, expires_at, renewed_at FROM threads.runner_lease
          WHERE profile = $1 FOR UPDATE",
@@ -104,12 +110,7 @@ async fn decide(
     if held == body.incarnation || !body.ended.contains(&held) {
         return Ok(refused);
     }
-    let locked_for = jiff::SignedDuration::try_from(Duration::from_millis(body.locked_for_ms))
-        .map_err(unavailable)?;
-    let Ok(locked_at) = now.as_jiff().checked_sub(locked_for) else {
-        return Ok(refused);
-    };
-    if renewed_at.as_jiff() > locked_at {
+    if renewed_at > locked_at {
         tracing::warn!(
             profile,
             "a runner says that its former controller has ended, but that one still renewed its lease; it keeps it"
@@ -121,14 +122,14 @@ async fn decide(
     if left.is_positive() {
         note_ended(tx, profile, &body.incarnation, true).await?;
         return Ok(RunnerReleased {
-            released: false,
             wait_ms: u64::try_from(left.as_millis()).ok(),
+            ..refused
         });
     }
     lease::release(tx, profile, &held, now).await?;
     Ok(RunnerReleased {
         released: true,
-        wait_ms: None,
+        ..refused
     })
 }
 

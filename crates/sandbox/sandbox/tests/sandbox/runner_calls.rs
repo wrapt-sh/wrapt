@@ -123,10 +123,8 @@ async fn a_new_process_speaks_for_the_one_before_it_once_that_has_ended() {
         "its own owner is not written down yet"
     );
     second.serve_as("cp-2");
-    up.pass(Duration::from_secs(7));
     let claim = second.claim().unwrap();
     assert_eq!(claim.owners, ["cp-1"]);
-    assert_eq!(claim.locked_for, Duration::from_secs(7));
 
     // The second one ends before it ever had the lease: the third speaks for both.
     drop(second);
@@ -135,12 +133,38 @@ async fn a_new_process_speaks_for_the_one_before_it_once_that_has_ended() {
     assert_eq!(names(&third).unwrap(), ["cp-1", "cp-2"]);
 }
 
+/// The core releases a lease only when the former owner has not renewed it since the lock, so the
+/// time of the lock must never be later than it was.
+#[test]
+fn the_lock_is_told_on_the_cores_clock_and_never_too_late() {
+    let dir = tempfile::tempdir().unwrap();
+    let up = Uptime::default();
+    CallRecord::open(dir.path(), up.computer("boot-1"))
+        .unwrap()
+        .serve_as("cp-1");
+    let next = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
+    next.serve_as("cp-2");
+    assert_eq!(next.claim().unwrap().locked_at, None);
+
+    // The core took the request 2 s after the lock, and its answer needs 300 ms.
+    let lock: jiff::Timestamp = "2026-12-10T08:00:00Z".parse().unwrap();
+    up.pass(Duration::from_millis(2_300));
+    next.core_says(lock + Duration::from_secs(2));
+    let early = Duration::from_millis(300 + 10);
+    assert_eq!(next.claim().unwrap().locked_at, Some(lock - early));
+
+    // The time of the lock stays, also when the clock of the core is set later.
+    up.pass(Duration::from_secs(90));
+    next.core_says(lock + Duration::from_secs(200));
+    assert_eq!(next.claim().unwrap().locked_at, Some(lock - early));
+}
+
 /// Ends a process in the middle of `call`, when Docker has it and has not answered.
 async fn killed_during_a_stop(
     dir: &Path,
     up: &Uptime,
     docker: &FakeDocker,
-) -> wrapt_sandbox::testing::fake_docker::HeldStop {
+) -> wrapt_sandbox::testing::fake_docker::HeldCall {
     let first = process(dir, up.computer("boot-1"), "cp-1", docker).await;
     let (machine, workspace) = first.machine().await;
     let attached = first
@@ -167,10 +191,130 @@ async fn a_call_that_may_go_on_in_docker_keeps_the_long_wait() {
 
     let second = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
     second.serve_as("cp-2");
-    up.pass(MAX_OPERATION - Duration::from_millis(1));
-    assert_eq!(second.claim(), None);
+    claims_after(&second, &up, 2 * MAX_OPERATION);
+}
+
+/// `next` claims nothing until `wait` has passed, and then the lease of `cp-1`.
+fn claims_after(next: &CallRecord, up: &Uptime, wait: Duration) {
+    assert_eq!(next.claim(), None);
+    up.pass(wait - Duration::from_millis(1));
+    assert_eq!(next.claim(), None);
     up.pass(Duration::from_millis(1));
-    assert_eq!(names(&second).unwrap(), ["cp-1"], "no call lasts longer");
+    assert_eq!(names(next).unwrap(), ["cp-1"], "no call lasts longer");
+}
+
+/// The last request of an operation can begin long after its first one, and Docker needs its time
+/// for that one too.
+#[tokio::test]
+async fn a_cleanup_that_begins_just_before_the_bound_has_its_whole_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let up = Uptime::default();
+    let docker = FakeDocker::default();
+    let first = process(dir.path(), up.computer("boot-1"), "cp-1", &docker).await;
+    let (_, workspace) = first.machine().await;
+    docker.hang_helpers().await;
+    let removal = docker.hold_next_remove().await;
+    let provider = first.provider;
+    let copy = tokio::spawn(async move {
+        provider
+            .snapshot(&workspace.id, &"snapshot".parse().unwrap())
+            .await
+    });
+    docker.helper_started().await;
+    // The helper runs into its deadline, and its removal is not answered when the process ends.
+    let second_before = MAX_OPERATION - Duration::from_secs(1);
+    up.pass(second_before);
+    tokio::time::pause();
+    removal.wait_reached().await;
+    copy.abort();
+    let _ = copy.await;
+    drop(first.record);
+
+    let second = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
+    second.serve_as("cp-2");
+    up.pass(Duration::from_secs(2));
+    assert_eq!(second.claim(), None, "a second after the bound");
+    claims_after(
+        &second,
+        &up,
+        2 * MAX_OPERATION - second_before - Duration::from_secs(2),
+    );
+}
+
+#[test]
+fn the_cleanup_after_an_operation_is_a_call_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let up = Uptime::default();
+    let later = MAX_OPERATION - Duration::from_secs(1);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let docker = FakeDocker::default();
+        let first = process(dir.path(), up.computer("boot-1"), "cp-1", &docker).await;
+        let (_, workspace) = first.machine().await;
+        docker.hang_helpers().await;
+        let token = "snapshot".parse().unwrap();
+        let removal = docker.hold_next_remove().await;
+        {
+            let mut copy = std::pin::pin!(first.provider.snapshot(&workspace.id, &token));
+            tokio::select! {
+                _ = &mut copy => unreachable!("the helper hangs"),
+                () = docker.helper_started() => up.pass(later),
+            }
+            // The operation is given up here, and a task of its own removes the helper.
+        }
+        removal.wait_reached().await;
+    });
+    // The process ends before Docker answers.
+    drop(runtime);
+
+    let second = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
+    second.serve_as("cp-2");
+    claims_after(&second, &up, 2 * MAX_OPERATION);
+}
+
+/// While the computer sleeps no timer of the process runs, and an operation goes on afterwards:
+/// it stops a container before the sleep, and removes it after it. The process ends before Docker
+/// answers the removal, or when the operation is over.
+async fn slept_during_a_detach(dir: &Path, up: &Uptime, answered: bool) {
+    let docker = FakeDocker::default();
+    let first = process(dir, up.computer("boot-1"), "cp-1", &docker).await;
+    let (machine, workspace) = first.machine().await;
+    let attached = first
+        .provider
+        .attach(&machine, &workspace.id)
+        .await
+        .unwrap();
+    let stop = docker.hold_next_stop().await;
+    let provider = first.provider;
+    let call = tokio::spawn(async move { provider.detach(&attached, &workspace.id).await });
+    stop.wait_reached().await;
+    up.pass(MAX_OPERATION);
+    let removal = docker.hold_next_remove().await;
+    stop.release();
+    removal.wait_reached().await;
+    if answered {
+        removal.release();
+        call.await.unwrap().unwrap();
+    } else {
+        call.abort();
+        let _ = call.await;
+    }
+}
+
+#[tokio::test]
+async fn a_change_that_begins_after_the_bound_is_a_call_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let up = Uptime::default();
+    slept_during_a_detach(dir.path(), &up, false).await;
+    let second = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
+    second.serve_as("cp-2");
+    claims_after(&second, &up, 2 * MAX_OPERATION);
+
+    let dir = tempfile::tempdir().unwrap();
+    slept_during_a_detach(dir.path(), &up, true).await;
+    let second = CallRecord::open(dir.path(), up.computer("boot-1")).unwrap();
+    second.serve_as("cp-2");
+    assert_eq!(names(&second).unwrap(), ["cp-1"], "both were answered");
 }
 
 #[tokio::test]

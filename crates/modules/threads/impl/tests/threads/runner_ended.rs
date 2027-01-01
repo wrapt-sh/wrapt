@@ -4,6 +4,7 @@
 
 use serde_json::{Value, json};
 use uuid::Uuid;
+use wrapt_core::Timestamp;
 use wrapt_runner_link::StreamKind;
 use wrapt_threads::LateThreads;
 use wrapt_threads::runner::link::LinkCaller;
@@ -48,8 +49,28 @@ async fn release_of(
     ended: &[&str],
     locked_for: i64,
 ) -> (u16, Value) {
+    let locked_at = plus(fx.now(), -locked_for);
+    let (status, mut answer) = release_at(fx, p, profile, link, ended, Some(locked_at)).await;
+    if status == 200 {
+        let now = answer.as_object_mut().unwrap().remove("now");
+        assert_eq!(now, Some(json!(fx.now())));
+    }
+    (status, answer)
+}
+
+async fn release_at(
+    fx: &Fx,
+    p: &Pairing,
+    profile: &str,
+    link: Option<Uuid>,
+    ended: &[&str],
+    locked_at: Option<Timestamp>,
+) -> (u16, Value) {
     let uri = format!("/sandbox/runners/{profile}:release");
-    let body = json!({"incarnation": NEW, "ended": ended, "locked_for_ms": locked_for * 1_000});
+    let mut body = json!({"incarnation": NEW, "ended": ended});
+    if let Some(locked_at) = locked_at {
+        body["locked_at"] = json!(locked_at);
+    }
     let link = link.map(|pairing| LinkCaller {
         pairing,
         kind: StreamKind::Control,
@@ -141,6 +162,41 @@ async fn an_original_that_goes_on_renewing_keeps_its_lease() {
     assert_eq!(poll(fx, &p, NEW).await, Ok(2));
 }
 
+/// A copy of a running machine takes its lock, and the original renews once more or not at all.
+/// Each request and each answer of the copy takes 300 ms.
+async fn released_over_a_slow_line(renews: bool) -> bool {
+    let api = Api::new().await;
+    let fx = &api.fx;
+    let p = served(&api).await;
+    fx.advance(10);
+    let locked = fx.now();
+    let ask = async |locked_at: Option<Timestamp>| {
+        fx.advance_ms(300);
+        let (_, answer) = release_at(fx, &p, &p.profile, Some(p.id), &[OLD], locked_at).await;
+        fx.advance_ms(300);
+        answer
+    };
+    fx.advance_ms(100);
+    if renews {
+        assert_eq!(poll(fx, &p, OLD).await, Ok(0));
+    }
+    let answer = ask(None).await;
+    assert_eq!(answer["released"], json!(false), "only the clock was asked");
+    // What the machine makes of it (`CallRecord::core_says`).
+    let now: Timestamp = answer["now"].as_str().unwrap().parse().unwrap();
+    let held = fx.now().as_jiff().duration_since(locked.as_jiff());
+    let locked_at = Timestamp::from_jiff(now.as_jiff() - held);
+
+    fx.advance(TTL_S + 1);
+    ask(Some(locked_at)).await["released"] == json!(true)
+}
+
+#[tokio::test]
+async fn a_request_that_takes_long_hides_no_renewal() {
+    assert!(!released_over_a_slow_line(true).await);
+    assert!(released_over_a_slow_line(false).await);
+}
+
 #[tokio::test]
 async fn only_the_lease_of_an_owner_the_machine_names_is_released() {
     let api = Api::new().await;
@@ -189,7 +245,7 @@ async fn only_the_paired_machine_over_its_own_link_can_speak_for_the_lease() {
         pairing: p.id,
         kind: StreamKind::Control,
     });
-    let body = json!({"incarnation": NEW, "ended": [OLD], "locked_for_ms": 30_000});
+    let body = json!({"incarnation": NEW, "ended": [OLD], "locked_at": plus(fx.now(), -30)});
     let signed = proof(fx, q.key(), "POST", &uri);
     let (status, body) = call_over(fx, &p, link, "POST", &uri, Some(body), Some(signed)).await;
     assert_eq!((status, &body["code"]), (403, &json!("runner_key_changed")));
