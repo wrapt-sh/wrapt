@@ -351,6 +351,7 @@ impl Plugins {
                         .iter()
                         .filter_map(|c| c.parse::<DataClass>().ok())
                         .collect(),
+                    answers: None,
                 });
             }
         }

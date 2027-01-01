@@ -401,6 +401,7 @@ fn proxy_tool(name: &str, scopes: &[&str], classes: &[DataClass]) -> ProxyTool {
         access: Access::Read,
         scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
         data_classes: classes.to_vec(),
+        answers: None,
     }
 }
 

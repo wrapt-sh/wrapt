@@ -352,8 +352,8 @@ async fn works(world: &World) {
     assert_eq!(world.get("/tasks").await, json!({"items": []}));
     let token = world.token(None).await;
     let answer = world.tool(&token, "tasks_list").await;
-    let said = answer["result"]["structuredContent"]["text"].as_str();
-    assert_eq!(said, Some("{\"items\":[]}"), "{answer}");
+    let said = &answer["result"]["structuredContent"];
+    assert_eq!(*said, json!({"items": []}), "{answer}");
     assert_eq!(usual_scopes(world).await, ["tasks:read", "tasks:write"]);
     assert_eq!(world.plugin().await["state"], "enabled");
     assert!(is_listed(world).await);

@@ -505,6 +505,7 @@ fn proxy_tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]
         access,
         scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
         data_classes: classes.to_vec(),
+        answers: None,
     }
 }
 

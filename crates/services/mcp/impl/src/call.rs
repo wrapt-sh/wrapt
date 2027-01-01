@@ -326,7 +326,7 @@ pub(crate) async fn execute(
     alarm: Option<&dyn AgentAlarm>,
     projects: Option<&dyn ProjectsInfo>,
 ) -> Settled {
-    let args = bind_project(tool, cx.principal(), args, projects).await?;
+    let args = bind_project(tool.input_schema(), cx.principal(), args, projects).await?;
     admit(tool, cx, &args, http, alarm)?;
     run(tool, cx, args).await
 }
@@ -401,7 +401,13 @@ async fn gated(
     alarm: Option<&dyn AgentAlarm>,
     projects: Option<&dyn ProjectsInfo>,
 ) -> Settled {
-    let bound = bind_project(tool, caller.cx.principal(), args.clone(), projects).await?;
+    let bound = bind_project(
+        tool.input_schema(),
+        caller.cx.principal(),
+        args.clone(),
+        projects,
+    )
+    .await?;
     let args = &bound;
     admit(tool, &caller.cx, args, Some(caller), alarm)?;
     match gate
@@ -451,8 +457,10 @@ pub(crate) async fn call(
     let args = Value::Object(arguments.unwrap_or_default());
     // A tool of a service plugin (PL8): only a name no static tool has is looked up there.
     if registry.get(name).is_none()
-        && let Some(answer) =
-            crate::proxy::call(registry, audit, alarm, gate, &caller, name, &args, started).await
+        && let Some(answer) = crate::proxy::call(
+            registry, audit, alarm, gate, projects, &caller, name, &args, started,
+        )
+        .await
     {
         return answer;
     }

@@ -13,6 +13,7 @@ use uuid::Uuid;
 use wrapt_core::principal::DataClass;
 use wrapt_core::{Ctx, Timestamp};
 
+use crate::call::Outcome;
 use crate::error::ToolError;
 use crate::spec::Access;
 use crate::toolset::Toolset;
@@ -47,6 +48,20 @@ pub struct ProxyTool {
     pub scopes: Vec<String>,
     /// Data classes the caller must hold: the plugin's approved data classes.
     pub data_classes: Vec<DataClass>,
+    /// What the answers are like, when the source believes the plugin: they mark what others
+    /// wrote themselves, as those of a built-in tool. `None`: every answer is one foreign text.
+    pub answers: Option<ProxyAnswers>,
+}
+
+/// What a plugin that the source believes says about the answers of a tool.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProxyAnswers {
+    /// The JSON Schema. An answer that does not fit it is a foreign text after all.
+    pub schema: Map<String, Value>,
+    /// Whether the tool talks to somebody outside.
+    pub external_channel: bool,
+    /// Whether an answer has texts that others wrote.
+    pub untrusted_output: bool,
 }
 
 impl ProxyTool {
@@ -77,6 +92,14 @@ pub enum ProxyResult {
     Forwarded {
         /// What the plugin returned, as text.
         text: String,
+    },
+    /// A program answered. It goes on as it is when [`ProxyTool::answers`] says so and it fits
+    /// the schema; otherwise it is wrapped as well.
+    Answered {
+        /// The answer.
+        value: Value,
+        /// How the plugin says the call ended.
+        outcome: Outcome,
     },
     /// The call was held for review (a write tool): nothing was sent to the plugin. `value` is
     /// the core's own answer (the proposal key), not plugin text.

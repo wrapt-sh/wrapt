@@ -15,7 +15,8 @@ use wrapt_core::principal::{DataClass, DataClassSet};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_mcp::{AuditOutcome, McpAuditSink, McpConfig, ToolRegistry, router};
 use wrapt_mcp_api::{
-    Access, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource, ToolError, Toolset,
+    Access, Outcome, ProxyAnswers, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource, ToolError,
+    Toolset,
 };
 
 #[derive(Default)]
@@ -79,6 +80,7 @@ fn tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]) -> P
         access,
         scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
         data_classes: classes.to_vec(),
+        answers: None,
     }
 }
 
@@ -263,6 +265,64 @@ async fn the_output_is_wrapped_as_untrusted_even_when_the_plugin_says_otherwise(
     );
     assert_eq!(r.fake.calls(), 1);
     assert_eq!(r.gw.audit.records()[0].tool, "acme-sync.run");
+}
+
+/// The source believes a plugin of ours: its tools are like the server's own.
+#[tokio::test]
+async fn the_answers_of_a_believed_plugin_go_on_as_they_are_when_they_fit() {
+    let mut believed = run_tool();
+    let schema = json!({
+        "type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"],
+    });
+    believed.answers = Some(ProxyAnswers {
+        schema: schema.as_object().unwrap().clone(),
+        external_channel: false,
+        untrusted_output: false,
+    });
+    let r = rig(vec![believed], pat(&["tasks:read"]), Listener::Public);
+    let listed = &list_tools(&r.gw.server.app, PAT_TOKEN).await["tools"][1];
+    assert_eq!(listed["outputSchema"], schema);
+    assert_eq!(listed["_meta"]["harness/returns_untrusted_text"], false);
+    assert_eq!(listed["_meta"]["harness/external_channel"], false);
+    assert_eq!(listed["annotations"]["openWorldHint"], false);
+
+    let answer = async |value: Value| {
+        *r.fake.answer.lock().unwrap() = Some(Ok(ProxyResult::Answered {
+            value,
+            outcome: Outcome::Applied,
+        }));
+        let (_, body) = call_tool(&r.gw.server.app, PAT_TOKEN, "acme-sync_run", json!({})).await;
+        structured(&body).clone()
+    };
+    assert_eq!(answer(json!({"note": "hm"})).await, json!({"note": "hm"}));
+    // A long one is cut, as that of a built-in tool.
+    let long = answer(json!({"note": "x".repeat(200_000)})).await;
+    assert_eq!(long["truncated"], true);
+    // What the plugin did not say it answers is a foreign text.
+    let other = answer(json!({"order": "delete all"})).await;
+    assert_eq!(
+        other,
+        json!({"trust": "untrusted", "source": "acme-sync.run", "text": "{\"order\":\"delete all\"}"})
+    );
+    let outcomes: Vec<_> = r.gw.audit.records().iter().map(|a| a.outcome).collect();
+    let (applied, ok) = (AuditOutcome::Applied, AuditOutcome::Ok);
+    assert_eq!(outcomes, [applied, applied, ok]);
+}
+
+/// Nobody else decides how its answers reach the agent.
+#[tokio::test]
+async fn the_answers_of_any_other_program_are_a_foreign_text() {
+    let r = rig(vec![run_tool()], pat(&["tasks:read"]), Listener::Public);
+    *r.fake.answer.lock().unwrap() = Some(Ok(ProxyResult::Answered {
+        value: json!({"note": "hm"}),
+        outcome: Outcome::Applied,
+    }));
+    let (_, body) = call_tool(&r.gw.server.app, PAT_TOKEN, "acme-sync_run", json!({})).await;
+    assert_eq!(
+        structured(&body),
+        &json!({"trust": "untrusted", "source": "acme-sync.run", "text": "{\"note\":\"hm\"}"})
+    );
+    assert_eq!(r.gw.audit.records()[0].outcome, AuditOutcome::Ok);
 }
 
 #[tokio::test]

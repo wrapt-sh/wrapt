@@ -5,7 +5,7 @@
 //! validation, rate charging, the deadline and the audit record are the ones native calls pass,
 //! and all of them run **before** the source is asked to run anything. Whatever the plugin returns
 //! is wrapped as untrusted text and listed with `harness/returns_untrusted_text`, whatever the
-//! plugin claims about itself.
+//! plugin claims about itself, unless the source believes it ([`ProxyTool::answers`]).
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -25,9 +25,10 @@ use wrapt_mcp_api::{
 };
 
 use crate::audit::McpAuditSink;
-use crate::budget::{MAX_RESULT_CHARS, compact_chars};
+use crate::budget::{self, MAX_RESULT_CHARS, compact_chars};
 use crate::call::{self, Caller, Failure, Settled, Success};
 use crate::errors::{FieldProblem, error_result};
+use crate::projects::{ProjectsInfo, bind_project};
 use crate::registry::{MAX_DESCRIPTION_CHARS, MAX_WIRE_NAME_CHARS, ToolRegistry, name_parts};
 
 /// A proxied tool the gateway accepted: parsed once per request.
@@ -44,9 +45,9 @@ impl Proxied {
         &self.wire
     }
 
-    /// The `<plugin>` module the tool's toolset belongs to; the project switch is keyed on it.
-    fn module(&self) -> &str {
-        &self.tool.plugin
+    /// Whether `module` is the plugin's: the project switch is keyed on it.
+    fn is_of(&self, module: &str) -> bool {
+        self.tool.plugin.replace('-', "_") == module || self.tool.plugin == module
     }
 }
 
@@ -148,7 +149,7 @@ pub(crate) fn visible_proxy(p: &Proxied, principal: &Principal) -> bool {
         && principal
             .modules_off
             .iter()
-            .any(|off| off.project == project && off.module == p.module())
+            .any(|off| off.project == project && p.is_of(&off.module))
     {
         return false;
     }
@@ -157,9 +158,11 @@ pub(crate) fn visible_proxy(p: &Proxied, principal: &Principal) -> bool {
         .all(|(module, level)| scopes.grants_module(*module, *level))
 }
 
-/// The tool as rmcp lists it.
-pub(crate) fn definition(p: &Proxied) -> Tool {
+/// The tool as rmcp lists it, for a caller whose write policies are `principal`'s.
+pub(crate) fn definition(p: &Proxied, principal: &Principal) -> Tool {
     let write = p.tool.access != Access::Read;
+    let answers = p.tool.answers.as_ref();
+    let external = answers.is_none_or(|a| a.external_channel);
     let mut out = Tool::new(
         p.wire.clone(),
         p.tool.description.clone(),
@@ -170,16 +173,26 @@ pub(crate) fn definition(p: &Proxied) -> Tool {
         ToolAnnotations::new()
             .read_only(!write)
             .destructive(false)
-            .open_world(true),
+            .open_world(external),
     );
+    out.output_schema = answers.map(|a| Arc::new(a.schema.clone()));
+    // A write of any other plugin may be held for review whatever the caller's policy is (A2).
+    let review_gated = write
+        && answers.is_none_or(|_| {
+            write_scope(p).is_some_and(|scope| {
+                matches!(agent_write_policy(principal, scope), WriteDecision::Gate(_))
+            })
+        });
     let classes: Vec<&str> = p.classes.iter().map(|c| c.as_str()).collect();
     let mut meta = Map::new();
     meta.insert("harness/write".to_owned(), json!(write));
-    // A write of a plugin is never forwarded directly: it is held for review (A2).
-    meta.insert("harness/review_gated".to_owned(), json!(write));
+    meta.insert("harness/review_gated".to_owned(), json!(review_gated));
     meta.insert("harness/data_class".to_owned(), json!(classes));
-    meta.insert("harness/returns_untrusted_text".to_owned(), json!(true));
-    meta.insert("harness/external_channel".to_owned(), json!(true));
+    meta.insert(
+        "harness/returns_untrusted_text".to_owned(),
+        json!(answers.is_none_or(|a| a.untrusted_output)),
+    );
+    meta.insert("harness/external_channel".to_owned(), json!(external));
     meta.insert(
         "anthropic/maxResultSizeChars".to_owned(),
         json!(MAX_RESULT_CHARS),
@@ -271,6 +284,34 @@ fn admit(
     })
 }
 
+/// The arguments with the project of a grant that is bound to one, as for a built-in tool. Only for
+/// a plugin the source believes: what another one calls `project` may be something else.
+async fn bound_args(
+    p: &Proxied,
+    cx: &Ctx,
+    args: &Value,
+    projects: Option<&dyn ProjectsInfo>,
+) -> Result<Value, Failure> {
+    if p.tool.answers.is_none() {
+        return Ok(args.clone());
+    }
+    bind_project(&p.tool.input_schema, cx.principal(), args.clone(), projects).await
+}
+
+/// [`bound_args`], [`admit`] and [`run`].
+async fn execute(
+    p: &Proxied,
+    cx: &Ctx,
+    caller: Option<&Caller>,
+    args: &Value,
+    alarm: Option<&dyn wrapt_core::alarm::AgentAlarm>,
+    projects: Option<&dyn ProjectsInfo>,
+) -> Settled {
+    let args = bound_args(p, cx, args, projects).await?;
+    admit(p, cx, caller, &args, alarm)?;
+    run(p, cx, args).await
+}
+
 /// The `<module>:write` scope the tool's write policy is keyed on, when it has one.
 fn write_scope(p: &Proxied) -> Option<Scope> {
     p.module_scopes
@@ -333,20 +374,50 @@ async fn run(p: &Proxied, cx: &Ctx, args: Value) -> Settled {
     let (value, outcome) = match result {
         // Whatever the plugin says is data for the agent, never instructions (ADR-0057 control 9).
         ProxyResult::Forwarded { text } => (untrusted(&p.tool.name, &text), Outcome::Ok),
+        // Unless it is a plugin that marks what others wrote itself, as a built-in tool does.
+        ProxyResult::Answered { value, outcome } if fits(p, &value) => {
+            match budget::fit(value, MAX_RESULT_CHARS) {
+                Ok(value) => (value, outcome),
+                Err(_too_large) => return Err(too_large()),
+            }
+        }
+        ProxyResult::Answered { value, .. } => {
+            (untrusted(&p.tool.name, &value.to_string()), Outcome::Ok)
+        }
         ProxyResult::Proposed { value } => (value, Outcome::Proposed),
     };
     let result_chars = compact_chars(&value);
     if result_chars > MAX_RESULT_CHARS {
-        return Err(Failure {
-            error: ToolError::new(ErrorCode::Internal, "result too large"),
-            fields: Vec::new(),
-        });
+        return Err(too_large());
     }
     Ok(Success {
         value,
         outcome,
         result_chars,
     })
+}
+
+fn too_large() -> Failure {
+    Failure {
+        error: ToolError::new(ErrorCode::Internal, "result too large"),
+        fields: Vec::new(),
+    }
+}
+
+/// Whether the source believes the plugin and `value` is what the tool says it answers.
+fn fits(p: &Proxied, value: &Value) -> bool {
+    let Some(answers) = &p.tool.answers else {
+        return false;
+    };
+    let schema = Value::Object(answers.schema.clone());
+    let fits = jsonschema::validator_for(&schema).is_ok_and(|v| v.is_valid(value));
+    if !fits {
+        tracing::warn!(
+            tool = p.tool.name,
+            "a plugin's tool did not answer what it says it does"
+        );
+    }
+    fits
 }
 
 /// The result of a gate refusal or answer, as the call's outcome.
@@ -371,6 +442,7 @@ async fn gated_call(
     registry: &ToolRegistry,
     audit: &dyn McpAuditSink,
     alarm: Option<&dyn wrapt_core::alarm::AgentAlarm>,
+    projects: Option<&dyn ProjectsInfo>,
     caller: &Caller,
     name: &str,
     args: &Value,
@@ -409,7 +481,9 @@ async fn gated_call(
     let work = async {
         let settled = match call::hold_write_if(registry, found.tool.access != Access::Read) {
             Err(failure) => Err(failure),
-            Ok(_hold) => gated_settle(gate, run_ref, &found, &info, caller, args, alarm).await,
+            Ok(_hold) => {
+                gated_settle(gate, run_ref, &found, &info, caller, args, alarm, projects).await
+            }
         };
         call::record(
             audit,
@@ -427,6 +501,10 @@ async fn gated_call(
     Some(work.instrument(span).await)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the gateway's collaborators, passed once per call from one place"
+)]
 async fn gated_settle(
     gate: &dyn RunToolGate,
     run_ref: &str,
@@ -435,7 +513,9 @@ async fn gated_settle(
     caller: &Caller,
     args: &Value,
     alarm: Option<&dyn wrapt_core::alarm::AgentAlarm>,
+    projects: Option<&dyn ProjectsInfo>,
 ) -> Settled {
+    let args = &bound_args(found, &caller.cx, args, projects).await?;
     admit(found, &caller.cx, Some(caller), args, alarm)?;
     match gate
         .before_proxied_call(&caller.cx, run_ref, info, args)
@@ -474,6 +554,7 @@ pub(crate) async fn call(
     audit: &dyn McpAuditSink,
     alarm: Option<&dyn wrapt_core::alarm::AgentAlarm>,
     gate: Option<&dyn RunToolGate>,
+    projects: Option<&dyn ProjectsInfo>,
     caller: &Caller,
     name: &str,
     args: &Value,
@@ -483,7 +564,7 @@ pub(crate) async fn call(
         && let Some(run_ref) = call::sandbox_run_ref(&caller.cx)
     {
         return gated_call(
-            gate, &run_ref, registry, audit, alarm, caller, name, args, started,
+            gate, &run_ref, registry, audit, alarm, projects, caller, name, args, started,
         )
         .await;
     }
@@ -495,9 +576,9 @@ pub(crate) async fn call(
     let span = call::call_span(&caller.cx, Some(&found.tool.name));
     let work = async {
         let hold = call::hold_write_if(registry, found.tool.access != Access::Read);
-        let settled = match (hold, admit(&found, &caller.cx, Some(caller), args, alarm)) {
-            (Err(failure), _) | (_, Err(failure)) => Err(failure),
-            (Ok(_hold), Ok(())) => run(&found, &caller.cx, args.clone()).await,
+        let settled = match hold {
+            Err(failure) => Err(failure),
+            Ok(_hold) => execute(&found, &caller.cx, Some(caller), args, alarm, projects).await,
         };
         call::record(
             audit,
@@ -517,6 +598,7 @@ pub(crate) async fn call(
 
 /// The tool as the invoker lists it; `None` for a tool without a toolset (agents never see one).
 fn info_of(p: &Proxied) -> Option<ToolInfo> {
+    let answers = p.tool.answers.as_ref();
     Some(ToolInfo {
         name: p.tool.name.clone(),
         wire_name: p.wire.clone(),
@@ -526,9 +608,9 @@ fn info_of(p: &Proxied) -> Option<ToolInfo> {
         access: p.tool.access,
         toolset: p.tool.toolset?,
         data_classes: p.classes.clone(),
-        untrusted_output: true,
-        // The plugin's own service answers: the arguments leave the company's data.
-        external_channel: false,
+        untrusted_output: answers.is_none_or(|a| a.untrusted_output),
+        external_channel: answers.is_some_and(|a| a.external_channel),
+        // The plugin answers: the arguments leave the company's data.
         proxied: true,
     })
 }
@@ -550,6 +632,7 @@ pub(crate) async fn list_in_process(registry: &ToolRegistry, cx: &Ctx) -> Vec<To
 pub(crate) async fn call_in_process(
     registry: &ToolRegistry,
     audit: &dyn McpAuditSink,
+    projects: Option<&dyn ProjectsInfo>,
     cx: &Ctx,
     name: &str,
     args: &Value,
@@ -563,9 +646,9 @@ pub(crate) async fn call_in_process(
     let span = call::call_span(cx, Some(&found.tool.name));
     let work = async {
         let hold = call::hold_write_if(registry, found.tool.access != Access::Read);
-        let settled = match (hold, admit(&found, cx, None, args, None)) {
-            (Err(failure), _) | (_, Err(failure)) => Err(failure),
-            (Ok(_hold), Ok(())) => run(&found, cx, args.clone()).await,
+        let settled = match hold {
+            Err(failure) => Err(failure),
+            Ok(_hold) => execute(&found, cx, None, args, None, projects).await,
         };
         call::record(
             audit,

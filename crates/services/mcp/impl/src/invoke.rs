@@ -116,6 +116,7 @@ impl ToolInvoker for InProcess {
                 if let Some(answer) = proxy::call_in_process(
                     &self.registry,
                     self.audit.as_ref(),
+                    self.projects.as_deref(),
                     cx,
                     wire_name,
                     &args,
