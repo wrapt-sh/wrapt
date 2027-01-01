@@ -162,6 +162,17 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
             ),
         );
     }
+    let provided = d.contracts.iter().map(|c| (&c.name, c.version));
+    check(
+        provided.collect::<BTreeSet<_>>()
+            == manifest
+                .provides
+                .contracts
+                .iter()
+                .map(|(name, version)| (name, *version))
+                .collect(),
+        "its contracts are not those in provides.contracts".to_owned(),
+    );
     for problem in super::shell::problems(manifest, d) {
         check(false, problem);
     }

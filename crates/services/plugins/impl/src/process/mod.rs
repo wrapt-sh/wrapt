@@ -8,12 +8,14 @@
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
 //! * [`check`]: whether a program offers what its approved manifest says;
 //! * [`calls`]: what the rest of the server asks of a running plugin;
+//! * [`contracts`]: the contracts that plugins answer;
 //! * [`shell`]: the same for the review queue and the Inbox.
 
 mod area;
 mod calls;
 mod change;
 mod check;
+mod contracts;
 mod keeper;
 mod program;
 pub(crate) mod repo;
@@ -38,6 +40,7 @@ use wrapt_plugin_sdk::web::{self, WebFile};
 pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_routes, lasting};
 pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
+pub use contracts::PluginCarrier;
 use keeper::Slot;
 pub use shell::ShellParts;
 

@@ -164,7 +164,8 @@ impl Programs {
     /// Asks the program of plugin `id`. The answer to a `call` with an idempotency key can get lost
     /// after the plugin did its work, when the program stops in that moment. The plugin keeps every
     /// answer, so the same call is sent again until its answer comes: that changes nothing a second
-    /// time. Also answers whether it was sent more than once.
+    /// time. Also answers whether it was sent more than once. "Not running" and "not reached" mean
+    /// that it did nothing.
     pub(super) async fn ask(
         &self,
         id: &str,
@@ -173,6 +174,8 @@ impl Programs {
     ) -> Result<(Answer, bool), CallError> {
         let end = tokio::time::Instant::now() + REPEAT;
         let mut again = false;
+        // Why the first call that reached the program has no answer.
+        let mut unknown = None;
         loop {
             let asked = async {
                 let live = self.running(id).await?;
@@ -191,11 +194,21 @@ impl Programs {
                 // It is starting again.
                 Err(CallError::NotRunning) => again,
             };
+            if let Err(CallError::Link(e)) = &asked
+                && !matches!(e, LinkError::Unreachable(_))
+            {
+                unknown.get_or_insert_with(|| e.clone());
+            }
             if call.idempotency.is_none()
                 || !no_answer
                 || tokio::time::Instant::now() + REPEAT_PAUSE > end
             {
-                return asked.map(|answer| (answer, again));
+                return match (asked, unknown) {
+                    (Ok(answer), _) => Ok((answer, again)),
+                    // It is not there now, but it may have done its work before.
+                    (Err(_), Some(first)) => Err(first.into()),
+                    (Err(error), None) => Err(error),
+                };
             }
             again = true;
             tokio::time::sleep(REPEAT_PAUSE).await;
@@ -219,7 +232,7 @@ impl Programs {
 }
 
 /// What the answer says about a repeated call.
-fn repeat_of(answer: &Answer) -> Option<&str> {
+pub(super) fn repeat_of(answer: &Answer) -> Option<&str> {
     answer.headers.get(wire::REPEAT)?.to_str().ok()
 }
 
@@ -675,4 +688,54 @@ pub fn lasting(text: &str) -> &'static str {
     let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
     kept.insert(new);
     new
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wrapt_core::id::{GrantId, UserId};
+    use wrapt_core::principal::{
+        AgentScope, PolicyKey, Principal, PrincipalKind, Role, WritePolicies,
+    };
+
+    fn cx(policy: Option<PolicyMode>) -> Ctx {
+        let clock: Arc<dyn wrapt_core::Clock> = Arc::new(wrapt_core::time::SystemClock);
+        let user_id = UserId::new();
+        let mut principal = Principal::new(user_id, Role::Member, PrincipalKind::Session);
+        if let Some(mode) = policy {
+            let agent = AgentScope::new(GrantId::new(), "TH-1".parse().unwrap(), clock.now())
+                .with_policies(WritePolicies::new().with(PolicyKey::Any, mode));
+            principal = Principal::new(user_id, Role::Member, PrincipalKind::Agent)
+                .with_scopes(["counters:write".parse().unwrap()].into_iter().collect())
+                .with_agent(agent);
+        }
+        let actor = wrapt_core::Actor::User { user_id };
+        Ctx::builder(actor, principal, clock).build().unwrap()
+    }
+
+    #[test]
+    fn an_agent_under_review_uses_only_tools_that_file_proposals() {
+        let tool = ProxyTool {
+            name: "counters.create".to_owned(),
+            plugin: "counters".to_owned(),
+            title: String::new(),
+            description: String::new(),
+            input_schema: serde_json::Map::new(),
+            toolset: Some(Toolset::Core),
+            access: Access::Write,
+            scopes: vec!["counters:write".to_owned()],
+            data_classes: Vec::new(),
+        };
+        let may = |policy, asks_review| may_write(&tool, &cx(policy), asks_review).is_ok();
+        for (policy, plain, asks_review) in [
+            (None, true, true),
+            (Some(PolicyMode::Direct), true, true),
+            (Some(PolicyMode::Review), false, true),
+            (Some(PolicyMode::RecordOnly), false, true),
+            (Some(PolicyMode::Deny), false, false),
+        ] {
+            assert_eq!(may(policy, false), plain, "{policy:?}");
+            assert_eq!(may(policy, true), asks_review, "{policy:?}");
+        }
+    }
 }

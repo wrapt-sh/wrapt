@@ -28,6 +28,7 @@ use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
 
 use crate::builder::{EnableStep, Host, PurgeHandler};
+use crate::contracts::{self, Contracts};
 use crate::gate::{Gate, Work};
 use crate::replies::{Claim, Fingerprint, Kept, Replies};
 use crate::shell::{self, Shell};
@@ -46,6 +47,7 @@ pub(crate) struct Served {
     pub(crate) privacy: Option<Arc<dyn PrivacyHandler>>,
     pub(crate) purge: Option<PurgeHandler>,
     pub(crate) shell: Shell,
+    pub(crate) contracts: Contracts,
     /// Restores what the plugin always has.
     pub(crate) enable: Option<EnableStep>,
     pub(crate) public: HttpApp,
@@ -72,7 +74,8 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
         .route("/privacy/expire", post(privacy))
         .route("/purge/run", post(purge))
         .route("/consumers/retry", post(retry))
-        .merge(shell::router());
+        .merge(shell::router())
+        .merge(contracts::router());
     Router::new()
         .nest(wire::PLUGIN, own)
         .fallback(public)
@@ -83,10 +86,10 @@ pub(crate) fn router(served: Arc<Served>, guard: Guard) -> Router {
 pub(crate) fn unavailable(mode: Mode) -> Response {
     let (code, detail) = match mode {
         Mode::Paused => (
-            "plugin_paused",
+            wire::PAUSED,
             "The plugin is being updated. Try again in a moment.",
         ),
-        Mode::Maintenance | Mode::Normal => ("plugin_unavailable", "The plugin is switched off."),
+        Mode::Maintenance | Mode::Normal => (wire::OFF, "The plugin is switched off."),
     };
     let mut response = refuse(StatusCode::SERVICE_UNAVAILABLE, code, detail);
     response
