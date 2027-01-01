@@ -215,8 +215,10 @@ fn what_fails_on_the_way_is_the_error_of_the_contract() {
         code: ErrorCode::Forbidden,
         message: "not accepted".into(),
     };
+    assert_eq!(format!("{refused:?}"), "Refused { code: Forbidden, .. }");
     for (instead, text) in [
-        (Err(refused), "forbidden: not accepted"),
+        // What the other program said is for the one who asked, not for a log.
+        (Err(refused), "forbidden: refused: forbidden"),
         (
             Err(Lost::NotReached("it is off".into())),
             "service_unavailable: not reached: it is off",

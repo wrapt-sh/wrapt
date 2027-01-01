@@ -24,6 +24,7 @@ use serde::de::{
     self, DeserializeOwned, DeserializeSeed, Deserializer, EnumAccess, IgnoredAny,
     IntoDeserializer, MapAccess, SeqAccess, VariantAccess, Visitor,
 };
+use serde_json::error::Category;
 use serde_json::{Map, Value};
 
 /// Reads one JSON value from `bytes`, leaving out unknown fields.
@@ -49,6 +50,22 @@ pub fn from_value<T: DeserializeOwned>(mut value: Value) -> Result<T, serde_json
             Err(_) if drop_unknown::<T>(&mut value, &mut known) => {}
             Err(error) => return Err(de::Error::custom(error)),
         }
+    }
+}
+
+/// Why a message of another program could not be read, for a log. The error's own text quotes the
+/// message, which may name people.
+#[must_use]
+pub fn why_unread(error: &serde_json::Error) -> String {
+    let why = match error.classify() {
+        Category::Io => "it did not arrive",
+        Category::Syntax => "it is not JSON",
+        Category::Data => "it is not of the expected form",
+        Category::Eof => "it ends too early",
+    };
+    match error.line() {
+        0 => why.to_owned(),
+        line => format!("{why}, line {line}, column {}", error.column()),
     }
 }
 

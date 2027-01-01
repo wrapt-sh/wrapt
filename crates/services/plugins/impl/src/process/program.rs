@@ -19,7 +19,7 @@ use wrapt_plugin_link::{
     Call, Guard, Link, LinkError, Mode, Sealer, Side, SocketDir, Start, StartKey, socket,
 };
 
-use super::area::Problem;
+use super::problem::Problem;
 use super::store::Folder;
 
 /// How long a program may take until it answers for the first time.
@@ -72,6 +72,8 @@ pub(super) struct Program {
     ended: watch::Receiver<Option<Ended>>,
     kill: mpsc::Sender<()>,
     core: tokio::task::JoinHandle<()>,
+    /// Takes lines of Wrapt for the log, as long as the program can write some.
+    pub log: mpsc::WeakSender<String>,
     _sockets: SocketDir,
 }
 
@@ -135,7 +137,7 @@ impl Program {
             .spawn()
             .map_err(|e| format!("the program {} cannot start: {e}", launch.program.display()))?;
         let input = child.stdin.take();
-        keep_log(&mut child, launch.folder.clone(), launch.plugin);
+        let log = keep_log(&mut child, launch.folder.clone(), launch.plugin);
         let (kill, killed) = mpsc::channel(1);
         let (ended_tx, ended) = watch::channel(None);
         tokio::spawn(watch_child(child, killed, ended_tx));
@@ -166,11 +168,12 @@ impl Program {
             ended,
             kill,
             core,
+            log,
             _sockets: sockets,
         };
         program.hand_over(&start).await?;
         let ready = tokio::select! {
-            () = launch.stop.cancelled() => Err("the server stops".to_owned()),
+            () = launch.stop.cancelled() => Err("the server stops".into()),
             ready = program.wait_until_ready(launch.described) => ready,
         };
         match ready {
@@ -182,7 +185,7 @@ impl Program {
                 Err(if log.is_empty() {
                     problem
                 } else {
-                    format!("{problem}. The end of its log: {log}")
+                    problem.and_theirs(&format!("its log ends with: {log}"))
                 })
             }
         }
@@ -193,7 +196,7 @@ impl Program {
         let mut line = serde_json::to_vec(start).map_err(|e| e.to_string())?;
         line.push(b'\n');
         let Some(input) = self.input.as_mut() else {
-            return Err("the program has no standard input".to_owned());
+            return Err("the program has no standard input".into());
         };
         // A program that ended already explains itself in its log, not by the broken pipe.
         let _ = input.write_all(&line).await;
@@ -210,7 +213,7 @@ impl Program {
             None => self.first_answer("describe").await?,
         };
         let describe = Describe::deserialize(&self.described)
-            .map_err(|e| format!("what the program says about itself is not usable: {e}"))?;
+            .map_err(|e| Problem::with("what the program says about itself is not usable", e))?;
         self.describe = Arc::new(describe);
         Ok(())
     }
@@ -221,7 +224,7 @@ impl Program {
         let path = format!("{PLUGIN}/{path}");
         loop {
             if let Some(ended) = self.ended.borrow().clone() {
-                return Err(ended.to_string());
+                return Err(ended.to_string().into());
             }
             match self.link.json(Call::new(Method::GET, &path)).await {
                 Ok(answer) => return Ok(answer),
@@ -230,9 +233,15 @@ impl Program {
                     return Err(format!(
                         "the program did not answer within {} seconds",
                         START.as_secs()
+                    )
+                    .into());
+                }
+                Err(e) => {
+                    return Err(Problem::asked(
+                        "the program's first answer is not usable",
+                        &e,
                     ));
                 }
-                Err(e) => return Err(format!("the program's first answer is not usable: {e}")),
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -254,7 +263,7 @@ impl Program {
         self.link
             .json(Call::new(Method::GET, &format!("{PLUGIN}/health")))
             .await
-            .map_err(|e| format!("the health check failed: {e}"))
+            .map_err(|e| Problem::asked("the health check failed", &e))
     }
 
     /// Lets the program finish what it writes and begin nothing new.
@@ -263,9 +272,9 @@ impl Program {
             .link
             .json(Call::post(&format!("{PLUGIN}/pause"), &()).timeout(PAUSE))
             .await
-            .map_err(|e| format!("the program could not be paused: {e}"))?;
+            .map_err(|e| Problem::asked("the program could not be paused", &e))?;
         if health.busy > 0 {
-            return Err("the program is still writing".to_owned());
+            return Err("the program is still writing".into());
         }
         self.mode = Mode::Paused;
         Ok(())
@@ -281,7 +290,7 @@ impl Program {
             .link
             .json(Call::post(&format!("{PLUGIN}/resume"), &input))
             .await
-            .map_err(|e| format!("the program did not begin its work: {e}"))?;
+            .map_err(|e| Problem::asked("the program did not begin its work", &e))?;
         self.mode = mode;
         self.facts = facts;
         Ok(())
@@ -297,12 +306,9 @@ impl Program {
             .link
             .send(Call::post(&path, &facts))
             .await
-            .map_err(|e| format!("the settings could not be delivered: {e}"))?;
+            .map_err(|e| Problem::asked("the settings could not be delivered", &e))?;
         if !answer.status.is_success() {
-            return Err(format!(
-                "the program refused its settings: {}",
-                answer.status
-            ));
+            return Err(format!("the program refused its settings: {}", answer.status).into());
         }
         self.facts = facts;
         Ok(())
@@ -341,9 +347,10 @@ async fn watch_child(
     ended.send_replace(Some(Ended(status.map_err(|e| e.to_string()))));
 }
 
-/// Writes what the program prints into its log.
-fn keep_log(child: &mut Child, folder: Folder, plugin: &str) {
+/// Writes what the program prints into its log, and what comes in beside that.
+fn keep_log(child: &mut Child, folder: Folder, plugin: &str) -> mpsc::WeakSender<String> {
     let (lines, mut waiting) = mpsc::channel::<String>(256);
+    let more = lines.downgrade();
     let plugin = plugin.to_owned();
     if let Some(out) = child.stdout.take() {
         tokio::spawn(read_lines(out, lines.clone()));
@@ -360,6 +367,7 @@ fn keep_log(child: &mut Child, folder: Folder, plugin: &str) {
             }
         }
     });
+    more
 }
 
 /// Reads lines until the output ends. Of a longer one than [`LINE_BYTES`] only the begin is kept:
