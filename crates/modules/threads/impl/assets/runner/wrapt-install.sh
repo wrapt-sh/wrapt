@@ -704,7 +704,7 @@ show_status() {
             printf 'Wrapt connects to this server on port %s\n' "$PAIR_PORT" >> "$CONSOLE"
         fi
         say "Wrapt connects to this server on port $PAIR_PORT; compare the fingerprint above with the one Wrapt shows"
-    elif [ -z "$SERVER" ]; then
+    elif [ -z "$SERVER" ] && grep -qi '^pairing code:' <<<"$out"; then
         echo "In Wrapt: Admin → Runners → Add a machine, then type this machine's address and the code above."
     fi
 }

@@ -83,6 +83,7 @@ cat > "$TMP/data/status.txt" <<'STATUS'
 Pairing code: ABCDE-FGHJK
 Fingerprint: SHA256:aaaa bbbb cccc dddd
 STATUS
+printf 'state: paired\nFingerprint: SHA256:aaaa bbbb cccc dddd\n' > "$TMP/data/paired.txt"
 
 # The files of a release, as `cargo xtask dist` lays them out: one archive for each processor, each
 # with one folder, and one list of checksums.
@@ -263,10 +264,12 @@ ok 'code flow: no --server, no token, admin hint'
 
 # --- idempotent re-run over the same root ---
 cp "$ROOT/etc/systemd/system/wrapt-runner.service" "$TMP/unit.before"
-(cd "$TMP/code" && env -i HOME="$TMP/code" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" \
+(cd "$TMP/code" && env -i HOME="$TMP/code" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/paired.txt" \
     WRAPT_INSTALL_TEST_ROOT="$ROOT" bash "$INSTALLER" "${BASE[@]}") > "$OUT" 2>&1 < /dev/null || { cat "$OUT" >&2; fail 're-run failed'; }
 cmp -s "$TMP/unit.before" "$ROOT/etc/systemd/system/wrapt-runner.service" || fail 're-run changed the unit'
 ok 'a re-run succeeds and rewrites the same unit'
+lacks "$OUT" 'the code above' 'there is no code any more'
+ok 'a machine that Wrapt knows already is not asked to be added again'
 
 # --- loopback http is allowed ---
 run_installer loop "${BASE[@]}" --server http://127.0.0.1:8080 --pairing-token-file "$TMP/loop/token"
