@@ -37,6 +37,7 @@ fake() {
 fake apt-get
 # FAKE_LAYERS: what the image's own step to add the agents does (`ok`, `fail`); empty: it has none.
 fake docker 'case "$1 $2" in "network inspect") exit 1 ;; esac
+[ "$1" != inspect ] || { printf "%s\n" ${FAKE_RELAY_NETWORKS:-}; exit 0; }
 case "$*" in *"--entrypoint cat"*)
   [ -n "${FAKE_LAYERS:-}" ] || { echo "cat: no such file" >&2; exit 1; }
   echo "printf \"%s\\n\" \"\$*\" >> \"\$FAKE_LOGS/add-layers.log\""
@@ -121,7 +122,7 @@ run_installer() {
     set +e
     ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
-        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" FAKE_RELAY_NETWORKS="${FAKE_RELAY_NETWORKS:-}" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
@@ -230,6 +231,7 @@ contains "$LOGS/docker.log" 'run --detach --name workplace-tunnel --restart unle
 contains "$LOGS/docker.log" "server core 10.209.255.1:8091" 'relay target'
 contains "$LOGS/docker.log" 'tag '"$IMAGE"' wrapt-thread:stable' 'image tagged as the stable reference'
 ok 'pulls the image by digest and starts the console relay'
+lacks "$LOGS/docker.log" 'network connect' 'the first relay has no place to take'
 
 [ "$(cat "$ROOT/usr/local/bin/wrapt-sandbox")" = "$SANDBOX_CONTENT" ] || fail 'binary content'
 contains "$LOGS/install.log" '-m 0755' 'binary mode'
@@ -253,6 +255,16 @@ for log in "$LOGS"/*.log; do lacks "$log" "$TOKEN" "token in $(basename "$log")"
 lacks "$OUT" "$TOKEN" 'token in the output'
 lacks "$UNIT" "$TOKEN" 'token in the unit'
 ok 'the token is in no recorded argv, log, unit or output'
+
+# --- once more, with threads at work: the new relay is where the former one was ---
+FAKE_RELAY_NETWORKS='harness-plane-out harness-m-th-1 harness-m-th-2' run_installer relay "${BASE[@]}"
+[ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail "the second installation failed with $RC"; }
+for thread in harness-m-th-1 harness-m-th-2; do
+    contains "$LOGS/docker.log" "network connect --alias tunnel.sb.wrapt.example --gw-priority -1 $thread workplace-tunnel" "the relay in the network $thread"
+done
+lacks "$LOGS/docker.log" '-1 harness-plane-out' 'the relay starts in its own network'
+[ "$(grep -n 'rm --force --volumes workplace-tunnel' "$LOGS/docker.log" | cut -d: -f1)" -gt "$(grep -n '^inspect .*workplace-tunnel' "$LOGS/docker.log" | head -1 | cut -d: -f1)" ] || fail 'asks the former relay after it is gone'
+ok 'threads at work keep their terminal when the installer runs again'
 
 # --- without --server: the admin is told what to do ---
 run_installer code "${BASE[@]}"
