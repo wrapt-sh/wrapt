@@ -237,8 +237,10 @@ where
         arguments: &arguments,
     };
     let came = carrier.carry(call).await?;
-    let unreadable =
-        |e: serde_json::Error| Lost::NoAnswer(format!("{contract}/{method} cannot be read: {e}"));
+    let unreadable = |e: serde_json::Error| {
+        let why = wire::why_unread(&e);
+        Lost::NoAnswer(format!("{contract}/{method} cannot be read: {why}"))
+    };
     match serde_json::from_slice(&came).map_err(unreadable)? {
         Came::Ok(value) => Ok(wire::from_value(value).map_err(unreadable)?),
         Came::Error(value) => Err(wire::from_value(value).map_err(unreadable)?),

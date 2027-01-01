@@ -4,7 +4,7 @@
 //! The program of these tests is the test binary itself, running [`a_program_that_is_asked`].
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -47,6 +47,44 @@ const LONG: JobSpec = JobSpec {
 const FOLDER: &str = "ASKED";
 /// What it takes that is not its own.
 const TAKES: &str = "TAKES";
+
+/// What the program says when it cannot do something. A plugin's words may name people.
+const GOSSIP: &str = "Ann Example of Northwind is on leave";
+
+/// The log of the servers of these tests. A program has its own.
+static SERVER_LOG: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+struct IntoServerLog;
+
+impl std::io::Write for IntoServerLog {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        SERVER_LOG.lock().unwrap().write(line)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Keeps what the servers log from now on.
+fn keep_server_log() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(|| IntoServerLog)
+            .init();
+    });
+}
+
+/// Checks that the servers have logged `line`, and nothing of what the plugin said.
+fn server_logged(line: &str, said: &str) {
+    let log = String::from_utf8_lossy(&SERVER_LOG.lock().unwrap()).into_owned();
+    assert!(log.contains(line), "{line:?} is missing in {log}");
+    let told = log.lines().find(|l| l.contains(said));
+    assert_eq!(told, None);
+}
 
 // ---------------------------------------------------------------- the contract
 
@@ -305,7 +343,7 @@ impl ApplyHandler for Make {
             return Ok(Settled::Applied(serde_json::from_slice(&said).unwrap()));
         }
         if self.folder.has("knows nothing") {
-            return Err(away("not now".to_owned()));
+            return Err(away(GOSSIP.to_owned()));
         }
         let cx = Ctx::system("counters.settle", self.host.clock.clone());
         let mut tx = self.begin(&cx).await.map_err(|e| away(e.to_string()))?;
@@ -327,6 +365,9 @@ impl ApplyHandler for Make {
     }
 
     async fn render_diff(&self, _: &Ctx, p: &ProposalView) -> Result<DiffDoc, ApplyError> {
+        if self.folder.has("shows nothing") {
+            return Err(ApplyError::Unknown(GOSSIP.to_owned()));
+        }
         Ok(DiffDoc::EntityCreate {
             entity_kind: "counter".to_owned(),
             fields: vec![DiffField {
@@ -627,6 +668,7 @@ async fn a_program_makes_the_changes_that_people_agree_to() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_whose_answer_got_lost_is_made_once() {
+    keep_server_log();
     let (world, notes, _shared) = installed().await;
     std::fs::write(notes.0.join("knows nothing"), "").unwrap();
     let proposal = world.approve(json!({"name": "Once", "stops": true})).await;
@@ -646,6 +688,12 @@ async fn a_change_whose_answer_got_lost_is_made_once() {
     world.becomes(&proposal, "applied").await;
     assert_eq!(world.counters("Once").await, 1);
     assert_eq!(notes.times("apply"), 1);
+
+    // What the plugin says may name people, and the server's log can leave the server.
+    std::fs::write(notes.0.join("shows nothing"), "").unwrap();
+    let (_, problem) = world.call(Method::GET, &path, Value::Null).await;
+    assert!(!problem.to_string().contains(GOSSIP), "{problem}");
+    server_logged("proposal settlement unavailable", GOSSIP);
 }
 
 /// A proposal takes over who may see the record it made, and names it to everybody who sees the
