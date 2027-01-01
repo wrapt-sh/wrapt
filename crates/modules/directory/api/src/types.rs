@@ -535,6 +535,8 @@ pub struct UnmergeDone {
 pub struct UnmergeMirror {
     /// The merge record.
     pub merge_record: Uuid,
+    /// The project of the merge.
+    pub project_id: Uuid,
     /// The kind of entity.
     pub kind: EntityKind,
     /// The entity that came back.

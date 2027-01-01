@@ -33,7 +33,7 @@ use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_projects_api::ProjectDirectory;
 
 /// The most references one batch resolves.
-const BATCH_MAX: usize = wrapt_graph::MOST_REFS;
+const BATCH_MAX: usize = 100;
 
 #[derive(Clone)]
 struct RefsHttp {

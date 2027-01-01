@@ -517,7 +517,7 @@ impl Door {
     ) -> Result<Vec<u8>, Refused> {
         let (reads, cx) = (&self.services.directory, asker.cx(&self.services)?);
         let answer = wrapt_directory_api::serve_directory_reads(reads, &cx, method, arguments);
-        directory::without_contacts(&answer.await?, &asker.caller.principal.projects)
+        directory::without_contacts(method, answer.await?, &asker.caller.principal.projects)
     }
 
     #[cfg(not(feature = "bundled-plugins"))]

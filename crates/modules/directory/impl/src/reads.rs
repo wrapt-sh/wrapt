@@ -417,7 +417,7 @@ impl DirectoryReads for DirectoryReader {
             Box::pin(async move {
                 let (at, id) = after.map_or((None, None), |w| (Some(w.at), Some(w.id)));
                 let rows = sqlx::query(
-                    "SELECT m.id, m.entity, m.from_id, m.into_id, m.undone_at, \
+                    "SELECT m.id, m.project_id, m.entity, m.from_id, m.into_id, m.undone_at, \
                        COALESCE((SELECT 'P-' || number FROM directory.person WHERE id = m.from_id), \
                                 (SELECT 'C-' || number FROM directory.organization \
                                   WHERE id = m.from_id)) AS from_ref, \
@@ -438,6 +438,7 @@ impl DirectoryReads for DirectoryReader {
                         let kind: String = r.try_get("entity")?;
                         Ok(wrapt_directory_api::UnmergeMirror {
                             merge_record: r.try_get("id")?,
+                            project_id: r.try_get("project_id")?,
                             kind: match kind.as_str() {
                                 "person" => EntityKind::Person,
                                 "organization" => EntityKind::Organization,

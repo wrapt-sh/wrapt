@@ -303,10 +303,11 @@ async fn a_hidden_record_is_the_same_answer_as_none() {
     // A contact that everybody may know of and only some may read.
     sqlx::query(
         "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility, \
-           data_class) \
-         VALUES ($1, 'T', 901, 'tasks', 'task', 'For some', 'org', 'crm.pii')",
+           data_class, project_id) \
+         VALUES ($1, 'T', 901, 'tasks', 'task', 'For some', 'org', 'crm.pii', $2)",
     )
     .bind(uuid::Uuid::now_v7())
+    .bind(w.here)
     .execute(w.api.t.test.admin())
     .await
     .unwrap();
@@ -378,34 +379,64 @@ async fn merged_contacts_are_named_only_in_projects_that_are_reached() {
     let w = World::new().await;
     let program = Program::new(&w.api, ALL, &[]);
     let (maya, tom) = (w.cx(MAYA).await, w.cx(TOM).await);
-    for project in [w.here, w.there] {
+    for (n, project) in [(1_i64, w.here), (3, w.there)] {
+        let people = [uuid::Uuid::now_v7(), uuid::Uuid::now_v7()];
+        for (number, id) in (n..).zip(people) {
+            sqlx::query(
+                "INSERT INTO directory.person (id, number, project_id, created_by, updated_by, \
+                   created_via, updated_via, display_name) \
+                 VALUES ($1, $2, $3, $4, $4, '{}', '{}', 'Ada')",
+            )
+            .bind(id)
+            .bind(number)
+            .bind(project)
+            .bind(MAYA.as_uuid())
+            .execute(w.api.t.test.admin())
+            .await
+            .unwrap();
+        }
         sqlx::query(
             "INSERT INTO directory.merge_record (id, project_id, entity, from_id, into_id, \
-               snapshot, moved, choices, actor, at) \
-             VALUES ($1, $2, 'person', $3, $4, '{\"name\": \"Ada\"}', '{}', '{}', $5, now())",
+               snapshot, moved, choices, actor, at, undone_at) \
+             VALUES ($1, $2, 'person', $3, $4, '{\"name\": \"Ada\"}', '{}', '{}', $5, now(), \
+               now())",
         )
         .bind(uuid::Uuid::now_v7())
         .bind(project)
-        .bind(uuid::Uuid::now_v7())
-        .bind(uuid::Uuid::now_v7())
+        .bind(people[0])
+        .bind(people[1])
         .bind(MAYA.as_uuid())
         .execute(w.api.t.test.admin())
         .await
         .unwrap();
     }
-    let path = "contract/directory/merges_since";
-    let since = json!({"since": null, "limit": 10});
-    let projects = async |who: Who<'_>| {
-        let found = program.ok(who, path, since.clone()).await;
-        assert!(!found.to_string().contains("Ada"), "{found}");
-        let found = found.as_array().unwrap().iter();
-        let mut found: Vec<_> = found.map(|m| m["project_id"].clone()).collect();
-        found.retain(|p| *p != json!(uuid::Uuid::nil()));
-        found
-    };
-    assert_eq!(projects(Who::Asking(&maya)).await.len(), 2);
-    assert_eq!(projects(Who::Asking(&tom)).await, [json!(w.here)]);
-    assert_eq!(projects(Who::Itself).await.len(), 2);
+    let since = json!({"after": null, "limit": 10});
+    for method in ["merges_since", "unmerges_since"] {
+        let path = format!("contract/directory/{method}");
+        let projects = async |who: Who<'_>| {
+            let found = program.ok(who, &path, since.clone()).await;
+            assert!(!found.to_string().contains("Ada"), "{found}");
+            let found = found.as_array().unwrap();
+            assert_eq!(found.len(), 2, "whoever reads on finds the next: {found:?}");
+            let nil = json!(uuid::Uuid::nil());
+            // Without its project a merge does not say who it was about either.
+            for m in found {
+                let (hidden, text) = (m["project_id"] == nil, m.to_string());
+                assert_eq!(m["from_id"] == nil && m["into_id"] == nil, hidden, "{text}");
+                assert_ne!(text.contains("P-"), hidden, "{text}");
+            }
+            let mut found: Vec<_> = found.iter().map(|m| m["project_id"].clone()).collect();
+            found.retain(|p| *p != nil);
+            found
+        };
+        assert_eq!(projects(Who::Asking(&maya)).await.len(), 2, "{method}");
+        assert_eq!(
+            projects(Who::Asking(&tom)).await,
+            [json!(w.here)],
+            "{method}"
+        );
+        assert_eq!(projects(Who::Itself).await.len(), 2, "{method}");
+    }
 
     for method in ["people", "organizations", "find_by_identifier", "nothing"] {
         let path = format!("contract/directory/{method}");
