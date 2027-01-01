@@ -21,7 +21,9 @@ use sqlx::Row;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_db::Tx;
-use wrapt_directory_api::{DirectoryReads, EntityKind, MergeMirror, MergeWatermark};
+use wrapt_directory_api::{
+    DirectoryError, DirectoryReads, EntityKind, MergeMirror, MergeWatermark,
+};
 use wrapt_jobs::{JobCtx, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule};
 
 use crate::SCHEMA;
@@ -114,11 +116,12 @@ impl DirectoryMergedReconciler {
         let mut progress = DirectoryMergedProgress::default();
         let mut after = self.watermark(cx).await?;
         loop {
-            let page = self
-                .reads
-                .merges_since(cx, after, limit)
-                .await
-                .map_err(failed)?;
+            let page = match self.reads.merges_since(cx, after, limit).await {
+                Ok(page) => page,
+                // The plugin with the contacts is not there or off: the next run asks again.
+                Err(DirectoryError::Unavailable) => return Ok(progress),
+                Err(error) => return Err(failed(error)),
+            };
             let Some(last) = page.last().map(MergeMirror::watermark) else {
                 return Ok(progress);
             };

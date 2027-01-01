@@ -2,16 +2,20 @@
 //! follow the Directory's person and organization merges (`directory.*.merged`), deal `source_ref`s
 //! follow the CRM's `crm.company.merged` (`merged_deals`), always to the survivor's current
 //! canonical key.
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use crate::support::{Fx, create, member};
 use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 use wrapt_core::refs::Ref;
+use wrapt_core::remote::{Call, Carried, Carrier, Lost};
 use wrapt_crm_api::{
     COMPANY, CompanyMergedV1, DEAL, DealRef, MergedCompanyRef, MergedDeal, PERSON,
 };
 use wrapt_db::{Schema, Tx};
-use wrapt_directory_api::EntityMergedV1;
+use wrapt_directory_api::{DirectoryReads, EntityMergedV1, RemoteDirectoryReads};
 use wrapt_events::{AclSnapshot, Emitter, EventDraft, EventSpec, Events, ModuleEvents, Subject};
 use wrapt_graph::{Acl, Graph, GraphRegistry, ModuleGraph, NewEntity, OutboxSink, PrefixSpec};
 use wrapt_tasks::SCHEMA;
@@ -55,9 +59,26 @@ struct E {
     key: String,
 }
 
+/// The plugin with the contacts is not there. It counts who asks.
+#[derive(Default)]
+struct Away(AtomicUsize);
+
+impl Carrier for Away {
+    fn carry<'a>(&'a self, call: Call<'a>) -> Carried<'a> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let lost = Lost::NotReached(format!("nobody answers {}", call.method));
+        Box::pin(async { Err(lost) })
+    }
+}
+
 impl W {
     async fn new() -> Self {
+        Self::beside(None).await
+    }
+
+    async fn beside(contacts: Option<Arc<dyn DirectoryReads>>) -> Self {
         let mut fx = Fx::new().await;
+        fx.deps.directory_reads = contacts;
         let late = wrapt_tasks::LateTasks::new();
         let events = Events::builder()
             .module(wrapt_graph::events::module_events())
@@ -88,7 +109,7 @@ impl W {
                 .module(crm_graph())
                 .build()
                 .unwrap(),
-            std::sync::Arc::new(OutboxSink::new(events.clone())),
+            Arc::new(OutboxSink::new(events.clone())),
         );
         let cx = wrapt_core::Ctx::system("tasks.tests", fx.clock.clone());
         graph.sync_registry(fx.test.db(), &cx).await.unwrap();
@@ -781,4 +802,35 @@ async fn erasing_a_person_deletes_the_merge_log_rows_that_name_their_key() {
         ],
         "the held task's row and the other people's rows stay"
     );
+}
+
+/// Tasks without the plugin that has the contacts: nobody merges any, and nothing waits for it.
+#[tokio::test]
+async fn without_contacts_there_is_nothing_to_follow() {
+    let away = Arc::new(Away::default());
+    let reads: Arc<dyn DirectoryReads> = Arc::new(RemoteDirectoryReads::new(away.clone()));
+    let w = W::beside(Some(reads.clone())).await;
+    let asked = || away.0.load(Ordering::SeqCst);
+
+    // The jobs that ask it every five minutes end, and the next one begins where this one did.
+    let system = wrapt_core::Ctx::system("tasks.tests", w.fx.clock.clone());
+    let merges = wrapt_tasks::DirectoryMergedReconciler::new(w.fx.deps.clone(), reads.clone());
+    assert_eq!(merges.run(&system, 0).await.unwrap().seen, 0);
+    let undone = wrapt_tasks::DirectoryUnmergedReconciler::new(w.fx.deps.clone(), reads);
+    assert_eq!(undone.run(&system, 0).await.unwrap().seen, 0);
+    assert_eq!(asked(), 2);
+    let marks: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks.directory_merged_state")
+        .fetch_one(w.fx.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(marks, 0);
+
+    // A merge that is still in the feed and names no task needs no answer.
+    let (loser, winner) = (
+        w.entity(COMPANY, "Kestrel Robotics").await,
+        w.entity(COMPANY, "Kestrel Robotics Ltd").await,
+    );
+    w.directory_merged(&loser, &winner, Uuid::now_v7()).await;
+    w.drain().await;
+    assert_eq!(asked(), 2);
 }
