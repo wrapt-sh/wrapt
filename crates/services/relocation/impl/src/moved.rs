@@ -54,7 +54,7 @@ pub enum CommitOutcome {
     Retry(String),
 }
 
-fn one_try() -> Retry {
+pub(crate) fn one_try() -> Retry {
     Retry {
         attempts: 1,
         backoff: Duration::ZERO,
@@ -269,7 +269,7 @@ pub async fn commit_loop(
 }
 
 /// Waits `delay` or until `token` is cancelled; returns whether it was cancelled.
-async fn wait(token: &CancellationToken, delay: Duration) -> bool {
+pub(crate) async fn wait(token: &CancellationToken, delay: Duration) -> bool {
     tokio::select! {
         () = token.cancelled() => true,
         () = tokio::time::sleep(delay) => false,

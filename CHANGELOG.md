@@ -6,6 +6,7 @@ What people who use or run Wrapt will notice. The newest change comes first. Plu
 
 This will be the first release: Wrapt itself, with threads and loops.
 
+- **Moving to another server:** _Cancel_ opens this Wrapt again without waiting for the new server, also when that one is off. Wrapt goes on telling the new server until it lets go; until then the new server serves nothing. _Retry_ no longer ends with an error because the new server needs long to empty itself.
 - **Inbox:** _Review_ opens what there is to review. The button was off for something new, such as a post a loop drafted, and for an approval a thread asks for it led to a page that was not found.
 - **Security:** an answer of the AI provider that starts with a byte order mark no longer crashes the reader, and the desktop app on Linux uses fixed versions of the libraries for desktop messages (RUSTSEC-2026-0733, -0740, -0741).
 - **Threads:** give a job to Claude Code, Codex or OpenCode, with your own account or API key. The agent works in its own copy of your repositories, and you see the changed files and the pull request. Chat with it or open its terminal. When it waits for an answer or an approval, you find it in your Inbox.

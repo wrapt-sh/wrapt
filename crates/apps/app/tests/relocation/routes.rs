@@ -287,9 +287,8 @@ async fn start_refuses_when_a_check_does_not_pass_and_releasing_a_draft_frees_th
     let (status, body) = rig.post("/api/v1/admin/move/target:release", None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["attempt"]["state"], "cancelled");
-    assert_eq!(body["attempt"]["target_release_pending"], false);
     assert!(rig.view().await["attempt"].is_null());
-    assert_eq!(rig.dst.receive().await.0, "released");
+    rig.released().await;
     // It can be connected again (with a fresh code: the old one was used).
     let issued = rig
         .dst

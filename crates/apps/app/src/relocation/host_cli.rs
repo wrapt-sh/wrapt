@@ -303,6 +303,10 @@ pub async fn run_reopen(
         .unfreeze(marker.attempt)
         .await
         .map_err(|e| format!("The freeze could not be undone: {e}"))?;
+    // It gave the move up (or is gone): there is nothing to tell it.
+    let _ = attempts
+        .set_target_release_pending(marker.attempt, false)
+        .await;
     lines.push(
         "Wrapt is open on this computer again. A running server restarts by itself; otherwise \
          start `wrapt-server serve`. Threads that were suspended by the move stay suspended."
