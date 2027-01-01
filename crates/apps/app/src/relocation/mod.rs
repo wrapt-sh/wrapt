@@ -62,10 +62,11 @@ pub fn host_hooks() -> MoveHooks {
     }
 }
 
-/// The timeout of the move protocol's routes (`/api/move/v1`). A discard empties the database and
-/// runs every migration again, and a restore start or a commit does heavy work too: more than the
-/// ordinary 10 s on a slow machine, where the request was cut off and answered 503 every time it
-/// was sent again. The source's own request timeout is 60 s, so the target answers before it.
+/// The timeout of the move protocol's routes (`/api/move/v1`). A restore start or a commit does
+/// more than the ordinary 10 s allow on a slow machine, where the request was cut off and answered
+/// 503 every time it was sent again. A discard, which empties the database and runs every
+/// migration again, goes on without its request; the longer limit only gets it its answer at once.
+/// The source's own request timeout is 60 s, so the target answers before it.
 const MOVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(55);
 
 /// The limits of the move protocol's requests on `cx`, for every server that answers them: the

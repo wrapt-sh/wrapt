@@ -4,24 +4,29 @@
 //! that would work on a moved or receiving server.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
 use wrapt_app::cli::{Dispatch, Intent, dispatch};
 use wrapt_app::config::AppConfig;
 use wrapt_app::relocation::MoveHooks;
 use wrapt_app::relocation::host_cli::host_services;
 use wrapt_app::relocation::serve::{
-    MiniRuntime, RestartSignal, fenced_router, http_app, moved_router,
+    MiniRuntime, RestartSignal, fenced_router, http_app, moved_router, serve_fenced,
 };
 use wrapt_app::relocation::startup;
 use wrapt_http::HttpApp;
-use wrapt_relocation::client::MemorySeqStore;
-use wrapt_relocation::target::{Reexec, ReexecReason};
+use wrapt_relocation::client::{ClientError, HttpTransport, MemorySeqStore, ProtocolClient, Reply};
+use wrapt_relocation::target::{DiscardHooks, Reexec, ReexecReason};
 use wrapt_relocation_api::Mode;
 use wrapt_relocation_api::protocol::{DiscardRequestV1, DiscardThen};
 
+use crate::support::realtime::free_addr;
 use crate::support::{body_json, body_text, config, send};
 use crate::tgt::Target;
 
@@ -145,6 +150,22 @@ async fn a_claimed_target_serves_the_page_health_version_and_the_move_and_nothin
     assert!(again.is_err());
 }
 
+/// Sends the release of a cancelled move.
+async fn release(client: &ProtocolClient, receive: uuid::Uuid) -> Result<Reply, ClientError> {
+    client
+        .write(
+            "POST",
+            &wrapt_relocation::wire::receive_path(&receive.to_string(), ":discard"),
+            serde_json::to_vec(&DiscardRequestV1 {
+                then: DiscardThen::Release,
+            })
+            .unwrap()
+            .into(),
+            &[],
+        )
+        .await
+}
+
 #[tokio::test]
 async fn a_receiving_server_does_not_cut_off_the_moves_requests() {
     // As on the whole application (`the_move_routes_are_not_cut_off_by_the_ordinary_handler_
@@ -154,22 +175,66 @@ async fn a_receiving_server_does_not_cut_off_the_moves_requests() {
     let connected = t.connect().await;
     let web = web_dir();
     *t.wire.0.lock().unwrap() = fenced_app(&t, web.path()).await;
-    let reply = t
-        .client(&connected, &MemorySeqStore::default())
-        .write(
-            "POST",
-            &wrapt_relocation::wire::receive_path(&connected.receive_id.to_string(), ":discard"),
-            serde_json::to_vec(&DiscardRequestV1 {
-                then: DiscardThen::Release,
-            })
-            .unwrap()
-            .into(),
-            &[],
-        )
-        .await
-        .unwrap();
+    let client = t.client(&connected, &MemorySeqStore::default());
+    let reply = release(&client, connected.receive_id).await.unwrap();
     assert!(reply.is_ok(), "{:?}", reply.error_code());
     assert_eq!(t.mode().await, "normal");
+}
+
+/// An emptying that says when it starts, and never ends.
+struct EndlessEmpty(Arc<tokio::sync::Notify>);
+
+#[async_trait]
+impl DiscardHooks for EndlessEmpty {
+    async fn empty(&self, _receive_id: uuid::Uuid) -> Result<(), String> {
+        self.0.notify_one();
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
+async fn a_receiving_server_that_stops_does_not_wait_until_it_is_empty() {
+    let t = Target::new().await;
+    let connected = t.connect().await;
+    let web = web_dir();
+    let mut cfg = fenced_config(&t, web.path());
+    let listen = free_addr();
+    cfg.server.listen = listen;
+    startup::prepare(&mut cfg).await.unwrap();
+    let started = Arc::new(tokio::sync::Notify::new());
+    let hooks = MoveHooks {
+        discard: Arc::new(EndlessEmpty(started.clone())),
+        ..MoveHooks::default()
+    };
+    let (runtime, services) = host_services(&mut cfg, &hooks).await.unwrap();
+    let token = CancellationToken::new();
+    let restart = RestartSignal::new(token.clone());
+    let server = tokio::spawn({
+        let token = token.clone();
+        async move { serve_fenced(&cfg, runtime, services, restart, token).await }
+    });
+
+    let transport =
+        HttpTransport::new(&format!("http://{listen}"), Duration::from_secs(60)).unwrap();
+    let client = ProtocolClient::new(
+        Arc::new(transport),
+        connected.receive_id,
+        connected.keys.clone(),
+        Arc::new(MemorySeqStore::default()),
+    );
+    let asked = tokio::spawn(async move { release(&client, connected.receive_id).await });
+    tokio::time::timeout(Duration::from_secs(60), started.notified())
+        .await
+        .expect("the emptying started");
+
+    token.cancel();
+    tokio::time::timeout(Duration::from_secs(25), server)
+        .await
+        .expect("the stop waits for the emptying")
+        .unwrap()
+        .unwrap();
+    assert_eq!(t.receive_state().await, "claimed", "nothing is recorded");
+    asked.abort();
 }
 
 #[tokio::test]
