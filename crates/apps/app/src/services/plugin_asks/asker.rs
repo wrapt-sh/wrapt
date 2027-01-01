@@ -179,7 +179,6 @@ pub(super) fn is_own_work(caller: &Caller) -> bool {
     let plugin = integration.strip_prefix("plugin:");
     who.kind == PrincipalKind::ServiceAccount
         && caller.credential.is_none()
-        && who.came_through.first().is_some()
         && who.came_through.first() == who.plugin_id.as_ref()
         // What a plugin further on writes for it carries the name of that one.
         && plugin.is_some_and(|id| who.came_through.iter().any(|p| p == id))

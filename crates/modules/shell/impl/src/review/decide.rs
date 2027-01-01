@@ -282,7 +282,7 @@ pub(crate) async fn approve(
     set_op(&mut tx, cx, row.id, "apply").await?;
     let started = attempt::begin(&mut tx, cx, row.id).await?;
     tx.commit().await.map_err(internal)?;
-    Ok(attempt::run(deps, cx, &started).await?)
+    Ok(Box::pin(attempt::run(deps, cx, &started)).await?)
 }
 
 pub(crate) async fn retry(
@@ -345,7 +345,7 @@ pub(crate) async fn retry(
     set_op(&mut tx, cx, row.id, "retry").await?;
     let started = attempt::begin(&mut tx, cx, row.id).await?;
     tx.commit().await.map_err(internal)?;
-    Ok(attempt::run(deps, cx, &started).await?)
+    Ok(Box::pin(attempt::run(deps, cx, &started)).await?)
 }
 
 pub(crate) async fn set_op(
