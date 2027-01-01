@@ -287,17 +287,6 @@ async fn works(world: &World) {
 }
 
 impl World {
-    /// What the server thinks of the marketplace. Only a release of Wrapt itself can bring one that
-    /// may have our own plugins.
-    pub(crate) async fn trusts(&self, trust: &str) {
-        sqlx::query("UPDATE plugins.marketplace SET trust = $2 WHERE id = $1")
-            .bind(MARKET)
-            .bind(trust)
-            .execute(self.test.admin())
-            .await
-            .unwrap();
-    }
-
     async fn is_refused(&self, version: &str) {
         let (status, refused) = self.plan(version).await;
         assert_eq!(status, 409, "{refused}");

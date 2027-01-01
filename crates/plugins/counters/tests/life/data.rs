@@ -238,7 +238,7 @@ impl World {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_is_found_as_long_as_its_plugin_is_there() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Porcelain cups").await;
     world.until_found("porcelain", &key, true).await;
     world.add(&key, 7).await;
@@ -278,7 +278,7 @@ async fn a_record_is_found_as_long_as_its_plugin_is_there() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_record_takes_files_while_its_plugin_is_on() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups").await;
     for who in [Who::Maya, Who::Tom] {
         let (status, ticket) = world.upload(who, &key).await;
@@ -295,7 +295,7 @@ async fn a_record_takes_files_while_its_plugin_is_on() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_night_wrapt_compares_its_list_with_the_plugin() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     world.create("Cups").await;
     world.create("Plates").await;
     let clean = world.check().await;

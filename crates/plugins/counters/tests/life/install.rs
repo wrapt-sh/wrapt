@@ -156,7 +156,7 @@ async fn agent_tool(world: &World, key: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn switched_off_it_answers_nothing_and_does_its_upkeep() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.running().await;
     world
