@@ -219,8 +219,17 @@ fn no_compatible_version_is_refused_and_plugin_api_must_equal() {
     let e = &m.plugins[0];
     let err = marketplace::choose_version(e, &core("2.5.0"), PLUGIN_API, None).unwrap_err();
     assert_eq!(err.code(), "version_incompatible");
+    let (id, version) = (&e.id, &e.versions[0].version);
+    let sentence = format!("{id} {version} needs Wrapt >=1.0, <2. This is Wrapt 2.5.0.");
+    assert_eq!(err.to_string(), sentence);
     let err = marketplace::choose_version(e, &core("1.5.0"), PLUGIN_API + 1, None).unwrap_err();
     assert_eq!(err.code(), "version_incompatible");
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "{id} {version} needs version 1 of the plugin interface. This Wrapt has version 2."
+        )
+    );
     marketplace::choose_version(e, &core("1.5.0"), PLUGIN_API, None).unwrap();
 }
 

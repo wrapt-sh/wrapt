@@ -487,6 +487,8 @@ pub fn choose_version<'a>(
         v.compat.fits_wrapt(core_version)
             && v.compat.plugin_api.parse::<u64>().ok() == Some(plugin_api)
     };
+    let refused =
+        |v: &VersionEntry| does_not_fit(&entry.id, &v.version, &v.compat, core_version, plugin_api);
     if let Some(wanted) = requested {
         let wanted = wanted.strip_prefix('v').unwrap_or(wanted);
         let found = Version::parse(wanted)
@@ -497,32 +499,49 @@ pub fn choose_version<'a>(
             return Err(Refusal::VersionYanked(found.version.to_string()));
         }
         if !compatible(found) {
-            return Err(Refusal::VersionIncompatible(format!(
-                "version {} is not compatible with core {core_version} and plugin API {plugin_api}",
-                found.version
-            )));
+            return Err(refused(found));
         }
         return Ok(found);
     }
     if entry.versions.is_empty() {
         return Err(Refusal::VersionNotFound(entry.id.clone()));
     }
-    let live: Vec<&VersionEntry> = entry.versions.iter().filter(|v| !v.yanked).collect();
-    if live.is_empty() {
+    let mut live: Vec<&VersionEntry> = entry.versions.iter().filter(|v| !v.yanked).collect();
+    live.sort_by(|a, b| b.version.cmp(&a.version));
+    let Some(newest) = live.first() else {
         return Err(Refusal::VersionYanked(entry.id.clone()));
-    }
+    };
     if live.iter().all(|v| !v.version.pre.is_empty()) {
         return Err(Refusal::OnlyTestVersions(entry.id.clone()));
     }
-    live.into_iter()
-        .filter(|v| v.version.pre.is_empty() && compatible(v))
-        .max_by(|a, b| a.version.cmp(&b.version))
-        .ok_or_else(|| {
-            Refusal::VersionIncompatible(format!(
-                "no version of {} is compatible with core {core_version} and plugin API {plugin_api}",
-                entry.id
-            ))
-        })
+    let mut released = live.iter().filter(|v| v.version.pre.is_empty());
+    let found = released.clone().find(|v| compatible(v));
+    found
+        .copied()
+        .ok_or_else(|| refused(released.next().unwrap_or(newest)))
+}
+
+/// Why `version` of a plugin cannot be installed here, as a sentence for an administrator.
+#[must_use]
+pub fn does_not_fit(
+    id: &str,
+    version: &Version,
+    compat: &Compat,
+    core_version: &Version,
+    plugin_api: u64,
+) -> Refusal {
+    Refusal::VersionIncompatible(if compat.fits_wrapt(core_version) {
+        format!(
+            "{id} {version} needs version {} of the plugin interface. This Wrapt has version \
+             {plugin_api}.",
+            compat.plugin_api
+        )
+    } else {
+        format!(
+            "{id} {version} needs Wrapt {}. This is Wrapt {core_version}.",
+            compat.wrapt
+        )
+    })
 }
 
 /// Entries added to and removed from one permission list.

@@ -93,6 +93,13 @@ describe('marketplaceErrorMessage: every refusal code has human copy', () => {
     expect(m.code).toBe('hash_mismatch');
   });
 
+  it('says which Wrapt a version needs, as the server answers it', () => {
+    const detail = 'tasks 0.1.0 needs Wrapt >=0.2.0. This is Wrapt 0.1.3.';
+    const m = marketplaceErrorMessage(refused('version_incompatible', { detail }), 'read the plan');
+    expect(m.title).toBe('This version does not fit this Wrapt.');
+    expect(m.detail).toBe(detail);
+  });
+
   it('carries the new fingerprints of marketplace_keys_changed', () => {
     const m = marketplaceErrorMessage(
       refused('marketplace_keys_changed', {

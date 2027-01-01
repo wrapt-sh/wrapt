@@ -461,10 +461,15 @@ async fn an_incompatible_version_is_refused() {
     let fx = Fixture::new();
     let v1 = fx.release(Release::content("acme-theme", "1.0.0").compat(">=5, <6"));
     signed_market(&w, &[&[&v1]], &fx).await;
-    let e = plan(&w, "acme-theme", Some("1.0.0")).await.unwrap_err();
-    assert_eq!(code(&e), "version_incompatible");
-    let e = plan(&w, "acme-theme", None).await.unwrap_err();
-    assert_eq!(code(&e), "version_incompatible");
+    for version in [Some("1.0.0"), None] {
+        let e = plan(&w, "acme-theme", version).await.unwrap_err();
+        assert_eq!(code(&e), "version_incompatible");
+        let sentence = e.to_string();
+        assert!(
+            sentence.contains("acme-theme 1.0.0 needs Wrapt >=5, <6. This is Wrapt "),
+            "{sentence}"
+        );
+    }
 }
 
 #[tokio::test]

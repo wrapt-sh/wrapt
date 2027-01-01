@@ -597,6 +597,17 @@ impl World {
         }
     }
 
+    /// Changes what the server thinks of the marketplace that the plugin comes from. Only a release
+    /// of Wrapt brings one with the trust `first-party`, so this is done in the database.
+    pub(crate) async fn trusts(&self, trust: &str) {
+        sqlx::query("UPDATE plugins.marketplace SET trust = $2 WHERE id = $1")
+            .bind(self.from)
+            .bind(trust)
+            .execute(self.test.admin())
+            .await
+            .unwrap();
+    }
+
     // ------------------------------------------------------------ the plugin
 
     pub(crate) async fn plan(&self, version: &str) -> (u16, Value) {

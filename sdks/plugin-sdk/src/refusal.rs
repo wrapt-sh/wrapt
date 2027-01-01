@@ -114,8 +114,9 @@ pub enum Refusal {
     /// know.
     #[error("{0} needs a newer Wrapt")]
     VersionNeedsNewerWrapt(String),
-    /// No version is compatible with this core and plugin API.
-    #[error("no compatible version: {0}")]
+    /// No version is compatible with this core and plugin API. The sentence says what it needs
+    /// (see [`does_not_fit`](crate::marketplace::does_not_fit)).
+    #[error("{0}")]
     VersionIncompatible(String),
     /// The version has no archive for the platform this server runs on.
     #[error("version {version} has no package for {platform}")]

@@ -119,7 +119,7 @@ const COPY: Record<string, readonly [string, string]> = {
   ],
   version_incompatible: [
     'This version does not fit this Wrapt.',
-    'Its compatible core range or plugin API differs from the running one. Choose a compatible version.',
+    'It needs another version of Wrapt or of the plugin interface. Choose a version that fits.',
   ],
   version_republished: [
     'This version was published again with different content.',
@@ -252,8 +252,11 @@ export function marketplaceErrorMessage(error: unknown, action: string): Marketp
     const details = extension(error, 'details');
     const copy = code === undefined ? null : refusalCopy(code, details);
     if (copy && code !== undefined) {
+      // Only the server knows which Wrapt the version needs and which one this is.
+      const needs = code === 'version_incompatible' ? error.problem?.detail : undefined;
       return {
         ...copy,
+        ...(needs ? { detail: needs } : {}),
         code,
         fingerprints: fingerprintsOf(details),
         plan: code === 'permission_review_required' ? planOf(details) : null,

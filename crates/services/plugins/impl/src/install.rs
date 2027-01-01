@@ -579,10 +579,13 @@ impl Plugins {
         if !parsed.compat.fits_wrapt(&core)
             || parsed.compat.plugin_api.parse::<u64>().ok() != Some(PLUGIN_API)
         {
-            return Err(refusal(&Refusal::VersionIncompatible(format!(
-                "the manifest of {id} {} does not fit core {core}",
-                version.version
-            ))));
+            return Err(refusal(&idx::does_not_fit(
+                id,
+                &version.version,
+                &parsed.compat,
+                &core,
+                PLUGIN_API,
+            )));
         }
         check_state(
             &parsed,
