@@ -203,25 +203,64 @@ impl GraphRegistry {
 
     /// Sets what the installed plugins register, in place of what was set before. One that does
     /// not fit beside this build and the ones before it is left out, and the reason comes back: a
-    /// plugin never takes a prefix or a kind of link that belongs to somebody else. They bring
-    /// prefixes and kinds of link; namespaces belong to this build.
+    /// plugin never takes a prefix or a kind of link that belongs to somebody else. Their kinds of
+    /// link may name the prefixes of each other, whichever comes first. They bring prefixes and
+    /// kinds of link; namespaces belong to this build.
     pub fn set_plugins(&self, plugins: &[&'static ModuleGraph]) -> Vec<RegistryError> {
-        let mut fitting: Vec<&'static ModuleGraph> = Vec::new();
         let mut problems = Vec::new();
+        // Who has which prefix comes first, without the kinds of link.
+        let mut fitting: Vec<&'static ModuleGraph> = Vec::new();
         for plugin in plugins {
-            let mut all = RegistryBuilder {
-                modules: self.modules.clone(),
-            };
-            for module in fitting.iter().chain([plugin]) {
-                all = all.module((*module).clone());
-            }
-            match all.build() {
-                Ok(_) => fitting.push(plugin),
+            match self.beside(&fitting, &[], plugin, false) {
+                Ok(()) => fitting.push(plugin),
                 Err(problem) => problems.push(problem),
             }
         }
+        // Then the kinds of link, among all of these. Whoever falls out here takes its prefixes
+        // along, and others may have named them.
+        loop {
+            let mut linked: Vec<&'static ModuleGraph> = Vec::new();
+            for plugin in &fitting {
+                match self.beside(&fitting, &linked, plugin, true) {
+                    Ok(()) => linked.push(plugin),
+                    Err(problem) => problems.push(problem),
+                }
+            }
+            if linked.len() == fitting.len() {
+                break;
+            }
+            fitting = linked;
+        }
         *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = fitting;
         problems
+    }
+
+    /// Whether `plugin` fits beside this build, the prefixes of `known` and the kinds of link of
+    /// `linked`. Its own kinds of link count when `links` says so.
+    fn beside(
+        &self,
+        known: &[&'static ModuleGraph],
+        linked: &[&'static ModuleGraph],
+        plugin: &'static ModuleGraph,
+        links: bool,
+    ) -> Result<(), RegistryError> {
+        let mut all = RegistryBuilder {
+            modules: self.modules.clone(),
+        };
+        let is = |a: &ModuleGraph, b: &ModuleGraph| std::ptr::eq(a, b);
+        for module in known.iter().filter(|m| !is(m, plugin)).chain([&plugin]) {
+            let counts = if is(module, plugin) {
+                links
+            } else {
+                linked.iter().any(|m| is(m, module))
+            };
+            let mut module = (*module).clone();
+            if !counts {
+                module.link_kinds = &[];
+            }
+            all = all.module(module);
+        }
+        all.build().map(drop)
     }
 
     /// The installed plugin that registered what `find` looks for, with it.
@@ -953,6 +992,56 @@ mod tests {
         assert!(r.set_plugins(&[]).is_empty());
         assert_eq!(r.prefix(&CNT.prefix), None);
         assert_eq!(r.owner_of(Subject::LinkKind("counters_next")), None);
+    }
+
+    #[test]
+    fn plugins_link_to_each_others_records_in_any_order() {
+        fn plugin(
+            name: &'static str,
+            prefix: &'static str,
+            kind: &'static str,
+            to: &'static [&'static str],
+        ) -> &'static ModuleGraph {
+            Box::leak(Box::new(ModuleGraph {
+                schema: Schema::new(name),
+                module: name,
+                prefixes: Box::leak(Box::new([PrefixSpec {
+                    prefix: Prefix::new(prefix),
+                    module: name,
+                    entity_type: "thing",
+                    children: &[],
+                    autodetect: true,
+                    route: "/things/{key}",
+                    previous_owner: None,
+                }])),
+                namespaces: &[],
+                link_kinds: Box::leak(Box::new([LinkKindSpec {
+                    kind,
+                    label: "next",
+                    inverse_label: "previous",
+                    symmetric: false,
+                    allowed_from: None,
+                    allowed_to: Some(to),
+                }])),
+            }))
+        }
+        let alpha = plugin("alpha", "AL", "alpha_next", &["ZE"]);
+        let zeta = plugin("zeta", "ZE", "zeta_next", &["AL", "WG"]);
+        let r = two().build().unwrap();
+        for both in [[alpha, zeta], [zeta, alpha]] {
+            assert!(r.set_plugins(&both).is_empty());
+            assert_eq!(r.plugins(), both);
+            assert!(r.link_kind("alpha_next").is_some() && r.link_kind("zeta_next").is_some());
+        }
+        // One that names a prefix nobody has falls out, and with it the one that names its prefix.
+        let lost = plugin("lost", "LO", "lost_next", &["QQ"]);
+        let with = plugin("with", "WI", "with_next", &["LO"]);
+        for all in [[alpha, lost, with, zeta], [with, zeta, lost, alpha]] {
+            assert_eq!(r.set_plugins(&all).len(), 2);
+            let mut names: Vec<&str> = r.plugins().iter().map(|m| m.module).collect();
+            names.sort_unstable();
+            assert_eq!(names, ["alpha", "zeta"]);
+        }
     }
 
     #[test]
