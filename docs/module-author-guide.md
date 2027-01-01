@@ -588,6 +588,22 @@ A module with meaningful example content registers a demo triple next to its dev
 
 A plugin is published by listing it in a marketplace index (`wrapt-marketplace.json`) in a git repository. Copy `marketplace/template/` and follow its README: make an SSH key, write the plugin's `wrapt-plugin.json`, tag a release, pin it with `cargo xtask marketplace-pin --repo <dir> --tag <t> [--subdir <d>]` (it prints the commit and the `git archive` SHA-256), sign the index with `scripts/sign.sh`, and check it with `cargo xtask marketplace-check <dir>`. An administrator adds the marketplace with `wrapt marketplace add`, reviews the permissions with `wrapt plugin plan` and installs with `wrapt plugin install --approve <digest>`.
 
+**The number.** `serial` at the top of the index goes up with every change. Wrapt keeps the number of the last list and refuses a lower one (`index_older`) and another list with the same one (`index_number_reused`). A signed index must have a number.
+
+**Test versions.** A version with a suffix (`1.1.0-rc.1`) is installed only when somebody names it. Nobody is offered one as an update.
+
+**An index may be newer than the Wrapt that reads it.** A server takes what it understands:
+
+| Where something unknown stands | What the server does |
+|---|---|
+| Top level, `marketplace`, `owner` | Ignores it. So a field that restricts something must never be added there |
+| In a version: a field, or a value it does not know | Does not offer that version. Asked for it by name, it answers `version_needs_newer_wrapt` |
+| In a plugin, outside its versions | Does not offer the plugin. If it is installed, it keeps running |
+| The name of a platform in `archives` | Ignores that package. The other packages of the version count |
+| No id, an id or a version twice, not JSON, larger than 2 MiB | Refuses the whole index and keeps the one it has |
+
+`cargo xtask marketplace-check` is strict instead: it refuses everything it does not know, so a mistake in a name is found before you sign.
+
 What happens at install depends on the tier:
 
 - **Content** (skins, template packs, skill packs, harnesses): the server verifies the pin and hash, extracts the archive to the plugin store and records the install. Nothing to build.

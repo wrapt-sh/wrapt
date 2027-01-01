@@ -20,14 +20,14 @@ use wrapt_plugins_api::{
     PluginsService, RefreshMarketplace, UpgradeRequest,
 };
 
-const OFFICIAL: &str = "wrapt-official";
+pub(crate) const OFFICIAL: &str = "wrapt-official";
 
-fn code(e: &PluginsError) -> &'static str {
+pub(crate) fn code(e: &PluginsError) -> &'static str {
     e.module_code().unwrap_or("none")
 }
 
 /// A build whose official marketplace is the repository of `fx`, with these keys.
-fn build_with(fx: &Fixture, keys: &[&Signer]) -> OfficialMarketplace {
+pub(crate) fn build_with(fx: &Fixture, keys: &[&Signer]) -> OfficialMarketplace {
     OfficialMarketplace {
         url: fx.market_url(),
         keys: keys.iter().map(|k| k.public.clone()).collect(),
@@ -36,7 +36,7 @@ fn build_with(fx: &Fixture, keys: &[&Signer]) -> OfficialMarketplace {
 }
 
 /// An index of the official marketplace, signed with `key`. It lists no keys: they are in the build.
-fn signed_with(key: &Signer) -> IndexOpts {
+pub(crate) fn signed_with(key: &Signer) -> IndexOpts {
     IndexOpts {
         listed_keys: Vec::new(),
         ..IndexOpts::signed(OFFICIAL, key)
@@ -50,13 +50,13 @@ fn publish(fx: &Fixture, key: &Signer) {
 }
 
 /// Each release gets a repository of its own, because a tag exists once in a repository.
-fn new_repository() -> String {
+pub(crate) fn new_repository() -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     format!("repo-{}", NEXT.fetch_add(1, Ordering::SeqCst))
 }
 
 /// A started build with both keys of the fixture: the one that signs and the spare.
-async fn started() -> (World, Fixture) {
+pub(crate) async fn started() -> (World, Fixture) {
     let mut w = World::new().await;
     w.policy.allow_local.store(true, Ordering::SeqCst);
     let fx = Fixture::new();
@@ -65,14 +65,14 @@ async fn started() -> (World, Fixture) {
     (w, fx)
 }
 
-async fn official(w: &World) -> MarketplaceView {
+pub(crate) async fn official(w: &World) -> MarketplaceView {
     w.plugins
         .marketplace_get(&w.member(), OFFICIAL)
         .await
         .unwrap()
 }
 
-async fn refresh(w: &World) -> Result<MarketplaceView, PluginsError> {
+pub(crate) async fn refresh(w: &World) -> Result<MarketplaceView, PluginsError> {
     w.plugins
         .marketplace_refresh(&w.admin(), OFFICIAL, RefreshMarketplace::default())
         .await
@@ -88,7 +88,7 @@ fn fingerprints(m: &MarketplaceView) -> Vec<&str> {
 }
 
 /// A plugin that came from the marketplace `OFFICIAL` (a row, as the installer leaves it).
-async fn has_a_plugin(w: &World) {
+pub(crate) async fn has_a_plugin(w: &World) {
     sqlx::query(
         "INSERT INTO plugins.plugin (id, marketplace_id, tier, kind, installed_version) \
          VALUES ('acme-theme', $1, 'content', 'skin', '1.0.0')",
@@ -99,16 +99,16 @@ async fn has_a_plugin(w: &World) {
     .unwrap();
 }
 
-async fn offered(w: &World) -> Vec<String> {
+pub(crate) async fn offered(w: &World) -> Vec<String> {
     let all = w
         .plugins
         .marketplace_plugins(&w.member(), OFFICIAL)
         .await
         .unwrap();
-    all.into_iter().map(|p| p.id).collect()
+    all.items.into_iter().map(|p| p.id).collect()
 }
 
-async fn plan(w: &World, id: &str) -> Result<InstallPlan, PluginsError> {
+pub(crate) async fn plan(w: &World, id: &str) -> Result<InstallPlan, PluginsError> {
     let request = PlanRequest {
         marketplace: OFFICIAL.into(),
         id: id.into(),
@@ -343,8 +343,9 @@ async fn a_build_with_another_address_reads_from_there() {
     let moved = Fixture::new();
     let v1 = moved.release(Release::content("acme-theme", "1.0.0"));
     let v2 = moved.release(Release::content("acme-icons", "1.0.0").repo("icons"));
+    // It is the same marketplace, so its numbers go on.
     moved.publish(
-        &signed_with(&fx.key),
+        &signed_with(&fx.key).serial(2),
         vec![moved.entry(&[&v1]), moved.entry(&[&v2])],
     );
     w.start_with(build_with(&moved, &[&fx.key, &fx.other_key]))
@@ -586,4 +587,34 @@ fn the_keys_of_the_file_are_whole_and_of_the_kind_we_sign_with() {
     let other = std::fs::read_to_string(dir.path().join("other.pub")).unwrap();
     let why = read(&other).unwrap_err();
     assert!(why.contains("ssh-ed25519"), "{why}");
+}
+
+#[test]
+fn a_checkpoint_names_one_index() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (keygen(dir.path(), "a"), keygen(dir.path(), "b"));
+    let hash = "a".repeat(64);
+    let read = |keys: &[&str], checkpoint: Value| {
+        let file = json!({
+            "id": OFFICIAL,
+            "name": "Wrapt",
+            "url": "https://marketplace.example/wrapt",
+            "keys": keys,
+            "checkpoint": checkpoint,
+        });
+        OfficialMarketplace::parse(&file.to_string())
+    };
+    let keys = [a.public.as_str(), b.public.as_str()];
+    let good = json!({"serial": 12, "sha256": hash});
+    let found = read(&keys, good.clone()).unwrap().checkpoint.unwrap();
+    assert_eq!((found.serial, found.sha256), (12, hash.clone()));
+    assert!(read(&[], good).is_err(), "nobody could have signed it");
+    for bad in [
+        json!({"serial": 0, "sha256": hash}),
+        json!({"serial": 12, "sha256": "abc"}),
+        json!({"serial": 12}),
+        json!({"serial": 12, "sha256": hash, "until": "2028"}),
+    ] {
+        assert!(read(&keys, bad.clone()).is_err(), "{bad}");
+    }
 }

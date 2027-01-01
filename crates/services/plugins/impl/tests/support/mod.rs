@@ -117,6 +117,7 @@ pub fn without_keys() -> OfficialMarketplace {
         name: "Wrapt".to_owned(),
         url: "https://marketplace.example/wrapt".to_owned(),
         keys: Vec::new(),
+        checkpoint: None,
     }
 }
 
@@ -530,7 +531,7 @@ impl World {
             .unwrap()
     }
 
-    fn now(&self) -> wrapt_core::Timestamp {
+    pub fn now(&self) -> wrapt_core::Timestamp {
         use wrapt_core::time::Clock as _;
         self.clock.now()
     }

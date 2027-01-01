@@ -1743,7 +1743,8 @@ async fn catalog_plugins_and_dependencies_carry_a_display_name() {
         .plugins
         .marketplace_plugins(&w.admin(), MARKET)
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     let names: Vec<(&str, &str)> = list
         .iter()
         .map(|p| (p.id.as_str(), p.name.as_str()))
@@ -1758,7 +1759,8 @@ async fn catalog_plugins_and_dependencies_carry_a_display_name() {
         .plugins
         .marketplace_plugins(&w.admin(), MARKET)
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     assert_eq!(list[0].name, "Plugin base-theme");
     assert_eq!(list[1].name, "Skin Pack");
     // The plan names installed and missing dependencies the same way.

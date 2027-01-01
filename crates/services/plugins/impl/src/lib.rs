@@ -44,7 +44,7 @@ pub use service_tier::{
     webhook_consumer,
 };
 
-pub use wrapt_plugin_sdk::official::OfficialMarketplace;
+pub use wrapt_plugin_sdk::official::{Checkpoint, OfficialMarketplace};
 
 /// The schema this crate owns.
 pub const SCHEMA: Schema = Schema::new("plugins");

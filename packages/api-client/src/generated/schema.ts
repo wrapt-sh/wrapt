@@ -7594,7 +7594,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The plugins of a marketplace's stored index, with the installed versions. */
+    /**
+     * The plugins of a marketplace's stored index, with the installed versions, and what of it needs a
+     *     newer Wrapt.
+     */
     get: operations['marketplaces_plugins'];
     put?: never;
     post?: never;
@@ -24840,6 +24843,13 @@ export interface components {
       /** @description The public key line. */
       key: string;
     };
+    /** @description Something in an index that needs a newer Wrapt: this one does not know a field or a value of it. */
+    MarketplaceLeftOut: {
+      /** @description The plugin id. */
+      plugin: string;
+      /** @description The version; absent when it is the whole plugin. */
+      version?: string | null;
+    };
     /** @description `GET /marketplaces`. */
     MarketplaceList: {
       /** @description Every marketplace that was not removed, the official one first. */
@@ -24884,10 +24894,12 @@ export interface components {
       /** @description Every version, newest first. */
       versions: components['schemas']['MarketplaceVersion'][];
     };
-    /** @description `GET /marketplaces/{id}/plugins`. */
+    /** @description What a marketplace offers. */
     MarketplacePluginList: {
       /** @description The plugins of the stored index. */
       items: components['schemas']['MarketplacePlugin'][];
+      /** @description What is not offered, because it needs a newer Wrapt. */
+      left_out: components['schemas']['MarketplaceLeftOut'][];
     };
     /** @description What `marketplace_preview` shows before anything is stored. */
     MarketplacePreview: {
@@ -24988,6 +25000,11 @@ export interface components {
       /** @description The branch or tag the index is read from; the default branch when empty. */
       ref_name?: string | null;
       refreshed_at?: components['schemas']['Timestamp'] | null;
+      /**
+       * Format: int64
+       * @description The number of the stored index, which only goes up. Absent for an unsigned marketplace.
+       */
+      serial?: number | null;
       /** @description Whether the index carries a verified signature. */
       signed: boolean;
       /** @description The directory of the index in the repository. */

@@ -117,6 +117,24 @@ fn the_template_passes() {
     assert!(problems.is_empty(), "{}", messages(&problems));
 }
 
+/// A server refuses a signed index without a number, so it is found before anybody signs.
+#[test]
+fn a_signed_index_needs_a_number() {
+    let dir = template();
+    edit_index(dir.path(), |d| {
+        d.as_object_mut().unwrap().remove("serial");
+    });
+    let found = || marketplace_check::check_dir(dir.path()).unwrap();
+    assert_eq!(found(), [], "an unsigned one does not");
+    fs::write(dir.path().join("wrapt-marketplace.json.sig"), "signature").unwrap();
+    assert_eq!(found()[0].pointer, "/serial", "{}", messages(&found()));
+    fs::remove_file(dir.path().join("wrapt-marketplace.json.sig")).unwrap();
+    edit_index(dir.path(), |d| {
+        d["marketplace"]["keys"] = serde_json::json!(["ssh-ed25519 AAAA"]);
+    });
+    assert_eq!(found()[0].pointer, "/serial", "{}", messages(&found()));
+}
+
 #[test]
 fn each_bad_case_fails_with_a_pointer() {
     type Mutation = fn(&mut Value);

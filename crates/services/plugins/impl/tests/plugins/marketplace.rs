@@ -358,7 +358,8 @@ async fn the_plugin_catalog_lists_versions_newest_first_with_installed_and_compa
         .plugins
         .marketplace_plugins(&w.member(), "example-market")
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     let p = &plugins[0];
     assert_eq!(p.latest_version.as_deref(), Some("1.1.0"));
     assert_eq!(p.installed_version.as_deref(), Some("1.0.0"));
@@ -583,7 +584,7 @@ async fn remove_follows_the_in_use_rules_and_keeps_provenance() {
     let w = local_world().await;
     let (fx, _) = signed_market();
     let approve = [fx.key.fingerprint.as_str()];
-    // Nothing installed: the row and its pending builds go.
+    // Nothing installed: the pending builds go. The row is hidden, because of the index's number.
     w.plugins
         .marketplace_add(&w.admin(), add(&fx.market_url(), &approve, false))
         .await
@@ -602,7 +603,7 @@ async fn remove_follows_the_in_use_rules_and_keeps_provenance() {
     assert_eq!(
         count(
             &w,
-            "SELECT count(*) FROM plugins.marketplace WHERE id = 'example-market'"
+            "SELECT count(*) FROM plugins.marketplace WHERE id = 'example-market' AND removed_at IS NULL"
         )
         .await,
         0

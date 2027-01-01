@@ -149,8 +149,11 @@ const view = (
   keys: [],
   plugin_count: 0,
   index_commit: null,
+  serial: null,
   refreshed_at: null,
   added_at: '2026-11-01T09:00:00Z',
+  unavailable: null,
+  last_check: null,
   ...v,
 });
 
@@ -681,7 +684,7 @@ export const marketplaceHandlers = [
     if (denied) return denied;
     const { m } = find(String(params['id']));
     return m
-      ? HttpResponse.json({ items: m.plugins.map(catalog) }, { headers: noStore })
+      ? HttpResponse.json({ items: m.plugins.map(catalog), left_out: [] }, { headers: noStore })
       : problem(404, 'not_found');
   }),
   http.get('/api/v1/marketplaces/:id/pending-builds', ({ params }) => {
@@ -844,6 +847,7 @@ export const mockMarketplaceList = (): MarketplaceList => ({
 /** The fixture of `GET /api/v1/marketplaces/{id}/plugins`, for stories. */
 export const mockMarketplacePlugins = (id: string): MarketplacePluginList => ({
   items: (initial().find((m) => m.view.id === id)?.plugins ?? []).map(catalog),
+  left_out: [],
 });
 
 /** The fixture plan of one plugin of a marketplace (the newest installable version), or null. */

@@ -271,6 +271,7 @@ impl World {
                     name: "Wrapt".to_owned(),
                     url: m.market_url(),
                     keys: vec![m.key.public.clone(), m.other_key.public.clone()],
+                    checkpoint: None,
                 }),
                 ..Overrides::default()
             },

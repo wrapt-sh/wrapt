@@ -98,10 +98,14 @@ pub(crate) struct MarketRow {
     pub index_commit: Option<String>,
     pub refreshed_at: Option<Timestamp>,
     pub removed_at: Option<Timestamp>,
+    /// The number of the stored index, of a signed marketplace only.
+    pub serial: Option<i64>,
+    /// The SHA-256 of the file the stored index came from.
+    pub index_sha256: Option<String>,
 }
 
 const MARKET_COLUMNS: &str = "id, url, keys, trust, added_at, subdir, ref_name, name, description, \
-    owner, signed, index, index_commit, refreshed_at, removed_at";
+    owner, signed, index, index_commit, refreshed_at, removed_at, serial, index_sha256";
 
 /// The transaction-scoped advisory lock that serializes installs and marketplace changes (D13).
 /// Lock order: this advisory lock first, then the plugin rows (`all(.., true)`); every lifecycle
@@ -161,8 +165,11 @@ pub(crate) struct MarketWrite<'a> {
     pub keys: serde_json::Value,
     pub trust: &'a str,
     pub signed: bool,
-    pub index: serde_json::Value,
+    /// The index as it came, with what this Wrapt does not know.
+    pub index: &'a serde_json::Value,
     pub index_commit: &'a str,
+    pub serial: Option<i64>,
+    pub index_sha256: &'a str,
 }
 
 /// Inserts a marketplace, or, when a removed row of the same id exists, revives it (D15).
@@ -174,14 +181,15 @@ pub(crate) async fn upsert_market(
     let sql = format!(
         "INSERT INTO plugins.marketplace \
            (id, url, keys, trust, added_by, subdir, ref_name, name, description, owner, signed, \
-            index, index_commit, refreshed_at, removed_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), NULL) \
+            index, index_commit, serial, index_sha256, refreshed_at, removed_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, now(), NULL) \
          ON CONFLICT (id) DO UPDATE SET \
            url = EXCLUDED.url, keys = EXCLUDED.keys, trust = EXCLUDED.trust, \
            subdir = EXCLUDED.subdir, ref_name = EXCLUDED.ref_name, name = EXCLUDED.name, \
            description = EXCLUDED.description, owner = EXCLUDED.owner, \
            signed = EXCLUDED.signed, index = EXCLUDED.index, \
-           index_commit = EXCLUDED.index_commit, refreshed_at = now(), removed_at = NULL \
+           index_commit = EXCLUDED.index_commit, serial = EXCLUDED.serial, \
+           index_sha256 = EXCLUDED.index_sha256, refreshed_at = now(), removed_at = NULL \
          RETURNING {MARKET_COLUMNS}"
     );
     sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -196,8 +204,10 @@ pub(crate) async fn upsert_market(
         .bind(w.description)
         .bind(&w.owner)
         .bind(w.signed)
-        .bind(&w.index)
+        .bind(w.index)
         .bind(w.index_commit)
+        .bind(w.serial)
+        .bind(w.index_sha256)
         .fetch_one(&mut **tx)
         .await
 }
@@ -215,7 +225,8 @@ pub(crate) async fn write_official(
     if !keep {
         sqlx::query(
             "UPDATE plugins.marketplace SET description = NULL, owner = NULL, signed = false, \
-               index = '{}', index_commit = NULL, refreshed_at = NULL, added_by = NULL \
+               index = '{}', index_commit = NULL, serial = NULL, index_sha256 = NULL, \
+               refreshed_at = NULL, added_by = NULL \
              WHERE id = $1",
         )
         .bind(id)
@@ -245,7 +256,8 @@ pub(crate) async fn refresh_market(
 ) -> Result<MarketRow, sqlx::Error> {
     let sql = format!(
         "UPDATE plugins.marketplace SET keys = $2, trust = $3, name = $4, description = $5, \
-           owner = $6, signed = $7, index = $8, index_commit = $9, refreshed_at = now() \
+           owner = $6, signed = $7, index = $8, index_commit = $9, serial = $10, \
+           index_sha256 = $11, refreshed_at = now() \
          WHERE id = $1 RETURNING {MARKET_COLUMNS}"
     );
     sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -256,8 +268,10 @@ pub(crate) async fn refresh_market(
         .bind(w.description)
         .bind(&w.owner)
         .bind(w.signed)
-        .bind(&w.index)
+        .bind(w.index)
         .bind(w.index_commit)
+        .bind(w.serial)
+        .bind(w.index_sha256)
         .fetch_one(&mut **tx)
         .await
 }
@@ -296,7 +310,8 @@ pub(crate) async fn delete_market(tx: &mut Tx, id: &str) -> Result<(), sqlx::Err
     Ok(())
 }
 
-/// Hides a marketplace that purged plugins still reference.
+/// Hides a marketplace that purged plugins still reference, or whose number has to be known when it
+/// comes back.
 pub(crate) async fn hide_market(tx: &mut Tx, id: &str) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE plugins.marketplace SET removed_at = now() WHERE id = $1")
         .bind(id)

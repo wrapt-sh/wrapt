@@ -9,6 +9,7 @@ mod manifest;
 mod marketplace;
 mod marketplace_schema;
 mod package;
+mod reading;
 mod registrations;
 mod schema;
 mod service_tier;

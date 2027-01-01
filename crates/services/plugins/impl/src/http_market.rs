@@ -22,7 +22,7 @@ use utoipa::ToSchema;
 use utoipa_axum::routes;
 use wrapt_http::{ApiError, ApiRouter, Ctx, Json};
 use wrapt_plugins_api::{
-    AddMarketplace, InstallOutcome, InstallPlan, InstallRequest, MarketplacePlugin,
+    AddMarketplace, InstallOutcome, InstallPlan, InstallRequest, MarketplacePluginList,
     MarketplacePreview, MarketplaceSource, MarketplaceUsage, MarketplaceView, MarketplacesService,
     PendingBuildItem, PlanRequest, PluginInstallService, RefreshMarketplace, UpgradeRequest,
 };
@@ -151,13 +151,6 @@ pub(crate) struct MarketplaceList {
     items: Vec<MarketplaceView>,
 }
 
-/// `GET /marketplaces/{id}/plugins`.
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub(crate) struct MarketplacePluginList {
-    /// The plugins of the stored index.
-    items: Vec<MarketplacePlugin>,
-}
-
 /// `GET /marketplaces/{id}/pending-builds`.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub(crate) struct PendingBuildList {
@@ -262,7 +255,8 @@ async fn get_one(
         .map_err(problem)
 }
 
-/// The plugins of a marketplace's stored index, with the installed versions.
+/// The plugins of a marketplace's stored index, with the installed versions, and what of it needs a
+/// newer Wrapt.
 #[utoipa::path(
     get,
     path = "/marketplaces/{id}/plugins",
@@ -276,12 +270,11 @@ async fn plugins_of(
     ctx: Ctx,
     Path(id): Path<String>,
 ) -> Result<Json<MarketplacePluginList>, ApiError> {
-    let items = s
-        .marketplaces
+    s.marketplaces
         .marketplace_plugins(&ctx, &id)
         .await
-        .map_err(problem)?;
-    Ok(Json(MarketplacePluginList { items }))
+        .map(Json)
+        .map_err(problem)
 }
 
 /// The native plugins an admin was asked to build from a marketplace, newest request first, with

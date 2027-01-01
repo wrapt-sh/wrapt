@@ -2,16 +2,18 @@
 //! database has a row for it, because installed plugins refer to their marketplace, but nothing in
 //! that row makes an index official.
 
+use std::collections::BTreeSet;
+
 use serde_json::json;
 use wrapt_core::Ctx;
-use wrapt_plugin_sdk::marketplace::Marketplace;
-use wrapt_plugin_sdk::official::OfficialMarketplace;
+use wrapt_plugin_sdk::marketplace::{self as idx, Reading};
+use wrapt_plugin_sdk::official::{Checkpoint, OfficialMarketplace};
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugins_api::{
     MarketplaceTrust, MarketplaceUnavailable, MarketplaceView, PluginState, PluginsError,
 };
 
-use crate::error::{db, refusal, sqlx_err};
+use crate::error::{db, refusal, refusal_with, sqlx_err};
 use crate::marketplace::{fingerprints, key_views};
 use crate::repo::{self, MarketRow};
 use crate::service::Plugins;
@@ -43,6 +45,35 @@ fn stored_keys(row: &MarketRow) -> Vec<String> {
 /// Whether the program wrote the row. An administrator's marketplace never gets this trust.
 fn is_ours(row: &MarketRow) -> bool {
     row.trust == MarketplaceTrust::FirstParty.as_str()
+}
+
+/// Refuses an index that is older than `known`, or another one with its number.
+fn not_before(known: &Checkpoint, serial: u64, sha256: &str) -> Result<(), PluginsError> {
+    let known_serial = known.serial;
+    if serial < known_serial {
+        return Err(refusal_with(
+            &Refusal::IndexOlder {
+                found: serial,
+                known: known_serial,
+            },
+            json!({"found": serial, "known": known_serial}),
+        ));
+    }
+    if serial == known_serial && sha256 != known.sha256 {
+        return Err(refusal_with(
+            &Refusal::IndexNumberReused(serial),
+            json!({"serial": serial}),
+        ));
+    }
+    Ok(())
+}
+
+/// The number of the stored index, with the hash of its file.
+fn stored_number(row: &MarketRow) -> Option<Checkpoint> {
+    Some(Checkpoint {
+        serial: u64::try_from(row.serial?).ok()?,
+        sha256: row.index_sha256.clone()?,
+    })
 }
 
 impl Plugins {
@@ -92,7 +123,8 @@ impl Plugins {
     }
 
     /// Whether the stored index of the official marketplace was checked with keys that this build
-    /// has. The row says which keys those were, and only the program writes such a row.
+    /// has, and is not older than its checkpoint. The row says which keys those were, and only the
+    /// program writes such a row.
     fn vouches_for(&self, row: &MarketRow) -> bool {
         let (Ok(ours), Ok(theirs)) = (
             self.deps.official.fingerprints(),
@@ -100,17 +132,48 @@ impl Plugins {
         ) else {
             return false;
         };
-        is_ours(row) && row.signed && !theirs.is_empty() && theirs.is_subset(&ours)
+        let counts = self.deps.official.checkpoint.as_ref().is_none_or(|c| {
+            stored_number(row).is_some_and(|n| not_before(c, n.serial, &n.sha256).is_ok())
+        });
+        is_ours(row) && row.signed && !theirs.is_empty() && theirs.is_subset(&ours) && counts
     }
 
-    /// The stored index of a marketplace. This is the only way to it, for everything that shows,
-    /// plans or installs: whatever changes the row, an index that this build would not accept
-    /// offers nothing.
-    pub(crate) fn stored_index(&self, row: &MarketRow) -> Option<Marketplace> {
+    /// Refuses a signed index that is older than what is known already: for the official
+    /// marketplace its checkpoint, and for everybody the stored index. In an added marketplace the
+    /// stored number belongs to its address and its keys: it says nothing when an administrator
+    /// approved `keys` without one of the old ones, whose holder may have signed any number.
+    pub(crate) fn must_be_newer(
+        &self,
+        row: Option<&MarketRow>,
+        from: (&str, &BTreeSet<String>),
+        index: &Checkpoint,
+    ) -> Result<(), PluginsError> {
+        let Some(row) = row else { return Ok(()) };
+        let (url, keys) = from;
+        let counts = if self.is_official(&row.id) {
+            if let Some(checkpoint) = &self.deps.official.checkpoint {
+                not_before(checkpoint, index.serial, &index.sha256)?;
+            }
+            self.vouches_for(row)
+        } else {
+            row.signed
+                && row.url == url
+                && fingerprints(&stored_keys(row)).is_ok_and(|old| old.is_subset(keys))
+        };
+        match stored_number(row).filter(|_| counts) {
+            Some(known) => not_before(&known, index.serial, &index.sha256),
+            None => Ok(()),
+        }
+    }
+
+    /// The stored index of a marketplace, as far as this Wrapt understands it. This is the only way
+    /// to it, for everything that shows, plans or installs: whatever changes the row, an index that
+    /// this build would not accept offers nothing.
+    pub(crate) fn stored_index(&self, row: &MarketRow) -> Option<Reading> {
         if self.is_official(&row.id) && !self.vouches_for(row) {
             return None;
         }
-        serde_json::from_value(row.index.clone()).ok()
+        idx::read(&row.index).ok()
     }
 
     /// The official marketplace as people see it. It is there without a row too.
@@ -120,7 +183,8 @@ impl Plugins {
         let row = row.filter(|_| unavailable.is_none());
         let index = row.and_then(|r| self.stored_index(r));
         let read = row.filter(|_| index.is_some());
-        let meta = index.as_ref().map(|i| &i.marketplace);
+        let index = index.as_ref().map(|i| &i.index);
+        let meta = index.map(|i| &i.marketplace);
         MarketplaceView {
             id: official.id.clone(),
             name: official.name.clone(),
@@ -135,7 +199,8 @@ impl Plugins {
             local: crate::marketplace::is_local(&official.url),
             signed: read.is_some(),
             keys: key_views(&official.keys),
-            plugin_count: index.as_ref().map_or(0, |i| i.plugins.len()),
+            plugin_count: index.map_or(0, |i| i.plugins.len()),
+            serial: read.and_then(stored_number).map(|n| n.serial),
             index_commit: read.and_then(|r| r.index_commit.clone()),
             refreshed_at: read.and_then(|r| r.refreshed_at),
             added_at: row.map(|r| r.added_at),

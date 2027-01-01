@@ -1,9 +1,10 @@
 //! Blocking git and signature work of the marketplace flow (PL3b D12, D13). Callers run these in
 //! `spawn_blocking`; nothing here touches the database.
 
+use sha2::{Digest as _, Sha256};
 use wrapt_plugin_sdk::git::{self, Source};
 use wrapt_plugin_sdk::marketplace::{
-    self, LOOKUP_FILE_NAMES, LOOKUP_SIGNATURE_FILE_NAMES, Marketplace,
+    self, LOOKUP_FILE_NAMES, LOOKUP_SIGNATURE_FILE_NAMES, MAX_INDEX_BYTES,
 };
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::signing::{self, AllowedSigners};
@@ -16,7 +17,9 @@ pub(crate) struct IndexSource {
     pub subdir: String,
 }
 
-/// A marketplace index as read from its repository, before any trust is placed in it.
+/// A marketplace index as it came from its repository, before any trust is placed in it. The order
+/// from here on is always the same: [`verify`], then whose index it is and its number, and only
+/// then what it says.
 #[derive(Debug)]
 pub(crate) struct FetchedIndex {
     /// The commit the files were read at.
@@ -25,8 +28,25 @@ pub(crate) struct FetchedIndex {
     pub bytes: Vec<u8>,
     /// The detached signature, if the repository has one.
     pub signature: Option<Vec<u8>>,
-    /// The parsed and validated index.
-    pub index: Marketplace,
+}
+
+impl FetchedIndex {
+    /// The JSON of the index. Nothing in it was looked at.
+    pub(crate) fn document(&self) -> Result<serde_json::Value, Refusal> {
+        serde_json::from_slice(&self.bytes).map_err(|e| invalid(&e.to_string()))
+    }
+
+    /// The SHA-256 of the file.
+    pub(crate) fn sha256(&self) -> String {
+        format!("{:x}", Sha256::digest(&self.bytes))
+    }
+}
+
+fn invalid(message: &str) -> Refusal {
+    Refusal::IndexInvalid {
+        pointer: String::new(),
+        message: message.to_owned(),
+    }
 }
 
 fn join(subdir: &str, name: &str) -> String {
@@ -62,16 +82,14 @@ pub(crate) fn fetch_index(from: &IndexSource) -> Result<FetchedIndex, Refusal> {
     let bytes = read_first(&repo, &commit, &from.subdir, &LOOKUP_FILE_NAMES)?
         .ok_or(Refusal::IndexMissing)?;
     let signature = read_first(&repo, &commit, &from.subdir, &LOOKUP_SIGNATURE_FILE_NAMES)?;
-    let text = std::str::from_utf8(&bytes).map_err(|_| Refusal::IndexInvalid {
-        pointer: String::new(),
-        message: "the index is not UTF-8 text".into(),
-    })?;
-    let index = marketplace::parse(text)?;
+    if bytes.len() > MAX_INDEX_BYTES {
+        let message = format!("the index is larger than {MAX_INDEX_BYTES} bytes");
+        return Err(invalid(&message));
+    }
     Ok(FetchedIndex {
         commit,
         bytes,
         signature,
-        index,
     })
 }
 
@@ -361,6 +379,11 @@ mod tests {
         })
     }
 
+    fn id(index: &FetchedIndex) -> String {
+        let head = marketplace::read_head(&index.document().unwrap());
+        head.unwrap().id
+    }
+
     #[test]
     fn the_index_is_read_under_the_wrapt_name_or_the_one_before_the_rename() {
         let new = repo(&[
@@ -368,7 +391,7 @@ mod tests {
             ("wrapt-marketplace.json.sig", "sig-new"),
         ]);
         let got = fetch(&new).unwrap();
-        assert_eq!(got.index.marketplace.id, "new");
+        assert_eq!(id(&got), "new");
         assert_eq!(got.signature.as_deref(), Some(&b"sig-new"[..]));
         // A repository published before the sweep.
         let old = repo(&[
@@ -376,14 +399,14 @@ mod tests {
             ("workplace-marketplace.json.sig", "sig-old"),
         ]);
         let got = fetch(&old).unwrap();
-        assert_eq!(got.index.marketplace.id, "old");
+        assert_eq!(id(&got), "old");
         assert_eq!(got.signature.as_deref(), Some(&b"sig-old"[..]));
         // The new name wins when both exist.
         let both = repo(&[
             ("wrapt-marketplace.json", &index("new")),
             ("workplace-marketplace.json", &index("old")),
         ]);
-        assert_eq!(fetch(&both).unwrap().index.marketplace.id, "new");
+        assert_eq!(id(&fetch(&both).unwrap()), "new");
         let none = repo(&[("README", "x")]);
         assert!(matches!(fetch(&none), Err(Refusal::IndexMissing)));
     }

@@ -112,6 +112,24 @@ pub struct MarketplacePlugin {
     pub versions: Vec<MarketplaceVersion>,
 }
 
+/// Something in an index that needs a newer Wrapt: this one does not know a field or a value of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceLeftOut {
+    /// The plugin id.
+    pub plugin: String,
+    /// The version; absent when it is the whole plugin.
+    pub version: Option<String>,
+}
+
+/// What a marketplace offers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplacePluginList {
+    /// The plugins of the stored index.
+    pub items: Vec<MarketplacePlugin>,
+    /// What is not offered, because it needs a newer Wrapt.
+    pub left_out: Vec<MarketplaceLeftOut>,
+}
+
 /// A marketplace as the admin sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MarketplaceView {
@@ -141,6 +159,8 @@ pub struct MarketplaceView {
     pub plugin_count: usize,
     /// The commit the stored index was read at.
     pub index_commit: Option<String>,
+    /// The number of the stored index, which only goes up. Absent for an unsigned marketplace.
+    pub serial: Option<u64>,
     /// The last successful refresh.
     pub refreshed_at: Option<Timestamp>,
     /// When it was added. Empty for an official marketplace that was never there.
@@ -289,7 +309,8 @@ pub trait MarketplacesService: Send + Sync {
     ///
     /// # Errors
     /// `Forbidden`, `Refused` (`marketplace_keys_not_approved`, `index_signature_*`,
-    /// `marketplace_id_taken`, ...).
+    /// `marketplace_id_taken`, and, when it comes back with its keys, `index_older` and
+    /// `index_number_reused`).
     async fn marketplace_add(
         &self,
         cx: &Ctx,
@@ -309,7 +330,8 @@ pub trait MarketplacesService: Send + Sync {
     /// `Forbidden`, `NotFound`.
     async fn marketplace_get(&self, cx: &Ctx, id: &str) -> Result<MarketplaceView, PluginsError>;
 
-    /// The plugins of a marketplace's stored index, with the installed versions.
+    /// The plugins of a marketplace's stored index, with the installed versions, and what of it
+    /// needs a newer Wrapt.
     ///
     /// # Errors
     /// `Forbidden`, `NotFound`.
@@ -317,7 +339,7 @@ pub trait MarketplacesService: Send + Sync {
         &self,
         cx: &Ctx,
         id: &str,
-    ) -> Result<Vec<MarketplacePlugin>, PluginsError>;
+    ) -> Result<MarketplacePluginList, PluginsError>;
 
     /// The native plugins an admin was asked to build from this marketplace, newest request
     /// first, with their steps. Admin only.

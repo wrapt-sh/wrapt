@@ -28751,7 +28751,7 @@
         "tags": [
           "plugins"
         ],
-        "summary": "The plugins of a marketplace's stored index, with the installed versions.",
+        "summary": "The plugins of a marketplace's stored index, with the installed versions, and what of it needs a\nnewer Wrapt.",
         "operationId": "marketplaces_plugins",
         "parameters": [
           {
@@ -80470,6 +80470,26 @@
           }
         }
       },
+      "MarketplaceLeftOut": {
+        "type": "object",
+        "description": "Something in an index that needs a newer Wrapt: this one does not know a field or a value of it.",
+        "required": [
+          "plugin"
+        ],
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "description": "The plugin id."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version; absent when it is the whole plugin."
+          }
+        }
+      },
       "MarketplaceList": {
         "type": "object",
         "description": "`GET /marketplaces`.",
@@ -80595,9 +80615,10 @@
       },
       "MarketplacePluginList": {
         "type": "object",
-        "description": "`GET /marketplaces/{id}/plugins`.",
+        "description": "What a marketplace offers.",
         "required": [
-          "items"
+          "items",
+          "left_out"
         ],
         "properties": {
           "items": {
@@ -80606,6 +80627,13 @@
               "$ref": "#/components/schemas/MarketplacePlugin"
             },
             "description": "The plugins of the stored index."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceLeftOut"
+            },
+            "description": "What is not offered, because it needs a newer Wrapt."
           }
         }
       },
@@ -80905,6 +80933,15 @@
                 "type": "null"
               }
             ]
+          },
+          "serial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The number of the stored index, which only goes up. Absent for an unsigned marketplace.",
+            "minimum": 0
           },
           "signed": {
             "type": "boolean",

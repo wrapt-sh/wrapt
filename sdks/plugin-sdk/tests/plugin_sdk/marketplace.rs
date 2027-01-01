@@ -179,13 +179,16 @@ fn not_json_is_index_invalid() {
 // choose_version -------------------------------------------------------------------------
 
 #[test]
-fn chooses_the_highest_compatible_non_yanked_version() {
+fn chooses_the_highest_compatible_version_that_is_no_test_version() {
     let m = good("full");
     let e = m.plugin("notes-docs-look").unwrap();
     // 1.2.0 ok; 1.1.0 yanked; 2.0.0-rc.1 needs core >=2.0.0-0.
     let v = marketplace::choose_version(e, &core("1.4.0"), PLUGIN_API, None).unwrap();
     assert_eq!(v.version, core("1.2.0"));
-    let v = marketplace::choose_version(e, &core("2.0.0-rc.2"), PLUGIN_API, None).unwrap();
+    // The test version is for whoever names it, also on a test version of Wrapt.
+    let choose = |v| marketplace::choose_version(e, &core("2.0.0-rc.2"), PLUGIN_API, v);
+    assert_eq!(choose(None).unwrap_err().code(), "version_incompatible");
+    let v = choose(Some("2.0.0-rc.1")).unwrap();
     assert_eq!(v.version, core("2.0.0-rc.1"));
 }
 

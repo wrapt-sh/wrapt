@@ -16,13 +16,14 @@ use wrapt_events::AuditOutcome;
 use wrapt_plugin_sdk::PLUGIN_API;
 use wrapt_plugin_sdk::git::Source;
 use wrapt_plugin_sdk::marketplace::{self as idx, PluginEntry};
+use wrapt_plugin_sdk::official::Checkpoint;
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::signing::fingerprint;
 use wrapt_plugins_api::{
-    AddMarketplace, MarketplaceKey, MarketplaceOwner, MarketplacePlugin, MarketplacePreview,
-    MarketplaceSource, MarketplaceTrust, MarketplaceUsage, MarketplaceVersion, MarketplaceView,
-    MarketplacesService, PendingBuildItem, PluginState, PluginsError, RefreshMarketplace,
-    UsagePlugin,
+    AddMarketplace, MarketplaceKey, MarketplaceLeftOut, MarketplaceOwner, MarketplacePlugin,
+    MarketplacePluginList, MarketplacePreview, MarketplaceSource, MarketplaceTrust,
+    MarketplaceUsage, MarketplaceVersion, MarketplaceView, MarketplacesService, PendingBuildItem,
+    PluginState, PluginsError, RefreshMarketplace, UsagePlugin,
 };
 
 use crate::audit;
@@ -151,7 +152,8 @@ impl Plugins {
             local: is_local(&row.url),
             signed: row.signed,
             keys: key_views(&self.keys_of(row)),
-            plugin_count: index.map_or(0, |i| i.plugins.len()),
+            plugin_count: index.map_or(0, |i| i.index.plugins.len()),
+            serial: row.serial.and_then(|n| u64::try_from(n).ok()),
             index_commit: row.index_commit.clone(),
             refreshed_at: row.refreshed_at,
             added_at: Some(row.added_at),
@@ -271,46 +273,36 @@ impl Plugins {
             ref_name: row.ref_name.clone(),
             subdir: Some(row.subdir.clone()),
         })?;
-        let fetched = self.fetch_index(source).await?;
-        if fetched.index.marketplace.id != row.id {
+        let mut fetched = self.fetch_index(source).await?;
+        let stored = self.keys_of(&row);
+        if !stored.is_empty() {
+            // Whatever the index says about keys: first it has to be signed by one of these.
+            fetched = self.verify_index(fetched, stored.clone()).await?;
+        }
+        let (document, head) = open(&fetched)?;
+        if head.id != row.id {
             return Err(refusal(&Refusal::IndexInvalid {
                 pointer: "/marketplace/id".into(),
-                message: format!(
-                    "the id changed from {:?} to {:?}",
-                    row.id, fetched.index.marketplace.id
-                ),
+                message: format!("the id changed from {:?} to {:?}", row.id, head.id),
             }));
         }
-        let stored = self.keys_of(&row);
-        let proposed = fetched.index.marketplace.keys.clone();
-        let new_set = fingerprints(&proposed).map_err(|r| refusal(&r))?;
         let old_set = fingerprints(&stored).map_err(|r| refusal(&r))?;
-        let mut keys_changed = false;
-        let fetched = if official {
-            // Whatever keys its index lists: only a release of Wrapt changes them.
-            self.verify_index(fetched, stored.clone()).await?
-        } else if stored.is_empty() {
-            // An unsigned marketplace stays unsigned unless the admin approves the keys the
-            // index now lists, and then the index must be signed by them.
-            if proposed.is_empty() {
-                fetched
-            } else {
-                keys_changed = true;
-                if approved(&input.approved_fingerprints) != new_set {
-                    return Err(keys_changed_refusal(&new_set));
-                }
-                self.verify_index(fetched, proposed.clone()).await?
+        let new_set = fingerprints(&head.keys).map_err(|r| refusal(&r))?;
+        // Only a release of Wrapt changes the keys of the official one.
+        let keys_changed = !official && new_set != old_set;
+        if keys_changed {
+            if head.keys.is_empty() || approved(&input.approved_fingerprints) != new_set {
+                return Err(keys_changed_refusal(&new_set));
             }
+            if stored.is_empty() {
+                // An unsigned marketplace becomes a signed one: by the keys that were approved.
+                fetched = self.verify_index(fetched, head.keys.clone()).await?;
+            }
+        }
+        let (keys, key_set) = if keys_changed {
+            (head.keys.clone(), new_set)
         } else {
-            // A signed marketplace is verified with the stored keys, whatever the index says.
-            let fetched = self.verify_index(fetched, stored.clone()).await?;
-            if new_set != old_set {
-                keys_changed = true;
-                if proposed.is_empty() || approved(&input.approved_fingerprints) != new_set {
-                    return Err(keys_changed_refusal(&new_set));
-                }
-            }
-            fetched
+            (stored, old_set)
         };
         let mut tx = self.begin(cx).await?;
         repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
@@ -324,12 +316,20 @@ impl Plugins {
             // longer applies.
             return Err(PluginsError::InvalidState("changed"));
         }
+        let serial = if keys.is_empty() {
+            None
+        } else {
+            let number = number_of(&head, &fetched)?;
+            self.must_be_newer(Some(&current), (&row.url, &key_set), &number)?;
+            Some(number.serial)
+        };
+        let index = idx::read(&document).map_err(|r| refusal(&r))?.index;
         // Immutable versions (D6): recorded bytes never change.
         let recorded = repo::recorded_versions(&mut tx, id)
             .await
             .map_err(sqlx_err)?;
         for (plugin, version, sha256) in recorded {
-            let Some(entry) = fetched.index.plugin(&plugin) else {
+            let Some(entry) = index.plugin(&plugin) else {
                 continue;
             };
             if let Some(v) = entry
@@ -343,7 +343,6 @@ impl Plugins {
                 ))));
             }
         }
-        let keys = if keys_changed { proposed } else { stored };
         let signed = !keys.is_empty();
         let trust = if official {
             MarketplaceTrust::FirstParty
@@ -352,7 +351,7 @@ impl Plugins {
         } else {
             MarketplaceTrust::Unverified
         };
-        let meta = &fetched.index.marketplace;
+        let meta = &index.marketplace;
         let updated = repo::refresh_market(
             &mut tx,
             &MarketWrite {
@@ -370,8 +369,10 @@ impl Plugins {
                 keys: json!(keys),
                 trust: trust.as_str(),
                 signed,
-                index: serde_json::to_value(&fetched.index).map_err(|e| internal(&e))?,
+                index: &document,
                 index_commit: &fetched.commit,
+                serial: serial.and_then(|n| i64::try_from(n).ok()),
+                index_sha256: &fetched.sha256(),
             },
         )
         .await
@@ -385,7 +386,7 @@ impl Plugins {
                 "marketplace": id,
                 "trust": trust.as_str(),
                 "keys_changed": keys_changed,
-                "plugins": fetched.index.plugins.len(),
+                "plugins": index.plugins.len(),
             }),
         )
         .await?;
@@ -400,8 +401,11 @@ impl Plugins {
     ) -> Result<MarketplaceView, PluginsError> {
         let source = self.index_source(&input.source())?;
         let fetched = self.fetch_index(source.clone()).await?;
-        let keys = fetched.index.marketplace.keys.clone();
-        let proposed = fingerprints(&keys).map_err(|r| refusal(&r))?;
+        // The one place where an index is opened before it was checked: the administrator approves
+        // the keys that it names.
+        let (document, head) = open(&fetched)?;
+        let keys = &head.keys;
+        let proposed = fingerprints(keys).map_err(|r| refusal(&r))?;
         let fetched = if keys.is_empty() {
             if !input.accept_unsigned || !input.approved_fingerprints.is_empty() {
                 return Err(refusal(&Refusal::MarketplaceKeysNotApproved));
@@ -422,20 +426,39 @@ impl Plugins {
         } else {
             MarketplaceTrust::Unverified
         };
-        let meta = &fetched.index.marketplace;
-        if self.is_official(&meta.id) {
-            return Err(refusal(&Refusal::MarketplaceIdTaken(meta.id.clone())));
-        }
-        let mut tx = self.begin(cx).await?;
-        repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
-        if let Some(existing) = repo::market(&mut tx, &meta.id).await.map_err(sqlx_err)? {
-            // Only a hidden row of the same source comes back (D15).
-            let same = existing.removed_at.is_some() && existing.url == source.source_text();
-            if !same {
-                return Err(refusal(&Refusal::MarketplaceIdTaken(meta.id.clone())));
-            }
+        let id = &head.id;
+        let taken = || refusal(&Refusal::MarketplaceIdTaken(id.clone()));
+        if self.is_official(id) {
+            return Err(taken());
         }
         let url = source.source_text();
+        let mut tx = self.begin(cx).await?;
+        repo::lock_installs(&mut tx).await.map_err(sqlx_err)?;
+        let mut existing = repo::market(&mut tx, id).await.map_err(sqlx_err)?;
+        if let Some(row) = &existing {
+            if row.removed_at.is_none() {
+                return Err(taken());
+            }
+            // Only a hidden row of the same source comes back (D15). Another source may have the
+            // name when no plugin refers to the row any more.
+            if row.url != url {
+                let plugins = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
+                if !plugins.is_empty() {
+                    return Err(taken());
+                }
+                repo::delete_market(&mut tx, id).await.map_err(sqlx_err)?;
+                existing = None;
+            }
+        }
+        let serial = if signed {
+            let number = number_of(&head, &fetched)?;
+            self.must_be_newer(existing.as_ref(), (&url, &proposed), &number)?;
+            Some(number.serial)
+        } else {
+            None
+        };
+        let index = idx::read(&document).map_err(|r| refusal(&r))?.index;
+        let meta = &index.marketplace;
         let row = repo::upsert_market(
             &mut tx,
             &MarketWrite {
@@ -449,8 +472,10 @@ impl Plugins {
                 keys: json!(keys),
                 trust: trust.as_str(),
                 signed,
-                index: serde_json::to_value(&fetched.index).map_err(|e| internal(&e))?,
+                index: &document,
                 index_commit: &fetched.commit,
+                serial: serial.and_then(|n| i64::try_from(n).ok()),
+                index_sha256: &fetched.sha256(),
             },
             cx.principal().user_id,
         )
@@ -465,7 +490,7 @@ impl Plugins {
                 "marketplace": meta.id,
                 "trust": trust.as_str(),
                 "signed": signed,
-                "plugins": fetched.index.plugins.len(),
+                "plugins": index.plugins.len(),
             }),
         )
         .await?;
@@ -494,7 +519,9 @@ impl Plugins {
         let builds = repo::delete_pending_builds(&mut tx, id)
             .await
             .map_err(sqlx_err)?;
-        let kept = !plugins.is_empty();
+        // The number of a signed index stays: when the marketplace comes back with its keys, an
+        // older list is still an older list.
+        let kept = !plugins.is_empty() || row.serial.is_some();
         if kept {
             repo::hide_market(&mut tx, id).await.map_err(sqlx_err)?;
         } else {
@@ -510,6 +537,27 @@ impl Plugins {
         .await?;
         tx.commit().await.map_err(|e| db(&e))
     }
+}
+
+/// The JSON of an index and whose it is. What it offers is read later, after its number.
+fn open(fetched: &FetchedIndex) -> Result<(serde_json::Value, idx::Head), PluginsError> {
+    let document = fetched.document().map_err(|r| refusal(&r))?;
+    let head = idx::read_head(&document).map_err(|r| refusal(&r))?;
+    Ok((document, head))
+}
+
+/// The number of a signed index, which must have one.
+fn number_of(head: &idx::Head, fetched: &FetchedIndex) -> Result<Checkpoint, PluginsError> {
+    let serial = head.serial.ok_or_else(|| {
+        refusal(&Refusal::IndexInvalid {
+            pointer: "/serial".into(),
+            message: "a signed index needs a number".into(),
+        })
+    })?;
+    Ok(Checkpoint {
+        serial,
+        sha256: fetched.sha256(),
+    })
 }
 
 fn owner_json(owner: Option<&idx::Owner>) -> Option<serde_json::Value> {
@@ -550,7 +598,12 @@ impl MarketplacesService for Plugins {
             let local = from.source.is_local();
             let url = from.source_text();
             let fetched = self.fetch_index(from).await?;
-            let meta = &fetched.index.marketplace;
+            let (document, head) = open(&fetched)?;
+            if !head.keys.is_empty() {
+                number_of(&head, &fetched)?;
+            }
+            let index = idx::read(&document).map_err(|r| refusal(&r))?.index;
+            let meta = &index.marketplace;
             let core = self.deps.policy.core_version();
             let mut tx = self.begin(cx).await?;
             let catalog = self.catalog(&mut tx).await?;
@@ -565,8 +618,7 @@ impl MarketplacesService for Plugins {
                 index_commit: fetched.commit.clone(),
                 signed: !meta.keys.is_empty(),
                 keys: key_views(&meta.keys),
-                plugins: fetched
-                    .index
+                plugins: index
                     .plugins
                     .iter()
                     .map(|p| plugin_dto(p, &core, None, &catalog))
@@ -619,7 +671,7 @@ impl MarketplacesService for Plugins {
         &self,
         cx: &Ctx,
         id: &str,
-    ) -> Result<Vec<MarketplacePlugin>, PluginsError> {
+    ) -> Result<MarketplacePluginList, PluginsError> {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
         let row = self.market_row(&mut tx, id).await?;
@@ -628,19 +680,26 @@ impl MarketplacesService for Plugins {
         tx.rollback().await.map_err(|e| db(&e))?;
         let core = self.deps.policy.core_version();
         let Some(index) = row.and_then(|r| self.stored_index(&r)) else {
-            return Ok(Vec::new());
+            return Ok(MarketplacePluginList::default());
         };
-        Ok(index
-            .plugins
-            .iter()
-            .map(|p| {
-                let version = installed
-                    .iter()
-                    .find(|(pid, _, _)| *pid == p.id)
-                    .map(|(_, _, v)| v.as_str());
-                plugin_dto(p, &core, version, &catalog)
-            })
-            .collect())
+        let items = index.index.plugins.iter().map(|p| {
+            let version = installed
+                .iter()
+                .find(|(pid, _, _)| *pid == p.id)
+                .map(|(_, _, v)| v.as_str());
+            plugin_dto(p, &core, version, &catalog)
+        });
+        Ok(MarketplacePluginList {
+            items: items.collect(),
+            left_out: index
+                .left_out
+                .into_iter()
+                .map(|l| MarketplaceLeftOut {
+                    plugin: l.plugin,
+                    version: l.version,
+                })
+                .collect(),
+        })
     }
 
     async fn marketplace_pending_builds(
@@ -662,7 +721,7 @@ impl MarketplacesService for Plugins {
                     // A request from before the steps were stored: the current index entry.
                     None => index
                         .as_ref()
-                        .and_then(|i| i.plugin(&p.plugin_id))
+                        .and_then(|i| i.index.plugin(&p.plugin_id))
                         .map(|e| {
                             build_instructions(
                                 &p.plugin_id,
