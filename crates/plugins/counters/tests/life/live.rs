@@ -7,6 +7,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Error;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use uuid::Uuid;
 use wrapt_collab::contract::socket::{Peer, Ws};
 use wrapt_identity::FIXTURE_PEOPLE;
@@ -25,7 +26,11 @@ async fn handshake(world: &World, path: &str, cookie: &str, origin: &str) -> Res
         headers.insert("Cookie", cookie.parse().unwrap());
     }
     headers.insert("Origin", origin.parse().unwrap());
-    match tokio_tungstenite::connect_async(request).await {
+    // A browser takes a frame of any size.
+    let any = WebSocketConfig::default()
+        .max_frame_size(None)
+        .max_message_size(None);
+    match tokio_tungstenite::connect_async_with_config(request, Some(any), false).await {
         Ok((stream, _)) => Ok(Ws {
             stream,
             ended: None,
@@ -271,7 +276,7 @@ async fn an_update_that_fails_loses_no_word() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn whoever_loses_access_loses_the_open_note_at_once() {
+async fn whoever_loses_access_loses_the_open_note() {
     let world = World::with_plugin().await;
     let platform = &world.app().platform;
     let isolation = wrapt_settings::GuardedWrite::for_key("projects.isolation").unwrap();
@@ -399,6 +404,25 @@ async fn only_people_on_a_page_of_wrapt_get_a_socket() {
     assert!(open(&world, Who::Maya).await.is_ok());
     drop(open_ones);
     connect_after(&world, Who::Tom).await;
+}
+
+/// What a page does not fetch is not kept for it, and the others write on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_that_stops_reading_holds_up_nobody() {
+    let world = World::with_plugin().await;
+    let (_, note) = a_note(&world).await;
+    let mut maya = page(&world, Who::Maya, note).await;
+    let mut asleep = page(&world, Who::Tom, note).await;
+    // More than may wait for one page, and less than a page can fetch at once.
+    for _ in 0..36 {
+        maya.insert(0, &"tea ".repeat(128 * 1024)).await;
+        maya.await_saved().await;
+    }
+    asleep.until(SOON, |p| p.end.is_some()).await;
+    assert_eq!(asleep.end, Some(Some(4008)));
+    back(&world, Who::Tom, &mut asleep).await;
+    let all = maya.text().len();
+    asleep.until(SOON, |p| p.text().len() == all).await;
 }
 
 /// A place is free again once a socket has ended.

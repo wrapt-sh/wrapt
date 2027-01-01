@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use wrapt_authz::{ProjectFacts, module_readable, module_writable, project_visible};
 use wrapt_core::error::HasErrorCode;
+use wrapt_core::principal::Principal;
 use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::{Clock, Ctx, ErrorCode, Timestamp};
 use wrapt_db::{Db, DbError, Schema, Tx};
@@ -197,8 +198,8 @@ pub(crate) struct Counters(Host);
 
 /// Whether the caller reaches what belongs to `project`: a member does, unless the plugin is
 /// switched off there. A counter without a project is there for everybody.
-fn reaches(cx: &Ctx, project: Option<Uuid>) -> bool {
-    project.is_none_or(|p| project_visible(cx.principal(), MODULE, &ProjectFacts::in_project(p)))
+pub(crate) fn reaches(who: &Principal, project: Option<Uuid>) -> bool {
+    project.is_none_or(|p| project_visible(who, MODULE, &ProjectFacts::in_project(p)))
 }
 
 impl Counters {
@@ -264,7 +265,7 @@ impl Counters {
         tx.commit().await?;
         Ok(all
             .into_iter()
-            .filter(|c| reaches(cx, c.project_id))
+            .filter(|c| reaches(cx.principal(), c.project_id))
             .collect())
     }
 
@@ -275,7 +276,7 @@ impl Counters {
         name: &str,
         project_id: Option<Uuid>,
     ) -> Result<(Uuid, Counter)> {
-        if !module_writable(cx.principal(), MODULE) || !reaches(cx, project_id) {
+        if !module_writable(cx.principal(), MODULE) || !reaches(cx.principal(), project_id) {
             return Err(CountersError::Forbidden);
         }
         // Where projects are kept apart, a counter without one would be open to everybody.
@@ -359,7 +360,7 @@ impl Counters {
                 .fetch_optional(&mut *tx)
                 .await?;
         let counter_id = match found {
-            Some((id, project)) if reaches(cx, project) => id,
+            Some((id, project)) if reaches(cx.principal(), project) => id,
             _ => return Err(CountersError::NotFound),
         };
         let jobs = self

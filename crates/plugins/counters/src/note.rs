@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
-use wrapt_authz::{ProjectFacts, module_readable, module_writable, project_visible};
+use wrapt_authz::{module_readable, module_writable};
 use wrapt_collab::{
     AppendRow, AuthzError, Caller, ClosedReason, CollabAuthority, CollabConfig, CollabDeps,
     CollabError, CollabRuntime, CollabStore, DocAccess, DocId, DocMeta, DocOps, DocRequest,
@@ -29,7 +29,7 @@ use wrapt_privacy_api::Redactor;
 use yrs::{GetString as _, Text as _, Transact as _, WriteTxn as _};
 
 use crate::MODULE;
-use crate::counters::{Counters, SCHEMA};
+use crate::counters::{Counters, SCHEMA, reaches};
 
 /// The path in the manifest (`process.websockets`).
 pub(crate) const PATH: &str = "/api/v1/counters/live";
@@ -94,8 +94,7 @@ impl DocMeta for Notes {
 struct Access(Counters);
 
 fn access(who: &Principal, project: Option<Uuid>) -> Option<DocAccess> {
-    let here = |p| project_visible(who, MODULE, &ProjectFacts::in_project(p));
-    let sees = module_readable(who, MODULE) && project.is_none_or(here);
+    let sees = module_readable(who, MODULE) && reaches(who, project);
     sees.then(|| {
         let may_write = module_writable(who, MODULE);
         DocAccess {
